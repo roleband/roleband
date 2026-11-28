@@ -72,7 +72,7 @@ body[data-material="register"] .settings-design-system {
  * the AI settings dialogs (`.intel-dialog-status.is-bad`), one danger edge. */
 .ledger-form-error {
   margin: 0;
-  padding: 9px var(--app-space-3);
+  padding: var(--app-space-2) var(--app-space-3);
   border: 1px solid var(--app-border-strong);
   border-left: 3px solid var(--app-danger);
   border-radius: var(--app-radius-md);

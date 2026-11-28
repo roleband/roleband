@@ -9,11 +9,44 @@ const strip = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "");
 const RHYTHM_PROPS = [
   "padding", "padding-top", "padding-right", "padding-bottom", "padding-left",
   "padding-inline", "padding-block",
+  "padding-inline-start", "padding-inline-end", "padding-block-start", "padding-block-end",
   "margin", "margin-top", "margin-right", "margin-bottom", "margin-left",
   "margin-inline", "margin-block",
+  "margin-inline-start", "margin-inline-end", "margin-block-start", "margin-block-end",
   "gap", "row-gap", "column-gap",
   "border-radius",
+  "border-top-left-radius", "border-top-right-radius",
+  "border-bottom-right-radius", "border-bottom-left-radius",
 ];
+
+/* A px inside one of these is not a distance the scale owns, so it is not
+ * counted: in `calc()` it is a glyph or border measure taken off a token or a
+ * percentage, in `clamp()` a bound on a fluid term, and in `var()` or `env()`
+ * a fallback for a missing token or device inset. The px outside them still
+ * count, so `var(--app-space-2) 12px` is one literal. */
+const EXEMPT_CALL = /^(?:var|calc|clamp|env)\(/;
+
+/** The value with every exempt call, nesting included, blanked out. */
+function outsideExemptCalls(value: string): string {
+  let out = "";
+  let i = 0;
+  while (i < value.length) {
+    const call = EXEMPT_CALL.exec(value.slice(i));
+    if (call && !/[\w-]/.test(value[i - 1] ?? "")) {
+      let depth = 0;
+      let j = i + call[0].length - 1;
+      for (; j < value.length; j++) {
+        if (value[j] === "(") depth++;
+        else if (value[j] === ")" && --depth === 0) break;
+      }
+      out += " ";
+      i = j + 1;
+      continue;
+    }
+    out += value[i++];
+  }
+  return out;
+}
 
 /** One entry per rhythm literal in a stylesheet's text. */
 export function literalsIn(source: string): string[] {
@@ -22,8 +55,7 @@ export function literalsIn(source: string): string[] {
     const re = new RegExp(`(?:^|[;{\\s])${prop}:\\s*([^;}]+)`, "g");
     for (const match of strip(source).matchAll(re)) {
       const value = match[1];
-      if (/var\(|calc\(|clamp\(|env\(/.test(value)) continue;
-      for (const px of value.matchAll(/(\d+(?:\.\d+)?)px/g)) {
+      for (const px of outsideExemptCalls(value).matchAll(/(\d+(?:\.\d+)?)px/g)) {
         const n = Number(px[1]);
         if (n > 3 && n <= 48) out.push(`${prop}: ${value.trim()}`);
       }
