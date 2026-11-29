@@ -2,9 +2,10 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Filters, JobList, PassedOver } from "../../api";
+import type { Filters, JobList, PassedOver, Stats } from "../../api";
 import { number } from "../../copy/format";
-import { jobFixture } from "../../test/fixtures";
+import { MissionStateProvider, useMissionStats } from "../../context/MissionState";
+import { jobFixture, statsFixture } from "../../test/fixtures";
 import { msg } from "../../test/msg";
 import { ToastProvider } from "../../ui";
 import { PassedOverScreen } from "./PassedOverScreen";
@@ -12,19 +13,22 @@ import { PassedOverScreen } from "./PassedOverScreen";
 const picksPassed = vi.fn<() => Promise<PassedOver>>();
 const jobs = vi.fn<(filters: Filters) => Promise<JobList>>();
 const setFavorite = vi.fn<(id: number, on: boolean) => Promise<unknown>>();
+const stats = vi.fn<() => Promise<Stats>>();
 vi.mock("../../api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api")>()),
   api: {
     picksPassed: () => picksPassed(),
     jobs: (filters: Filters) => jobs(filters),
     setFavorite: (id: number, on: boolean) => setFavorite(id, on),
+    stats: () => stats(),
   },
 }));
 
 const openJob = vi.fn();
+const savedChanged = vi.fn();
 vi.mock("../../context/JobWorkspace", () => ({
   useJobWorkspace: () => ({ viewedIds: new Set(), compareIds: new Set(), compareFull: false, compareCap: 4 }),
-  useJobActions: () => ({ openJob, toggleCompare: vi.fn() }),
+  useJobActions: () => ({ openJob, toggleCompare: vi.fn(), savedChanged }),
 }));
 
 const role = (id: number, title: string, company = "stripe"): JobList["items"][number] => ({ ...jobFixture, id, title, company, viewed_at: null });
@@ -63,15 +67,26 @@ beforeEach(() => {
     return { total: items.length, limit: 25, offset: 0, items };
   });
   setFavorite.mockReset().mockResolvedValue({});
+  stats.mockReset().mockResolvedValue({ ...statsFixture, saved_total: 2 });
   openJob.mockReset();
+  savedChanged.mockReset();
 });
+
+/** The header's saved count, as the shared stats hold it. */
+function SavedCount() {
+  const counts = useMissionStats();
+  return <p>Saved roles: {counts?.saved_total ?? "unknown"}</p>;
+}
 
 function renderPage() {
   return render(
     <MemoryRouter initialEntries={["/top-picks/passed"]}>
-      <ToastProvider>
-        <PassedOverScreen />
-      </ToastProvider>
+      <MissionStateProvider>
+        <ToastProvider>
+          <SavedCount />
+          <PassedOverScreen />
+        </ToastProvider>
+      </MissionStateProvider>
     </MemoryRouter>,
   );
 }
@@ -113,6 +128,26 @@ describe("PassedOverScreen", () => {
     expect(document.querySelector(".list-head")).toBeNull();
   });
 
+  it("saves a role from the page, refreshes the header counts and tells the saved lists, with the page's rows left in place", async () => {
+    renderPage();
+    expect(await screen.findByText("Saved roles: 2")).toBeVisible();
+    const close = await screen.findByRole("region", { name: msg("picks-passed-close", { count: 4 }) });
+    const titlesBefore = rowTitles(close);
+    stats.mockResolvedValue({ ...statsFixture, saved_total: 3 });
+
+    const star = within(close).getAllByRole("button", { name: msg("jobs-save") })[0];
+    await userEvent.click(star);
+    expect(setFavorite).toHaveBeenCalledExactlyOnceWith(11, true);
+    expect(await screen.findByText("Saved roles: 3")).toBeVisible();
+    expect(savedChanged).toHaveBeenCalledExactlyOnceWith({ jobId: 11, saved: true });
+    expect(star).toHaveAttribute("aria-pressed", "true");
+    // The page does not re-read under the person: the same rows, in the same order.
+    expect(picksPassed).toHaveBeenCalledOnce();
+    expect(jobs).toHaveBeenCalledOnce();
+    expect(rowTitles(close)).toEqual(titlesBefore);
+    expect(screen.queryByText(msg("radar-save-failed", { title: "Group Product Manager, Enterprise" }))).toBeNull();
+  });
+
   it("saves a role from the page, and puts the star back and says so when the save fails", async () => {
     setFavorite.mockRejectedValue(new Error("engine away"));
     renderPage();
@@ -124,6 +159,7 @@ describe("PassedOverScreen", () => {
     expect(status).toHaveTextContent(msg("radar-save-failed", { title: "Group Product Manager, Enterprise" }));
     expect(within(status).getByText("Group Product Manager, Enterprise")).toHaveAttribute("data-copy", "content");
     expect(star).toHaveAttribute("aria-pressed", "false");
+    expect(savedChanged).not.toHaveBeenCalled();
   });
 
   it("leaves the star as the server holds it when a save and its undo both fail", async () => {

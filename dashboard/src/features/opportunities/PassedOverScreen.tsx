@@ -25,8 +25,8 @@ import { number } from "../../copy/format";
 import { list as joined } from "../../copy/format/display";
 import { radarSaveFailed, radarUnsaveFailed } from "../../copy/gen/radar";
 import { useJobActions, useJobWorkspace } from "../../context/JobWorkspace";
+import { useSaveCommand } from "../../context/useSaveCommand";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
-import { useRoleSaves } from "../../hooks/useRoleSaves";
 import { PageHeader } from "../../patterns/PageHeader";
 import { JobCard } from "../../patterns/jobs/JobCard";
 import { JobList } from "../../patterns/jobs/JobList";
@@ -91,7 +91,9 @@ function PassedOverPage({ data }: { data: PassedOverData }) {
   const { openJob, toggleCompare } = useJobActions();
   const [saved, setSaved] = useState<ReadonlyMap<number, boolean>>(new Map());
 
-  const saveRole = useRoleSaves();
+  // A confirmed save refreshes the header counts and tells every reader of
+  // the saved state. This page's own read does not follow it, so its rows stay put.
+  const saveRole = useSaveCommand();
 
   const toggleFav = useCallback((job: Job) => {
     const was = saved.get(job.id) ?? job.is_favorite;

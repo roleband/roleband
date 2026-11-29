@@ -73,6 +73,8 @@ export const LineageStack = forwardRef<HTMLElement, { jobId: number }>(function 
       .then((d) => {
         if (!live) return;
         setDetail(d);
+        // A re-read that answers supersedes the one that failed before it.
+        setError(null);
         setIdx((i) => (i >= 0 && i < d.members.length ? i : Math.max(0, d.members.length - 1)));
       })
       .catch((e) => live && setError(String(e)));
