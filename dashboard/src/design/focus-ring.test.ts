@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { rules } from "./cssRules";
 
@@ -192,7 +193,111 @@ describe("one focus ring", () => {
 const INSIDE = "calc(-1 * var(--app-ring-offset))";
 /** Wrappers that are the visible field around a bare input. */
 const FIELD_CARRIERS = [".ui-search", ".filter-search-row"];
-const NOT_FIELD_TYPES = /\[type="(?:checkbox|radio|range|color|file|button|submit|reset|image)"\]/;
+const NOT_FIELD = "checkbox|radio|range|color|file|button|submit|reset|image";
+const NOT_FIELD_TYPE = new RegExp(`^(?:${NOT_FIELD})$`);
+const NOT_FIELD_TYPES = new RegExp(`\\[type="(?:${NOT_FIELD})"\\]`);
+const CLASS_NAME = /^-?[_a-zA-Z][\w-]*$/;
+
+type Source = { file: string; tsx: string };
+
+/** The words a JSX attribute's value can hold: the class names of a
+ *  `className`, the types of an input's `type`. A literal is split at its
+ *  spaces; in an expression, the strings that can end up in the value count
+ *  and the ones it is only compared with do not. A word joined to a `${…}` is
+ *  part of a name built at run time, and is left out. */
+function wordsIn(node: ts.Node | undefined, out: string[] = []): string[] {
+  if (!node) return out;
+  const words = (text: string, joinedStart: boolean, joinedEnd: boolean) => {
+    const parts = text.split(/\s+/);
+    if (joinedStart) parts.shift();
+    if (joinedEnd) parts.pop();
+    out.push(...parts.filter((p) => CLASS_NAME.test(p)));
+  };
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) words(node.text, false, false);
+  else if (ts.isTemplateExpression(node)) {
+    words(node.head.text, false, true);
+    for (const span of node.templateSpans) {
+      wordsIn(span.expression, out);
+      words(span.literal.text, true, ts.isTemplateMiddle(span.literal));
+    }
+  } else if (ts.isConditionalExpression(node)) {
+    wordsIn(node.whenTrue, out);
+    wordsIn(node.whenFalse, out);
+  } else if (ts.isBinaryExpression(node)) {
+    const op = node.operatorToken.kind;
+    if (op === ts.SyntaxKind.AmpersandAmpersandToken) wordsIn(node.right, out);
+    else if (op === ts.SyntaxKind.BarBarToken || op === ts.SyntaxKind.QuestionQuestionToken || op === ts.SyntaxKind.PlusToken) {
+      wordsIn(node.left, out);
+      wordsIn(node.right, out);
+    }
+  } else if (ts.isCallExpression(node)) node.arguments.forEach((arg) => wordsIn(arg, out));
+  else ts.forEachChild(node, (child) => { wordsIn(child, out); });
+  return out;
+}
+
+/** Classes the components put on a field element: a text input, a textarea, a
+ *  select, or an element made editable. A rule on such a class styles a field
+ *  though its selector names no tag (`.recipe-editor` is a textarea). Read from
+ *  the JSX itself; a class handed to a library that builds the field (an
+ *  editor's options) is not seen, and the tag rules still reach that field. */
+function fieldClasses(sources: Source[]): Set<string> {
+  const out = new Set<string>();
+  for (const { file, tsx } of sources) {
+    const sf = ts.createSourceFile(file, tsx, ts.ScriptTarget.Latest, false, ts.ScriptKind.TSX);
+    const visit = (node: ts.Node) => {
+      if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+        const attrs = new Map<string, ts.JsxAttribute>();
+        for (const attr of node.attributes.properties) {
+          if (ts.isJsxAttribute(attr) && ts.isIdentifier(attr.name)) attrs.set(attr.name.text, attr);
+        }
+        const value = (name: string) => {
+          const init = attrs.get(name)?.initializer;
+          return init && ts.isJsxExpression(init) ? init.expression : init;
+        };
+        const tag = ts.isIdentifier(node.tagName) ? node.tagName.text : "";
+        // An input is a field unless every type it can take is one that is not.
+        const types = wordsIn(value("type"));
+        const editable = attrs.has("contentEditable") &&
+          value("contentEditable")?.kind !== ts.SyntaxKind.FalseKeyword &&
+          wordsIn(value("contentEditable")).join() !== "false";
+        const field = tag === "textarea" || tag === "select" || editable ||
+          (tag === "input" && !(types.length > 0 && types.every((t) => NOT_FIELD_TYPE.test(t))));
+        if (field) wordsIn(value("className")).forEach((name) => out.add(name));
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+  }
+  return out;
+}
+
+function components(dir: string, acc: Source[] = []): Source[] {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) {
+      if (name !== "gen" && name !== "node_modules") components(path, acc);
+    } else if (name.endsWith(".tsx") && !name.endsWith(".test.tsx")) {
+      const tsx = readFileSync(path, "utf8");
+      if (/<(?:input|textarea|select)\b|contentEditable/.test(tsx)) acc.push({ file: relative(SRC, path), tsx });
+    }
+  }
+  return acc;
+}
+
+const FIELD_CLASSES = fieldClasses(components(SRC));
+
+/** The selector's own part, without the arguments of its pseudo-classes or
+ *  its attribute values: `.card:has(.x:focus-visible)` is about the card. */
+const ownPart = (s: string) => {
+  let out = "";
+  let depth = 0;
+  for (const c of s) {
+    if (c === "(" || c === "[") depth++;
+    else if (c === ")" || c === "]") depth--;
+    else if (depth === 0) out += c;
+  }
+  return out;
+};
 
 /** Splits `s` at each `sep` that stands outside brackets, so the spaces and
  *  commas inside `:is(…)` or `[type="…"]` never cut a selector apart. */
@@ -212,9 +317,10 @@ const splitOutside = (s: string, sep: RegExp) => {
 };
 
 /** The focused thing a selector names is a field: a text input, a textarea,
- *  a select, an editable page, or a carrier that stands for one. A leading `:is(…)` or
- *  `:where(…)` names a field when one of its choices does. */
-const namesField = (selector: string): boolean => {
+ *  a select, an editable page, a class the components put on one, or a
+ *  carrier that stands for one. A leading `:is(…)` or `:where(…)` names a
+ *  field when one of its choices does. */
+const namesField = (selector: string, classes: Set<string> = FIELD_CLASSES): boolean => {
   const subject = splitOutside(withoutNegations(selector), /[\s>+~]/).pop() ?? "";
   const group = /^:(?:is|where)\(/.exec(subject);
   if (group) {
@@ -225,15 +331,16 @@ const namesField = (selector: string): boolean => {
       else if (subject[i] === ")" && --depth === 0) { end = i; break; }
     }
     const rest = subject.slice(end + 1);
-    return splitOutside(subject.slice(group[0].length, end), /,/).some((choice) => namesField(choice + rest));
+    return splitOutside(subject.slice(group[0].length, end), /,/).some((choice) => namesField(choice + rest, classes));
   }
   if (FIELD_CARRIERS.some((c) => subject.startsWith(`${c}:`))) return true;
+  if ([...ownPart(subject).matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)].some(([, name]) => classes.has(name))) return true;
   if (/^(?:textarea|select)\b/.test(subject)) return true;
   if (/^\[contenteditable(?:="true")?\]/.test(subject)) return true;
   return /^input\b/.test(subject) && !NOT_FIELD_TYPES.test(subject);
 };
 
-function fieldAudit(): Finding[] {
+function fieldAudit(classes: Set<string> = FIELD_CLASSES): Finding[] {
   const out: Finding[] = [];
   for (const { file, css } of SHEETS) {
     for (const rule of rules(css)) {
@@ -242,7 +349,7 @@ function fieldAudit(): Finding[] {
       // The app-wide ring for every focusable kind; the field rule after it moves a field's inside.
       if (file === "shell.css" && rule.selectors.includes("[tabindex]:focus-visible")) continue;
       for (const selector of rule.selectors) {
-        if (!isFocusRule(selector) || !namesField(selector) || offset === INSIDE) continue;
+        if (!isFocusRule(selector) || !namesField(selector, classes) || offset === INSIDE) continue;
         out.push(`${file}:${rule.line} ${selector}  ->  outline-offset: ${offset} (a field's ring is inside its edge)`);
       }
     }
@@ -277,10 +384,28 @@ describe("a field wears the ring on its own edge", () => {
   });
 
   describe("the detector fails the shapes it exists to catch", () => {
-    const check = (css: string) => {
+    /** `tsx` stands in for the components, so a class's element is the one written here. */
+    const check = (css: string, tsx = "") => {
       const saved = SHEETS.splice(0, SHEETS.length, { file: "features/x.css", css });
-      try { return fieldAudit(); } finally { SHEETS.splice(0, SHEETS.length, ...saved); }
+      try { return fieldAudit(fieldClasses([{ file: "features/X.tsx", tsx }])); } finally { SHEETS.splice(0, SHEETS.length, ...saved); }
     };
+    it.each([
+      ['<textarea className="memo" />', ".memo:focus-visible { outline-offset: var(--app-ring-offset); }"],
+      ['<input className="name" />', ".form .name:focus-visible { outline-offset: var(--app-ring-offset); }"],
+      ['<select className="pick" />', ".pick.is-wide:focus-visible { outline-offset: var(--app-ring-offset); }"],
+      ['<div contentEditable className="page" />', ".page:focus-visible { outline-offset: var(--app-ring-offset); }"],
+      ['<textarea className="memo" />', ".x :is(.memo, .other):focus-visible { outline-offset: var(--app-ring-offset); }"],
+    ])("a class on a field, %s, ringed outside fails", (tsx, css) => {
+      expect(check(css, tsx).length).toBeGreaterThan(0);
+    });
+    it.each([
+      ['<textarea className="memo" />', ".memo:focus-visible { outline-offset: calc(-1 * var(--app-ring-offset)); }"],
+      ['<button className="go" />', ".go:focus-visible { outline-offset: var(--app-ring-offset); }"],
+      ['<input type="checkbox" className="tick" />', ".tick:focus-visible { outline-offset: var(--app-ring-offset); }"],
+      ['<textarea className="memo" />', ".card:has(.memo:focus-visible) { outline-offset: var(--app-ring-offset); }"],
+    ])("%s with %s passes", (tsx, css) => {
+      expect(check(css, tsx)).toEqual([]);
+    });
     it.each([
       ".app-next-form input:focus-visible { outline-offset: var(--app-ring-offset); }",
       ".notes textarea:focus-visible { outline-offset: var(--app-ring-offset); }",
@@ -305,6 +430,39 @@ describe("a field wears the ring on its own edge", () => {
       '.x [contenteditable="false"]:focus-visible { outline-offset: var(--app-ring-offset); }',
     ])("%s passes", (css) => {
       expect(check(css)).toEqual([]);
+    });
+  });
+
+  describe("the class reader finds the classes on field elements, and only those", () => {
+    const read = (tsx: string) => [...fieldClasses([{ file: "features/X.tsx", tsx }])].sort();
+    it.each([
+      ['<textarea id="doc" className="memo" value={text} onChange={(e) => set(e.target.value)} />', ["memo"]],
+      ['<select className="pick"><option /></select>', ["pick"]],
+      ['<input className="name" />', ["name"]],
+      ['<input type="email" className="mail" />', ["mail"]],
+      ['<input type={shown ? "text" : "password"} className="secret" />', ["secret"]],
+      ['<input className={join("ui-input", wide && "is-wide")} />', ["is-wide", "ui-input"]],
+      ["<input className={`ui-input ${extra}`} />", ["ui-input"]],
+      ['<input className={size === "wide" ? "big" : "small"} />', ["big", "small"]],
+      ['<div contentEditable className="page" />', ["page"]],
+      ['<div contentEditable="true" className="page" />', ["page"]],
+    ])("%s", (tsx, expected) => {
+      expect(read(tsx)).toEqual(expected);
+    });
+    it.each([
+      '<input type="checkbox" className="tick" />',
+      '<input type={"radio"} className="dot" />',
+      '<input type={many ? "checkbox" : "radio"} className="mark" />',
+      '<button className="go" />',
+      '<div tabIndex={0} className="row" />',
+      '<div contentEditable={false} className="still" />',
+      "<input className={`chip-${tone}`} />",
+    ])("%s holds no field class", (tsx) => {
+      expect(read(tsx)).toEqual([]);
+    });
+    it("reads the app's own components: a reader that finds nothing would pass every sheet", () => {
+      // The search field's own input, a class on a native input in a shared component.
+      expect(FIELD_CLASSES).toContain("ui-search-input");
     });
   });
 });
