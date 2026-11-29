@@ -60,7 +60,7 @@
   display: grid;
   gap: var(--app-space-1);
   margin-bottom: var(--app-space-3);
-  padding: 10px var(--app-space-3);
+  padding: var(--app-space-2) var(--app-space-3);
   border: 1px solid var(--app-warning-line);
   border-radius: var(--app-radius-md);
   /* The tint lies on the panel ground, not on the page: a status wash over a
@@ -260,7 +260,7 @@
      and over the register's gutter. This is what lets the name ellipsise. */
   min-width: 0;
   gap: var(--app-space-1);
-  padding: 5px var(--app-space-2);
+  padding: var(--app-space-1) var(--app-space-2);
   border: 1px solid transparent;
   border-radius: var(--app-radius-sm);
   background: transparent;
@@ -807,7 +807,7 @@
    carries its own padding and ink; this sheet styles none. */
 
 .ledger-loading {
-  padding: 48px var(--app-space-2);
+  padding: var(--app-space-6) var(--app-space-2);
   color: var(--app-text-muted);
   text-align: center;
 }

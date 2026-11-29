@@ -132,7 +132,7 @@
 
 .intel-error {
   margin-top: var(--app-space-3);
-  padding: 10px var(--app-space-3);
+  padding: var(--app-space-2) var(--app-space-3);
   border: 1px solid var(--app-danger);
   border-radius: var(--app-radius-md);
   background: var(--app-danger-soft);
@@ -360,7 +360,7 @@
   align-items: center;
   gap: var(--app-space-4);
   margin-top: var(--app-space-4);
-  padding: 14px var(--app-space-4);
+  padding: var(--app-space-3) var(--app-space-4);
   border: 1px solid var(--app-action-line);
   border-radius: var(--app-radius-md);
 }
@@ -764,7 +764,7 @@
   flex-wrap: wrap;
   gap: var(--app-space-1) var(--app-space-2);
   margin: 0;
-  padding: 9px var(--app-space-3);
+  padding: var(--app-space-2) var(--app-space-3);
   border: 1px solid var(--app-border-strong);
   border-left-width: 3px;
   border-radius: var(--app-radius-md);
@@ -814,7 +814,7 @@
   align-items: center;
   gap: var(--app-space-2);
   min-height: var(--app-control-md);
-  padding: 4px var(--app-space-3);
+  padding: var(--app-space-1) var(--app-space-3);
   border-top: 1px solid var(--app-border);
   color: var(--app-text);
   font-family: var(--app-font-sans);
@@ -873,7 +873,7 @@
   flex-wrap: wrap;
   gap: var(--app-space-3);
   margin-top: var(--app-space-3);
-  padding: 12px var(--app-space-4);
+  padding: var(--app-space-3) var(--app-space-4);
   border: 1px solid var(--app-border-strong);
   border-radius: var(--app-radius-md);
   background: var(--app-action-soft);

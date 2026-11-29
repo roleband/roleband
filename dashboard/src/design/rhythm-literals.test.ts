@@ -52,4 +52,30 @@ describe("rhythm literals only fall", () => {
     expect(literalsIn(".c { padding: var(--app-space-2); width: 24px; height: 12px; }")).toHaveLength(0);
     expect(literalsIn(".d { /* padding: 12px */ margin: calc(var(--app-space-2) - 2px); }")).toHaveLength(0);
   });
+
+  it.each([
+    "padding-inline-start", "padding-inline-end", "padding-block-start", "padding-block-end",
+    "margin-inline-start", "margin-inline-end", "margin-block-start", "margin-block-end",
+    "border-top-left-radius", "border-top-right-radius",
+    "border-bottom-right-radius", "border-bottom-left-radius",
+  ])("reads %s, and a token there is none", (prop) => {
+    expect(literalsIn(`.e { ${prop}: 12px; }`)).toEqual([`${prop}: 12px`]);
+    expect(literalsIn(`.e { ${prop}: var(--app-space-2); }`)).toEqual([]);
+  });
+
+  it("leaves dimensions and look-alike properties out", () => {
+    expect(literalsIn(
+      ".f { width: 12px; min-width: 24px; border-top-width: 6px; inset-inline-start: 12px; " +
+        "scroll-padding-inline-start: 12px; scroll-margin-top: 12px; }",
+    )).toEqual([]);
+  });
+
+  it("counts a literal beside a token, never a px inside a function", () => {
+    expect(literalsIn(".g { padding: var(--app-space-2) 12px; }")).toEqual(["padding: var(--app-space-2) 12px"]);
+    expect(literalsIn(".g { padding: var(--app-space-2) var(--app-space-3); }")).toEqual([]);
+    expect(literalsIn(".g { padding: calc((var(--app-control-sm) - 12px) / 2) 10px; }")).toHaveLength(1);
+    expect(literalsIn(".g { gap: clamp(8px, 2vw, 24px) 12px; }")).toHaveLength(1);
+    expect(literalsIn(".g { padding: 6px max(6px, env(safe-area-inset-bottom, 8px)); }")).toHaveLength(2);
+    expect(literalsIn(".g { margin: var(--app-space-2, 12px); }")).toEqual([]);
+  });
 });
