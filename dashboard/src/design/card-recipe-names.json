@@ -1,6 +1,5 @@
 [
   "design/dataviz.css :: [data-design-system=\"app\"] .kpi",
-  "features/applications/applications.css :: .app-panel",
   "features/companies/CompaniesSection.css :: .ledger-add-card",
   "features/intelligence/IntelligenceSection.css :: .intel-card",
   "features/intelligence/activity/activity.css :: .activity-inspector",

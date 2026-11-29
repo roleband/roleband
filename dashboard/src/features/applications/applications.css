@@ -1614,13 +1614,6 @@
   flex: 1;
 }
 
-.app-panel {
-  padding: var(--app-space-3) var(--app-space-4);
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-lg);
-  background: var(--app-surface);
-}
-
 .app-panel-title {
   margin: 0;
   color: var(--app-text-faint);
