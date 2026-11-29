@@ -1,62 +1,17 @@
-import { expect, mockGet, test, viewChoices } from "./fixtures";
+import { expect, test, viewChoices } from "./fixtures";
 import { msg } from "../../src/test/msg";
 import {
   duplicateProposalFixture,
   duplicateVerdictFixture,
-  facetsFixture,
   jobDetailFixture,
   jobDetailRowFixture,
-  jobListFixture,
-  notificationsFixture,
   relationshipAssessmentFixture,
   statsFixture,
-  statusFixture,
 } from "../../src/test/fixtures";
-
-const longSharedDescription = Array.from(
-  { length: 48 },
-  (_, index) => `- Shared responsibility ${index + 1}`,
-).join("\n");
+import { installReviewRoutes } from "./reviewHarness";
 
 test.beforeEach(async ({ page }) => {
-  await page.route("/api/stats", (route) => route.fulfill({ json: statsFixture }));
-  await page.route("/api/status", (route) => route.fulfill({ json: statusFixture }));
-  await mockGet(page, "/api/facets**", (route) => route.fulfill({ json: facetsFixture }));
-  await page.route("/api/notifications**", (route) => route.fulfill({ json: notificationsFixture }));
-  await page.route("/api/jobs?**", (route) => route.fulfill({ json: jobListFixture }));
-  await page.route("/api/twins/review?**", (route) =>
-    route.fulfill({ json: { total: 0, limit: 50, offset: 0, items: [] } }),
-  );
-  await page.route("/api/lineage/review?**", (route) => {
-    const history = new URL(route.request().url()).searchParams.get("status") === "reviewed";
-    return route.fulfill({ json: history ? {
-      total: 1, limit: 20, offset: 0, items: [{
-        link: duplicateProposalFixture({ id: 6, job_id: 100, prior_job_id: 99, relation: "duplicate", method: "title+embedding", status: "rejected", score: 0.972, gap_days: 0, decision: "different", reviewed_at: "2026-07-15T15:00:00Z" }),
-        prior: jobDetailRowFixture({ id: 99, req_id: "REQ-OLD", title: "Staff Software Engineer, Platform", url: "https://example.test/jobs/99" }),
-        job: jobDetailRowFixture({ id: 100, req_id: "REQ-NEW", title: "Staff Software Engineer, Payments", url: "https://example.test/jobs/100" }),
-        diff: { title: { from: "Staff Software Engineer, Platform", to: "Staff Software Engineer, Payments" } },
-      }],
-    } : {
-      total: 1,
-      limit: 50,
-      offset: 0,
-      items: [{
-        link: duplicateProposalFixture({
-          id: 7, job_id: 102, prior_job_id: 101, relation: "duplicate", score: 0.94, gap_days: 0,
-          reasons: ["concurrent identical-title postings"],
-        }),
-        prior: jobDetailRowFixture({
-          id: 101, req_id: "REQ-A", title: "Staff Software Engineer", url: "https://example.test/jobs/101",
-          description_sections: [{ key: "qualifications", title: "Qualifications", content: `${longSharedDescription}\n- Five years of platform experience` }],
-        }),
-        job: jobDetailRowFixture({
-          id: 102, req_id: "REQ-B", title: "Staff Software Engineer", url: "https://example.test/jobs/102",
-          description_sections: [{ key: "qualifications", title: "Qualifications", content: `${longSharedDescription}\n- Experience with platform systems` }],
-        }),
-        diff: {},
-      }],
-    }});
-  });
+  await installReviewRoutes(page);
 });
 
 /* The number the reviewer reads is the BACKLOG, not the page.
@@ -196,6 +151,60 @@ test("description comparison reveals and filters detected passage differences", 
   await reviewMain.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
   await expect(page.getByRole("region", { name: "Make a decision" })).toBeInViewport();
   await expect(page.getByRole("button", { name: /Same role/ })).toBeInViewport();
+});
+
+/* The ledger's heads and tags are labels (docs/ui.md, "Text selection"): a
+   drag down the compared values copies the values and skips the field names
+   and "Same" tags between them, and a drag across the column heads copies
+   nothing. The drag runs from the title's value to the Level value, each
+   point on the value's own text. The window is tall enough that the rows
+   dragged over stay clear of the fixed console. "Status" is not
+   checked: the folded run's range ("Status–Age") is selectable text the drag
+   passes. */
+test("a drag down the ledger copies its values and none of its labels", async ({ page, isMobile }) => {
+  test.skip(isMobile, "drag-to-select is a pointer gesture; touch selects by long-press");
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  await page.goto("/review");
+  const ledger = page.getByRole("region", { name: "Side by side" });
+  await ledger.getByRole("button", { name: "Show 12 identical fields" }).click();
+  const title = ledger.getByRole("row", { name: /^Title/ }).getByRole("cell");
+  const level = ledger.getByRole("row", { name: /^Level/ }).getByRole("cell");
+  await expect(level).toContainText("Staff");
+  const selectionAfterDrag = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
+    await page.evaluate(() => window.getSelection()?.removeAllRanges());
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 12 });
+    const text = await page.evaluate(() => window.getSelection()?.toString() ?? "");
+    await page.mouse.up();
+    return text.replace(/\s+/g, " ").trim();
+  };
+
+  /* A point on a value's own text: the cells are flex boxes, so a point in
+     the empty space around the text does not resolve to it. */
+  const onText = (cell: typeof title, edge: "start" | "end") => cell.evaluate((element, at) => {
+    const text = [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).pop()!;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const { left, right, top, height } = range.getBoundingClientRect();
+    return { x: at === "start" ? left + 2 : right - 1, y: top + height / 2 };
+  }, edge);
+  const start = await onText(title, "start");
+  const end = await onText(level, "end");
+  const consoleTop = (await page.getByRole("region", { name: "Make a decision" }).boundingBox())!.y;
+  expect(end.y, "the Level row is under the decision console").toBeLessThan(consoleTop);
+  const values = await selectionAfterDrag(start, end);
+  expect(values).toContain("Staff Software Engineer");
+  expect(values).toMatch(/Staff$/);
+  for (const label of ["Same", "Title", "fields", "Level"]) {
+    expect(values, `the "${label}" label was copied`).not.toMatch(new RegExp(`\\b${label}\\b`, "i"));
+  }
+
+  const heads = (await ledger.getByRole("row").first().boundingBox())!;
+  expect(await selectionAfterDrag(
+    { x: heads.x + 4, y: heads.y + heads.height / 2 },
+    { x: heads.x + heads.width - 4, y: heads.y + heads.height / 2 },
+  )).toBe("");
 });
 
 test("decision history is a full workspace and past choices can be expanded and changed", async ({ page }) => {

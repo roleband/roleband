@@ -122,7 +122,7 @@ export function ReviewHistory({
   return (
     <section className="review-history" aria-label={duplicatesReviewHistoryDecided2()}>
       <header className="review-history-head">
-        <div><span className="review-case-index">{duplicatesReviewHistoryDecided()}</span><h2>{duplicatesReviewHistoryEveryJudgmentReadyToRevisit()}</h2></div>
+        <div><span className="eyebrow">{duplicatesReviewHistoryDecided()}</span><h2>{duplicatesReviewHistoryEveryJudgmentReadyToRevisit()}</h2></div>
         <SearchField
           className="review-history-search"
           label={duplicatesReviewHistorySearchDecisions()}
@@ -169,7 +169,7 @@ export function ReviewHistory({
                   </span>
                   <span className="review-history-titles"><strong>{item.job.title}</strong><small>{companyName(item.prior.company)} · {fmtDate(item.link.reviewed_at)}</small></span>
                   <span className="review-history-score">
-                    {score !== null && <>{score}<small>{duplicatesReviewHistorySystemScore()}</small></>}
+                    {score !== null && <>{score}<small className="eyebrow">{duplicatesReviewHistorySystemScore()}</small></>}
                   </span>
                   <span className="review-history-chevron" aria-hidden="true">
                     <Icon name="chevronDown" size={12} />

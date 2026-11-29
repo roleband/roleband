@@ -9,8 +9,11 @@
  * same name the shell grid reads, so this sheet consumes no token outside the
  * promoted system.
  *
- * Shared components that render here bring their own paint: CompanyChip
- * (.chip, design/surfaces.css) in the casebar.
+ * Shared pieces that render here bring their own paint: CompanyChip (.chip,
+ * design/surfaces.css) in the casebar, and the small uppercase labels, which
+ * wear `.eyebrow` (faint, or `.eyebrow-muted` for the ledger's field column and
+ * the columns it compares). Rules here only place them, and the "Same" tag
+ * draws its own outline around the label.
  */
 
 /* ---- shell --------------------------------------------------------------- */
@@ -186,20 +189,6 @@
   border-left: 0;
 }
 
-/* Column heads are chrome: uppercase mono on the `whisper` tier. */
-.review-ledger thead th {
-  color: var(--app-text-faint);
-  font-family: var(--app-font-mono);
-  font-size: var(--app-type-whisper);
-  font-weight: var(--app-type-whisper-weight);
-  letter-spacing: var(--app-type-whisper-track);
-  text-transform: uppercase;
-}
-
-.review-ledger thead th:not(:first-child) {
-  color: var(--app-text-muted);
-}
-
 /* The field label stacks over its "Different" tag: at these sizes the pair
    does not fit side-by-side in the label column, and a tag wrapping mid-word
    is worse than a second line. */
@@ -208,12 +197,6 @@
   align-items: flex-start;
   justify-content: center;
   gap: 2px;
-  color: var(--app-text-muted);
-  font-family: var(--app-font-mono);
-  font-size: var(--app-type-whisper);
-  font-weight: var(--app-type-whisper-weight);
-  letter-spacing: var(--app-type-whisper-track);
-  text-transform: uppercase;
 }
 
 .review-ledger tbody th small {
@@ -270,12 +253,6 @@
   padding: 1px 6px;
   border: 1px solid var(--app-border);
   border-radius: var(--app-radius-sm);
-  color: var(--app-text-faint);
-  font-family: var(--app-font-mono);
-  font-size: var(--app-type-whisper);
-  font-weight: var(--app-type-whisper-weight);
-  letter-spacing: var(--app-type-whisper-track);
-  text-transform: uppercase;
 }
 
 /* The two destinations sit apart on one line: a button-shaped way into the
@@ -294,7 +271,6 @@
   justify-content: flex-start;
   flex-direction: row;
   gap: var(--app-space-1);
-  color: var(--app-text-faint);
 }
 
 .review-ledger tr.review-ledger-run th strong {
@@ -366,15 +342,6 @@
   justify-content: center;
   flex-direction: column;
   padding: var(--app-space-1) var(--app-space-2);
-}
-
-.review-decision-intro span {
-  color: var(--app-text-faint);
-  font-family: var(--app-font-mono);
-  font-size: var(--app-type-whisper);
-  font-weight: var(--app-type-whisper-weight);
-  letter-spacing: var(--app-type-whisper-track);
-  text-transform: uppercase;
 }
 
 .review-decision-intro strong {
@@ -537,15 +504,6 @@
   min-width: 0;
 }
 
-.review-console-assessment span {
-  color: var(--app-text-faint);
-  font-family: var(--app-font-mono);
-  font-size: var(--app-type-whisper);
-  font-weight: var(--app-type-whisper-weight);
-  letter-spacing: var(--app-type-whisper-track);
-  text-transform: uppercase;
-}
-
 .review-console-assessment strong {
   font-size: var(--app-type-body);
   font-weight: var(--app-weight-name);
@@ -683,16 +641,6 @@
   margin: var(--app-space-2) 0 var(--app-space-4);
 }
 
-/* The archive eyebrow is chrome on the `whisper` tier. */
-.review-case-index {
-  color: var(--app-text-faint);
-  font-family: var(--app-font-mono);
-  font-size: var(--app-type-whisper);
-  font-weight: var(--app-type-whisper-weight);
-  letter-spacing: var(--app-type-whisper-track);
-  text-transform: uppercase;
-}
-
 .review-history-head h2 {
   margin: var(--app-space-1) 0 0;
   font-size: var(--app-type-screen);
@@ -811,11 +759,6 @@
 .review-history-score small {
   display: block;
   margin-top: 3px;
-  color: var(--app-text-faint);
-  font-size: var(--app-type-whisper);
-  font-weight: var(--app-type-whisper-weight);
-  letter-spacing: var(--app-type-whisper-track);
-  text-transform: uppercase;
 }
 
 .review-history-chevron {

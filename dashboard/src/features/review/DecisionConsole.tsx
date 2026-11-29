@@ -88,7 +88,7 @@ function ConsoleAssessment({ result }: { result: DuplicateLLMAssessment }) {
   return (
     <section className={`review-console-assessment assessment-${answer.recommendation}`} aria-label={duplicatesDecisionConsoleLocalModelAssessment()}>
       <div>
-        <span>{duplicatesDecisionConsoleAiJudgment()}</span>
+        <span className="eyebrow">{duplicatesDecisionConsoleAiJudgment()}</span>
         <strong>{recommendation}</strong>
         <b>{confidence}</b>
       </div>
@@ -115,7 +115,7 @@ export function DecisionBar({
   return (
     <section className="review-decision-bar" aria-label={duplicatesDecisionConsoleMakeADecision2({ choice: (current) ? "yes" : "no" })}>
       <div className="review-decision-intro">
-        <span>{duplicatesDecisionConsoleYourJudgment({ choice: (current) ? "yes" : "no" })}</span>
+        <span className="eyebrow">{duplicatesDecisionConsoleYourJudgment({ choice: (current) ? "yes" : "no" })}</span>
         <strong>{duplicatesDecisionConsoleWhatIsTheRelationship()}</strong>
       </div>
       <div className="review-decision-options">

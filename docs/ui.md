@@ -525,7 +525,7 @@ writing a box, label or table of a screen's own:
 | Job | Class | Sheet |
 |---|---|---|
 | A card without `Card`'s heading, inset `space-5` (`space-4` below 640px) | `.panel` | `design/overlays.css` |
-| A small uppercase label: a kicker, a group or column head, in faint ink. A role that needs another ink adds a rule that sets only the colour | `.eyebrow` | `design/surfaces.css` |
+| A small uppercase label: a kicker, a group or column head, in faint ink; `.eyebrow-muted` beside it for muted ink. It is chrome, so it is not selectable ([Text selection](#text-selection)). A role that needs another ink adds a rule that sets only the colour | `.eyebrow`, `.eyebrow-muted` | `design/surfaces.css` |
 | A table of rows with uppercase column heads and hairline rows; `.num` cells right-aligned in tabular figures | `.data-table` | `design/surfaces.css` |
 | A compact table of figures by row, its row heads apart from its column heads. A screen that uses it imports the sheet itself | `.traj-table` | `patterns/figure-table.css` |
 | A dialog's form: fields and labels in one grid, and its action row, with a destructive action set apart by `.is-leading`. A screen that uses it imports the sheet itself | `.ledger-form`, `.ledger-form-actions` | `design/materials/register-material.css` |

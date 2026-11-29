@@ -80,9 +80,9 @@ export function ComparisonLedger({ prior, job }: { prior: Job; job: Job }) {
       <table className="review-ledger" role="table">
         <thead role="rowgroup">
           <tr role="row">
-            <th scope="col" role="columnheader">{duplicatesComparisonLedgerField()}</th>
-            <th scope="col" role="columnheader"><span>{duplicatesComparisonLedgerEarlierPosting()}</span></th>
-            <th scope="col" role="columnheader"><span>{duplicatesComparisonLedgerNewerPosting()}</span></th>
+            <th scope="col" role="columnheader" className="eyebrow">{duplicatesComparisonLedgerField()}</th>
+            <th scope="col" role="columnheader" className="eyebrow eyebrow-muted"><span>{duplicatesComparisonLedgerEarlierPosting()}</span></th>
+            <th scope="col" role="columnheader" className="eyebrow eyebrow-muted"><span>{duplicatesComparisonLedgerNewerPosting()}</span></th>
           </tr>
         </thead>
         <tbody role="rowgroup">
@@ -93,9 +93,9 @@ export function ComparisonLedger({ prior, job }: { prior: Job; job: Job }) {
             return (
               <Fragment key={runKey}>
                 <tr className={`is-same review-ledger-run${open ? " is-expanded" : ""}`} role="row">
-                  <th scope="row" role="rowheader"><strong>{group.rows.length}</strong><span>{duplicatesComparisonLedgerFields()}</span></th>
+                  <th scope="row" role="rowheader" className="eyebrow"><strong>{group.rows.length}</strong><span>{duplicatesComparisonLedgerFields()}</span></th>
                   <td colSpan={2} className="review-ledger-shared" role="cell">
-                    <span className="review-ledger-same">{duplicatesComparisonLedgerSame()}</span>
+                    <span className="review-ledger-same eyebrow">{duplicatesComparisonLedgerSame()}</span>
                     <span className="review-ledger-run-range">{group.rows[0].label}–{group.rows[group.rows.length - 1].label}</span>
                     <Button
                       variant="link"
@@ -127,13 +127,13 @@ function ComparisonLedgerRow(
   const cell = (side: 0 | 1) => row.value(pair[side]);
   return (
     <tr className={`${same ? "is-same" : "is-different"}${row.key === "title" ? " is-title" : ""}${runDetail ? " is-run-detail" : ""} row-${row.key}`} role="row">
-      <th scope="row" role="rowheader">
+      <th scope="row" role="rowheader" className="eyebrow eyebrow-muted">
         <span>{row.fullLabel ? <Abbr short={row.label} full={row.fullLabel} /> : row.label}</span>
         {!same && <small>{duplicatesComparisonLedgerDifferent()}</small>}
       </th>
       {same ? (
         <td colSpan={2} className="review-ledger-shared" role="cell">
-          <span className="review-ledger-same">{duplicatesComparisonLedgerSame()}</span>
+          <span className="review-ledger-same eyebrow">{duplicatesComparisonLedgerSame()}</span>
           {cell(0)}
         </td>
       ) : (
@@ -156,7 +156,7 @@ function ComparisonLedgerLinks({ pair }: { pair: readonly [Job, Job] }) {
   const sides = ["earlier", "newer"] as const;
   return (
     <tr className="row-links" role="row">
-      <th scope="row" role="rowheader"><span>{duplicatesComparisonLedgerLinks()}</span></th>
+      <th scope="row" role="rowheader" className="eyebrow eyebrow-muted"><span>{duplicatesComparisonLedgerLinks()}</span></th>
       {pair.map((job, i) => (
         <td key={job.id} role="cell">
           <JobLinkRow
