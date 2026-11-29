@@ -3,7 +3,7 @@
    Nothing here filters, sorts or searches — those own their own files. */
 
 import { msg } from "../../src/test/msg";
-import { expect, test } from "./fixtures";
+import { expect, mockGet, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 import { jobFixture, jobListFixture, statusFixture } from "../../src/test/fixtures";
 import { deepList, detail, installBoardRoutes, twoJobList } from "./boardHarness";
@@ -599,3 +599,30 @@ for (const width of [1440, 2000]) {
     expect(Math.abs(toolbarRight - rowRight), `toolbar ${toolbarRight} vs row ${rowRight}`).toBeLessThanOrEqual(1);
   });
 }
+
+test("a drag across the search's interpreted filters copies none of its label", async ({ page, isMobile }) => {
+  test.skip(isMobile, "drag-to-select is a pointer gesture; touch selects by long-press");
+  await mockGet(page, "/api/jobs?**", (route) => route.fulfill({ json: {
+    ...twoJobList,
+    parsed: {
+      company: ["google"], level_band: ["staff"], family: [], workplace_type: [], location_group: [],
+      comp_min: null, comp_max: null, remainder: "",
+    },
+  } }));
+  await page.goto("/");
+  const group = page.getByRole("group", { name: "Interpreted filters" });
+  await expect(group).toContainText("Interpreted as");
+  const box = (await group.boundingBox())!;
+  await page.evaluate(() => window.getSelection()?.removeAllRanges());
+  await page.mouse.move(box.x + 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2, { steps: 12 });
+  const copied = await page.evaluate(() => window.getSelection()?.toString() ?? "");
+  await page.mouse.up();
+  expect(copied.trim()).toBe("");
+
+  // The list under it is content: a role's title still copies.
+  const title = page.getByText(twoJobList.items[0].title, { exact: true }).first();
+  await title.dblclick();
+  expect(await page.evaluate(() => window.getSelection()?.toString() ?? "")).not.toBe("");
+});

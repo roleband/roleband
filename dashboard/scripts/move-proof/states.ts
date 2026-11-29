@@ -1,12 +1,15 @@
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { duplicateProposalFixture, jobDetailFixture, jobDetailRowFixture, relationshipAssessmentFixture } from "../../src/test/fixtures";
-import { mockGet } from "../../tests/ux/fixtures";
+import { mockGet, viewChoices } from "../../tests/ux/fixtures";
 import { decidedPair, installReviewRoutes, queuedPair } from "../../tests/ux/reviewHarness";
 import { installSettingsRoutes, syncSchedule } from "../../tests/ux/settingsHarness";
+import { installBoardRoutes, twoJobList } from "../../tests/ux/boardHarness";
+import { companyList, scopeCatalog, scopePreview } from "../../tests/ux/scopeFixtures";
 import { showAdvancedInsights } from "../../tests/ux/insightsView";
 import {
-  facetsFixture, historyFixture, jobListFixture, notificationsFixture, overviewFixture, statsFixture, statusFixture,
+  facetsFixture, historyFixture, jobListFixture, notificationsFixture, overviewFixture, picksStateFixture, statsFixture,
+  statusFixture, usageStateFixture,
 } from "../../src/test/fixtures";
 
 /** One screen state the capture records: the routes it needs, the address it
@@ -231,5 +234,80 @@ const statistics: MoveProofState[] = [
   },
 ];
 
+/* Profile › Direction, the walk (`features/scope/walk/`), with the routes
+   profile.spec.ts answers. */
+const installProfileRoutes = async (page: Page) => {
+  await viewChoices(page);
+  await mockGet(page, "/api/picks/state", (route) => route.fulfill({ json: picksStateFixture() }));
+  await mockGet(page, "/api/companies/names", (route) => route.fulfill({ json: { names: {} } }));
+  await mockGet(page, "/api/compare-selection**", (route) => route.fulfill({ json: { job_ids: [] } }));
+  await mockGet(page, "/api/settings/locale", (route) => route.fulfill({ json: { language: "en", region: null } }));
+  await mockGet(page, "/api/usage", (route) => route.fulfill({ json: usageStateFixture("declined") }));
+  await mockGet(page, "/api/scope/rules", (route) => route.fulfill({ json: { rules: [] } }));
+  await mockGet(page, "/api/stats", (route) => route.fulfill({ json: statsFixture }));
+  await mockGet(page, "/api/status", (route) => route.fulfill({ json: statusFixture }));
+  await mockGet(page, "/api/companies/directory/status", (route) => route.fulfill({ json: {
+    size: 0, following: false, since: null, checked: 0, to_check: 0, with_roles: 0, waiting_for_power: false,
+  } }));
+  await mockGet(page, "/api/facets**", (route) => route.fulfill({ json: facetsFixture }));
+  await mockGet(page, "/api/notifications**", (route) => route.fulfill({ json: notificationsFixture }));
+  await mockGet(page, "/api/jobs?**", (route) => route.fulfill({ json: jobListFixture }));
+  await mockGet(page, "/api/scope/catalog", (route) => route.fulfill({ json: scopeCatalog }));
+  await page.route("/api/scope/preview", (route) => route.fulfill({ json: scopePreview }));
+  await mockGet(page, "/api/scope/places?**", (route) => route.fulfill({ json: { places: [], unions: [] } }));
+  await mockGet(page, "/api/profile", (route) => route.fulfill({ json: { profile: null, scope_configured: true } }));
+  await mockGet(page, "/api/profile/suggestions", (route) => route.fulfill({ json: { suggestions: [] } }));
+  await mockGet(page, "/api/profile/pay-floor", (route) => route.fulfill({ json: { pay_floor: null } }));
+  await mockGet(page, "/api/companies", (route) => route.fulfill({ json: companyList }));
+};
+const walkLists = (page: Page) => page.getByRole("group", { name: "Choose a list, then tick what goes in it" });
+const openWorld = async (page: Page) => {
+  await page.getByRole("tablist", { name: "Steps" }).getByRole("tab", { name: "World", exact: true }).click();
+  await expect(walkLists(page)).toBeVisible();
+};
+const walk: MoveProofState[] = [
+  {
+    name: "walk-world",
+    path: "/profile/direction",
+    routes: installProfileRoutes,
+    ready: openWorld,
+  },
+  {
+    /* A tick in "Not interested in", read from the other list: its card
+       carries the tag that names the list it is in. */
+    name: "walk-world-other-list",
+    path: "/profile/direction",
+    routes: installProfileRoutes,
+    ready: async (page) => {
+      await openWorld(page);
+      await walkLists(page).getByRole("radio", { name: "Not interested in" }).check();
+      await page.getByRole("group", { name: "Not interested in" }).getByLabel("Logistics & Fulfillment").check();
+      await walkLists(page).getByRole("radio", { name: "Interested in", exact: true }).check();
+      await expect(page.locator(".walk-cards .select-card.is-other").first()).toBeVisible();
+    },
+  },
+];
+
+/* The Radar with a search the server read as filters. */
+const radar: MoveProofState[] = [
+  {
+    name: "radar-interpreted",
+    path: "/",
+    routes: async (page) => {
+      await installBoardRoutes(page);
+      await mockGet(page, "/api/jobs?**", (route) => route.fulfill({ json: {
+        ...twoJobList,
+        parsed: {
+          company: ["google"], level_band: ["staff"], family: [], workplace_type: [], location_group: [],
+          comp_min: null, comp_max: null, remainder: "",
+        },
+      } }));
+    },
+    ready: async (page) => {
+      await expect(page.getByRole("group", { name: "Interpreted filters" })).toBeVisible();
+    },
+  },
+];
+
 /** The state sets the capture knows, by name (`--states review`). */
-export const STATE_SETS: Record<string, MoveProofState[]> = { review, schedule, statistics };
+export const STATE_SETS: Record<string, MoveProofState[]> = { review, schedule, statistics, walk, radar };

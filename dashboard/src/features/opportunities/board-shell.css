@@ -180,15 +180,6 @@
   margin: 0;
 }
 
-.search-interp .si-label {
-  color: var(--app-text-faint);
-  font-family: var(--app-font-mono);
-  font-size: var(--app-type-whisper);
-  font-weight: var(--app-type-whisper-weight);
-  text-transform: uppercase;
-  letter-spacing: var(--app-type-whisper-track);
-}
-
 .si-chip .k {
   color: var(--app-text-faint);
   font-family: var(--app-font-mono);

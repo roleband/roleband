@@ -634,9 +634,11 @@ describe("whisper is recognition text", () => {
 
   it("every whisper rule is uppercase at the one recipe (weight + tracking tokens)", () => {
     expect(offenders).toEqual([]);
-    // The sweep reached the app: fewer than this means a screen fell back to
-    // the chrome floor for its recognition labels.
-    expect(rules).toBeGreaterThanOrEqual(55);
+    // The sweep reached the app: fewer than this means a sheet fell out of
+    // the walk or a screen fell back to the chrome floor for its recognition
+    // labels. A label moved onto `.eyebrow` takes its rule away, so a move
+    // lowers this floor by the rules it removes.
+    expect(rules).toBeGreaterThanOrEqual(54);
   });
 
   it("the recipe tokens themselves meet the contract: weight >= 650, tracking >= 0.09em", () => {
