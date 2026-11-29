@@ -165,7 +165,7 @@ const openSheet = async (page: Page) => {
 };
 const timers = async (page: Page) => {
   await installSettingsRoutes(page);
-  await page.route("/api/schedule?**", (route) => route.fulfill({ json: timerSchedule }));
+  await mockGet(page, "/api/schedule?**", (route) => route.fulfill({ json: timerSchedule }));
 };
 const schedule: MoveProofState[] = [
   {

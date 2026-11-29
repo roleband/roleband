@@ -8,7 +8,7 @@
    schedule route carries `?tz=`, so every pattern here allows a query. */
 
 import { msg } from "../../src/test/msg";
-import { expect, test } from "./fixtures";
+import { expect, mockGet, test } from "./fixtures";
 import { installSettingsRoutes, syncSchedule } from "./settingsHarness";
 
 test.beforeEach(async ({ page }) => {
@@ -517,7 +517,7 @@ test("the clock resists text selection while the agenda beside it stays copyable
 
 test("a drag across the schedule copies its values and none of its labels", async ({ page, isMobile }) => {
   test.skip(isMobile, "drag-to-select is a pointer gesture; touch selects by long-press");
-  await page.route("/api/schedule?**", (route) => route.fulfill({ json: timerSchedule }));
+  await mockGet(page, "/api/schedule?**", (route) => route.fulfill({ json: timerSchedule }));
   await page.setViewportSize({ width: 1440, height: 1100 });
   await page.goto("/settings/schedule");
   const region = page.getByRole("region", { name: "Schedule" });
