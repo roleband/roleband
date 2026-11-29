@@ -2,7 +2,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import type { ReactElement } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, type Notification, type NotificationList } from "../../api";
 import { ApiError } from "../../api/transport";
 import { ToastProvider } from "../../ui/Toast";
@@ -486,5 +486,83 @@ describe("NotificationScreen — the register", () => {
       within(read as HTMLElement).queryByText("unread"),
       "a read row claims to be unread",
     ).toBeNull();
+  });
+});
+
+describe("NotificationScreen, a live scan", () => {
+  /** A scan still collecting: its row's progress moves on the server, so the page re-reads. */
+  const liveScan = item({
+    id: 3,
+    category: "sync_started",
+    title: "Scan started",
+    run_id: 9,
+    source_type: "run",
+    meta: {
+      sync_state: "running",
+      progress: {
+        phase: "collecting", percent: 25, companies_total: 8, companies_collected: 4, companies_recorded: 0,
+        companies_scraping: 4, companies_failed: 0, opportunities_detected: 312, opportunities_recorded: 0,
+        opportunities_pending: 312,
+      },
+    },
+  });
+
+  let visibility: DocumentVisibilityState = "visible";
+  const show = (state: DocumentVisibilityState) =>
+    act(() => {
+      visibility = state;
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+  const flush = () => act(async () => {
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+  });
+  const tick = async (ms: number) => {
+    act(() => vi.advanceTimersByTime(ms));
+    await flush();
+  };
+  const reads = () => vi.mocked(api.notifications).mock.calls.length;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+    visibility = "visible";
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    Reflect.deleteProperty(document, "visibilityState");
+  });
+
+  it("re-reads the page every 15 seconds while the page is visible, never while it is hidden, and at once on return", async () => {
+    vi.mocked(api.notifications).mockImplementation(async () => list({ total: 3, items: [...list().items, liveScan] }));
+    render(withProviders(<NotificationScreen />));
+    await flush();
+    expect(screen.getByText("Scan started")).toBeVisible();
+    const loaded = reads();
+
+    // Visible: the first refresh comes one interval after the load, not at once.
+    await tick(14_999);
+    expect(reads()).toBe(loaded);
+    await tick(1);
+    expect(reads()).toBe(loaded + 1);
+
+    show("hidden");
+    await tick(4 * 15_000);
+    expect(reads(), "a hidden page kept re-reading the notifications").toBe(loaded + 1);
+
+    show("visible");
+    await flush();
+    expect(reads()).toBe(loaded + 2);
+    // The re-read keeps the rows on screen: no spinner in between.
+    expect(screen.getByText("Scan started")).toBeVisible();
+  });
+
+  it("reads nothing more once no scan is live", async () => {
+    vi.mocked(api.notifications).mockImplementation(async () => list());
+    render(withProviders(<NotificationScreen />));
+    await flush();
+    const loaded = reads();
+    await tick(4 * 15_000);
+    expect(reads()).toBe(loaded);
   });
 });

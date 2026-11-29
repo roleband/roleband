@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { PluginView, PluginsResponse, api } from "../../api";
 import { useSyncEpoch } from "../../context/SyncState";
 import { useAsyncResource, useRefetchOn } from "../../hooks/useAsyncResource";
+import { useVisibleInterval } from "../../hooks/useVisibleInterval";
 import { AsyncBoundary, Badge, Button, EmptyState, Icon, SearchField, Switch } from "../../ui";
 import { Card, CardMessage, CardRow } from "../../ui/Card";
 import { Content } from "../../ui/Content";
@@ -207,11 +208,8 @@ export function PluginsSection() {
     plugins.data?.available && (plugins.data.plugins.some((p) => p.running || actions.isStarting(p))
       || plugins.data.reference.target_fp !== null),
   );
-  useEffect(() => {
-    if (!moving) return;
-    const id = window.setInterval(() => { void refresh({ preserveData: true }); }, POLL_MS);
-    return () => window.clearInterval(id);
-  }, [moving, refresh]);
+  const poll = useCallback(() => { void refresh({ preserveData: true }); }, [refresh]);
+  useVisibleInterval(poll, POLL_MS, { enabled: moving, leading: false });
 
   const available = plugins.data?.available ?? false;
   const installed = available ? plugins.data?.plugins ?? [] : [];

@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Notification, NotificationList, api } from "../../api";
 import { useJobActions } from "../../context/JobWorkspace";
 import { useMissionActions } from "../../context/MissionState";
 import { useSyncEpoch } from "../../context/SyncState";
 import { useAsyncResource, useRefetchOn } from "../../hooks/useAsyncResource";
+import { useVisibleInterval } from "../../hooks/useVisibleInterval";
 import { useSearchParam } from "../../routing/useSearchParam";
 import { useSearchParamList } from "../../routing/useSearchParamList";
 import { useRememberedParams } from "../../routing/useRememberedParams";
@@ -128,13 +129,10 @@ export function useNotificationsController() {
   // collection, per company during persistence). Poll only while one is live,
   // then stop: an idle notifications page must not talk to the API forever.
   const hasLiveSync = (data?.items ?? []).some(isSyncRunning);
-  // `refresh` is stable and always re-runs the CURRENT request, so the interval
-  // can depend on it directly without restarting every render.
-  useEffect(() => {
-    if (!hasLiveSync) return;
-    const id = window.setInterval(() => void refresh({ preserveData: true }), SYNC_POLL_MS);
-    return () => window.clearInterval(id);
-  }, [hasLiveSync, refresh]);
+  // `refresh` is stable and always re-runs the CURRENT request, so the poll
+  // keeps one identity and the clock does not restart every render.
+  const pollSync = useCallback(() => void refresh({ preserveData: true }), [refresh]);
+  useVisibleInterval(pollSync, SYNC_POLL_MS, { enabled: hasLiveSync, leading: false });
 
   /* A user action that failed must say so: a silent rejection looks like it
      worked until the next refresh quietly puts the row back. The poll stays

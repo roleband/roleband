@@ -32,6 +32,7 @@ import type { AsyncResource } from "../../hooks/useAsyncResource";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { useRememberedState } from "../../hooks/useFilterMemory";
 import { useStableResource } from "../../hooks/useStableResource";
+import { useVisibleInterval } from "../../hooks/useVisibleInterval";
 import { useWriteQueue } from "../../hooks/useWriteQueue";
 import {
   ADD_MORE_SLUG,
@@ -511,11 +512,8 @@ export function CompaniesDataProvider({ children }: { children: ReactNode }) {
   const scanStatusRef = useRef(scanStatus);
   useLayoutEffect(() => { scanStatusRef.current = scanStatus; }, [scanStatus]);
   const firstPass = Boolean(scanStatus?.following && scanStatus.checked < scanStatus.to_check);
-  useEffect(() => {
-    if (!firstPass) return;
-    const timer = setInterval(() => void refreshDirectory({ preserveData: true }), 15_000);
-    return () => clearInterval(timer);
-  }, [firstPass, refreshDirectory]);
+  const pollDirectory = useCallback(() => void refreshDirectory({ preserveData: true }), [refreshDirectory]);
+  useVisibleInterval(pollDirectory, 15_000, { enabled: firstPass, leading: false });
   // A company the scan followed is a new roster row: read the roster again
   // when that count moves, so it appears under "Other companies".
   const withRoles = scanStatus?.with_roles ?? null;
