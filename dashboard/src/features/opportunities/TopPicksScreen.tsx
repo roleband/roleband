@@ -45,7 +45,7 @@ import {
 } from "../../copy/gen/radar";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { api, type Job, type PicksState } from "../../api";
-import { relative } from "../../copy/format";
+import { ago } from "../../copy/format";
 import { useJobActions, useJobWorkspace } from "../../context/JobWorkspace";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
@@ -376,8 +376,6 @@ function RemovedPickUnder({ job, onPutBack }: { job: Job; onPutBack: () => void 
     </div>
   );
 }
-
-const ago = (at: string) => relative((Date.parse(at) - Date.now()) / 1000);
 
 /** The Radar's note, above the list, for each way the checks need the person
  *  to act, with the action in it, until it is put right. A state that asks

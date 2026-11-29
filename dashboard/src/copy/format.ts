@@ -2,6 +2,7 @@
  * Independent modules keep comp, parsing and region controls route-lazy. */
 export {number, percent, money, date, calendarDay, timestamp} from "./format/basic";
 export {weekday, time, relative, list, compare} from "./format/display";
+export {ago} from "./format/ago";
 export {daysAgo} from "./format/days";
 export {timeZone} from "./format/zone";
 export {duration} from "./format/duration";

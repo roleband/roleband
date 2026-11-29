@@ -5,7 +5,7 @@ import "../../design/materials/register-material.css";
 import { useState, type FormEvent } from "react";
 import { PRICE_FEED_KEY_URL, PriceFeedState, api } from "../../api";
 import { errorText } from "../../api/errorText";
-import { calendarDay, relative } from "../../copy/format";
+import { ago, calendarDay } from "../../copy/format";
 import { useAsyncResource, useRefetchOn } from "../../hooks/useAsyncResource";
 import { useJob, usePricesVersion } from "../../context/SyncState";
 import { AsyncBoundary, Button, Dialog, ExternalLink } from "../../ui";
@@ -47,8 +47,6 @@ import { sharedPriceFeedGetKey } from "../../copy/gen/shared";
 // back, so the card never shows a field holding nothing; it is typed in a
 // dialog, as the AI tab's online-service key is. A key set in the environment
 // works too; one saved here wins.
-
-const ago = (iso: string) => relative((new Date(iso).getTime() - Date.now()) / 1000);
 
 /** The row's facts, joined as the plugin rows join theirs. Counts and times
  *  only. While the prices job runs, that is the last fact; what it left for

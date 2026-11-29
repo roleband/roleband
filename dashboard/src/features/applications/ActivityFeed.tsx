@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ActivityItem, ApplicationDetail } from "../../api";
-import { date as formatDate, list, relative, timestamp } from "../../copy/format";
+import { ago, date as formatDate, list, timestamp } from "../../copy/format";
 import { recordDay } from "./recordDays";
 import { Button, Content, Icon, Menu, MenuGroup, MenuItem, ResourceLoadState, useEscapeLayer } from "../../ui";
 import {
@@ -57,8 +57,6 @@ const JUMP_LABEL: Record<JumpKind, () => string> = {
 /** A month's name, with its year only when that is not this year's. */
 const monthName = (start: Date, now: Date) =>
   timestamp(start, start.getFullYear() === now.getFullYear() ? { month: "long" } : { month: "long", year: "numeric" });
-
-const ago = (iso: string, now: Date) => relative((new Date(iso).getTime() - now.getTime()) / 1000);
 
 function When({ iso, now }: { iso: string; now: Date }) {
   return <time className="app-feed-when" dateTime={iso} title={formatDate(iso, "full")}>{ago(iso, now)}</time>;
