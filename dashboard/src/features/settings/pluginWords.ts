@@ -1,5 +1,5 @@
 import type { PluginRunOutcome, PluginRunView, PluginSlot, PluginView } from "../../api";
-import { date, duration, list, relative } from "../../copy/format";
+import { ago, date, duration, list } from "../../copy/format";
 import { sharedResultsOfCompany } from "../../copy/gen/shared";
 import {
   settingsPluginSettingsNever,
@@ -31,7 +31,7 @@ export const PLUGIN_SLOTS = Object.keys({
 /** The catalog keys a slot by underscores; the wire by dots. */
 export const slotWord = (slot: PluginSlot) => settingsPluginsSectionSlot({ slot: slot.replaceAll(".", "_") });
 export const slotList = (slots: readonly PluginSlot[]) => list(slots.map(slotWord));
-export const ago = (iso: string) => relative((new Date(iso).getTime() - Date.now()) / 1000);
+export { ago };
 
 /** The one state a row ends on: what the person most needs to know first. */
 export type RowState = "needs_approval" | "updating" | "paused" | "enabled" | "disabled" | "removed";

@@ -10,7 +10,7 @@ import { useCallback, useId, useState, type FormEvent } from "react";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { api, type PicksState } from "../../api";
 import { errorText } from "../../api/errorText";
-import { numberInput, parseNumber, relative } from "../../copy/format";
+import { ago, numberInput, parseNumber } from "../../copy/format";
 import {
   aiAimLineCancel,
   aiTopPicksCardBrief,
@@ -67,8 +67,6 @@ const NEEDS_ATTENTION: ReadonlySet<StatusCase> = new Set(["late", "stopped", "di
 const SAYS_SCHEDULE: ReadonlySet<StatusCase> = new Set(["checked", "first"]);
 /** The cases that say when the last check was, and so name who made it. */
 const SAYS_WHEN: ReadonlySet<StatusCase> = new Set(["checked", "late", "stopped", "paused-checked"]);
-
-const ago = (at: string) => relative((Date.parse(at) - Date.now()) / 1000);
 
 /** A daily limit as typed, or null when it is not a whole number from 1 to
  *  `max` (the route refuses anything else). */

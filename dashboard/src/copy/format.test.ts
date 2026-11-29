@@ -1,12 +1,15 @@
 // The formatting module: region decides numbers and dates, language decides
 // words. Literal expectations, so a broken Intl wiring cannot pass by agreeing
 // with itself.
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { activate } from "./activate";
-import { compare, country, date, duration, list, money, number, numberInput, parseNumber, percent } from "./format";
+import { ago, compare, country, date, duration, list, money, number, numberInput, parseNumber, percent } from "./format";
 
 const APRIL_12 = "2026-04-12T15:00:00Z";
-afterEach(() => activate("en"));
+afterEach(() => {
+  vi.useRealTimers();
+  return activate("en");
+});
 
 describe("numbers follow the region", () => {
   it("rejects misplaced separators and reads regional numerals and grouping", async () => {
@@ -95,5 +98,31 @@ describe("the pseudo locale marks every formatted value", () => {
     await activate("en-XA");
     expect(number(3)).toBe("⟦3⟧");
     expect(date(APRIL_12, "full")).toMatch(/^⟦.+⟧$/);
+  });
+});
+
+describe("ago reads an ISO time against a clock", () => {
+  const NOW = new Date("2026-04-12T15:00:00Z");
+
+  it("names the past and the future in whole units", async () => {
+    await activate("en", { region: "en-GB" });
+    expect(ago("2026-04-12T12:00:00Z", NOW)).toBe("3 hours ago");
+    expect(ago("2026-04-11T15:00:00Z", NOW)).toBe("yesterday");
+    expect(ago("2026-04-14T15:00:00Z", NOW)).toBe("in 2 days");
+    expect(ago("2026-04-12T14:58:00Z", NOW.getTime())).toBe("2 minutes ago");
+  });
+
+  it("reads the given clock, and the system clock when none is given", async () => {
+    await activate("en", { region: "en-GB" });
+    const hourLater = new Date(NOW.getTime() + 3_600_000);
+    expect(ago("2026-04-12T12:00:00Z", hourLater)).toBe("4 hours ago");
+    vi.useFakeTimers({ now: NOW });
+    expect(ago("2026-04-12T12:00:00Z")).toBe("3 hours ago");
+    expect(ago("2026-04-12T12:00:00Z", hourLater)).toBe("4 hours ago");
+  });
+
+  it("speaks the screen's language", async () => {
+    await activate("es", { region: "en-GB" });
+    expect(ago("2026-04-12T12:00:00Z", NOW)).toBe("hace 3 horas");
   });
 });
