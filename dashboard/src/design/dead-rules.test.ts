@@ -12,8 +12,10 @@ import type { CompPartSource, JobCompPackage } from "../api";
  * that something still renders it.
  *
  * For every class selector in a stylesheet under src/, some non-test source
- * file must reference the class. Composed names — `ui-badge-${tone}`,
- * `is-${tone}` — are the one hard part: the gate
+ * file must name the class whole: not as part of a longer name (`app-panel`
+ * inside `app-panel-title`) or of a path (`cloud-models` inside
+ * `/api/intelligence/cloud-models`). Composed names, `ui-badge-${tone}` or
+ * `is-${tone}`, are the one hard part: the gate
  * carries a FROZEN prefix allowlist, and adding a row is a claim that a
  * component composes that family by interpolation (the composing file is
  * named beside each row; rows whose composer dies must go with it). The
@@ -91,20 +93,54 @@ function classesIn(css: string): Set<string> {
   return classes;
 }
 
+/* The characters that continue a name: a class name, a path segment or a
+ * longer class it is the start or end of. A source mention with one of these
+ * on either side is some other word that contains the class. */
+const NAME_CHAR = "A-Za-z0-9/-";
+
+function namedWhole(cls: string, source: string): boolean {
+  const escaped = cls.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?<![${NAME_CHAR}])${escaped}(?![${NAME_CHAR}])`).test(source);
+}
+
+function deadClasses(css: string, source: string): string[] {
+  return [...classesIn(css)]
+    .filter((cls) => !namedWhole(cls, source))
+    .filter((cls) => !Object.keys(COMPOSED_PREFIXES).some((p) => cls.startsWith(p)))
+    .sort();
+}
+
 describe("dead rules", () => {
   it.each(SHEETS)("%s styles only classes something renders", (sheet) => {
     const css = readFileSync(join(SRC, sheet), "utf8");
-    const dead = [...classesIn(css)]
-      .filter((cls) => !referenceBlob.includes(cls))
-      .filter((cls) => !Object.keys(COMPOSED_PREFIXES).some((p) => cls.startsWith(p)))
-      .sort();
     expect(
-      dead,
-      `${sheet} styles classes no component references. Delete the rules — a ` +
-        `dead rule is invisible because it looks deliberate — or, if a component ` +
+      deadClasses(css, referenceBlob),
+      `${sheet} styles classes no component references. Delete the rules (a ` +
+        `dead rule is invisible because it looks deliberate) or, if a component ` +
         `composes the name by interpolation, add its family to COMPOSED_PREFIXES ` +
         `with the composing file.`,
     ).toEqual([]);
+  });
+
+  it("counts a class as rendered only where the source names it whole", () => {
+    const css = [
+      ".cloud-models input, .cloud-models select { width: 100%; }",
+      ".app-panel { padding: 0; }",
+      ".app-panel-title { margin: 0; }",
+      ".panel-title { margin: 0; }",
+      ".card-head { gap: 0; }",
+      ".lead { color: red; }",
+    ].join("\n");
+    const source = [
+      `getJSON<CloudLLMState>("/api/intelligence/cloud-models");`,
+      "postJSON(`/api/intelligence/cloud-models/${encodeURIComponent(id)}/test`);",
+      `<h3 className="app-panel-title">{day}</h3>`,
+      "<div className={`card-head ${open ? \"is-open\" : \"\"}`} />",
+      `<p className="card lead" />`,
+    ].join("\n");
+    // A name met only inside a path, or at either end of a longer class, is
+    // dead; one between quotes, a backtick or a space is rendered.
+    expect(deadClasses(css, source)).toEqual(["app-panel", "cloud-models", "panel-title"]);
   });
 
   it("paints every value a provenance chip is composed from", () => {

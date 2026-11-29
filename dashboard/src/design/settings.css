@@ -85,7 +85,5 @@ main.settings-design-system {
 
   .notif-center { max-width: none; }
 
-  .cloud-models input, .cloud-models select { width: 100%; min-height: 36px; padding: 7px 10px; border: 1px solid var(--app-border-control); border-radius: 8px; background: var(--app-surface-raised); color: var(--app-text); }
-
 
 }
