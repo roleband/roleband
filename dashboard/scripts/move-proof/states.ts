@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { duplicateProposalFixture, jobDetailFixture, jobDetailRowFixture, relationshipAssessmentFixture } from "../../src/test/fixtures";
+import { mockGet } from "../../tests/ux/fixtures";
 import { decidedPair, installReviewRoutes, queuedPair } from "../../tests/ux/reviewHarness";
 
 /** One screen state the capture records: the routes it needs, the address it
@@ -71,7 +72,7 @@ const review: MoveProofState[] = [
     path: "/review",
     routes: async (page) => {
       await installReviewRoutes(page);
-      await page.route("/api/lineage/review?**", (route) => {
+      await mockGet(page, "/api/lineage/review?**", (route) => {
         const query = new URL(route.request().url()).searchParams;
         if (query.get("status") === "reviewed") {
           return route.fulfill({ json: { total: 1, limit: 20, offset: 0, items: [decidedPair] } });
@@ -102,10 +103,10 @@ const review: MoveProofState[] = [
     path: "/review",
     routes: async (page) => {
       await installReviewRoutes(page);
-      await page.route("/api/jobs/99", (route) => route.fulfill({
+      await mockGet(page, "/api/jobs/99", (route) => route.fulfill({
         json: jobDetailFixture({ id: 99, req_id: "REQ-OLD", title: "Staff Software Engineer, Platform", url: "https://example.test/jobs/99" }),
       }));
-      await page.route("/api/jobs/100", (route) => route.fulfill({
+      await mockGet(page, "/api/jobs/100", (route) => route.fulfill({
         json: jobDetailFixture({ id: 100, req_id: "REQ-NEW", title: "Staff Software Engineer, Payments", url: "https://example.test/jobs/100" }),
       }));
     },
@@ -123,7 +124,7 @@ const review: MoveProofState[] = [
     path: "/review",
     routes: async (page) => {
       await installReviewRoutes(page);
-      await page.route("/api/lineage/review?**", (route) =>
+      await mockGet(page, "/api/lineage/review?**", (route) =>
         route.fulfill({ json: new URL(route.request().url()).searchParams.get("status") === "reviewed"
           ? { total: 1, limit: 20, offset: 0, items: [decidedPair] }
           : emptyList }));
@@ -137,7 +138,7 @@ const review: MoveProofState[] = [
     path: "/review",
     routes: async (page) => {
       await installReviewRoutes(page);
-      await page.route("/api/lineage/review?**", (route) => route.fulfill({ json: emptyList }));
+      await mockGet(page, "/api/lineage/review?**", (route) => route.fulfill({ json: emptyList }));
     },
     ready: async (page) => {
       await expect(page.getByText("No duplicates found yet")).toBeVisible();

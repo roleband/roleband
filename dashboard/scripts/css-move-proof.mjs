@@ -67,9 +67,13 @@ const ROOT = resolve(DASHBOARD, "..");
 const CONFIG = "scripts/move-proof/playwright.config.ts";
 const CAPTURE_FILE = /^[\w:-]+@\d+-(light|dark)\.json$/;
 
+/** A failure the tool reports itself. Thrown, not exited on, so a capture's
+ *  `finally` still removes its scratch build; the entry point turns it into
+ *  exit status 2. */
+class ToolError extends Error {}
+
 function fail(message) {
-  console.error(`css-move-proof: ${message}`);
-  process.exit(2);
+  throw new ToolError(message);
 }
 
 function run(cmd, args, options = {}) {
@@ -234,13 +238,21 @@ function compare(beforeDir, afterDir, limit) {
 
 /* ---- main ----------------------------------------------------------------- */
 
-const [command, ...rest] = process.argv.slice(2);
-const { flags, positional } = parseArgs(rest);
-if (command === "capture") capture(flags);
-else if (command === "compare") {
-  if (positional.length !== 2) fail("compare needs two capture directories");
-  process.exit(compare(positional[0], positional[1], Number(flags.limit ?? 400)));
-} else {
-  fail("usage: css-move-proof.mjs capture --out <dir> [--ref <git ref> | --dist <dir>] [--states <list>] [--host] [--workers <n>]\n" +
-    "       css-move-proof.mjs compare <before> <after> [--limit <lines per capture>]");
+// Exit codes are set, never forced: a long compare piped to another command
+// keeps every line it printed.
+try {
+  const [command, ...rest] = process.argv.slice(2);
+  const { flags, positional } = parseArgs(rest);
+  if (command === "capture") capture(flags);
+  else if (command === "compare") {
+    if (positional.length !== 2) fail("compare needs two capture directories");
+    process.exitCode = compare(positional[0], positional[1], Number(flags.limit ?? 400));
+  } else {
+    fail("usage: css-move-proof.mjs capture --out <dir> [--ref <git ref> | --dist <dir>] [--states <list>] [--host] [--workers <n>]\n" +
+      "       css-move-proof.mjs compare <before> <after> [--limit <lines per capture>]");
+  }
+} catch (error) {
+  if (!(error instanceof ToolError)) throw error;
+  console.error(`css-move-proof: ${error.message}`);
+  process.exitCode = 2;
 }

@@ -45,18 +45,19 @@ export const decidedPair = {
 /* The Duplicates screen's reads: the shell around it, one pair in the queue,
    one verdict in Decided, and no twins. Shared by `review.spec.ts` and the
    move-proof capture (`scripts/move-proof/`), so a style comparison drives the
-   same screen the specs do. A spec that needs another answer routes its own
+   same screen the specs do. Every route answers reads only, so a write
+   reaches the API guard. A spec that needs another answer routes its own
    after this: the most recent route answers first. */
 export async function installReviewRoutes(page: Page) {
-  await page.route("/api/stats", (route) => route.fulfill({ json: statsFixture }));
-  await page.route("/api/status", (route) => route.fulfill({ json: statusFixture }));
+  await mockGet(page, "/api/stats", (route) => route.fulfill({ json: statsFixture }));
+  await mockGet(page, "/api/status", (route) => route.fulfill({ json: statusFixture }));
   await mockGet(page, "/api/facets**", (route) => route.fulfill({ json: facetsFixture }));
-  await page.route("/api/notifications**", (route) => route.fulfill({ json: notificationsFixture }));
-  await page.route("/api/jobs?**", (route) => route.fulfill({ json: jobListFixture }));
-  await page.route("/api/twins/review?**", (route) =>
+  await mockGet(page, "/api/notifications**", (route) => route.fulfill({ json: notificationsFixture }));
+  await mockGet(page, "/api/jobs?**", (route) => route.fulfill({ json: jobListFixture }));
+  await mockGet(page, "/api/twins/review?**", (route) =>
     route.fulfill({ json: { total: 0, limit: 50, offset: 0, items: [] } }),
   );
-  await page.route("/api/lineage/review?**", (route) => {
+  await mockGet(page, "/api/lineage/review?**", (route) => {
     const history = new URL(route.request().url()).searchParams.get("status") === "reviewed";
     return route.fulfill({ json: history
       ? { total: 1, limit: 20, offset: 0, items: [decidedPair] }
