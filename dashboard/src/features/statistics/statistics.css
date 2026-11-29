@@ -45,15 +45,6 @@
   flex: 0 0 auto;
 }
 
-.stats-period-label {
-  color: var(--app-text-faint);
-  font-family: var(--app-font-mono);
-  font-size: var(--app-type-whisper);
-  font-weight: var(--app-type-whisper-weight);
-  letter-spacing: var(--app-type-whisper-track);
-  text-transform: uppercase;
-}
-
 .stats-period {
   flex: 0 0 auto;
 }

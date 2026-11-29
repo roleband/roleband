@@ -412,7 +412,7 @@ function PlanSettings({
           so they are in the note at the end; what they decide (the default
           done-by time) is said here. */}
       <div>
-        <dt>{settingsScheduleSectionFirstScanOfTheDay()}</dt>
+        <dt className="eyebrow">{settingsScheduleSectionFirstScanOfTheDay()}</dt>
         <dd>
           {/* The field is named by its own aria-label ("Full scan done by");
               the visible words beside it read as the same sentence. */}
@@ -440,7 +440,7 @@ function PlanSettings({
         </dd>
       </div>
       <div>
-        <dt>{settingsScheduleSectionThenWhileItIsOn()}</dt>
+        <dt className="eyebrow">{settingsScheduleSectionThenWhileItIsOn()}</dt>
         <dd>
           <Segmented
             label={settingsPlanRunInspectorQuickScanEvery()}
@@ -455,7 +455,7 @@ function PlanSettings({
         </dd>
       </div>
       <div>
-        <dt>{settingsScheduleSectionDays()}</dt>
+        <dt className="eyebrow">{settingsScheduleSectionDays()}</dt>
         <dd>
           <div className="schedule-plan-days" role="group" aria-label={settingsScheduleSectionScanDays()}>
             {WEEKDAYS.map((day) => (
@@ -480,7 +480,7 @@ function PlanSettings({
         </dd>
       </div>
       <div>
-        <dt>{settingsScheduleSectionPower()}</dt>
+        <dt className="eyebrow">{settingsScheduleSectionPower()}</dt>
         <dd>
           <Switch
             checked={plan.mains_only}
@@ -493,7 +493,7 @@ function PlanSettings({
         </dd>
       </div>
       <div>
-        <dt>{settingsScheduleSectionPause()}</dt>
+        <dt className="eyebrow">{settingsScheduleSectionPause()}</dt>
         <dd>
           {plan.paused_until ? (
             <div className="schedule-plan-pause">
@@ -816,17 +816,17 @@ function ScheduleStudio({
       {!plan && (
         <div className="schedule-policy-strip" role="group" aria-label={settingsScheduleSectionSchedulerPolicy()}>
           <div>
-            <span>{settingsScheduleSectionDiscoveryCadence()}</span>
+            <span className="eyebrow">{settingsScheduleSectionDiscoveryCadence()}</span>
             <b>{formatCadence(discoveryCadence)}</b>
             <small>{settingsScheduleSectionAdaptsTo81224h()}</small>
           </div>
           <div>
-            <span>{settingsScheduleSectionReconciliation()}</span>
+            <span className="eyebrow">{settingsScheduleSectionReconciliation()}</span>
             <b>{formatCadence(reconcileCadence)}</b>
             <small>{settingsScheduleSectionOnlyThisCycleCanClose()}</small>
           </div>
           <div>
-            <span>{settingsScheduleSectionProviderPressure()}</span>
+            <span className="eyebrow">{settingsScheduleSectionProviderPressure()}</span>
             <b><Msg of={settingsScheduleSectionMax} elems={{ max_parallel_providers: schedule.max_parallel_providers }} /></b>
             <small>{settingsScheduleSectionOneBindingPerProviderIn()}</small>
           </div>
@@ -861,10 +861,10 @@ function ScheduleStudio({
             <table>
               <thead>
                 <tr>
-                  <th>{settingsCompany()}</th>
-                  <th>{settingsScheduleSectionLastFullScan()}</th>
-                  <th>{settingsScheduleSectionLastQuickScan()}</th>
-                  <th>{settingsScheduleSectionHowItIsScanned()}</th>
+                  <th className="eyebrow">{settingsCompany()}</th>
+                  <th className="eyebrow">{settingsScheduleSectionLastFullScan()}</th>
+                  <th className="eyebrow">{settingsScheduleSectionLastQuickScan()}</th>
+                  <th className="eyebrow">{settingsScheduleSectionHowItIsScanned()}</th>
                 </tr>
               </thead>
               <tbody>
@@ -925,10 +925,10 @@ function ScheduleStudio({
             <table>
               <thead>
                 <tr>
-                  <th>{settingsCompany()}</th>
-                  <th>{settingsScheduleSectionDiscovery()}</th>
-                  <th>{settingsScheduleSectionReconciliation()}</th>
-                  <th>{settingsScheduleSectionProviderState()}</th>
+                  <th className="eyebrow">{settingsCompany()}</th>
+                  <th className="eyebrow">{settingsScheduleSectionDiscovery()}</th>
+                  <th className="eyebrow">{settingsScheduleSectionReconciliation()}</th>
+                  <th className="eyebrow">{settingsScheduleSectionProviderState()}</th>
                 </tr>
               </thead>
               <tbody>

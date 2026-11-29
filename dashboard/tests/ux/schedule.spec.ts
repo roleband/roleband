@@ -514,3 +514,56 @@ test("the clock resists text selection while the agenda beside it stays copyable
     .getByText("1,112 companies · 41 min").click({ clickCount: 3 });
   expect(await page.evaluate(() => String(getSelection()))).toContain("1,112 companies");
 });
+
+test("a drag across the schedule copies its values and none of its labels", async ({ page, isMobile }) => {
+  test.skip(isMobile, "drag-to-select is a pointer gesture; touch selects by long-press");
+  await page.route("/api/schedule?**", (route) => route.fulfill({ json: timerSchedule }));
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  await page.goto("/settings/schedule");
+  const region = page.getByRole("region", { name: "Schedule" });
+  const selectionAfterDrag = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
+    await page.evaluate(() => window.getSelection()?.removeAllRanges());
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 12 });
+    const text = await page.evaluate(() => window.getSelection()?.toString() ?? "");
+    await page.mouse.up();
+    return text.replace(/\s+/g, " ").trim();
+  };
+  /* A point on an element's own text, not the empty space around it. */
+  const onText = (target: ReturnType<typeof page.locator>, edge: "start" | "end") => target.evaluate((element, at) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const rects = [...range.getClientRects()];
+    const rect = at === "start" ? rects[0] : rects[rects.length - 1];
+    return { x: at === "start" ? rect.left + 2 : rect.right - 1, y: rect.top + rect.height / 2 };
+  }, edge);
+
+  // The policy strip: each figure stays selectable, its name does not.
+  const strip = region.getByRole("group", { name: "Scheduler policy" });
+  const figures = strip.locator("b");
+  await expect(figures).toHaveCount(3);
+  const policy = await selectionAfterDrag(await onText(figures.first(), "start"), await onText(figures.last(), "end"));
+  expect(policy).toMatch(/2 max$/);
+  // The labels are uppercased by CSS, and a copy carries that case.
+  for (const label of ["Full scan", "Sites at once"]) {
+    expect(policy, `the "${label}" label was copied`).not.toMatch(new RegExp(`\\b${label}\\b`, "i"));
+  }
+
+  // The companies' ledger: a row's company is copied, the column heads are not.
+  await region.getByRole("button", { name: "Every company's scans" }).click();
+  const table = page.getByRole("dialog", { name: "Every company's scans" }).getByRole("table").first();
+  await expect(table).toBeVisible();
+  // The sheet slides in; text measured mid-slide is not where the pointer lands.
+  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
+  const company = table.getByRole("row").nth(1).getByRole("cell").first().locator("strong");
+  const lastRow = table.getByRole("row").last().getByRole("cell").first().locator("strong");
+  const companies = await selectionAfterDrag(await onText(company, "start"), await onText(lastRow, "end"));
+  expect(companies).toContain("OpenAI");
+  expect(companies, "a column head was copied").not.toMatch(/\bLast full scan\b|\bCompany\b/);
+  const heads = (await table.getByRole("row").first().boundingBox())!;
+  expect(await selectionAfterDrag(
+    { x: heads.x + 4, y: heads.y + heads.height / 2 },
+    { x: heads.x + heads.width - 4, y: heads.y + heads.height / 2 },
+  )).toBe("");
+});
