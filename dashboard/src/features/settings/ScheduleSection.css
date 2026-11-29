@@ -245,14 +245,6 @@
   pointer-events: none;
   transform: translate(-50%, -50%);
 }
-.schedule-clock-center span {
-  color: var(--app-text-faint);
-  font-family: var(--app-font-mono);
-  font-size: var(--app-type-whisper);
-  font-weight: var(--app-type-whisper-weight);
-  letter-spacing: var(--app-type-whisper-track);
-  text-transform: uppercase;
-}
 .schedule-clock-center strong {
   margin-top: var(--app-space-2);
   color: var(--app-text);
@@ -683,12 +675,6 @@
 .schedule-policy-strip > div:last-child { padding-right: 0; border-right: 0; }
 .schedule-policy-strip span {
   display: block;
-  color: var(--app-text-faint);
-  font-family: var(--app-font-mono);
-  font-size: var(--app-type-whisper);
-  font-weight: var(--app-type-whisper-weight);
-  letter-spacing: var(--app-type-whisper-track);
-  text-transform: uppercase;
 }
 .schedule-policy-strip b {
   display: block;
@@ -720,14 +706,6 @@
 .schedule-plan-settings > div {
   padding: var(--app-space-3) 0;
   border-bottom: 1px solid var(--app-border);
-}
-.schedule-plan-settings dt {
-  color: var(--app-text-faint);
-  font-family: var(--app-font-mono);
-  font-size: var(--app-type-whisper);
-  font-weight: var(--app-type-whisper-weight);
-  letter-spacing: var(--app-type-whisper-track);
-  text-transform: uppercase;
 }
 .schedule-plan-settings dd { margin: var(--app-space-1) 0 0; }
 .schedule-plan-settings dd > b {
@@ -830,15 +808,7 @@
 .schedule-ledger th {
   padding: var(--app-space-2) var(--app-space-2);
   border-bottom: 1px solid var(--app-border);
-  color: var(--app-text-faint);
-  font-family: var(--app-font-mono);
-  font-size: var(--app-type-whisper);
-  /* Stated, not inherited: a th's UA default is bold, while every other column
-     header sits at 500. */
-  font-weight: var(--app-type-whisper-weight);
-  letter-spacing: var(--app-type-whisper-track);
   text-align: left;
-  text-transform: uppercase;
 }
 .schedule-ledger td {
   min-width: 120px;

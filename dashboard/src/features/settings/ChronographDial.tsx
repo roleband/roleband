@@ -338,7 +338,7 @@ export function ChronographDial({
 
         {hub && (
           <div className="schedule-clock-center" aria-hidden="true">
-            <span>{hub.title}</span>
+            <span className="eyebrow">{hub.title}</span>
             {hub.time ? (
               <strong>{hub.time}</strong>
             ) : (

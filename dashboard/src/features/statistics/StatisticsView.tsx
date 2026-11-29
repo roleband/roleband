@@ -215,7 +215,7 @@ export function StatisticsView() {
         )}
         {periodAware && covered.length > 1 && (
           <div className="stats-period-wrap">
-            <span data-selection="chrome" className="stats-period-label">{insightsStatisticsViewWindow()}</span>
+            <span data-selection="chrome" className="eyebrow stats-period-label">{insightsStatisticsViewWindow()}</span>
             <Segmented
               className="stats-period"
               label={insightsStatisticsViewWindow()}

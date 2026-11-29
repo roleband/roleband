@@ -3,6 +3,11 @@ import { expect } from "@playwright/test";
 import { duplicateProposalFixture, jobDetailFixture, jobDetailRowFixture, relationshipAssessmentFixture } from "../../src/test/fixtures";
 import { mockGet } from "../../tests/ux/fixtures";
 import { decidedPair, installReviewRoutes, queuedPair } from "../../tests/ux/reviewHarness";
+import { installSettingsRoutes, syncSchedule } from "../../tests/ux/settingsHarness";
+import { showAdvancedInsights } from "../../tests/ux/insightsView";
+import {
+  facetsFixture, historyFixture, jobListFixture, notificationsFixture, overviewFixture, statsFixture, statusFixture,
+} from "../../src/test/fixtures";
 
 /** One screen state the capture records: the routes it needs, the address it
  *  opens, and the steps that drive the screen into the state. `ready` waits on
@@ -146,5 +151,85 @@ const review: MoveProofState[] = [
   },
 ];
 
+/* Settings › Schedule (`features/settings/ScheduleSection`). Under the plan
+   the dial's hub and the plan's settings show; with the plan off, the
+   scheduler's policy strip. Each opens the sheet that holds the ledgers. */
+const timerSchedule = { ...syncSchedule, plan: { ...syncSchedule.plan, enabled: false } };
+const scheduleRegion = (page: Page) => page.getByRole("region", { name: "Schedule" });
+const scheduleOpen = async (page: Page) => {
+  await expect(scheduleRegion(page).getByRole("img", { name: /scan clock/i })).toBeVisible();
+};
+const openSheet = async (page: Page) => {
+  await scheduleRegion(page).getByRole("button", { name: "Every company's scans" }).click();
+  await expect(page.getByRole("dialog", { name: "Every company's scans" }).getByRole("table").first()).toBeVisible();
+};
+const timers = async (page: Page) => {
+  await installSettingsRoutes(page);
+  await mockGet(page, "/api/schedule?**", (route) => route.fulfill({ json: timerSchedule }));
+};
+const schedule: MoveProofState[] = [
+  {
+    name: "schedule-plan",
+    path: "/settings/schedule",
+    routes: installSettingsRoutes,
+    ready: async (page) => {
+      await scheduleOpen(page);
+      await expect(page.getByRole("complementary", { name: "When scans run" }).getByLabel("Full scan done by")).toBeVisible();
+    },
+  },
+  {
+    name: "schedule-plan-sheet",
+    path: "/settings/schedule",
+    routes: installSettingsRoutes,
+    ready: async (page) => {
+      await scheduleOpen(page);
+      await openSheet(page);
+    },
+  },
+  {
+    name: "schedule-timers",
+    path: "/settings/schedule",
+    routes: timers,
+    ready: async (page) => {
+      await scheduleOpen(page);
+      await expect(scheduleRegion(page).getByRole("group", { name: "Scheduler policy" })).toBeVisible();
+    },
+  },
+  {
+    name: "schedule-timers-sheet",
+    path: "/settings/schedule",
+    routes: timers,
+    ready: async (page) => {
+      await scheduleOpen(page);
+      await openSheet(page);
+    },
+  },
+];
+
+/* Insights › Overview, with history enough to offer a window. */
+const statistics: MoveProofState[] = [
+  {
+    name: "statistics-overview",
+    path: "/statistics/overview?window=90",
+    routes: async (page) => {
+      await showAdvancedInsights(page);
+      await page.route("/api/profile", (route) => route.fulfill({ json: { profile: null, scope_configured: true } }));
+      await page.route("/api/stats", (route) => route.fulfill({ json: statsFixture }));
+      await page.route("/api/status", (route) => route.fulfill({ json: statusFixture }));
+      await mockGet(page, "/api/facets**", (route) => route.fulfill({ json: facetsFixture }));
+      await page.route("/api/notifications**", (route) => route.fulfill({ json: notificationsFixture }));
+      await page.route("/api/jobs?**", (route) => route.fulfill({ json: jobListFixture }));
+      await page.route("/api/statistics/overview**", (route) => route.fulfill({ json: overviewFixture }));
+      /* History from long before the capture's fixed clock, so every window is offered. */
+      await mockGet(page, "/api/statistics/history**", (route) => route.fulfill({
+        json: { ...historyFixture, since: "2026-01-01T06:00:00Z", days: 200 },
+      }));
+    },
+    ready: async (page) => {
+      await expect(page.getByRole("button", { name: "90d" })).toHaveAttribute("aria-pressed", "true");
+    },
+  },
+];
+
 /** The state sets the capture knows, by name (`--states review`). */
-export const STATE_SETS: Record<string, MoveProofState[]> = { review };
+export const STATE_SETS: Record<string, MoveProofState[]> = { review, schedule, statistics };
