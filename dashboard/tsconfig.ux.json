@@ -20,5 +20,5 @@
     "noUnusedParameters": true,
     "types": ["node"]
   },
-  "include": ["tests", "src/test", "playwright.config.ts"]
+  "include": ["tests", "src/test", "playwright.config.ts", "scripts/move-proof"]
 }

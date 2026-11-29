@@ -17,7 +17,11 @@
     "src/ui/index.ts",
     // Command-line tools run by hand or from CI workflows.
     "scripts/*.mjs",
-    "scripts/copy/codemod.mjs"
+    "scripts/copy/codemod.mjs",
+    // The move-proof capture: a Playwright config and spec that
+    // scripts/css-move-proof.mjs runs by path.
+    "scripts/move-proof/playwright.config.ts",
+    "scripts/move-proof/capture.pw.ts"
   ],
   // The generated copy in src/copy/gen/ is gitignored but imports the copy
   // runtime, so `npm run knip` passes --no-gitignore and the project names the

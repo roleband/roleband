@@ -110,6 +110,13 @@
   text-transform: uppercase;
 }
 
+/* Ink variants, worn beside the base class (`class="eyebrow eyebrow-muted"`):
+   one class each, so they tie with `.eyebrow` and win on source order. Muted
+   is the ink of a head that names rows a person scans across (a ledger's field
+   column and the columns it compares). */
+.eyebrow-muted {
+  color: var(--app-text-muted);
+}
 
 /* A count is a fact, so it stops at `meta`. */
 [data-design-system="app"] .results-count {
