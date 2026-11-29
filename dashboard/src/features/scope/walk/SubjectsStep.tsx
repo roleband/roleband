@@ -89,7 +89,7 @@ export function SubjectsStep({
   return (
     <>
       <fieldset className="walk-mode" data-verb={verb}>
-        <legend className="walk-mode-legend" data-selection="chrome">{profileSubjectsStepChooseAListThenTick()}</legend>
+        <legend className="eyebrow eyebrow-muted walk-mode-legend" data-selection="chrome">{profileSubjectsStepChooseAListThenTick()}</legend>
         <div className="walk-mode-options">
           {VERBS.map((option) => {
             const current = verb === option.value;
@@ -108,7 +108,7 @@ export function SubjectsStep({
                   onChange={() => setVerb(option.value)}
                 />
                 <span className="walk-mode-title">{VERB_LABELS[option.value]}</span>
-                <span className="walk-mode-state" data-selection="chrome">
+                <span className="eyebrow walk-mode-state" data-selection="chrome">
                   {profileSubjectsStepSwitchToThis({ choice: (current) ? "yes" : "no" })}
                 </span>
                 <small id={`walk-mode-${option.value}`}>{option.effect}</small>
@@ -133,7 +133,7 @@ export function SubjectsStep({
           if (members.length === 0) return null;
           return (
             <div className="walk-picker-kind" key={kind}>
-              <span className="walk-head" data-selection="chrome">{VERB_LABELS[verb]} · {heading}</span>
+              <span className="eyebrow walk-head" data-selection="chrome">{VERB_LABELS[verb]} · {heading}</span>
               <div className="select-card-grid walk-cards">
                 {members.map((domain) => {
                   const line = lineFor(domain.slug);
@@ -151,7 +151,7 @@ export function SubjectsStep({
                       {/* A pick under the other verb takes the sub-line, as a partly-on
                           role card does on step 4, so the name keeps its two lines. */}
                       {other ? (
-                        <small><span className="walk-card-tag" data-selection="chrome" data-verb={line!.verb}>{other}</span></small>
+                        <small><span className="eyebrow walk-card-tag" data-selection="chrome" data-verb={line!.verb}>{other}</span></small>
                       ) : (
                         /* What the world covers, one line (DomainGroup.hint). */
                         <small data-selection="content">{domainHint(domain.slug)}</small>

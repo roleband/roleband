@@ -193,6 +193,8 @@
 .walk-register-title {
   display: block;
   margin: 0;
+}
+.walk-register-title {
   color: var(--app-text-faint);
   font-family: var(--app-font-mono);
   font-size: var(--app-type-whisper);
@@ -381,12 +383,6 @@
   width: 100%;
   margin: 0 0 var(--app-space-2);
   padding: 0;
-  color: var(--app-text-muted);
-  font-family: var(--app-font-mono);
-  font-size: var(--app-type-whisper);
-  font-weight: var(--app-type-whisper-weight);
-  letter-spacing: var(--app-type-whisper-track);
-  text-transform: uppercase;
 }
 .walk-mode-options {
   clear: both;
@@ -413,12 +409,6 @@
 }
 .walk-mode-state {
   justify-self: end;
-  color: var(--app-text-faint);
-  font-family: var(--app-font-mono);
-  font-size: var(--app-type-whisper);
-  font-weight: var(--app-type-whisper-weight);
-  letter-spacing: var(--app-type-whisper-track);
-  text-transform: uppercase;
   white-space: nowrap;
 }
 .walk-mode .walk-mode-option small {
@@ -463,12 +453,6 @@
 .select-card.is-other { border-style: dashed; }
 .walk-card-tag {
   display: inline-block;
-  color: var(--app-text-faint);
-  font-family: var(--app-font-mono);
-  font-size: var(--app-type-whisper);
-  font-weight: var(--app-type-whisper-weight);
-  letter-spacing: var(--app-type-whisper-track);
-  text-transform: uppercase;
 }
 .walk-filter { max-width: 340px; }
 .walk-roles .walk-register-head { margin-top: 4px; }

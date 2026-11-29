@@ -52,7 +52,7 @@ export function SearchInterpretation({ parsed }: { parsed?: ParsedQuery | null }
 
   return (
     <div className="search-interp" role="group" aria-label={radarInterpAria()}>
-      <span className="si-label">{radarInterpLabel()}</span>
+      <span className="eyebrow si-label">{radarInterpLabel()}</span>
       {chips.map((c) => (
         <Badge key={c.key} shape="tag" variant="tint" className="si-chip">
           <span className="k">{c.kicker}</span> {c.value}
