@@ -35,6 +35,8 @@ const SCREENS = [
   "/settings/intelligence",
   "/settings/schedule",
   "/settings/plugins",
+  // The recipe editor: a textarea styled by its class alone.
+  "/settings/recipes",
   "/company",
   "/review",
   "/notifications",

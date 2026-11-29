@@ -1,5 +1,6 @@
 /* Settings › Recipes. The JSON editor is the screen's one custom
-   element; everything else is Card / CardRow / Button / Select. */
+   element; everything else is Card / CardRow / Button / Select. The editor
+   is a textarea, so shell.css's field rule rings it inside its edge. */
 
 .recipe-editor-label {
   display: block;
@@ -21,11 +22,6 @@
   font-size: var(--app-type-meta);
   line-height: 1.5;
   resize: vertical;
-}
-
-.recipe-editor:focus-visible {
-  outline: var(--app-ring-width) solid var(--app-action);
-  outline-offset: var(--app-ring-offset);
 }
 
 .recipe-actions {
