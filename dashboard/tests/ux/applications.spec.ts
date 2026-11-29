@@ -566,6 +566,56 @@ test("a coming round's notes start from three lines to write under, and what is 
   ].join("\n") })]);
 });
 
+/* The notes are lines, so the first and the last stand clear of the box's
+   edge: the box keeps the fields' side inset and takes `--app-space-2` above
+   and below. The meeting link beside it is a one-line field and keeps its
+   value centred in the control's height, with no block inset of its own. */
+test("the interview notes stand clear of the box's top and bottom edge, and the one-line link field keeps its inset", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones are not supported");
+  await page.clock.setFixedTime(new Date(2026, 10, 4, 10, 0));
+  const card = applicationCardFixture({ job_id: 505, pursuit_id: 50, stage: "interviewing", title: "Group Product Manager", company: "stripe" });
+  await installPipeline(page, [card]);
+  const round = {
+    id: 31, label: "Panel", scheduled_at: new Date(2026, 10, 10, 15, 0).toISOString(), all_day: false,
+    format: "video" as const, link: null, outcome: null, notes: null,
+    created_at: "2026-11-01T09:00:00Z", updated_at: "2026-11-01T09:00:00Z",
+  };
+  await mockGet(page, "/api/applications/505", (route) => route.fulfill({
+    json: applicationDetailFixture({ application: card, interviews: [round] }),
+  }));
+
+  await page.goto("/company/stripe/job/505?tab=workspace");
+  await posting(page).getByRole("button", { name: msg("applications-ws-round-prepare") }).click();
+  const form = page.getByRole("dialog", { name: msg("applications-interview-edit-title") });
+  const notes = form.getByLabel(msg("applications-interview-notes"));
+  await expect(notes).toBeFocused();
+  const link = form.getByRole("textbox", { name: msg("applications-interview-link") });
+  await expect(link).toBeVisible();
+
+  const inset = (field: Locator) => field.evaluate((el) => {
+    const root = getComputedStyle(document.documentElement);
+    const own = getComputedStyle(el);
+    return {
+      top: own.paddingTop, bottom: own.paddingBottom, left: own.paddingLeft, right: own.paddingRight,
+      // The computed height, not the bounding box: the interview dialog is zoomed.
+      height: parseFloat(own.height),
+      space2: root.getPropertyValue("--app-space-2").trim(),
+      sidePad: root.getPropertyValue("--app-control-md-pad").trim(),
+      controlMd: parseFloat(root.getPropertyValue("--app-control-md")),
+    };
+  });
+  const box = await inset(notes);
+  expect(parseFloat(box.space2), "the token resolves to a distance").toBeGreaterThan(0);
+  expect(box.top, "room above the first line").toBe(box.space2);
+  expect(box.bottom, "room below the last line").toBe(box.space2);
+  expect([box.left, box.right], "the side inset is the fields' own").toEqual([box.sidePad, box.sidePad]);
+
+  const line = await inset(link);
+  expect([line.top, line.bottom], "a one-line field takes no block inset").toEqual(["0px", "0px"]);
+  expect([line.left, line.right], "the link keeps the fields' side inset").toEqual([line.sidePad, line.sidePad]);
+  expect(line.height, "the link keeps the control's height").toBeCloseTo(line.controlMd, 1);
+});
+
 test("the Workspace's next steps are typed in place, listed soonest first, each done with its own tick, and Undo puts one back", async ({ page }) => {
   // A fixed clock: the month the day is picked from opens on the test's own.
   await page.clock.setFixedTime(new Date(2026, 10, 4, 10, 0));
