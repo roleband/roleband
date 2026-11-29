@@ -45,7 +45,12 @@ export function TwinDeck({
     let active = true;
     api
       .twins(jobId)
-      .then((value) => active && setDetail(value))
+      .then((value) => {
+        if (!active) return;
+        setDetail(value);
+        // A re-read that answers supersedes the one that failed before it.
+        setFailed(false);
+      })
       // Silence here would be indistinguishable from "no twins"; the panel
       // says it could not look.
       .catch(() => active && setFailed(true));
