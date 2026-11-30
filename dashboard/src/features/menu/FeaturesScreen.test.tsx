@@ -66,7 +66,7 @@ describe("the Features page", () => {
     expect(inMenu("Notifications")).not.toBeChecked();
   });
 
-  it("shows the answers the person saved before, from the old switches too", async () => {
+  it("shows the person's saved answers for Insights, Companies and Duplicates", async () => {
     fakeViewChoiceServer({ "sidebar.insights": false, "sidebar.companies": false, "sidebar.duplicates": true });
     page();
     await vi.waitFor(() => expect(inMenu("Duplicates")).toBeChecked());
@@ -148,6 +148,27 @@ describe("the Features page", () => {
     await user.click(screen.getByRole("button", { name: msg("common-undo") }));
     await vi.waitFor(() => expect(server.saved()).toMatchObject(mine));
     expect(inMenu("Duplicates")).toBeChecked();
+  });
+
+  it("offers the way back when only part of the default menu was saved", async () => {
+    const mine = { "sidebar.radar": false, "sidebar.duplicates": true };
+    const server = fakeViewChoiceServer(mine);
+    const user = userEvent.setup();
+    page();
+    await vi.waitFor(() => expect(inMenu("Duplicates")).toBeChecked());
+    const keep = server.save.getMockImplementation()!;
+    server.save.mockImplementation(async (name, value) => {
+      if (name === "sidebar.order") throw new Error("down");
+      return keep(name, value);
+    });
+    await user.click(screen.getByRole("button", { name: msg("features-restore") }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(msg("features-save-failed"));
+    await vi.waitFor(() => expect(server.saved()).toMatchObject({ "sidebar.radar": true, "sidebar.duplicates": false }));
+
+    await user.click(await screen.findByRole("button", { name: msg("common-undo") }));
+    await vi.waitFor(() => expect(server.saved()).toMatchObject(mine));
+    expect(inMenu("Duplicates")).toBeChecked();
+    expect(inMenu("Radar")).not.toBeChecked();
   });
 
   it("says a failed save, and keeps the choice for this visit", async () => {
