@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ActivityItem, ApplicationDetail } from "../../api";
 import { ago, date as formatDate, list, timestamp } from "../../copy/format";
+import { prefersReducedMotion } from "../../hooks/reducedMotion";
 import { recordDay } from "./recordDays";
 import { Button, Content, Icon, Menu, MenuGroup, MenuItem, ResourceLoadState, useEscapeLayer } from "../../ui";
 import {
@@ -160,7 +161,7 @@ export function ActivityFeed({ items, failed, onRetry, detail, now, onAdd, onEdi
     const target = [...(feedList.current?.querySelectorAll<HTMLElement>("[data-feed]") ?? [])]
       .find((element) => element.dataset.feed?.split(" ").includes(landing.key));
     if (!target) return;
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    const reduced = prefersReducedMotion();
     target.scrollIntoView?.({ block: "start", behavior: reduced ? "auto" : "smooth" });
     target.focus({ preventScroll: true });
     target.removeAttribute("data-landed");

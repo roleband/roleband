@@ -1,6 +1,6 @@
 import { number as copyNumber } from "../../../copy/format";
 import { companyName } from "../../../format";
-import { useMediaQuery } from "../../../hooks/useMediaQuery";
+import { usePrefersReducedMotion } from "../../../hooks/reducedMotion";
 import { fmtElapsed, isRunComplete, isSyncStale, type SyncClock, type SyncCompany, type SyncProgress } from "./model";
 import {
   notificationsSyncStreamEverySourceRecorded,
@@ -71,7 +71,7 @@ function channelPath(y: number, centerY: number): string {
 }
 
 export function SyncStream({ progress, clock }: { progress: SyncProgress; clock: SyncClock }) {
-  const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const reduced = usePrefersReducedMotion();
   const rows = inFlight(progress.companies, progress.concurrencyLimit);
   const complete = isRunComplete(progress);
   const stale = isSyncStale(clock, complete);

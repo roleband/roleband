@@ -1,5 +1,6 @@
 import { geoGraticule10, geoPath, geoProjection, type GeoPermissibleObjects, type GeoProjection } from "d3-geo";
 import { useEffect, useRef } from "react";
+import { prefersReducedMotion } from "../../../hooks/reducedMotion";
 import { INTRO_CITIES } from "../../../introCities.gen";
 import { RESTING, coast, grab, move, onPlanet, release, type DragState } from "./globeDrag";
 import {
@@ -54,7 +55,7 @@ export function Globe() {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext?.("2d");
     if (!canvas || !ctx) return;
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = prefersReducedMotion();
     const gold = tokenRgb(ctx, canvas, "--app-action");
     const ink = tokenRgb(ctx, canvas, "--app-text");
     const ground = tokenRgb(ctx, canvas, "--app-canvas");

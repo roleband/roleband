@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useReferenceVersion } from "../../context/SyncState";
+import { prefersReducedMotion } from "../../hooks/reducedMotion";
 import { TwinDetail, api } from "../../api";
 import { postingPlaces } from "../../patterns/jobs/location";
 import { Button } from "../../ui/Button";
@@ -77,7 +78,7 @@ export function TwinDeck({
   if (twins.length === 0) return null;
 
   const open = (id: number, company: string) => {
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+    if (prefersReducedMotion()) {
       onOpen(id, company);
       return;
     }

@@ -3,6 +3,7 @@ import { ReactNode, memo, useCallback, useEffect, useLayoutEffect, useRef } from
 import type { CompanyDiscoveryCompany } from "../../api";
 import { notificationText } from "../../api/notificationText";
 import { useDisclosureMemory } from "../../hooks/useFilterMemory";
+import { prefersReducedMotion } from "../../hooks/reducedMotion";
 import { CompanyIcon, Icon, Spinner, Switch } from "../../ui";
 import { Button } from "../../ui/Button";
 import type { CompaniesContextValue, CompaniesSyncValue, SectorGroup } from "./CompaniesData";
@@ -548,7 +549,7 @@ export function SectorSection({
     clearScrollTarget();
     if (collapsible) setOpen(group.slug, true);
     if (!head) return;
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const reduced = prefersReducedMotion();
     head.scrollIntoView?.({ block: "start", behavior: reduced ? "auto" : "smooth" });
     headingRef.current?.focus();
   }, [scrollTarget, group.slug, clearScrollTarget, collapsible, setOpen]);

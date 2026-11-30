@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { prefersReducedMotion } from "../../hooks/reducedMotion";
 
 /** Which ways a sideways scroller can still move, whether it has scrolled
  *  down (so what it holds at its top has content under it), and the room its
@@ -60,6 +61,6 @@ export function stepColumns(node: HTMLElement, direction: -1 | 1, column: string
   const second = first?.nextElementSibling as HTMLElement | null | undefined;
   const pitch = first && second ? second.offsetLeft - first.offsetLeft : node.clientWidth * 0.8;
   const target = Math.round((node.scrollLeft + direction * pitch) / pitch) * pitch;
-  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  const reduced = prefersReducedMotion();
   node.scrollTo({ left: target, behavior: reduced ? "auto" : "smooth" });
 }

@@ -2,6 +2,7 @@ import { number as copyNumber } from "../../copy/format";
 import { errorText } from "../../api/errorText";
 import { ApiError } from "../../api/transport";
 import { wordsLanguage } from "../../copy/runtime";
+import { prefersReducedMotion } from "../../hooks/reducedMotion";
 import { FormEvent, ReactNode, useEffect, useRef, useState } from "react";
 import { Dialog, Icon, ProgressBar } from "../../ui";
 import { Button } from "../../ui/Button";
@@ -61,7 +62,7 @@ export function AddMoreCompanies({ onAdd }: { onAdd: () => void }) {
     clearScrollTarget();
     const heading = headingRef.current;
     if (!heading) return;
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const reduced = prefersReducedMotion();
     heading.scrollIntoView?.({ block: "start", behavior: reduced ? "auto" : "smooth" });
     heading.focus();
   }, [scrollTarget, clearScrollTarget]);

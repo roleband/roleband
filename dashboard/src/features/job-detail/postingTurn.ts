@@ -1,6 +1,7 @@
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Job } from "../../api";
+import { prefersReducedMotion } from "../../hooks/reducedMotion";
 
 /* One posting giving place to another in a cover that stays open (docs/ui.md
    "Job detail"). The posting on show stays until the next one has loaded, so
@@ -83,7 +84,7 @@ export function forgetTurnSpeed(): void {
 /** Turns the reading area `box` to what `commit` draws, scrolled to `top`. The returned function
  *  cancels a turn another has overtaken: its `commit` then never runs. */
 export function turnPosting(box: HTMLElement | null, commit: () => void, top = 0): () => void {
-  const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const still = prefersReducedMotion();
   const plain = still || heldStill || document.visibilityState === "hidden" || typeof document.startViewTransition !== "function";
   if (!box || plain) {
     commit();

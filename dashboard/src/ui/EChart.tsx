@@ -4,6 +4,7 @@ import type { EChartsCoreOption, EChartsType } from "echarts/core";
 import {
   sharedEchartChartUnavailable,
 } from "../copy/gen/shared";
+import { prefersReducedMotion } from "../hooks/reducedMotion";
 import { Msg } from "./Msg";
 
 type ChartEventHandler = (params: unknown) => void;
@@ -58,7 +59,7 @@ function resolveOptionColors(value: unknown, key = "", cache = new Map<string, s
  * only. */
 function themed(option: EChartsCoreOption): EChartsCoreOption {
   const styles = getComputedStyle(document.documentElement);
-  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  const reduced = prefersReducedMotion();
   const text = css(styles, "--app-text", "#eef0f3");
   const muted = css(styles, "--app-text-muted", "#9a9da4");
   const border = css(styles, "--app-border", "rgba(230,233,240,.09)");

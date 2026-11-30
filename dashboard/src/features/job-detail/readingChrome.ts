@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from "react";
+import { prefersReducedMotion } from "../../hooks/reducedMotion";
 
 /* What answers the posting's scroll, beside the text itself.
  *
@@ -42,7 +43,7 @@ export function useReadingChrome(
   useEffect(() => {
     const scroller = scrollRef.current;
     if (!scroller || !title) return;
-    const calm = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const calm = prefersReducedMotion();
     let docked = false;
     let shown = -1;
 
