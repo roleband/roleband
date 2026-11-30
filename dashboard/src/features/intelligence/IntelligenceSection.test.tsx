@@ -142,6 +142,33 @@ beforeEach(() => {
   primeHappyPath();
 });
 
+describe("errors", () => {
+  it("each card says its own failed read as an alert inside that card", async () => {
+    mocked.intelligenceFit.mockRejectedValue(new Error("engine restarting"));
+    mocked.agentAccess.mockRejectedValue(new Error("engine restarting"));
+    mocked.localLLMProfiles.mockRejectedValue(new Error("engine restarting"));
+    mount();
+
+    for (const name of ["Fit ranking", msg("ai-assistants-card-assistant-apps-2"), "Extended capabilities"]) {
+      const card = await screen.findByRole("region", { name });
+      expect(await within(card).findByRole("alert")).toHaveTextContent(msg("error-generic"));
+    }
+    expect(screen.getAllByRole("alert")).toHaveLength(3);
+  });
+
+  it("a failed read of the AI state is said once, on the page, outside the cards", async () => {
+    mocked.intelligence.mockRejectedValue(new Error("engine restarting"));
+    mount();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(msg("error-generic"));
+    expect(alert.parentElement).toBe(
+      screen.getByRole("region", { name: msg("ai-intelligence-section-intelligence") }),
+    );
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+  });
+});
+
 describe("ranking card", () => {
   it("puts the selected roles on top of a rising field, with the model as one line", async () => {
     mount();
