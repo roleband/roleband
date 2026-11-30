@@ -383,7 +383,7 @@ test("View all sits in the panel's foot, clear of the panel's edges", async ({ p
      the head's side inset around the button. */
   test.skip(isMobile, "the bell lives in the desktop topbar");
   await installSettingsRoutes(page);
-  await routeNotifications(page);
+  await mockGet(page, "/api/notifications?**", (route) => route.fulfill({ json: notifList }));
   await page.goto("/settings/companies");
   await page.getByRole("button", { name: "Notifications" }).click();
 
