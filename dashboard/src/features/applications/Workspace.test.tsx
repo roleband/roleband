@@ -6,6 +6,7 @@ import { loadNotesEditor, notesEditorNow } from "./notesEditorChunk";
 import type { ActivityItem, ApplicationCard, ApplicationDetail, ApplicationStep } from "../../api";
 import { applicationCardFixture, applicationDetailFixture, stepFixture } from "../../test/fixtures";
 import { msg } from "../../test/msg";
+import { setReducedMotion } from "../../test/reducedMotion";
 import { date as formatDate } from "../../copy/format";
 import { ToastProvider, useEscapeLayer } from "../../ui";
 import { dayKey, dueFromDay } from "./monthGrid";
@@ -397,6 +398,30 @@ describe("the Workspace's activity", () => {
     const landed = (await screen.findAllByRole("listitem")).find((entry) => entry.hasAttribute("data-landed"));
     await waitFor(() => expect(document.activeElement).toBe(landed));
   });
+});
+
+describe("a jump in the activity", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ["scrolls smoothly", false, "smooth"],
+    ["scrolls at once when the person asked for reduced motion", true, "auto"],
+  ])("%s", async (_what, reduce, behavior) => {
+    setReducedMotion(reduce);
+    const scrolled: (ScrollIntoViewOptions | boolean | undefined)[] = [];
+    Element.prototype.scrollIntoView = vi.fn((arg?: boolean | ScrollIntoViewOptions) => void scrolled.push(arg));
+    items = Array.from({ length: 30 }, (_, n): ActivityItem => ({
+      kind: "comment", id: 1000 + n, created_at: new Date(NOW.getTime() - n * 3 * DAY).toISOString(), actor: "user", source: "app", body: `Note ${n}`, edited_at: null,
+    }));
+    renderWorkspace();
+
+    await userEvent.click(within(activity()).getAllByRole("button", { name: isMonthDivider })[0]);
+    const menu = await screen.findByRole("dialog", { name: msg("applications-feed-jump-label") });
+    await userEvent.click(within(menu).getByRole("button", { name: new RegExp(msg("applications-feed-jump-applied")) }));
+
+    await waitFor(() => expect(scrolled.length).toBeGreaterThan(0));
+    expect(scrolled).toEqual(scrolled.map(() => expect.objectContaining({ behavior })));
+  }, 20_000);
 });
 
 describe("the next step", () => {
