@@ -4,6 +4,8 @@ import {
   shortcutsKeyboardShortcutsAddInterview,
   shortcutsKeyboardShortcutsAddToCompareOrTake,
   shortcutsKeyboardShortcutsAnywhere,
+  shortcutsKeyboardShortcutsArranging,
+  shortcutsKeyboardShortcutsMoveEntry,
   shortcutsKeyboardShortcutsClose,
   shortcutsKeyboardShortcutsCloseWhatIsOnTop,
   shortcutsKeyboardShortcutsChangeStage,
@@ -37,7 +39,7 @@ import {
  * The shell loads this lazily on first open, so the list costs the startup
  * chunk nothing. The keys themselves are answered where they act — App (the
  * palette, `/`, `?`), JobList (`j`/`k`), JobCard (Enter, `s`, `c`),
- * ReviewScreen (D/T/N), the notes page (⌘ K over selected words, Alt F10, features/applications/NotesEditor.tsx), the pipeline's part of a posting (`m`, `i`, features/applications/usePostingPipeline.tsx) and StageMenu (1 to 5), so a key added there belongs here in the same change.
+ * ReviewScreen (D/T/N), the notes page (⌘ K over selected words, Alt F10, features/applications/NotesEditor.tsx), the pipeline's part of a posting (`m`, `i`, features/applications/usePostingPipeline.tsx) StageMenu (1 to 5) and the side bar's arrange mode (the arrows, shell/useRailArrange.tsx), so a key added there belongs here in the same change.
  */
 
 interface Shortcut {
@@ -78,6 +80,12 @@ const GROUPS: Array<{ title: string; shortcuts: Shortcut[] }> = [
     shortcuts: [
       { get keys() { return ["⌘ K", shortcutsKeyboardShortcutsCtrlK()]; }, get does() { return shortcutsKeyboardShortcutsLinkWords(); } },
       { get keys() { return [shortcutsKeyboardShortcutsAltF10()]; }, get does() { return shortcutsKeyboardShortcutsToTheBar(); } },
+    ],
+  },
+  {
+    get title() { return shortcutsKeyboardShortcutsArranging(); },
+    shortcuts: [
+      { keys: ["↑", "↓"], get does() { return shortcutsKeyboardShortcutsMoveEntry(); } },
     ],
   },
   {

@@ -51,6 +51,7 @@ import {
   Eye,
   EyeOff,
   GripVertical,
+  Blocks,
   Files,
   Gem,
   Globe,
@@ -149,6 +150,9 @@ const ICONS = {
   pause: Pause,
   // Columns of cards: the pipeline's Board.
   board: SquareKanban,
+  // Pieces fitted together: the Features page, where the person chooses what
+  // the side bar lists. `plugin` is the puzzle piece, `grid` the Radar.
+  blocks: Blocks,
   play: Play,
   // A plugin: an add-on piece that fits into RoleBand.
   plugin: Puzzle,

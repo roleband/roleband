@@ -384,8 +384,8 @@ test("the mobile dock's destinations do not overlap each other", async ({
 /* The side bar as a person first sees it: the work at the top, what is about
  * the person and the app at the foot. Duplicates always has a backlog and
  * Notifications a count, so neither is listed: Notifications lives in the
- * top bar's bell, and Duplicates comes back from Settings › Preferences, with
- * no count, because a count lit most days says nothing. The choice is the
+ * top bar's bell, and Duplicates comes back from the Features page, with no
+ * count, because a count lit most days says nothing. The choice is the
  * person's, so it holds after a reload. */
 test("the side bar lists Duplicates only once the person turns it on, and no place carries a count", async ({
   page,
@@ -403,15 +403,15 @@ test("the side bar lists Duplicates only once the person turns it on, and no pla
   await expect(rail.getByRole("link", { name: msg("shell-nav-radar"), exact: true })).toBeVisible();
   expect(await names(".rail-top")).toEqual([
     msg("shell-nav-radar"), msg("shell-nav-top-picks"), msg("shell-nav-pipeline"),
-    msg("shell-nav-insights"), msg("shell-nav-companies"),
+    msg("shell-nav-insights"), msg("shell-nav-companies"), msg("shell-nav-features"),
   ]);
   expect(await names(".rail-bottom")).toEqual([
     msg("shell-nav-profile"), msg("shell-nav-settings"), msg("shell-theme-aria"),
   ]);
   await expect(rail.locator(".rail-badge")).toHaveCount(0);
 
-  await page.goto("/settings/preferences");
-  await page.getByRole("checkbox", { name: msg("shell-nav-duplicates"), exact: true }).check();
+  await page.goto("/features");
+  await page.getByRole("checkbox", { name: msg("features-in-menu", { name: msg("shell-nav-duplicates") }) }).check();
   const duplicates = rail.getByRole("link", { name: msg("shell-nav-duplicates"), exact: true });
   await expect(duplicates).toBeVisible();
   await expect(duplicates.locator(".rail-badge")).toHaveCount(0);

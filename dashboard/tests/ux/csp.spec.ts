@@ -9,7 +9,7 @@ import { uxProfile } from "./runProfile";
 
 const ROUTES = [
   "/", "/pipeline", "/profile", "/compare", "/statistics", "/company", "/review",
-  "/notifications", "/settings", "/settings/privacy", "/welcome",
+  "/notifications", "/features", "/settings", "/settings/privacy", "/welcome",
 ];
 
 test("every route renders under the Content-Security-Policy with nothing refused", async ({ page }) => {

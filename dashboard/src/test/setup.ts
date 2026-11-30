@@ -80,6 +80,12 @@ beforeEach(async () => {
   // The rail's Top picks dot is module state too: each test starts with it out.
   const { forgetPicksDot } = await import("../hooks/picksDot");
   forgetPicksDot();
+  // So is the chosen theme, read from storage on its first use.
+  const { forgetChosenTheme } = await import("../hooks/theme");
+  forgetChosenTheme();
+  // And whether the side bar is being arranged.
+  const { setArranging } = await import("../hooks/menuArrange");
+  setArranging(false);
 });
 
 // The write queue's promise tails are module state on purpose — they outlive a

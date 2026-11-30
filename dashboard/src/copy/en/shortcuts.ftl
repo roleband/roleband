@@ -57,3 +57,7 @@ shortcuts-keyboard-shortcuts-notes = In a role's notes
 shortcuts-keyboard-shortcuts-link-words = Link the selected words
 # kind=label note="In the shortcuts sheet: Alt F10 moves the keyboard into the bar of styles over the selected words"
 shortcuts-keyboard-shortcuts-to-the-bar = Focus the formatting bar
+# kind=heading note="The shortcuts sheet's group for the keys of the side bar's arrange mode, opened from the Features page"
+shortcuts-keyboard-shortcuts-arranging = While arranging the side bar
+# kind=label note="The up and down arrows, on a focused side bar entry while the side bar is being arranged"
+shortcuts-keyboard-shortcuts-move-entry = Move the focused entry

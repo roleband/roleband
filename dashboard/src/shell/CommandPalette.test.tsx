@@ -120,8 +120,8 @@ describe("CommandPalette", () => {
     expect(p.onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("opens Duplicates and Notifications, which the side bar does not list", () => {
-    for (const [query, path] of [["Duplicates", "/review"], ["Notifications", "/notifications"]]) {
+  it("opens Duplicates and Notifications, which a new side bar does not list, and the Features page", () => {
+    for (const [query, path] of [["Duplicates", "/review"], ["Notifications", "/notifications"], ["Features", "/features"]]) {
       const p = renderPalette();
       p.type(query);
       press("ArrowDown");

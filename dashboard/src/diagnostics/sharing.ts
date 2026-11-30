@@ -49,7 +49,7 @@ export function sharedGroups(state: UsageState): SharedGroups {
    only when it is one of the app's own sub-tabs, otherwise it is an id or a
    slug and becomes a placeholder. */
 const SCREENS = new Set([
-  "", "top-picks", "pipeline", "favorites", "profile", "statistics", "company", "review", "notifications", "settings",
+  "", "top-picks", "pipeline", "favorites", "profile", "statistics", "company", "review", "notifications", "settings", "features",
   "welcome", "compare", "job", "jobs", "position",
 ]);
 const SUB_TABS = new Set([

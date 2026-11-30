@@ -96,6 +96,7 @@ describe("what an event carries", () => {
     expect(screenPath("/pipeline/up-next")).toBe("/pipeline/up-next");
     expect(screenPath("/top-picks")).toBe("/top-picks");
     expect(screenPath("/settings/preferences")).toBe("/settings/preferences");
+    expect(screenPath("/features")).toBe("/features");
     expect(screenPath(`/${CANARY}`)).toBe("/:screen");
   });
 

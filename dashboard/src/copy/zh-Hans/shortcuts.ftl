@@ -34,3 +34,5 @@ shortcuts-keyboard-shortcuts-add-interview = 添加面试
 shortcuts-keyboard-shortcuts-notes = 在职位笔记中
 shortcuts-keyboard-shortcuts-link-words = 为选中的文字添加链接
 shortcuts-keyboard-shortcuts-to-the-bar = 转到格式工具栏
+shortcuts-keyboard-shortcuts-arranging = 整理侧边栏时
+shortcuts-keyboard-shortcuts-move-entry = 移动选中的项

@@ -8,6 +8,8 @@ import {
   shellNavDuplicates,
   shellNavNotifications,
   shellNavSettings,
+  shellNavFeatures,
+  shellNavTheme,
 } from "./copy/gen/shell";
 import type { IconName } from "./ui/Icon";
 // Sub-tab constants live in a leaf module (navTabs) so section components can
@@ -42,72 +44,103 @@ export interface NavTabDef {
    *  optional segment (e.g. company -> `/company/:slug?`), preserving deep links
    *  without remounting the screen when a pick adds the segment. */
   entityParam?: string;
-  /** Where the side bar lists the place: with the work at the top, at the
-   *  foot with what is about the person and the app, or nowhere, when a
-   *  control in view all the time already opens it. */
-  rail: "top" | "foot" | null;
-  /** A place the person may take off the side bar (Settings › Preferences):
-   *  the view choice that holds their answer, and whether the place is listed
-   *  before they answer. A place off the side bar still opens from the
-   *  palette and from every link to it. */
-  optional?: SideBarChoice;
 }
 
-/** An optional place's view choice, and whether it is listed by default. */
-export interface SideBarChoice {
-  choice: string;
-  shown: boolean;
-}
+/** The page where the person chooses what the side bar lists. Not an entry
+ *  of `MENU`: it is always listed, last in the top group. */
+export const FEATURES_PATH = "/features";
 
 // Single source of truth for navigation. The header, the rail, the palette and
 // the router all derive from this list, so adding a tab is a line here plus a
 // loader in routeRegistry.tsx.
 //
-// The table's order is the palette's; the side bar keeps it within each of
-// its two groups.
+// The table's order is the palette's. What the side bar lists, and in what
+// order, is the person's (`MENU` below).
 //
 // A rail entry is a PLACE with standing content — a list, a queue with a
 // backlog, settings. A view of something chosen elsewhere (one role, a
 // selection) is a cover opened from where the choosing happens, and is not
 // listed: a Compare entry would advertise an empty room (docs/ui.md "Cover").
 export const NAV_TABS: NavTabDef[] = [
-  { path: "/", get label() { return shellNavRadar(); }, icon: "grid", end: true, rail: "top" },
-  { path: "/top-picks", get label() { return shellNavTopPicks(); }, icon: "crosshair", rail: "top" },
-  { path: "/pipeline", get label() { return shellNavPipeline(); }, icon: "star", tabs: PIPELINE_TABS, indexRedirect: "list", rail: "top" },
-  { path: "/profile", get label() { return shellNavProfile(); }, icon: "person", tabs: PROFILE_TABS, indexRedirect: "direction", rail: "foot" },
+  { path: "/", get label() { return shellNavRadar(); }, icon: "grid", end: true },
+  { path: "/top-picks", get label() { return shellNavTopPicks(); }, icon: "crosshair" },
+  { path: "/pipeline", get label() { return shellNavPipeline(); }, icon: "star", tabs: PIPELINE_TABS, indexRedirect: "list" },
+  { path: "/profile", get label() { return shellNavProfile(); }, icon: "person", tabs: PROFILE_TABS, indexRedirect: "direction" },
   {
     path: "/statistics",
     get label() { return shellNavInsights(); },
     icon: "chart",
     tabs: STATISTICS_TABS,
     indexRedirect: "overview",
-    rail: "top",
-    optional: { choice: "sidebar.insights", shown: true },
   },
   {
     path: "/company",
     get label() { return shellNavCompanies(); },
     icon: "building",
     entityParam: "slug",
-    rail: "top",
-    optional: { choice: "sidebar.companies", shown: true },
   },
-  // A queue that always has a backlog: listed only for the person who works it.
   {
     path: "/review",
     get label() { return shellNavDuplicates(); },
     icon: "files",
-    rail: "top",
-    optional: { choice: "sidebar.duplicates", shown: false },
   },
-  // The top bar's bell holds the same list and count, and opens this page.
-  { path: "/notifications", get label() { return shellNavNotifications(); }, icon: "bell", rail: null },
+  { path: "/notifications", get label() { return shellNavNotifications(); }, icon: "bell" },
   {
     path: "/settings",
     get label() { return shellNavSettings(); },
     icon: "gear",
     tabs: SETTINGS_TABS,
     indexRedirect: "companies",
-    rail: "foot",
   },
+  { path: FEATURES_PATH, get label() { return shellNavFeatures(); }, icon: "blocks" },
 ];
+
+export type MenuGroup = "top" | "foot";
+/** The Features page's panels: the daily work, research, upkeep, and what is
+ *  about the person and the app. */
+export type FeatureSection = "work" | "research" | "upkeep" | "you";
+
+/** One entry the side bar may list. Its switch is the view choice
+ *  `sidebar.<id>`; where it stands is the person's `sidebar.order`. */
+export interface MenuEntry {
+  id: string;
+  /** The place it opens; the light and dark switch opens none. */
+  path?: string;
+  /** The group it stands in until the person moves it. */
+  group: MenuGroup;
+  /** Whether it is listed before the person answers. */
+  shown: boolean;
+  section: FeatureSection;
+  /** Set by the version that adds the entry, so the Features page marks it
+   *  New and its side bar entry wears a dot until the page is opened. */
+  isNew?: boolean;
+}
+
+/** The side bar's entries, in the order of a new install. The table's order
+ *  is also the Features page's within each of its panels. Off means off the
+ *  side bar only: the place still opens from the Features page, the palette
+ *  and every link to it. */
+export const MENU: MenuEntry[] = [
+  { id: "radar", path: "/", group: "top", shown: true, section: "work" },
+  { id: "top-picks", path: "/top-picks", group: "top", shown: true, section: "work" },
+  { id: "pipeline", path: "/pipeline", group: "top", shown: true, section: "work" },
+  { id: "insights", path: "/statistics", group: "top", shown: true, section: "research" },
+  { id: "companies", path: "/company", group: "top", shown: true, section: "research" },
+  // A queue that always has a backlog: listed only for the person who works it.
+  { id: "duplicates", path: "/review", group: "top", shown: false, section: "upkeep" },
+  // The top bar's bell holds the same list and count, and opens this page.
+  { id: "notifications", path: "/notifications", group: "top", shown: false, section: "upkeep" },
+  { id: "profile", path: "/profile", group: "foot", shown: true, section: "you" },
+  { id: "settings", path: "/settings", group: "foot", shown: true, section: "you" },
+  { id: "theme", group: "foot", shown: true, section: "you" },
+];
+
+/** What an entry is called and drawn with: its place's, or the theme
+ *  switch's own. */
+export function entryLabel(entry: MenuEntry): string {
+  return entry.path ? NAV_TABS.find((tab) => tab.path === entry.path)!.label : shellNavTheme();
+}
+
+export function entryIcon(entry: MenuEntry): IconName {
+  return entry.path ? NAV_TABS.find((tab) => tab.path === entry.path)!.icon : "moon";
+}

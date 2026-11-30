@@ -1186,6 +1186,138 @@ html[data-ground="plain"] body {
   --ui-count-pad: 0px;
 }
 
+/* ---- Features and arranging the rail (shell/useRailArrange.tsx) ---------- */
+
+/* Features closes the work group under a short rule: it is the menu's own
+   place, not one more place of work. */
+.rail-sep {
+  width: 24px;
+  height: 1px;
+  margin: var(--app-space-1) auto;
+  background: var(--rail-line-strong);
+}
+
+.app.nav-expanded .rail-sep {
+  width: auto;
+  margin: var(--app-space-1) var(--app-space-3);
+}
+
+/* While the rail is arranged, an entry that can move wears a dashed edge.
+   Features and the collapse button keep their own look: what stays put is
+   plain, with no lock to say so. */
+.nav-rail.arranging .rail-item.can-move {
+  border: 1px dashed var(--rail-line-strong);
+  color: var(--rail-text);
+  cursor: grab;
+  touch-action: none;
+}
+
+.nav-rail.dragging,
+.nav-rail.dragging .rail-item.can-move {
+  cursor: grabbing;
+}
+
+.rail-grip {
+  display: inline-flex;
+  margin-left: auto;
+  color: var(--rail-faint);
+}
+
+/* The place a dragged entry left stays open until the drop. */
+.nav-rail.arranging .rail-item[data-arrange="origin"],
+.nav-rail.arranging .rail-family[data-arrange="origin"] {
+  border: 1px dashed var(--rail-line);
+  border-radius: var(--app-radius-md);
+  background: var(--rail-hover);
+}
+
+.nav-rail.arranging [data-arrange="origin"] > * {
+  visibility: hidden;
+}
+
+.nav-rail.arranging [data-arrange="origin"]::before,
+.nav-rail.arranging [data-arrange="origin"]::after {
+  content: none;
+}
+
+/* The entry in hand: lifted off the rail, solid, under the pointer. */
+.rail-item.rail-lifted {
+  position: absolute;
+  z-index: 6;
+  margin: 0;
+  border: 1px solid var(--rail-accent);
+  background: var(--rail-canvas);
+  color: var(--rail-strong);
+  box-shadow: var(--app-shadow-pop);
+  transform: rotate(-4deg) scale(1.06);
+  pointer-events: none;
+}
+
+.rail-item.rail-lifted svg {
+  color: var(--rail-accent-icon);
+}
+
+.app.nav-expanded .rail-item.rail-lifted {
+  width: calc(var(--app-nav-width-expanded) - 2 * var(--app-space-3));
+}
+
+/* Where it will land. */
+.rail-drop {
+  position: absolute;
+  z-index: 5;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--rail-accent);
+  pointer-events: none;
+}
+
+.rail-drop::before {
+  content: "";
+  position: absolute;
+  left: -3px;
+  top: -3px;
+  width: 8px;
+  height: 8px;
+  box-sizing: border-box;
+  border: 2px solid var(--rail-accent);
+  border-radius: 50%;
+  background: var(--rail-canvas);
+}
+
+/* One short shake as the mode opens, then the entries rest. */
+@keyframes rail-settle {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+
+  20% {
+    transform: rotate(-6deg);
+  }
+
+  40% {
+    transform: rotate(5deg);
+  }
+
+  60% {
+    transform: rotate(-3deg);
+  }
+
+  80% {
+    transform: rotate(2deg);
+  }
+}
+
+.nav-rail.cue-settle .rail-item.can-move {
+  animation: rail-settle 540ms ease-in-out 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-rail.cue-settle .rail-item.can-move {
+    animation: none;
+  }
+}
+
 /* ---- the Pipeline and its views (shell/PipelineRailGroup.tsx) ------------- */
 
 /* The star is the parent: a full rail entry in the rail's accent. In the
@@ -1619,6 +1751,12 @@ html[data-ground="plain"] body {
 
   .app.nav-expanded .rail-label {
     display: block;
+  }
+
+  /* The dock is one row: its places need no rule between them. */
+  .rail-sep,
+  .app.nav-expanded .rail-sep {
+    display: none;
   }
 
   .rail-item[aria-current="page"]::before {

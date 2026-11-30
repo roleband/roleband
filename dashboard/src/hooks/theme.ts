@@ -6,6 +6,8 @@
  * is dropped: the switch still works for this visit. `public/theme-boot.js`
  * reads the same key the same way before first paint. */
 
+import { useSyncExternalStore } from "react";
+
 export type Theme = "light" | "dark";
 
 const KEY = "theme";
@@ -34,4 +36,32 @@ export function writeTheme(theme: Theme): void {
   } catch {
     // Not remembered: the next visit starts from the default.
   }
+}
+
+/* The chosen theme, held once for the page: the rail's switch, the palette
+ * and the Features page's Light and Dark control all change the same one. */
+let chosen: Theme | null = null;
+const listeners = new Set<() => void>();
+
+const current = (): Theme => (chosen ??= readTheme());
+
+export function chooseTheme(next: Theme): void {
+  chosen = next;
+  writeTheme(next);
+  listeners.forEach((listener) => listener());
+}
+
+function onTheme(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** The theme the person chose, kept current wherever it is changed. */
+export function useChosenTheme(): Theme {
+  return useSyncExternalStore(onTheme, current);
+}
+
+/** Forgets the held theme, so the next read is storage's. For tests. */
+export function forgetChosenTheme(): void {
+  chosen = null;
 }

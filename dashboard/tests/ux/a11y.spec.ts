@@ -29,6 +29,8 @@ const ROUTES = [
   "/review",
   "/notifications",
   "/settings",
+  // Every place with its switch, and the theme's two-way choice.
+  "/features",
   // Usage sharing's switches, install ID and next batch (docs/architecture.md).
   "/settings/privacy",
   // What assistant apps read, changed and were refused.
@@ -52,7 +54,7 @@ test.beforeEach(async ({ page }) => {
 
 for (const theme of ["light", "dark"] as const) {
   for (const path of ROUTES) {
-    // First-run setup is always dark (shownTheme in src/shell/theme.ts), so
+    // First-run setup is always dark (shownTheme in src/hooks/theme.ts), so
     // /welcome has no light page; welcome.spec.ts holds a light choice to it.
     if (path === "/welcome" && theme === "light") continue;
     test(`${path}: accessible contrast, heading order and names (${theme})`, async ({ page }) => {

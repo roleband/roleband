@@ -33,6 +33,7 @@ const PAGE_HEADER: Record<string, string> = {
   "/review": "routes/ReviewRoute.tsx",
   "/notifications": "features/notifications/NotificationScreen.tsx",
   "/settings": "routes/SettingsRoute.tsx",
+  "/features": "features/menu/FeaturesScreen.tsx",
 };
 
 /** The tabs whose title is the page's heading and is not drawn. */

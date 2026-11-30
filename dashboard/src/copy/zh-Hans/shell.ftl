@@ -11,6 +11,8 @@ shell-nav-companies = 公司
 shell-nav-duplicates = 重复项
 shell-nav-notifications = 通知
 shell-nav-settings = 设置
+shell-nav-features = 功能
+shell-nav-theme = 浅色与深色
 
 ## 洞察标签页
 shell-tab-insights-overview = 概览
@@ -184,6 +186,9 @@ shell-compare-save-failed = 无法保留你的对比选择。重新加载后可�
 shell-compare-cleared = 已从对比中移除 { $count } 个职位
 shell-rail-picks-unseen = 有新内容
 shell-rail-item-count = { $label }，{ $badge }
+shell-rail-features-new = 有新功能
+shell-arrange-hint = 按上下方向键移动。
+shell-arrange-moved = { $name }，第 { $index } 项，共 { $count } 项
 
 ## 命令面板：键盘提示
 shell-palette-hint-navigate = 导航
