@@ -130,8 +130,7 @@ async def attach_cv(
         raise CvHeld("the role has a CV already")
     digest = hashlib.sha256(content).hexdigest()
     stored_name = f"{digest[:16]}-{secrets.token_hex(4)}{suffix}"
-    path = (directory or role_documents_dir()) / stored_name
-    write_new(path, content)
+    path = write_new(directory or role_documents_dir(), stored_name, content)
     unlink_unless_committed(session, path)
     row = PursuitDocument(
         pursuit_id=pursuit.id, kind=CV, filename=name, media_type=media_type, size_bytes=len(content),

@@ -162,11 +162,10 @@ async def store_document(
         # id the readings name.
         if (folder / held.stored_name).is_file():
             return held, False
-        write_new(folder / held.stored_name, content)
+        write_new(folder, held.stored_name, content)
         return held, True
     stored_name = f"{digest[:16]}-{secrets.token_hex(4)}{Path(name).suffix.lower()}"
-    path = folder / stored_name
-    write_new(path, content)
+    path = write_new(folder, stored_name, content)
     unlink_unless_committed(session, path)
     row = CandidateDocument(
         filename=name[:255], media_type=media_type, size_bytes=len(content), sha256=digest,
