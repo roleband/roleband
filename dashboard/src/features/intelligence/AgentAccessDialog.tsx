@@ -98,14 +98,14 @@ export const groupChoice = (state: AgentAccessState, id: Group): GroupChoice =>
 /** Whether all apps are kept from a category or a group, which no app's own
  *  choice can open. Only a category shared with any AI model reaches an app:
  *  local AI only is not shared with apps outside this computer. */
-export const categoryLocked = (state: AgentAccessState, id: Category): boolean =>
+const categoryLocked = (state: AgentAccessState, id: Category): boolean =>
   categoryChoice(state, id) !== "any_model";
 export const groupLocked = (state: AgentAccessState, id: Group): boolean => groupChoice(state, id) === "off";
 
 /** One app's own choice for a category or a group, as the engine reads it. */
-export const appCategoryChoice = (app: AppState | undefined, id: Category): AppCategoryChoice =>
+const appCategoryChoice = (app: AppState | undefined, id: Category): AppCategoryChoice =>
   app?.categories[id] ?? "shared";
-export const appGroupChoice = (app: AppState | undefined, id: Group): GroupChoice => app?.groups[id] ?? ALLOWED;
+const appGroupChoice = (app: AppState | undefined, id: Group): GroupChoice => app?.groups[id] ?? ALLOWED;
 
 /** What one app holds back beyond what all apps hold back: the categories and
  *  groups its own choices close while all apps still get them. */
