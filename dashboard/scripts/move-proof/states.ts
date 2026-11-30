@@ -7,6 +7,7 @@ import { profile } from "./states/profile";
 import { radar } from "./states/radar";
 import { review } from "./states/review";
 import { schedule } from "./states/schedule";
+import { settingsCompanies } from "./states/settings-companies";
 import type { MoveProofState } from "./states/state";
 import { statistics } from "./states/statistics";
 import { walk } from "./states/walk";
@@ -26,6 +27,7 @@ export const STATE_SETS: Record<string, MoveProofState[]> = {
   radar,
   review,
   schedule,
+  "settings-companies": settingsCompanies,
   statistics,
   walk,
 };

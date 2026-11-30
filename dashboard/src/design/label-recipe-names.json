@@ -3,8 +3,6 @@
   "design/settings.css :: .section-title",
   "features/applications/applications.css :: .app-panel-title",
   "features/applications/applications.css :: .app-section-name",
-  "features/companies/CompaniesSection.css :: .ledger-colhead",
-  "features/companies/CompaniesSection.css :: .ledger-index-label",
   "features/company-profiles/company-profiles.css :: .fresh-dot",
   "features/company-profiles/company-profiles.css :: .prof-review-reason",
   "features/company-profiles/company-profiles.css :: .prof-review-suggested",

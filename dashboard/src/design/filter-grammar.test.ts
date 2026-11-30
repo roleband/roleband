@@ -137,7 +137,12 @@ describe("filter grammar — facts elsewhere", () => {
   });
 
   it("the Companies index (the reference) keeps the head/fact pair the Board now shares", () => {
-    expect(rule(companies, ".ledger-index-label")).toMatch(WHISPER);
+    // The kicker's whisper and muted ink come from the shared eyebrow, so the
+    // index must wear both classes and the sheet must not set its own type.
+    const index = readFileSync(join(here, "..", "features", "companies", "CompaniesIndex.tsx"), "utf8");
+    const names = index.match(/className="([^"]*\bledger-index-label\b[^"]*)"/)?.[1].split(" ");
+    expect(names).toEqual(expect.arrayContaining(["eyebrow", "eyebrow-muted"]));
+    expect(rule(companies, ".ledger-index-label")).not.toMatch(/font-size|text-transform|color:/);
     const count = rule(companies, ".ledger-index-row b");
     expect(count).toMatch(META);
     expect(count).toMatch(MONO);
