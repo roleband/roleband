@@ -464,9 +464,26 @@ test("a role off the pipeline shows the star alone, and saving turns it into the
   await expect(panel.locator(".jd-aside .section-title", { hasText: msg("applications-posting-row") })).toHaveCount(0);
   await expect(panel.getByRole("link", { name: VIEW_APPLY })).toHaveClass(/ui-btn-primary/);
 
+  // Where the bar's controls and the star itself stand: saving adds the
+  // stage menu's arrow in room the star already keeps, so none of them moves.
+  const bar = panel.locator(".cover-bar");
+  const places = () => bar.evaluate((el) => {
+    const left = (node: Element | null | undefined) => node ? Math.round(node.getBoundingClientRect().left * 10) / 10 : null;
+    const star = el.querySelector(".star-btn");
+    return {
+      compare: left(el.querySelector('[aria-label="Compare"]')),
+      star: left(star),
+      mark: left(star?.querySelector("svg")),
+      apply: left(el.querySelector("a.ui-btn-primary")),
+    };
+  });
+  const before = await places();
+  expect(Object.values(before), "every control found").not.toContain(null);
+
   await panel.getByRole("button", { name: msg("jobs-save"), pressed: false }).click();
   // Saved just now: the stage alone, with no count of days.
   await expect(panel.getByRole("button", { name: stageStar("Considering"), exact: true })).toBeVisible();
+  expect(await places(), "nothing in the bar moves as the role is saved").toEqual(before);
   await expect(panel.getByRole("button", { name: msg("jobs-save") }), "the stage takes the star's place").toHaveCount(0);
   const facts = panel.locator("dl.jd-pipeline-facts");
   await expect(facts.locator("dd").first()).toHaveText(msg("taxonomy-stage-saved"));
@@ -1990,7 +2007,7 @@ test("Apply opens the employer's form at the click and saves the role behind it,
   expect(writes, "already saved: no second write").toBe(1);
 });
 
-test("Tailor CV saves the role and hands the person's assistant one sentence that names this role", async ({ page }) => {
+test("Tailor CV at the end of the read saves the role and hands the person's assistant one sentence that names this role", async ({ page }) => {
   let writes = 0;
   await mockApi(page, "PUT", "/api/jobs/101/favorite", (route) => {
     writes += 1;
@@ -2000,7 +2017,8 @@ test("Tailor CV saves the role and hands the person's assistant one sentence tha
   await assistant(page, true);
   await page.goto("/company/openai/job/101");
   const panel = detail(page);
-  await panel.locator(".cover-bar").getByRole("button", { name: msg("role-job-detail-tailor-cv") }).click();
+  const tailor = panel.locator(".jd-end").getByRole("button", { name: TAILOR });
+  await tailor.click();
   const handOff = page.getByRole("dialog", { name: msg("role-job-detail-tailor-heading") });
   await expect(handOff).toBeVisible();
   const sentence = msg("role-job-detail-tailor-sentence", { id: 101, title: jobFixture.title, company: "OpenAI" });
@@ -2014,8 +2032,8 @@ test("Tailor CV saves the role and hands the person's assistant one sentence tha
   await page.keyboard.press("Escape");
   await expect(handOff).toHaveCount(0);
 
-  // The end's first step opens the same hand-off, and writes nothing again.
-  await panel.locator(".jd-end").getByRole("button", { name: TAILOR }).click();
+  // Asked again, the same hand-off, and nothing written again.
+  await tailor.click();
   await expect(handOff).toBeVisible();
   expect(writes, "already saved: no second write").toBe(1);
 });
@@ -2024,7 +2042,7 @@ test("with no assistant set up, Tailor CV offers to connect one instead of a sen
   await assistant(page, false);
   await mockGet(page, "/api/jobs/101", (route) => route.fulfill({ json: { ...jobFixture, is_favorite: true } }));
   await page.goto("/company/openai/job/101");
-  await detail(page).locator(".cover-bar").getByRole("button", { name: msg("role-job-detail-tailor-cv") }).click();
+  await detail(page).locator(".jd-end").getByRole("button", { name: TAILOR }).click();
   const handOff = page.getByRole("dialog", { name: msg("role-job-detail-tailor-heading") });
   await expect(handOff.getByRole("link", { name: msg("role-job-detail-tailor-connect-link") })).toHaveAttribute("href", "/settings/intelligence");
   await expect(handOff).not.toContainText("roleband");
@@ -2035,7 +2053,7 @@ test("when the engine cannot say whether an assistant is set up, Tailor CV offer
   await mockGet(page, "/api/intelligence/agents", (route) => route.fulfill({ status: 500, json: { detail: "down" } }));
   await mockGet(page, "/api/jobs/101", (route) => route.fulfill({ json: { ...jobFixture, is_favorite: true } }));
   await page.goto("/company/openai/job/101");
-  await detail(page).locator(".cover-bar").getByRole("button", { name: msg("role-job-detail-tailor-cv") }).click();
+  await detail(page).locator(".jd-end").getByRole("button", { name: TAILOR }).click();
   const handOff = page.getByRole("dialog", { name: msg("role-job-detail-tailor-heading") });
   const sentence = msg("role-job-detail-tailor-sentence", { id: 101, title: jobFixture.title, company: "OpenAI" });
   await expect(handOff.getByRole("button", { name: msg("shared-copy-text", { text: sentence }) })).toBeVisible();
@@ -2051,9 +2069,31 @@ test("an applied role ends on nothing, and the bar keeps only its tools", async 
   await expect(panel.locator(".jd-end"), "applied: nothing to suggest").toHaveCount(0);
   const bar = panel.locator(".cover-bar");
   await expect(bar.getByRole("link", { name: VIEW_APPLY })).toHaveCount(0);
-  await expect(bar.getByRole("button", { name: msg("role-job-detail-tailor-cv") })).toHaveCount(0);
+  await expect(bar.getByRole("button", { name: /tailor/i })).toHaveCount(0);
   await expect(bar.getByRole("button", { name: "Compare", exact: true })).toBeVisible();
 });
+
+/* The bar holds the two tools and Apply, in the pipeline or not: Tailor CV is
+   a step on the way to applying, offered at the end of the read. */
+for (const inPipeline of [false, true]) {
+  test(`the bar holds Compare, the star and Apply, and Tailor CV waits at the end: ${inPipeline ? "in the pipeline" : "off it"}`, async ({ page }) => {
+    if (inPipeline) {
+      await mockGet(page, "/api/jobs/101", (route) => route.fulfill({ json: { ...jobFixture, is_favorite: true } }));
+      await mockGet(page, "/api/applications/101", (route) => route.fulfill({ json: applicationDetailFixture({
+        application: applicationCardFixture({ stage: "researching", stage_since: new Date().toISOString() }),
+      }) }));
+    }
+    await page.goto("/company/openai/job/101");
+    const panel = detail(page);
+    const bar = panel.locator(".cover-bar");
+    await expect(bar.getByRole("link", { name: VIEW_APPLY })).toBeVisible();
+    const star = inPipeline ? stageStar(msg("taxonomy-stage-researching")) : msg("jobs-save");
+    await expect(bar.getByRole("button", { name: star, exact: true })).toBeVisible();
+    await expect(bar.locator(".jd-bar-actions").getByRole("button")).toHaveCount(2);
+    await expect(bar.getByRole("button", { name: /tailor/i })).toHaveCount(0);
+    await expect(panel.locator(".jd-end").getByRole("button", { name: TAILOR })).toBeVisible();
+  });
+}
 
 /* On a wide window the bar spans the window while the text stops at its width
    step: the bar's actions end on the text's right edge, and Back keeps the

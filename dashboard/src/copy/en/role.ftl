@@ -96,8 +96,6 @@ role-job-detail-1-in-compare-pick-one = 1 in compare · pick one more
 role-job-detail-compare-roles = Compare { $compareCount } roles
 # kind=link note="Opens the employer's site to apply; shown until the person has applied"
 role-job-detail-view-apply = Apply
-# kind=button note="In the posting's bar, before Apply: hands the role to the person's assistant to tailor their CV"
-role-job-detail-tailor-cv = Tailor CV
 # kind=heading note="Over the two steps at the end of a posting"
 role-job-detail-next-kicker = Next steps
 # kind=status note="Beside Next steps and in the Tailor CV popover, while the role is not saved: either step saves it"

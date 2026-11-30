@@ -1255,8 +1255,9 @@ it opens from. Job detail and Compare use it.
   most one primary. It wraps instead of using a breakpoint.
 
 **Job detail** (`features/job-detail/`) is the screen for reading a posting;
-its primary is Apply, an anchor wearing the primary classes, after an edged
-Tailor CV; Compare and the save star come first, as icons.
+its primary is Apply, an anchor wearing the primary classes; Compare and the
+save star come first, as icons. Tailor CV is not in the bar: it is a step on
+the way, offered at the end of the read and by the Workspace's step.
 
 - **The pay panel leads the main column**, and the employer's text follows it
   directly. The role requirements panel is off the screen
@@ -1358,7 +1359,7 @@ Tailor CV; Compare and the save star come first, as icons.
   posting there. Each is a clickable card. Both save the role first, and
   *Saves the role to your pipeline* shows while it is unsaved; a role already
   saved takes no second write. A role already applied ends on nothing, and the
-  bar's Tailor CV and Apply leave with the steps.
+  bar's Apply leaves with the steps.
 - **A role's CV sits under Pipeline in the Workspace's side column**
   (`CvSection`), drawn as a page (`FilePage`). While the role is in
   Researching or Networking, an empty page (`FileDrop`) takes a CV the person

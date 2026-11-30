@@ -50,7 +50,6 @@ import {
   roleJobDetailNextSaves,
   roleJobDetailNextTailorMeta,
   roleJobDetailNextTailorTitle,
-  roleJobDetailTailorCv,
   roleJobDetailCompare,
   roleJobDetailCompareIsFullMax,
   roleJobDetailCompareRoles,
@@ -264,9 +263,9 @@ export function JobDetail({
         return false;
       });
   };
-  /** Tailor CV, from the bar, the end of the read or the Workspace's Tailor
-   *  your CV step: hands the role to the person's assistant in a popover
-   *  under the control that asked. Like Apply, it saves the role first. */
+  /** Tailor CV, from the end of the read or the Workspace's Tailor your CV
+   *  step: hands the role to the person's assistant in a popover under the
+   *  control that asked. Like Apply, it saves the role first. */
   const [tailorAt, setTailorAt] = useState<HTMLElement | null>(null);
   // A popover asked for on one posting does not follow to the next.
   const shownId = job?.id;
@@ -497,9 +496,9 @@ export function JobDetail({
           </Button>
         )}
         {/* Two groups: the tools, Compare and the star, as icons, the Radar
-            row's own pair; then the path to applying, in the order it is
-            done, with Apply the one filled button. Once applied, the path
-            leaves and the tools stay. */}
+            row's own pair; then Apply, the one filled button. Tailor CV is
+            a step on the way, offered at the end of the read. Once applied,
+            Apply leaves and the tools stay. */}
         {job && (
           <>
             {/* Full: still focusable, with the reason as its description. */}
@@ -523,11 +522,7 @@ export function JobDetail({
         {pipeline.control}
         {job && !applied && (
           <>
-            <Button className="jd-tailor" aria-expanded={tailorAt != null} aria-haspopup="dialog"
-                    onClick={(event) => startTailor(event.currentTarget)}>
-              <Icon name="sparkle" size={15} /> {roleJobDetailTailorCv()}
-            </Button>
-            <a className="ui-btn ui-btn-primary ui-btn-md" href={job.url} target="_blank" rel="noreferrer"
+            <a className="ui-btn ui-btn-primary ui-btn-md jd-apply" href={job.url} target="_blank" rel="noreferrer"
                onClick={applyAndSave} onAuxClick={applyAndSave}>
               {roleJobDetailViewApply()} <Icon name="external" size={15} />
             </a>

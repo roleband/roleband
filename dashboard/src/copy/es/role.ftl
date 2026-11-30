@@ -42,7 +42,6 @@ role-job-detail-back = Volver
 role-job-detail-1-in-compare-pick-one = 1 en comparación · elige otro
 role-job-detail-compare-roles = Comparar { $compareCount } puestos
 role-job-detail-view-apply = Postularme
-role-job-detail-tailor-cv = Adaptar CV
 role-job-detail-next-kicker = Próximos pasos
 role-job-detail-next-saves = Guarda el puesto en tu pipeline
 role-job-detail-next-tailor-title = Adapta tu CV a este puesto
