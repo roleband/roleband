@@ -350,3 +350,59 @@ describe("register render isolation", () => {
     ).toBe(before);
   });
 });
+
+describe("the set's directory poll", () => {
+  let visibility: DocumentVisibilityState = "visible";
+  const show = (state: DocumentVisibilityState) =>
+    act(() => {
+      visibility = state;
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+  const reads = () => vi.mocked(api.companyDirectoryStatus).mock.calls.length;
+
+  beforeEach(() => {
+    visibility = "visible";
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(document, "visibilityState");
+  });
+
+  it("waits while the page is hidden, and reads at once when it is shown again", async () => {
+    // The set's first pass is running, so its status is polled every 15 s.
+    vi.mocked(api.companyDirectoryStatus).mockResolvedValue({
+      ...noSet, size: 10_000, following: true, since: "2026-09-24T12:00:00Z", checked: 150, to_check: 10_000, with_roles: 2,
+    });
+    const seen: (CompanyDirectoryStatus | null)[] = [];
+    const DirectoryProbe = () => {
+      seen.push(useCompanyDirectory().status);
+      return null;
+    };
+    render(
+      <MemoryRouter>
+        <AppProviders>
+          <ToastProvider>
+            <CompaniesDataProvider>
+              <DirectoryProbe />
+            </CompaniesDataProvider>
+          </ToastProvider>
+        </AppProviders>
+      </MemoryRouter>,
+    );
+    await settle();
+    await waitFor(() => expect(seen[seen.length - 1]?.checked).toBe(150));
+    const loaded = reads();
+
+    show("hidden");
+    await act(async () => {
+      vi.advanceTimersByTime(4 * 15_000);
+      await Promise.resolve();
+    });
+    await settle();
+    expect(reads(), "a hidden page kept polling the directory status").toBe(loaded);
+
+    show("visible");
+    await settle();
+    expect(reads()).toBe(loaded + 1);
+  });
+});

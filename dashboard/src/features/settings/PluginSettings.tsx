@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { PluginDetail, PluginSchedule, PluginSlot, PluginView, api, isNotFound } from "../../api";
 import { date, list, timestamp } from "../../copy/format";
 import { useSyncEpoch } from "../../context/SyncState";
 import { useAsyncResource, useRefetchOn } from "../../hooks/useAsyncResource";
+import { useVisibleInterval } from "../../hooks/useVisibleInterval";
 import { AsyncBoundary, Badge, Button, EmptyState, Icon, Segmented, Switch } from "../../ui";
 import { Card, CardMessage, CardRow } from "../../ui/Card";
 import { Content, Diagnostic } from "../../ui/Content";
@@ -396,11 +397,8 @@ export function PluginSettings({ pluginId }: { pluginId: string }) {
   useRefetchOn(referenceVersion, refresh);
 
   const running = Boolean(detail.data && (detail.data.running || actions.isStarting(detail.data)));
-  useEffect(() => {
-    if (!running) return;
-    const id = window.setInterval(() => { void refresh({ preserveData: true }); }, POLL_MS);
-    return () => window.clearInterval(id);
-  }, [running, refresh]);
+  const poll = useCallback(() => { void refresh({ preserveData: true }); }, [refresh]);
+  useVisibleInterval(poll, POLL_MS, { enabled: running, leading: false });
 
   return (
     <div className="plugin-settings">

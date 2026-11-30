@@ -16,9 +16,9 @@ describe("Notifications ownership", () => {
     expect(screen).toContain('from "./useNotificationsController"');
     expect(screen).toContain("<NotificationRow");
     // No api call, no promise, no timer, no URL write: those are the controller's.
-    expect(screen).not.toMatch(/api\.|\.then\(|setTimeout|setInterval|useSearchParam/);
+    expect(screen).not.toMatch(/api\.|\.then\(|setTimeout|setInterval|useVisibleInterval|useSearchParam/);
     const controller = read("features/notifications/useNotificationsController.ts");
-    for (const owned of ["api.notifications", "useSearchParam", "setInterval", "useAsyncResource"]) {
+    for (const owned of ["api.notifications", "useSearchParam", "useVisibleInterval", "useAsyncResource"]) {
       expect(controller, owned).toContain(owned);
     }
   });

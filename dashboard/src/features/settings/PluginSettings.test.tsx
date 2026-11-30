@@ -1,7 +1,7 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, PluginDetail, api } from "../../api";
 import { resetWriteQueues } from "../../hooks/useWriteQueue";
 import {
@@ -641,4 +641,64 @@ it("the plugin's own words say what it does, what its last update did and what e
   expect(history[0]).toHaveTextContent("Read pay for 56 of 1,180 companies");
   expect(history[0]).not.toHaveTextContent(msg("shared-results-of-company", { n: 4, t: 1180, total: 1180 }));
   expect(history[1]).toHaveTextContent("Read pay for 96 companies");
+});
+
+describe("while an update runs", () => {
+  let visibility: DocumentVisibilityState = "visible";
+  const show = (state: DocumentVisibilityState) =>
+    act(() => {
+      visibility = state;
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+  const flush = () => act(async () => {
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+  });
+  const tick = async (ms: number) => {
+    act(() => vi.advanceTimersByTime(ms));
+    await flush();
+  };
+  const reads = () => vi.mocked(api.plugin).mock.calls.length;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    visibility = "visible";
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    Reflect.deleteProperty(document, "visibilityState");
+  });
+
+  it("re-reads the plugin every 3 seconds while the page is visible, never while it is hidden, and at once on return", async () => {
+    vi.mocked(api.plugin).mockResolvedValue(enabled({ running: true }));
+    renderScreen();
+    await flush();
+    expect(screen.getByRole("heading", { name: "Example pay data" })).toBeVisible();
+    const loaded = reads();
+
+    // Visible: the first refresh comes one interval after the load, not at once.
+    await tick(2_999);
+    expect(reads()).toBe(loaded);
+    await tick(1);
+    expect(reads()).toBe(loaded + 1);
+
+    show("hidden");
+    await tick(4 * 3_000);
+    expect(reads(), "a hidden page kept re-reading the plugin").toBe(loaded + 1);
+
+    show("visible");
+    await flush();
+    expect(reads()).toBe(loaded + 2);
+  });
+
+  it("stops re-reading once the update is over", async () => {
+    vi.mocked(api.plugin).mockResolvedValue(enabled({ running: true }));
+    renderScreen();
+    await flush();
+    vi.mocked(api.plugin).mockResolvedValue(enabled({ running: false }));
+    await tick(3_000);
+    const settled = reads();
+    await tick(4 * 3_000);
+    expect(reads()).toBe(settled);
+  });
 });
