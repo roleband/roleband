@@ -79,8 +79,9 @@
 .scope-guide-gate { position: relative; padding: 11px 12px 11px 46px; border: 1px solid var(--app-border); border-radius: var(--app-radius-md); background: var(--app-surface); animation: scope-guide-gate var(--app-duration-slow) var(--app-ease) var(--gate-delay) both; }
 /* The gates read as one sequence: a hairline joins each to the next. */
 .scope-guide-gate + .scope-guide-gate::before { content: ""; position: absolute; left: 18px; top: -9px; width: 1px; height: 8px; background: var(--app-border-strong); }
-/* The walk's two groups: the three answers that decide, the two that sharpen. */
-.scope-guide-group { margin: 6px 0 -2px; color: var(--app-text-faint); font-family: var(--app-font-mono); font-size: var(--app-type-whisper); font-weight: var(--app-type-whisper-weight); letter-spacing: var(--app-type-whisper-track); text-transform: uppercase; }
+/* The walk's two groups: the three answers that decide, the two that sharpen.
+   Each name wears the shared `.eyebrow`; only its spacing is set here. */
+.scope-guide-group { margin: 6px 0 -2px; }
 .scope-guide-group:first-child { margin-top: 0; }
 .scope-guide-gate > span { position: absolute; left: 12px; top: 12px; color: var(--app-action-text); font-family: var(--app-font-mono); font-size: var(--app-type-micro); }
 .scope-guide-gate strong, .scope-guide-gate small { display: block; }
@@ -112,7 +113,6 @@
    ARIA state: the chosen mark. */
 .stage-rail:not(.armed) .stage-cell.has-handle:hover { border-color: var(--app-action); }
 .stage-decoder { border-color: var(--app-border); }
-.persona-rail-title { color: var(--app-text-faint); font-family: var(--app-font-mono); font-size: var(--app-type-whisper); font-weight: var(--app-type-whisper-weight); letter-spacing: var(--app-type-whisper-track); text-transform: uppercase; }
 .persona-summary { margin-top: 11px; display: flex; flex-direction: column; gap: 8px; }
 .persona-fact { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 2px 8px; align-items: start; }
 .persona-fact-label { grid-column: 1; grid-row: 1 / span 2; color: var(--app-text-faint); font-size: var(--app-type-micro); font-weight: var(--app-weight-name); letter-spacing: 0.04em; text-transform: uppercase; }
