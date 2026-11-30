@@ -18,6 +18,11 @@ import "./SearchField.css";
  */
 export type SearchFieldSize = "sm" | "md" | "lg";
 
+/** How long the text in a screen's search must rest before the screen asks the
+ *  server with it: a keystroke is not a query. One value for every screen that
+ *  searches on the server as the reader types, so they answer at one pace. */
+export const SEARCH_DEBOUNCE_MS = 250;
+
 export interface SearchFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "size" | "type"> {
   /** Accessible name — what is being searched. */
   label: string;

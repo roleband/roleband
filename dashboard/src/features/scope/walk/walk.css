@@ -5,8 +5,9 @@
    Look: small, light, spaced. Its rules are ScopeSection.css's and are
    reused by class: `.scope-step-head` (the banded head), `.scope-step-title`,
    `.scope-step-note`, `.scope-step-body`, `.select-card`, `.persona-rail`,
-   `.scope-rail-card`, `.persona-rail-title`, `.persona-fact`,
-   `.scope-impact`, so the walk cannot drift from the scope surface.
+   `.scope-rail-card`, `.persona-fact`, `.scope-impact`, so the walk cannot
+   drift from the scope surface. A block's name (`.persona-rail-title`) wears
+   the shared `.eyebrow`; only its spacing in the rail is set here.
    What is stated here is the walk's own geometry: the strip, the frame that
    keeps Back and Continue still, the progress rows, the funnel. */
 

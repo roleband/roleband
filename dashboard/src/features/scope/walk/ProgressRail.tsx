@@ -185,7 +185,7 @@ export function ProgressRail({
 
       {dirty && !setup && view !== "summary" && (
         <section className="scope-rail-card scope-action-card" aria-labelledby="walk-review-title">
-          <div data-selection="chrome" className="persona-rail-title" id="walk-review-title">{profileProgressRailReviewChanges()}</div>
+          <div data-selection="chrome" className="eyebrow persona-rail-title" id="walk-review-title">{profileProgressRailReviewChanges()}</div>
           {/* The joint prices every axis, places and interests included, so it
               answers whenever it is ready; the marginal estimate is the
               fallback for an install whose joint is not counted yet. */}

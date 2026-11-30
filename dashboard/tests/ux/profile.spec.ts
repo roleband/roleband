@@ -855,6 +855,66 @@ test("the guide is an icon on the Profile title's row, on the side its sheet ope
   await expect(guide).toBeFocused();
 });
 
+test("a drag across the Summary or the guide copies the answers and none of their labels", async ({ page, isMobile }) => {
+  test.skip(isMobile, "drag-to-select is a pointer gesture; touch selects by long-press");
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/profile/direction");
+  const selectionAfterDrag = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
+    await page.evaluate(() => window.getSelection()?.removeAllRanges());
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 12 });
+    const text = await page.evaluate(() => window.getSelection()?.toString() ?? "");
+    await page.mouse.up();
+    return text.replace(/\s+/g, " ").trim();
+  };
+  /* A point on an element's own text, not the empty space around it. */
+  const onText = (target: import("@playwright/test").Locator, edge: "start" | "end") => target.evaluate((element, at) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const rects = [...range.getClientRects()];
+    const rect = at === "start" ? rects[0] : rects[rects.length - 1];
+    return { x: at === "start" ? rect.left + 2 : rect.right - 1, y: rect.top + rect.height / 2 };
+  }, edge);
+
+  // The Summary: a drag from its title to the first answer crosses the
+  // block's name, and takes the answer without it.
+  await stripButton(page, "Summary").click();
+  const tuned = page.getByRole("region", { name: "Tuned for" });
+  const answer = tuned.getByText("Leading a team, owning a product, or hands-on");
+  await expect(answer).toBeVisible();
+  const summary = await selectionAfterDrag(
+    await onText(page.getByRole("heading", { name: "Summary" }), "start"),
+    await onText(answer, "end"),
+  );
+  expect(summary).toMatch(/^Summary/);
+  expect(summary).toMatch(/Leading a team, owning a product, or hands-on$/);
+  // The name is uppercased by CSS, and a copy carries that case.
+  expect(summary, "the block's name was copied").not.toMatch(/\bTuned for\b/i);
+
+  // The guide: a drag from its introduction to the first optional step
+  // crosses both group names, and takes the steps without them.
+  await page.getByRole("button", { name: "How your radar works" }).click();
+  const guide = page.getByRole("dialog", { name: "How your radar works" });
+  const intro = guide.getByText(/^Three answers decide what reaches your radar/);
+  await expect(intro).toBeVisible();
+  // The sheet and its steps ease in; text measured mid-motion is not where the
+  // pointer lands. The result's pulse never ends, so it is not waited for.
+  await page.waitForFunction(() => document.getAnimations().every((animation) =>
+    animation.playState !== "running" || animation.effect?.getTiming().iterations === Infinity));
+  const steps = await selectionAfterDrag(
+    await onText(intro, "start"),
+    await onText(guide.getByText("Discipline", { exact: true }), "end"),
+  );
+  expect(steps).toMatch(/^Three answers decide/);
+  expect(steps).toContain("Career track");
+  expect(steps).toMatch(/Discipline$/);
+  // The introduction says "decide" in lower case; the group name is the word
+  // with a capital, or all capitals as drawn.
+  expect(steps, "the first group's name was copied").not.toMatch(/\bDecide\b|\bDECIDE\b/);
+  expect(steps, "the second group's name was copied").not.toMatch(/\bSharpen, optional\b/i);
+});
+
 test("the rail says no count yet instead of a zero, and offers the count there", async ({ page }) => {
   await page.unroute("/api/scope/catalog");
   await page.route("/api/scope/catalog", (route) => route.fulfill({ json: {

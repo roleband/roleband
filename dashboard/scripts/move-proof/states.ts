@@ -1,5 +1,6 @@
 import { intelligence } from "./states/intelligence";
 import { intelligenceErrors } from "./states/intelligence-errors";
+import { profile } from "./states/profile";
 import { radar } from "./states/radar";
 import { review } from "./states/review";
 import { schedule } from "./states/schedule";
@@ -15,6 +16,7 @@ export type { MoveProofState } from "./states/state";
 export const STATE_SETS: Record<string, MoveProofState[]> = {
   intelligence,
   "intelligence-errors": intelligenceErrors,
+  profile,
   radar,
   review,
   schedule,

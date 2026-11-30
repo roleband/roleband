@@ -121,7 +121,7 @@ export function SummaryStep({
       <div className="scope-step-body walk-card-body">
         <div className={onContinue ? "walk-summary-grid walk-summary-grid--setup" : "walk-summary-grid"}>
           <section className="walk-summary-block walk-summary-choices" aria-labelledby="walk-summary-choices">
-            <div data-selection="chrome" className="persona-rail-title" id="walk-summary-choices">{profilePersonaRailTunedFor()}</div>
+            <div data-selection="chrome" className="eyebrow persona-rail-title" id="walk-summary-choices">{profilePersonaRailTunedFor()}</div>
             <div className="persona-summary walk-summary-facts">
               {facts.map((fact) => (
                 <div className="persona-fact" key={fact.id}>
@@ -143,7 +143,7 @@ export function SummaryStep({
           </section>
 
           {!unread && <section className="walk-summary-block walk-summary-funnel" aria-labelledby="walk-summary-funnel">
-            <div data-selection="chrome" className="persona-rail-title" id="walk-summary-funnel">{profileSummaryStepWhatItKeeps()}</div>
+            <div data-selection="chrome" className="eyebrow persona-rail-title" id="walk-summary-funnel">{profileSummaryStepWhatItKeeps()}</div>
             {!progress.ready ? (
               <p className="walk-summary-empty">{profileSummaryStepNoCountYetOnceA()}</p>
             ) : (

@@ -9,7 +9,7 @@ import { useVisibleInterval } from "../../hooks/useVisibleInterval";
 import { useSearchParam } from "../../routing/useSearchParam";
 import { useSearchParamList } from "../../routing/useSearchParamList";
 import { useRememberedParams } from "../../routing/useRememberedParams";
-import { useToast } from "../../ui";
+import { SEARCH_DEBOUNCE_MS, useToast } from "../../ui";
 import { useCopy } from "./diagnostics/NotifDiagnostics";
 import type { MovedPageVerbs } from "./moved-page/MovedPagePanel";
 import { isSyncRunning } from "./sync-progress/model";
@@ -45,9 +45,6 @@ const SYNC_POLL_MS = 15_000;
 
 /** One page renders in full in the page flow — the Board's number. */
 export const PAGE_SIZE = 20;
-
-/** The Board's search debounce; a keystroke is not a query. */
-const SEARCH_DEBOUNCE_MS = 250;
 
 /**
  * The Notifications screen's state: URL lenses, the debounced query, paging,
