@@ -21,3 +21,17 @@ function onArranging(listener: () => void): () => void {
 export function useArranging(): boolean {
   return useSyncExternalStore(onArranging, () => arranging);
 }
+
+/* A move that was not saved. The side bar makes the move; the Features page,
+ * on screen for as long as the mode is open, is where the person is told. */
+const failureListeners = new Set<() => void>();
+
+export function arrangeSaveFailed(): void {
+  failureListeners.forEach((listener) => listener());
+}
+
+/** Calls `listener` each time a move is not saved, until the answer is called. */
+export function onArrangeSaveFailed(listener: () => void): () => void {
+  failureListeners.add(listener);
+  return () => failureListeners.delete(listener);
+}

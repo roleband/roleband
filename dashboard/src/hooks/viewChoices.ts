@@ -113,6 +113,23 @@ function onViewChoices(listener: () => void): () => void {
 
 const snapshot = () => choices;
 const answered = () => state === "answered" || state === "failed";
+const read = () => state === "answered";
+
+/** Whether the saved choices are in hand. A write that builds on what was
+ *  saved (a list it adds to, an order it changes) asks first: before the read
+ *  answers, and after one that failed, the page holds defaults, and a value
+ *  built from them would replace what the person saved. */
+export function viewChoicesRead(): boolean {
+  ensureRead();
+  return read();
+}
+
+/** The same, kept current: an effect that waited for the read runs again
+ *  when it answers. */
+export function useViewChoicesRead(): boolean {
+  ensureRead();
+  return useSyncExternalStore(onViewChoices, read);
+}
 
 /** Every choice, kept current: a late read or a change made elsewhere on the
  *  page draws again. */
