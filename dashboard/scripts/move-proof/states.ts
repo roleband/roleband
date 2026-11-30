@@ -1,3 +1,4 @@
+import { companies } from "./states/companies";
 import { intelligence } from "./states/intelligence";
 import { profile } from "./states/profile";
 import { radar } from "./states/radar";
@@ -13,6 +14,7 @@ export type { MoveProofState } from "./states/state";
  *  lives in its own file under `states/`; a new set adds its file and one line
  *  in each list here, kept in alphabetical order. */
 export const STATE_SETS: Record<string, MoveProofState[]> = {
+  companies,
   intelligence,
   profile,
   radar,

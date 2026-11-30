@@ -83,8 +83,15 @@ describe("company-profiles screen contracts", () => {
       );
       return m ? m[1] : "";
     };
-    for (const selector of [".prof-field-l", ".src-chip", ".fresh-dot"]) {
+    for (const selector of [".src-chip", ".fresh-dot"]) {
       expect(rule(selector)).toMatch(/font-size:\s*var\(--app-type-whisper\)/);
     }
+    // Field labels take whisper from the shared `.eyebrow`: every place the
+    // panel renders one wears it, and the sheet gives them no type of its own.
+    const panel = readFileSync(join(here, "CompanyProfilePanel.tsx"), "utf8");
+    const labels = [...panel.matchAll(/className="([^"]*\bprof-field-l\b[^"]*)"/g)].map((m) => m[1]);
+    expect(labels.length).toBeGreaterThan(0);
+    expect(labels.filter((names) => !names.split(" ").includes("eyebrow"))).toEqual([]);
+    expect(rule(".prof-field-l")).toBe("");
   });
 });

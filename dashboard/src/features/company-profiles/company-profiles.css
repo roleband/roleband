@@ -198,8 +198,9 @@
    loaded on this route. */
 
 /* Section head = the Settings index's SECTORS label (`.ledger-index-label`):
-   whisper, mono, uppercase, muted. "Researched companies" and "Other companies"
-   sit a level above the sectors, as SECTORS does in Settings. */
+   it wears the shared `.eyebrow` in muted ink, and only its band is set here.
+   "Researched companies" and "Other companies" sit a level above the sectors,
+   as SECTORS does in Settings. */
 .prof-section-head,
 .prof-group-section > .prof-group-head {
   display: flex;
@@ -211,12 +212,6 @@
   padding: 0 var(--app-space-2);
   /* The index draws no rule under its label: transparent, kept for its 1px. */
   border-bottom: 1px solid transparent;
-  color: var(--app-text-muted);
-  font-family: var(--app-font-mono);
-  font-size: var(--app-type-whisper);
-  font-weight: var(--app-type-whisper-weight);
-  letter-spacing: var(--app-type-whisper-track);
-  text-transform: uppercase;
 }
 
 /* Sector fold = the Settings left index's sector (`.ledger-index button`),
@@ -565,16 +560,6 @@
   padding-left: var(--app-space-2);
 }
 
-/* Recognition, not reading: the label names a row you identify at a glance. */
-.prof-field-l {
-  color: var(--app-text-faint);
-  font-family: var(--app-font-mono);
-  font-size: var(--app-type-whisper);
-  font-weight: var(--app-type-whisper-weight);
-  letter-spacing: var(--app-type-whisper-track);
-  text-transform: uppercase;
-}
-
 .prof-field-v {
   min-width: 0;
   font-weight: var(--app-weight-name);
@@ -715,15 +700,6 @@
   font-weight: var(--app-weight-name);
 }
 
-.prof-review-choice-s {
-  font-family: var(--app-font-mono);
-  font-size: var(--app-type-whisper);
-  font-weight: var(--app-type-whisper-weight);
-  letter-spacing: var(--app-type-whisper-track);
-  text-transform: uppercase;
-  color: var(--app-text-faint);
-}
-
 .prof-review-suggested {
   font-family: var(--app-font-mono);
   font-size: var(--app-type-whisper);
@@ -859,15 +835,10 @@
   margin-top: var(--app-space-3);
 }
 
-/* Group headings are chrome: the band-label voice, not a whisper. */
+/* Group headings wear the shared `.eyebrow` in muted ink; only their room
+   is set here. */
 .benefit-group h4 {
   margin: 0 0 var(--app-space-1);
-  font-family: var(--app-font-mono);
-  font-size: var(--app-type-whisper);
-  font-weight: var(--app-type-whisper-weight);
-  letter-spacing: var(--app-type-whisper-track);
-  text-transform: uppercase;
-  color: var(--app-text-muted);
 }
 
 .benefit-list {
