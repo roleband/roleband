@@ -108,7 +108,7 @@ beforeEach(() => {
 describe("Up next", () => {
   it("leaves a ticked step out of the month while the month reads again", async () => {
     const user = userEvent.setup();
-    const step = (id: number, text: string) => ({ kind: "step" as const, job_id: 1, at: today, step: text, step_id: id });
+    const step = (id: number, text: string) => ({ kind: "step" as const, job_id: 1, at: today, step: text, step_id: id, step_kind: null });
     vi.mocked(api.calendar)
       .mockResolvedValueOnce({ items: [step(11, "Send references"), step(12, "Book the flight")] })
       // The month's next read never answers: what it shows is the first answer.

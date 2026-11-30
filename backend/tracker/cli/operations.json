@@ -390,6 +390,20 @@
         "title": "Id",
         "type": "integer"
        },
+       "kind": {
+        "anyOf": [
+         {
+          "const": "tailor_cv",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Kind",
+        "x-text": "code"
+       },
        "text": {
         "title": "Text",
         "type": "string",
@@ -643,6 +657,19 @@
        "step_id": {
         "title": "Step Id",
         "type": "integer"
+       },
+       "step_kind": {
+        "anyOf": [
+         {
+          "const": "tailor_cv",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Step Kind",
+        "x-text": "code"
        }
       },
       "required": [
@@ -650,7 +677,8 @@
        "job_id",
        "step_id",
        "at",
-       "step"
+       "step",
+       "step_kind"
       ],
       "title": "CalendarStepEntry",
       "type": "object"
@@ -20672,6 +20700,20 @@
         "title": "Id",
         "type": "integer"
        },
+       "kind": {
+        "anyOf": [
+         {
+          "const": "tailor_cv",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Kind",
+        "x-text": "code"
+       },
        "text": {
         "title": "Text",
         "type": "string",
@@ -21191,6 +21233,20 @@
         "title": "Id",
         "type": "integer"
        },
+       "kind": {
+        "anyOf": [
+         {
+          "const": "tailor_cv",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Kind",
+        "x-text": "code"
+       },
        "text": {
         "title": "Text",
         "type": "string",
@@ -21506,6 +21562,20 @@
        "id": {
         "title": "Id",
         "type": "integer"
+       },
+       "kind": {
+        "anyOf": [
+         {
+          "const": "tailor_cv",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Kind",
+        "x-text": "code"
        },
        "text": {
         "title": "Text",
@@ -21869,6 +21939,20 @@
        "id": {
         "title": "Id",
         "type": "integer"
+       },
+       "kind": {
+        "anyOf": [
+         {
+          "const": "tailor_cv",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Kind",
+        "x-text": "code"
        },
        "text": {
         "title": "Text",
@@ -22958,6 +23042,20 @@
         "title": "Id",
         "type": "integer"
        },
+       "kind": {
+        "anyOf": [
+         {
+          "const": "tailor_cv",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Kind",
+        "x-text": "code"
+       },
        "text": {
         "title": "Text",
         "type": "string",
@@ -23316,6 +23414,20 @@
        "id": {
         "title": "Id",
         "type": "integer"
+       },
+       "kind": {
+        "anyOf": [
+         {
+          "const": "tailor_cv",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Kind",
+        "x-text": "code"
        },
        "text": {
         "title": "Text",
@@ -23700,6 +23812,20 @@
         "title": "Id",
         "type": "integer"
        },
+       "kind": {
+        "anyOf": [
+         {
+          "const": "tailor_cv",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Kind",
+        "x-text": "code"
+       },
        "text": {
         "title": "Text",
         "type": "string",
@@ -24058,6 +24184,20 @@
        "id": {
         "title": "Id",
         "type": "integer"
+       },
+       "kind": {
+        "anyOf": [
+         {
+          "const": "tailor_cv",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Kind",
+        "x-text": "code"
        },
        "text": {
         "title": "Text",

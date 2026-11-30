@@ -121,6 +121,7 @@ export type {
   ApplicationCalendarItem,
   ApplicationCard,
   ApplicationCardInterview,
+  ApplicationCv,
   ApplicationDetail,
   ApplicationInterview,
   ApplicationStep,

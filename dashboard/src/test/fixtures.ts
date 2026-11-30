@@ -367,7 +367,7 @@ export const jobFixture: Job & Pick<JobList["items"][number], "posting_reality">
 
 /** One open next step. */
 export function stepFixture(overrides: Partial<ApplicationStep> = {}): ApplicationStep {
-  return { id: 1, text: "Follow up with the recruiter", due: null, created_at: "2026-11-01T09:00:00Z", done_at: null, ...overrides };
+  return { id: 1, text: "Follow up with the recruiter", kind: null, due: null, created_at: "2026-11-01T09:00:00Z", done_at: null, ...overrides };
 }
 
 /** One application on the board: a role in Considering, starred, with no
@@ -409,6 +409,7 @@ export function applicationDetailFixture(overrides: Partial<ApplicationDetail> =
     application: applicationCardFixture({ pursuit_id: 10, stage: "applied", stage_since: "2026-11-01T09:00:00Z" }),
     interviews: [],
     done_steps: [],
+    cv: null,
     stages_reached: [
       { stage: "saved", at: "2026-10-20T09:00:00Z" },
       { stage: "applied", at: "2026-11-01T09:00:00Z" },

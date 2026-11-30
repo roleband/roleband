@@ -848,7 +848,10 @@ async def test_the_feed_runs_newest_first_and_pages_backwards(api_client, db_ses
         ("comment", "Read their blog"),
         ("event", "researching"),
     ]
-    assert first[1]["from_stage"] == "researching" and first[1]["changed"] == ["stage"]
+    assert first[1]["from_stage"] == "researching"
+    # Applying ticks the Tailor your CV step that reaching Researching added.
+    assert first[1]["changed"] == ["next_action", "stage", "steps"]
+    assert first[1]["step"]["kind"] == "tailor_cv" and first[1]["step"]["action"] == "done"
     assert rest[1]["event_type"] == "created" and rest[1]["source"] == "app"
 
 

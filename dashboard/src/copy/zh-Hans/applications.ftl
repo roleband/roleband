@@ -599,3 +599,25 @@ applications-feed-load-failed = 无法加载动态
 applications-feed-fold = { $count } 条更新：{ $changes }
 applications-comment-placeholder = 记下发生了什么
 applications-comment-submit = 发表评论
+
+## “定制你的简历”这一步，以及随职位保存的简历，位于侧栏“求职进展”下方
+applications-step-tailor-cv = 定制你的简历
+applications-cv-title = 简历
+applications-cv-add = 添加你自己做的简历
+applications-cv-empty = 拖入你的简历
+applications-cv-drop = 松开即可添加
+applications-cv-open = 打开简历
+applications-cv-download = 下载
+applications-cv-download-label = 下载简历
+applications-cv-ready = 可以发送
+applications-cv-sent = { $day }已发送
+applications-cv-sent-with = 已随申请发出
+applications-cv-discard-label = 丢弃简历
+applications-cv-discard-confirm = 永久丢弃这份简历？
+applications-cv-discard = 丢弃
+applications-cv-close = 关闭简历
+applications-cv-no-preview = 这类文件需在制作它的应用中打开。下载后即可阅读。
+applications-cv-read-failed = 无法打开简历
+applications-cv-download-failed = 无法下载简历。请重试。
+applications-cv-add-failed = 无法添加简历。请重试。
+applications-cv-discard-failed = 无法丢弃简历。请重试。

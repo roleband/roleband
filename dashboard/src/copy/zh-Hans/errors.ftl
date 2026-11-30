@@ -73,6 +73,7 @@ error-comment-not-found = 这条评论已不存在。
 error-interview-not-found = 这场面试已不存在。
 # kind=error next=none
 error-step-not-found = 这个下一步已不存在。
+error-cv-not-found = 这份简历已不存在。
 
 error-comment-not-yours = 只能更改你自己的评论。
 
@@ -82,3 +83,10 @@ error-notes-moved = 这些笔记在打开后已在别处被更改。
 error-scheduling-unavailable-unnamed = 这家公司的扫描已暂停或关闭。
 
 error-try-again = 请重试。
+error-cv-refused = { $reason ->
+        [unsupported_type] 简历须为 PDF、Word、OpenDocument、RTF、纯文本或 Markdown 文件。请重试。
+        [too_large] 简历最大为 10 MB。请重试。
+        [empty] 这个文件是空的。请重试。
+       *[other] 无法读取这个文件。请重试。
+    }
+error-cv-held = 这个职位已有一份简历。丢弃它后才能添加另一份。

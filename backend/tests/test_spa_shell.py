@@ -114,7 +114,9 @@ def test_the_shell_is_served_under_a_policy_that_allows_this_origin_s_scripts_al
     policy = _directives(client.get(path).headers["content-security-policy"])
     assert policy["script-src"] == ["'self'"]
     assert policy["connect-src"] == ["'self'", "https://stats.example.test"]
-    assert policy["object-src"] == ["'none'"] and policy["frame-ancestors"] == ["'none'"]
+    assert policy["object-src"] == ["'none'"]
+    # No other site may frame the dashboard; it frames only what it holds in memory.
+    assert policy["frame-ancestors"] == ["'self'"] and policy["frame-src"] == ["blob:"]
     assert "'unsafe-eval'" not in sum(policy.values(), [])
 
 
@@ -150,7 +152,7 @@ def test_every_file_of_the_build_is_served_under_the_shell_s_policy(
     assert response.status_code == 200
     assert response.headers["content-security-policy"] == shell["content-security-policy"]
     assert response.headers["x-content-type-options"] == "nosniff"
-    assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers["x-frame-options"] == "SAMEORIGIN"
     if not path.startswith("/assets/"):
         assert response.headers["cache-control"] == "no-cache"
 

@@ -105,6 +105,12 @@
   },
   {
    "method": "DELETE",
+   "path": "/api/jobs/{job_id}/pursuit/cv/{cv_id}",
+   "excluded": "person_only",
+   "reason": "Deletes the CV file the person keeps with a role; the file is the person's own and no operation reads or writes it."
+  },
+  {
+   "method": "DELETE",
    "path": "/api/jobs/{job_id}/pursuit/steps/{step_id}",
    "excluded": "destructive",
    "reason": "Deletes a next step with nothing to restore it from; an agent ticks one done with steps.done or changes it with steps.edit."
@@ -359,6 +365,12 @@
    "method": "GET",
    "path": "/api/jobs/{job_id}/place-set",
    "operation": "opportunities.duplicates"
+  },
+  {
+   "method": "GET",
+   "path": "/api/jobs/{job_id}/pursuit/cv/{cv_id}",
+   "excluded": "person_only",
+   "reason": "Serves the bytes of the CV the person keeps with a role, to the person's own dashboard only; an agent reads none of a CV's bytes."
   },
   {
    "method": "GET",
@@ -759,6 +771,12 @@
    "method": "POST",
    "path": "/api/jobs/{job_id}/pursuit/comments",
    "operation": "comments.add"
+  },
+  {
+   "method": "POST",
+   "path": "/api/jobs/{job_id}/pursuit/cv",
+   "excluded": "person_only",
+   "reason": "Keeps a file the person picked in the dashboard with a role; which CV goes with an application is the person's choice."
   },
   {
    "method": "POST",

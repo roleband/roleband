@@ -73,6 +73,7 @@ error-comment-not-found = Ese comentario ya no existe.
 error-interview-not-found = Esa entrevista ya no existe.
 # kind=error next=none
 error-step-not-found = Ese siguiente paso ya no existe.
+error-cv-not-found = Ese CV ya no existe.
 
 error-comment-not-yours = Solo puedes cambiar tus propios comentarios.
 
@@ -82,3 +83,10 @@ error-notes-moved = Estas notas se cambiaron en otro lugar desde que se abrieron
 error-scheduling-unavailable-unnamed = El escaneo está en pausa o desactivado para esta empresa.
 
 error-try-again = Inténtalo de nuevo.
+error-cv-refused = { $reason ->
+        [unsupported_type] Un CV es un archivo PDF, Word, OpenDocument, RTF, de texto o Markdown. Inténtalo de nuevo.
+        [too_large] Un CV ocupa como máximo 10 MB. Inténtalo de nuevo.
+        [empty] Ese archivo está vacío. Inténtalo de nuevo.
+       *[other] No se pudo leer ese archivo. Inténtalo de nuevo.
+    }
+error-cv-held = Este puesto ya tiene un CV. Descártalo para añadir otro.

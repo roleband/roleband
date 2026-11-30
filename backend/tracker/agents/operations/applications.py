@@ -128,6 +128,8 @@ class CalendarStepEntry(Shape):
     #: The day the step is due by.
     at: datetime
     step: str = Field(json_schema_extra=_CONTENT)
+    #: As a next step's `kind`: `tailor_cv` for the Tailor your CV step.
+    step_kind: Literal["tailor_cv"] | None = Field(json_schema_extra=_CODE)
 
 
 CalendarItem = Annotated[CalendarInterviewEntry | CalendarStepEntry, Field(discriminator="kind")]

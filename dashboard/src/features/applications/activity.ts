@@ -6,6 +6,7 @@
 
 import type { ActivityItem, ApplicationDetail } from "../../api";
 import { STAGE_LABEL } from "../../copy/vocabulary";
+import { stepWords } from "./stepWords";
 import {
   applicationsFeedAdded,
   applicationsFeedAddedAt,
@@ -76,7 +77,7 @@ export function eventChanges(event: ActivityEvent): string[] {
   if (event.changed.includes("priority")) changes.push(applicationsFeedPriority());
   if (event.changed.includes("notes")) changes.push(applicationsFeedNotes());
   if (event.step) {
-    changes.push(STEP_PHRASE[event.step.action]({ step: event.step.text }));
+    changes.push(STEP_PHRASE[event.step.action]({ step: stepWords(event.step) }));
   } else if (event.changed.includes("next_action") || event.changed.includes("next_action_due")) {
     changes.push(applicationsFeedNextStep());
   }

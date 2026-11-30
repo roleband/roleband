@@ -30,6 +30,8 @@ vi.mock("../../api", async (importOriginal) => ({
     deleteInterview: vi.fn(),
     activity: vi.fn(),
     updateStep: vi.fn(),
+    attachCv: vi.fn(),
+    discardCv: vi.fn(),
   },
 }));
 
@@ -536,9 +538,61 @@ describe("a role's two tabs", () => {
   });
 });
 
+describe("the role's CV", () => {
+  const at = (stage: PursuitStage) => applicationDetailFixture({
+    application: applicationCardFixture({ pursuit_id: 10, stage, stage_since: daysAgo(3) }),
+  });
+  const kept = { id: 5, filename: "cv.pdf", media_type: "application/pdf", size_bytes: 5, attached_at: daysAgo(0), sent_at: null };
+  const emptyPage = () => within(column()).queryByRole("button", { name: msg("applications-cv-add") });
+  const choose = async (file: File) => userEvent.upload(column().querySelector<HTMLInputElement>('input[type="file"]')!, file);
+
+  beforeEach(() => {
+    vi.mocked(api.attachCv).mockImplementation(async () => {
+      if (detail) detail = { ...detail, cv: kept };
+      return { cv: kept };
+    });
+  });
+
+  it("offers the empty page in the Workspace's side column while the role is in Researching, and keeps the file chosen", async () => {
+    detail = at("researching");
+    renderPosting(posting({ is_favorite: true, pursuit: pursuit("researching") }), "workspace");
+    await waitFor(() => expect(emptyPage()).not.toBeNull());
+    await choose(new File(["my CV"], "cv.pdf", { type: "application/pdf" }));
+    // The API takes JSON: the bytes go as base64, under the file's own name.
+    await waitFor(() => expect(api.attachCv).toHaveBeenCalledWith(101, { filename: "cv.pdf", content_base64: btoa("my CV") }));
+    expect(await within(column()).findByText(msg("applications-cv-ready"))).toBeInTheDocument();
+    expect(emptyPage()).toBeNull();
+  });
+
+  it("keeps the CV to the Workspace: the posting's own tab shows no page", async () => {
+    detail = at("researching");
+    renderPosting(posting({ is_favorite: true, pursuit: pursuit("researching") }));
+    await findRow(msg("applications-posting-stage"));
+    expect(emptyPage()).toBeNull();
+    expect(within(column()).queryByText(msg("applications-cv-title"))).toBeNull();
+  });
+
+  it("offers no empty page once the role has been applied for", async () => {
+    detail = at("applied");
+    renderPosting(posting({ is_favorite: true, pursuit: pursuit("applied") }), "workspace");
+    await within(main()).findByText(msg("applications-ws-next"));
+    expect(emptyPage()).toBeNull();
+  });
+
+  it("refuses a file over 10 MB before sending it, in the person's words", async () => {
+    detail = at("networking");
+    renderPosting(posting({ is_favorite: true, pursuit: pursuit("networking") }), "workspace");
+    await waitFor(() => expect(emptyPage()).not.toBeNull());
+    await choose(new File([new Uint8Array(10 * 1024 * 1024 + 1)], "big.pdf", { type: "application/pdf" }));
+    expect(await screen.findByText(msg("error-cv-refused", { reason: "too_large" }))).toBeInTheDocument();
+    expect(api.attachCv).not.toHaveBeenCalled();
+    expect(emptyPage()).not.toBeNull();
+  });
+});
+
 describe("one write, one read", () => {
   const step = (id: number, text: string, due: string | null) => ({
-    id, text, due, created_at: daysAgo(2), done_at: null,
+    id, text, kind: null, due, created_at: daysAgo(2), done_at: null,
   });
   const comment = {
     kind: "comment" as const, id: 1, created_at: daysAgo(1), actor: "user" as const, source: "app" as const,

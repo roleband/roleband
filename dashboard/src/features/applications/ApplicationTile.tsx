@@ -33,6 +33,7 @@ import { PriorityMark } from "./PriorityMark";
 import { StageMenu } from "./StageMenu";
 import { endingName } from "./StageLabel";
 import type { CardDragHandlers } from "./useCardDrag";
+import { firstStepWords } from "./stepWords";
 
 /** The card's lead line: the one fact its column asks about. Applied says
  *  when, then a step that is late or close, or that the role has gone
@@ -77,9 +78,10 @@ function leadOf(card: ApplicationCard, now: Date): ReactNode[] {
       ];
     }
   }
-  if (!card.next_action) return [];
+  const step = firstStepWords(card);
+  if (!step) return [];
   return [
-    <span key="main" className="app-tile-lead-main"><Content text={card.next_action} /></span>,
+    <span key="main" className="app-tile-lead-main"><Content text={step} /></span>,
     late ?? (due && <span key="when">{cardDay(due.on, now)}</span>),
   ];
 }

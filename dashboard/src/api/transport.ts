@@ -43,6 +43,15 @@ export async function requestJSON<T>(url: string, method: HttpMethod, body?: unk
   }
 }
 
+/** A request that got no answer, as the code a screen says. */
+export function unanswered(caught: unknown): ApiError {
+  if (caught instanceof LocalAuthenticationError) return new ApiError(String(caught), 401, "engine-locked");
+  // The request never got an answer. The browser's own text ("Failed to
+  // fetch", "Load failed") is not ours to show; the code is.
+  const aborted = caught instanceof DOMException && caught.name === "AbortError";
+  return new ApiError(String(caught), 0, aborted ? "aborted" : "offline");
+}
+
 async function answer<T>(url: string, method: HttpMethod, body?: unknown, signal?: AbortSignal): Promise<T> {
   let res: Response;
   try {
@@ -58,11 +67,7 @@ async function answer<T>(url: string, method: HttpMethod, body?: unknown, signal
               }),
         });
   } catch (caught) {
-    if (caught instanceof LocalAuthenticationError) throw new ApiError(String(caught), 401, "engine-locked");
-    // The request never got an answer. The browser's own text ("Failed to
-    // fetch", "Load failed") is not ours to show; the code is.
-    const aborted = caught instanceof DOMException && caught.name === "AbortError";
-    throw new ApiError(String(caught), 0, aborted ? "aborted" : "offline");
+    throw unanswered(caught);
   }
   if (!res.ok) throw await httpError(res);
   try {
@@ -73,6 +78,7 @@ async function answer<T>(url: string, method: HttpMethod, body?: unknown, signal
 }
 
 export const getJSON = <T>(url: string, signal?: AbortSignal) => requestJSON<T>(url, "GET", undefined, signal);
+
 export const putJSON = <T>(url: string, body: unknown) => requestJSON<T>(url, "PUT", body);
 export const postJSON = <T>(url: string, body: unknown = {}) => requestJSON<T>(url, "POST", body);
 export const patchJSON = <T>(url: string, body: unknown = {}) => requestJSON<T>(url, "PATCH", body);
@@ -116,7 +122,7 @@ export const isNotFound = (error: unknown): boolean =>
 
 // Every failure becomes a code: the API's own (`{detail: {code, params,
 // message}}`), FastAPI's 422 list, bare English from before codes, or no JSON.
-async function httpError(res: Response): Promise<ApiError> {
+export async function httpError(res: Response): Promise<ApiError> {
   let body: unknown;
   try {
     body = await res.json();

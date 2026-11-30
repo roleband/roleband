@@ -43,7 +43,7 @@ const interview = (jobId: number, at: Date, label: string, outcome: "passed" | n
   all_day: false, format: "video", link: null, outcome,
 });
 const step = (jobId: number, at: Date, text: string, id = at.getTime() % 100000): ApplicationCalendarItem => ({
-  kind: "step", job_id: jobId, at: at.toISOString(), step: text, step_id: id,
+  kind: "step", job_id: jobId, at: at.toISOString(), step: text, step_id: id, step_kind: null,
 });
 
 const items = [

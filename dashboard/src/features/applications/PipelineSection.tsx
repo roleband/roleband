@@ -28,6 +28,7 @@ import { PRIORITY_LABEL, PRIORITY_STORED, priorityOf } from "./priority";
 import { PriorityMark, PriorityMenu } from "./PriorityMark";
 import { stageName } from "./StageLabel";
 import { offeredSections, workspaceStage } from "./workspaceSections";
+import { firstStepWords } from "./stepWords";
 
 type History = Pick<ApplicationDetail, "stages_reached" | "interviews">;
 
@@ -186,7 +187,8 @@ export function PipelineSection({ card, history, now, column, workspace = false,
   const days = daysInStage(card, now);
   const roundsBeside = workspace && offeredSections(workspaceStage(card)).includes("interviews");
   const interview = moving && !roundsBeside ? card.next_interview : null;
-  const step = moving && !workspace && card.next_action ? card.next_action : null;
+  const first = firstStepWords(card);
+  const step = moving && !workspace && first ? first : null;
   const due = step ? stepDue(card) : null;
   const historyButton = <HistoryButton card={card} history={history} now={now} column={column} />;
 

@@ -13,6 +13,9 @@
 // aliases still resolve but are deprecated upstream.
 import {
   Activity,
+  Download,
+  Send,
+  Upload,
   Link,
   Ellipsis,
   MessageSquare,
@@ -124,6 +127,8 @@ const ICONS = {
   undo: Undo2,
   compass: Compass,
   copy: Copy,
+  // A file saved to the person's computer.
+  download: Download,
   edit: Pencil,
   errorOctagon: OctagonX,
   external: ExternalLink,
@@ -163,6 +168,8 @@ const ICONS = {
   plus: Plus,
   refresh: RefreshCw,
   search: Search,
+  // Gone with an application: a CV marked sent.
+  send: Send,
   // A careers site that limits automated collection.
   shield: Shield,
   sliders: SlidersHorizontal,
@@ -172,6 +179,8 @@ const ICONS = {
   trash: Trash2,
   trendDown: TrendingDown,
   trendUp: TrendingUp,
+  // A file given from the person's computer.
+  upload: Upload,
   xCircle: CircleX,
   // `cluster` reads as "related things joined" — a share/node graph, not a grid.
 } satisfies Record<string, LucideIcon>;

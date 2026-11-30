@@ -140,7 +140,7 @@ async function installPipeline(page: Page, start: ApplicationCard[] = cards) {
   await mockApi(page, "POST", "/api/jobs/*/pursuit/steps", async (route, request) => {
     const write = request.postDataJSON() as { text: string; due: string | null };
     stepWrites.push({ add: write });
-    const step: ApplicationStep = { id: nextStepId++, text: write.text, due: write.due, created_at: "2026-11-04T12:00:00Z", done_at: null };
+    const step: ApplicationStep = { id: nextStepId++, text: write.text, kind: null, due: write.due, created_at: "2026-11-04T12:00:00Z", done_at: null };
     setSteps(jobOf(request.url()), (steps) => [...steps, step]);
     await route.fulfill({ json: { step } });
   });

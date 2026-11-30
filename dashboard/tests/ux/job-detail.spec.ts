@@ -1168,6 +1168,111 @@ test("on the Workspace the side column keeps where the role stands, under the sh
   await expect(column.getByText(msg("role-job-detail-details"), { exact: true })).toBeVisible();
 });
 
+/* The Tailor your CV step hands the role to the person's assistant from the
+   step itself. The CV kept with the role sits under Pipeline as a page: chosen,
+   it is ready to send and the step is ticked; pressed, it opens to read and
+   download; discarded after a question, the empty page takes another. */
+test("the Tailor your CV step opens the hand-off at the step, and the CV under Pipeline is added, read and discarded", async ({ page, isMobile }) => {
+  await assistant(page, true);
+  const tailor = stepFixture({ id: 31, text: "Tailor your CV", kind: "tailor_cv" });
+  const PDF = "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n";
+  const NAME = "Ana Ruiz CV.pdf";
+  let cv: Record<string, unknown> | null = null;
+  let ticked = false;
+  const sent: unknown[] = [];
+  let discarded = 0;
+  await mockGet(page, "/api/applications/303/activity", (route) => route.fulfill({ json: { items: [] } }));
+  await openLongPosting(page, { width: 1440, height: 1000 });
+  await mockGet(page, "/api/jobs/303", (route) => route.fulfill({
+    json: { ...longPosting, pursuit: { ...longPosting.pursuit, stage: "researching", next_action: tailor.text } },
+  }));
+  await mockGet(page, "/api/applications/303", (route) => route.fulfill({ json: applicationDetailFixture({
+    application: applicationCardFixture({
+      job_id: 303, pursuit_id: 10, stage: "researching", company: "apple", stage_since: new Date(Date.now() - DAY).toISOString(),
+      steps: ticked ? [] : [tailor],
+    }),
+    done_steps: ticked ? [{ ...tailor, done_at: new Date().toISOString() }] : [],
+    stages_reached: [{ stage: "researching", at: new Date(Date.now() - DAY).toISOString() }],
+    cv: cv as never,
+  }) }));
+  await mockApi(page, "POST", "/api/jobs/303/pursuit/cv", (route, request) => {
+    sent.push(request.postDataJSON());
+    cv = { id: 5, filename: NAME, media_type: "application/pdf", size_bytes: PDF.length, attached_at: new Date().toISOString(), sent_at: null };
+    ticked = true;
+    return route.fulfill({ json: { cv } });
+  });
+  await mockApi(page, ["GET", "DELETE"], "/api/jobs/303/pursuit/cv/5", (route, request) => {
+    if (request.method() === "GET") return route.fulfill({ contentType: "application/pdf", body: PDF });
+    discarded += 1;
+    cv = null;
+    return route.fulfill({ json: { id: 5, deleted: true } });
+  });
+  // The reader frames the CV from memory: a refusal by the page's policy is a blank reader.
+  const refused: string[] = [];
+  page.on("console", (message) => {
+    if (/Content Security Policy/i.test(message.text())) refused.push(message.text());
+  });
+  await page.goto("/company/apple/job/303?tab=workspace");
+  const panel = detail(page);
+  const column = panel.locator(".jd-aside");
+
+  // The step reads in the person's words, and its press opens the hand-off where the step is.
+  const step = column.getByRole("button", { name: msg("applications-step-tailor-cv"), exact: true });
+  await step.click();
+  const handOff = page.getByRole("dialog", { name: msg("role-job-detail-tailor-heading") });
+  await expect(handOff).toContainText(msg("role-job-detail-tailor-sentence", { id: 303, title: longPosting.title, company: "Apple" }));
+  const row = (await column.locator('[data-step-id="31"]').boundingBox())!;
+  const pop = (await handOff.boundingBox())!;
+  const gap = Math.min(Math.abs(pop.y - (row.y + row.height)), Math.abs(row.y - (pop.y + pop.height)));
+  expect(gap, "the hand-off opens at the step").toBeLessThan(32);
+  await page.keyboard.press("Escape");
+  await expect(handOff).toHaveCount(0);
+
+  // A CV chosen from the empty page is kept, ready to send, and ticks the step.
+  const add = column.getByRole("button", { name: msg("applications-cv-add") });
+  await expect(add).toContainText(msg("applications-cv-empty"));
+  await column.locator('input[type="file"]').setInputFiles({ name: NAME, mimeType: "application/pdf", buffer: Buffer.from(PDF) });
+  await expect(column.getByText(msg("applications-cv-ready"))).toBeVisible();
+  expect(sent).toEqual([{ filename: NAME, content_base64: Buffer.from(PDF).toString("base64") }]);
+  await expect(add).toHaveCount(0);
+  await expect(step, "keeping a CV ticks the step").toHaveCount(0);
+
+  // Its download corner shows while the page is pointed at, and always where nothing points.
+  const sheet = column.getByRole("button", { name: msg("applications-cv-open") });
+  const corner = column.getByRole("button", { name: msg("applications-cv-download-label") });
+  if (!isMobile) {
+    await expect(corner).toHaveCSS("opacity", "0");
+    await sheet.hover();
+  }
+  await expect(corner).toHaveCSS("opacity", "1");
+
+  // Pressed, the page opens the CV in the app's dialog, framed from memory, with Download.
+  await sheet.click();
+  const reader = page.getByRole("dialog", { name: NAME });
+  await expect(reader.getByText(msg("applications-cv-ready"))).toBeVisible();
+  await expect(reader.locator("iframe")).toHaveAttribute("src", /^blob:/);
+  const saved = page.waitForEvent("download");
+  await reader.getByRole("button", { name: msg("applications-cv-download") }).click();
+  // WebKit saves a name's spaces as underscores.
+  expect((await saved).suggestedFilename().replaceAll("_", " ")).toBe(NAME);
+  expect(refused, refused.join("\n")).toEqual([]);
+
+  // Discard asks first; Escape leaves only the question, and the CV stays.
+  const bin = reader.getByRole("button", { name: msg("applications-cv-discard-label") });
+  const question = reader.getByRole("group", { name: msg("applications-cv-discard-confirm") });
+  await bin.click();
+  await expect(question).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(question).toHaveCount(0);
+  await expect(reader).toBeVisible();
+  expect(discarded).toBe(0);
+  await bin.click();
+  await question.getByRole("button", { name: msg("applications-cv-discard") }).click();
+  await expect(reader).toHaveCount(0);
+  expect(discarded).toBe(1);
+  await expect(add, "the empty page takes another").toBeVisible();
+});
+
 const LONG_STEP = `Ask Mo for an ${"introduction".repeat(6)} before the panel, and who else joins the system design round`;
 
 test("a long next step wraps in its own column: nothing paints over its day or its edit button", async ({ page }) => {

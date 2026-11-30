@@ -108,6 +108,9 @@ export type UsePostingPipeline = (
     /** The tab the address asks for. */
     tab: PostingTab | null;
     onTab: (tab: PostingTab) => void;
+    /** Hands the role to the person's assistant from the Tailor your CV step,
+     *  in the popover under the step. */
+    onTailor: (at: HTMLElement) => void;
   },
 ) => {
   control: ReactNode;
@@ -261,9 +264,9 @@ export function JobDetail({
         return false;
       });
   };
-  /** Tailor CV, from the bar or the end of the read: hands the role to the
-   *  person's assistant in a popover under the control that asked. Like
-   *  Apply, it saves the role first. */
+  /** Tailor CV, from the bar, the end of the read or the Workspace's Tailor
+   *  your CV step: hands the role to the person's assistant in a popover
+   *  under the control that asked. Like Apply, it saves the role first. */
   const [tailorAt, setTailorAt] = useState<HTMLElement | null>(null);
   // A popover asked for on one posting does not follow to the next.
   const shownId = job?.id;
@@ -323,6 +326,7 @@ export function JobDetail({
   // Where the person stands with the role, read as the pipeline reads it.
   const pipeline = usePipeline(job, {
     showSaved, paintPosting, paintNotes, rereadPosting, onSave: saveFav, now, column: aside, beside, tab: askedTab, onTab: showTab,
+    onTailor: (at) => startTailor(at.closest("li") ?? at),
   });
   const { applied, tab } = pipeline;
   const onWorkspace = tab === "workspace";
