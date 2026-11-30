@@ -598,21 +598,25 @@ describe("--app-decor never paints text", () => {
  * must set `text-transform: uppercase` and a `letter-spacing` in the same
  * block. Sentence-case copy at 9px is exactly the regression this stops.
  */
-describe("whisper is recognition text", () => {
-  const src = join(HERE, "..");
-  // surfaces.css is not a screen sheet, but it is where the shared kicker
-  // (`.eyebrow`), table heads and source captions whisper from, the sweep's
-  // biggest single consumer. It arrives with the disk walk; appending it a
-  // second time would double-count its rules against the floor below.
-  const whisperSheets = SCOPE_STYLESHEETS;
-  const offenders: { file: string; selector: string; why: string }[] = [];
-  let rules = 0;
-  for (const file of whisperSheets) {
-    const css = readFileSync(join(src, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+interface WhisperSweep {
+  /** Every sheet the sweep opened, with how many rule blocks it parsed there. */
+  blocks: Map<string, number>;
+  /** Every rule block that sets whisper, by sheet and selector. */
+  whispers: { file: string; selector: string }[];
+  offenders: { file: string; selector: string; why: string }[];
+}
+
+function sweepWhispers(files: readonly string[], read: (file: string) => string): WhisperSweep {
+  const sweep: WhisperSweep = { blocks: new Map(), whispers: [], offenders: [] };
+  for (const file of files) {
+    const css = read(file).replace(/\/\*[\s\S]*?\*\//g, "");
+    let blocks = 0;
     for (const m of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
-      const [, selector, body] = m;
+      blocks += 1;
+      const [, raw, body] = m;
+      const selector = raw.trim();
       if (!/font-size\s*:\s*var\(--app-type-whisper\b/.test(body)) continue;
-      rules += 1;
+      sweep.whispers.push({ file, selector });
       // The contract is ONE recipe: a whisper rule sets uppercase and takes
       // its weight and tracking from the two recipe tokens. Tracking that
       // merely EXISTS is not enough, and a literal, however close, is a
@@ -623,22 +627,76 @@ describe("whisper is recognition text", () => {
       // Control text is READ, so it never whispers: no whisper rule may name
       // an interactive element.
       const control = /\bbutton\b|\bsummary\b|\[role=|\.filter-title\b|\.filter-head\b/.test(selector);
-      if (control) offenders.push({ file, selector: selector.trim(), why: "whisper on a control" });
-      else if (!upper) offenders.push({ file, selector: selector.trim(), why: "no uppercase" });
-      else if (!weight)
-        offenders.push({ file, selector: selector.trim(), why: "weight is not the recipe token" });
-      else if (!track)
-        offenders.push({ file, selector: selector.trim(), why: "tracking is not the recipe token" });
+      if (control) sweep.offenders.push({ file, selector, why: "whisper on a control" });
+      else if (!upper) sweep.offenders.push({ file, selector, why: "no uppercase" });
+      else if (!weight) sweep.offenders.push({ file, selector, why: "weight is not the recipe token" });
+      else if (!track) sweep.offenders.push({ file, selector, why: "tracking is not the recipe token" });
+    }
+    sweep.blocks.set(file, blocks);
+  }
+  return sweep;
+}
+
+/* The whisper rules the sweep must find wherever it runs, by sheet and
+   selector. The shared kicker is the recipe every label moves onto, so it
+   outlives every move; a sweep that misses it read the wrong tree or parsed
+   nothing. Label moves take other whisper rules away, so they are not named
+   here and a move does not edit this list. */
+const WHISPER_ANCHORS: { file: string; selector: string }[] = [
+  { file: "design/surfaces.css", selector: ".eyebrow" },
+];
+
+/** What keeps a sweep from vouching for the app: a sheet it was meant to read
+ *  and did not, a sheet that parsed to no rules, or an anchor it did not find. */
+function whisperSweepGaps(sweep: WhisperSweep, expected: readonly string[]): string[] {
+  const gaps: string[] = [];
+  if (expected.length === 0) gaps.push("no sheets to read");
+  for (const file of expected) {
+    const blocks = sweep.blocks.get(file);
+    if (blocks === undefined) gaps.push(`${file}: not read`);
+    else if (blocks === 0) gaps.push(`${file}: no rule blocks parsed`);
+  }
+  for (const anchor of WHISPER_ANCHORS) {
+    if (!sweep.whispers.some((w) => w.file === anchor.file && w.selector === anchor.selector)) {
+      gaps.push(`${anchor.file}: whisper rule ${anchor.selector} not found`);
     }
   }
+  return gaps;
+}
+
+describe("whisper is recognition text", () => {
+  const src = join(HERE, "..");
+  const readSheet = (file: string) => readFileSync(join(src, file), "utf8");
+  // surfaces.css is not a screen sheet, but it is where the shared kicker
+  // (`.eyebrow`), table heads and source captions whisper from. It arrives
+  // with the disk walk, so it is not appended a second time.
+  const sweep = sweepWhispers(SCOPE_STYLESHEETS, readSheet);
 
   it("every whisper rule is uppercase at the one recipe (weight + tracking tokens)", () => {
-    expect(offenders).toEqual([]);
-    // The sweep reached the app: fewer than this means a sheet fell out of
-    // the walk or a screen fell back to the chrome floor for its recognition
-    // labels. A label moved onto `.eyebrow` takes its rule away, so a move
-    // lowers this floor by the rules it removes.
-    expect(rules).toBeGreaterThanOrEqual(54);
+    expect(sweep.offenders).toEqual([]);
+  });
+
+  it("the sweep read every scope sheet and found the shared kicker", () => {
+    expect(whisperSweepGaps(sweep, SCOPE_STYLESHEETS)).toEqual([]);
+  });
+
+  it("the coverage check fails a sweep that read nothing", () => {
+    // Negative controls: an empty set of sheets, sheets that parse to nothing,
+    // and a tree without the kicker each leave the offender check above
+    // passing vacuously, so each must show up as a gap.
+    expect(whisperSweepGaps(sweepWhispers([], readSheet), [])).toEqual([
+      "no sheets to read",
+      "design/surfaces.css: whisper rule .eyebrow not found",
+    ]);
+    expect(whisperSweepGaps(sweepWhispers([], readSheet), SCOPE_STYLESHEETS)).toContain(
+      "design/surfaces.css: not read",
+    );
+    const blank = sweepWhispers(SCOPE_STYLESHEETS, () => "/* nothing */");
+    expect(whisperSweepGaps(blank, SCOPE_STYLESHEETS)).toContain("design/surfaces.css: no rule blocks parsed");
+    const noKicker = sweepWhispers(["design/surfaces.css"], (file) => readSheet(file).replace(/^\.eyebrow \{/m, ".kicker {"));
+    expect(whisperSweepGaps(noKicker, ["design/surfaces.css"])).toEqual([
+      "design/surfaces.css: whisper rule .eyebrow not found",
+    ]);
   });
 
   it("the recipe tokens themselves meet the contract: weight >= 650, tracking >= 0.09em", () => {
