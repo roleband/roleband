@@ -61,7 +61,7 @@
 .role-alias { padding: 3px 8px 3px 4px; border: 1px solid var(--app-border); border-radius: var(--app-radius-sm); display: inline-flex; align-items: center; gap: 7px; background: var(--app-surface-sunken); font-size: var(--app-type-micro); }
 .scope-action-card .scope-impact { margin: 8px 0; padding: 8px 10px; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 8px; }
 .scope-action-card .ui-btn-primary { width: 100%; }
-.scope-save-confirmation { padding: 10px 12px; border: 1px solid var(--app-positive-line); border-radius: var(--app-radius-md); background: color-mix(in srgb, var(--app-positive) 8%, transparent); color: var(--app-positive); font-size: var(--app-type-micro); }
+.scope-save-confirmation { padding: 10px 12px; border: 1px solid var(--app-positive-line); border-radius: var(--app-radius-md); background: color-mix(in srgb, var(--app-positive) 8%, transparent); color: var(--app-positive); font-size: var(--app-type-meta); }
 /* The dock, border, surface, shadow and slide-in are `ui/Sheet` right-docked;
    the padding is this panel's own reading measure. */
 .scope-guide-sheet { padding: 26px; }

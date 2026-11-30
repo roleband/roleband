@@ -367,6 +367,11 @@ test("a fresh user walks the three answers, lands on the Summary, sharpens from 
   expect(saved?.enabled_role_groups).toEqual(expect.arrayContaining(["software_engineering"]));
   // The confirmation says what the Board holds now, not how many rows moved.
   await expect(rail(page).getByText(/Saved\. 2 roles are on your radar now/)).toBeVisible();
+  // The confirmation states a fact in a sentence, so it sits at the fact floor, never below.
+  const confirmation = rail(page).getByRole("status").filter({ hasText: /^Saved\./ });
+  expect(await confirmation.evaluate((el) => getComputedStyle(el).fontSize)).toBe(
+    await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--app-type-meta").trim()),
+  );
 });
 
 test("where is a base and a reach: removing a base and widening one both save as slugs", async ({ page }) => {
