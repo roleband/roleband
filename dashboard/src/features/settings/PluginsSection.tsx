@@ -29,9 +29,10 @@ import {
   settingsPluginsSectionTurnOnFirst,
   settingsPluginsSectionUse,
 } from "../../copy/gen/settings";
+import { ago } from "../../copy/format";
 import { ApproveDialog, TurnOnDialog } from "./PluginDialogs";
 import { PluginDescription, RunWords } from "./PluginOwnWords";
-import { FACTS_JOIN, RowState, ago, rowState, runnable, slotWord, timingRest } from "./pluginWords";
+import { FACTS_JOIN, RowState, rowState, runnable, slotWord, timingRest } from "./pluginWords";
 import { noticeText, usePluginActions } from "./usePluginActions";
 import "./PluginsSection.css";
 

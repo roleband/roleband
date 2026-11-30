@@ -5,10 +5,10 @@ import {
 } from "../../test/fixtures";
 import { msg } from "../../test/msg";
 import {
-  PLUGIN_SLOTS, aboutTime, removeWords, ago, companiesRead, freshest, lastUpdate, leftToRead, outOf, paceTime, rowState, runLine,
+  PLUGIN_SLOTS, aboutTime, removeWords, companiesRead, freshest, lastUpdate, leftToRead, outOf, paceTime, rowState, runLine,
   runOutcome, slotWord, timingLine,
 } from "./pluginWords";
-import { duration, list } from "../../copy/format";
+import { ago, duration, list } from "../../copy/format";
 import { removedRows } from "./usePluginActions";
 
 /* The words the plugin screens build from wire codes. Every code the wire can

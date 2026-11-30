@@ -10,8 +10,7 @@ import {
 } from "../../test/fixtures";
 import { msg } from "../../test/msg";
 import { PluginSettings } from "./PluginSettings";
-import { duration } from "../../copy/format";
-import { ago } from "./pluginWords";
+import { ago, duration } from "../../copy/format";
 
 /* One plugin's settings: its own card first (named by the
    plugin, its switch left of "Use {plugin}", approval asked for there), how
