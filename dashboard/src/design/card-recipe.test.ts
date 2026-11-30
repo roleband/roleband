@@ -140,4 +140,12 @@ describe("the card scan can see a card", () => {
     const tile = card.replace("var(--app-radius-lg)", "var(--app-radius-md)");
     expect(cardCopies([["features/probe/probe.css", `${frame} ${bar} ${tile}`]]).size).toBe(0);
   });
+
+  it("reads a card however it is spelled: case in names and units, calc() around a literal", () => {
+    expect(names(card.replace("1px solid", "1PX solid"))).toEqual(PROBE);
+    expect(names(card.replace("padding:", "PADDING :").replace("border:", "Border :"))).toEqual(PROBE);
+    expect(names(card.replace("var(--app-space-5)", "calc(0% + 16px)"))).toEqual(PROBE);
+    expect(names(card.replace("var(--app-space-5)", "calc(0% + 8PX)"))).toEqual([]);
+    expect(names(card.replace("var(--app-space-5)", "12PX"))).toEqual([]);
+  });
 });

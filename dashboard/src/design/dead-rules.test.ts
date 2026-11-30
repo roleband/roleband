@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import type { CompPartSource, JobCompPackage } from "../api";
 
@@ -78,9 +79,38 @@ function walk(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-const referenceBlob = [...walk(SRC), join(SRC, "..", "index.html")]
-  .map((f) => readFileSync(f, "utf8"))
-  .join("\n");
+/** The source with its comments blanked: a class named only in a comment is
+ *  not rendered by anything. TypeScript and TSX go through the parser, so a
+ *  `//` inside a string or JSX text is left alone; HTML loses its `<!-- -->`. */
+function withoutComments(file: string, text: string): string {
+  if (file.endsWith(".html")) return text.replace(/<!--[\s\S]*?-->/g, " ");
+  const kind = file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+  const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, kind);
+  const ranges = new Map<number, number>();
+  const visit = (node: ts.Node) => {
+    // `{/* ... */}` holds nothing but comments.
+    if (ts.isJsxExpression(node) && !node.expression) ranges.set(node.getStart(sf), node.end);
+    if (node.kind !== ts.SyntaxKind.JsxText) {
+      for (const r of ts.getLeadingCommentRanges(text, node.pos) ?? []) ranges.set(r.pos, r.end);
+    }
+    for (const child of node.getChildren(sf)) visit(child);
+  };
+  visit(sf);
+  let out = "";
+  let at = 0;
+  for (const [pos, end] of [...ranges].sort(([a], [b]) => a - b)) {
+    out += `${text.slice(at, pos)} `;
+    at = end;
+  }
+  return out + text.slice(at);
+}
+
+const referenceText = (files: readonly (readonly [file: string, text: string])[]) =>
+  files.map(([file, text]) => withoutComments(file, text)).join("\n");
+
+const referenceBlob = referenceText(
+  [...walk(SRC), join(SRC, "..", "index.html")].map((f) => [f, readFileSync(f, "utf8")] as const),
+);
 
 function classesIn(css: string): Set<string> {
   const stripped = css.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -141,6 +171,20 @@ describe("dead rules", () => {
     // A name met only inside a path, or at either end of a longer class, is
     // dead; one between quotes, a backtick or a space is rendered.
     expect(deadClasses(css, source)).toEqual(["app-panel", "cloud-models", "panel-title"]);
+  });
+
+  it("does not count a class named only in a comment as rendered", () => {
+    const css = [".in-line { gap: 0; }", ".in-block { gap: 0; }", ".in-jsx { gap: 0; }", ".in-html { gap: 0; }", ".live { gap: 0; }", ".after-url { gap: 0; }"].join("\n");
+    const tsx = [
+      "// .in-line is gone",
+      "/* the .in-block rule",
+      "   was here */",
+      `export const A = () => <div className="live">{/* .in-jsx */}</div>;`,
+      `const url = "http://example.test"; const c = "after-url";`,
+    ].join("\n");
+    const html = `<!-- .in-html --><div id="root"></div>`;
+    const reference = referenceText([["Probe.tsx", tsx], ["index.html", html]]);
+    expect(deadClasses(css, reference)).toEqual(["in-block", "in-html", "in-jsx", "in-line"]);
   });
 
   it("paints every value a provenance chip is composed from", () => {

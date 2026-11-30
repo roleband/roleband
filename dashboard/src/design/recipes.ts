@@ -52,23 +52,28 @@ export const classesIn = (compound: string): string[] =>
 /** A padding that says the box is not a card: `0` is a frame whose rows carry
  *  their own inset, and anything under the smallest card step is a bar, a
  *  notice or a chip. `card-inset.test.ts` reads cards by the same rule. */
-export const NOT_A_CARD = (padding: string) =>
-  /^0(px)?$/.test(padding.trim()) ||
-  /var\(--app-space-(1|2)\)/.test(padding) ||
-  /^(?:[0-9]|1[0-3])px/.test(padding.trim());
+export const NOT_A_CARD = (padding: string) => {
+  // A zero percentage adds nothing, so `calc(0% + 13px)` is `13px`.
+  const value = padding.trim().replace(/^calc\(\s*0%\s*\+\s*([^()]+)\)$/i, "$1").trim();
+  return (
+    /^0(px)?$/i.test(value) ||
+    /var\(--app-space-(1|2)\)/i.test(value) ||
+    /^(?:[0-9]|1[0-3])px/i.test(value)
+  );
+};
 
 const firstOf = (decls: Map<string, string>, ...props: string[]) =>
   props.map((p) => decls.get(p)).find((v) => v !== undefined);
 
 /** A 1px line on every side, as the shorthand or as `border-width`. */
 const hairline = (decls: Map<string, string>) =>
-  /^1px\b/.test(decls.get("border") ?? "") || /^1px$/.test(decls.get("border-width") ?? "");
+  /^1px\b/i.test(decls.get("border") ?? "") || /^1px$/i.test(decls.get("border-width") ?? "");
 
 const CORNERS = [
   ["border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius"],
   ["border-start-start-radius", "border-start-end-radius", "border-end-end-radius", "border-end-start-radius"],
 ];
-const isCardRadius = (value: string | undefined) => !!value && value.startsWith("var(--app-radius-lg)");
+const isCardRadius = (value: string | undefined) => !!value && value.toLowerCase().startsWith("var(--app-radius-lg)");
 
 /** The card radius on all four corners, as the shorthand or corner by corner. */
 const cardRadius = (decls: Map<string, string>) =>
@@ -91,7 +96,7 @@ function cardInset(decls: Map<string, string>): boolean {
 export const writesCard = (decls: Map<string, string>): boolean =>
   hairline(decls) && cardRadius(decls) && cardInset(decls);
 
-const SMALL_CAPS = /\b(?:all-)?(?:small|petite)-caps\b/;
+const SMALL_CAPS = /\b(?:all-)?(?:small|petite)-caps\b/i;
 
 /** The small label recipe, by the one thing every copy of it does: it sets its
  *  text in capitals, with `text-transform` or with small caps (in
