@@ -97,9 +97,10 @@
     {
       "module": "src/hooks/menuArrange.ts",
       "exports": [
+        "onArrangeSaveFailed",
         "setArranging"
       ],
-      "why": "one flag for the side bar's arrange mode: the shell's side bar reads it and the Features page opens and closes it, so both must share the store the shell loads."
+      "why": "one store for the side bar's arrange mode: the shell's side bar reads the flag and reports a move it could not save, the Features page opens and closes the mode and says the failure, so both must share the store the shell loads."
     }
   ],
   "debt": [

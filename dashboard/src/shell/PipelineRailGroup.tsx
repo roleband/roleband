@@ -52,6 +52,12 @@ export function PipelineRailGroup({ tab, expanded, box, handle, arranging = fals
   const under = pipelineViewUnder(location);
   const within = under != null || pathname === tab.path || pathname.startsWith(`${tab.path}/`);
   const views = tab.tabs ?? [];
+  // While the side bar is arranged a view is part of what moves: a press on
+  // it takes hold of the group, as a press on the star does. The star is the
+  // one stop for the keyboard, so the arrows move the group from one place.
+  const hold = arranging && handle
+    ? { draggable: false as const, tabIndex: -1, onPointerDown: handle.onPointerDown, onClick: handle.onClick }
+    : null;
 
   return (
     <div className="rail-family" {...box}>
@@ -79,8 +85,8 @@ export function PipelineRailGroup({ tab, expanded, box, handle, arranging = fals
             // The view under an open role: marked as the place, not the page,
             // and a press goes back to it.
             return under === to
-              ? <Link key={view.slug} {...entry} aria-current="true" onClick={(event) => { event.preventDefault(); navigate({ pathname: to, search: viewSearch }); }} />
-              : <NavLink key={view.slug} {...entry} />;
+              ? <Link key={view.slug} {...entry} {...hold} aria-current="true" onClick={hold?.onClick ?? ((event) => { event.preventDefault(); navigate({ pathname: to, search: viewSearch }); })} />
+              : <NavLink key={view.slug} {...entry} {...hold} />;
           })}
         </div>
       )}
