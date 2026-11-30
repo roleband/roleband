@@ -19,7 +19,7 @@ import { Link, NavLink, useLocation } from "react-router-dom";
 import { FEATURES_PATH, MENU, NAV_TABS, type MenuEntry, type MenuGroup } from "../navigation";
 import { pipelineViewUnder } from "../routing/paths";
 import { arrangement, listedMenu, markNewOpened, newUnseen } from "../hooks/sideBar";
-import { useViewChoices } from "../hooks/viewChoices";
+import { useViewChoices, useViewChoicesRead } from "../hooks/viewChoices";
 import { Icon, type IconName } from "../ui/Icon";
 import { BrandMark } from "../ui/BrandMark";
 import { BEHIND_COVER, BESIDE_COVER } from "../ui/Overlay";
@@ -56,11 +56,14 @@ export function NavRail({ expanded, onToggleExpanded, theme, onToggleTheme, onRa
   // its address sits under its company: no other entry is the place then.
   const besideRole = pipelineViewUnder(location) != null;
 
-  // Opening a place an update added is meeting it: its New tag goes.
+  // Opening a place an update added is meeting it: its New tag goes. The mark
+  // waits for the saved choices, so a place opened before they are read is
+  // marked when they arrive.
+  const choicesRead = useViewChoicesRead();
   useEffect(() => {
     const entry = entryAt(location.pathname);
     if (entry) markNewOpened(entry.id);
-  }, [location.pathname]);
+  }, [location.pathname, choicesRead]);
 
   /* The only marks on the rail: a dot, never a number. On Top picks when a
      pick arrived since it was last opened; on Features while it holds a new

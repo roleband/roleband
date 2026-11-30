@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import { shellArrangeHint, shellArrangeMoved } from "../copy/gen/shell";
 import { entryIcon, entryLabel, type MenuEntry, type MenuGroup } from "../navigation";
 import { moveEntry, saveArrangement, type Arrangement } from "../hooks/sideBar";
-import { useArranging } from "../hooks/menuArrange";
+import { arrangeSaveFailed, useArranging } from "../hooks/menuArrange";
+import { viewChoicesRead } from "../hooks/viewChoices";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { Icon } from "../ui/Icon";
 
@@ -103,8 +104,14 @@ export function useRailArrange(
   const move = (id: string, target: Target, by: "pointer" | "keyboard") => {
     const { menu: shown, order: saved } = latest.current;
     if (stays(shown, id, target)) return;
+    // The order is saved whole, so a move starts from the saved one: made
+    // before the choices are read, it would save the default order over the
+    // person's. Such a move is not made, and is said as one not saved.
+    if (!viewChoicesRead()) return arrangeSaveFailed();
     const next = moveEntry(saved, id, target.group, target.before);
-    void saveArrangement(next);
+    void saveArrangement(next).then((kept) => {
+      if (!kept) arrangeSaveFailed();
+    });
     if (by === "keyboard") refocus.current = id;
     const listed = [...shown.top, ...shown.foot];
     const entry = listed.find((one) => one.id === id);

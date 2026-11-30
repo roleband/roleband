@@ -5,6 +5,7 @@
    listed, and the one short shake that says the entries can move, which is
    an animation the browser runs or, under reduced motion, does not. */
 
+import type { Locator } from "@playwright/test";
 import { expect, test, viewChoices, type Page } from "./fixtures";
 import { msg } from "../../src/test/msg";
 import { installBoardRoutes } from "./boardHarness";
@@ -43,9 +44,10 @@ const inMenu = (page: Page, name: string) =>
 
 /** Drags one side bar entry by the pointer and drops it in the gap above
  *  another, the way a person does: press, travel past the lift distance,
- *  release. */
-async function dragAbove(page: Page, entry: string, target: string) {
-  const from = await rail(page).locator(`[data-handle="${entry}"]`).boundingBox();
+ *  release. `grip` is where the press lands when it is not the entry's own
+ *  control. */
+async function dragAbove(page: Page, entry: string, target: string, grip?: Locator) {
+  const from = await (grip ?? rail(page).locator(`[data-handle="${entry}"]`)).boundingBox();
   const to = await rail(page).locator(`[data-handle="${target}"]`).boundingBox();
   expect(from && to, `${entry} or ${target} is not on the side bar`).toBeTruthy();
   await page.mouse.move(from!.x + from!.width / 2, from!.y + from!.height / 2);
@@ -100,7 +102,7 @@ test("with every entry off the app opens on Features, and the side bar still hol
   await expect(rail(page).locator(".rail-sep")).toHaveCount(0);
 });
 
-test("with only the Radar off, the app still opens where it always has", async ({ page }) => {
+test("with only the Radar off, a launch opens the Radar", async ({ page }) => {
   await viewChoices(page, { "sidebar.radar": false });
   await page.goto("/");
   await expect(rail(page).getByRole("link", { name: msg("shell-nav-features"), exact: true })).toBeVisible();
@@ -164,6 +166,27 @@ test("arrange mode works on the expanded side bar, by drag and by the arrow keys
   // Features is the fixed end of the top group: nothing lands after it.
   const top = await railNames(page);
   expect(top.top.slice(-2)).toEqual([msg("shell-nav-profile"), msg("shell-nav-features")]);
+});
+
+test("in arrange mode a press on one of the Pipeline's views takes hold of the Pipeline and opens nothing", async ({ page }) => {
+  const held = await viewChoices(page, { "sidebar.expanded": true });
+  await page.goto("/features");
+  await page.getByRole("button", { name: msg("features-arrange") }).click();
+  const board = rail(page).getByRole("link", { name: msg("shell-tab-pipeline-board"), exact: true });
+  await board.click();
+  await expect(page).toHaveURL(/\/features$/);
+  await expect(rail(page)).toHaveClass(/arranging/);
+
+  // The views hang under the star, so the group moves by any of its rows.
+  await dragAbove(page, "pipeline", "radar", board);
+  await expect.poll(() => (held["sidebar.order"] as typeof DEFAULT_ORDER | undefined)?.top.slice(0, 3))
+    .toEqual(["pipeline", "radar", "top-picks"]);
+  await expect(page).toHaveURL(/\/features$/);
+
+  // Out of the mode a view opens as it always does.
+  await page.getByRole("button", { name: msg("features-arrange-done") }).click();
+  await board.click();
+  await expect(page).toHaveURL(/\/pipeline\/board$/);
 });
 
 /** Watches the side bar for the arrange cue, from before the press that opens

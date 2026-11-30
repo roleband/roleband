@@ -6,6 +6,7 @@ import {
   defaultArrangement,
   listed,
   listedMenu,
+  markNewOpened,
   moveEntry,
   newTagged,
   newUnseen,
@@ -13,6 +14,7 @@ import {
   useSideBarExpanded,
 } from "./sideBar";
 import { fakeViewChoiceServer } from "../test/viewChoicesServer";
+import { viewChoicesRead } from "./viewChoices";
 
 const entry = (id: string) => MENU.find((one) => one.id === id)!;
 const ids = (entries: MenuEntry[]) => entries.map((one) => one.id);
@@ -113,6 +115,22 @@ describe("the New mark", () => {
     expect(newTagged({ "sidebar.new-seen": ["fixture"] }, catalog)).toEqual(new Set(["fixture"]));
     expect(newTagged({ "sidebar.new-opened": ["fixture"] }, catalog)).toEqual(new Set());
     expect(newUnseen({ "sidebar.new-opened": ["fixture"] }, catalog)).toBe(false);
+  });
+
+  it("adds an entry the person met to the saved list, and saves nothing before that list is read", async () => {
+    const two: MenuEntry[] = [...catalog, { id: "second", path: "/second", group: "top", shown: true, section: "work", isNew: true }];
+    const server = fakeViewChoiceServer({ "sidebar.new-opened": ["fixture"] });
+    // Nothing is read yet: a list saved now would hold this entry alone.
+    markNewOpened("second", two);
+    expect(viewChoicesRead()).toBe(false);
+    expect(server.save).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(viewChoicesRead()).toBe(true));
+    markNewOpened("second", two);
+    await waitFor(() => expect(server.saved()["sidebar.new-opened"]).toEqual(["fixture", "second"]));
+    // Met already: nothing more to save.
+    markNewOpened("fixture", two);
+    expect(server.save).toHaveBeenCalledTimes(1);
   });
 });
 

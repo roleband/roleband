@@ -1212,8 +1212,16 @@ html[data-ground="plain"] body {
   touch-action: none;
 }
 
+/* The Pipeline's views move with its star: a press on one takes hold of the
+   group too, so it shows the same hand. */
+.nav-rail.arranging .rail-sub {
+  cursor: grab;
+  touch-action: none;
+}
+
 .nav-rail.dragging,
-.nav-rail.dragging .rail-item.can-move {
+.nav-rail.dragging .rail-item.can-move,
+.nav-rail.dragging .rail-sub {
   cursor: grabbing;
 }
 
