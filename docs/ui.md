@@ -826,7 +826,10 @@ but Features wears a dashed edge after one short shake, which reduced motion
 skips; a drag lifts the entry, keeps its old place open and draws a line where
 it lands, across the two groups too, and in the top group above Features; a
 focused entry moves with the up and down arrows. In the mode a press takes
-hold of an entry instead of opening it. The Pipeline moves with its views.
+hold of an entry instead of opening it. The Pipeline moves with its views,
+and a press on a view takes hold of the group as a press on its star does. A
+move that was not saved is said in a toast on the page, and no move is made
+before the saved order is read.
 Done, or leaving the page, closes the mode. An entry a version adds declares
 itself new (`isNew`): it wears a New tag on its row until the person opens or
 switches it, and Features wears Top picks' dot until its page is opened.

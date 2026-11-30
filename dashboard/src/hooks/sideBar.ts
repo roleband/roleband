@@ -1,5 +1,5 @@
 import { MENU, type MenuEntry, type MenuGroup } from "../navigation";
-import { setViewChoice, useViewChoiceFlag, viewChoicesNow } from "./viewChoices";
+import { setViewChoice, useViewChoiceFlag, viewChoicesNow, viewChoicesRead } from "./viewChoices";
 
 /* What the side bar lists and in what order: the person's view choices
  * (hooks/viewChoices), so the side bar is the same in any browser. Each entry
@@ -103,6 +103,9 @@ export function newUnseen(choices: Choices, catalog: readonly MenuEntry[] = MENU
 
 /** The person met this new entry: opened its place or switched it. */
 export function markNewOpened(id: string, catalog: readonly MenuEntry[] = MENU): void {
+  // The list is added to, so it has to be the saved one: before the choices
+  // are read it is empty, and saving from it would drop what was met before.
+  if (!viewChoicesRead()) return;
   const choices = viewChoicesNow();
   if (!newTagged(choices, catalog).has(id)) return;
   void setViewChoice(NEW_OPENED_CHOICE, [...idList(choices[NEW_OPENED_CHOICE]), id]);
