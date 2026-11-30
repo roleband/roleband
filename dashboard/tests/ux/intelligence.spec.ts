@@ -302,7 +302,7 @@ test("a switch that stopped halfway says so instead of looking finished", async 
   await expect.poll(() => resumed).toBe(true);
 });
 
-test("a drag across the ranking model copies its values and none of its labels", async ({ page, isMobile }) => {
+test("a drag that starts on the ranking model's label copies the label with its value", async ({ page, isMobile }) => {
   test.skip(isMobile, "drag-to-select is a pointer gesture; touch selects by long-press");
   await page.route("/api/jobs?**", (route) => route.fulfill({
     json: { ...jobListFixture, ranked_by: "intent", items: jobListFixture.items.slice(0, 2) },
@@ -328,19 +328,19 @@ test("a drag across the ranking model copies its values and none of its labels",
     return { x: at === "start" ? rect.left + 2 : rect.right - 1, y: rect.top + rect.height / 2 };
   }, edge);
 
-  // The model line: a drag from the preview above it to the model's name
-  // crosses the line's label, and takes the name without it.
+  /* In Chromium a drag that starts on unselectable text selects nothing at
+     all, so a label that names a value must stay selectable: the copy carries
+     the label with its value. The label is uppercased by CSS, and a copy
+     carries that case. */
+  const label = ranking.getByText("Ranking model", { exact: true });
   const model = ranking.getByText("Big model", { exact: true });
   await expect(model).toBeVisible();
-  const above = ranking.getByText(/your best fits/);
-  await above.scrollIntoViewIfNeeded();
-  const line = await selectionAfterDrag(await onText(above, "start"), await onText(model, "end"));
-  expect(line).toMatch(/Big model$/);
-  // The label is uppercased by CSS, and a copy carries that case.
-  expect(line, "the line's label was copied").not.toMatch(/\bRanking model\b/i);
+  await label.scrollIntoViewIfNeeded();
+  const line = await selectionAfterDrag(await onText(label, "start"), await onText(model, "end"));
+  expect(line).toMatch(/^Ranking model Big model$/i);
 
-  // The switch dialog: a drag from the cost up to the dialog's corner crosses
-  // the heading label, and takes the route and the cost without it.
+  // The switch dialog: a drag from its heading down to the cost takes the
+  // heading, the route and the cost.
   await ranking.getByRole("button", { name: "Switch to the small model" }).click();
   const dialog = page.getByRole("dialog", { name: "Ranking model switch" });
   const heading = dialog.getByRole("heading", { name: "Ranking model switch" });
@@ -348,12 +348,12 @@ test("a drag across the ranking model copies its values and none of its labels",
   // The dialog eases in; text measured mid-motion is not where the pointer lands.
   await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
   const order = await selectionAfterDrag(
-    await onText(dialog.getByText("about 15 min"), "end"),
     await onText(heading, "start"),
+    await onText(dialog.getByText("about 15 min"), "end"),
   );
+  expect(order).toMatch(/^Ranking model switch\b/i);
   expect(order).toContain("Small model");
   expect(order).toMatch(/about 15 min$/);
-  expect(order, "the dialog's heading label was copied").not.toMatch(/\bRanking model switch\b/i);
 });
 
 test("assistants: one switch lets apps connect, and Customize holds back the rest", async ({

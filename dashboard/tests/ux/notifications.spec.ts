@@ -376,6 +376,28 @@ test("the notifications panel is opaque enough to read over page content", async
   expect(alpha).toBe(1);
 });
 
+test("View all sits in the panel's foot, clear of the panel's edges", async ({ page, isMobile }) => {
+  /* The button carries its own edge. Stretched to the panel's sides with no
+     inset, that edge runs along the panel's and its corners sit inside the
+     panel's rounder ones. The foot is a band like the head: a hairline above,
+     the head's side inset around the button. */
+  test.skip(isMobile, "the bell lives in the desktop topbar");
+  await installSettingsRoutes(page);
+  await routeNotifications(page);
+  await page.goto("/settings/companies");
+  await page.getByRole("button", { name: "Notifications" }).click();
+
+  const panel = page.locator(".notif-popover .ui-popover-inner");
+  const viewAll = page.getByRole("button", { name: "View all" });
+  await expect(viewAll).toBeVisible();
+  const outer = (await panel.boundingBox())!;
+  const inner = (await viewAll.boundingBox())!;
+  const headInset = await page.locator(".notif-popover-head").evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft));
+  expect(inner.x - outer.x, "left inset").toBeGreaterThanOrEqual(headInset);
+  expect(outer.x + outer.width - (inner.x + inner.width), "right inset").toBeGreaterThanOrEqual(headInset);
+  expect(outer.y + outer.height - (inner.y + inner.height), "bottom inset").toBeGreaterThanOrEqual(8);
+});
+
 
 /* The folded register is patterns/FilterSurface over ui/Overlay on every
  * screen, so the panel closes by Escape, and a viewport that grows into rail

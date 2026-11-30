@@ -187,9 +187,11 @@ export function NotificationBell() {
             ))
           )}
         </div>
-        <Button className="notif-view-all" onClick={() => { navigate("/notifications"); setOpen(false); }}>
-          {shellBellViewAll()}
-        </Button>
+        <div className="notif-popover-foot">
+          <Button className="notif-view-all" onClick={() => { navigate("/notifications"); setOpen(false); }}>
+            {shellBellViewAll()}
+          </Button>
+        </div>
       </Popover>
     </div>
   );

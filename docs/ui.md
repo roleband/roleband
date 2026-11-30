@@ -526,7 +526,7 @@ writing a box, label or table of a screen's own:
 | Job | Class | Sheet |
 |---|---|---|
 | A card without `Card`'s heading, inset `space-5` (`space-4` below 640px) | `.panel` | `design/overlays.css` |
-| A small uppercase label: a kicker, a group or column head, in faint ink; `.eyebrow-muted` beside it for muted ink. It is chrome, so it is not selectable ([Text selection](#text-selection)). A role that needs another ink adds a rule that sets only the colour | `.eyebrow`, `.eyebrow-muted` | `design/surfaces.css` |
+| A small uppercase label: a kicker, a group or column head, in faint ink; `.eyebrow-muted` beside it for muted ink. It stays selectable, so a drag copies it with the value it names; one over a control is marked chrome ([Text selection](#text-selection)). A role that needs another ink adds a rule that sets only the colour | `.eyebrow`, `.eyebrow-muted` | `design/surfaces.css` |
 | A table of rows with uppercase column heads and hairline rows; `.num` cells right-aligned in tabular figures | `.data-table` | `design/surfaces.css` |
 | A compact table of figures by row, its row heads apart from its column heads. A screen that uses it imports the sheet itself | `.traj-table` | `patterns/figure-table.css` |
 | A dialog's form: fields and labels in one grid, and its action row, with a destructive action set apart by `.is-leading`. A screen that uses it imports the sheet itself | `.ledger-form`, `.ledger-form-actions` | `design/materials/register-material.css` |
@@ -732,9 +732,22 @@ Selection follows what an element is, never its class name. One rule block in
   `[role="tab"]`, `[role="option"]`, `[role="switch"]`.
 - Declared decoration: `[aria-hidden="true"]`, `.sr-only`.
 - Shared chrome classes: `.ui-btn`, `.stat-chip`, `.skip-link`, `.rail-item`,
-  `.ui-badge`, `.chip`, `.eyebrow`.
+  `.ui-badge`, `.chip`.
 
 `a[href]` is deliberately absent: a link in running text stays copyable.
+
+A label that names a value (`.eyebrow` over a fact, a column or row head, the
+head of a list or report) stays selectable. In Chromium a drag that starts on
+unselectable text selects nothing at all, not even the values after it, so an
+unselectable label would break every drag that begins on it, and the top-left
+head is where people start to copy a table. The copy then carries the label
+with its value ("PUBLICLY TRADED Yes"), which is what makes a pasted figure
+mean something. A label that names a control (a segmented choice, a row of
+chips, a switch) carries `data-selection="chrome"` where it is written.
+
+Inline pieces that sit side by side keep a space between them in the markup,
+because a copy joins adjacent inline elements with nothing ("16:00" and "6 h"
+paste as "16:006 h").
 
 What a screen adds:
 
@@ -744,6 +757,8 @@ What a screen adds:
   nothing at all. A mixed region marks its chrome children.
 - `data-selection="content"` on the element itself, for content inside a
   control (a job title inside a row link).
+- `copyable` on a `Badge` that states a row's fact in a table (a source's
+  status, a company's scan state), so a copied row keeps it.
 - `dragSurface` from `src/ui` on a dragged element (the schedule dial). It
   cancels `mousedown` so a drag starting there selects nothing; a focusable
   drag surface focuses itself in its own handler.
