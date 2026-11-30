@@ -31,6 +31,7 @@ import {
   shellScanStopping,
 } from "../copy/gen/shell";
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
+import { useVisibleInterval } from "../hooks/useVisibleInterval";
 import { estimatesMoving, useSyncActions, useSyncStatus } from "../context/SyncState";
 import { Icon } from "../ui/Icon";
 
@@ -140,11 +141,8 @@ export function SyncButton() {
   // between the (slower) status polls. Only while RUNNING: a queued sync has no
   // start time to count from, and counting from the previous run's is wrong.
   const [nowMs, setNowMs] = useState(() => Date.now());
-  useEffect(() => {
-    if (!running) return;
-    const t = window.setInterval(() => setNowMs(Date.now()), 1_000);
-    return () => window.clearInterval(t);
-  }, [running]);
+  const tick = useCallback(() => setNowMs(Date.now()), []);
+  useVisibleInterval(tick, 1_000, { enabled: running });
 
   const elapsed = running ? elapsedLabel(status?.last_run_started_at, nowMs) : "";
   // While running, the backend publishes a climbing `last_run_seen` after each

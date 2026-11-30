@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useVisibleInterval } from "../../../hooks/useVisibleInterval";
 import { Notification, type SourceOutcome } from "../../../api";
 import {
   notificationsModelFinishingUp,
@@ -231,12 +232,11 @@ export function useSyncClock(snapshotAtMs: number | null, live: boolean): SyncCl
     setNowMs(Date.now());
   }, [snapshotAtMs]);
 
-  useEffect(() => {
-    if (!live) return;
-    // One timer for the whole panel, not one per source.
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, [live]);
+  // One timer for the whole panel, not one per source. It runs only while a
+  // scan is live and the tab is visible; coming back to the tab reads the
+  // clock at once.
+  const tick = useCallback(() => setNowMs(Date.now()), []);
+  useVisibleInterval(tick, 1000, { enabled: live });
 
   const skew = skewMs ?? 0;
   return {

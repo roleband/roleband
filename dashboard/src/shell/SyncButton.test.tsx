@@ -177,6 +177,39 @@ describe("SyncButton", () => {
     expect(busy).toHaveTextContent("Scanning…");
   });
 
+  it("advances the elapsed readout once a second while a scan runs and freezes it while the tab is hidden", async () => {
+    let visibility = "visible";
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility });
+    try {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-07-13T04:00:10Z"));
+      vi.spyOn(api, "status").mockResolvedValue(
+        status({ running: true, last_run_started_at: "2026-07-13T04:00:00Z" }),
+      );
+      renderButton();
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      const busy = screen.getByRole("button", { name: "Scan in progress" });
+      expect(busy).toHaveTextContent("10s");
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+      expect(busy).toHaveTextContent("12s");
+
+      visibility = "hidden";
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await act(() => vi.advanceTimersByTimeAsync(5_000));
+      expect(busy).toHaveTextContent("12s");
+
+      visibility = "visible";
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(busy).toHaveTextContent("17s");
+    } finally {
+      Reflect.deleteProperty(document, "visibilityState");
+    }
+  });
+
   it("shows the climbing seen-count while a run is in progress", async () => {
     // The backend publishes last_run_seen incrementally after each company, so a
     // long full scrape reads as live progress instead of a frozen spinner.
