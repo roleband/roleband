@@ -9,12 +9,6 @@ settings-region-label = Números y fechas
 settings-region-description = { $number } · { $date }
 settings-region-automatic = Sistema
 settings-region-option = { $country }: { $number }, { $date }
-settings-side-bar-title = Barra lateral
-settings-side-bar-intro = Los lugares ocultos se siguen abriendo con { $platform ->
-    [mac] ⌘K
-   *[other] Ctrl K
-}.
-settings-side-bar-duplicates = Ofertas que pueden ser el mismo puesto.
 settings-save-failed = No se pudo guardar. Inténtalo de nuevo.
 
 ## features/settings/ChronographDial.tsx

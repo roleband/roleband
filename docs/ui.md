@@ -337,7 +337,7 @@ The app sets `data-theme` on `<html>` from the viewer's choice, saved in
 screens is kept with their settings,
 [0027](decisions/0027-view-choices-in-local-database.md)). First-run setup is the exception: it
 is always dark, without saving
-that over the viewer's choice (`shownTheme` in `shell/theme.ts`, and
+that over the viewer's choice (`shownTheme` in `hooks/theme.ts`, and
 `public/theme-boot.js` before first paint). Every colour token needs a value
 in both blocks, and each block also sets `color-scheme`, the one signal the
 browser has for drawing native UI (a select's popup, scrollbars) in the page's
@@ -795,17 +795,40 @@ on a line when it is expanded. The dock lists the views in its row
 (`shell/PipelineRailGroup.tsx`). Either way a view opens at a bare address and
 finds its own filters again (`routing/useRememberedParams`).
 
-The side bar has two groups, both in `NAV_TABS` order (`navigation.ts`,
-`rail`): the work at the top (Radar, Top picks, the Pipeline, Insights,
-Companies, Duplicates) and, at the foot, what is about the person and the app
-(Profile, Settings, the light and dark switch). Insights, Companies and
-Duplicates are optional (`optional`): Settings › Preferences lists or unlists
-each one, saved as a view choice (`hooks/sideBar.ts`), and Duplicates starts
-unlisted. Notifications is not listed: the top bar's bell holds the same list
-and count, its View all opens the page, and on that page the bell is the
-chosen place (`aria-current`). A place the side bar does not list still opens
-from the palette and from every link to it. The only mark on the side bar is
-Top picks' dot; a count lit most days says nothing. On Top picks itself, a
+The side bar has two groups: the work at the top and, at the foot, what is
+about the person and the app. Every entry, the light and dark switch
+included, is the person's to list and to place (`MENU` in `navigation.ts`,
+[decision 0032](decisions/0032-the-side-bar-is-the-persons.md)). Each has a
+switch, the view choice `sidebar.<id>`, and the order of both groups is
+`sidebar.order` (`hooks/sideBar.ts`). A new install lists Radar, Top picks,
+the Pipeline, Insights and Companies at the top and Profile, Settings and the
+light and dark switch at the foot; Duplicates and Notifications start
+unlisted, and the top bar's bell holds the notifications either way: its View
+all opens the page, and on that page the bell is the chosen place
+(`aria-current`). A place the side bar does not list still opens from the
+Features page, the palette and every link to it.
+
+Features (`features/menu/`) is the side bar's own place: always listed, last
+in the top group under a short rule (`.rail-sep`), never switched off or
+moved; with nothing else listed it stands alone, and a launch opens on it. Its
+page has a panel per group of places (daily work, research, upkeep, the
+person and the app) and a row per place: a drawing of the screen painted from
+tokens with no text in it, the place's icon and name, what it gives, Open
+(the light and dark row has Light and Dark instead), and the switch. A row
+off the side bar greys its drawing and name. Restore the default menu puts
+back the set and the order of a new install and offers Undo. Arrange menu
+opens the side bar's arrange mode (`shell/useRailArrange.tsx`): every entry
+but Features wears a dashed edge after one short shake, which reduced motion
+skips; a drag lifts the entry, keeps its old place open and draws a line where
+it lands, across the two groups too, and in the top group above Features; a
+focused entry moves with the up and down arrows. In the mode a press takes
+hold of an entry instead of opening it. The Pipeline moves with its views.
+Done, or leaving the page, closes the mode. An entry a version adds declares
+itself new (`isNew`): it wears a New tag on its row until the person opens or
+switches it, and Features wears Top picks' dot until its page is opened.
+
+The only marks on the side bar are
+those dots; a count lit most days says nothing. On Top picks itself, a
 pick that arrives while the list is open is offered as the list's update, as a
 scan's end is on the Radar, and never moves a row under the reader; taking it
 counts as opening Top picks and puts the dot out. If the update read fails,
@@ -962,6 +985,8 @@ carries a control sets `data-above-cover` to join the cover's Tab ring.
 - On a job list, `j` / `k` (or the arrow keys) move between rows, Enter opens
   the role, `s` saves and `c` adds to Compare.
 - Duplicate review answers `d`, `t` and `n` with a verdict.
+- While the side bar is being arranged (from the Features page), the up and
+  down arrows move the focused entry, across its two groups too.
 - On an application's page, `m` opens the stage menu and `i` adds an interview;
   while a stage menu is open, here or on a Board card, `1` to `5` move to the
   stage it numbers.

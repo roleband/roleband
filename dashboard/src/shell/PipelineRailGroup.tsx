@@ -1,8 +1,10 @@
+import type { ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import type { NavTabDef } from "../navigation";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { pipelineViewUnder } from "../routing/paths";
 import { Icon, type IconName } from "../ui/Icon";
+import type { HandleProps } from "./useRailArrange";
 
 /** Each view's mark: not started yet, columns of cards, what is due by day. */
 const VIEW_ICON: Record<string, IconName> = { list: "circleDashed", board: "board", "up-next": "calendarClock" };
@@ -25,8 +27,20 @@ const DOCK_QUERY = "(max-width: 860px)";
  * A role opened from a view is a page of the Pipeline (patterns/Cover beside
  * the rail): the star stays marked and the view under the role stays marked
  * too, and pressing that view goes back to its address as it was left, filter
- * included, rather than opening afresh or stepping to the previous posting. */
-export function PipelineRailGroup({ tab, expanded }: { tab: NavTabDef; expanded: boolean }) {
+ * included, rather than opening afresh or stepping to the previous posting.
+ *
+ * While the side bar is arranged the star is what moves, and the views move
+ * with it: the whole group is the entry. */
+export function PipelineRailGroup({ tab, expanded, box, handle, arranging = false, grip }: {
+  tab: NavTabDef;
+  expanded: boolean;
+  /** The entry's outer element, as the side bar arranges it. */
+  box?: Record<string, string | undefined>;
+  /** What the star takes while the side bar is arranged. */
+  handle?: HandleProps;
+  arranging?: boolean;
+  grip?: ReactNode;
+}) {
   const location = useLocation();
   const { pathname } = location;
   const navigate = useNavigate();
@@ -40,10 +54,11 @@ export function PipelineRailGroup({ tab, expanded }: { tab: NavTabDef; expanded:
   const views = tab.tabs ?? [];
 
   return (
-    <div className="rail-family">
+    <div className="rail-family" {...box}>
       <Link
+        {...handle}
         to={`${tab.path}/${views[0]?.slug ?? ""}`}
-        className="rail-item rail-family-star"
+        className={`rail-item rail-family-star${arranging ? " can-move" : ""}`}
         aria-current={within ? "true" : undefined}
         aria-label={tab.label}
         data-tip={tab.label}
@@ -51,6 +66,7 @@ export function PipelineRailGroup({ tab, expanded }: { tab: NavTabDef; expanded:
       >
         <Icon name={tab.icon} size={18} />
         {expanded && <span className="rail-label">{tab.label}</span>}
+        {grip}
       </Link>
       {(expanded || docked) && (
         <div className="rail-well">

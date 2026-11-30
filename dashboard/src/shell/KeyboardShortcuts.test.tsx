@@ -22,7 +22,7 @@ describe("the shortcuts sheet", () => {
     expect(terms.slice(0, 2)).toEqual(["j↓", "k↑"]);
     for (const key of ["j", "k"]) expect(screen.getAllByText(key, { exact: true })).toHaveLength(1);
     expect(screen.queryByText(/in the list/i)).toBeNull();
-    expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(5);
+    expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(6);
   });
 
   it("lists the notes' keys in a group of their own: the link over selected words, and the way into the formatting bar", () => {
@@ -31,5 +31,12 @@ describe("the shortcuts sheet", () => {
     const does = within(group).getAllByRole("term").map((term) => term.nextElementSibling?.textContent);
     expect(does).toEqual([msg("shortcuts-keyboard-shortcuts-link-words"), msg("shortcuts-keyboard-shortcuts-to-the-bar")]);
     expect(within(group).getByText(msg("shortcuts-keyboard-shortcuts-alt-f10"))).toBeInTheDocument();
+  });
+
+  it("lists the arrows of the side bar's arrange mode in a group of their own", () => {
+    render(<KeyboardShortcuts onClose={() => {}} />);
+    const group = screen.getByRole("heading", { name: msg("shortcuts-keyboard-shortcuts-arranging") }).closest("section")!;
+    const rows = within(group).getAllByRole("term").map((term) => [term.textContent, term.nextElementSibling?.textContent]);
+    expect(rows).toEqual([["↑↓", msg("shortcuts-keyboard-shortcuts-move-entry")]]);
   });
 });

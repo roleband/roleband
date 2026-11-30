@@ -7,7 +7,7 @@ try {
 } catch (e) {
   // Blocked site data: keep the default.
 }
-// First-run setup is always dark (shownTheme in src/shell/theme.ts): the
+// First-run setup is always dark (shownTheme in src/hooks/theme.ts): the
 // welcome page and the setup walk paint dark from the first frame.
 if (location.pathname === "/welcome" || /[?&]setup=/.test(location.search)) theme = "dark";
 document.documentElement.setAttribute("data-theme", theme);

@@ -34,7 +34,7 @@ test("every card on a kit tab and on AI is titled by a real h2 at one size", asy
   // heads, a different rank.
   for (const [slug, first] of [
     ["intelligence", "Fit ranking"], ["schedule", "Scan clock"], ["plugins", "Plugins"],
-    ["recipes", "Recipes"], ["preferences", "Side bar"], ["retention", "Data retention"],
+    ["recipes", "Recipes"], ["preferences", "Language and region"], ["retention", "Data retention"],
     ["privacy", "Privacy"],
   ] as const) {
     await page.goto(`/settings/${slug}`);

@@ -11,6 +11,8 @@ shell-nav-companies = Empresas
 shell-nav-duplicates = Duplicados
 shell-nav-notifications = Notificaciones
 shell-nav-settings = Ajustes
+shell-nav-features = Funciones
+shell-nav-theme = Claro y oscuro
 
 ## Pestañas de Análisis
 shell-tab-insights-overview = Resumen
@@ -200,6 +202,9 @@ shell-compare-cleared = { $count ->
 }
 shell-rail-picks-unseen = con novedades
 shell-rail-item-count = { $label }, { $badge }
+shell-rail-features-new = función nueva
+shell-arrange-hint = Pulsa la flecha arriba o abajo para moverlo.
+shell-arrange-moved = { $name }, { $index } de { $count }
 
 ## La paleta de comandos: pistas de teclado
 shell-palette-hint-navigate = navegar

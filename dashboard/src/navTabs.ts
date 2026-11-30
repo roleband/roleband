@@ -54,7 +54,7 @@ export const STATISTICS_TABS: SubTabDef[] = [
 // Order is how often a person comes back to a tab: what RoleBand reads and
 // how (companies, matching, when it scans, plugins that add data, then
 // recipes for a board no built-in reader covers), then the set-once
-// preferences (the side bar's places, language and region), ending on the
+// preferences (language and region), ending on the
 // two about the person's own data.
 export const SETTINGS_TABS: SubTabDef[] = [
   { slug: "companies", get label() { return shellTabSettingsCompanies(); } },

@@ -42,6 +42,8 @@ const SCREENS: { path: string; install: (page: Page) => Promise<void> }[] = [
     await installSettingsRoutes(page);
     await mockGet(page, "/api/notifications**", (route) => route.fulfill({ json: sampleFeed }));
   } },
+  // Every place's row: its drawing, its two sentences and its switch.
+  { path: "/features", install: installBoardRoutes },
   ...["companies", "intelligence", "schedule", "language", "recipes", "retention", "scope", "roles", "privacy",
     "plugins"].map(
     (tab) => ({ path: `/settings/${tab}`, install: installSettingsRoutes }),

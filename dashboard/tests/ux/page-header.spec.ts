@@ -25,6 +25,7 @@ const TABS = [
   { rail: msg("shell-nav-duplicates"), path: "/review" },
   { rail: msg("shell-nav-notifications"), path: "/notifications" },
   { rail: msg("shell-nav-settings"), path: "/settings" },
+  { rail: msg("shell-nav-features"), path: "/features" },
 ];
 
 test.beforeEach(async ({ page }) => {

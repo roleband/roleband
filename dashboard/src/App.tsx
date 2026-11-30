@@ -1,5 +1,5 @@
 import { CommandPalette } from "./shell/CommandPalette";
-import { readTheme, shownTheme, writeTheme, type Theme } from "./shell/theme";
+import { chooseTheme, shownTheme, useChosenTheme } from "./hooks/theme";
 import {
   shellBreadcrumbAria,
   shellLoadPageFailed,
@@ -35,7 +35,8 @@ import type { Location } from "react-router-dom";
 import { shellApi, type UsageState } from "./api/shell";
 import { FreshnessBadge } from "./shell/FreshnessBadge";
 import { NavRail } from "./shell/NavRail";
-import { useSideBarExpanded } from "./hooks/sideBar";
+import { nothingListed, useSideBarExpanded } from "./hooks/sideBar";
+import { readViewChoices } from "./hooks/viewChoicesRead";
 import { CompareChip } from "./shell/CompareChip";
 import { ModelSwitchChip } from "./shell/ModelSwitchChip";
 import { CompareSaveAlert } from "./shell/CompareSaveAlert";
@@ -45,7 +46,7 @@ import { SyncButton } from "./shell/SyncButton";
 import { ACTIVITY_ROUTE, PASSED_OVER_ROUTE, POSITION_ROUTE, positionKey } from "./routing/paths";
 import { ScreenProvider } from "./routing/screen";
 import { readUnconfigured, useSetupMode } from "./routing/setupMode";
-import { NAV_TABS } from "./navigation";
+import { FEATURES_PATH, NAV_TABS } from "./navigation";
 import { ActivityRoute, CompareRoute, PassedOverRoute, PositionRoute, ROUTE_COMPONENTS, SettingsItemRoute, WelcomeRoute, preloadProfile, preloadScreens } from "./routeRegistry";
 import { AppProviders } from "./context/AppProviders";
 import { CopyBoundary } from "./copy/CopyBoundary";
@@ -132,7 +133,7 @@ function Shell() {
   const stats = useMissionStats();
   const { newSignalsOnly, repostsOnly } = useMissionState();
   const { screenSearchRef, showNewSignals, clearNewSignals, showReposts, clearReposts, clearLenses } = useMissionActions();
-  const [theme, setTheme] = useState<Theme>(readTheme);
+  const theme = useChosenTheme();
   const [navExpanded, toggleNav] = useSideBarExpanded();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -229,11 +230,15 @@ function Shell() {
   useEffect(() => {
     if (initialPath !== "/" || firstRunChecked.current) return;
     firstRunChecked.current = true;
-    void readUnconfigured().then((unconfigured) => {
+    void readUnconfigured().then(async (unconfigured) => {
       if (unconfigured) {
         navigate("/welcome", { replace: true });
         return;
       }
+      // With nothing listed on the side bar but Features, the app opens on
+      // Features, where every place can be put back.
+      const choices = await readViewChoices();
+      if (choices && nothingListed(choices)) navigate(FEATURES_PATH, { replace: true });
       setMayAskSharing(true);
       setLaunching(false);
     });
@@ -317,11 +322,7 @@ function Shell() {
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", shown);
   }, [shown]);
-  useEffect(() => {
-    writeTheme(theme);
-  }, [theme]);
-
-  const toggleTheme = useCallback(() => setTheme((t) => (t === "dark" ? "light" : "dark")), []);
+  const toggleTheme = useCallback(() => chooseTheme(theme === "dark" ? "light" : "dark"), [theme]);
 
   // Global keyboard surface: ⌘K/Ctrl-K opens the palette anywhere; "/" focuses
   // the search of the screen on show when not already typing in a field. The

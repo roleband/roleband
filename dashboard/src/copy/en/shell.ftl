@@ -20,6 +20,10 @@ shell-nav-duplicates = Duplicates
 shell-nav-notifications = Notifications
 # kind=label
 shell-nav-settings = Settings
+# kind=label note="The fixed side bar entry and page where the person chooses which places the side bar lists, and in what order"
+shell-nav-features = Features
+# kind=label note="The side bar entry that switches between the light and the dark theme, as the Features page names it"
+shell-nav-theme = Light and dark
 
 ## Insights tabs (src/navTabs.ts STATISTICS_TABS)
 # kind=label
@@ -62,7 +66,7 @@ shell-tab-pipeline-up-next = Up next
 shell-tab-profile-looking-for = Looking for
 # kind=label
 shell-tab-profile-experience = Your experience
-# kind=label note="The Settings tab for the side bar's places and the language and region"
+# kind=label note="The Settings tab for the language and region"
 shell-tab-settings-preferences = Preferences
 # kind=label
 shell-tab-settings-privacy = Privacy
@@ -368,6 +372,12 @@ shell-compare-cleared = { $count ->
 shell-rail-picks-unseen = new picks
 # kind=aria note="A rail item named with its mark: Top picks, new picks"
 shell-rail-item-count = { $label }, { $badge }
+# kind=status note="Said with the Features rail item while its dot is lit, an update having added a feature the person has not seen on the Features page: Features, new feature"
+shell-rail-features-new = new feature
+# kind=sentence note="Read by a screen reader on a side bar entry while the person arranges the side bar"
+shell-arrange-hint = Press the up or down arrow to move it.
+# kind=status note="Announced after an entry moves while the side bar is arranged: Insights, 3 of 8"
+shell-arrange-moved = { $name }, { $index } of { $count }
 
 ## src/shell/CommandPalette.tsx (by hand)
 # kind=label wording=as-is

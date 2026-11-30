@@ -9,12 +9,6 @@ settings-region-label = 数字和日期
 settings-region-description = { $number } · { $date }
 settings-region-automatic = 系统
 settings-region-option = { $country }：{ $number }，{ $date }
-settings-side-bar-title = 侧边栏
-settings-side-bar-intro = 隐藏的位置仍可用 { $platform ->
-    [mac] ⌘K
-   *[other] Ctrl K
-} 打开。
-settings-side-bar-duplicates = 可能是同一职位的招聘信息。
 settings-save-failed = 无法保存。请重试。
 
 ## features/settings/ChronographDial.tsx

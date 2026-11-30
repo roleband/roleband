@@ -74,6 +74,7 @@ export const ROUTE_COMPONENTS: Record<string, Screen> = {
     })),
   ),
   "/settings": preloadable(() => import("./routes/SettingsRoute").then((m) => ({ default: m.SettingsRoute }))),
+  "/features": preloadable(() => import("./features/menu/FeaturesScreen").then((m) => ({ default: m.FeaturesScreen }))),
 };
 
 /** The two routes outside the tab table. The position overlay is lazy too — it

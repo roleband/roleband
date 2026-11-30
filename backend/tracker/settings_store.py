@@ -1100,8 +1100,14 @@ WORKSPACE_STAGES = ("saved", "researching", "applied", "interviewing", "offer", 
 WORKSPACE_BLOCKS = ("interviews", "next", "notes", "outcome", "activity")
 BOARD_COLUMNS = ("saved", "researching", "applied", "interviewing", "offer", "decided", "closed")
 LIST_COLUMNS = ("role", "pay", "location", "level", "posting", "saved", "next", "priority", "activity")
-#: The side bar's optional places, each one listed or not by the person.
-SIDE_BAR_PLACES = ("insights", "companies", "duplicates")
+#: The side bar's entries, each one listed or not by the person, in the order
+#: and group the person arranged. Features is not one: it is always listed.
+SIDE_BAR_ENTRIES = (
+    "radar", "top-picks", "pipeline", "insights", "companies", "duplicates", "notifications",
+    "profile", "settings", "theme",
+)
+#: The side bar's two groups: the work at the top, the person and the app at the foot.
+SIDE_BAR_GROUPS = ("top", "foot")
 #: Each screen's filter memory: the state a screen restores (`board`,
 #: `companies`), the filter groups left open (`:open`), and the address a
 #: screen whose filters are its query string was left at (`:params`).
@@ -1154,6 +1160,23 @@ def _dismissed(value: object, strict: bool) -> list[str]:
     return list(dict.fromkeys(keys))[-MAX_DISMISSED:]
 
 
+def _side_bar_order(value: object, strict: bool) -> dict[str, list[str]]:
+    """The entries of each group of the side bar in the person's order. An
+    entry stands in one group only: a write naming one twice is refused, a
+    read keeps it where it is named first."""
+    if not isinstance(value, dict) or (strict and set(value) != set(SIDE_BAR_GROUPS)):
+        raise ValueError("not an order of top and foot")
+    top = _names(value.get("top"), SIDE_BAR_ENTRIES, strict)
+    foot = _names(value.get("foot"), SIDE_BAR_ENTRIES, strict)
+    if strict and set(top) & set(foot):
+        raise ValueError(f"in both groups: {sorted(set(top) & set(foot))!r}")
+    return {"top": top, "foot": [one for one in foot if one not in top]}
+
+
+def _side_bar_entries(value: object, strict: bool) -> list[str]:
+    return _names(value, SIDE_BAR_ENTRIES, strict)
+
+
 def _flag(value: object, strict: bool) -> bool:
     if not isinstance(value, bool):
         raise ValueError("not true or false")
@@ -1183,8 +1206,13 @@ VIEW_CHOICES: dict[str, Callable[[object, bool], object]] = {
     "pipeline.list-layout": _layout(LIST_COLUMNS),
     "pipeline.crossings-dismissed": _dismissed,
     "posting.similar-folded": _flag,
-    **{f"sidebar.{place}": _flag for place in SIDE_BAR_PLACES},
+    **{f"sidebar.{entry}": _flag for entry in SIDE_BAR_ENTRIES},
     "sidebar.expanded": _flag,
+    "sidebar.order": _side_bar_order,
+    # The entries a later version marks new: those whose mark the person has
+    # seen on the Features page, and those they opened or switched since.
+    "sidebar.new-seen": _side_bar_entries,
+    "sidebar.new-opened": _side_bar_entries,
     "insights.view": _insights_view,
     **{f"filters.{key}": _filters for key in FILTER_KEYS},
 }

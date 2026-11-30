@@ -93,6 +93,13 @@
         "usePickArrivals"
       ],
       "why": "the rail's dot is one store the shell reads; the Top picks screen puts it out through that store, so the dot goes out the moment the screen opens and no later read relights it, and offers its list's update when that store sees a pick arrive."
+    },
+    {
+      "module": "src/hooks/menuArrange.ts",
+      "exports": [
+        "setArranging"
+      ],
+      "why": "one flag for the side bar's arrange mode: the shell's side bar reads it and the Features page opens and closes it, so both must share the store the shell loads."
     }
   ],
   "debt": [

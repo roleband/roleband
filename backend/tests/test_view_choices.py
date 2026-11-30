@@ -38,6 +38,11 @@ async def test_each_choice_saved_is_read_back_and_leaves_the_others_as_they_were
         "sidebar.duplicates": True,
         "sidebar.insights": False,
         "sidebar.expanded": True,
+        "sidebar.notifications": True,
+        "sidebar.theme": False,
+        "sidebar.order": {"top": ["insights", "radar", "settings"], "foot": ["profile", "pipeline"]},
+        "sidebar.new-seen": ["companies"],
+        "sidebar.new-opened": [],
         "insights.view": "advanced",
         "filters.board": {"companies": ["openai", "stripe"], "remote": True, "base_min": 250000},
         "filters.notifications:params": {"status": ["unread"]},
@@ -85,7 +90,13 @@ async def test_a_name_given_twice_is_kept_once_in_its_first_place(api_client):
         ("posting.similar-folded", "yes"),
         ("sidebar.duplicates", "on"),
         ("sidebar.expanded", 1),
-        ("sidebar.notifications", True),
+        # Features is always listed, so it has no switch to save.
+        ("sidebar.features", True),
+        ("sidebar.order", {"top": ["radar"]}),
+        ("sidebar.order", {"top": ["radar", "features"], "foot": []}),
+        ("sidebar.order", {"top": ["radar", "settings"], "foot": ["settings"]}),
+        ("sidebar.order", ["radar", "settings"]),
+        ("sidebar.new-seen", ["plugins"]),
         ("insights.view", "expert"),
         ("filters.board", ["openai"]),
         ("filters.board", {"companies": ["x" * 100] * 200}),
@@ -105,6 +116,13 @@ async def test_an_unknown_name_or_a_value_that_does_not_fit_is_refused_and_the_s
 async def test_a_body_without_a_value_is_refused(api_client):
     assert (await api_client.put(f"{URL}/posting.similar-folded", json={})).status_code == 422
     assert (await api_client.put(f"{URL}/posting.similar-folded", json={"value": True, "extra": 1})).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_a_side_bar_order_read_back_keeps_each_entry_in_one_group(db_session):
+    stored = {"top": ["radar", "plugins", "settings", "radar"], "foot": ["settings", "profile"]}
+    await set_setting_dict(db_session, VIEW_CHOICE_PREFIX + "sidebar.order", {"value": stored})
+    assert await get_view_choices(db_session) == {"sidebar.order": {"top": ["radar", "settings"], "foot": ["profile"]}}
 
 
 @pytest.mark.asyncio

@@ -32,17 +32,6 @@ settings-region-automatic = System
 # kind=label note="A region option: the country, then a sample of its formats"
 settings-region-option = { $country }: { $number }, { $date }
 
-## features/settings/PreferencesSection.tsx
-# kind=heading note="The Preferences card that chooses which places the side bar lists"
-settings-side-bar-title = Side bar
-# kind=sentence note="A place taken off the side bar still opens from the command palette; $platform is mac or other, for the keys that open it"
-settings-side-bar-intro = Hidden places still open with { $platform ->
-    [mac] ⌘K
-   *[other] Ctrl K
-}.
-# kind=sentence note="Under the Duplicates switch: what the Duplicates place holds"
-settings-side-bar-duplicates = Postings that may be the same role.
-
 ## features/settings/ChronographDial.tsx
 # kind=label
 settings-chronograph-dial-night = Night

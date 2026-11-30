@@ -6,7 +6,8 @@ import { NavRail } from "./NavRail";
 import { forgetViewChoices, setViewChoice } from "../hooks/viewChoices";
 import { fakeViewChoiceServer } from "../test/viewChoicesServer";
 import { msg } from "../test/msg";
-import { PreferencesSection } from "../features/settings/PreferencesSection";
+import { FeaturesScreen } from "../features/menu/FeaturesScreen";
+import { setArranging } from "../hooks/menuArrange";
 
 vi.mock("../context/JobWorkspace", () => ({
   useJobWorkspace: () => ({ compareIds: new Set<number>() }),
@@ -90,9 +91,9 @@ describe("NavRail", () => {
     Array.from(screen.getByRole("navigation", { name: "Main" }).querySelectorAll(`${group} .rail-item`)).map((item) =>
       item.getAttribute("aria-label"));
 
-  it("lists the work at the top and the person and the app at the foot, and neither Duplicates nor Notifications", () => {
+  it("lists the work at the top and the person and the app at the foot, Features last at the top, and neither Duplicates nor Notifications", () => {
     rail();
-    expect(names(".rail-top")).toEqual(["Radar", "Top picks", "Pipeline", "Insights", "Companies"]);
+    expect(names(".rail-top")).toEqual(["Radar", "Top picks", "Pipeline", "Insights", "Companies", msg("shell-nav-features")]);
     expect(names(".rail-bottom")).toEqual(["Profile", "Settings", msg("shell-theme-aria")]);
     expect(screen.queryByRole("link", { name: /Duplicates|Notifications/ })).toBeNull();
   });
@@ -103,25 +104,46 @@ describe("NavRail", () => {
     rail();
     const review = screen.getByRole("link", { name: "Duplicates" });
     expect(review.querySelector(".rail-badge")).toBeNull();
-    expect(names(".rail-top")).toEqual(["Radar", "Top picks", "Pipeline", "Insights", "Companies", "Duplicates"]);
+    expect(names(".rail-top")).toEqual(["Radar", "Top picks", "Pipeline", "Insights", "Companies", "Duplicates", msg("shell-nav-features")]);
   });
 
-  it("follows the switches of Settings › Preferences at once", async () => {
-    fakeViewChoiceServer({});
+  it("follows the switches of the Features page at once, and lists Notifications again when it is turned on", async () => {
+    const server = fakeViewChoiceServer({});
     const user = userEvent.setup();
     render(
-      <MemoryRouter initialEntries={["/settings/preferences"]}>
+      <MemoryRouter initialEntries={["/features"]}>
         <NavRail expanded={false} onToggleExpanded={vi.fn()} theme="dark" onToggleTheme={vi.fn()} />
-        <PreferencesSection />
+        <FeaturesScreen />
       </MemoryRouter>,
     );
     const nav = within(screen.getByRole("navigation", { name: "Main" }));
-    const card = within(screen.getByRole("region", { name: msg("settings-side-bar-title") }));
-    expect(nav.queryByRole("link", { name: "Duplicates" })).toBeNull();
-    await user.click(card.getByRole("checkbox", { name: "Duplicates" }));
-    expect(nav.getByRole("link", { name: "Duplicates" })).toBeInTheDocument();
-    await user.click(card.getByRole("checkbox", { name: "Insights" }));
-    expect(nav.queryByRole("link", { name: "Insights" })).toBeNull();
+    const page = within(screen.getByRole("main"));
+    expect(nav.queryByRole("link", { name: "Notifications" })).toBeNull();
+    await user.click(page.getByRole("checkbox", { name: msg("features-in-menu", { name: "Notifications" }) }));
+    expect(nav.getByRole("link", { name: "Notifications" })).toBeInTheDocument();
+    await user.click(page.getByRole("checkbox", { name: msg("features-in-menu", { name: "Settings" }) }));
+    expect(nav.queryByRole("link", { name: "Settings" })).toBeNull();
+    await vi.waitFor(() => expect(server.saved()).toEqual({ "sidebar.notifications": true, "sidebar.settings": false }));
+  });
+
+  it("leaves Features alone, with no rule above it, when every entry is off", () => {
+    forgetViewChoices(Object.fromEntries(
+      ["radar", "top-picks", "pipeline", "insights", "companies", "duplicates", "notifications", "profile", "settings", "theme"]
+        .map((id) => [`sidebar.${id}`, false]),
+    ));
+    const { container } = rail();
+    expect(names(".rail-top")).toEqual([msg("shell-nav-features")]);
+    expect(names(".rail-bottom")).toEqual([]);
+    expect(container.querySelector(".rail-sep")).toBeNull();
+  });
+
+  it("draws the person's order, an entry moved between the groups included", () => {
+    forgetViewChoices({ "sidebar.order": { top: ["settings", "radar", "top-picks", "pipeline", "insights", "companies"], foot: ["theme", "profile"] } });
+    const { container } = rail();
+    expect(names(".rail-top")).toEqual(["Settings", "Radar", "Top picks", "Pipeline", "Insights", "Companies", msg("shell-nav-features")]);
+    expect(names(".rail-bottom")).toEqual([msg("shell-theme-aria"), "Profile"]);
+    // The rule stands between the work and Features, wherever the work came from.
+    expect(container.querySelector(".rail-top .rail-sep + .rail-item")).toHaveAttribute("aria-label", msg("shell-nav-features"));
   });
 
   it("takes a place off the moment the person turns it off elsewhere on the page", async () => {
@@ -197,5 +219,126 @@ describe("the Pipeline in the rail", () => {
     expect(views()).toEqual(["Considering", "Board", "Up next"]);
     rerender(rail("/pipeline/list", false));
     expect(views()).toEqual([]);
+  });
+});
+
+/* Arranging: opened from the Features page, which is not rendered here; the
+ * mode is the store it opens. A drag needs real layout, so it is pinned in
+ * tests/ux/features.spec.ts; the arrow keys, the way that needs no drag, are
+ * pinned here. */
+describe("arranging the side bar", () => {
+  function Where() {
+    return <output data-testid="where">{useLocation().pathname}</output>;
+  }
+  const arranged = (expanded = false, onToggleTheme = vi.fn()) => {
+    const view = render(
+      <MemoryRouter initialEntries={["/features"]}>
+        <NavRail expanded={expanded} onToggleExpanded={vi.fn()} theme="dark" onToggleTheme={onToggleTheme} />
+        <Where />
+      </MemoryRouter>,
+    );
+    act(() => setArranging(true));
+    return view;
+  };
+  const nav = () => screen.getByRole("navigation", { name: "Main" });
+  const names = (group: string) =>
+    Array.from(nav().querySelectorAll(`${group} .rail-item`)).map((item) => item.getAttribute("aria-label"));
+  const press = async (name: string, ...keys: string[]) => {
+    const user = userEvent.setup();
+    act(() => within(nav()).getByRole(name === msg("shell-theme-aria") ? "button" : "link", { name }).focus());
+    for (const key of keys) await user.keyboard(key);
+  };
+
+  it("moves a focused entry with the arrow keys, across the groups and back, and keeps the order after a reload", async () => {
+    const server = fakeViewChoiceServer({});
+    const { unmount } = arranged();
+    await press("Companies", "{ArrowDown}");
+    expect(names(".rail-bottom")).toEqual(["Companies", "Profile", "Settings", msg("shell-theme-aria")]);
+    expect(document.activeElement).toHaveAttribute("aria-label", "Companies");
+    await press("Companies", "{ArrowUp}", "{ArrowUp}");
+    expect(names(".rail-top")).toEqual(["Radar", "Top picks", "Pipeline", "Companies", "Insights", msg("shell-nav-features")]);
+    expect(within(nav()).getByRole("status")).toHaveTextContent(msg("shell-arrange-moved", { name: "Companies", index: 4, count: 8 }));
+    await press(msg("shell-theme-aria"), "{ArrowUp}", "{ArrowUp}", "{ArrowUp}");
+    expect(names(".rail-top").slice(-2)[0]).toBe(msg("shell-theme-aria"));
+    await vi.waitFor(() => expect(server.saved()["sidebar.order"]).toEqual({
+      top: ["radar", "top-picks", "pipeline", "companies", "insights", "duplicates", "notifications", "theme"],
+      foot: ["profile", "settings"],
+    }));
+
+    unmount();
+    forgetViewChoices();
+    rail();
+    await vi.waitFor(() => expect(names(".rail-top")).toEqual([
+      "Radar", "Top picks", "Pipeline", "Companies", "Insights", msg("shell-theme-aria"), msg("shell-nav-features"),
+    ]));
+    expect(names(".rail-bottom")).toEqual(["Profile", "Settings"]);
+  });
+
+  it("never moves Features, by keyboard or by the mode's marks", async () => {
+    const server = fakeViewChoiceServer({});
+    arranged();
+    const features = within(nav()).getByRole("link", { name: msg("shell-nav-features") });
+    expect(features).not.toHaveClass("can-move");
+    expect(features).not.toHaveAttribute("data-handle");
+    expect(within(nav()).getByRole("link", { name: "Radar" })).toHaveClass("can-move");
+    await press(msg("shell-nav-features"), "{ArrowUp}", "{ArrowDown}");
+    expect(names(".rail-top").slice(-1)[0]).toBe(msg("shell-nav-features"));
+    expect(server.saved()["sidebar.order"]).toBeUndefined();
+  });
+
+  it("goes nowhere at the ends: the first entry up, the last entry down", async () => {
+    const server = fakeViewChoiceServer({});
+    arranged();
+    await press("Radar", "{ArrowUp}");
+    await press(msg("shell-theme-aria"), "{ArrowDown}");
+    expect(names(".rail-top")[0]).toBe("Radar");
+    expect(names(".rail-bottom").slice(-1)[0]).toBe(msg("shell-theme-aria"));
+    expect(server.saved()["sidebar.order"]).toBeUndefined();
+  });
+
+  it("takes a press on an entry as taking hold of it, not as opening it or switching the theme", async () => {
+    fakeViewChoiceServer({});
+    const onToggleTheme = vi.fn();
+    const user = userEvent.setup();
+    arranged(false, onToggleTheme);
+    await user.click(within(nav()).getByRole("link", { name: "Insights" }));
+    await user.click(within(nav()).getByRole("button", { name: msg("shell-theme-aria") }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/features");
+    expect(onToggleTheme).not.toHaveBeenCalled();
+
+    act(() => setArranging(false));
+    await user.click(within(nav()).getByRole("link", { name: "Insights" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/statistics");
+  });
+
+  it("moves the Pipeline with its views", async () => {
+    fakeViewChoiceServer({});
+    arranged(true);
+    await press("Pipeline", "{ArrowDown}", "{ArrowDown}", "{ArrowDown}");
+    const foot = nav().querySelector(".rail-bottom")!;
+    expect(within(foot as HTMLElement).getByRole("link", { name: "Pipeline" })).toBeInTheDocument();
+    expect(within(foot as HTMLElement).getByRole("link", { name: "Board" })).toBeInTheDocument();
+    expect(nav().querySelector(".rail-top .rail-well")).toBeNull();
+  });
+
+  it("shakes the entries once as the mode opens, then rests", async () => {
+    fakeViewChoiceServer({});
+    arranged();
+    expect(nav()).toHaveClass("arranging", "cue-settle");
+    await vi.waitFor(() => expect(nav()).not.toHaveClass("cue-settle"), { timeout: 2000 });
+    expect(nav()).toHaveClass("arranging");
+  });
+
+  it("does not shake under reduced motion", () => {
+    const original = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ ...original(query), matches: query === "(prefers-reduced-motion: reduce)" })) as typeof window.matchMedia;
+    try {
+      fakeViewChoiceServer({});
+      arranged();
+      expect(nav()).toHaveClass("arranging");
+      expect(nav()).not.toHaveClass("cue-settle");
+    } finally {
+      window.matchMedia = original;
+    }
   });
 });

@@ -34,3 +34,5 @@ shortcuts-keyboard-shortcuts-add-interview = Añadir una entrevista
 shortcuts-keyboard-shortcuts-notes = En las notas de un puesto
 shortcuts-keyboard-shortcuts-link-words = Enlazar las palabras seleccionadas
 shortcuts-keyboard-shortcuts-to-the-bar = Ir a la barra de formato
+shortcuts-keyboard-shortcuts-arranging = Al ordenar la barra lateral
+shortcuts-keyboard-shortcuts-move-entry = Mover la entrada enfocada

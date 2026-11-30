@@ -76,7 +76,7 @@ const zones = [
  * failure, so the gate would vanish silently. The test owns the disk read. */
 export const FEATURES = [
   'applications', 'companies', 'company-profiles', 'compare', 'intelligence', 'job-detail',
-  'notifications', 'opportunities', 'review', 'scope', 'settings',
+  'menu', 'notifications', 'opportunities', 'review', 'scope', 'settings',
   'statistics', 'sync',
 ]
 
