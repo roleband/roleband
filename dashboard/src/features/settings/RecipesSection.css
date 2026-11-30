@@ -14,7 +14,7 @@
   width: 100%;
   min-height: 320px;
   padding: var(--app-space-3);
-  border: 1px solid var(--app-border);
+  border: 1px solid var(--app-border-control);
   border-radius: var(--app-radius-md);
   background: var(--app-surface-sunken);
   color: var(--app-text);
