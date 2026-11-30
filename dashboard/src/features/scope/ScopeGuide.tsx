@@ -80,7 +80,7 @@ export function ScopeGuideButton({ className = "" }: { className?: string }) {
         </p>
 
         <div className="scope-guide-flow">
-          <span className="scope-guide-group" data-selection="chrome">{profileScopeGuideDecide()}</span>
+          <span className="eyebrow scope-guide-group" data-selection="chrome">{profileScopeGuideDecide()}</span>
           {decide.map((step, index) => (
             <div className="scope-guide-gate" key={step.id} style={{ "--gate-delay": `${index * 110}ms` } as CSSProperties}>
               <span>{String(index + 1).padStart(2, "0")}</span>
@@ -88,7 +88,7 @@ export function ScopeGuideButton({ className = "" }: { className?: string }) {
               <small>{step.gist}</small>
             </div>
           ))}
-          <span className="scope-guide-group" data-selection="chrome">{profileScopeGuideSharpenOptional()}</span>
+          <span className="eyebrow scope-guide-group" data-selection="chrome">{profileScopeGuideSharpenOptional()}</span>
           {sharpen.map((step, index) => (
             <div className="scope-guide-gate" key={step.id} style={{ "--gate-delay": `${(index + 3) * 110}ms` } as CSSProperties}>
               <span>{String(index + 4).padStart(2, "0")}</span>

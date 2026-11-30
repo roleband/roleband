@@ -9,7 +9,7 @@ import type { MoveProofState } from "./state";
 
 /* Profile › Direction, the walk (`features/scope/walk/`), with the routes
    profile.spec.ts answers. */
-const installProfileRoutes = async (page: Page) => {
+export const installProfileRoutes = async (page: Page) => {
   await viewChoices(page);
   await mockGet(page, "/api/picks/state", (route) => route.fulfill({ json: picksStateFixture() }));
   await mockGet(page, "/api/companies/names", (route) => route.fulfill({ json: { names: {} } }));
