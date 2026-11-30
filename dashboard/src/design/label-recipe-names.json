@@ -24,8 +24,6 @@
   "features/notifications/diagnostics/diagnostics.css :: .notif-diag-block h4",
   "features/notifications/diagnostics/diagnostics.css :: .notif-diag-meta dt",
   "features/notifications/diagnostics/diagnostics.css :: .notif-diag-table th",
-  "features/notifications/sync-progress/sync-progress.css :: .notif-details .sync-phase",
-  "features/notifications/sync-progress/sync-progress.css :: .notif-details .sync-stat-label",
   "features/opportunities/board-shell.css :: .level-group-title",
   "features/opportunities/board-shell.css :: .search-section-head",
   "features/opportunities/top-picks-onboarding.css :: .picks-onboard-label",

@@ -2,6 +2,7 @@ import { companies } from "./states/companies";
 import { compare } from "./states/compare";
 import { intelligence } from "./states/intelligence";
 import { intelligenceErrors } from "./states/intelligence-errors";
+import { notifications } from "./states/notifications";
 import { pipeline } from "./states/pipeline";
 import { profile } from "./states/profile";
 import { radar } from "./states/radar";
@@ -22,6 +23,7 @@ export const STATE_SETS: Record<string, MoveProofState[]> = {
   compare,
   intelligence,
   "intelligence-errors": intelligenceErrors,
+  notifications,
   pipeline,
   profile,
   radar,
