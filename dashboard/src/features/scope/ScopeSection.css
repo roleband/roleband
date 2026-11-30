@@ -39,7 +39,6 @@
 
 /* --- The scope surface: category/role/locations picking ---------------------- */
 
-.role-company-disclosure[open] summary { color: var(--app-text-muted); }
 .scope-rail-card { padding: var(--app-space-3); border: 1px solid var(--app-border); border-radius: var(--app-radius-lg); background: var(--app-surface); }
 .scope-impact-value.positive { color: var(--app-positive); }
 .scope-impact-value.negative { color: var(--app-danger); }
@@ -49,16 +48,6 @@
 .profile-setup-unfinished { margin-inline: 0; }
 .scope-impact { margin: 12px; padding: 12px 14px; display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap; border: 1px solid var(--app-border); border-radius: var(--app-radius-md); background: var(--app-surface-sunken); color: var(--app-text-muted); font-size: var(--app-type-micro); }
 .scope-impact-value { color: var(--app-text); font-family: var(--app-font-mono); font-size: var(--app-type-stat); font-weight: 700; font-variant-numeric: tabular-nums; }
-.role-head { display: flex; align-items: center; gap: 12px; cursor: pointer; }
-.role-head input { width: 15px; height: 15px; accent-color: var(--app-action); }
-.role-title { margin-right: auto; display: flex; flex-direction: column; }
-.role-name { font-weight: var(--app-weight-name); }
-.role-count { color: var(--app-text-faint); font-family: var(--app-font-mono); font-size: var(--app-type-micro); line-height: 1.4; }
-.role-companies { margin-top: 10px; padding-left: 27px; display: flex; flex-wrap: wrap; gap: 6px; }
-.role-company-disclosure { margin-top: 9px; padding-left: 27px; }
-.role-company-disclosure summary { width: max-content; color: var(--app-text-faint); font-size: var(--app-type-micro); cursor: pointer; }
-.role-company-disclosure .role-companies { padding-left: 0; }
-.role-alias { padding: 3px 8px 3px 4px; border: 1px solid var(--app-border); border-radius: var(--app-radius-sm); display: inline-flex; align-items: center; gap: 7px; background: var(--app-surface-sunken); font-size: var(--app-type-micro); }
 .scope-action-card .scope-impact { margin: 8px 0; padding: 8px 10px; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 8px; }
 .scope-action-card .ui-btn-primary { width: 100%; }
 .scope-save-confirmation { padding: 10px 12px; border: 1px solid var(--app-positive-line); border-radius: var(--app-radius-md); background: color-mix(in srgb, var(--app-positive) 8%, transparent); color: var(--app-positive); font-size: var(--app-type-meta); }
@@ -236,8 +225,6 @@
 }
 
 @media (max-width: 700px) {
-  .role-companies { padding-left: 0; }
-  .role-company-disclosure { padding-left: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
