@@ -4,6 +4,7 @@ import type { ApplicationBoard, ApplicationCalendarItem, ApplicationCard, Applic
 import { date as formatDate, time as formatTime } from "../../copy/format";
 import { companyName } from "../../format";
 import type { AsyncResource } from "../../hooks/useAsyncResource";
+import { prefersReducedMotion } from "../../hooks/reducedMotion";
 import { useMeasuredCssSize } from "../../hooks/useMeasuredCssSize";
 import { AsyncBoundary, Button, CompanyIcon, Content, ExternalLink, Icon } from "../../ui";
 import {
@@ -194,7 +195,7 @@ export function UpNext({ resource, now, actions }: {
     const row = agendaRef.current?.querySelector<HTMLElement>(".app-upnext-item[data-picked]");
     row?.closest("section")?.scrollIntoView({
       block: "start",
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      behavior: prefersReducedMotion() ? "auto" : "smooth",
     });
   }, [picked.scrolls]);
   const pickDay = (day: Date, { scroll }: { scroll: boolean }) =>
