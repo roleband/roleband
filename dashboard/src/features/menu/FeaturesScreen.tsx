@@ -35,7 +35,7 @@ import { MENU, entryIcon, entryLabel, type FeatureSection, type MenuEntry } from
 import { PageHeader } from "../../patterns/PageHeader";
 import { listed, markNewOpened, newTagged } from "../../hooks/sideBar";
 import { markNewSeen, restoreDefaultMenu, setListed } from "./menuChoices";
-import { setArranging, useArranging } from "../../hooks/menuArrange";
+import { onArrangeSaveFailed, setArranging, useArranging } from "../../hooks/menuArrange";
 import { useViewChoices, useViewChoicesAnswered } from "../../hooks/viewChoices";
 import { chooseTheme, useChosenTheme, type Theme } from "../../hooks/theme";
 import { Badge, Button, Icon, RouterLink, Segmented, Switch, useToast } from "../../ui";
@@ -87,6 +87,13 @@ export function FeaturesScreen() {
   // The mode belongs to this page, where its Done is.
   useEffect(() => () => setArranging(false), []);
 
+  // A move is made in the side bar, away from this page's foot: one that was
+  // not saved is said where the person is looking.
+  useEffect(
+    () => onArrangeSaveFailed(() => toast({ key: "features-order", tone: "error", text: featuresSaveFailed() })),
+    [toast],
+  );
+
   const saved = async (save: Promise<boolean>) => {
     setFailed(false);
     if (!(await save)) setFailed(true);
@@ -95,7 +102,9 @@ export function FeaturesScreen() {
   const restore = async () => {
     setFailed(false);
     const { saved: done, undo } = await restoreDefaultMenu();
-    if (!done) return setFailed(true);
+    // The page shows the default menu whether or not every part of it was
+    // saved, so the way back is offered either way.
+    if (!done) setFailed(true);
     toast({ key: "features", text: featuresRestored(), action: { label: commonUndo(), onClick: () => void saved(undo()) } });
   };
 
