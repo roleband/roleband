@@ -23,9 +23,10 @@ How the operations and the command are built is in
 
 1. In the dashboard, open Settings > AI (`/settings/intelligence`). On the
    Assistant apps card, turn on **Allow assistant apps to connect**. That one
-   switch shares every data category and allows every kind of change;
-   **Customize** on the same card holds any of them back.
-2. Run the command the card shows for the agent's host, once, in a terminal.
+   switch shares every data category and allows every kind of change; the
+   gear beside it holds any of them back from all apps, and the gear on an
+   app's own card holds more back from that app.
+2. Run the command the app's **Connect** shows, once, in a terminal.
    Each widens what the host allows, beyond reaching the engine:
 
    - Claude Code: a command that starts with `roleband ` runs outside Claude
@@ -148,7 +149,11 @@ at once. A refused call answers `access_disabled`, `writes_disabled` or
 `category_disabled` (exit status 4) and names the setting to change: a write
 whose group is off is `writes_disabled` naming `agent_access.groups.<group>`.
 The Settings card saves `allow_writes` with `enabled`, one switch for both, so
-it never saves `allow_writes` on without `enabled`.
+it never saves `allow_writes` on without `enabled`. Each app can also be given
+less than all apps get
+([decision 0033](decisions/0033-each-assistant-app-gets-its-own-access.md)):
+the engine applies the choices of the app the command names in
+`X-RoleBand-Host`, `other` when it names none.
 
 No operation sends a message, applies to a job, contacts anyone, deletes data
 or changes these settings. Every pursuit write appends a `pursuit_events` row

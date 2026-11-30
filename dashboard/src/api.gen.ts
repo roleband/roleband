@@ -1899,6 +1899,23 @@ export interface paths {
         patch: operations["patch_agent_access_ep_api_intelligence_agents_patch"];
         trace?: never;
     };
+    "/api/intelligence/agents/apps/{app}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch App Access Ep */
+        patch: operations["patch_app_access_ep_api_intelligence_agents_apps__app__patch"];
+        trace?: never;
+    };
     "/api/intelligence/cloud-models": {
         parameters: {
             query?: never;
@@ -4611,6 +4628,13 @@ export interface components {
              */
             allow_writes: boolean;
             /**
+             * Apps
+             * @default {}
+             */
+            apps: {
+                [key: string]: components["schemas"]["AppAccessChoices"];
+            };
+            /**
              * Categories
              * @default {}
              */
@@ -4665,6 +4689,10 @@ export interface components {
          *     `connection` is what the host's own files say (`agent_hosts.connection`):
          *     null when it was never connected, and always null for `other`, which has
          *     no files to read. `last_call_at` is the app's most recent recorded call.
+         *
+         *     `categories` and `groups` are the app's own choices, every category and
+         *     group named and a missing choice filled in as open. They only narrow the
+         *     choices for all apps: the app gets what both allow.
          */
         AgentAppState: {
             /**
@@ -4672,8 +4700,16 @@ export interface components {
              * @enum {string}
              */
             app: "claude-code" | "codex" | "other";
+            /** Categories */
+            categories: {
+                [key: string]: "shared" | "not_shared";
+            };
             /** Connection */
             connection: ("connected" | "outdated" | "rule_missing" | "read_only") | null;
+            /** Groups */
+            groups: {
+                [key: string]: "on" | "off";
+            };
             /** Last Call At */
             last_call_at: string | null;
         };
@@ -4736,6 +4772,21 @@ export interface components {
             plugin: string | null;
             /** Plugin Name */
             plugin_name: string | null;
+        };
+        /**
+         * AppAccessChoices
+         * @description One app's own choices. A category or group left out is open to the app
+         *     as far as the choices for all apps open it.
+         */
+        AppAccessChoices: {
+            /** Categories */
+            categories?: {
+                [key: string]: "shared" | "not_shared";
+            };
+            /** Groups */
+            groups?: {
+                [key: string]: "on" | "off";
+            };
         };
         /**
          * ApplicationActivityResponse
@@ -21557,6 +21608,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AgentAccessChoices"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentAccessResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_app_access_ep_api_intelligence_agents_apps__app__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                app: "claude-code" | "codex" | "other";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppAccessChoices"];
             };
         };
         responses: {

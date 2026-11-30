@@ -612,6 +612,9 @@ Modifier classes on top of a variant:
 
 - `ui-btn-strong` on a ghost: full ink on a strong hairline, for the dense
   register screens.
+- `ui-btn-square` on a ghost: icon only, square at its size, for a control
+  that stands beside a ghost button of the same row as its twin (an app's
+  gear beside its Connect). Requires `aria-label`.
 - `ui-btn-quiet` on a link: an aside that must not outrank the content beside
   it ("Show 23 more").
 - `ui-btn-tile` (with `ui-btn-tile-copy`, `-title`, `-description`): a

@@ -2,9 +2,11 @@
 
 The `agent_access` row holds the two master switches and, beside them, the
 person's choice for each data category and each action group
-(`docs/decisions/0017-agent-access-open-by-default.md`). A category or group
-with no choice stored reads as open. A row this model cannot read reads as every
-switch off, so a bad write never opens access.
+(`docs/decisions/0017-agent-access-open-by-default.md`), and under `apps` each
+app's own choices, which can only narrow those
+(`docs/decisions/0033-each-assistant-app-gets-its-own-access.md`). A category
+or group with no choice stored reads as open. A row this model cannot read
+reads as every switch off, so a bad write never opens access.
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.operations.descriptor import ActionGroup, DataClass
 from tracker.db.models import AppSetting
+from tracker.platform.agent_hosts import Host
 
 AGENT_ACCESS_KEY = "agent_access"
 
@@ -25,6 +28,21 @@ AGENT_ACCESS_KEY = "agent_access"
 CategoryChoice = Literal["any_model", "local_only", "not_shared"]
 #: Whether assistants may make one kind of change.
 GroupChoice = Literal["on", "off"]
+#: Whether one app may read a category that all apps may read.
+AppCategoryChoice = Literal["shared", "not_shared"]
+#: The apps that hold choices of their own: each host `roleband connect` sets
+#: up, and `other` for every caller that names none.
+App = Literal[Host, Literal["other"]]
+
+
+class AppAccessChoices(BaseModel):
+    """One app's own choices. A category or group left out is open to the app
+    as far as the choices for all apps open it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    categories: dict[DataClass, AppCategoryChoice] = Field(default_factory=dict)
+    groups: dict[ActionGroup, GroupChoice] = Field(default_factory=dict)
 
 
 class AgentAccessConfig(BaseModel):
@@ -34,6 +52,22 @@ class AgentAccessConfig(BaseModel):
     categories: dict[DataClass, CategoryChoice] = {}
     #: The person's choice per action group; a group left out is on.
     groups: dict[ActionGroup, GroupChoice] = {}
+    #: Each app's own choices, under the choices above.
+    apps: dict[App, AppAccessChoices] = {}
+
+    def for_app(self, app: str) -> AgentAccessConfig:
+        """The switches as `app` gets them: a category held back from the app
+        reads as not shared, and a group off for the app reads as off. Nothing
+        the choices for all apps hold back opens. An app with no choices of its
+        own, or a name that is not an app, gets what all apps get."""
+        own = next((choices for name, choices in self.apps.items() if name == app), None)
+        if own is None:
+            return self
+        categories = dict(self.categories)
+        categories.update({name: "not_shared" for name, choice in own.categories.items() if choice == "not_shared"})
+        groups = dict(self.groups)
+        groups.update({name: "off" for name, choice in own.groups.items() if choice == "off"})
+        return self.model_copy(update={"categories": categories, "groups": groups})
 
 
 class AgentAccessChoices(BaseModel):
@@ -98,6 +132,28 @@ async def patch_agent_access(session: AsyncSession, choices: AgentAccessChoices)
     return await _save_access(session, value)
 
 
+async def patch_app_access(session: AsyncSession, app: App, choices: AppAccessChoices) -> AgentAccessConfig:
+    """Apply only the named choices of one app, under the same lock as the
+    master switch."""
+    changes_by_field = choices.model_dump(mode="json", exclude_defaults=True)
+    if not changes_by_field:
+        return await get_agent_access(session)
+    value = await _locked_choices(session)
+    if not _read(value).enabled and value.get("enabled") is True:
+        # Repairing an unreadable choice must not activate a row that reads as off.
+        value = {**value, "enabled": False, "allow_writes": False}
+    apps = value.get("apps")
+    apps = dict(apps) if isinstance(apps, dict) else {}
+    stored = apps.get(app)
+    own = dict(stored) if isinstance(stored, dict) else {}
+    for name, changes in changes_by_field.items():
+        kept = own.get(name)
+        own[name] = {**(kept if isinstance(kept, dict) else {}), **changes}
+    apps[app] = own
+    value["apps"] = apps
+    return await _save_access(session, value)
+
+
 async def _save_access(session: AsyncSession, value: dict[str, object]) -> AgentAccessConfig:
     stmt = insert(AppSetting).values(key=AGENT_ACCESS_KEY, value=value)
     stmt = stmt.on_conflict_do_update(
@@ -108,7 +164,7 @@ async def _save_access(session: AsyncSession, value: dict[str, object]) -> Agent
 
 
 #: The fields that hold the person's choices, beside the two switches.
-_CHOICES = ("categories", "groups")
+_CHOICES = ("categories", "groups", "apps")
 
 
 async def _locked_choices(session: AsyncSession) -> dict[str, object]:

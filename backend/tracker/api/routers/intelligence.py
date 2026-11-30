@@ -23,8 +23,11 @@ from tracker.agents.activity import last_calls
 from tracker.agents.config import (
     AgentAccessChoices,
     AgentAccessConfig,
+    App,
+    AppAccessChoices,
     get_agent_access,
     patch_agent_access,
+    patch_app_access,
     set_agent_access,
 )
 from tracker.agents.operations.descriptor import ActionGroup, DataClass
@@ -564,6 +567,14 @@ async def _agent_apps(session: AsyncSession) -> list[dict]:
     ]
 
 
+def _own_choices(config: AgentAccessConfig, app: str) -> dict:
+    own = next((choices for name, choices in config.apps.items() if name == app), AppAccessChoices())
+    return {
+        "categories": {name: own.categories.get(name, "shared") for name in get_args(DataClass)},
+        "groups": {name: own.groups.get(name, "on") for name in get_args(ActionGroup)},
+    }
+
+
 def _agent_connection_state(config: AgentAccessConfig, apps: list[dict]) -> dict:
     read_only = config.enabled and not config.allow_writes
     return {
@@ -577,7 +588,7 @@ def _agent_connection_state(config: AgentAccessConfig, apps: list[dict]) -> dict
             {"host": host, "command": shell_join(["roleband", "connect", host, "--apply"])}
             for host in CONNECT_HOSTS
         ],
-        "apps": apps,
+        "apps": [{**app, **_own_choices(config, app["app"])} for app in apps],
     }
 
 
@@ -596,6 +607,13 @@ async def put_agent_access_ep(payload: AgentAccessConfig, session: SessionDep) -
 @router.patch("/api/intelligence/agents", response_model=AgentAccessResponse)
 async def patch_agent_access_ep(payload: AgentAccessChoices, session: SessionDep) -> dict:
     saved = await patch_agent_access(session, payload)
+    await session.commit()
+    return _agent_connection_state(saved, await _agent_apps(session))
+
+
+@router.patch("/api/intelligence/agents/apps/{app}", response_model=AgentAccessResponse)
+async def patch_app_access_ep(app: App, payload: AppAccessChoices, session: SessionDep) -> dict:
+    saved = await patch_app_access(session, app, payload)
     await session.commit()
     return _agent_connection_state(saved, await _agent_apps(session))
 

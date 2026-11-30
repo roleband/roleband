@@ -1,11 +1,22 @@
-// Customize: what assistant apps may read and change, for the few who want
-// less than everything. The card's switch is the one consent; this dialog only
-// narrows it. Each choice is a column heading said once, and each row a radio
-// group, so a choice is never repeated row after row. A click is stored at
-// once, as Settings switches are, so the dialog has no Save.
-import type { AgentAccessChoices, AgentAccessState } from "../../api";
-import { Button, Dialog, InfoTip } from "../../ui";
+// What assistant apps may read and change, for the few who want less than
+// everything. The card's switch is the one consent; these dialogs only narrow
+// it: one for all apps, opened from the gear beside the switch, and one per
+// app, opened from the gear on its card, which narrows further
+// (docs/decisions/0033). Each choice is a column heading said once, and each
+// row a radio group, so a choice is never repeated row after row. A click is
+// stored at once, as Settings switches are, so the dialogs have no Save.
+import type { ReactNode } from "react";
+import type { AgentAccessChoices, AgentAccessState, AppAccessChoices } from "../../api";
+import { Button, Dialog, Icon, InfoTip } from "../../ui";
 import {
+  aiAccessDialogAllAppsNote,
+  aiAccessDialogAppChanges,
+  aiAccessDialogAppData,
+  aiAccessDialogAppTitle,
+  aiAccessDialogHeldForAll,
+  aiAccessDialogLockedCell,
+  aiAccessDialogMatchAllApps,
+  aiAccessDialogShared,
   aiAccessDialogAnyModel,
   aiAccessDialogCell,
   aiAccessDialogChanges,
@@ -33,6 +44,8 @@ export type Category = "public_posting" | "market_statistic" | "private_pursuit"
 export type CategoryChoice = "any_model" | "local_only" | "not_shared";
 export type Group = "tracking_progress" | "keeping_findings" | "tuning_radar" | "controlling_collection";
 export type GroupChoice = "on" | "off";
+export type AppCategoryChoice = "shared" | "not_shared";
+type AppState = AgentAccessState["apps"][number];
 
 /** Every data category, in the order the engine declares them
  *  (`DataClass` in `backend/tracker/agents/operations/descriptor.py`). */
@@ -58,6 +71,11 @@ const CATEGORY_CHOICES: readonly { id: CategoryChoice; name: () => string; tip?:
   { id: "not_shared", name: aiAccessDialogNotShared },
 ];
 
+const APP_CATEGORY_CHOICES: readonly { id: AppCategoryChoice; name: () => string }[] = [
+  { id: "shared", name: aiAccessDialogShared },
+  { id: "not_shared", name: aiAccessDialogNotShared },
+];
+
 const GROUP_CHOICES: readonly { id: GroupChoice; name: () => string }[] = [
   { id: "on", name: aiAccessDialogOn },
   { id: "off", name: aiAccessDialogOff },
@@ -77,6 +95,27 @@ export const categoryChoice = (state: AgentAccessState, id: Category): CategoryC
 export const groupChoice = (state: AgentAccessState, id: Group): GroupChoice =>
   state.groups[id] ?? ALLOWED;
 
+/** Whether all apps are kept from a category or a group, which no app's own
+ *  choice can open. Only a category shared with any AI model reaches an app:
+ *  local AI only is not shared with apps outside this computer. */
+export const categoryLocked = (state: AgentAccessState, id: Category): boolean =>
+  categoryChoice(state, id) !== "any_model";
+export const groupLocked = (state: AgentAccessState, id: Group): boolean => groupChoice(state, id) === "off";
+
+/** One app's own choice for a category or a group, as the engine reads it. */
+export const appCategoryChoice = (app: AppState | undefined, id: Category): AppCategoryChoice =>
+  app?.categories[id] ?? "shared";
+export const appGroupChoice = (app: AppState | undefined, id: Group): GroupChoice => app?.groups[id] ?? ALLOWED;
+
+/** What one app holds back beyond what all apps hold back: the categories and
+ *  groups its own choices close while all apps still get them. */
+export function appHeldBack(state: AgentAccessState, app: AppState | undefined) {
+  return {
+    categories: CATEGORIES.filter((c) => !categoryLocked(state, c.id) && appCategoryChoice(app, c.id) === "not_shared"),
+    groups: GROUPS.filter((g) => !groupLocked(state, g.id) && appGroupChoice(app, g.id) === "off"),
+  };
+}
+
 /** Whether every category is shared with any model and every group is on. */
 function everythingOpen(state: AgentAccessState): boolean {
   return (
@@ -90,6 +129,12 @@ const OPEN: AgentAccessChoices = {
   groups: Object.fromEntries(GROUPS.map((g) => [g.id, "on"])) as Record<Group, GroupChoice>,
 };
 
+const MATCH: AppAccessChoices = {
+  categories: Object.fromEntries(CATEGORIES.map((c) => [c.id, "shared"])) as Record<Category, AppCategoryChoice>,
+  groups: OPEN.groups,
+};
+
+/** The gear beside the switch: what every app gets. */
 export function AgentAccessDialog({
   state,
   saving,
@@ -112,6 +157,7 @@ export function AgentAccessDialog({
       <div className="ledger-form intel-access">
         <div>
           <h3>{aiAccessDialogTitle()}</h3>
+          <p className="intel-dialog-note">{aiAccessDialogAllAppsNote()}</p>
         </div>
 
         <ChoiceGrid
@@ -154,6 +200,90 @@ export function AgentAccessDialog({
   );
 }
 
+/** The gear on an app's card: what that app gets, under what all apps get.
+ *  It has no switch of its own: opening it says the person wants the app. A
+ *  row all apps are kept from shows a lock where it would open, and its
+ *  closed choice taken. */
+export function AppAccessDialog({
+  app,
+  name,
+  mark,
+  state,
+  saving,
+  error,
+  onChange,
+  onClose,
+}: {
+  app: AppState["app"];
+  name: string;
+  mark: ReactNode;
+  state: AgentAccessState;
+  saving: boolean;
+  error: string | null;
+  onChange: (choices: AppAccessChoices) => void;
+  onClose: () => void;
+}) {
+  const own = state.apps.find((item) => item.app === app);
+  const title = aiAccessDialogAppTitle({ app: name });
+  const held = appHeldBack(state, own);
+  const locks = CATEGORIES.some((c) => categoryLocked(state, c.id)) || GROUPS.some((g) => groupLocked(state, g.id));
+
+  return (
+    <Dialog isOpen onClose={onClose} label={title} width={720} className="app-overlay">
+      <div className="ledger-form intel-access">
+        <div className="intel-access-app-head">
+          <span className="intel-tile-mark">{mark}</span>
+          <h3>{title}</h3>
+        </div>
+
+        <ChoiceGrid
+          span={COLUMNS}
+          caption={aiAccessDialogAppData()}
+          rows={CATEGORIES}
+          choices={APP_CATEGORY_CHOICES}
+          value={(id) => (categoryLocked(state, id) ? "not_shared" : appCategoryChoice(own, id))}
+          locked={(id) => categoryLocked(state, id)}
+          onPick={(id, choice) => onChange({ categories: { [id]: choice } })}
+          disabled={saving}
+        />
+        {locks && (
+          <p className="intel-access-legend">
+            <Icon name="lock" size={13} />
+            {aiAccessDialogHeldForAll()}
+          </p>
+        )}
+        <ChoiceGrid
+          span={COLUMNS}
+          caption={aiAccessDialogAppChanges()}
+          rows={GROUPS}
+          choices={GROUP_CHOICES}
+          value={(id) => (groupLocked(state, id) ? "off" : appGroupChoice(own, id))}
+          locked={(id) => groupLocked(state, id)}
+          onPick={(id, choice) => onChange({ groups: { [id]: choice } })}
+          disabled={saving}
+        />
+
+        {error && (
+          <p className="intel-error" role="alert">
+            {error}
+          </p>
+        )}
+
+        <div className="ledger-form-actions intel-access-actions">
+          {(held.categories.length > 0 || held.groups.length > 0) && (
+            <Button variant="link" disabled={saving} onClick={() => onChange(MATCH)}>
+              {aiAccessDialogMatchAllApps()}
+            </Button>
+          )}
+          <Button variant="primary" onClick={onClose}>
+            {aiAssistantsCardDone()}
+          </Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
 /** One grid: a column per choice, headed once, and a row per category or
  *  group. A row's radios share a name, so arrow keys move along the row, and
  *  each is labelled with its row and column ("Offer: Not shared"), since a
@@ -164,6 +294,7 @@ function ChoiceGrid<R extends string, C extends string>({
   rows,
   choices,
   value,
+  locked,
   onPick,
   disabled,
 }: {
@@ -172,6 +303,9 @@ function ChoiceGrid<R extends string, C extends string>({
   rows: readonly { id: R; name: () => string }[];
   choices: readonly { id: C; name: () => string; tip?: () => string }[];
   value: (id: R) => C;
+  /** A locked row cannot change: its taken choice stays, disabled, and every
+   *  other choice is a lock. */
+  locked?: (id: R) => boolean;
   onPick: (id: R, choice: C) => void;
   disabled: boolean;
 }) {
@@ -193,20 +327,28 @@ function ChoiceGrid<R extends string, C extends string>({
       <tbody>
         {rows.map((row) => {
           const name = row.name();
+          const fixed = locked?.(row.id) ?? false;
+          const taken = value(row.id);
           return (
             <tr key={row.id}>
               <th scope="row">{name}</th>
               {choices.map((choice) => (
                 <td key={choice.id}>
-                  <input
-                    type="radio"
-                    className="intel-access-cell"
-                    name={`access-${row.id}`}
-                    checked={value(row.id) === choice.id}
-                    disabled={disabled}
-                    aria-label={aiAccessDialogCell({ row: name, column: choice.name() })}
-                    onChange={() => onPick(row.id, choice.id)}
-                  />
+                  {fixed && taken !== choice.id ? (
+                    <span className="intel-access-lock" role="img" aria-label={aiAccessDialogLockedCell({ row: name })}>
+                      <Icon name="lock" size={15} />
+                    </span>
+                  ) : (
+                    <input
+                      type="radio"
+                      className="intel-access-cell"
+                      name={`access-${row.id}`}
+                      checked={taken === choice.id}
+                      disabled={disabled || fixed}
+                      aria-label={aiAccessDialogCell({ row: name, column: choice.name() })}
+                      onChange={() => onPick(row.id, choice.id)}
+                    />
+                  )}
                 </td>
               ))}
               {pad(span - choices.length)}

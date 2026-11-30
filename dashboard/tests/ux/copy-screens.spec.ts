@@ -119,8 +119,9 @@ test("a running scan, a guessed length and a scan's inspector say only the catal
 });
 
 // Settings > AI with choices held back: the card's last line names each kind,
-// and Customize lays every category and kind of change out as a grid.
-test("assistant apps with choices held back, and Customize, say only the catalog's words", async ({ page }) => {
+// and the gears lay every category and kind of change out as a grid, for all
+// apps and for one.
+test("assistant apps with choices held back, and what apps get, say only the catalog's words", async ({ page }) => {
   await bootPseudo(page);
   await installSettingsRoutes(page);
   await mockGet(page, "/api/intelligence/agents", (route) => route.fulfill({ json: {
@@ -129,18 +130,30 @@ test("assistant apps with choices held back, and Customize, say only the catalog
     allow_writes: true,
     categories: { ...agentAccessFixture.categories, offer: "not_shared", candidate: "local_only" },
     groups: { ...agentAccessFixture.groups, tuning_radar: "off" },
+    apps: agentAccessFixture.apps.map((app) => app.app === "codex"
+      ? { ...app, categories: { ...app.categories, public_posting: "not_shared" }, groups: { ...app.groups, keeping_findings: "off" } }
+      : app),
   } }));
   await page.goto("/settings/intelligence");
   await expect(page.locator("h1").first()).toBeVisible();
   await page.waitForLoadState("networkidle");
   const held = page.locator(".intel-access-held");
-  await expect(held.getByText(/⟦/)).toHaveCount(3);
+  await expect(held.locator(":scope > span")).toHaveCount(2);
   expect(await unbracketed(page, "main"), "/settings/intelligence with choices held back").toEqual([]);
 
-  await page.locator(".intel-access-foot button").click();
-  const customize = page.getByRole("dialog");
-  await expect(customize.getByRole("radio")).toHaveCount(23);
-  expect(await unbracketed(page, "[role='dialog']"), "Customize").toEqual([]);
+  const gears = page.locator(".intel-gear");
+  await gears.first().click();
+  const all = page.getByRole("dialog");
+  await expect(all.getByRole("radio")).toHaveCount(23);
+  expect(await unbracketed(page, "[role='dialog']"), "What all apps get").toEqual([]);
+  await all.getByRole("button").last().click();
+  await expect(all).toBeHidden();
+
+  // Codex app's gear: the third in the column, after the switch's and Claude Code's.
+  await gears.nth(2).click();
+  const app = page.getByRole("dialog");
+  await expect(app.locator(".intel-access-lock")).toHaveCount(3);
+  expect(await unbracketed(page, "[role='dialog']"), "What Codex app gets").toEqual([]);
 });
 
 // What the person looks for and the schedule are the assistant's words, marked as such.

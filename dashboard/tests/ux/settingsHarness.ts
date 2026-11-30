@@ -320,6 +320,18 @@ export async function installSettingsRoutes(page: Page) {
     }
     await route.fulfill({ json: agents });
   });
+  await mockApi(page, ["PATCH"], "/api/intelligence/agents/apps/*", async (route) => {
+    const request = route.request();
+    const app = decodeURIComponent(new URL(request.url()).pathname.split("/").pop()!);
+    const { categories, groups } = request.postDataJSON();
+    agents = {
+      ...agents,
+      apps: agents.apps.map((one) => one.app === app
+        ? { ...one, categories: { ...one.categories, ...categories }, groups: { ...one.groups, ...groups } }
+        : one),
+    };
+    await route.fulfill({ json: agents });
+  });
   await mockGet(page, "/api/connector-recipes", (route) =>
     route.fulfill({ json: [recipeSummaryFixture()] }));
   await mockGet(page, "/api/settings/retention", (route) =>

@@ -64,6 +64,7 @@ def test_agent_access_defaults_off_and_round_trips_both_gates():
         "allow_writes": True,
         "categories": {},
         "groups": {},
+        "apps": {},
     }
 
 

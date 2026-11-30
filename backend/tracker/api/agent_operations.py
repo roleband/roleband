@@ -133,7 +133,8 @@ class OperationContext:
     request_id: str
     workspace_id: str
     input: BaseModel
-    #: The switches that admitted this call, read once per request.
+    #: The switches that admitted this call, read once per request and
+    #: narrowed to the calling app.
     switches: AgentAccessConfig
     #: The request's session; a write commits it through `write`.
     session: AsyncSession
@@ -315,7 +316,8 @@ def admitted(descriptor: OperationDescriptor) -> Callable[..., Awaitable[Operati
 
     async def dependency(request: Request, session: SessionDep) -> OperationContext:
         request.state.agent_session = session
-        switches = await get_agent_access(session)
+        # Narrowed to the calling app before any check reads it (decision 0033).
+        switches = (await get_agent_access(session)).for_app(request.state.agent_host)
         admit(descriptor, switches)
         workspace_id = await get_workspace_id(session)
         if workspace_id is None:

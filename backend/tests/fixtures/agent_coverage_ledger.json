@@ -620,6 +620,12 @@
   },
   {
    "method": "PATCH",
+   "path": "/api/intelligence/agents/apps/{app}",
+   "excluded": "app_setting",
+   "reason": "What each assistant app gets stays in Settings, so no app can widen its own access."
+  },
+  {
+   "method": "PATCH",
    "path": "/api/jobs/{job_id}/pursuit/interviews/{interview_id}",
    "operation": "interviews.patch"
   },
