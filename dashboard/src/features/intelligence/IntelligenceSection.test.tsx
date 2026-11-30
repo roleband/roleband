@@ -153,7 +153,11 @@ describe("errors", () => {
 
     for (const name of ["Fit ranking", msg("ai-assistants-card-assistant-apps-2"), "Extended capabilities"]) {
       const card = await screen.findByRole("region", { name });
-      expect(await within(card).findByRole("alert")).toHaveTextContent(msg("error-generic"));
+      const alert = await within(card).findByRole("alert");
+      expect(alert).toHaveTextContent(msg("error-generic"));
+      // The shared card message in its danger tone, not a screen-local box.
+      expect(alert).toHaveClass("settings-message", "is-danger");
+      expect(alert).not.toHaveClass("intel-error");
     }
     expect(screen.getAllByRole("alert")).toHaveLength(3);
   });
@@ -164,6 +168,7 @@ describe("errors", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(msg("error-generic"));
+    expect(alert).toHaveClass("settings-message", "is-danger");
     expect(alert.parentElement).toBe(
       screen.getByRole("region", { name: msg("ai-intelligence-section-intelligence") }),
     );

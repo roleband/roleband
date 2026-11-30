@@ -140,19 +140,6 @@
   font-size: var(--app-type-body);
 }
 
-/* On a card or on the page, an error is spaced and set as the shared card
-   message (`.settings-message` in ui/Card.css), like every other settings tab.
-   A dialog renders in a portal outside `.intel`, so its error keeps the rule
-   above. */
-.intel .intel-error {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--app-space-3);
-  margin: var(--app-space-2) 0;
-  line-height: 1.45;
-}
-
 /* ---- ranking: the field -------------------------------------------------- */
 
 .intel-intent {

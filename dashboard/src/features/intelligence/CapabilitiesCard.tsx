@@ -85,6 +85,7 @@ import {
 } from "../../copy/gen/ai";
 import { fmtMoney } from "../../money";
 import { Content } from "../../ui/Content";
+import { CardMessage } from "../../ui/Card";
 import { Msg } from "../../ui/Msg";
 import { availabilityText, originText, testReason } from "./serverText";
 
@@ -435,7 +436,7 @@ export function CapabilitiesCard({
         )}
       </div>
 
-      {error && !egressConfirmOpen && <div className="intel-error" role="alert">{error}</div>}
+      {error && !egressConfirmOpen && <CardMessage role="alert">{error}</CardMessage>}
 
       {egressConfirmOpen && (
         <Dialog
