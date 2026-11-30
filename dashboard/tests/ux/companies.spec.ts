@@ -639,7 +639,7 @@ test.describe("the company roster", () => {
   });
 });
 
-test("a drag across a profile copies its values and none of its labels", async ({ page, isMobile }) => {
+test("a drag that starts on a profile's label copies the label with its value", async ({ page, isMobile }) => {
   test.skip(isMobile, "drag-to-select is a pointer gesture; touch selects by long-press");
   await mockGet(page, "/api/company-profiles", (r) => r.fulfill({ json: researchedListFixture }));
   await mockGet(page, "/api/company-profiles/google", (r) => r.fulfill({ json: googleWithSharedBenefitDetail }));
@@ -664,45 +664,48 @@ test("a drag across a profile copies its values and none of its labels", async (
     return { x: at === "start" ? rect.left + 2 : rect.right - 1, y: rect.top + rect.height / 2 };
   }, edge);
   const flat = (text: string) => text.replace(/\s+/g, " ").trim();
-  // A label is uppercased by CSS, and a copy carries that case.
-  const named = (copied: string, label: string) =>
-    new RegExp(`\\b${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(copied);
+  /* In Chromium a drag that starts on unselectable text selects nothing at
+     all, so a label that names a value stays selectable and travels with it
+     (docs/ui.md, "Text selection"). A label is uppercased by CSS, and a copy
+     carries that case, so the comparisons ignore case. */
+  const has = (copied: string, text: string) => copied.toLowerCase().includes(flat(text).toLowerCase());
 
-  // The roster: a drag from the end of the dataset's note up to its section
-  // head takes the note and nothing of the head, neither its name nor its count.
+  // The roster: a drag from its section head to the end of the dataset's note
+  // takes the head and the note.
   const note = page.getByText(msg("profiles-roster-dataset-hint"), { exact: true });
   const head = page.getByRole("heading", { name: msg("profiles-roster-dataset") });
   await expect(head).toBeVisible();
-  const roster = await selectionAfterDrag(await onText(note, "end"), await onText(head, "start"));
-  expect(roster, "the section head was copied").toBe(msg("profiles-roster-dataset-hint"));
+  const roster = await selectionAfterDrag(await onText(head, "start"), await onText(note, "end"));
+  expect(has(roster, msg("profiles-roster-dataset")), "the section head was not copied").toBe(true);
+  expect(roster.endsWith(msg("profiles-roster-dataset-hint")), "the note was not copied").toBe(true);
 
-  // The facts: a drag from the first value to the last crosses every label
-  // between them, and takes every value without one of them.
+  // The facts: a drag from the first label to the last value takes each
+  // label beside its own value.
   const facts = page.locator(".prof-fields").first().locator(".prof-field");
   const rows = await facts.evaluateAll((elements) => elements.map((row) => ({
     label: row.querySelector(".prof-field-l")?.textContent ?? "",
     value: row.querySelector(".prof-field-v")?.textContent ?? "",
   })));
   expect(rows.length).toBeGreaterThan(2);
-  const values = facts.locator(".prof-field-v");
-  const grid = await selectionAfterDrag(await onText(values.first(), "start"), await onText(values.last(), "end"));
-  for (const { value } of rows) expect(grid).toContain(flat(value));
-  for (const { label } of rows) expect(named(grid, label), `the field label "${label}" was copied`).toBe(false);
+  const grid = await selectionAfterDrag(
+    await onText(facts.first().locator(".prof-field-l"), "start"),
+    await onText(facts.last().locator(".prof-field-v"), "end"),
+  );
+  for (const { label, value } of rows) {
+    expect(has(grid, `${label} ${value}`), `"${label}" was not copied beside "${value}"`).toBe(true);
+  }
 
-  // Benefits: a drag from the section's note to the shared sentence crosses
-  // both group heads, and takes the benefits without them.
+  // Benefits: a drag from the first group head to the shared sentence takes
+  // both group heads with the benefits under them.
   const benefits = page.locator(".panel").filter({ has: page.getByRole("heading", { name: msg("profiles-company-profile-panel-benefits") }) });
   const groups = benefits.getByRole("heading", { level: 4 });
   await expect(groups).toHaveCount(2);
   const groupNames = await groups.allTextContents();
   const shared = benefits.getByText("Medical, Dental, and Vision Coverage", { exact: true });
-  const list = await selectionAfterDrag(
-    await onText(benefits.getByText(msg("profiles-benefits-unreviewed")), "start"),
-    await onText(shared, "end"),
-  );
+  const list = await selectionAfterDrag(await onText(groups.first(), "start"), await onText(shared, "end"));
   expect(list).toContain(msg("profiles-benefits-estimate", { value: "$10K" }));
   expect(list).toMatch(/Medical, Dental, and Vision Coverage$/);
-  for (const name of groupNames) expect(named(list, name), `the group head "${name}" was copied`).toBe(false);
+  for (const name of groupNames) expect(has(list, name), `the group head "${name}" was not copied`).toBe(true);
 });
 
 /* How offers are built and Benefits, in a real browser at a desktop and a

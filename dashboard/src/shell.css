@@ -153,17 +153,21 @@ label,
 .skip-link,
 .rail-item,
 /* And the shared READ-ONLY vocabulary, for the same reason and on the same
-   terms: app-wide classes, each defined once, each an instrument label rather
-   than something written to be read as a sentence — a badge states a fact about
-   a row, a kicker names the block below it. Neither is text a reader would mean
-   to take. Nothing with a COMPONENT belongs here: `ui/Kbd` marks itself, and a
-   class named in two sheets is a fork the one-definition gate refuses (.eyebrow
-   is allowlisted there, with the reason). Nor does a SCREEN-LOCAL label — that
-   list would grow forever, which is the failure this rule exists to end; a
-   screen marks its own with data-selection="chrome". */
+   terms: app-wide classes, each defined once, each an instrument rather than
+   something written to be read as a sentence. Nothing with a COMPONENT belongs
+   here: `ui/Kbd` marks itself, and a class named in two sheets is a fork the
+   one-definition gate refuses. Nor does a SCREEN-LOCAL label — that list would
+   grow forever, which is the failure this rule exists to end; a screen marks
+   its own with data-selection="chrome".
+
+   `.eyebrow` is deliberately absent. It labels a value ("Publicly traded",
+   a table's column head), and in Chromium a drag whose anchor is unselectable
+   selects nothing at all, so an unselectable label would take its value out of
+   every drag that starts on it. A label that names a CONTROL instead (a
+   segmented choice, a row of day chips, a switch) carries
+   data-selection="chrome" where it is written. */
 .ui-badge,
-.chip,
-.eyebrow {
+.chip {
   -webkit-user-select: none;
   user-select: none;
 }

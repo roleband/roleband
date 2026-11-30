@@ -360,6 +360,8 @@ function DeadlineCell({ at, cadenceSeconds }: { at: string | null; cadenceSecond
     <span className="schedule-ledger-when">
       <b>
         {formatTime(at)}
+        {/* A real space, not a margin: a copy joins inline pieces with nothing. */}
+        {cadence !== "—" && " "}
         {cadence !== "—" && (
           <em className="schedule-ledger-every" role="img" aria-label={settingsScheduleSectionEvery({ cadence: String(cadence) })}>{cadence}</em>
         )}
@@ -412,7 +414,7 @@ function PlanSettings({
           so they are in the note at the end; what they decide (the default
           done-by time) is said here. */}
       <div>
-        <dt className="eyebrow">{settingsScheduleSectionFirstScanOfTheDay()}</dt>
+        <dt className="eyebrow" data-selection="chrome">{settingsScheduleSectionFirstScanOfTheDay()}</dt>
         <dd>
           {/* The field is named by its own aria-label ("Full scan done by");
               the visible words beside it read as the same sentence. */}
@@ -440,7 +442,7 @@ function PlanSettings({
         </dd>
       </div>
       <div>
-        <dt className="eyebrow">{settingsScheduleSectionThenWhileItIsOn()}</dt>
+        <dt className="eyebrow" data-selection="chrome">{settingsScheduleSectionThenWhileItIsOn()}</dt>
         <dd>
           <Segmented
             label={settingsPlanRunInspectorQuickScanEvery()}
@@ -455,7 +457,7 @@ function PlanSettings({
         </dd>
       </div>
       <div>
-        <dt className="eyebrow">{settingsScheduleSectionDays()}</dt>
+        <dt className="eyebrow" data-selection="chrome">{settingsScheduleSectionDays()}</dt>
         <dd>
           <div className="schedule-plan-days" role="group" aria-label={settingsScheduleSectionScanDays()}>
             {WEEKDAYS.map((day) => (
@@ -480,7 +482,7 @@ function PlanSettings({
         </dd>
       </div>
       <div>
-        <dt className="eyebrow">{settingsScheduleSectionPower()}</dt>
+        <dt className="eyebrow" data-selection="chrome">{settingsScheduleSectionPower()}</dt>
         <dd>
           <Switch
             checked={plan.mains_only}
@@ -493,7 +495,7 @@ function PlanSettings({
         </dd>
       </div>
       <div>
-        <dt className="eyebrow">{settingsScheduleSectionPause()}</dt>
+        <dt className="eyebrow" data-selection="chrome">{settingsScheduleSectionPause()}</dt>
         <dd>
           {plan.paused_until ? (
             <div className="schedule-plan-pause">
@@ -892,7 +894,7 @@ function ScheduleStudio({
                       </td>
                       <td>
                         {how ?? (
-                          <Badge tone={bindingTone(binding)} variant="soft" size="sm">
+                          <Badge tone={bindingTone(binding)} variant="soft" size="sm" copyable>
                             <Icon name={bindingIcon(binding)} size={14} />
                             {statusLabel(binding)}
                           </Badge>
@@ -965,7 +967,7 @@ function ScheduleStudio({
                       )}
                     </td>
                     <td>
-                      <Badge tone={bindingTone(binding)} variant="soft" size="sm">
+                      <Badge tone={bindingTone(binding)} variant="soft" size="sm" copyable>
                         <Icon name={bindingIcon(binding)} size={14} />
                         {statusLabel(binding)}
                       </Badge>

@@ -70,7 +70,14 @@
 
 .notif-item:hover { background: var(--app-surface-hover); }
 
-/* ui/Button ghost/md, stretched across the popover's foot. */
+/* The foot mirrors the head: a band of its own under a hairline, inset like
+   the head, so the button's own edge never runs along the panel's. */
+.notif-popover-foot {
+  padding: var(--app-space-2) var(--app-space-3);
+  border-top: 1px solid var(--app-border);
+}
+
+/* ui/Button ghost/md, stretched across the foot. */
 .notif-view-all {
   width: 100%;
 }

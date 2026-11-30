@@ -25,6 +25,9 @@ export interface BadgeProps {
   dashed?: boolean;
   title?: string;
   className?: string;
+  /** The badge states a row's fact (a status cell in a table) and travels with
+   *  the row when it is copied. A badge is chrome by default (docs/ui.md). */
+  copyable?: boolean;
 }
 
 export function Badge({
@@ -36,6 +39,7 @@ export function Badge({
   dashed = false,
   title,
   className,
+  copyable = false,
 }: BadgeProps) {
   const geometry = shape === "tag" ? "ui-badge-tag" : `ui-badge-${size}`;
   return (
@@ -44,6 +48,7 @@ export function Badge({
         className ? ` ${className}` : ""
       }`}
       title={title}
+      data-selection={copyable ? "content" : undefined}
     >
       {children}
     </span>

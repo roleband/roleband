@@ -142,7 +142,7 @@ function UpdatesCard({
     <Card title={settingsPluginSettingsUpdates()}>
       <dl className="plugin-settings-facts">
         <div>
-          <dt className="eyebrow">{settingsPluginSettingsHowOften()}</dt>
+          <dt className="eyebrow" data-selection="chrome">{settingsPluginSettingsHowOften()}</dt>
           <dd>
             <Segmented
               label={settingsPluginSettingsHowOften()}

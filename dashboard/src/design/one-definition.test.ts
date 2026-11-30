@@ -181,11 +181,6 @@ describe.each(SHEETS)("%s states a rule once", (_file, css) => {
  * order decides nothing; `why` says which sheet owns which half. */
 const CROSS_SHEET_ALLOWED: { selector: string; files: string[]; why: string }[] = [
   {
-    selector: ".eyebrow",
-    files: ["design/surfaces.css", "shell.css"],
-    why: "disjoint properties, one owner each. surfaces.css owns what a kicker LOOKS like; shell.css owns whether it is text a reader may take, which is the global element layer's question and is answered there for every control and every piece of declared decoration at once. The two never name the same property, so load order decides nothing. It is here and not on the element because a kicker has no component to carry the mark -- 26 call sites apply the class by hand.",
-  },
-  {
     selector: ".notif-item",
     files: ["features/notifications/notification-bell.css", "features/notifications/notification-row.css"],
     why: "a deliberate split the sheets document: notification-row.css owns the row anatomy both consumers share, notification-bell.css owns the bell's own padded plate. Disjoint properties, one owner each.",
