@@ -455,6 +455,18 @@ test("a count that is not a whole number is refused, and its field's edge says s
   await expect.poll(() => dangerEdge(custom)).toBe(false);
 });
 
+test("the company's name is set at the size of the panel's section heads, whatever its container sets", async ({ page }) => {
+  await page.goto("/company");
+  const name = page.getByRole("heading", { level: 2, name: "Google" });
+  const section = page.getByRole("heading", { level: 3, name: "Stock price" });
+  await expect(name).toBeVisible();
+  const size = (heading: Locator) => heading.evaluate((el) => getComputedStyle(el).fontSize);
+  expect(await size(name)).toBe(await size(section));
+  // A size in em would follow the container; the title step does not.
+  await name.evaluate((el) => { el.parentElement!.style.fontSize = "20px"; });
+  expect(await size(name)).toBe(await size(section));
+});
+
 test("a public company shows its stock price and history", async ({ page }) => {
   await page.goto("/company");
   // Google is selected by default (first, public) — its price panel renders.

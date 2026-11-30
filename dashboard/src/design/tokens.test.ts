@@ -1021,6 +1021,9 @@ const CONTROL_EDGES: [string, string, RegExp][] = [
   ["design/materials/register-material.css", ".ledger-form textarea {", /border:\s*1px solid var\(--app-border-control\)/],
   ["features/opportunities/board-shell.css", ".range-row input {", /border:\s*1px solid var\(--app-border-control\)/],
   ["features/settings/ScheduleSection.css", ".schedule-inspector-time {", /border:\s*1px solid var\(--app-border-control\)/],
+  ["features/company-profiles/company-profiles.css", ".prof-review-custom input {", /border:\s*1px solid var\(--app-border-control\)/],
+  ["features/scope/walk/walk.css", ".walk-floor-amount {", /border:\s*1px solid var\(--app-border-control\)/],
+  ["features/settings/RecipesSection.css", ".recipe-editor {", /border:\s*1px solid var\(--app-border-control\)/],
 ];
 
 /* Rules that restate a control's edge colour, on hover or in a smaller size.

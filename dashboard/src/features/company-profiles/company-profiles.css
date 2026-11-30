@@ -457,7 +457,8 @@
    panel's section heads rather than the larger default of its level. */
 .prof-identity h2 {
   margin: 0;
-  font-size: 1.17em;
+  font-size: var(--app-type-title);
+  line-height: 1.3;
 }
 
 .prof-identity-sub {
@@ -740,7 +741,7 @@
 .prof-review-custom input {
   min-height: var(--app-control-sm);
   padding: 0 var(--app-control-sm-pad);
-  border: 1px solid var(--app-border);
+  border: 1px solid var(--app-border-control);
   border-radius: var(--app-radius-sm);
   background: var(--app-surface-sunken);
   color: var(--app-text);

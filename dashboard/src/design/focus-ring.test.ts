@@ -467,6 +467,65 @@ describe("a field wears the ring on its own edge", () => {
   });
 });
 
+/* The ring takes the place of a field's own border, so that border is the
+ * field's only boundary at rest: WCAG 1.4.11 asks 3:1 of it, which
+ * `--app-border-control` holds (tokens.test.ts, "control edges hold 3:1") and
+ * the plain `--app-border`, a divider's line, does not. A field with no edge
+ * of its own (`border: 0` inside a carrier) draws nothing to weaken.
+ */
+const EDGE_PROPS = /^border(?:-(?:top|right|bottom|left))?(?:-color)?$/;
+const PLAIN_EDGE = /var\(--app-border\)/;
+
+function fieldEdgeAudit(classes: Set<string> = FIELD_CLASSES): Finding[] {
+  const out: Finding[] = [];
+  for (const { file, css } of SHEETS) {
+    for (const rule of rules(css)) {
+      for (const [prop, value] of rule.decls) {
+        if (!EDGE_PROPS.test(prop) || !PLAIN_EDGE.test(value)) continue;
+        for (const selector of rule.selectors) {
+          if (!namesField(selector, classes)) continue;
+          out.push(`${file}:${rule.line} ${selector}  ->  ${prop}: ${value} (a field's edge is --app-border-control)`);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+describe("a field's own edge is the control edge, never the plain border", () => {
+  it("no sheet draws a field's edge in the plain border", () => {
+    expect(fieldEdgeAudit()).toEqual([]);
+  });
+
+  describe("the detector fails the shapes it exists to catch", () => {
+    const check = (css: string, tsx = "") => {
+      const saved = SHEETS.splice(0, SHEETS.length, { file: "features/x.css", css });
+      try { return fieldEdgeAudit(fieldClasses([{ file: "features/X.tsx", tsx }])); } finally { SHEETS.splice(0, SHEETS.length, ...saved); }
+    };
+    it.each([
+      ['<textarea className="memo" />', ".memo { border: 1px solid var(--app-border); }"],
+      ['<input className="amount" />', ".form .amount { border: 1px solid var(--app-border); }"],
+      ["", ".form input { border: 1px solid var(--app-border); }"],
+      ["", ".form textarea:hover { border-color: var(--app-border); }"],
+      ["", '.form input[type="text"] { border-bottom: 1px solid var(--app-border); }'],
+      ['<div contentEditable className="page" />', ".page { border: 1px solid var(--app-border); }"],
+    ])("%s with %s fails", (tsx, css) => {
+      expect(check(css, tsx).length).toBeGreaterThan(0);
+    });
+    it.each([
+      ['<textarea className="memo" />', ".memo { border: 1px solid var(--app-border-control); }"],
+      ["", ".form input { border: 0; }"],
+      ["", ".form input:hover { border-color: var(--app-text-faint); }"],
+      ['<input type="checkbox" className="tick" />', ".tick { border: 1px solid var(--app-border); }"],
+      ["", '.form input[type="checkbox"] { border: 1px solid var(--app-border); }'],
+      ['<input className="amount" />', ".card:has(.amount) { border: 1px solid var(--app-border); }"],
+      ["", ".note { border: 1px solid var(--app-border); }"],
+    ])("%s with %s passes", (tsx, css) => {
+      expect(check(css, tsx)).toEqual([]);
+    });
+  });
+});
+
 describe("a list's cursor is the keyboard's place, and wears the ring", () => {
   // In the palette and FilterSelect focus stays in the field; the option Enter
   // acts on is marked by a class beside `aria-activedescendant`/`aria-selected`.
