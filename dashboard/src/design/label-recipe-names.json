@@ -21,8 +21,6 @@
   "features/compare/compare.css :: .cmp-label",
   "features/intelligence/IntelligenceSection.css :: .intel-access-grid caption",
   "features/intelligence/IntelligenceSection.css :: .intel-access-grid thead th",
-  "features/intelligence/IntelligenceSection.css :: .intel-model .intel-model-k",
-  "features/intelligence/IntelligenceSection.css :: .intel-order h2.intel-order-k",
   "features/intelligence/IntelligenceSection.css :: .intel-origin",
   "features/intelligence/activity/activity.css :: .activity-day-name",
   "features/intelligence/activity/activity.css :: .activity-facts dt",
