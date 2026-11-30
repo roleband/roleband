@@ -584,7 +584,10 @@ A second rule under a listed selector is a name of its own (`sheet :: selector
 
 Off-scale spacing is counted per sheet, as literal colours are:
 `design/rhythm-literals.test.ts` holds each sheet's rhythm literals at its
-number in `rhythm-literals-baseline.json`, which may only fall.
+number in `rhythm-literals-baseline.json`, which may only fall. The Features
+page's sheet is in that file for its row drawings alone: a drawing is sized in
+its own unit so it scales as one piece, and its lengths are proportions of that
+unit, not distances on the page.
 
 ## Controls
 
