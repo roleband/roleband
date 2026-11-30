@@ -1,8 +1,10 @@
-/* Rhythm literals: bare px from 4 to 48 in a property that spaces or rounds a
- * box. Below 4px is a hairline or an optical nudge; above 48px is an SVG
- * dimension or a max-width. `geometry.test.ts` holds the sheets it enrols at
- * none, and `rhythm-literals.test.ts` lets every other sheet's count only fall,
- * both through this one reading. */
+/* Rhythm literals: a bare length from 4px to 48px in a property that spaces or
+ * rounds a box, written in px, rem or em (a rem or an em is read at 16px, so
+ * `0.75rem` is the same literal as `12px`). Below 4px is a hairline or an
+ * optical nudge; above 48px is an SVG dimension or a max-width.
+ * `geometry.test.ts` holds the sheets it enrols at none, and
+ * `rhythm-literals.test.ts` lets every other sheet's count only fall, both
+ * through this one reading. */
 
 const strip = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "");
 
@@ -19,12 +21,15 @@ const RHYTHM_PROPS = [
   "border-bottom-right-radius", "border-bottom-left-radius",
 ];
 
-/* A px inside one of these is not a distance the scale owns, so it is not
+/* A length inside one of these is not a distance the scale owns, so it is not
  * counted: in `calc()` it is a glyph or border measure taken off a token or a
  * percentage, in `clamp()` a bound on a fluid term, and in `var()` or `env()`
- * a fallback for a missing token or device inset. The px outside them still
- * count, so `var(--app-space-2) 12px` is one literal. */
+ * a fallback for a missing token or device inset. The lengths outside them
+ * still count, so `var(--app-space-2) 12px` is one literal. A `calc()` made of
+ * nothing but literal lengths takes nothing off anything, so it is read as the
+ * lengths it holds. */
 const EXEMPT_CALL = /^(?:var|calc|clamp|env)\(/;
+const LITERAL_CALC = /^calc\((?:[\d.\s+\-*/()]|px|rem|em)*\)$/;
 
 /** The value with every exempt call, nesting included, blanked out. */
 function outsideExemptCalls(value: string): string {
@@ -39,7 +44,8 @@ function outsideExemptCalls(value: string): string {
         if (value[j] === "(") depth++;
         else if (value[j] === ")" && --depth === 0) break;
       }
-      out += " ";
+      const whole = value.slice(i, j + 1);
+      out += LITERAL_CALC.test(whole) ? ` ${whole.slice(4)} ` : " ";
       i = j + 1;
       continue;
     }
@@ -55,8 +61,8 @@ export function literalsIn(source: string): string[] {
     const re = new RegExp(`(?:^|[;{\\s])${prop}:\\s*([^;}]+)`, "g");
     for (const match of strip(source).matchAll(re)) {
       const value = match[1];
-      for (const px of outsideExemptCalls(value).matchAll(/(\d+(?:\.\d+)?)px/g)) {
-        const n = Number(px[1]);
+      for (const length of outsideExemptCalls(value).matchAll(/(?<![\w.])(\d*\.?\d+)(px|rem|em)\b/g)) {
+        const n = Number(length[1]) * (length[2] === "px" ? 1 : 16);
         if (n > 3 && n <= 48) out.push(`${prop}: ${value.trim()}`);
       }
     }

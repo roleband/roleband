@@ -457,8 +457,9 @@ checks that every mono weight a rule asks for is a face the app loads.
 | `icon-sm` / `-md` / `-lg` | 14, 16, 18 | An icon beside `meta`, `body`, `name` text |
 
 - A control's height and inset come from the same step.
-- `design/geometry.test.ts` rejects bare px from 4 to 48 in padding, margin,
-  gap and radius, and off-scale control heights, in the sheets it enrols (the
+- `design/geometry.test.ts` rejects bare lengths from 4px to 48px (in px, or
+  in rem or em read at 16px) in padding, margin, gap and radius, and off-scale
+  control heights, in the sheets it enrols (the
   register screens, `ui/Card.css`, `ui/CompanyIcon.css`). Follow it everywhere:
   every other sheet's count of those literals may only fall
   (`design/rhythm-literals.test.ts`).
@@ -574,9 +575,12 @@ on a list is inventory, not permission.
 
 | Gate | Freezes | Use instead |
 |---|---|---|
-| `design/card-recipe.test.ts` | Rules outside `ui/Card.css`, `design/overlays.css` and `design/settings.css` that write the card: a 1px hairline, `--app-radius-lg` and a card inset | `Card`, or `.panel` |
-| `design/label-recipe.test.ts` | Rules outside `ui/`, `design/surfaces.css`, `patterns/figure-table.css` and `design/dataviz.css` that set `text-transform: uppercase` | `.eyebrow`; another ink is a rule that sets only the colour |
-| `design/button-paint.test.ts` | Classes handed to `Button` or `RouterLink` outside `src/ui/` whose rules set paint or size: colour, ground, border, corner, shadow, type size, weight, leading, tracking, height, padding. Placement and reveal (margin, width, flex, grid, position, opacity, visibility) stay free | A variant or modifier of `Button` |
+| `design/card-recipe.test.ts` | Selectors outside `ui/Card.css`, `design/overlays.css` and `design/settings.css` whose rules write the card: a 1px hairline, `--app-radius-lg` and a card inset, in shorthands or longhands, in one rule or over several in a sheet | `Card`, or `.panel` |
+| `design/label-recipe.test.ts` | Rules outside `ui/`, `design/surfaces.css`, `patterns/figure-table.css` and `design/dataviz.css` that set text in capitals (`text-transform: uppercase` or small caps), and inline styles in a component that do | `.eyebrow`; another ink is a rule that sets only the colour |
+| `design/button-paint.test.ts` | Rules that set the paint or size of a `Button` or `RouterLink` from outside `src/ui/` (colour, ground, border, corner, shadow, type size, weight, leading, tracking, height, padding), through a class a module hands the button or from a parent (`.x button`, `.x .ui-btn`); the modules that hand a button a painted class; and a button's `className` the scan cannot read (a prop, an import, a name built at run time). Placement and reveal (margin, width, flex, grid, position, opacity, visibility) stay free | A variant or modifier of `Button`; a class written as a literal, or a constant, table or function of the same module |
+
+A second rule under a listed selector is a name of its own (`sheet :: selector
+#2`), so a listed selector is not a place to add another copy.
 
 Off-scale spacing is counted per sheet, as literal colours are:
 `design/rhythm-literals.test.ts` holds each sheet's rhythm literals at its
@@ -1530,7 +1534,7 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | Literal colours only fall | `design/literal-colours.test.ts` |
 | Rhythm literals per sheet only fall | `design/rhythm-literals.test.ts` + `rhythm-literals-baseline.json` |
 | The card recipe, the uppercase label and a `Button`'s paint or size are written only by their owners | `design/card-recipe.test.ts`, `design/label-recipe.test.ts`, `design/button-paint.test.ts`, each with its `*-names.json` |
-| The type table matches `tokens.css`; every shared class the primitive tier names is in its sheet, and every component `ui/index.ts` exports is named here | `design/type-doc.test.ts`, `design/primitive-doc.test.ts` |
+| The type table matches `tokens.css`; every shared class the primitive tier names is in its sheet, every component `ui/index.ts` exports is named here, and a class a shared `design/` sheet styles is named here or listed as not yet named | `design/type-doc.test.ts`, `design/primitive-doc.test.ts` + `shared-classes-unnamed.json` |
 | Hand-rolled UI markers, extinct tokens, click targets | `test/ratchet.test.ts` + `ratchet-baseline.json` |
 | Button classes outside `src/ui/` | `test/control-inventory.test.ts` + `control-inventory-baseline.json` |
 | No router `Link` wears `ui-btn` classes by hand | `test/ratchet.test.ts` |

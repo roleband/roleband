@@ -5,20 +5,30 @@ import { SRC, buttonRepaints, classesOnButtons, compareNames, components, styles
 
 /* A screen places a Button; it does not repaint or resize it.
  *
- * `Button` and `RouterLink` pass any `className` through. A class a module
- * outside `src/ui/` hands them is in scope when a rule with that class in its
- * subject declares paint or size: colour, ground, border or corner, shadow,
- * type size, weight, leading or tracking, height or padding. Placement and
- * reveal stay open and are never listed: margins, width, flex and grid
- * placement, position, `opacity` and `visibility`, the same line
- * `primitive-states.test.ts` draws for a primitive's states.
+ * `Button` and `RouterLink` pass any `className` through. Paint and size are
+ * colour, ground, border or corner, shadow, type size, weight, leading or
+ * tracking, height or padding. Placement and reveal stay open and are never
+ * listed: margins, width, flex and grid placement, position, `opacity` and
+ * `visibility`, the same line `primitive-states.test.ts` draws for a
+ * primitive's states.
  *
- * Every class in scope is named in `button-paint-names.json`, exact match both
- * ways: a class that is not on the list fails, and a listed class that no
- * longer repaints a button fails until its line is deleted. The list holds
- * names, never a count, because a count lets a new class in whenever an old
- * one leaves in the same change. Being on the list is an inventory entry, not
- * an endorsement.
+ * Three kinds of name are in scope, and each is frozen in
+ * `button-paint-names.json`, exact match both ways:
+ *   - `sheet :: selector`, a rule that declares paint or size on a button:
+ *     its subject carries a class a module outside `src/ui/` hands a button,
+ *     or, in a sheet outside `ui/`, is the `button` tag with no class of its
+ *     own or one of the primitive's `.ui-btn` classes, which is how a parent
+ *     repaints the buttons inside it. A second rule under a listed selector is
+ *     `sheet :: selector #2`;
+ *   - `module :: .class`, a module that hands a button a class such a rule
+ *     paints, so a listed class is not free for the next button to wear;
+ *   - `module :: className={...}`, a class value the scan cannot follow into
+ *     its strings (a prop, an import, a name built at run time), so a class
+ *     cannot reach a button unseen.
+ * A name that is not on the list fails, and a listed name that is no longer
+ * found fails until its line is deleted. The list holds names, never a count,
+ * because a count lets a new one in whenever an old one leaves in the same
+ * change. Being on the list is an inventory entry, not an endorsement.
  */
 
 const LIST = "design/button-paint-names.json";
@@ -32,23 +42,25 @@ describe("a screen does not repaint or resize a Button", () => {
     expect(list).toEqual([...new Set(list)].sort());
   });
 
-  it("finds no new class that repaints or resizes a Button or RouterLink", () => {
+  it("finds no new repaint or resize of a Button or RouterLink", () => {
     expect(
       added,
-      `These classes, handed to <Button> or <RouterLink> outside src/ui/, set ` +
-        `the button's paint or size:\n  ` +
-        added.map((name) => `.${name}  (${found.get(name)!.join("; ")})`).join("\n  ") +
+      `These set the paint or size of a <Button> or <RouterLink> from outside ` +
+        `src/ui/, or hand one a class the scan cannot read:\n  ` +
+        added.map((name) => `${name}  (${found.get(name)!.join("; ")})`).join("\n  ") +
         `\nAdd a variant to ui/Button with its whole state set, or use an existing ` +
         `variant or modifier (docs/ui.md, "Button"). A class on a button may place ` +
         `it (margin, width, flex, grid, position) or reveal it (opacity, ` +
-        `visibility). Neither is a reason to add the class to ${LIST}.`,
+        `visibility). Write a button's class where the scan can read it: a ` +
+        `literal, or a constant, table or function of the same module. None of ` +
+        `this is a reason to add the name to ${LIST}.`,
     ).toEqual([]);
   });
 
-  it("drops a listed class once it no longer repaints a button", () => {
+  it("drops a listed name once it is no longer found", () => {
     expect(
       stale,
-      `These entries in ${LIST} no longer repaint or resize a Button. Delete ` +
+      `These entries in ${LIST} no longer name a repaint of a Button. Delete ` +
         `them in this change, so the slot cannot be filled again without ` +
         `notice:\n  ${stale.join("\n  ")}`,
     ).toEqual([]);
@@ -73,39 +85,143 @@ describe("the button scan can see a repaint", () => {
     }`;
 
   it("reads the literal classes handed to Button and RouterLink, and no other tag", () => {
-    expect(classesOnButtons(screen).sort()).toEqual([
-      "is-open", "probe-fold", "probe-place", "probe-spaced", "ui-btn-strong",
-    ]);
+    const { classes, unread } = classesOnButtons(screen);
+    expect(classes.sort()).toEqual(["is-open", "probe-fold", "probe-place", "probe-spaced", "ui-btn-strong"]);
+    expect(unread).toEqual([]);
   });
 
-  it("reports a class that repaints, and leaves placement, reveal and ui- classes alone", () => {
-    const sheet = `
+  const sheet = `
       .probe-fold { padding: 0; color: var(--app-text-muted); }
       .probe-row .probe-place { margin-inline-start: auto; width: 100%; opacity: 0; }
       .probe-row:hover .probe-place { opacity: 1; }
-      .probe-fold:not(.probe-place) svg { color: var(--app-action); }
-      .ui-btn-strong { font-weight: 700; }`;
-    const found = buttonRepaints(
-      [["features/probe/Probe.tsx", screen]],
-      [["features/probe/probe.css", sheet]],
-    );
-    expect([...found.keys()]).toEqual(["probe-fold"]);
-    expect(found.get("probe-fold")).toEqual(["features/probe/probe.css:2 padding, color"]);
+      .probe-fold:not(.probe-place) svg { color: var(--app-action); }`;
+  const repaints = (css: string, tsx = screen, module = "features/probe/Probe.tsx") =>
+    buttonRepaints([[module, tsx]], [["features/probe/probe.css", css]]);
+
+  it("reports the rule that repaints and the module that wears it, and leaves placement and reveal alone", () => {
+    const found = repaints(sheet);
+    expect([...found.keys()]).toEqual([
+      "features/probe/probe.css :: .probe-fold",
+      "features/probe/Probe.tsx :: .probe-fold",
+    ]);
+    expect(found.get("features/probe/probe.css :: .probe-fold")).toEqual(["features/probe/probe.css:2 padding, color"]);
   });
 
   it("counts the font shorthand as a resize", () => {
-    const found = buttonRepaints(
-      [["features/probe/Probe.tsx", screen]],
-      [["features/probe/probe.css", ".probe-spaced { font: var(--app-weight-ui) var(--app-type-title) / 1.2 var(--app-font-sans); }"]],
-    );
-    expect(found.get("probe-spaced")).toEqual(["features/probe/probe.css:1 font"]);
+    const found = repaints(".probe-spaced { font: var(--app-weight-ui) var(--app-type-title) / 1.2 var(--app-font-sans); }");
+    expect(found.get("features/probe/probe.css :: .probe-spaced")).toEqual(["features/probe/probe.css:1 font"]);
   });
 
-  it("does not read a class handed to a Button inside src/ui/", () => {
-    const found = buttonRepaints(
-      [["ui/Probe.tsx", screen]],
-      [["features/probe/probe.css", ".probe-fold { padding: 0; }"]],
+  it("does not read a class handed to a Button inside src/ui/, nor a ui- class in the primitive's own sheet", () => {
+    expect(repaints(".probe-fold { padding: 0; }", screen, "ui/Probe.tsx").size).toBe(0);
+    const own = buttonRepaints([["features/probe/Probe.tsx", screen]], [["ui/Button.css", ".ui-btn-strong { font-weight: 700; }"]]);
+    expect(own.size).toBe(0);
+  });
+
+  it("names a repaint by its sheet, so a listed class is not free for another sheet to paint", () => {
+    const first = buttonRepaints(
+      [["features/probe/Probe.tsx", '<Button className="failed">Retry</Button>']],
+      [["features/probe/probe.css", ".probe-actions .failed { color: var(--app-danger); }"]],
     );
-    expect(found.size).toBe(0);
+    const second = buttonRepaints(
+      [
+        ["features/probe/Probe.tsx", '<Button className="failed">Retry</Button>'],
+        ["features/other/Other.tsx", '<Button className={broken ? "failed" : ""}>Again</Button>'],
+      ],
+      [
+        ["features/probe/probe.css", ".probe-actions .failed { color: var(--app-danger); }"],
+        ["features/other/other.css", ".other-bar .failed { background: var(--app-danger); }"],
+      ],
+    );
+    const fresh = [...second.keys()].filter((name) => !first.has(name));
+    expect(fresh.sort()).toEqual([
+      "features/other/Other.tsx :: .failed",
+      "features/other/other.css :: .other-bar .failed",
+    ]);
+  });
+
+  it("names a second rule under one selector, in the same sheet", () => {
+    const twice = ".probe-fold { color: var(--app-text); }\n@media (min-width: 900px) { .probe-fold { padding: 0; } }";
+    expect([...repaints(twice).keys()]).toEqual([
+      "features/probe/probe.css :: .probe-fold",
+      "features/probe/probe.css :: .probe-fold #2",
+      "features/probe/Probe.tsx :: .probe-fold",
+    ]);
+  });
+
+  it("reads a class through a constant, a table and a function of the module", () => {
+    const indirect = `
+      const FOLD = "probe-fold";
+      const TONE = { calm: "probe-calm", loud: \`probe-loud \${FOLD}\` } as const;
+      function placeClass(wide: boolean) {
+        if (wide) return "probe-wide";
+        return ["probe-place", wide && "probe-never"].filter(Boolean).join(" ");
+      }
+      const label = kind === "probe-compared" ? "a" : "b";
+      export const Probe = ({ tone, wide }: Props) => (
+        <>
+          <Button className={FOLD}>A</Button>
+          <Button className={cx(TONE[tone], placeClass(wide))}>B</Button>
+          <Button className={\`probe-glued\${wide ? " probe-on" : ""}\`} aria-label={label}>C</Button>
+        </>
+      );`;
+    const { classes, unread } = classesOnButtons(indirect);
+    expect(classes.sort()).toEqual([
+      "probe-calm", "probe-fold", "probe-glued", "probe-loud", "probe-never", "probe-on", "probe-place", "probe-wide",
+    ]);
+    expect(unread).toEqual([]);
+    expect(repaints(".probe-row .probe-calm { color: var(--app-text); }", indirect).has(
+      "features/probe/Probe.tsx :: .probe-calm",
+    )).toBe(true);
+  });
+
+  it("reports a class it cannot follow: a prop, an import, a spread, a name built at run time", () => {
+    const opaque = `
+      import { sharedClass } from "./shared";
+      export const Probe = ({ className, kind, ...rest }: Props) => (
+        <>
+          <Button className={className}>A</Button>
+          <Button className={\`probe-fold \${sharedClass}\`}>B</Button>
+          <Button className={\`probe-\${kind}\`}>C</Button>
+          <Button {...rest}>D</Button>
+          <Button {...rest} className="probe-fold">E</Button>
+          <div className={className} {...rest} />
+        </>
+      );`;
+    const { classes, unread } = classesOnButtons(opaque);
+    expect(classes).toEqual(["probe-fold"]);
+    expect(unread.sort()).toEqual(["...rest", "\`probe-\${kind}\`", "className", "kind", "sharedClass"]);
+    expect([...repaints("", opaque).keys()].sort()).toEqual([
+      "features/probe/Probe.tsx :: className={...rest}",
+      "features/probe/Probe.tsx :: className={\`probe-\${kind}\`}",
+      "features/probe/Probe.tsx :: className={className}",
+      "features/probe/Probe.tsx :: className={kind}",
+      "features/probe/Probe.tsx :: className={sharedClass}",
+    ]);
+  });
+
+  it("reports a button repainted from a parent, by tag or by the primitive's class", () => {
+    const fromParent = `
+      .probe-bar button { color: var(--app-text); }
+      .probe-bar > .ui-btn:hover { background: var(--app-surface-2); }
+      .probe-bar .ui-btn-link { font-size: var(--app-type-meta); }
+      .probe-bar :is(button, a) { border-radius: 0; }`;
+    expect([...repaints(fromParent, "").keys()]).toEqual([
+      "features/probe/probe.css :: .probe-bar button",
+      "features/probe/probe.css :: .probe-bar > .ui-btn:hover",
+      "features/probe/probe.css :: .probe-bar .ui-btn-link",
+      "features/probe/probe.css :: .probe-bar :is(button, a)",
+    ]);
+  });
+
+  it("leaves a parent that only places its buttons, a button with a class of its own, and other elements", () => {
+    const open = `
+      .probe-bar button { margin-inline-start: auto; opacity: 0; }
+      .probe-bar .ui-btn { width: 100%; }
+      .probe-bar button.probe-chip { color: var(--app-text); }
+      .probe-bar button:not(.ui-btn) { color: var(--app-text); }
+      .probe-bar button svg { color: var(--app-action); }
+      .probe-button, .probe-bar a { color: var(--app-text); }`;
+    expect([...repaints(open, "").keys()]).toEqual([]);
   });
 });

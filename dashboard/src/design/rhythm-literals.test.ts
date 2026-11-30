@@ -7,7 +7,7 @@ import { literalsIn } from "./rhythm";
 /* RHYTHM LITERALS ONLY FALL.
  *
  * `geometry.test.ts` holds the sheets it enrols at no rhythm literal (a bare
- * px from 4 to 48 in padding, margin, gap or radius). Every other sheet keeps
+ * length from 4px to 48px in padding, margin, gap or radius, in px, rem or em). Every other sheet keeps
  * a count in `rhythm-literals-baseline.json` that may only fall: a sheet over
  * its number fails, and a sheet under it fails until the number is lowered, so
  * the slack never lets a new literal in. A sheet not in the file is held at
@@ -68,6 +68,23 @@ describe("rhythm literals only fall", () => {
       ".f { width: 12px; min-width: 24px; border-top-width: 6px; inset-inline-start: 12px; " +
         "scroll-padding-inline-start: 12px; scroll-margin-top: 12px; }",
     )).toEqual([]);
+  });
+
+  it("reads rem and em as the px they stand for, in the same band", () => {
+    expect(literalsIn(".h { padding: 0.75rem 1.5em; gap: .5rem; }")).toEqual([
+      "padding: 0.75rem 1.5em", "padding: 0.75rem 1.5em", "gap: .5rem",
+    ]);
+    expect(literalsIn(".h { margin: 0.125rem 0.1em; padding: 4rem; gap: 0; }")).toEqual([]);
+    expect(literalsIn(".h { padding: var(--app-space-2) 1rem; }")).toEqual(["padding: var(--app-space-2) 1rem"]);
+    expect(literalsIn(".h { margin: calc(var(--app-space-2) - 0.5em); gap: var(--probe-gap, 1rem); }")).toEqual([]);
+    expect(literalsIn(".h { margin: -0.5rem -6px 0 0; }")).toHaveLength(2);
+  });
+
+  it("reads a calc() of literal lengths alone as those lengths", () => {
+    expect(literalsIn(".i { padding: calc(12px); }")).toEqual(["padding: calc(12px)"]);
+    expect(literalsIn(".i { gap: calc(6px + 0.5rem); }")).toHaveLength(2);
+    expect(literalsIn(".i { gap: calc(100% - 12px) calc(1em + 1vw); }")).toEqual([]);
+    expect(literalsIn(".i { margin: calc(2px * 1); }")).toEqual([]);
   });
 
   it("counts a literal beside a token, never a px inside a function", () => {
