@@ -500,7 +500,7 @@ silence a failure your change did not intend is not allowed.
 | `dashboard/src/test/ratchet-baseline.json` | `src/test/ratchet.test.ts` | Only lowered |
 | `dashboard/src/design/card-recipe-names.json`, `label-recipe-names.json`, `button-paint-names.json` | `src/design/card-recipe.test.ts`, `label-recipe.test.ts`, `button-paint.test.ts` | Only shrink: a name leaves in the change that removes its copy |
 | `dashboard/src/design/shared-classes-unnamed.json` | `src/design/primitive-doc.test.ts` | Only shrinks: a class leaves when `docs/ui.md` names it or its sheet drops it |
-| `dashboard/src/design/rhythm-literals-baseline.json` | `src/design/rhythm-literals.test.ts` | Only lowered |
+| `dashboard/src/design/rhythm-literals-baseline.json` | `src/design/rhythm-literals.test.ts` | Only lowered. `features/menu/features.css` is counted for its row drawings, whose lengths are proportions of the drawing's own unit and not distances on the page; no other new sheet enters above none |
 | `LEGACY_EDGES` in `dashboard/eslint.config.js` | `src/test/layer-edges.test.ts` | Only shrinks |
 | `dashboard/src/test/copy-check-baseline.json` | `src/test/copy-check.test.ts`, `npm run copy:check` | Only lowered (`npm run copy:check -- --freeze`) |
 | `dashboard/bundle-baseline.json` | `npm run build` | `npm run bundle:record` when a change deliberately moves the startup bundle |

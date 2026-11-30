@@ -3,11 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NavRail } from "./NavRail";
-import { forgetViewChoices, setViewChoice } from "../hooks/viewChoices";
+import { forgetViewChoices, setViewChoice, viewChoicesRead } from "../hooks/viewChoices";
+import { api } from "../api";
+import { ToastProvider } from "../ui/Toast";
 import { fakeViewChoiceServer } from "../test/viewChoicesServer";
 import { msg } from "../test/msg";
 import { FeaturesScreen } from "../features/menu/FeaturesScreen";
-import { setArranging } from "../hooks/menuArrange";
+import { onArrangeSaveFailed, setArranging } from "../hooks/menuArrange";
 
 vi.mock("../context/JobWorkspace", () => ({
   useJobWorkspace: () => ({ compareIds: new Set<number>() }),
@@ -319,6 +321,79 @@ describe("arranging the side bar", () => {
     expect(within(foot as HTMLElement).getByRole("link", { name: "Pipeline" })).toBeInTheDocument();
     expect(within(foot as HTMLElement).getByRole("link", { name: "Board" })).toBeInTheDocument();
     expect(nav().querySelector(".rail-top .rail-well")).toBeNull();
+  });
+
+  it("takes a press on one of the Pipeline's views as taking hold of the Pipeline, not as opening the view", async () => {
+    fakeViewChoiceServer({});
+    const user = userEvent.setup();
+    arranged(true);
+    const board = () => within(nav()).getByRole("link", { name: "Board" });
+    await user.click(board());
+    expect(screen.getByTestId("where")).toHaveTextContent("/features");
+    // The star is the group's one stop for the keyboard, where the arrows move it.
+    expect(board()).toHaveAttribute("tabindex", "-1");
+    expect(within(nav()).getByRole("link", { name: "Pipeline" })).not.toHaveAttribute("tabindex");
+
+    act(() => setArranging(false));
+    expect(board()).not.toHaveAttribute("tabindex");
+    await user.click(board());
+    expect(screen.getByTestId("where")).toHaveTextContent("/pipeline/board");
+  });
+
+  it("says a move that was not saved on the Features page, and keeps the move for this visit", async () => {
+    fakeViewChoiceServer({});
+    const user = userEvent.setup();
+    render(
+      <ToastProvider>
+        <MemoryRouter initialEntries={["/features"]}>
+          <NavRail expanded={false} onToggleExpanded={vi.fn()} theme="dark" onToggleTheme={vi.fn()} />
+          <FeaturesScreen />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: msg("features-arrange") }));
+    await vi.waitFor(() => expect(viewChoicesRead()).toBe(true));
+    expect(screen.queryByText(msg("features-save-failed"))).toBeNull();
+    vi.spyOn(api, "saveViewChoice").mockRejectedValue(new Error("down"));
+    await press("Insights", "{ArrowUp}");
+    expect(await screen.findByText(msg("features-save-failed"))).toBeInTheDocument();
+    expect(names(".rail-top").slice(0, 4)).toEqual(["Radar", "Top picks", "Insights", "Pipeline"]);
+  });
+
+  it("makes no move before the saved order is read, so the default order never replaces the person's", async () => {
+    const mine = {
+      top: ["companies", "radar", "top-picks", "pipeline", "insights", "duplicates", "notifications"],
+      foot: ["profile", "settings", "theme"],
+    };
+    const server = fakeViewChoiceServer({ "sidebar.order": mine });
+    let answer!: () => void;
+    const slow = new Promise<void>((resolve) => { answer = resolve; });
+    server.read.mockImplementation(async () => {
+      await slow;
+      return { choices: server.saved() as never };
+    });
+    const notSaved = vi.fn();
+    const stop = onArrangeSaveFailed(notSaved);
+    try {
+      arranged();
+      // The side bar draws the default order while the read is on its way.
+      expect(names(".rail-top").slice(0, 4)).toEqual(["Radar", "Top picks", "Pipeline", "Insights"]);
+      await press("Insights", "{ArrowUp}");
+      expect(notSaved).toHaveBeenCalledTimes(1);
+      expect(server.save).not.toHaveBeenCalled();
+      expect(names(".rail-top").slice(0, 4)).toEqual(["Radar", "Top picks", "Pipeline", "Insights"]);
+
+      answer();
+      await vi.waitFor(() => expect(names(".rail-top")[0]).toBe("Companies"));
+      await press("Insights", "{ArrowUp}");
+      await vi.waitFor(() => expect(server.saved()["sidebar.order"]).toEqual({
+        top: ["companies", "radar", "top-picks", "insights", "pipeline", "duplicates", "notifications"],
+        foot: ["profile", "settings", "theme"],
+      }));
+      expect(notSaved).toHaveBeenCalledTimes(1);
+    } finally {
+      stop();
+    }
   });
 
   it("shakes the entries once as the mode opens, then rests", async () => {
