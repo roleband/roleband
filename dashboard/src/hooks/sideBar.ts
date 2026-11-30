@@ -1,5 +1,5 @@
 import { MENU, type MenuEntry, type MenuGroup } from "../navigation";
-import { setViewChoice, useViewChoiceFlag, useViewChoices, viewChoicesNow } from "./viewChoices";
+import { setViewChoice, useViewChoiceFlag, viewChoicesNow } from "./viewChoices";
 
 /* What the side bar lists and in what order: the person's view choices
  * (hooks/viewChoices), so the side bar is the same in any browser. Each entry
@@ -14,7 +14,7 @@ export const ORDER_CHOICE = "sidebar.order";
 /** The new entries whose mark the person has seen on the Features page. */
 export const NEW_SEEN_CHOICE = "sidebar.new-seen";
 /** The new entries the person has opened or switched since. */
-export const NEW_OPENED_CHOICE = "sidebar.new-opened";
+const NEW_OPENED_CHOICE = "sidebar.new-opened";
 
 export const choiceOf = (entry: MenuEntry): string => `sidebar.${entry.id}`;
 
@@ -80,15 +80,6 @@ export function listedMenu(choices: Choices, catalog: readonly MenuEntry[] = MEN
 /** Whether the side bar lists nothing but Features. */
 export function nothingListed(choices: Choices, catalog: readonly MenuEntry[] = MENU): boolean {
   return !catalog.some((entry) => listed(entry, choices));
-}
-
-/** The side bar as the person arranged it, kept current. */
-export function useMenu(): Record<MenuGroup, MenuEntry[]> {
-  return listedMenu(useViewChoices());
-}
-
-export function useArrangement(): Arrangement {
-  return arrangement(useViewChoices());
 }
 
 export function saveArrangement(order: Arrangement): Promise<boolean> {
