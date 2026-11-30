@@ -309,15 +309,10 @@
   border-top: 1px solid var(--app-border);
 }
 
+/* The line's label wears the shared `.eyebrow`; only its column is set here. */
 .intel-model .intel-model-k {
   flex: none;
   width: var(--intel-model-label-w);
-  color: var(--app-text-muted);
-  font-family: var(--app-font-mono);
-  font-size: var(--app-type-whisper);
-  font-weight: var(--app-type-whisper-weight);
-  letter-spacing: var(--app-type-whisper-track);
-  text-transform: uppercase;
 }
 
 .intel-model b { font-weight: var(--app-weight-name); }
@@ -915,17 +910,11 @@
   border-bottom: 1px solid var(--app-border);
 }
 
-/* The kicker IS the heading (h2), so the ledger's own h3 sizing must not
-   reach it — this is a mono label, not a title rank. */
+/* The kicker is the heading (h2) and wears the shared `.eyebrow`: a mono
+   label, not a title rank. Only its box is set here. */
 .intel-order h2.intel-order-k {
   margin: 0;
-  color: var(--app-text-muted);
-  font-family: var(--app-font-mono);
-  font-size: var(--app-type-whisper);
-  font-weight: var(--app-type-whisper-weight);
-  letter-spacing: var(--app-type-whisper-track);
   line-height: 1.3;
-  text-transform: uppercase;
 }
 
 .intel-order-route {

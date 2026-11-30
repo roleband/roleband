@@ -302,6 +302,60 @@ test("a switch that stopped halfway says so instead of looking finished", async 
   await expect.poll(() => resumed).toBe(true);
 });
 
+test("a drag across the ranking model copies its values and none of its labels", async ({ page, isMobile }) => {
+  test.skip(isMobile, "drag-to-select is a pointer gesture; touch selects by long-press");
+  await page.route("/api/jobs?**", (route) => route.fulfill({
+    json: { ...jobListFixture, ranked_by: "intent", items: jobListFixture.items.slice(0, 2) },
+  }));
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  await page.goto("/settings/intelligence");
+  const ranking = page.getByRole("region", { name: "Fit ranking" });
+  const selectionAfterDrag = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
+    await page.evaluate(() => window.getSelection()?.removeAllRanges());
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 12 });
+    const text = await page.evaluate(() => window.getSelection()?.toString() ?? "");
+    await page.mouse.up();
+    return text.replace(/\s+/g, " ").trim();
+  };
+  /* A point on an element's own text, not the empty space around it. */
+  const onText = (target: ReturnType<typeof page.locator>, edge: "start" | "end") => target.evaluate((element, at) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const rects = [...range.getClientRects()];
+    const rect = at === "start" ? rects[0] : rects[rects.length - 1];
+    return { x: at === "start" ? rect.left + 2 : rect.right - 1, y: rect.top + rect.height / 2 };
+  }, edge);
+
+  // The model line: a drag from the preview above it to the model's name
+  // crosses the line's label, and takes the name without it.
+  const model = ranking.getByText("Big model", { exact: true });
+  await expect(model).toBeVisible();
+  const above = ranking.getByText(/your best fits/);
+  await above.scrollIntoViewIfNeeded();
+  const line = await selectionAfterDrag(await onText(above, "start"), await onText(model, "end"));
+  expect(line).toMatch(/Big model$/);
+  // The label is uppercased by CSS, and a copy carries that case.
+  expect(line, "the line's label was copied").not.toMatch(/\bRanking model\b/i);
+
+  // The switch dialog: a drag from the cost up to the dialog's corner crosses
+  // the heading label, and takes the route and the cost without it.
+  await ranking.getByRole("button", { name: "Switch to the small model" }).click();
+  const dialog = page.getByRole("dialog", { name: "Ranking model switch" });
+  const heading = dialog.getByRole("heading", { name: "Ranking model switch" });
+  await expect(heading).toBeVisible();
+  // The dialog eases in; text measured mid-motion is not where the pointer lands.
+  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
+  const order = await selectionAfterDrag(
+    await onText(dialog.getByText("about 15 min"), "end"),
+    await onText(heading, "start"),
+  );
+  expect(order).toContain("Small model");
+  expect(order).toMatch(/about 15 min$/);
+  expect(order, "the dialog's heading label was copied").not.toMatch(/\bRanking model switch\b/i);
+});
+
 test("assistants: one switch lets apps connect, and Customize holds back the rest", async ({
   page,
   isMobile,

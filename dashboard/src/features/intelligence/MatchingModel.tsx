@@ -153,7 +153,7 @@ export function MatchingModel({
     return (
       <>
         <div className="intel-model">
-          <span className="intel-model-k">{aiMatchingModelLocalAiModel()}</span>
+          <span className="eyebrow eyebrow-muted intel-model-k">{aiMatchingModelLocalAiModel()}</span>
           <span>
             <b>{active ? NAME[active] : aiMatchingModelMatchingModel()}</b>{" "}
             <span data-selection="chrome" className="intel-model-note">
@@ -185,7 +185,7 @@ export function MatchingModel({
     return (
       <>
         <div className="intel-model">
-          <span className="intel-model-k">{aiMatchingModelLocalAiModel()}</span>
+          <span className="eyebrow eyebrow-muted intel-model-k">{aiMatchingModelLocalAiModel()}</span>
           <span>
             <b><Msg of={aiMatchingModelSwitchingToThe} elems={{ nAME_LOWER: NAME_LOWER[active] }} /></b>
           </span>
@@ -213,7 +213,7 @@ export function MatchingModel({
     return (
       <>
         <div className="intel-model">
-          <span className="intel-model-k">{aiMatchingModelLocalAiModel()}</span>
+          <span className="eyebrow eyebrow-muted intel-model-k">{aiMatchingModelLocalAiModel()}</span>
           <span>
             <b>{active ? NAME[active] : aiMatchingModelMatchingModel()}</b>{" "}
             <span data-selection="chrome" className="intel-model-note">{aiMatchingModelNotDownloaded()}</span>
@@ -248,7 +248,7 @@ export function MatchingModel({
   return (
     <>
       <div className="intel-model">
-        <span className="intel-model-k">{aiMatchingModelLocalAiModel()}</span>
+        <span className="eyebrow eyebrow-muted intel-model-k">{aiMatchingModelLocalAiModel()}</span>
         <span>
           <b>{active ? NAME[active] : "—"}</b>{" "}
           <span data-selection="chrome" className="intel-model-note">
@@ -404,7 +404,7 @@ function SwitchDialog({
         <div className="intel-order-head">
           {/* The heading is real, and carries the dialog's accessible name, so
               the screen and assistive tech are told the same title. */}
-          <h2 className="intel-order-k">{label}</h2>
+          <h2 className="eyebrow eyebrow-muted intel-order-k">{label}</h2>
           <span className="intel-order-route">
             <span>{NAME[current]}</span>
             <Icon name="arrowRight" size={16} />
