@@ -7,7 +7,7 @@ import type { ActivityItem, ApplicationCard, ApplicationDetail, ApplicationStep 
 import { applicationCardFixture, applicationDetailFixture, stepFixture } from "../../test/fixtures";
 import { msg } from "../../test/msg";
 import { setReducedMotion } from "../../test/reducedMotion";
-import { date as formatDate } from "../../copy/format";
+import { ago, date as formatDate } from "../../copy/format";
 import { ToastProvider, useEscapeLayer } from "../../ui";
 import { dayKey, dueFromDay } from "./monthGrid";
 import { WORKSPACE_TWO_COLUMNS, Workspace, type WorkspaceProps } from "./Workspace";
@@ -397,6 +397,28 @@ describe("the Workspace's activity", () => {
     // Applied on Nov 2: the nearest entry is that day's.
     const landed = (await screen.findAllByRole("listitem")).find((entry) => entry.hasAttribute("data-landed"));
     await waitFor(() => expect(document.activeElement).toBe(landed));
+  });
+});
+
+describe("the activity's clock", () => {
+  it("dates every entry against the clock the page passes, the same one for a comment and a change", () => {
+    const hoursBefore = (hours: number) => new Date(NOW.getTime() - hours * 3_600_000).toISOString();
+    const commentAt = hoursBefore(3);
+    const changeAt = hoursBefore(50);
+    items = [
+      { kind: "comment", id: 7, created_at: commentAt, actor: "user", source: "app", body: "Spoke to the recruiter.", edited_at: null },
+      { kind: "event", id: 6, created_at: changeAt, actor: "user", source: "app", event_type: "updated", from_stage: "researching", to_stage: "applied", changed: ["stage"] },
+    ];
+    // The page's clock is ten days behind the real one: a feed that reads the
+    // real clock would call these entries ten days older.
+    expect(ago(commentAt), "the fixture tells the two clocks apart").not.toBe(ago(commentAt, NOW));
+    expect(ago(changeAt), "the fixture tells the two clocks apart").not.toBe(ago(changeAt, NOW));
+
+    renderWorkspace();
+
+    const stamped = (iso: string) => within(activity()).getByText((_, node) => node?.tagName === "TIME" && node.getAttribute("datetime") === iso);
+    expect(stamped(commentAt)).toHaveTextContent(ago(commentAt, NOW));
+    expect(stamped(changeAt)).toHaveTextContent(ago(changeAt, NOW));
   });
 });
 
