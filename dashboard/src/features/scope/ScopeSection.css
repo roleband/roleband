@@ -3,7 +3,7 @@
  * once.
  *
  * TYPE. The font-size literals here are held deliberately: they are
- * OFF-RAMP (13.5, 12.5, 11.5), and snapping them moves text by 0.5-1.5px,
+ * OFF-RAMP (13.5, 12.5), and snapping them moves text by 0.5px,
  * which is a redesign of this screen and not a token change. Counts and
  * asides take `--app-type-micro`. Whisper is the one type token with a GATED
  * recipe (tokens.test.ts: uppercase + the weight and tracking recipe tokens,
@@ -43,12 +43,12 @@
 .scope-rail-card { padding: var(--app-space-3); border: 1px solid var(--app-border); border-radius: var(--app-radius-lg); background: var(--app-surface); }
 .scope-impact-value.positive { color: var(--app-positive); }
 .scope-impact-value.negative { color: var(--app-danger); }
-.scope-notice { margin: 10px 12px; padding: 9px 11px; border: 1px solid var(--app-warning); border-radius: 8px; color: var(--app-warning); background: var(--app-surface-sunken); font-size: var(--app-type-label); }
+.scope-notice { margin: 10px 12px; padding: 9px 11px; border: 1px solid var(--app-warning); border-radius: var(--app-radius-md); color: var(--app-warning); background: var(--app-surface-sunken); font-size: var(--app-type-label); }
 .scope-notice.bad { border-color: var(--app-danger); color: var(--app-danger); }
 /* On the page itself, not inside a card: it lines up with the column it heads. */
 .profile-setup-unfinished { margin-inline: 0; }
-.scope-impact { margin: 12px; padding: 12px 14px; display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap; border: 1px solid var(--app-border); border-radius: 10px; background: var(--app-surface-sunken); color: var(--app-text-muted); font-size: var(--app-type-micro); }
-.scope-impact-value { color: var(--app-text); font-family: var(--app-font-mono); font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.scope-impact { margin: 12px; padding: 12px 14px; display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap; border: 1px solid var(--app-border); border-radius: var(--app-radius-md); background: var(--app-surface-sunken); color: var(--app-text-muted); font-size: var(--app-type-micro); }
+.scope-impact-value { color: var(--app-text); font-family: var(--app-font-mono); font-size: var(--app-type-stat); font-weight: 700; font-variant-numeric: tabular-nums; }
 .role-head { display: flex; align-items: center; gap: 12px; cursor: pointer; }
 .role-head input { width: 15px; height: 15px; accent-color: var(--app-action); }
 .role-title { margin-right: auto; display: flex; flex-direction: column; }
@@ -58,11 +58,10 @@
 .role-company-disclosure { margin-top: 9px; padding-left: 27px; }
 .role-company-disclosure summary { width: max-content; color: var(--app-text-faint); font-size: var(--app-type-micro); cursor: pointer; }
 .role-company-disclosure .role-companies { padding-left: 0; }
-.role-alias { padding: 3px 8px 3px 4px; border: 1px solid var(--app-border); border-radius: 8px; display: inline-flex; align-items: center; gap: 7px; background: var(--app-surface-sunken); font-size: var(--app-type-micro); }
+.role-alias { padding: 3px 8px 3px 4px; border: 1px solid var(--app-border); border-radius: var(--app-radius-sm); display: inline-flex; align-items: center; gap: 7px; background: var(--app-surface-sunken); font-size: var(--app-type-micro); }
 .scope-action-card .scope-impact { margin: 8px 0; padding: 8px 10px; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 8px; }
-.scope-action-card .scope-impact-value { font-size: 17px; }
 .scope-action-card .ui-btn-primary { width: 100%; }
-.scope-save-confirmation { padding: 10px 12px; border: 1px solid var(--app-positive-line); border-radius: 10px; background: color-mix(in srgb, var(--app-positive) 8%, transparent); color: var(--app-positive); font-size: 11.5px; }
+.scope-save-confirmation { padding: 10px 12px; border: 1px solid var(--app-positive-line); border-radius: var(--app-radius-md); background: color-mix(in srgb, var(--app-positive) 8%, transparent); color: var(--app-positive); font-size: var(--app-type-meta); }
 /* The dock, border, surface, shadow and slide-in are `ui/Sheet` right-docked;
    the padding is this panel's own reading measure. */
 .scope-guide-sheet { padding: 26px; }
@@ -96,7 +95,7 @@
 .scope-step-head { padding: var(--app-space-3) var(--app-space-4); border-bottom: 1px solid var(--app-border); background: var(--app-surface-subtle); }
 .scope-step-note { margin: 7px 0 0; max-width: 72ch; color: var(--app-text-muted); font-size: var(--app-type-label); line-height: 1.5; }
 .scope-step-body { padding: var(--app-space-3) var(--app-space-4) var(--app-space-4); }
-.loc-pick { min-height: 38px; flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px; padding: 6px 10px; border-radius: 8px; cursor: pointer; transition: background var(--app-duration-fast); }
+.loc-pick { min-height: 38px; flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px; padding: 6px 10px; border-radius: var(--app-radius-md); cursor: pointer; transition: background var(--app-duration-fast); }
 .loc-pick:hover { background: var(--app-surface-hover); }
 .loc-pick input { width: 17px; height: 17px; flex: none; accent-color: var(--app-action); }
 .loc-pick-name { font-size: var(--app-type-body); }
@@ -176,7 +175,7 @@
 /* Gated: a tier the selected work never occupies. Dimmed + inert. */
 .stage-cell.gated { opacity: 0.22; cursor: not-allowed; }
 /* Lit band — one stretching layer behind the (transparent) cells. */
-.stage-band { position: absolute; top: 16px; height: 60px; left: var(--band-start); width: var(--band-size); border-radius: 10px; background: var(--app-chosen-wash); box-shadow: inset 0 -2px 0 var(--app-chosen-mark); z-index: 0; pointer-events: none; transition: left 340ms var(--app-ease-travel), width 340ms var(--app-ease-travel); }
+.stage-band { position: absolute; top: 16px; height: 60px; left: var(--band-start); width: var(--band-size); border-radius: var(--app-radius-md); background: var(--app-chosen-wash); box-shadow: inset 0 -2px 0 var(--app-chosen-mark); z-index: 0; pointer-events: none; transition: left 340ms var(--app-ease-travel), width 340ms var(--app-ease-travel); }
 /* Handles: one node each, gliding on the silk curve. Pointer-events off so the
    whole cell underneath is the click target; still keyboard-focusable sliders. */
 .stage-marker { position: absolute; bottom: 5px; left: var(--pos); width: 16px; height: 16px; border-radius: 50%; background: var(--app-action); border: 2px solid var(--app-canvas); box-shadow: 0 0 0 3px var(--app-action-glow); transform: translateX(-50%); z-index: 3; pointer-events: none; transition: left 200ms var(--app-ease-travel), transform 200ms var(--app-ease-travel), box-shadow 200ms ease; }
@@ -219,8 +218,8 @@
   .stage-cells { grid-template-columns: 1fr; height: auto; }
   .stage-cell { flex-direction: row; justify-content: flex-start; gap: 10px; padding: 12px 56px 12px 14px; min-height: 46px; height: auto; }
   .stage-cell + .stage-cell { margin-left: 0; margin-top: -1px; }
-  .stage-cell:first-child { border-radius: 10px 10px 0 0; }
-  .stage-cell:last-child { border-radius: 0 0 10px 10px; }
+  .stage-cell:first-child { border-radius: var(--app-radius-md) var(--app-radius-md) 0 0; }
+  .stage-cell:last-child { border-radius: 0 0 var(--app-radius-md) var(--app-radius-md); }
   .stage-cell.lit { background: var(--app-chosen-wash); }
   .stage-band { display: none; }
   .stage-marker:not(.static) { left: auto; right: 14px; bottom: auto; top: var(--pos); transform: translateY(-50%); }
