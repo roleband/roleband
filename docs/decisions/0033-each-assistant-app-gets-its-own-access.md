@@ -40,9 +40,9 @@ has its own choices, which can only narrow what all apps get.
   the header itself gets that app's access. Every app is still on the
   person's machine, inside the trust boundary of decision 0016, and holding a
   category back from all apps keeps it from every caller.
-- A refusal names the setting for all apps (`agent_access.categories.<c>`,
-  `agent_access.groups.<g>`); the person finds the app's own choice on its
-  card.
+- A refusal names the setting whose change would open the call: the app's own
+  (`agent_access.apps.<app>.categories.<c>`, `agent_access.apps.<app>.groups.<g>`)
+  when it alone holds the category or group back, else the one for all apps.
 - `tests/test_agent_app_access.py` holds the narrowing to the ceiling and the
   per-host refusals.
 

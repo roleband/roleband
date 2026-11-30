@@ -69,6 +69,23 @@ class AgentAccessConfig(BaseModel):
         groups.update({name: "off" for name, choice in own.groups.items() if choice == "off"})
         return self.model_copy(update={"categories": categories, "groups": groups})
 
+    def app_setting(self, app: str, kind: Literal["categories", "groups"], name: str) -> str | None:
+        """The app's own setting when it alone closes a category or a group
+        for `app`, and None when the choices for all apps close it too: a
+        refusal names the setting whose change would open it."""
+        own = next((choices for owner, choices in self.apps.items() if owner == app), None)
+        if own is None:
+            return None
+        if kind == "categories":
+            held = any(key == name and choice == "not_shared" for key, choice in own.categories.items())
+            closed_for_all = any(key == name and choice != "any_model" for key, choice in self.categories.items())
+        else:
+            held = any(key == name and choice == "off" for key, choice in own.groups.items())
+            closed_for_all = not self.allow_writes or any(
+                key == name and choice == "off" for key, choice in self.groups.items()
+            )
+        return f"agent_access.apps.{app}.{kind}.{name}" if held and not closed_for_all else None
+
 
 class AgentAccessChoices(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -94,9 +111,9 @@ def _read(value: object) -> AgentAccessConfig:
 async def set_agent_access(
     session: AsyncSession, config: AgentAccessConfig
 ) -> AgentAccessConfig:
-    """Store `config`. A payload that does not name `categories` or `groups`
-    keeps those stored choices, so a save of the switches alone never resets
-    them.
+    """Store `config`. A payload that does not name `categories`, `groups` or
+    `apps` keeps those stored choices, so a save of the switches alone never
+    resets them.
 
     The row is locked from the read of the stored choices to the write, so a
     save of the switches alone cannot put back choices another save changed

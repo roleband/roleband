@@ -317,7 +317,8 @@ def admitted(descriptor: OperationDescriptor) -> Callable[..., Awaitable[Operati
     async def dependency(request: Request, session: SessionDep) -> OperationContext:
         request.state.agent_session = session
         # Narrowed to the calling app before any check reads it (decision 0033).
-        switches = (await get_agent_access(session)).for_app(request.state.agent_host)
+        access = request.state.agent_access = await get_agent_access(session)
+        switches = access.for_app(request.state.agent_host)
         admit(descriptor, switches)
         workspace_id = await get_workspace_id(session)
         if workspace_id is None:
@@ -513,6 +514,7 @@ class AgentRoute(APIRoute):
             request.state.agent_request_id = request_id_or_new(request.headers.get(REQUEST_ID_HEADER))
             request.state.agent_host = caller(request.headers.get(HOST_HEADER))
             request.state.agent_workspace_id = None
+            request.state.agent_access = None
             request.state.agent_idempotency_key = idempotency_key_of(request) if keyed else None
             heard = request.state.agent_heard = Heard()
             try:
@@ -532,6 +534,7 @@ class AgentRoute(APIRoute):
             except Exception:
                 log.exception("agent operation %s failed", operation)
                 refused = OperationError("internal_error", "The engine failed to answer this operation.")
+            _name_app_setting(request, refused)
             if refused.code in activity.REFUSALS:
                 await _end_request_read(request)
                 await _list_refusal(request, operation, refused)
@@ -583,6 +586,25 @@ async def _list_read(request: Request, descriptor: OperationDescriptor, heard: H
             ),
         )
         await session.commit()
+
+
+def _name_app_setting(request: Request, refused: OperationError) -> None:
+    """Point a refusal at the calling app's own choice when that choice alone
+    closed the category or group. Every refusal is raised with the setting
+    for all apps, wherever in an operation it is raised; only here, where the
+    stored row and the caller are both known, can it tell the two apart."""
+    access: AgentAccessConfig | None = request.state.agent_access
+    if access is None or refused.code not in ("category_disabled", "writes_disabled"):
+        return
+    category, group = refused.details.get("category"), refused.details.get("group")
+    if isinstance(category, str):
+        setting = access.app_setting(request.state.agent_host, "categories", category)
+    elif isinstance(group, str):
+        setting = access.app_setting(request.state.agent_host, "groups", group)
+    else:
+        return
+    if setting is not None:
+        refused.details = {**refused.details, "setting": setting}
 
 
 async def _list_refusal(request: Request, operation: str, refused: OperationError) -> None:

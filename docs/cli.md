@@ -153,7 +153,9 @@ it never saves `allow_writes` on without `enabled`. Each app can also be given
 less than all apps get
 ([decision 0033](decisions/0033-each-assistant-app-gets-its-own-access.md)):
 the engine applies the choices of the app the command names in
-`X-RoleBand-Host`, `other` when it names none.
+`X-RoleBand-Host`, `other` when it names none. A refusal that the app's own
+choice alone makes names `agent_access.apps.<app>.categories.<category>` or
+`agent_access.apps.<app>.groups.<group>`.
 
 No operation sends a message, applies to a job, contacts anyone, deletes data
 or changes these settings. Every pursuit write appends a `pursuit_events` row

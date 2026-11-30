@@ -65,6 +65,7 @@ async def test_a_category_held_back_from_one_app_is_refused_to_that_app_only(api
 
     error = _refused(*await _pursuits(api_client, CODEX), "category_disabled")
     assert error["details"]["category"] == "private_pursuit"
+    assert error["details"]["setting"] == "agent_access.apps.codex.categories.private_pursuit"
 
     for headers in (CLAUDE, None):
         response, body = await _pursuits(api_client, headers)
@@ -85,7 +86,9 @@ async def test_an_app_cannot_open_what_all_apps_hold_back(api_client, workspace)
     await api_client.patch(SETTINGS, json={"categories": {"private_pursuit": "local_only"}})
     await api_client.patch(f"{SETTINGS}/apps/codex", json={"categories": {"private_pursuit": "shared"}})
 
-    _refused(*await _pursuits(api_client, CODEX), "category_disabled")
+    error = _refused(*await _pursuits(api_client, CODEX), "category_disabled")
+    # Opening the app's own choice would change nothing, so the refusal names the one for all apps.
+    assert error["details"]["setting"] == "agent_access.categories.private_pursuit"
     # The control: shared with all apps again, the app's own choice lets it through.
     await api_client.patch(SETTINGS, json={"categories": {"private_pursuit": "any_model"}})
     response, _body = await _pursuits(api_client, CODEX)
@@ -121,6 +124,7 @@ async def test_a_group_off_for_one_app_refuses_its_write_and_lets_another_apps_l
     response = await api_client.patch(path, json=change, headers={**CODEX, IDEMPOTENCY_KEY_HEADER: KEY})
     error = _refused(response, response.json(), "writes_disabled")
     assert error["details"]["group"] == "tracking_progress"
+    assert error["details"]["setting"] == "agent_access.apps.codex.groups.tracking_progress"
 
     response = await api_client.patch(path, json=change, headers={**CLAUDE, IDEMPOTENCY_KEY_HEADER: KEY})
     assert response.status_code == 200, response.json()
@@ -136,7 +140,27 @@ async def test_an_app_cannot_turn_on_a_group_all_apps_have_off(api_client, works
         json={"if_revision": item["revision"], "stage": "applied"},
         headers={**CODEX, IDEMPOTENCY_KEY_HEADER: KEY},
     )
-    _refused(response, response.json(), "writes_disabled")
+    error = _refused(response, response.json(), "writes_disabled")
+    assert error["details"]["setting"] == "agent_access.groups.tracking_progress"
+
+
+async def test_capabilities_list_what_the_calling_app_gets(api_client, workspace):
+    """An assistant plans from `capabilities`: it must not list as available
+    what its own app's choices refuse."""
+    await api_client.patch(f"{SETTINGS}/apps/codex", json={
+        "categories": {"private_pursuit": "not_shared"}, "groups": {"tuning_radar": "off"},
+    })
+
+    async def listed(headers: dict[str, str]) -> dict:
+        response = await api_client.get(f"{PREFIX}/capabilities", params={"view": "full"}, headers=headers)
+        assert response.status_code == 200, response.json()
+        return {entry["operation"]: entry["availability"] for entry in response.json()["data"]["operations"]}
+
+    codex, claude = await listed(CODEX), await listed(CLAUDE)
+    closed = {name for name, state in codex.items() if state["state"] == "unavailable"}
+    assert {"pursuits.list", "pursuits.get"} <= closed
+    assert any(claude[name]["state"] == "available" and codex[name]["reason"] == "writes_disabled" for name in closed)
+    assert all(claude[name] == {"state": "available", "reason": None} for name in closed)
 
 
 # --------------------------------------------------------------------------- #
