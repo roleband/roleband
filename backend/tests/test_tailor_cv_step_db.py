@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import stat
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -192,7 +193,8 @@ async def test_a_cv_you_made_is_kept_for_this_account_and_ticks_the_step(api_cli
     assert cv["media_type"] == "application/pdf" and cv["size_bytes"] == len(PDF) and cv["sent_at"] is None
     files = list(folder.iterdir())
     assert len(files) == 1 and files[0].read_bytes() == PDF and files[0].suffix == ".pdf"
-    assert stat.S_IMODE(files[0].stat().st_mode) == 0o600
+    if sys.platform != "win32":  # Windows has no POSIX file modes.
+        assert stat.S_IMODE(files[0].stat().st_mode) == 0o600
     detail = await _detail(api_client, job)
     assert detail["cv"] == cv
     assert detail["application"]["steps"] == []

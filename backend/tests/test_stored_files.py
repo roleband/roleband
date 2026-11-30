@@ -4,6 +4,7 @@ refused before anything is created."""
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -16,8 +17,9 @@ def test_a_stored_file_is_written_in_its_folder_for_this_account_only(tmp_path: 
     path = write_new(folder, "ab12cd34-5e6f.pdf", b"%PDF-1.7 Ana Ruiz")
     assert path == folder / "ab12cd34-5e6f.pdf"
     assert path.read_bytes() == b"%PDF-1.7 Ana Ruiz"
-    assert path.stat().st_mode & 0o777 == 0o600
-    assert folder.stat().st_mode & 0o777 == 0o700
+    if sys.platform != "win32":  # Windows has no POSIX file modes.
+        assert path.stat().st_mode & 0o777 == 0o600
+        assert folder.stat().st_mode & 0o777 == 0o700
 
 
 def test_a_name_that_reaches_out_of_its_folder_is_refused_and_nothing_is_written(tmp_path: Path) -> None:
