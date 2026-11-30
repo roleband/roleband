@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { rules } from "./cssRules";
-import { SRC, classesIn } from "./recipes";
+import { SRC, classesIn, compareNames, subjectOf, type Source } from "./recipes";
 
 /* docs/ui.md names the shared pieces where they are.
  *
@@ -11,7 +11,18 @@ import { SRC, classesIn } from "./recipes";
  * tier exports must be named there. A shared class the table names is defined
  * in the sheet the table gives; every component `ui/index.ts` exports is named
  * in the document, in code type (`Name`, `ui/Name` or `<Name ...>`).
+ *
+ * The other way round, a class a shared sheet styles is one a screen can pick
+ * up, so the document names it. The shared sheets are the ones under `design/`
+ * that the table points at. A class one of them styles (the subject of a rule,
+ * `ui-` classes left to the primitive tier) is named in the document in code
+ * type, or in `shared-classes-unnamed.json` as `sheet :: .class`, exact match
+ * both ways: a new class that the document does not name fails, and a listed
+ * class fails once the document names it or the sheet drops it, until its line
+ * is deleted. Being on the list is an inventory entry, not an endorsement.
  */
+
+const UNNAMED_LIST = "design/shared-classes-unnamed.json";
 
 const DOC = readFileSync(join(SRC, "../../docs/ui.md"), "utf8");
 const INDEX = readFileSync(join(SRC, "ui/index.ts"), "utf8");
@@ -35,6 +46,31 @@ function sharedClassRows(markdown: string): { classes: string[]; sheet: string }
 
 const definedIn = (css: string, name: string) =>
   rules(css).some((rule) => rule.selectors.some((selector) => classesIn(selector).includes(name)));
+
+/** The sheets under `design/` the table points at. */
+const sharedSheets = (markdown: string) =>
+  [...new Set(sharedClassRows(markdown).map((row) => row.sheet).filter((sheet) => sheet.startsWith("design/")))];
+
+const classNamedIn = (markdown: string, name: string) =>
+  new RegExp("`[^`\\n]*\\." + name + "(?![\\w-])[^`\\n]*`").test(markdown);
+
+/** `sheet :: .class` for every class a sheet styles that the document never
+ *  names in code type, with the first line that styles it. */
+function unnamedSharedClasses(markdown: string, sheets: readonly Source[]): Map<string, string[]> {
+  const found = new Map<string, string[]>();
+  for (const [rel, css] of sheets) {
+    for (const rule of rules(css)) {
+      for (const selector of rule.selectors) {
+        for (const name of classesIn(subjectOf(selector))) {
+          const key = `${rel} :: .${name}`;
+          if (name.startsWith("ui-") || found.has(key) || classNamedIn(markdown, name)) continue;
+          found.set(key, [`${rel}:${rule.line}`]);
+        }
+      }
+    }
+  }
+  return found;
+}
 
 /** The components the tier exports: value exports named in PascalCase. */
 function exportedComponents(index: string): string[] {
@@ -61,6 +97,37 @@ describe("the primitive tier in docs/ui.md", () => {
       `docs/ui.md (The primitive tier) names classes their sheet does not define. ` +
         `Correct the row, or the sheet it points at:\n  ${missing.join("\n  ")}`,
     ).toEqual([]);
+  });
+
+  describe("names every class its shared sheets style", () => {
+    const list: string[] = JSON.parse(readFileSync(join(SRC, UNNAMED_LIST), "utf8"));
+    const sheets = sharedSheets(DOC).map((sheet) => [sheet, readFileSync(join(SRC, sheet), "utf8")] as const);
+    const found = unnamedSharedClasses(DOC, sheets);
+    const { added, stale } = compareNames(list, found);
+
+    it("keeps its list sorted and unique, so a diff reads as a diff", () => {
+      expect(list).toEqual([...new Set(list)].sort());
+    });
+
+    it("finds no new shared class the document does not name", () => {
+      expect(
+        added,
+        `These classes are styled in a shared sheet and docs/ui.md never names ` +
+          `them:\n  ` +
+          added.map((name) => `${name}  (${found.get(name)!.join(", ")})`).join("\n  ") +
+          `\nAdd a row for each to the shared class table in "The primitive ` +
+          `tier", with the job it does, or keep a class one screen uses in that ` +
+          `screen's sheet. Neither is a reason to add it to ${UNNAMED_LIST}.`,
+      ).toEqual([]);
+    });
+
+    it("drops a listed class once the document names it or its sheet drops it", () => {
+      expect(
+        stale,
+        `These entries in ${UNNAMED_LIST} are now named in docs/ui.md or no ` +
+          `longer styled by their sheet. Delete them in this change:\n  ${stale.join("\n  ")}`,
+      ).toEqual([]);
+    });
   });
 
   it("names every component ui/index.ts exports", () => {
@@ -95,6 +162,22 @@ describe("the primitive tier scan can see a gap", () => {
     expect(definedIn(css, "probe-form-actions")).toBe(true);
     expect(definedIn(css, "probe-form-act")).toBe(false);
     expect(definedIn(css, "panel")).toBe(false);
+  });
+
+  it("reports a shared class the document does not name, and only that", () => {
+    const sheets: Source[] = [
+      ["design/overlays.css", ".panel { padding: 0; } .panel:hover > .probe-new { color: red; } .ui-btn.is-on { margin: 0; }"],
+      ["design/probe.css", ".probe-form { display: grid; > .probe-form-actions { gap: 0; } } .probe-form .probe-aside { gap: 0; }"],
+    ];
+    expect(sharedSheets(doc)).toEqual(["design/overlays.css", "design/probe.css"]);
+    expect([...unnamedSharedClasses(doc, sheets).keys()]).toEqual([
+      "design/overlays.css :: .probe-new",
+      "design/overlays.css :: .is-on",
+      "design/probe.css :: .probe-aside",
+    ]);
+    const named = doc.replace("`.panel`", "`.panel`, with `.panel > .probe-new` and `.is-on`");
+    expect([...unnamedSharedClasses(named, sheets).keys()]).toEqual(["design/probe.css :: .probe-aside"]);
+    expect(classNamedIn("A `.probe-form-actions` row and plain .probe-form prose.", "probe-form")).toBe(false);
   });
 
   it("reads value exports, never types, hooks or constants, and needs the name in code type", () => {
