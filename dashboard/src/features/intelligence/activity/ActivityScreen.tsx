@@ -7,7 +7,7 @@ import { useMeasuredCssSize } from "../../../hooks/useMeasuredCssSize";
 import { PageHeader } from "../../../patterns/PageHeader";
 import { useSearchParam } from "../../../routing/useSearchParam";
 import {
-  AsyncBoundary, Button, EmptyState, FilterChip, Icon, Menu, MenuGroup, MenuRadio, RouterLink, SearchField,
+  AsyncBoundary, Button, EmptyState, FilterChip, Icon, Menu, MenuGroup, MenuRadio, RouterLink, SEARCH_DEBOUNCE_MS, SearchField,
 } from "../../../ui";
 import { ActivityInspector, ActivityInspectorNote } from "./ActivityInspector";
 import { ActivityList } from "./ActivityList";
@@ -49,8 +49,6 @@ import {
 
 /** The engine's page size: the list asks for its default. */
 const PAGE_SIZE = 50;
-/** The Board's search debounce; a keystroke is not a query. */
-const SEARCH_DEBOUNCE_MS = 250;
 
 const KINDS = ["all", "change", "read", "refused"] as const;
 type KindFilter = (typeof KINDS)[number];

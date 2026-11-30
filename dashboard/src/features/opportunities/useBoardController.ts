@@ -10,7 +10,7 @@ import { useSyncEpoch } from "../../context/SyncState";
 import { DEFAULT_FILTERS, Facets, Filters, Job, JobList as JobListData, JobSort, api } from "../../api";
 import { useJobWorkspace } from "../../context/JobWorkspace";
 import { useBoardQuery, useMissionActions, useMissionState } from "../../context/MissionState";
-import { useToast } from "../../ui";
+import { SEARCH_DEBOUNCE_MS, useToast } from "../../ui";
 import { useAsyncResource, useRefetchOn } from "../../hooks/useAsyncResource";
 import { usePickArrivals } from "../../hooks/picksDot";
 import { useRoleSaves } from "../../hooks/useRoleSaves";
@@ -231,7 +231,7 @@ export function useBoardController({
           // related section the new query does not have.
           return { ...f, q: search, sort, offset: 0, include_related: false };
         }),
-      250
+      SEARCH_DEBOUNCE_MS
     );
     return () => clearTimeout(t);
   }, [search, setFilters, defaultSort]);

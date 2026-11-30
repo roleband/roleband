@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import type { ReactElement } from "react";
@@ -176,22 +176,27 @@ describe("NotificationScreen — search", () => {
     vi.mocked(api.notifications).mockImplementation(async () => list());
   });
 
-  it("asks the server after the debounce, from the first page, and not per keystroke", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+  /* The clock is faked only once the screen has loaded, and without
+     shouldAdvanceTime: real time leaking into the fake clock would blur the
+     one millisecond this test turns on. */
+  it("asks the server 250 ms after the last keystroke, from the first page, and not per keystroke", async () => {
+    render(withProviders(<NotificationScreen />));
+    await screen.findByRole("button", { name: "Mark all read" });
+    const field = screen.getByRole("searchbox", { name: "Search notifications" });
+    const calls = () => vi.mocked(api.notifications).mock.calls.length;
+    const before = calls();
+    vi.useFakeTimers();
     try {
-      render(withProviders(<NotificationScreen />));
-      await screen.findByRole("button", { name: "Mark all read" });
-      const before = vi.mocked(api.notifications).mock.calls.length;
+      fireEvent.change(field, { target: { value: "go" } });
+      act(() => vi.advanceTimersByTime(200));
+      // A keystroke inside the wait starts it again.
+      fireEvent.change(field, { target: { value: "goo" } });
+      act(() => vi.advanceTimersByTime(249));
+      expect(calls()).toBe(before);
 
-      const field = screen.getByRole("searchbox", { name: "Search notifications" });
-      await userEvent.type(field, "goo", { advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
-      expect(vi.mocked(api.notifications).mock.calls.length).toBe(before);
-
-      await act(async () => {
-        vi.advanceTimersByTime(300);
-      });
-      await waitFor(() => expect(lastParams()).toMatchObject({ q: "goo", offset: 0 }));
-      expect(vi.mocked(api.notifications).mock.calls.length).toBe(before + 1);
+      act(() => vi.advanceTimersByTime(1));
+      expect(calls()).toBe(before + 1);
+      expect(lastParams()).toMatchObject({ q: "goo", offset: 0 });
     } finally {
       vi.useRealTimers();
     }
