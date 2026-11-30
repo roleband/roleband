@@ -128,6 +128,20 @@ test("the labelled funnel shows the pool, live effect and stable desktop frame",
   await expect(outcome.locator("strong")).toHaveText("1");
   await expect(outcome.locator("span")).toHaveText("role fits");
   await expect(progress.locator(".walk-progress-line")).toHaveText("20% of all roles");
+  // The save card's figure is the app's standalone numeral: the stat size, on
+  // one line with its caption, inside its box.
+  const figure = review(page).locator(".scope-impact-value");
+  await expect(figure).toHaveText("-2");
+  expect(await figure.evaluate((el) => getComputedStyle(el).fontSize)).toBe(
+    await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--app-type-stat").trim()),
+  );
+  const figureBox = (await figure.boundingBox())!, impactBox = (await review(page).locator(".scope-impact").boundingBox())!;
+  expect(figureBox.y).toBeGreaterThanOrEqual(impactBox.y);
+  expect(figureBox.y + figureBox.height).toBeLessThanOrEqual(impactBox.y + impactBox.height);
+  const caption = (await review(page).locator(".scope-impact > span").last().boundingBox())!;
+  expect(caption.x).toBeGreaterThanOrEqual(figureBox.x + figureBox.width);
+  expect(caption.y + caption.height / 2).toBeGreaterThan(figureBox.y);
+  expect(caption.y + caption.height / 2).toBeLessThan(figureBox.y + figureBox.height);
   await expect(stripButton(page, "World")).toHaveAccessibleName("World");
   await expect(stripButton(page, "Discipline")).toHaveAccessibleName("Discipline");
   await expect(page.getByRole("region", { name: "Your picks" })).toHaveCount(0);
