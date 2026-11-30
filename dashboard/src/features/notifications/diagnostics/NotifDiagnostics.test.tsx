@@ -1,4 +1,4 @@
-import { render as rtlRender, screen, waitFor } from "@testing-library/react";
+import { render as rtlRender, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { MemoryRouter } from "react-router-dom";
@@ -196,6 +196,26 @@ describe("NotificationScreen diagnostics disclosure", () => {
     expect(screen.getByRole("row", { name: /apple 2442 389/ })).toBeInTheDocument();
     expect(screen.getByRole("row", { name: /google 553 191/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Hide details" })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("a copied report keeps its drift context apart and each source's status", async () => {
+    /* A copy joins adjacent inline elements with nothing, so the message and
+       its context chip need a real space between them, or they paste as
+       "…for runstatus=401". A status badge is chrome unless it says it is a
+       row's fact; without the mark a pasted row loses its status. */
+    const user = setupUser();
+    render(<NotificationScreen />);
+    await screen.findByText("Sync completed with warnings");
+    await user.click(screen.getByRole("button", { name: "Show details" }));
+
+    const context = await screen.findByText(/status=401 req=200672287-0836/);
+    expect(context.parentElement!.textContent).toBe(
+      "detail access blocked after CSRF refresh; hydration disabled for run status=401 req=200672287-0836",
+    );
+    for (const [row, status] of [[/apple 2442 389/, "1 drift"], [/google 553 191/, "ok"]] as const) {
+      const badge = within(screen.getByRole("row", { name: row })).getByText(status);
+      expect(badge, `the ${status} badge stays out of a copied row`).toHaveAttribute("data-selection", "content");
+    }
   });
 
   it("copies the short text from the collapsed row", async () => {

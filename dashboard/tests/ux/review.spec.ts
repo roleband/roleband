@@ -153,15 +153,14 @@ test("description comparison reveals and filters detected passage differences", 
   await expect(page.getByRole("button", { name: /Same role/ })).toBeInViewport();
 });
 
-/* The ledger's heads and tags are labels (docs/ui.md, "Text selection"): a
-   drag down the compared values copies the values and skips the field names
-   and "Same" tags between them, and a drag across the column heads copies
-   nothing. The drag runs from the title's value to the Level value, each
-   point on the value's own text. The window is tall enough that the rows
-   dragged over stay clear of the fixed console. "Status" is not
-   checked: the folded run's range ("Status–Age") is selectable text the drag
-   passes. */
-test("a drag down the ledger copies its values and none of its labels", async ({ page, isMobile }) => {
+/* The ledger is a table people copy whole, and the top-left head is where a
+   drag to copy a table starts (docs/ui.md, "Text selection"). In Chromium a
+   drag that starts on unselectable text selects nothing at all, so the heads
+   stay selectable and travel with the values: the copy reads as a table when
+   pasted. The drag runs from the "Field" head to the Level value, each point
+   on its own text. The window is tall enough that the rows dragged over stay
+   clear of the fixed console. */
+test("a drag from the ledger's top-left head copies the heads with the values", async ({ page, isMobile }) => {
   test.skip(isMobile, "drag-to-select is a pointer gesture; touch selects by long-press");
   await page.setViewportSize({ width: 1440, height: 1100 });
   await page.goto("/review");
@@ -189,22 +188,16 @@ test("a drag down the ledger copies its values and none of its labels", async ({
     const { left, right, top, height } = range.getBoundingClientRect();
     return { x: at === "start" ? left + 2 : right - 1, y: top + height / 2 };
   }, edge);
-  const start = await onText(title, "start");
+  const field = ledger.getByRole("columnheader", { name: "Field" });
+  const start = await onText(field, "start");
   const end = await onText(level, "end");
   const consoleTop = (await page.getByRole("region", { name: "Make a decision" }).boundingBox())!.y;
   expect(end.y, "the Level row is under the decision console").toBeLessThan(consoleTop);
-  const values = await selectionAfterDrag(start, end);
-  expect(values).toContain("Staff Software Engineer");
-  expect(values).toMatch(/Staff$/);
-  for (const label of ["Same", "Title", "fields", "Level"]) {
-    expect(values, `the "${label}" label was copied`).not.toMatch(new RegExp(`\\b${label}\\b`, "i"));
-  }
-
-  const heads = (await ledger.getByRole("row").first().boundingBox())!;
-  expect(await selectionAfterDrag(
-    { x: heads.x + 4, y: heads.y + heads.height / 2 },
-    { x: heads.x + heads.width - 4, y: heads.y + heads.height / 2 },
-  )).toBe("");
+  const copied = await selectionAfterDrag(start, end);
+  // The heads are uppercased by CSS, and a copy carries that case.
+  expect(copied).toMatch(/^Field Earlier posting Newer posting Title\b/i);
+  expect(copied).toContain("Staff Software Engineer");
+  expect(copied).toMatch(/\bLevel Same Staff$/i);
 });
 
 test("decision history is a full workspace and past choices can be expanded and changed", async ({ page }) => {

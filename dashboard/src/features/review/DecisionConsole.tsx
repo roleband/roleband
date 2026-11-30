@@ -115,7 +115,7 @@ export function DecisionBar({
   return (
     <section className="review-decision-bar" aria-label={duplicatesDecisionConsoleMakeADecision2({ choice: (current) ? "yes" : "no" })}>
       <div className="review-decision-intro">
-        <span className="eyebrow">{duplicatesDecisionConsoleYourJudgment({ choice: (current) ? "yes" : "no" })}</span>
+        <span className="eyebrow" data-selection="chrome">{duplicatesDecisionConsoleYourJudgment({ choice: (current) ? "yes" : "no" })}</span>
         <strong>{duplicatesDecisionConsoleWhatIsTheRelationship()}</strong>
       </div>
       <div className="review-decision-options">

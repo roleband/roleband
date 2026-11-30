@@ -139,7 +139,7 @@ export function PrivacySection() {
             {state.blocked_by && (
               <CardMessage tone="info" role="status">{privacySettingsBlocked({ switch: state.blocked_by })}</CardMessage>
             )}
-            <h3 className="eyebrow privacy-settings-question">{privacyConsentTitle()}</h3>
+            <h3 className="eyebrow privacy-settings-question" data-selection="chrome">{privacyConsentTitle()}</h3>
             {GROUPS.map((name) => {
               const group = state.groups.find((item) => item.group === name);
               if (!group) return null;

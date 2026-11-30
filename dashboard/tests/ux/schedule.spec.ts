@@ -515,7 +515,7 @@ test("the clock resists text selection while the agenda beside it stays copyable
   expect(await page.evaluate(() => String(getSelection()))).toContain("1,112 companies");
 });
 
-test("a drag across the schedule copies its values and none of its labels", async ({ page, isMobile }) => {
+test("a drag that starts on a schedule label copies the label with its values", async ({ page, isMobile }) => {
   test.skip(isMobile, "drag-to-select is a pointer gesture; touch selects by long-press");
   await mockGet(page, "/api/schedule?**", (route) => route.fulfill({ json: timerSchedule }));
   await page.setViewportSize({ width: 1440, height: 1100 });
@@ -539,31 +539,44 @@ test("a drag across the schedule copies its values and none of its labels", asyn
     return { x: at === "start" ? rect.left + 2 : rect.right - 1, y: rect.top + rect.height / 2 };
   }, edge);
 
-  // The policy strip: each figure stays selectable, its name does not.
+  /* In Chromium a drag that starts on unselectable text selects nothing at
+     all, so a label that names a value stays selectable and travels with it
+     (docs/ui.md, "Text selection"). Labels are uppercased by CSS, and a copy
+     carries that case, so the comparisons ignore case. */
+
+  // The policy strip: a drag from the first name to the last figure takes
+  // each name with its figure.
   const strip = region.getByRole("group", { name: "Scheduler policy" });
   const figures = strip.locator("b");
   await expect(figures).toHaveCount(3);
-  const policy = await selectionAfterDrag(await onText(figures.first(), "start"), await onText(figures.last(), "end"));
-  expect(policy).toMatch(/2 max$/);
-  // The labels are uppercased by CSS, and a copy carries that case.
-  for (const label of ["Full scan", "Sites at once"]) {
-    expect(policy, `the "${label}" label was copied`).not.toMatch(new RegExp(`\\b${label}\\b`, "i"));
-  }
+  const policy = await selectionAfterDrag(
+    await onText(strip.getByText("Quick scan interval", { exact: true }), "start"),
+    await onText(figures.last(), "end"),
+  );
+  expect(policy).toMatch(/^Quick scan interval 6 h\b/i);
+  expect(policy).toMatch(/\bFull scan 24 h\b/i);
+  expect(policy).toMatch(/\bSites at once 2 max$/i);
 
-  // The companies' ledger: a row's company is copied, the column heads are not.
+  // The companies' ledger: a drag from the top-left head takes the column
+  // heads with the rows, each time with its interval, and each row's status
+  // badge.
   await region.getByRole("button", { name: "Every company's scans" }).click();
   const table = page.getByRole("dialog", { name: "Every company's scans" }).getByRole("table").first();
   await expect(table).toBeVisible();
   // The sheet slides in; text measured mid-slide is not where the pointer lands.
   await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
-  const company = table.getByRole("row").nth(1).getByRole("cell").first().locator("strong");
-  const lastRow = table.getByRole("row").last().getByRole("cell").first().locator("strong");
-  const companies = await selectionAfterDrag(await onText(company, "start"), await onText(lastRow, "end"));
+  const lastRow = table.getByRole("row").last();
+  const status = lastRow.locator(".ui-badge");
+  await expect(status).toHaveCount(1);
+  const companies = await selectionAfterDrag(
+    await onText(table.getByRole("columnheader", { name: "Company" }), "start"),
+    await onText(status, "end"),
+  );
+  expect(companies).toMatch(/^Company Quick scan Full scan Status\b/i);
   expect(companies).toContain("OpenAI");
-  expect(companies, "a column head was copied").not.toMatch(/\bLast full scan\b|\bCompany\b/);
-  const heads = (await table.getByRole("row").first().boundingBox())!;
-  expect(await selectionAfterDrag(
-    { x: heads.x + 4, y: heads.y + heads.height / 2 },
-    { x: heads.x + heads.width - 4, y: heads.y + heads.height / 2 },
-  )).toBe("");
+  /* The time and its interval chip are two inline pieces; a copy joins
+     adjacent inline elements with nothing, so without a real space between
+     them "16:00" and "6 h" paste as "16:006 h". */
+  expect(companies).toContain("16:00 6 h");
+  expect(companies).toMatch(new RegExp(`${(await status.innerText()).trim()}$`));
 });
