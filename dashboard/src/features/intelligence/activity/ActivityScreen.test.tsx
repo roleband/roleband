@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -348,15 +348,30 @@ describe("ActivityScreen: filters and pages", () => {
     expect(button(msg("activity-app-any"))).toBeInTheDocument();
   });
 
-  it("searches on the server once typing pauses", async () => {
-    const user = userEvent.setup();
+  /* The clock is faked only once the screen has loaded, and without
+     shouldAdvanceTime: real time leaking into the fake clock would blur the
+     one millisecond this test turns on. */
+  it("searches on the server 250 ms after the last keystroke, and not per keystroke", async () => {
     renderScreen();
     await screen.findByText(ASKED_OFFER);
-    await user.type(screen.getByRole("searchbox", { name: msg("activity-search") }), "contoso");
-    await waitFor(() => expect(lastParams()).toMatchObject({ q: "contoso" }));
-    const asked = vi.mocked(api.agentActivity).mock.calls.map(([params]) => params.q);
-    // A keystroke is not a query.
-    expect(asked).not.toContain("c");
+    const field = screen.getByRole("searchbox", { name: msg("activity-search") });
+    const calls = () => vi.mocked(api.agentActivity).mock.calls.length;
+    const before = calls();
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(field, { target: { value: "cont" } });
+      act(() => vi.advanceTimersByTime(200));
+      // A keystroke inside the wait starts it again.
+      fireEvent.change(field, { target: { value: "contoso" } });
+      act(() => vi.advanceTimersByTime(249));
+      expect(calls()).toBe(before);
+
+      act(() => vi.advanceTimersByTime(1));
+      expect(calls()).toBe(before + 1);
+      expect(lastParams()).toMatchObject({ q: "contoso", cursor: null });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("pages older by the cursor it was given, back newer, and starts over on a filter", async () => {

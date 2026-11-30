@@ -429,6 +429,33 @@ describe("Board reads", () => {
     expect(lastList()).toMatchObject({ q: "platform", sort: "relevance" });
   });
 
+  /* The clock is faked only once the mount's own wait has run out, and
+     without shouldAdvanceTime: real time leaking into the fake clock would
+     blur the one millisecond this test turns on. */
+  it("asks for a typed query 250 ms after the last keystroke, and not per keystroke", async () => {
+    const { result, rerender } = renderHook((props) => useBoardController(props), { initialProps: lens });
+    await waitFor(() => expect(result.current.list).toEqual(direct));
+    await act(async () => { await new Promise((r) => setTimeout(r, 300)); });
+    const before = listCalls();
+    vi.useFakeTimers();
+    try {
+      app.search = "plat";
+      rerender(lens);
+      act(() => vi.advanceTimersByTime(200));
+      // A keystroke inside the wait starts it again.
+      app.search = "platform";
+      rerender(lens);
+      act(() => vi.advanceTimersByTime(249));
+      expect(listCalls()).toBe(before);
+
+      act(() => vi.advanceTimersByTime(1));
+      expect(listCalls()).toBe(before + 1);
+      expect(lastList()).toMatchObject({ q: "platform", sort: "relevance", offset: 0 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("a finished scan offers the changed list and moves no row until it is taken", async () => {
     const first = { ...jobListFixture, total: 2, items: [jobFixture, { ...jobFixture, id: 2, title: "Second" }] };
     const after = { ...first, total: 3, items: [{ ...jobFixture, id: 3, title: "Third" }, ...first.items] };
