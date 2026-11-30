@@ -181,21 +181,21 @@ export const googleWithSharedBenefitDetail = {
 
 /** The Companies route with Google and Reddit, both outside the dataset. */
 export async function installCompanyProfileRoutes(page: Page) {
-  await page.route("/api/stats", (r) => r.fulfill({ json: statsFixture }));
-  await page.route("/api/status", (r) => r.fulfill({ json: statusFixture }));
+  await mockGet(page, "/api/stats", (r) => r.fulfill({ json: statsFixture }));
+  await mockGet(page, "/api/status", (r) => r.fulfill({ json: statusFixture }));
   await mockGet(page, "/api/facets**", (r) => r.fulfill({ json: facetsFixture }));
-  await page.route("/api/notifications**", (r) => r.fulfill({ json: notificationsFixture }));
-  await page.route("/api/jobs/*/similar**", (r) => r.fulfill({ json: { scope: "cross", items: [] } }));
-  await page.route("/api/jobs/101", (r) => r.fulfill({ json: jobFixture }));
-  await page.route("/api/jobs?**", (r) => r.fulfill({ json: jobListFixture }));
-  await page.route("/api/company-profiles", (r) => r.fulfill({ json: listFixture }));
-  await page.route("/api/statistics/levels", (r) => r.fulfill({ json: levelGuideFixture }));
-  await page.route("/api/company-profiles/google/prices**", (r) =>
+  await mockGet(page, "/api/notifications**", (r) => r.fulfill({ json: notificationsFixture }));
+  await mockGet(page, "/api/jobs/*/similar**", (r) => r.fulfill({ json: { scope: "cross", items: [] } }));
+  await mockGet(page, "/api/jobs/101", (r) => r.fulfill({ json: jobFixture }));
+  await mockGet(page, "/api/jobs?**", (r) => r.fulfill({ json: jobListFixture }));
+  await mockGet(page, "/api/company-profiles", (r) => r.fulfill({ json: listFixture }));
+  await mockGet(page, "/api/statistics/levels", (r) => r.fulfill({ json: levelGuideFixture }));
+  await mockGet(page, "/api/company-profiles/google/prices**", (r) =>
     r.fulfill({ json: prices("google", "GOOG", 213.95, -0.48) }));
-  await page.route("/api/company-profiles/reddit/prices**", (r) =>
+  await mockGet(page, "/api/company-profiles/reddit/prices**", (r) =>
     r.fulfill({ json: prices("reddit", "RDDT", 168.4, 1.21) }));
-  await page.route("/api/company-profiles/google", (r) => r.fulfill({ json: googleDetail }));
+  await mockGet(page, "/api/company-profiles/google", (r) => r.fulfill({ json: googleDetail }));
   await mockGet(page, "/api/company-profiles/reddit", (r) => r.fulfill({ json: redditDetail }));
-  await page.route("/api/companies/*/card", (r) =>
+  await mockGet(page, "/api/companies/*/card", (r) =>
     r.fulfill({ json: companyCardFixture }));
 }

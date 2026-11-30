@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { msg } from "../../../src/test/msg";
+import { mockGet } from "../../../tests/ux/fixtures";
 import {
   googleWithSharedBenefitDetail,
   installCompanyProfileRoutes,
@@ -16,8 +17,8 @@ import type { MoveProofState } from "./state";
    in edit mode, draws the review choices with their sources. */
 const routes = async (page: Page) => {
   await installCompanyProfileRoutes(page);
-  await page.route("/api/company-profiles", (r) => r.fulfill({ json: researchedListFixture }));
-  await page.route("/api/company-profiles/google", (r) => r.fulfill({ json: googleWithSharedBenefitDetail }));
+  await mockGet(page, "/api/company-profiles", (r) => r.fulfill({ json: researchedListFixture }));
+  await mockGet(page, "/api/company-profiles/google", (r) => r.fulfill({ json: googleWithSharedBenefitDetail }));
 };
 
 /* The price chart draws after its chunk loads; a capture taken before that

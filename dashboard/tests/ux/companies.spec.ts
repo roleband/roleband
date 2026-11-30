@@ -639,13 +639,10 @@ test.describe("the company roster", () => {
   });
 });
 
-/* How offers are built and Benefits, in a real browser at a desktop and a
- * phone width: the atlas's facts with who states them, the two offer fields
- * kept apart from the identity facts, and an estimate shown as one. */
 test("a drag across a profile copies its values and none of its labels", async ({ page, isMobile }) => {
   test.skip(isMobile, "drag-to-select is a pointer gesture; touch selects by long-press");
-  await page.route("/api/company-profiles", (r) => r.fulfill({ json: researchedListFixture }));
-  await page.route("/api/company-profiles/google", (r) => r.fulfill({ json: googleWithSharedBenefitDetail }));
+  await mockGet(page, "/api/company-profiles", (r) => r.fulfill({ json: researchedListFixture }));
+  await mockGet(page, "/api/company-profiles/google", (r) => r.fulfill({ json: googleWithSharedBenefitDetail }));
   await page.setViewportSize({ width: 1440, height: 1100 });
   await page.goto("/company/google");
 
@@ -708,6 +705,9 @@ test("a drag across a profile copies its values and none of its labels", async (
   for (const name of groupNames) expect(named(list, name), `the group head "${name}" was copied`).toBe(false);
 });
 
+/* How offers are built and Benefits, in a real browser at a desktop and a
+ * phone width: the atlas's facts with who states them, the two offer fields
+ * kept apart from the identity facts, and an estimate shown as one. */
 test("a profile says how offers are built and labels a benefit estimate", async ({ page }) => {
   await page.goto("/company/google");
   const offers = page.locator(".panel").filter({ has: page.getByRole("heading", { name: msg("profiles-offer-heading") }) });
