@@ -127,6 +127,15 @@ body[data-material="register"] .settings-design-system {
   font: inherit;
 }
 
+/* A text area holds lines, not one value centred in the box, so the shared
+ * rule's zero block inset puts its first and last line on the border. It
+ * keeps the side inset above and takes the block inset of the Workspace's own
+ * text areas (`.app-composer textarea`); with the line's half-leading, the
+ * first line then sits about as far from the top edge as from the side. */
+.ledger-form textarea {
+  padding-block: var(--app-space-2);
+}
+
 .ledger-form input::placeholder { color: var(--app-text-faint); }
 
 /* Child selector deliberately: `.ledger-form > div` above sets `display: grid`
