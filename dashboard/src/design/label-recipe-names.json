@@ -1,11 +1,8 @@
 [
   "design/materials/register-material.css :: .ledger-form label",
   "design/settings.css :: .section-title",
-  "features/applications/applications.css :: .app-interview-label",
-  "features/applications/applications.css :: .app-interview-optional-head",
   "features/applications/applications.css :: .app-panel-title",
   "features/applications/applications.css :: .app-section-name",
-  "features/applications/applications.css :: .app-ws-label",
   "features/companies/CompaniesSection.css :: .ledger-colhead",
   "features/companies/CompaniesSection.css :: .ledger-index-label",
   "features/company-profiles/company-profiles.css :: .fresh-dot",
