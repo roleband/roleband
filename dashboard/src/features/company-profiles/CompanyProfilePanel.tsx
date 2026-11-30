@@ -171,7 +171,7 @@ function Field({
         conflicts.length ? " has-conflict" : ""
       }${open ? " is-enriching" : ""}`}
     >
-      <span className="prof-field-l">{FIELD_LABEL[name] ?? name}</span>
+      <span className="eyebrow prof-field-l">{FIELD_LABEL[name] ?? name}</span>
       <span className="prof-field-v">
         {href ? (
           <a className="prof-link" href={href} target="_blank" rel="noreferrer" title={href}>
@@ -408,7 +408,7 @@ function OfferCard({
         {OFFER_FIELDS.map((name) => fieldRow(name, unknown.has(name)))}
         {(policy?.facts ?? []).map((f) => (
           <div className="prof-field" key={f.fact}>
-            <span className="prof-field-l">{profilesOfferFact({ fact: f.fact })}</span>
+            <span className="eyebrow prof-field-l">{profilesOfferFact({ fact: f.fact })}</span>
             <span className={`prof-field-v${f.stated_by ? "" : " is-unknown"}`}>
               {f.stated_by ? offerValue(f) : profilesOfferSearchedNotFound()}
             </span>
@@ -650,7 +650,7 @@ export function CompanyProfilePanel({
               className={`prof-field needs-review${enriching ? " is-enriching" : ""}`}
               key={item.field}
             >
-              <span className="prof-field-l">{FIELD_LABEL[item.field] ?? item.field}</span>
+              <span className="eyebrow prof-field-l">{FIELD_LABEL[item.field] ?? item.field}</span>
               <span className="prof-field-v">—</span>
               <span className="prof-field-meta">
                 {!enriching && (
@@ -761,7 +761,7 @@ export function CompanyProfilePanel({
               <div className="benefit-group" key={group.category}>
                 {/* A taxonomy category; labels the taxonomy does not map sit
                     under `other` by their own names. */}
-                <h4>{profilesBenefitsCategory({ category: group.category })}</h4>
+                <h4 className="eyebrow eyebrow-muted">{profilesBenefitsCategory({ category: group.category })}</h4>
                 {group.items.some(hasRow) && (
                   <ul className="benefit-list">
                     {group.items.filter(hasRow).map((b, index) => (
@@ -784,7 +784,7 @@ export function CompanyProfilePanel({
                 than under each benefit it names. */}
             {data.benefit_notes.length > 0 && (
               <div className="benefit-group" data-testid="benefit-notes">
-                <h4>{profilesBenefitsShared()}</h4>
+                <h4 className="eyebrow eyebrow-muted">{profilesBenefitsShared()}</h4>
                 <ul className="benefit-list benefit-notes">
                   {data.benefit_notes.map((note) => (
                     <li key={note.text}>

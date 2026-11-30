@@ -159,7 +159,7 @@ export function FieldReview({
             aria-label={profilesFieldReviewSetToFrom({ label: String(label), field: String(displayValue(item.field, c.value)), source_label: sourceText(c.source, sourceNames) })}
           >
             <span className="prof-review-choice-v">{displayValue(item.field, c.value)}</span>
-            <span className="prof-review-choice-s"><SourceLabel source={c.source} names={sourceNames} /></span>
+            <span className="eyebrow prof-review-choice-s"><SourceLabel source={c.source} names={sourceNames} /></span>
             {suggested && <span className="prof-review-suggested">{profilesFieldReviewSuggested()}</span>}
           </Button>
         );

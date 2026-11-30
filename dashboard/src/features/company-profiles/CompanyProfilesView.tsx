@@ -192,7 +192,7 @@ function RosterGroupView({
   const Head = level === "section" ? "h3" : "h4";
   return (
     <section className={level === "section" ? "prof-group prof-group-section" : "prof-group prof-group-fold"} aria-label={label}>
-      <Head className="prof-group-head">
+      <Head className={level === "section" ? "eyebrow eyebrow-muted prof-group-head" : "prof-group-head"}>
         <Button variant="link" className="prof-group-disclose" aria-expanded={open} onClick={onToggle}>
           <Icon name={open ? "chevronUp" : "chevronDown"} size={14} />
           {label}
@@ -539,7 +539,7 @@ export function CompanyProfilesView() {
               {sections.map((section) =>
                 section.key === DATASET_SECTION ? (
                   <section className="prof-section" key={section.key} aria-label={profilesRosterDataset()}>
-                    <h2 className="prof-section-head">
+                    <h2 className="eyebrow eyebrow-muted prof-section-head">
                       <span>{profilesRosterDataset()}</span>
                       <span className="prof-group-count">{section.count}</span>
                     </h2>
