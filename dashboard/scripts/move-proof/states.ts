@@ -1,4 +1,5 @@
 import { companies } from "./states/companies";
+import { compare } from "./states/compare";
 import { intelligence } from "./states/intelligence";
 import { intelligenceErrors } from "./states/intelligence-errors";
 import { pipeline } from "./states/pipeline";
@@ -17,6 +18,7 @@ export type { MoveProofState } from "./states/state";
  *  in each list here, kept in alphabetical order. */
 export const STATE_SETS: Record<string, MoveProofState[]> = {
   companies,
+  compare,
   intelligence,
   "intelligence-errors": intelligenceErrors,
   pipeline,

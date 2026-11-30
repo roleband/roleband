@@ -10,7 +10,6 @@
   "features/company-profiles/company-profiles.css :: .prof-review-suggested",
   "features/company-profiles/company-profiles.css :: .prof-roles-pill",
   "features/company-profiles/company-profiles.css :: .src-chip",
-  "features/compare/compare.css :: .cmp-label",
   "features/intelligence/IntelligenceSection.css :: .intel-access-grid caption",
   "features/intelligence/IntelligenceSection.css :: .intel-access-grid thead th",
   "features/intelligence/IntelligenceSection.css :: .intel-origin",
@@ -34,7 +33,6 @@
   "features/opportunities/top-picks-onboarding.css :: .picks-onboard-label",
   "features/opportunities/top-picks-onboarding.css :: .picks-picture-label",
   "features/review/description-comparison.css :: .review-description-change",
-  "features/review/description-comparison.css :: .review-description-column > h4",
   "features/review/review.css :: .review-decision-option em",
   "features/review/review.css :: .review-decision-option kbd",
   "features/review/review.css :: .review-ledger-run-range",
@@ -48,7 +46,6 @@
   "features/statistics/statistics.css :: .traj-slider-label",
   "features/sync/SyncScope.css :: .sync-scope-all",
   "patterns/jobs/job-row.css :: .list-head",
-  "patterns/jobs/margin.css :: .job-reveal-kicker",
   "shell.css :: .brand-copy small",
   "shell.css :: .palette-section"
 ]

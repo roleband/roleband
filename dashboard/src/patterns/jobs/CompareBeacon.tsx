@@ -130,14 +130,14 @@ export function CompareBeacon({
       revealLabel={jobsInCompare()}
       reveal={
         <>
-          <div className="job-reveal-kicker">
+          <div className="eyebrow">
             {jobsInCompareCount({ count, cap: compareCap })}
           </div>
           {/* The selection is durable, so when a write did not land the roster
               on screen is not what a reload would bring back. Said here rather
               than in a toast: this panel IS the account of the selection. */}
           {compareSyncFailed && (
-            <div className="job-reveal-kicker" role="status">
+            <div className="eyebrow" role="status">
               {jobsCompareNotSaved()}
             </div>
           )}
