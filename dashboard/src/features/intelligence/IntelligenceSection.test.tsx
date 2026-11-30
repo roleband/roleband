@@ -855,7 +855,11 @@ describe("assistants card", () => {
     const dialog = screen.getByRole("dialog", { name: msg("ai-access-dialog-title") });
     await userEvent.click(within(dialog).getByRole("radio", { name: offerKept() }));
 
-    expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
+    const alert = await within(dialog).findByRole("alert");
+    // A dialog says its error as the dialog strip, not as the card's tinted box.
+    expect(alert).toHaveClass("ledger-form-error");
+    expect(alert).not.toHaveClass("settings-message");
+    expect(alert).not.toHaveClass("intel-error");
     // The stored choice did not change, so the dialog still shows it.
     expect(within(dialog).getByRole("radio", { name: offerShared() })).toBeChecked();
   });
@@ -1533,7 +1537,9 @@ describe("capabilities card", () => {
     expect(mocked.setAiEgressEnabled).toHaveBeenCalledExactlyOnceWith(true);
 
     await act(async () => { reject(new Error("unavailable")); });
-    expect(within(dialog).getByRole("alert")).toBeInTheDocument();
+    const egressAlert = within(dialog).getByRole("alert");
+    expect(egressAlert).toHaveClass("ledger-form-error");
+    expect(egressAlert).not.toHaveClass("settings-message");
     expect(gate).not.toBeChecked();
     mocked.setAiEgressEnabled.mockResolvedValue(withEgress(true));
     await userEvent.click(allow);

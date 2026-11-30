@@ -464,7 +464,7 @@ export function CapabilitiesCard({
                 </ul>
               </div>
             ) : <p className="intel-dialog-note">{aiEgressEmpty()}</p>}
-            {error && <div className="intel-error" role="alert">{error}</div>}
+            {error && <p className="ledger-form-error" role="alert">{error}</p>}
             <div className="ledger-form-actions">
               <Button disabled={savingEgress} onClick={() => setEgressConfirmOpen(false)}>
                 {aiAimLineCancel()}

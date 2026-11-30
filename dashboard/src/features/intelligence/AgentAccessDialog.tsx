@@ -180,7 +180,7 @@ export function AgentAccessDialog({
         />
 
         {error && (
-          <p className="intel-error" role="alert">
+          <p className="ledger-form-error" role="alert">
             {error}
           </p>
         )}

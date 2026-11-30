@@ -130,16 +130,6 @@
  * one of the ranks `ui/Button` ships. See docs/ui.md for the mapping and its
  * "Control rules" for why a screen-local button class is never the answer. */
 
-.intel-error {
-  margin-top: var(--app-space-3);
-  padding: var(--app-space-2) var(--app-space-3);
-  border: 1px solid var(--app-danger);
-  border-radius: var(--app-radius-md);
-  background: var(--app-danger-soft);
-  color: var(--app-danger);
-  font-size: var(--app-type-body);
-}
-
 /* ---- ranking: the field -------------------------------------------------- */
 
 .intel-intent {
@@ -819,10 +809,7 @@
 .intel-dialog-status.is-ok b { color: var(--app-positive); }
 .intel-dialog-status.is-warn { border-left-color: var(--app-warning); }
 .intel-dialog-status.is-warn b { color: var(--app-warning); }
-.intel-dialog-status.is-bad {
-  border-left-color: var(--app-danger);
-  background: var(--app-danger-soft);
-}
+.intel-dialog-status.is-bad { border-left-color: var(--app-danger); }
 .intel-dialog-status.is-bad b { color: var(--app-danger); }
 
 .intel-params summary {
