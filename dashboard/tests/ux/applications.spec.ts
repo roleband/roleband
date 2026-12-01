@@ -1029,12 +1029,18 @@ test("the interview form fits the window: the times beside the month on a laptop
   const timeLabel = (await dialog.getByText(msg("applications-interview-time"), { exact: true }).boundingBox())!;
   expect(Math.abs(centre(timeLabel) - centre(monthName)), "the time's label is level with the month's name").toBeLessThanOrEqual(2);
 
-  // Paging the months moves nothing: February's four weeks take as much room as November's six.
+  // Paging the months moves nothing: February 2027's four weeks take as much
+  // room as the month the form opens on, today's, whichever that is.
   const heightOf = async () => (await month.boundingBox())!.height;
-  const november = await heightOf();
-  for (let step = 0; step < 3; step++) await dialog.getByRole("button", { name: msg("applications-month-next") }).click();
+  const opened = await heightOf();
+  const names = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const [name, year] = (await dialog.locator(".app-daypicker-title").innerText()).trim().split(" ");
+  expect(names, "the month the form opens on").toContain(name);
+  const away = (2027 - Number(year)) * 12 + (1 - names.indexOf(name));
+  const pager = dialog.getByRole("button", { name: away < 0 ? msg("applications-month-prev") : msg("applications-month-next") });
+  for (let step = 0; step < Math.abs(away); step++) await pager.click();
   await expect(dialog.getByText("February 2027")).toBeVisible();
-  expect(await heightOf(), "February's grid").toBe(november);
+  expect(await heightOf(), "February's grid").toBe(opened);
   expect((await dialog.boundingBox())!.height, "the dialog's height").toBe(box.height);
 
   // A short window: the middle scrolls, the head and Save hold still.
