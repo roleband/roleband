@@ -55,13 +55,22 @@ describe("notifIconMeta", () => {
 });
 
 describe("notifOpens", () => {
-  it("opens Top picks for its two kinds and leaves every other category to its role", () => {
-    expect(notifOpens("top_pick")).toBe("/top-picks");
-    expect(notifOpens("picks_stalled")).toBe("/top-picks");
-    for (const category of Object.keys(NOTIF_ICON).filter((c) => c !== "top_pick" && c !== "picks_stalled")) {
-      expect(notifOpens(category)).toBeNull();
+  const at = (category: string, job_id: number | null, company: string | null = null) => ({ category, job_id, company });
+
+  it("opens a top pick's own posting, over Top picks", () => {
+    expect(notifOpens(at("top_pick", 303, "stripe"))).toEqual({ kind: "role", jobId: 303, company: "stripe", over: "/top-picks" });
+  });
+
+  it("opens Top picks itself when the note names no posting", () => {
+    expect(notifOpens(at("top_pick", null, "acme"))).toEqual({ kind: "screen", path: "/top-picks" });
+    expect(notifOpens(at("picks_stalled", null))).toEqual({ kind: "screen", path: "/top-picks" });
+  });
+
+  it("opens every other category's role over the page the reader is on, and nothing without one", () => {
+    for (const category of [...Object.keys(NOTIF_ICON).filter((c) => c !== "top_pick"), "some_future_kind"]) {
+      expect(notifOpens(at(category, 101, "openai")), category).toEqual({ kind: "role", jobId: 101, company: "openai", over: undefined });
+      if (category !== "picks_stalled") expect(notifOpens(at(category, null)), category).toBeNull();
     }
-    expect(notifOpens("some_future_kind")).toBeNull();
   });
 });
 

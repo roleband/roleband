@@ -318,10 +318,10 @@ test("clicking a job notification opens the company-scoped position URL", async 
   await expect(detail(page)).toBeVisible();
 });
 
-// A top pick opens Top picks, where its reasons are, not the bare posting it
-// names; the click is the row's own, so it works from the feed as it would from
-// the bell.
-test("a top pick's notification opens Top picks, not its posting", async ({ page }) => {
+// A top pick opens its own posting in full, over Top picks: closing the posting
+// lands where the pick's reasons are, and Back again returns to the feed. The
+// click is the row's own, so it works from the feed as it would from the bell.
+test("a top pick's notification opens its posting over Top picks", async ({ page }) => {
   await installTopPicksRoutes(page);
   const pick = {
     id: 3, created_at: "2026-11-26T09:00:00Z", priority: "high", category: "top_pick",
@@ -334,9 +334,17 @@ test("a top pick's notification opens Top picks, not its posting", async ({ page
   await page.goto("/notifications");
 
   await page.getByRole("button", { name: /New top pick at OpenAI/ }).click();
+  await expect(page).toHaveURL(/\/company\/openai\/job\/101$/);
+  await expect(detail(page)).toBeVisible();
+
+  await detail(page).getByRole("button", { name: msg("role-job-detail-back-2") }).click();
   await expect(page).toHaveURL(/\/top-picks$/);
-  await expect(page.getByText("Staff Product Manager, API")).toBeVisible();
   await expect(detail(page)).toHaveCount(0);
+  await expect(page.getByText("Staff Product Manager, API")).toBeVisible();
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/notifications$/);
+  await expect(page.getByRole("button", { name: /New top pick at OpenAI/ })).toBeVisible();
 });
 
 // Marking read is incidental to opening. An UNREAD role whose read POST never

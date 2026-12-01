@@ -94,18 +94,19 @@ export function NotificationBell() {
     return () => window.removeEventListener("pointerdown", onPointer);
   }, [open]);
 
-  // The role, or the screen its category opens (`notifOpens`), opens first
-  // and the panel closes. Marking read is incidental: it follows in the
+  // The role, or the screen the notification opens (`notifOpens`), opens
+  // first and the panel closes. Marking read is incidental: it follows in the
   // background, and a failure (a reminder the reconcile deleted while the
   // panel was open answers 404, so does a row another tab dismissed) is said
   // in a toast, never an inert row or an unhandled rejection.
   const openNotification = (n: Notification) => {
-    const opens = notifOpens(n.category);
-    if (opens) {
-      navigate(opens);
+    const opens = notifOpens(n);
+    if (opens?.kind === "role") {
+      if (opens.over) openJob(opens.jobId, opens.company, { over: opens.over });
+      else openJob(opens.jobId, opens.company);
       setOpen(false);
-    } else if (n.job_id) {
-      openJob(n.job_id, n.company);
+    } else if (opens) {
+      navigate(opens.path);
       setOpen(false);
     }
     if (!n.read_at) {

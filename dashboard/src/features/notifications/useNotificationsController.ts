@@ -167,21 +167,18 @@ export function useNotificationsController() {
     void markReadOnce(n);
   };
 
-  // A job notification navigates, to its screen when its category names one
-  // (`notifOpens`), else to its role; a run/health notification has nowhere
-  // to go, so its row click reveals the diagnostics instead of doing nothing.
+  // A notification navigates to its role or its screen (`notifOpens`); a
+  // run/health notification has nowhere to go, so its row click reveals the
+  // diagnostics instead of doing nothing.
   // The destination opens FIRST: marking read is incidental, so it runs after,
   // in the background, and a write or re-read that never answers can neither
   // hold the click nor navigate late, after the reader has moved on.
   const openNotification = async (n: Notification, hasDetails: boolean) => {
-    const opens = notifOpens(n.category);
+    const opens = notifOpens(n);
     if (opens) {
-      navigate(opens);
-      void markReadOnce(n);
-      return;
-    }
-    if (n.job_id) {
-      openJob(n.job_id, n.company);
+      if (opens.kind === "screen") navigate(opens.path);
+      else if (opens.over) openJob(opens.jobId, opens.company, { over: opens.over });
+      else openJob(opens.jobId, opens.company);
       void markReadOnce(n);
       return;
     }
