@@ -147,4 +147,13 @@ describe("the label scan can see a label", () => {
     const ink = ".probe-kicker.eyebrow { color: var(--app-text-muted); }";
     expect(labelCopies([["features/probe/probe.css", ink]]).size).toBe(0);
   });
+
+  it("reads a label however it is spelled", () => {
+    const spelled = (decl: string) =>
+      [...recipeCopies([["features/probe/probe.css", `.probe-loud { ${decl} }`]], () => false, writesLabel).keys()];
+    const FOUND = ["features/probe/probe.css :: .probe-loud"];
+    expect(spelled("Text-Transform : UPPERCASE;")).toEqual(FOUND);
+    expect(spelled("FONT-VARIANT-CAPS: Small-Caps;")).toEqual(FOUND);
+    expect(spelled("text-transform: none;")).toEqual([]);
+  });
 });

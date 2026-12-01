@@ -173,6 +173,51 @@ describe("PlaceSetSection", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("Couldn't load this role's other places. Try again.");
   });
 
+  it("recovers when the job changes after a failed read, and shows the new job's places", async () => {
+    placeSet.mockRejectedValueOnce(new Error("offline"));
+    placeSet.mockResolvedValueOnce(inSet());
+    const { rerender } = render(<PlaceSetSection jobId={11} onOpen={vi.fn()} />, { wrapper: Wrap });
+    expect(await screen.findByRole("status")).toHaveTextContent("Couldn't load this role's other places. Try again.");
+
+    rerender(<PlaceSetSection jobId={12} onOpen={vi.fn()} />);
+
+    expect(await screen.findByRole("region", { name: "Also listed in" })).toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(placeSet).toHaveBeenLastCalledWith(12);
+  });
+
+  it("lets an earlier job's answer arrive after the job changed without showing it", async () => {
+    let answerEarlier!: (detail: PlaceSetDetail) => void;
+    placeSet.mockImplementationOnce(() => new Promise<PlaceSetDetail>((resolve) => { answerEarlier = resolve; }));
+    placeSet.mockResolvedValueOnce({ job_id: 12, place_set: null, rejected: false, rejected_at: null });
+    const { container, rerender } = render(<PlaceSetSection jobId={11} onOpen={vi.fn()} />, { wrapper: Wrap });
+    rerender(<PlaceSetSection jobId={12} onOpen={vi.fn()} />);
+    await waitFor(() => expect(placeSet).toHaveBeenCalledWith(12));
+
+    answerEarlier(inSet());
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(screen.queryByRole("region", { name: "Also listed in" })).not.toBeInTheDocument();
+    expect(container.querySelector(".place-set, .place-set-note")).toBeNull();
+  });
+
+  it("does not report a failure of an earlier job over the job now shown", async () => {
+    let failEarlier!: (error: Error) => void;
+    placeSet.mockImplementationOnce(() => new Promise<PlaceSetDetail>((_, reject) => { failEarlier = reject; }));
+    placeSet.mockResolvedValueOnce(inSet());
+    const { rerender } = render(<PlaceSetSection jobId={11} onOpen={vi.fn()} />, { wrapper: Wrap });
+    rerender(<PlaceSetSection jobId={12} onOpen={vi.fn()} />);
+    expect(await screen.findByRole("region", { name: "Also listed in" })).toBeInTheDocument();
+
+    failEarlier(new Error("offline"));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Also listed in" })).toBeInTheDocument();
+  });
+
   it("states a failed verdict and keeps the places", async () => {
     placeSet.mockResolvedValue(inSet());
     reviewPlaceSet.mockRejectedValue(new Error("409 this posting is not listed with other places"));

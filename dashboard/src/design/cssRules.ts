@@ -58,7 +58,7 @@ export function rules(css: string): Rule[] {
         // has no `;` before it, and would silently not be read.
         const body = css.slice(bodyStart, bodyEnd).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\{[^{}]*\}/g, "");
         for (const m of body.matchAll(/(?:^|;)\s*([-\w]+)\s*:\s*([^;{}]+)/g)) {
-          decls.set(m[1], m[2].replace(/\s+/g, " ").trim());
+          decls.set(m[1].toLowerCase(), m[2].replace(/\s+/g, " ").trim());
         }
         const full = [parentSel, prelude].filter(Boolean).join(" ");
         out.push({

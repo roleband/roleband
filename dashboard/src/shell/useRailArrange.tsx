@@ -4,7 +4,7 @@ import { entryIcon, entryLabel, type MenuEntry, type MenuGroup } from "../naviga
 import { moveEntry, saveArrangement, type Arrangement } from "../hooks/sideBar";
 import { arrangeSaveFailed, useArranging } from "../hooks/menuArrange";
 import { viewChoicesRead } from "../hooks/viewChoices";
-import { useMediaQuery } from "../hooks/useMediaQuery";
+import { usePrefersReducedMotion } from "../hooks/reducedMotion";
 import { Icon } from "../ui/Icon";
 
 /* Arranging the side bar. While the mode is open, every entry but Features
@@ -20,7 +20,6 @@ import { Icon } from "../ui/Icon";
 const LIFT_PX = 4;
 /** One short shake as the mode opens, then the entries rest. */
 const CUE_MS = 600;
-const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
 type Target = { group: MenuGroup; before: string | null };
 
@@ -69,7 +68,7 @@ export function useRailArrange(
   order: Arrangement,
 ) {
   const arranging = useArranging();
-  const reduced = useMediaQuery(REDUCED_MOTION);
+  const reduced = usePrefersReducedMotion();
   const [cueing, setCueing] = useState(false);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [announcement, setAnnouncement] = useState("");

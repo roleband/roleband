@@ -35,7 +35,7 @@ import {
 } from "../../copy/gen/ai";
 import { picksHost, picksResumeFailed } from "../../copy/gen/picks";
 import { shellNavTopPicks } from "../../copy/gen/shell";
-import { Button, Content, CopyField, Dialog, ResourceLoadState, Switch, useToast } from "../../ui";
+import { Button, CardMessage, Content, CopyField, Dialog, ResourceLoadState, Switch, useToast } from "../../ui";
 import { OriginBadge } from "./OriginBadge";
 
 /** The status line's case. */
@@ -174,7 +174,7 @@ export function TopPicksCard() {
         </Button>
       </div>
 
-      {saveError && <div className="intel-error" role="alert">{failureText(saveError)}</div>}
+      {saveError && <CardMessage role="alert">{failureText(saveError)}</CardMessage>}
 
       {removing && <RemoveDialog onCancel={() => setRemoving(false)} onRemoved={onRemoved} />}
     </section>

@@ -102,7 +102,7 @@ function DescriptionColumn({
 
   return (
     <section className="review-description-column" aria-label={duplicatesDescriptionComparisonDescription2({ label: String(label) })}>
-      <h4>{label}</h4>
+      <h4 className="eyebrow">{label}</h4>
       <div className="review-description-scroll">
         {visibleSections.length === 0 ? (
           <p className="review-description-empty">{duplicatesDescriptionComparisonNoDifferingPassages()}</p>

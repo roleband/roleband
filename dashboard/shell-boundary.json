@@ -101,6 +101,13 @@
         "setArranging"
       ],
       "why": "one store for the side bar's arrange mode: the shell's side bar reads the flag and reports a move it could not save, the Features page opens and closes the mode and says the failure, so both must share the store the shell loads."
+    },
+    {
+      "module": "src/hooks/reducedMotion.ts",
+      "exports": [
+        "prefersReducedMotion"
+      ],
+      "why": "the one reader of the reduced-motion setting: the side bar's arranging asks it through usePrefersReducedMotion, and screens ask prefersReducedMotion from the same module, so the query has one spelling."
     }
   ],
   "debt": [

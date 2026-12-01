@@ -127,15 +127,6 @@
   padding: var(--app-space-4);
 }
 
-.job-reveal-kicker {
-  color: var(--app-text-faint);
-  font-family: var(--app-font-mono);
-  font-size: var(--app-type-whisper);
-  font-weight: var(--app-type-whisper-weight);
-  letter-spacing: var(--app-type-whisper-track);
-  text-transform: uppercase;
-}
-
 .job-reveal-list {
   margin: 0;
   padding: 0;

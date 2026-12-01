@@ -201,7 +201,7 @@ function LedgerRow({ attr, jobs, view, detail = false }: { attr: Attr; jobs: Job
   const differs = attributeDiffers(attr, jobs);
   return (
     <div className={`cmp-row${differs ? " cmp-row--diff" : ""}${detail ? " cmp-row--detail" : ""}`}>
-      <div className="cmp-label">{attr.fullLabel ? <Abbr short={attr.label} full={attr.fullLabel} /> : attr.label}</div>
+      <div className="eyebrow cmp-label">{attr.fullLabel ? <Abbr short={attr.label} full={attr.fullLabel} /> : attr.label}</div>
       {differs ? (
         jobs.map((j) => (
           <div className="cmp-cell" key={j.id}>
@@ -227,7 +227,7 @@ function LedgerRun({ attrs, jobs, view }: { attrs: Attr[]; jobs: Job[]; view: At
   return (
     <>
       <div className="cmp-row cmp-row--run">
-        <div className="cmp-label">
+        <div className="eyebrow cmp-label">
           <strong>{attrs.length}</strong>{compareScreenFields()}
         </div>
         <div className={`cmp-cell cmp-same ${span(jobs.length)}`}>
@@ -270,7 +270,7 @@ function Descriptions({ jobs }: { jobs: Job[] }) {
   return (
     <>
       <div className="cmp-row cmp-row--divider">
-        <div className="cmp-label">{compareScreenDescriptions()}</div>
+        <div className="eyebrow cmp-label">{compareScreenDescriptions()}</div>
         <div className={`cmp-cell cmp-divider ${span(jobs.length)}`}>
           <div className="cmp-span-body">
             <span className="cmp-legend">
@@ -288,7 +288,7 @@ function Descriptions({ jobs }: { jobs: Job[] }) {
       {/* ONE row: each column is its posting in its own order, so the row is
           as tall as the tallest posting and no taller. */}
       <div className="cmp-row">
-        <div className="cmp-label" />
+        <div className="eyebrow cmp-label" />
         {columns.map((column, i) => (
           <ProseColumn
             key={jobs[i].id}

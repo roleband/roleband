@@ -80,6 +80,7 @@ import {
   aiMatchingModelUseThe,
   aiMatchingModelYourComputerHas,
 } from "../../copy/gen/ai";
+import { CardMessage } from "../../ui/Card";
 import { Msg } from "../../ui/Msg";
 
 const OTHER: Record<MatchingTier, MatchingTier> = { fp32: "int8", int8: "fp32" };
@@ -172,7 +173,7 @@ export function MatchingModel({
             )}
           </span>
         </div>
-        {error && <div className="intel-error" role="alert">{error}</div>}
+        {error && <CardMessage role="alert">{error}</CardMessage>}
       </>
     );
   }
@@ -203,7 +204,7 @@ export function MatchingModel({
             </Button>
           </span>
         </div>
-        {error && <div className="intel-error" role="alert">{error}</div>}
+        {error && <CardMessage role="alert">{error}</CardMessage>}
       </>
     );
   }
@@ -234,7 +235,7 @@ export function MatchingModel({
             )}
           </span>
         </div>
-        {error && <div className="intel-error" role="alert">{error}</div>}
+        {error && <CardMessage role="alert">{error}</CardMessage>}
       </>
     );
   }
@@ -300,7 +301,7 @@ export function MatchingModel({
         </div>
       )}
 
-      {error && <div className="intel-error" role="alert">{error}</div>}
+      {error && <CardMessage role="alert">{error}</CardMessage>}
 
       {confirming && active && (
         <SwitchDialog

@@ -100,8 +100,8 @@
 }
 
 
-/* Column heads for the attribute rows: uppercase mono chrome at the `label`
-   floor. */
+/* Column heads for the attribute rows, on the shared eyebrow: the sticky
+   column, its rule and its ground are the screen's. */
 .cmp-label {
   position: sticky;
   left: 0;
@@ -113,12 +113,6 @@
   /* The run's count and its word are two items: the gap is their space. */
   gap: var(--app-space-1);
   background: var(--app-surface-raised);
-  color: var(--app-text-faint);
-  font-family: var(--app-font-mono);
-  font-size: var(--app-type-whisper);
-  font-weight: var(--app-type-whisper-weight);
-  letter-spacing: var(--app-type-whisper-track);
-  text-transform: uppercase;
 }
 
 .cmp-label strong {

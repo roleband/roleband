@@ -67,7 +67,7 @@ export function CompaniesIndex() {
       {/* Not a heading: the <nav> already carries the name "Sectors", and an
           h2 here would put the register's sector headings inside the
           navigation as far as heading navigation is concerned. */}
-      <span className="ledger-index-label" aria-hidden="true">{companiesIndexSectors()}</span>
+      <span className="eyebrow eyebrow-muted ledger-index-label" aria-hidden="true">{companiesIndexSectors()}</span>
       {entries.map((entry, index) => {
         const classes = [
           entry.trailing && !entries[index - 1]?.trailing ? "ledger-index-sep" : "",

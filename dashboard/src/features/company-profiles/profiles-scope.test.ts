@@ -92,6 +92,8 @@ describe("company-profiles screen contracts", () => {
     const labels = [...panel.matchAll(/className="([^"]*\bprof-field-l\b[^"]*)"/g)].map((m) => m[1]);
     expect(labels.length).toBeGreaterThan(0);
     expect(labels.filter((names) => !names.split(" ").includes("eyebrow"))).toEqual([]);
+    // A field label names a value, so it is muted; only a kicker is faint.
+    expect(labels.filter((names) => !names.split(" ").includes("eyebrow-muted"))).toEqual([]);
     expect(rule(".prof-field-l")).toBe("");
   });
 });
