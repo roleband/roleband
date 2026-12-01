@@ -478,7 +478,13 @@ imitates the page ground (a sticky column header, a frozen toolbar band) paints
 `background-attachment: fixed`, so it resolves to the same pixels as the page
 and does not read as a plate. A raised or inset surface stays flat. A panel that
 frames content is opaque, so the wash does not shine through it.
-`tests/ux/settings-shell.spec.ts` checks the computed result. The welcome's
+`tests/ux/settings-shell.spec.ts` checks the computed result. An imitator is never
+inside an element that animates `transform`, `opacity` or `filter`: one first
+painted there pins the wash to its own box, a band across the page that the
+browser keeps after the motion ends. So a cover comes in under a veil of the
+base colour that fades away (`patterns/cover.css`) rather than fading or rising
+itself; `tests/ux/job-detail.spec.ts` paints the Workspace's month dividers
+mid-entrance with the motion slowed and compares their pixels with the page's. The welcome's
 planet stands on the plain ground: `html[data-ground="plain"]` drops the wash,
 set by `public/theme-boot.js` before the first paint on "/" and the welcome and
 cleared by `App.tsx` once anything else shows.

@@ -20,7 +20,24 @@
   background-color: var(--app-canvas);
   background-image: var(--app-ambient-image);
   background-attachment: fixed;
-  animation: cover-in var(--app-duration-medium) var(--app-ease);
+}
+
+/* The cover comes in under a veil of the page's base colour that fades away:
+   the cover itself never moves or fades. What it holds imitates its ground
+   (a held heading, the tabs, a month's divider) with the wash pinned to the
+   window, and one first painted inside an element in motion pins the wash to
+   its own box instead, a band the browser keeps after the motion ends. So no
+   element that holds such an imitator takes a transform, opacity or filter
+   animation; the veil is drawn over them, not around them. */
+.cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  /* Over everything the cover stacks inside it, its held bar and tabs too. */
+  z-index: 200;
+  background: var(--app-canvas);
+  pointer-events: none;
+  animation: cover-veil var(--app-duration-medium) var(--app-ease) forwards;
 }
 
 /* Beside the rail: Cover.tsx keeps --cover-left on the rail's edge. Both
@@ -30,14 +47,10 @@
   left: var(--cover-left, 0px);
 }
 
-@keyframes cover-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
+@keyframes cover-veil {
   to {
-    opacity: 1;
-    transform: none;
+    opacity: 0;
+    visibility: hidden;
   }
 }
 
