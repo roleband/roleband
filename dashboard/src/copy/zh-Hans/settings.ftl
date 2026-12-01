@@ -9,6 +9,11 @@ settings-region-label = 数字和日期
 settings-region-description = { $number } · { $date }
 settings-region-automatic = 系统
 settings-region-option = { $country }：{ $number }，{ $date }
+
+## 设置 > 偏好 > 求职进展
+settings-pipeline-title = 求职进展
+settings-tailor-step-label = 定制你的简历
+settings-tailor-step-description = 每个职位第一次进入{ $researching }或{ $networking }时，都会得到这个下一步。
 settings-save-failed = 无法保存。请重试。
 
 ## features/settings/ChronographDial.tsx

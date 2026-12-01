@@ -1899,6 +1899,23 @@ export interface paths {
         patch: operations["patch_agent_access_ep_api_intelligence_agents_patch"];
         trace?: never;
     };
+    "/api/intelligence/agents/apps/{app}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch App Access Ep */
+        patch: operations["patch_app_access_ep_api_intelligence_agents_apps__app__patch"];
+        trace?: never;
+    };
     "/api/intelligence/cloud-models": {
         parameters: {
             query?: never;
@@ -2514,6 +2531,50 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job_id}/pursuit/cv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Attach Cv Ep
+         * @description Keep a CV the person made with the role; its Tailor your CV step is
+         *     ticked. A role with a CV already refuses another (409).
+         */
+        post: operations["attach_cv_ep_api_jobs__job_id__pursuit_cv_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job_id}/pursuit/cv/{cv_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Cv Ep */
+        get: operations["read_cv_ep_api_jobs__job_id__pursuit_cv__cv_id__get"];
+        put?: never;
+        post?: never;
+        /** Discard Cv Ep */
+        delete: operations["discard_cv_ep_api_jobs__job_id__pursuit_cv__cv_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Mark Cv Sent Ep
+         * @description Mark the role's CV sent with the application, or take that back: only
+         *     the person says so, besides their move that applies to the role.
+         */
+        patch: operations["mark_cv_sent_ep_api_jobs__job_id__pursuit_cv__cv_id__patch"];
         trace?: never;
     };
     "/api/jobs/{job_id}/pursuit/interviews": {
@@ -4611,6 +4672,13 @@ export interface components {
              */
             allow_writes: boolean;
             /**
+             * Apps
+             * @default {}
+             */
+            apps: {
+                [key: string]: components["schemas"]["AppAccessChoices"];
+            };
+            /**
              * Categories
              * @default {}
              */
@@ -4665,6 +4733,10 @@ export interface components {
          *     `connection` is what the host's own files say (`agent_hosts.connection`):
          *     null when it was never connected, and always null for `other`, which has
          *     no files to read. `last_call_at` is the app's most recent recorded call.
+         *
+         *     `categories` and `groups` are the app's own choices, every category and
+         *     group named and a missing choice filled in as open. They only narrow the
+         *     choices for all apps: the app gets what both allow.
          */
         AgentAppState: {
             /**
@@ -4672,8 +4744,16 @@ export interface components {
              * @enum {string}
              */
             app: "claude-code" | "codex" | "other";
+            /** Categories */
+            categories: {
+                [key: string]: "shared" | "not_shared";
+            };
             /** Connection */
             connection: ("connected" | "outdated" | "rule_missing" | "read_only") | null;
+            /** Groups */
+            groups: {
+                [key: string]: "on" | "off";
+            };
             /** Last Call At */
             last_call_at: string | null;
         };
@@ -4736,6 +4816,21 @@ export interface components {
             plugin: string | null;
             /** Plugin Name */
             plugin_name: string | null;
+        };
+        /**
+         * AppAccessChoices
+         * @description One app's own choices. A category or group left out is open to the app
+         *     as far as the choices for all apps open it.
+         */
+        AppAccessChoices: {
+            /** Categories */
+            categories?: {
+                [key: string]: "shared" | "not_shared";
+            };
+            /** Groups */
+            groups?: {
+                [key: string]: "on" | "off";
+            };
         };
         /**
          * ApplicationActivityResponse
@@ -4878,6 +4973,32 @@ export interface components {
         ApplicationCommentResponse: {
             comment: components["schemas"]["ApplicationComment"];
         };
+        /**
+         * ApplicationCv
+         * @description The CV the person keeps with a role. The file itself is read from
+         *     `GET /api/jobs/{job_id}/pursuit/cv/{id}`.
+         */
+        ApplicationCv: {
+            /**
+             * Attached At
+             * Format: date-time
+             */
+            attached_at: string;
+            /** Filename */
+            filename: string;
+            /** Id */
+            id: number;
+            /** Media Type */
+            media_type: string;
+            /** Sent At */
+            sent_at: string | null;
+            /** Size Bytes */
+            size_bytes: number;
+        };
+        /** ApplicationCvResponse */
+        ApplicationCvResponse: {
+            cv: components["schemas"]["ApplicationCv"];
+        };
         /** ApplicationDeleted */
         ApplicationDeleted: {
             /** Deleted */
@@ -4888,10 +5009,12 @@ export interface components {
         /**
          * ApplicationDetailResponse
          * @description `GET /api/applications/{job_id}`: interviews newest first, stages in the
-         *     order reached, and the steps ticked done, the latest done first.
+         *     order reached, the steps ticked done, the latest done first, and the CV
+         *     kept with the role.
          */
         ApplicationDetailResponse: {
             application: components["schemas"]["ApplicationCard"];
+            cv: components["schemas"]["ApplicationCv"] | null;
             /** Done Steps */
             done_steps: components["schemas"]["ApplicationStep"][];
             /** Interviews */
@@ -5004,6 +5127,8 @@ export interface components {
             due: string | null;
             /** Id */
             id: number;
+            /** Kind */
+            kind: "tailor_cv" | null;
             /** Text */
             text: string;
         };
@@ -5414,6 +5539,8 @@ export interface components {
             step: string;
             /** Step Id */
             step_id: number;
+            /** Step Kind */
+            step_kind: "tailor_cv" | null;
         };
         /** CalendarStepEntry */
         CalendarStepEntry: {
@@ -5433,6 +5560,8 @@ export interface components {
             step: string;
             /** Step Id */
             step_id: number;
+            /** Step Kind */
+            step_kind: "tailor_cv" | null;
         };
         /** CapabilitiesFull */
         CapabilitiesFull: {
@@ -6554,6 +6683,24 @@ export interface components {
              * @enum {string}
              */
             unit: "days" | "listings";
+        };
+        /**
+         * CvSentWrite
+         * @description The person says whether the role's CV went with their application.
+         */
+        CvSentWrite: {
+            /** Sent */
+            sent: boolean;
+        };
+        /**
+         * CvWrite
+         * @description A CV the person made, given to one role: the file's name and its bytes.
+         */
+        CvWrite: {
+            /** Content Base64 */
+            content_base64: string;
+            /** Filename */
+            filename: string;
         };
         /** DecideResult */
         DecideResult: {
@@ -8517,7 +8664,7 @@ export interface components {
          * ErrorCode
          * @enum {string}
          */
-        ErrorCode: "engine-locked" | "job-not-found" | "company-not-found" | "company-profile-not-found" | "local-model-not-found" | "cloud-model-not-found" | "notification-not-found" | "activity-entry-not-found" | "link-not-found" | "suggestion-not-found" | "recipe-not-found" | "rule-not-found" | "fit-band-not-found" | "schedule-not-found" | "page-not-found" | "application-not-found" | "comment-not-found" | "interview-not-found" | "step-not-found" | "plugin-not-found" | "invalid-input" | "careers-page-refused" | "careers-page-unreachable" | "company-conflict" | "company-refused" | "consent-required" | "scope-refused" | "schedule-refused" | "scheduling-unavailable" | "discovery-unsupported" | "manual-scan-queued" | "switch-running" | "switch-not-started" | "no-switch-running" | "switch-not-stopped" | "price-key-refused" | "switch-not-managed" | "server-not-managed" | "model-unreachable" | "local-models-off" | "ai-egress-off" | "no-local-model" | "model-profiles-unreadable" | "key-saved-for-another-address" | "plugin-not-runnable" | "plugin-running" | "plugin-approval-stale" | "plugin-still-enabled" | "plugin-confirm-mismatch" | "plugin-estimates-moving" | "field-answered-by-plugin" | "link-to-itself" | "already-linked" | "verdict-decided" | "pair-refused" | "not-a-member" | "suggestion-decided" | "last-world" | "recipe-invalid" | "recipe-conflict" | "usage-catalogue-changed" | "comment-not-yours" | "application-under-way" | "notes-moved";
+        ErrorCode: "engine-locked" | "job-not-found" | "company-not-found" | "company-profile-not-found" | "local-model-not-found" | "cloud-model-not-found" | "notification-not-found" | "activity-entry-not-found" | "link-not-found" | "suggestion-not-found" | "recipe-not-found" | "rule-not-found" | "fit-band-not-found" | "schedule-not-found" | "page-not-found" | "application-not-found" | "comment-not-found" | "interview-not-found" | "step-not-found" | "cv-not-found" | "plugin-not-found" | "invalid-input" | "careers-page-refused" | "careers-page-unreachable" | "company-conflict" | "company-refused" | "consent-required" | "scope-refused" | "schedule-refused" | "scheduling-unavailable" | "discovery-unsupported" | "manual-scan-queued" | "switch-running" | "switch-not-started" | "no-switch-running" | "switch-not-stopped" | "price-key-refused" | "switch-not-managed" | "server-not-managed" | "model-unreachable" | "local-models-off" | "ai-egress-off" | "no-local-model" | "model-profiles-unreadable" | "key-saved-for-another-address" | "plugin-not-runnable" | "plugin-running" | "plugin-approval-stale" | "plugin-still-enabled" | "plugin-confirm-mismatch" | "plugin-estimates-moving" | "field-answered-by-plugin" | "link-to-itself" | "already-linked" | "verdict-decided" | "pair-refused" | "not-a-member" | "suggestion-decided" | "last-world" | "recipe-invalid" | "recipe-conflict" | "usage-catalogue-changed" | "comment-not-yours" | "cv-refused" | "cv-held" | "application-under-way" | "notes-moved";
         /**
          * ErrorDetail
          * @description The `detail` of every error the API answers on purpose.
@@ -8604,6 +8751,8 @@ export interface components {
             due: string | null;
             /** Id */
             id: number;
+            /** Kind */
+            kind: "tailor_cv" | null;
             /** Text */
             text: string;
         };
@@ -14688,6 +14837,8 @@ export interface components {
             due: string | null;
             /** Id */
             id: number;
+            /** Kind */
+            kind?: "tailor_cv" | null;
             /** Text */
             text: string;
         };
@@ -21580,6 +21731,41 @@ export interface operations {
             };
         };
     };
+    patch_app_access_ep_api_intelligence_agents_apps__app__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                app: "claude-code" | "codex" | "other";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppAccessChoices"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentAccessResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_cloud_llm_profiles_api_intelligence_cloud_models_get: {
         parameters: {
             query?: never;
@@ -22727,6 +22913,141 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApplicationDeleted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    attach_cv_ep_api_jobs__job_id__pursuit_cv_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CvWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationCvResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_cv_ep_api_jobs__job_id__pursuit_cv__cv_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+                cv_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file, as the person gave it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discard_cv_ep_api_jobs__job_id__pursuit_cv__cv_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+                cv_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationDeleted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_cv_sent_ep_api_jobs__job_id__pursuit_cv__cv_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+                cv_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CvSentWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationCvResponse"];
                 };
             };
             /** @description Validation Error */

@@ -1,7 +1,7 @@
 {
  "_why": "The schema as the models declare it, frozen so a change to a column, index, constraint or default cannot land without showing up in a reviewer's diff. `alembic check` already answers 'do the models and the migrations agree?', but only against a live cluster and only in a CI log; this fixture answers 'did the models change at all?' with no database, in the pull request itself. The two claims are independent: a model edit WITH a matching migration keeps `check` green and still belongs in review, which is what this catches. Regenerate deliberately, in the same change as the migration: `.venv/bin/python -m scripts.freeze_schema_metadata`.",
  "embedding_dim": 768,
- "table_count": 84,
+ "table_count": 85,
  "classes": {
   "AgentActivity": "agent_activity",
   "AiTaskLog": "ai_task_log",
@@ -67,6 +67,7 @@
   "ProviderPressureState": "provider_pressure_state",
   "Pursuit": "pursuits",
   "PursuitComment": "pursuit_comments",
+  "PursuitDocument": "pursuit_documents",
   "PursuitEvent": "pursuit_events",
   "PursuitInterview": "pursuit_interviews",
   "PursuitStep": "pursuit_steps",
@@ -2006,6 +2007,34 @@
    "comment": null,
    "column_comments": {}
   },
+  "pursuit_documents": {
+   "create": [
+    "CREATE TABLE pursuit_documents (",
+    "    id SERIAL NOT NULL,",
+    "    pursuit_id INTEGER NOT NULL,",
+    "    kind VARCHAR(16) NOT NULL,",
+    "    filename TEXT NOT NULL,",
+    "    media_type VARCHAR(128) NOT NULL,",
+    "    size_bytes BIGINT NOT NULL,",
+    "    sha256 VARCHAR(64) NOT NULL,",
+    "    stored_name VARCHAR(96) NOT NULL,",
+    "    attached_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,",
+    "    sent_at TIMESTAMP WITH TIME ZONE,",
+    "    PRIMARY KEY (id),",
+    "    CONSTRAINT uq_pursuit_document_kind UNIQUE (pursuit_id, kind),",
+    "    CONSTRAINT ck_pursuit_document_kind CHECK (kind IN ('cv')),",
+    "    CONSTRAINT ck_pursuit_document_sha256 CHECK (sha256 ~ '^[0-9a-f]{64}$'),",
+    "    CONSTRAINT ck_pursuit_document_size CHECK (size_bytes >= 0),",
+    "    FOREIGN KEY(pursuit_id) REFERENCES pursuits (id) ON DELETE CASCADE,",
+    "    UNIQUE (stored_name)",
+    ")"
+   ],
+   "indexes": [],
+   "python_defaults": {},
+   "python_onupdate": {},
+   "comment": null,
+   "column_comments": {}
+  },
   "pursuit_events": {
    "create": [
     "CREATE TABLE pursuit_events (",
@@ -2076,10 +2105,12 @@
     "    pursuit_id INTEGER NOT NULL,",
     "    text TEXT NOT NULL,",
     "    due TIMESTAMP WITH TIME ZONE,",
+    "    kind VARCHAR(16),",
     "    created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,",
     "    done_at TIMESTAMP WITH TIME ZONE,",
     "    PRIMARY KEY (id),",
     "    CONSTRAINT ck_pursuit_step_text CHECK (text <> ''),",
+    "    CONSTRAINT ck_pursuit_step_kind CHECK (kind IN ('tailor_cv')),",
     "    FOREIGN KEY(pursuit_id) REFERENCES pursuits (id) ON DELETE CASCADE",
     ")"
    ],
@@ -2103,6 +2134,7 @@
     "    notes TEXT,",
     "    next_action TEXT,",
     "    next_action_due TIMESTAMP WITH TIME ZONE,",
+    "    cv_step_added_at TIMESTAMP WITH TIME ZONE,",
     "    created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,",
     "    updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,",
     "    PRIMARY KEY (id),",

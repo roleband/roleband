@@ -41,11 +41,16 @@ _SHELL_HEADERS = {"Cache-Control": "no-cache"}
 
 def _policy_headers() -> dict[str, str]:
     """What every file of the build is served under. A policy on an image or a
-    script is inert, so one set for all is safer than choosing by file type."""
+    script is inert, so one set for all is safer than choosing by file type.
+
+    Framing is refused to every other site, not to the dashboard itself:
+    Safari gives a file the page frames from memory (a `blob:` URL, the CV
+    reader's PDF) the page's own policy, so `frame-ancestors 'none'` would
+    refuse the dashboard its own frame."""
     return {
         "Content-Security-Policy": dashboard_csp(get_settings().usage_stats_host),
         "X-Content-Type-Options": "nosniff",
-        "X-Frame-Options": "DENY",
+        "X-Frame-Options": "SAMEORIGIN",
     }
 
 

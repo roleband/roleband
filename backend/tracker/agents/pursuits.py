@@ -19,12 +19,14 @@ from tracker.db.models import (
     Job,
     Pursuit,
     PursuitComment,
+    PursuitDocument,
     PursuitEvent,
     PursuitInterview,
     PursuitStep,
 )
 from tracker.notifications.pursuit_due import generate_pursuit_due_notifications
 from tracker.platform.locks import advisory_xact_lock_pair
+from tracker.settings_store import tailor_cv_step_on
 
 PursuitStage = Literal[
     "saved",
@@ -236,6 +238,20 @@ class NotesMoved(Exception):
 #: The pursuit's columns that hold its soonest open step, written from the steps.
 STEP_MIRROR = ("next_action", "next_action_due")
 
+#: The kind of the step a role is given for its CV, and the words every
+#: reader but the dashboard shows for it; the dashboard words it by kind.
+TAILOR_CV = "tailor_cv"
+TAILOR_CV_WORDS = "Tailor your CV"
+#: The stages a role is prepared for an application in. The first move into
+#: one gives the role its Tailor your CV step.
+PREPARING_STAGES = frozenset({"researching", "networking"})
+#: The stages of a role applied to and still moving. A move into one ticks the
+#: step done.
+APPLIED_STAGES = frozenset({"applied", "interviewing", "offer", "accepted"})
+#: The stages of a role not applied to yet. The person's own move from one into
+#: an applied stage is the application, and marks the role's CV sent.
+BEFORE_APPLYING_STAGES = frozenset({"saved"}) | PREPARING_STAGES
+
 
 async def _write_pursuit(
     session: AsyncSession,
@@ -307,6 +323,8 @@ async def _write_pursuit(
             _write_first_step(plan, legacy_step)
         if step_write is not None:
             touched = await step_write(session, plan)
+        if "stage" in changed:
+            await _follow_stage(session, pursuit, plan, created=created, before=before, actor=actor)
         if plan.told is not None:
             first = plan.first()
             soonest = {
@@ -369,6 +387,53 @@ async def _write_pursuit(
     await session.flush()
     await generate_pursuit_due_notifications(session)
     return pursuit, touched
+
+
+async def _follow_stage(
+    session: AsyncSession, pursuit: Pursuit, plan: _StepPlan, *, created: bool, before: str,
+    actor: Literal["user", "agent"],
+) -> None:
+    """What a role's new stage does to its CV step and its CV. The first move
+    into a preparing stage adds the step, unless the person switched it off or
+    the role has a CV already; a move into an applied stage ticks the step.
+    Only the person's own move that applies, from a stage before applying,
+    marks the CV sent: the CV shows what the person did, so an assistant's
+    move, a later move, a return from an ending, or a CV kept after applying
+    leaves it as it was. A step change the write itself asked for stays the
+    one its event tells: the step this adds or ticks follows from the stage."""
+    asked = plan.told
+    held = None if created else await session.scalar(
+        select(PursuitDocument).where(PursuitDocument.pursuit_id == pursuit.id, PursuitDocument.kind == "cv")
+    )
+    if pursuit.stage in PREPARING_STAGES:
+        if pursuit.cv_step_added_at is None and held is None and await tailor_cv_step_on(session):
+            plan.add(TAILOR_CV_WORDS, None, kind=TAILOR_CV)
+            pursuit.cv_step_added_at = datetime.now(UTC)
+    elif pursuit.stage in APPLIED_STAGES:
+        # A role applied to before it was prepared is past the step.
+        if pursuit.cv_step_added_at is None:
+            pursuit.cv_step_added_at = datetime.now(UTC)
+        step = plan.open_of_kind(TAILOR_CV)
+        if step is not None:
+            plan.change(step, {"done": True})
+        if held is not None and held.sent_at is None and before in BEFORE_APPLYING_STAGES and actor == "user":
+            held.sent_at = datetime.now(UTC)
+    if asked is not None:
+        plan.told = asked
+
+
+async def tick_tailor_step(session: AsyncSession, job_id: int, *, actor: Literal["user", "agent"]) -> Pursuit:
+    """Tick the role's open Tailor your CV step done, when it has one: the
+    role has its CV. One pursuit write, so the revision, the soonest-step
+    columns and History follow it as they follow any tick."""
+    async def tick(session: AsyncSession, plan: _StepPlan) -> PursuitStep | None:
+        step = plan.open_of_kind(TAILOR_CV)
+        return None if step is None else plan.change(step, {"done": True})
+
+    pursuit, _ = await _write_pursuit(
+        session, job_id, {}, actor=actor, expected_revision=None, via=None, step_write=tick
+    )
+    return pursuit
 
 
 def priority_chosen(pursuit_id: Any) -> Any:
@@ -588,8 +653,8 @@ def public_interview(interview: PursuitInterview) -> dict:
 StepAction = Literal["added", "edited", "done", "reopened", "removed"]
 
 #: A step write run inside `_write_pursuit`: it makes its change on the plan and
-#: returns the step it touched.
-StepChange = Callable[[AsyncSession, "_StepPlan"], Awaitable[PursuitStep]]
+#: returns the step it touched, or None when there was none to touch.
+StepChange = Callable[[AsyncSession, "_StepPlan"], Awaitable[PursuitStep | None]]
 
 
 class StepNeedsWords(ValueError):
@@ -657,6 +722,7 @@ def _said(step: PursuitStep, action: StepAction, was: dict[str, object] | None =
         "id": step.id,
         "action": action,
         **_stored({"text": step.text, "due": step.due}),
+        **({"kind": step.kind} if step.kind is not None else {}),
         **({"was": _stored(was)} if was else {}),
     }
 
@@ -678,8 +744,8 @@ class _StepPlan:
         if not any(one is step for one in self.steps):
             self.steps.append(step)
 
-    def add(self, text: str, due: datetime | None) -> PursuitStep:
-        step = PursuitStep(text=text, due=due)
+    def add(self, text: str, due: datetime | None, *, kind: str | None = None) -> PursuitStep:
+        step = PursuitStep(text=text, due=due, kind=kind)
         self.steps.append(step)
         self.added.append(step)
         self.told = (step, "added", {})
@@ -699,12 +765,26 @@ class _StepPlan:
             if name in values and getattr(step, name) != values[name]:
                 was[name] = getattr(step, name)
                 setattr(step, name, values[name])
+        # Reworded, a step the engine added is the person's own: its words
+        # are theirs, and no stage ticks it.
+        if "text" in was:
+            step.kind = None
         if "done" in values and values["done"] != (step.done_at is not None):
             step.done_at = datetime.now(UTC) if values["done"] else None
             self.told = (step, "done" if values["done"] else "reopened", was)
         elif was:
             self.told = (step, "edited", was)
         return step
+
+    def open_of_kind(self, kind: str) -> PursuitStep | None:
+        """The open step of this kind, if the role has one."""
+        return next(
+            (
+                step for step in self.steps
+                if step.kind == kind and step.done_at is None and not any(step is gone for gone in self.removed)
+            ),
+            None,
+        )
 
     def first(self) -> PursuitStep | None:
         """The soonest open step, in `soonest_first`'s order; a step not stored
@@ -842,6 +922,7 @@ def public_step(step: PursuitStep) -> dict:
     return {
         "id": step.id,
         "text": step.text,
+        "kind": step.kind,
         "due": step.due,
         "created_at": step.created_at,
         "done_at": step.done_at,

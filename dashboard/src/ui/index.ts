@@ -22,6 +22,8 @@ export type { BadgeProps, BadgeSize, BadgeTone, BadgeVariant } from "./Badge";
 export { Button } from "./Button";
 export type { ButtonProps, ButtonVariant } from "./Button";
 export { CopyField } from "./CopyField";
+export { FileDrop, FilePage } from "./FilePage";
+export type { FileDropProps, FilePageProps } from "./FilePage";
 export { RouterLink } from "./RouterLink";
 export type { RouterLinkProps } from "./RouterLink";
 export { FilterChip } from "./FilterChip";

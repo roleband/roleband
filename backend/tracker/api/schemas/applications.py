@@ -40,6 +40,10 @@ class ApplicationStep(Built):
 
     id: int
     text: str = Field(json_schema_extra=text("content"))
+    #: `tailor_cv` for the step a role is given when it first reaches
+    #: Researching, which the dashboard words in the person's language; null
+    #: for the person's own steps.
+    kind: Literal["tailor_cv"] | None
     #: The day it is due by; none for a step with no day.
     due: datetime | None
     created_at: datetime
@@ -108,14 +112,34 @@ class StageReached(Built):
     at: datetime
 
 
+class ApplicationCv(Built):
+    """The CV the person keeps with a role. The file itself is read from
+    `GET /api/jobs/{job_id}/pursuit/cv/{id}`."""
+
+    id: int
+    #: The file's name as the person gave it.
+    filename: str = Field(json_schema_extra=text("content"))
+    media_type: str = Field(json_schema_extra=text("code"))
+    size_bytes: int
+    attached_at: datetime
+    #: When the role moved to Applied with it; none while it waits to be sent.
+    sent_at: datetime | None
+
+
 class ApplicationDetailResponse(Built):
     """`GET /api/applications/{job_id}`: interviews newest first, stages in the
-    order reached, and the steps ticked done, the latest done first."""
+    order reached, the steps ticked done, the latest done first, and the CV
+    kept with the role."""
 
     application: ApplicationCard
     interviews: list[ApplicationInterview]
     stages_reached: list[StageReached]
     done_steps: list[ApplicationStep]
+    cv: ApplicationCv | None
+
+
+class ApplicationCvResponse(Built):
+    cv: ApplicationCv
 
 
 class ApplicationComment(Built):
@@ -133,6 +157,8 @@ class EventStep(Built):
     action: StepAction
     #: The step's words and day after the write; before it, for a removed step.
     text: str = Field(json_schema_extra=text("content"))
+    #: As `ApplicationStep.kind`.
+    kind: Literal["tailor_cv"] | None
     due: datetime | None
 
 
@@ -213,6 +239,8 @@ class CalendarStep(Built):
     #: The day the step is due by.
     at: datetime
     step: str = Field(json_schema_extra=text("content"))
+    #: As `ApplicationStep.kind`.
+    step_kind: Literal["tailor_cv"] | None
 
 
 CalendarItem = Annotated[CalendarInterview | CalendarStep, Field(discriminator="kind")]

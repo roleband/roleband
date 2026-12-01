@@ -82,7 +82,6 @@
 
 .notif-diag-ctx {
   display: inline-block;
-  margin-left: var(--app-space-1);
   padding: 1px var(--app-space-1);
   border-radius: var(--app-radius-sm);
   background: var(--app-surface-raised);

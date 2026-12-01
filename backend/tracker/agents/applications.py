@@ -22,6 +22,7 @@ from tracker.agents.pursuits import (
     public_interview,
     steps_of,
 )
+from tracker.agents.role_cv import cv_of, public_cv
 from tracker.db.models import (
     ENDED_STAGES,
     OWES_NOTHING,
@@ -241,7 +242,7 @@ async def board(session: AsyncSession, *, now: datetime, job_id: int | None = No
 
 async def application(session: AsyncSession, job_id: int, *, now: datetime) -> dict | None:
     """One application: its card, every interview, when it reached each stage,
-    and the steps ticked done, which the card leaves out.
+    the steps ticked done, which the card leaves out, and the CV kept with it.
 
     `None` when the role is not on the board."""
     cards = await board(session, now=now, job_id=job_id)
@@ -271,7 +272,11 @@ async def application(session: AsyncSession, job_id: int, *, now: datetime) -> d
     if starred_at is not None and not any(r["stage"] == "saved" for r in reached):
         reached.append({"stage": "saved", "at": starred_at})
     reached.sort(key=lambda r: r["at"])
-    return {"application": card, "interviews": interviews, "stages_reached": reached, "done_steps": done}
+    cv = None if card["pursuit_id"] is None else await cv_of(session, card["pursuit_id"])
+    return {
+        "application": card, "interviews": interviews, "stages_reached": reached, "done_steps": done,
+        "cv": None if cv is None else public_cv(cv),
+    }
 
 
 # Ids per hydrating read: asyncpg binds at most 32,767 parameters in one
@@ -421,7 +426,10 @@ def _event_step(step: Any) -> dict | None:
     """The step an event wrote, as History reads it."""
     if not isinstance(step, dict):
         return None
-    return {"id": step["id"], "action": step["action"], "text": step["text"], "due": step.get("due")}
+    return {
+        "id": step["id"], "action": step["action"], "text": step["text"], "kind": step.get("kind"),
+        "due": step.get("due"),
+    }
 
 
 def _on_board():
@@ -475,7 +483,7 @@ async def calendar(session: AsyncSession, *, start: datetime, end: datetime) -> 
         for interview, job_id in interviews.all()
     ]
     items += [
-        {"kind": "step", "job_id": job_id, "step_id": step.id, "at": step.due, "step": step.text}
+        {"kind": "step", "job_id": job_id, "step_id": step.id, "at": step.due, "step": step.text, "step_kind": step.kind}
         for step, job_id in steps.all()
     ]
     items.sort(key=lambda item: (item["at"], item["job_id"], item["kind"], item.get("step_id", 0)))

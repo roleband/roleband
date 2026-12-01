@@ -371,6 +371,21 @@
       "title": "Allow Writes",
       "type": "boolean"
      },
+     "apps": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/AppAccessChoices"
+      },
+      "default": {},
+      "propertyNames": {
+       "enum": [
+        "claude-code",
+        "codex",
+        "other"
+       ]
+      },
+      "title": "Apps",
+      "type": "object"
+     },
      "categories": {
       "additionalProperties": {
        "enum": [
@@ -502,7 +517,7 @@
    },
    "AgentAppState": {
     "additionalProperties": false,
-    "description": "One assistant app as Settings shows it: a host `roleband connect` sets\nup, or `other` for every other caller.\n\n`connection` is what the host's own files say (`agent_hosts.connection`):\nnull when it was never connected, and always null for `other`, which has\nno files to read. `last_call_at` is the app's most recent recorded call.",
+    "description": "One assistant app as Settings shows it: a host `roleband connect` sets\nup, or `other` for every other caller.\n\n`connection` is what the host's own files say (`agent_hosts.connection`):\nnull when it was never connected, and always null for `other`, which has\nno files to read. `last_call_at` is the app's most recent recorded call.\n\n`categories` and `groups` are the app's own choices, every category and\ngroup named and a missing choice filled in as open. They only narrow the\nchoices for all apps: the app gets what both allow.",
     "properties": {
      "app": {
       "enum": [
@@ -512,6 +527,26 @@
       ],
       "title": "App",
       "type": "string"
+     },
+     "categories": {
+      "additionalProperties": {
+       "enum": [
+        "shared",
+        "not_shared"
+       ],
+       "type": "string"
+      },
+      "propertyNames": {
+       "enum": [
+        "public_posting",
+        "market_statistic",
+        "private_pursuit",
+        "offer",
+        "candidate"
+       ]
+      },
+      "title": "Categories",
+      "type": "object"
      },
      "connection": {
       "anyOf": [
@@ -530,6 +565,25 @@
       ],
       "title": "Connection"
      },
+     "groups": {
+      "additionalProperties": {
+       "enum": [
+        "on",
+        "off"
+       ],
+       "type": "string"
+      },
+      "propertyNames": {
+       "enum": [
+        "tracking_progress",
+        "keeping_findings",
+        "tuning_radar",
+        "controlling_collection"
+       ]
+      },
+      "title": "Groups",
+      "type": "object"
+     },
      "last_call_at": {
       "anyOf": [
        {
@@ -546,7 +600,9 @@
     "required": [
      "app",
      "connection",
-     "last_call_at"
+     "last_call_at",
+     "categories",
+     "groups"
     ],
     "title": "AgentAppState",
     "type": "object"
@@ -709,6 +765,53 @@
      "covered"
     ],
     "title": "Answering",
+    "type": "object"
+   },
+   "AppAccessChoices": {
+    "additionalProperties": false,
+    "description": "One app's own choices. A category or group left out is open to the app\nas far as the choices for all apps open it.",
+    "properties": {
+     "categories": {
+      "additionalProperties": {
+       "enum": [
+        "shared",
+        "not_shared"
+       ],
+       "type": "string"
+      },
+      "propertyNames": {
+       "enum": [
+        "public_posting",
+        "market_statistic",
+        "private_pursuit",
+        "offer",
+        "candidate"
+       ]
+      },
+      "title": "Categories",
+      "type": "object"
+     },
+     "groups": {
+      "additionalProperties": {
+       "enum": [
+        "on",
+        "off"
+       ],
+       "type": "string"
+      },
+      "propertyNames": {
+       "enum": [
+        "tracking_progress",
+        "keeping_findings",
+        "tuning_radar",
+        "controlling_collection"
+       ]
+      },
+      "title": "Groups",
+      "type": "object"
+     }
+    },
+    "title": "AppAccessChoices",
     "type": "object"
    },
    "ApplicationActivityResponse": {
@@ -1203,6 +1306,70 @@
     "title": "ApplicationCommentResponse",
     "type": "object"
    },
+   "ApplicationCv": {
+    "additionalProperties": false,
+    "description": "The CV the person keeps with a role. The file itself is read from\n`GET /api/jobs/{job_id}/pursuit/cv/{id}`.",
+    "properties": {
+     "attached_at": {
+      "format": "date-time",
+      "title": "Attached At",
+      "type": "string"
+     },
+     "filename": {
+      "title": "Filename",
+      "type": "string",
+      "x-text": "content"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "media_type": {
+      "title": "Media Type",
+      "type": "string",
+      "x-text": "code"
+     },
+     "sent_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sent At"
+     },
+     "size_bytes": {
+      "title": "Size Bytes",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "filename",
+     "media_type",
+     "size_bytes",
+     "attached_at",
+     "sent_at"
+    ],
+    "title": "ApplicationCv",
+    "type": "object"
+   },
+   "ApplicationCvResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "cv": {
+      "$ref": "#/components/schemas/ApplicationCv"
+     }
+    },
+    "required": [
+     "cv"
+    ],
+    "title": "ApplicationCvResponse",
+    "type": "object"
+   },
    "ApplicationDeleted": {
     "additionalProperties": false,
     "properties": {
@@ -1224,10 +1391,20 @@
    },
    "ApplicationDetailResponse": {
     "additionalProperties": false,
-    "description": "`GET /api/applications/{job_id}`: interviews newest first, stages in the\norder reached, and the steps ticked done, the latest done first.",
+    "description": "`GET /api/applications/{job_id}`: interviews newest first, stages in the\norder reached, the steps ticked done, the latest done first, and the CV\nkept with the role.",
     "properties": {
      "application": {
       "$ref": "#/components/schemas/ApplicationCard"
+     },
+     "cv": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ApplicationCv"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "done_steps": {
       "items": {
@@ -1255,7 +1432,8 @@
      "application",
      "interviews",
      "stages_reached",
-     "done_steps"
+     "done_steps",
+     "cv"
     ],
     "title": "ApplicationDetailResponse",
     "type": "object"
@@ -1564,6 +1742,18 @@
       "title": "Id",
       "type": "integer"
      },
+     "kind": {
+      "anyOf": [
+       {
+        "const": "tailor_cv",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kind"
+     },
      "text": {
       "title": "Text",
       "type": "string",
@@ -1573,6 +1763,7 @@
     "required": [
      "id",
      "text",
+     "kind",
      "due",
      "created_at",
      "done_at"
@@ -2894,13 +3085,26 @@
      "step_id": {
       "title": "Step Id",
       "type": "integer"
+     },
+     "step_kind": {
+      "anyOf": [
+       {
+        "const": "tailor_cv",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Step Kind"
      }
     },
     "required": [
      "job_id",
      "step_id",
      "at",
-     "step"
+     "step",
+     "step_kind"
     ],
     "title": "CalendarStep",
     "type": "object"
@@ -2931,6 +3135,19 @@
      "step_id": {
       "title": "Step Id",
       "type": "integer"
+     },
+     "step_kind": {
+      "anyOf": [
+       {
+        "const": "tailor_cv",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Step Kind",
+      "x-text": "code"
      }
     },
     "required": [
@@ -2938,7 +3155,8 @@
      "job_id",
      "step_id",
      "at",
-     "step"
+     "step",
+     "step_kind"
     ],
     "title": "CalendarStepEntry",
     "type": "object"
@@ -6360,6 +6578,46 @@
      "observed"
     ],
     "title": "Criterion",
+    "type": "object"
+   },
+   "CvSentWrite": {
+    "additionalProperties": false,
+    "description": "The person says whether the role's CV went with their application.",
+    "properties": {
+     "sent": {
+      "title": "Sent",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "sent"
+    ],
+    "title": "CvSentWrite",
+    "type": "object"
+   },
+   "CvWrite": {
+    "additionalProperties": false,
+    "description": "A CV the person made, given to one role: the file's name and its bytes.",
+    "properties": {
+     "content_base64": {
+      "maxLength": 13981016,
+      "minLength": 1,
+      "title": "Content Base64",
+      "type": "string"
+     },
+     "filename": {
+      "maxLength": 255,
+      "minLength": 1,
+      "title": "Filename",
+      "type": "string",
+      "x-text": "content"
+     }
+    },
+    "required": [
+     "filename",
+     "content_base64"
+    ],
+    "title": "CvWrite",
     "type": "object"
    },
    "DecideResult": {
@@ -13055,6 +13313,7 @@
      "comment-not-found",
      "interview-not-found",
      "step-not-found",
+     "cv-not-found",
      "plugin-not-found",
      "invalid-input",
      "careers-page-refused",
@@ -13098,6 +13357,8 @@
      "recipe-conflict",
      "usage-catalogue-changed",
      "comment-not-yours",
+     "cv-refused",
+     "cv-held",
      "application-under-way",
      "notes-moved"
     ],
@@ -13395,6 +13656,18 @@
       "title": "Id",
       "type": "integer"
      },
+     "kind": {
+      "anyOf": [
+       {
+        "const": "tailor_cv",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kind"
+     },
      "text": {
       "title": "Text",
       "type": "string",
@@ -13405,6 +13678,7 @@
      "id",
      "action",
      "text",
+     "kind",
      "due"
     ],
     "title": "EventStep",
@@ -33363,6 +33637,19 @@
       "title": "Id",
       "type": "integer"
      },
+     "kind": {
+      "anyOf": [
+       {
+        "const": "tailor_cv",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kind",
+      "x-text": "code"
+     },
      "text": {
       "title": "Text",
       "type": "string",
@@ -50393,6 +50680,60 @@
     "summary": "Put Agent Access Ep"
    }
   },
+  "/api/intelligence/agents/apps/{app}": {
+   "patch": {
+    "operationId": "patch_app_access_ep_api_intelligence_agents_apps__app__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app",
+      "required": true,
+      "schema": {
+       "enum": [
+        "claude-code",
+        "codex",
+        "other"
+       ],
+       "title": "App",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AppAccessChoices"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AgentAccessResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Patch App Access Ep"
+   }
+  },
   "/api/intelligence/cloud-models": {
    "get": {
     "operationId": "list_cloud_llm_profiles_api_intelligence_cloud_models_get",
@@ -52210,6 +52551,203 @@
      }
     },
     "summary": "Edit Comment Ep"
+   }
+  },
+  "/api/jobs/{job_id}/pursuit/cv": {
+   "post": {
+    "description": "Keep a CV the person made with the role; its Tailor your CV step is\nticked. A role with a CV already refuses another (409).",
+    "operationId": "attach_cv_ep_api_jobs__job_id__pursuit_cv_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CvWrite"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApplicationCvResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Attach Cv Ep"
+   }
+  },
+  "/api/jobs/{job_id}/pursuit/cv/{cv_id}": {
+   "delete": {
+    "operationId": "discard_cv_ep_api_jobs__job_id__pursuit_cv__cv_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "cv_id",
+      "required": true,
+      "schema": {
+       "title": "Cv Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApplicationDeleted"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Discard Cv Ep"
+   },
+   "get": {
+    "operationId": "read_cv_ep_api_jobs__job_id__pursuit_cv__cv_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "cv_id",
+      "required": true,
+      "schema": {
+       "title": "Cv Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/octet-stream": {}
+      },
+      "description": "The file, as the person gave it."
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Read Cv Ep"
+   },
+   "patch": {
+    "description": "Mark the role's CV sent with the application, or take that back: only\nthe person says so, besides their move that applies to the role.",
+    "operationId": "mark_cv_sent_ep_api_jobs__job_id__pursuit_cv__cv_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "cv_id",
+      "required": true,
+      "schema": {
+       "title": "Cv Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CvSentWrite"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApplicationCvResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Mark Cv Sent Ep"
    }
   },
   "/api/jobs/{job_id}/pursuit/interviews": {

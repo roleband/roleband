@@ -10,8 +10,7 @@ import {
 } from "../../test/fixtures";
 import { msg } from "../../test/msg";
 import { PluginsSection } from "./PluginsSection";
-import { duration, list } from "../../copy/format";
-import { ago } from "./pluginWords";
+import { ago, duration, list } from "../../copy/format";
 import { START_WINDOW_MS } from "./usePluginActions";
 
 /* Settings > Plugins: one kit row per

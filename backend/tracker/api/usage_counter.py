@@ -114,6 +114,7 @@ ACTIONS: Mapping[tuple[str, str], str] = {
 #: Unsafe routes deliberately not counted, each with its reason.
 NOT_COUNTED: Mapping[tuple[str, str], str] = {
     ("PATCH", "/api/intelligence/agents"): "individual sharing and action choices stay in Settings",
+    ("PATCH", "/api/intelligence/agents/apps/{app}"): "one app's sharing and action choices stay in Settings",
     ("POST", "/api/companies/{company}/recipe-rebind"): "source identity review is recorded in the local audit",
     ("POST", "/api/companies/{company}/recipe-rebind/{binding_id}/decisions"): "source identity decisions stay in the local audit",
     ("POST", "/api/companies/{company}/recipe-rebind/{binding_id}/rollback"): "source rollback is recorded in the local audit",
@@ -159,8 +160,8 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
     },
     **{
         (method, path): (
-            "an application's own comments, interviews and next steps: the stage change is the counted "
-            "action, and a new action would widen the catalogue and re-ask every sharer")
+            "an application's own comments, interviews, next steps and CV: the stage change is the "
+            "counted action, and a new action would widen the catalogue and re-ask every sharer")
         for method, path in (
             ("POST", "/api/jobs/{job_id}/pursuit/comments"),
             ("PUT", "/api/jobs/{job_id}/pursuit/comments/{comment_id}"),
@@ -171,6 +172,9 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
             ("POST", "/api/jobs/{job_id}/pursuit/steps"),
             ("PATCH", "/api/jobs/{job_id}/pursuit/steps/{step_id}"),
             ("DELETE", "/api/jobs/{job_id}/pursuit/steps/{step_id}"),
+            ("POST", "/api/jobs/{job_id}/pursuit/cv"),
+            ("PATCH", "/api/jobs/{job_id}/pursuit/cv/{cv_id}"),
+            ("DELETE", "/api/jobs/{job_id}/pursuit/cv/{cv_id}"),
         )
     },
     **{

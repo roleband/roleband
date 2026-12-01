@@ -1116,6 +1116,10 @@ FILTER_KEYS = (
     "pipeline-list:params", "pipeline-board:params", "pipeline-up-next:params",
     "top-picks", "top-picks:open",
 )
+#: Whether a role is given a Tailor your CV step when it first reaches
+#: Researching or Networking. A switch on the Preferences page, on until the
+#: person turns it off; the pursuit writes read it (`tailor_cv_step_on`).
+TAILOR_CV_STEP_CHOICE = "pipeline.tailor-cv-step"
 #: A dismissed crossing is named by role, kind and instant; the dashboard keeps
 #: the most recent ones.
 MAX_DISMISSED = 500
@@ -1205,6 +1209,7 @@ VIEW_CHOICES: dict[str, Callable[[object, bool], object]] = {
     "pipeline.board-hidden": _hidden_columns,
     "pipeline.list-layout": _layout(LIST_COLUMNS),
     "pipeline.crossings-dismissed": _dismissed,
+    TAILOR_CV_STEP_CHOICE: _flag,
     "posting.similar-folded": _flag,
     **{f"sidebar.{entry}": _flag for entry in SIDE_BAR_ENTRIES},
     "sidebar.expanded": _flag,
@@ -1234,6 +1239,12 @@ async def get_view_choices(session: AsyncSession) -> dict[str, Any]:
         except ValueError:
             continue
     return dict(sorted(choices.items()))
+
+
+async def tailor_cv_step_on(session: AsyncSession) -> bool:
+    """The Tailor your CV switch: on when never set, or set to anything but false."""
+    stored = await get_setting_dict(session, VIEW_CHOICE_PREFIX + TAILOR_CV_STEP_CHOICE)
+    return (stored or {}).get("value") is not False
 
 
 async def set_view_choice(session: AsyncSession, name: str, value: object) -> Any:

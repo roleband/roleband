@@ -31,7 +31,6 @@ export const PLUGIN_SLOTS = Object.keys({
 /** The catalog keys a slot by underscores; the wire by dots. */
 export const slotWord = (slot: PluginSlot) => settingsPluginsSectionSlot({ slot: slot.replaceAll(".", "_") });
 export const slotList = (slots: readonly PluginSlot[]) => list(slots.map(slotWord));
-export { ago };
 
 /** The one state a row ends on: what the person most needs to know first. */
 export type RowState = "needs_approval" | "updating" | "paused" | "enabled" | "disabled" | "removed";

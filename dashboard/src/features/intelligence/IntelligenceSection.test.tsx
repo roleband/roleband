@@ -15,6 +15,7 @@ import { activate } from "../../copy/activate";
 import { msg } from "../../test/msg";
 import {
   agentAccessFixture,
+  agentAppFixture,
   cloudModelProfileFixture,
   cloudModelTestResultFixture,
   intelligenceFitFixture,
@@ -37,6 +38,7 @@ vi.mock("../../api", () => ({
     agentAccess: vi.fn(),
     setAgentAccess: vi.fn(),
     patchAgentAccess: vi.fn(),
+    patchAppAccess: vi.fn(),
     setMatchingTier: vi.fn(),
     stopMatchingSwitch: vi.fn(),
     resumeMatchingSwitch: vi.fn(),
@@ -140,6 +142,38 @@ function mount() {
 beforeEach(() => {
   vi.clearAllMocks();
   primeHappyPath();
+});
+
+describe("errors", () => {
+  it("each card says its own failed read as an alert inside that card", async () => {
+    mocked.intelligenceFit.mockRejectedValue(new Error("engine restarting"));
+    mocked.agentAccess.mockRejectedValue(new Error("engine restarting"));
+    mocked.localLLMProfiles.mockRejectedValue(new Error("engine restarting"));
+    mount();
+
+    for (const name of ["Fit ranking", msg("ai-assistants-card-assistant-apps-2"), "Extended capabilities"]) {
+      const card = await screen.findByRole("region", { name });
+      const alert = await within(card).findByRole("alert");
+      expect(alert).toHaveTextContent(msg("error-generic"));
+      // The shared card message in its danger tone, not a screen-local box.
+      expect(alert).toHaveClass("settings-message", "is-danger");
+      expect(alert).not.toHaveClass("intel-error");
+    }
+    expect(screen.getAllByRole("alert")).toHaveLength(3);
+  });
+
+  it("a failed read of the AI state is said once, on the page, outside the cards", async () => {
+    mocked.intelligence.mockRejectedValue(new Error("engine restarting"));
+    mount();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(msg("error-generic"));
+    expect(alert).toHaveClass("settings-message", "is-danger");
+    expect(alert.parentElement).toBe(
+      screen.getByRole("region", { name: msg("ai-intelligence-section-intelligence") }),
+    );
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+  });
 });
 
 describe("ranking card", () => {
@@ -605,6 +639,11 @@ describe("assistants card", () => {
   const cell = (row: string, column: string) => msg("ai-access-dialog-cell", { row, column });
   const offerShared = () => cell(msg("ai-access-dialog-offer"), msg("ai-access-dialog-any-model"));
   const offerKept = () => cell(msg("ai-access-dialog-offer"), msg("ai-access-dialog-not-shared"));
+  const appNames = () => [
+    msg("ai-assistants-card-app-claude-code"),
+    msg("ai-assistants-card-app-codex-app"),
+    msg("ai-assistants-card-app-other-app"),
+  ];
 
   it("keeps setup unreachable until the one switch is on, which allows changes too", async () => {
     mocked.setAgentAccess.mockResolvedValue({ ...agentAccessFixture, enabled: true, allow_writes: true });
@@ -620,7 +659,16 @@ describe("assistants card", () => {
     // One switch, not two: changes are not a second consent.
     expect(within(region).getAllByRole("checkbox")).toHaveLength(1);
     expect(within(region).getByText(msg("ai-assistants-card-what-apps-do"))).toBeInTheDocument();
-    expect(within(region).getByText(msg("ai-assistants-card-everything-shared"))).toBeInTheDocument();
+    // Nothing held back: the last line names nothing, since the note under the
+    // switch already says what apps get.
+    const held = () => region.querySelector(".intel-access-held");
+    expect(held()).toBeEmptyDOMElement();
+    // No gear while apps may not connect: nothing they get can be set yet.
+    const gears = () => region.querySelectorAll(".intel-gear");
+    expect(within(region).queryByRole("button", { name: msg("ai-access-dialog-title") })).toBeNull();
+    for (const name of appNames()) {
+      expect(within(region).queryByRole("button", { name: msg("ai-access-dialog-app-title", { app: name }) })).toBeNull();
+    }
 
     await userEvent.click(within(region).getByLabelText(msg("ai-assistants-card-allow-assistant-apps-to-connect")));
     // The save names both switches and leaves the choices out, so the engine
@@ -629,22 +677,34 @@ describe("assistants card", () => {
     await waitFor(() => {
       expect(within(region).getAllByRole("button", { name: msg("ai-assistants-card-connect") })[0]).toBeEnabled();
     });
-    // Once on with nothing held back, the last line says nothing at all.
-    expect(within(region).queryByText(msg("ai-assistants-card-everything-shared"))).toBeNull();
+    // Once on with nothing held back, the last line still says nothing.
+    expect(held()).toBeEmptyDOMElement();
+    // On: a gear for all apps beside the switch, and one on every app's card.
+    expect(within(region).getByRole("button", { name: msg("ai-access-dialog-title") })).toBeEnabled();
+    for (const name of appNames()) {
+      const card = within(region).getByText(name).closest(".intel-tile") as HTMLElement;
+      expect(within(card).getByRole("button", { name: msg("ai-access-dialog-app-title", { app: name }) })).toBeEnabled();
+    }
+    expect(gears()).toHaveLength(4);
     expect(within(region).queryByText(msg("ai-assistants-card-what-apps-do"))).toBeNull();
     expect(within(region).getByText(msg("ai-assistants-card-up-to-the-app"))).toBeInTheDocument();
   });
 
-  it("ends on Customize and, beside it, the way to Activity", async () => {
+  it("ends on the way to Activity, and its last line holds no other control", async () => {
+    mocked.agentAccess.mockResolvedValue({
+      ...agentAccessFixture,
+      enabled: true,
+      apps: [agentAppFixture("claude-code", "connected", null), agentAppFixture("codex"), agentAppFixture("other")],
+    });
     mount();
     const region = await card();
     const activity = within(region).getByRole("link", { name: msg("ai-assistants-card-activity") });
     expect(activity).toHaveAttribute("href", "/settings/intelligence/activity");
-    // Both sit in the card's last line, Customize first.
     const foot = activity.parentElement!;
-    expect(within(foot).getByRole("button", { name: msg("ai-assistants-card-customize") })).toBeInTheDocument();
     expect(foot.lastElementChild).toBe(activity);
-    // No separate card on the tab leads there.
+    // What apps get is set from the gears, not from the last line.
+    expect(within(foot).queryByRole("button")).toBeNull();
+    // One way there on the tab, connected apps included.
     expect(screen.getAllByRole("link", { name: msg("ai-assistants-card-activity") })).toHaveLength(1);
   });
 
@@ -659,25 +719,23 @@ describe("assistants card", () => {
     mount();
 
     const region = await card();
-    expect(
-      await within(region).findByText(msg("ai-assistants-card-not-shared", { list: msg("ai-access-dialog-offer") })),
-    ).toBeInTheDocument();
-    expect(
-      within(region).getByText(msg("ai-assistants-card-local-only", { list: msg("ai-access-dialog-profile") })),
-    ).toBeInTheDocument();
-    expect(
-      within(region).getByText(
-        msg("ai-assistants-card-changes-off", { list: msg("ai-access-dialog-controlling-collection") }),
-      ),
-    ).toBeInTheDocument();
+    const held = region.querySelector(".intel-access-held") as HTMLElement;
+    await waitFor(() => expect(held.children).toHaveLength(1));
+    // One line, led by whom it holds back from.
+    const line = held.children[0] as HTMLElement;
+    expect(line.querySelector("b")).toHaveTextContent(msg("ai-assistants-card-all-apps"));
+    expect(line).toHaveTextContent(msg("ai-assistants-card-not-shared", { list: msg("ai-access-dialog-offer") }));
+    expect(line).toHaveTextContent(msg("ai-assistants-card-local-only", { list: msg("ai-access-dialog-profile") }));
+    expect(line).toHaveTextContent(
+      msg("ai-assistants-card-changes-off", { list: msg("ai-access-dialog-controlling-collection") }),
+    );
     // What was left open is not listed.
     for (const open of [msg("ai-access-dialog-postings"), msg("ai-access-dialog-tracking-progress")]) {
-      expect(within(region).queryByText(new RegExp(open))).toBeNull();
+      expect(held).not.toHaveTextContent(open);
     }
-    expect(within(region).queryByText(msg("ai-assistants-card-everything-shared"))).toBeNull();
   });
 
-  it("says apps only read when every kind of change is off, instead of listing them all", async () => {
+  it("says read only when every kind of change is off, instead of listing them all", async () => {
     mocked.agentAccess.mockResolvedValue({
       ...agentAccessFixture,
       enabled: true,
@@ -686,15 +744,12 @@ describe("assistants card", () => {
     mount();
 
     const region = await card();
-    expect(await within(region).findByText(msg("ai-assistants-card-read-only"))).toBeInTheDocument();
-    expect(
-      within(region).queryByText(msg("ai-assistants-card-changes-off", { list: msg("ai-access-dialog-tuning-the-radar") }), {
-        exact: false,
-      }),
-    ).toBeNull();
+    const held = region.querySelector(".intel-access-held") as HTMLElement;
+    await waitFor(() => expect(held).toHaveTextContent(msg("ai-assistants-card-read-only")));
+    expect(held).not.toHaveTextContent(msg("ai-access-dialog-tuning-the-radar"));
   });
 
-  it("stores each Customize choice at once, without resending unrelated choices", async () => {
+  it("stores each choice for all apps at once, without resending unrelated choices", async () => {
     // The engine merges individual choices into the current settings.
     let stored: AgentAccessState = { ...agentAccessFixture, enabled: true, allow_writes: true };
     mocked.agentAccess.mockResolvedValue(stored);
@@ -706,13 +761,14 @@ describe("assistants card", () => {
     mount();
 
     const region = await card();
-    await userEvent.click(within(region).getByRole("button", { name: msg("ai-assistants-card-customize") }));
+    await userEvent.click(await within(region).findByRole("button", { name: msg("ai-access-dialog-title") }));
     const dialog = screen.getByRole("dialog", { name: msg("ai-access-dialog-title") });
     // Every category and every group is a row, each choice a radio under a
     // heading said once: 5 by 3 and 4 by 2.
     expect(within(dialog).getAllByRole("radio")).toHaveLength(23);
     expect(within(dialog).getAllByRole("columnheader", { name: msg("ai-access-dialog-not-shared") })).toHaveLength(1);
     expect(within(dialog).getByRole("radio", { name: offerShared() })).toBeChecked();
+    expect(within(dialog).getByText(msg("ai-access-dialog-all-apps-note"))).toBeInTheDocument();
     // Nothing is held back yet, so there is nothing to share again, and no Save.
     expect(within(dialog).queryByRole("button", { name: msg("ai-access-dialog-share-everything") })).toBeNull();
     expect(within(dialog).queryByRole("button", { name: /Save/ })).toBeNull();
@@ -769,7 +825,7 @@ describe("assistants card", () => {
     mount();
 
     const region = await card();
-    await userEvent.click(within(region).getByRole("button", { name: msg("ai-assistants-card-customize") }));
+    await userEvent.click(await within(region).findByRole("button", { name: msg("ai-access-dialog-title") }));
     const dialog = screen.getByRole("dialog", { name: msg("ai-access-dialog-title") });
 
     await userEvent.click(within(dialog).getByRole("radio", { name: offerKept() }));
@@ -795,11 +851,15 @@ describe("assistants card", () => {
     mount();
 
     const region = await card();
-    await userEvent.click(within(region).getByRole("button", { name: msg("ai-assistants-card-customize") }));
+    await userEvent.click(await within(region).findByRole("button", { name: msg("ai-access-dialog-title") }));
     const dialog = screen.getByRole("dialog", { name: msg("ai-access-dialog-title") });
     await userEvent.click(within(dialog).getByRole("radio", { name: offerKept() }));
 
-    expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
+    const alert = await within(dialog).findByRole("alert");
+    // A dialog says its error as the dialog strip, not as the card's tinted box.
+    expect(alert).toHaveClass("ledger-form-error");
+    expect(alert).not.toHaveClass("settings-message");
+    expect(alert).not.toHaveClass("intel-error");
     // The stored choice did not change, so the dialog still shows it.
     expect(within(dialog).getByRole("radio", { name: offerShared() })).toBeChecked();
   });
@@ -848,7 +908,10 @@ describe("assistants card", () => {
     /** A tile, found by the app name a reader sees on it. */
     const tile = async (name: string) =>
       (await within(await card()).findByText(name)).closest(".intel-tile") as HTMLElement;
-    const checked = (element: HTMLElement) => within(element).queryByRole("img", { name: msg("ai-assistants-card-connected") });
+    /** A tile's Connected button, worn once its app is connected or has called. */
+    const checked = (element: HTMLElement) => within(element).queryByRole("button", { name: msg("ai-assistants-card-connected") });
+    const gearOf = (element: HTMLElement, name: string) =>
+      within(element).queryByRole("button", { name: msg("ai-access-dialog-app-title", { app: name }) });
 
     it("wears each app's own mark: Claude's from the icon set, the Codex app's drawn alike, and a glyph for any other app", async () => {
       mount();
@@ -862,11 +925,11 @@ describe("assistants card", () => {
       expect(other.querySelector(".intel-tile-mark img, .intel-tile-mark .ui-company-icon")).toBeNull();
     });
 
-    it("shows a connected app's last call, a check, and its Activity and gear in place of Connect", async () => {
+    it("shows a connected app's last call, and Connected in place of Connect", async () => {
       withApps([
-        { app: "claude-code", connection: "connected", last_call_at: ago(5) },
-        { app: "codex", connection: "connected", last_call_at: null },
-        { app: "other", connection: null, last_call_at: null },
+        agentAppFixture("claude-code", "connected", ago(5)),
+        agentAppFixture("codex", "connected", null),
+        agentAppFixture("other", null, null),
       ]);
       mount();
 
@@ -876,13 +939,11 @@ describe("assistants card", () => {
         msg("ai-assistants-card-app-state", { state: "used", service: msg("ai-assistants-card-anthropic"), age: "5m ago" }),
       );
       expect(claude).not.toHaveTextContent(/· connected/);
-      expect(checked(claude)).not.toBeNull();
-      const activity = within(claude).getByRole("link", {
-        name: msg("ai-assistants-card-app-activity", { app: msg("ai-assistants-card-app-claude-code") }),
-      });
-      expect(activity).toHaveAttribute("href", "/settings/intelligence/activity?app=claude-code");
-      expect(activity).toHaveTextContent(msg("ai-assistants-card-activity"));
+      expect(checked(claude)).toBeEnabled();
+      expect(checked(claude)).toHaveAttribute("title", msg("ai-assistants-card-reconnect"));
       expect(within(claude).queryByRole("button", { name: msg("ai-assistants-card-connect") })).toBeNull();
+      // No check left on the mark: the button says it, once.
+      expect(within(claude).queryByRole("img", { name: msg("ai-assistants-card-connected") })).toBeNull();
 
       const codex = await tile(msg("ai-assistants-card-app-codex-app"));
       expect(codex).toHaveTextContent(
@@ -895,31 +956,46 @@ describe("assistants card", () => {
       expect(other).toHaveTextContent(msg("ai-assistants-card-any-app-that-can-run-commands"));
       expect(checked(other)).toBeNull();
       expect(within(other).getByRole("button", { name: msg("ai-assistants-card-connect") })).toBeEnabled();
-      expect(within(other).queryByRole("link")).toBeNull();
+      // Every app, connected or not, has its gear beside the button.
+      for (const [box, name] of [
+        [claude, msg("ai-assistants-card-app-claude-code")],
+        [codex, msg("ai-assistants-card-app-codex-app")],
+        [other, msg("ai-assistants-card-app-other-app")],
+      ] as const) {
+        expect(gearOf(box, name)).toBeEnabled();
+        expect(within(box).queryByRole("link")).toBeNull();
+      }
     });
 
-    it("reopens a connected app's command from its gear", async () => {
+    it("reopens a connected app's command from Connected, and its gear sets only what it gets", async () => {
       withApps([
-        { app: "claude-code", connection: "connected", last_call_at: null },
-        { app: "codex", connection: null, last_call_at: null },
-        { app: "other", connection: null, last_call_at: null },
+        agentAppFixture("claude-code", "connected", null),
+        agentAppFixture("codex", null, null),
+        agentAppFixture("other", null, null),
       ]);
       mount();
       const claude = await tile(msg("ai-assistants-card-app-claude-code"));
-      const gear = within(claude).getByRole("button", {
-        name: msg("ai-capabilities-card-configure", { name: msg("ai-assistants-card-app-claude-code") }),
-      });
-      await waitFor(() => expect(gear).toBeEnabled());
-      await userEvent.click(gear);
-      const dialog = screen.getByRole("dialog", { name: msg("ai-assistants-card-connect-claude-code") });
+      const connected = checked(claude)!;
+      await waitFor(() => expect(connected).toBeEnabled());
+      await userEvent.click(connected);
+      let dialog = screen.getByRole("dialog", { name: msg("ai-assistants-card-connect-claude-code") });
       expect(within(dialog).getByText("roleband connect claude-code --apply")).toBeInTheDocument();
+      expect(within(dialog).queryByRole("radio")).toBeNull();
+      await userEvent.click(within(dialog).getByRole("button", { name: msg("ai-assistants-card-done") }));
+
+      // The gear is the other button: what the app gets, and no command.
+      const title = msg("ai-access-dialog-app-title", { app: msg("ai-assistants-card-app-claude-code") });
+      await userEvent.click(gearOf(await tile(msg("ai-assistants-card-app-claude-code")), msg("ai-assistants-card-app-claude-code"))!);
+      dialog = screen.getByRole("dialog", { name: title });
+      expect(within(dialog).queryByText(/roleband connect/)).toBeNull();
+      expect(within(dialog).getAllByRole("radio").length).toBeGreaterThan(0);
     });
 
     it("keeps an app's last call but offers Connect again once its skill is gone", async () => {
       withApps([
-        { app: "claude-code", connection: null, last_call_at: ago(5) },
-        { app: "codex", connection: null, last_call_at: null },
-        { app: "other", connection: null, last_call_at: null },
+        agentAppFixture("claude-code", null, ago(5)),
+        agentAppFixture("codex", null, null),
+        agentAppFixture("other", null, null),
       ]);
       mount();
       const claude = await tile(msg("ai-assistants-card-app-claude-code"));
@@ -932,9 +1008,9 @@ describe("assistants card", () => {
 
     it("names Codex's read-only mode and offers no button that cannot fix it", async () => {
       withApps([
-        { app: "claude-code", connection: null, last_call_at: null },
-        { app: "codex", connection: "read_only", last_call_at: ago(5) },
-        { app: "other", connection: null, last_call_at: null },
+        agentAppFixture("claude-code", null, null),
+        agentAppFixture("codex", "read_only", ago(5)),
+        agentAppFixture("other", null, null),
       ]);
       mount();
       const codex = await tile(msg("ai-assistants-card-app-codex-app"));
@@ -945,18 +1021,16 @@ describe("assistants card", () => {
       expect(checked(codex)).toBeNull();
       expect(within(codex).queryByRole("button", { name: msg("ai-assistants-card-connect") })).toBeNull();
       expect(within(codex).queryByRole("button", { name: msg("ai-assistants-card-update") })).toBeNull();
-      expect(
-        within(codex).getByRole("button", {
-          name: msg("ai-capabilities-card-configure", { name: msg("ai-assistants-card-app-codex-app") }),
-        }),
-      ).toBeInTheDocument();
+      // Only the gear is left, in the gears' column: the button's place is kept.
+      expect(within(codex).getAllByRole("button")).toEqual([gearOf(codex, msg("ai-assistants-card-app-codex-app"))]);
+      expect(codex.querySelector(".intel-connect-slot")).not.toBeNull();
     });
 
     it("drops a read that a save started after, so the switch keeps what was saved", async () => {
       const apps = [
-        { app: "claude-code", connection: null, last_call_at: null },
-        { app: "codex", connection: null, last_call_at: null },
-        { app: "other", connection: null, last_call_at: null },
+        agentAppFixture("claude-code", null, null),
+        agentAppFixture("codex", null, null),
+        agentAppFixture("other", null, null),
       ] satisfies Apps;
       withApps(apps);
       mount();
@@ -979,9 +1053,9 @@ describe("assistants card", () => {
 
     it("drops a read a later read overtook, so the tile keeps the newer answer", async () => {
       const apps = (connection: "connected" | null) => [
-        { app: "claude-code", connection, last_call_at: null },
-        { app: "codex", connection: null, last_call_at: null },
-        { app: "other", connection: null, last_call_at: null },
+        agentAppFixture("claude-code", connection, null),
+        agentAppFixture("codex", null, null),
+        agentAppFixture("other", null, null),
       ] satisfies Apps;
       withApps(apps(null));
       mount();
@@ -1019,9 +1093,9 @@ describe("assistants card", () => {
         const start = new Date("2026-11-19T10:00:00Z").getTime();
         vi.setSystemTime(start);
         const apps = (last_call_at: string | null) => [
-          { app: "claude-code", connection: "connected", last_call_at },
-          { app: "codex", connection: null, last_call_at: null },
-          { app: "other", connection: null, last_call_at: null },
+          agentAppFixture("claude-code", "connected", last_call_at),
+          agentAppFixture("codex", null, null),
+          agentAppFixture("other", null, null),
         ] satisfies Apps;
         withApps(apps(null));
         mount();
@@ -1047,8 +1121,8 @@ describe("assistants card", () => {
     });
 
     it("reads the apps again when the connect dialog closes, and keeps the tiles if that read fails", async () => {
-      const none = { app: "claude-code", connection: null, last_call_at: null } as const;
-      withApps([none, { app: "codex", connection: null, last_call_at: null }, { app: "other", connection: null, last_call_at: null }]);
+      const none = agentAppFixture("claude-code", null, null);
+      withApps([none, agentAppFixture("codex", null, null), agentAppFixture("other", null, null)]);
       mount();
       const connect = within(await tile(msg("ai-assistants-card-app-claude-code"))).getByRole("button", {
         name: msg("ai-assistants-card-connect"),
@@ -1066,8 +1140,8 @@ describe("assistants card", () => {
       // The person ran the command while the dialog was open; Done shows it connected.
       withApps([
         { ...none, connection: "connected" },
-        { app: "codex", connection: null, last_call_at: null },
-        { app: "other", connection: null, last_call_at: null },
+        agentAppFixture("codex", null, null),
+        agentAppFixture("other", null, null),
       ]);
       await userEvent.click(connect);
       await userEvent.click(screen.getByRole("button", { name: msg("ai-assistants-card-done") }));
@@ -1076,20 +1150,19 @@ describe("assistants card", () => {
 
     it("names the one step an app needs, and the other apps once any has called", async () => {
       withApps([
-        { app: "claude-code", connection: "outdated", last_call_at: ago(5) },
-        { app: "codex", connection: "rule_missing", last_call_at: ago(5) },
-        { app: "other", connection: null, last_call_at: ago(180) },
+        agentAppFixture("claude-code", "outdated", ago(5)),
+        agentAppFixture("codex", "rule_missing", ago(5)),
+        agentAppFixture("other", null, ago(180)),
       ]);
       mount();
 
-      // An older skill still works: the check stays, and the step is Update.
+      // An older skill still works, but the step is what the button offers: Update.
       const claude = await tile(msg("ai-assistants-card-app-claude-code"));
       expect(claude).toHaveTextContent(
         msg("ai-assistants-card-app-state", { state: "outdated", service: msg("ai-assistants-card-anthropic"), age: "" }),
       );
-      expect(checked(claude)).not.toBeNull();
+      expect(checked(claude)).toBeNull();
       expect(within(claude).getByRole("button", { name: msg("ai-assistants-card-update") })).toBeInTheDocument();
-      expect(within(claude).queryByRole("link")).toBeNull();
 
       // A removed rule is what the person can act on, so it wins over a recent call.
       const codex = await tile(msg("ai-assistants-card-app-codex-app"));
@@ -1104,27 +1177,167 @@ describe("assistants card", () => {
       const other = await tile(msg("ai-assistants-card-app-other-app"));
       expect(other).toHaveTextContent(msg("ai-assistants-card-other-used", { age: "3h ago" }));
       expect(checked(other)).not.toBeNull();
-      expect(within(other).getByRole("link", {
-        name: msg("ai-assistants-card-app-activity", { app: msg("ai-assistants-card-app-other-app") }),
-      })).toHaveAttribute("href", "/settings/intelligence/activity?app=other");
     });
 
-    it("keeps a connected app's gear out of reach while apps may not connect, and its Activity open", async () => {
+    it("keeps a connected app's buttons out of reach while apps may not connect, and Activity open", async () => {
       mocked.agentAccess.mockResolvedValue({
         ...agentAccessFixture,
         apps: [
-          { app: "claude-code", connection: "connected", last_call_at: ago(5) },
-          { app: "codex", connection: null, last_call_at: null },
-          { app: "other", connection: null, last_call_at: null },
+          agentAppFixture("claude-code", "connected", ago(5)),
+          agentAppFixture("codex", null, null),
+          agentAppFixture("other", null, null),
         ],
       });
       mount();
       const claude = await tile(msg("ai-assistants-card-app-claude-code"));
-      expect(within(claude).getByRole("button", {
-        name: msg("ai-capabilities-card-configure", { name: msg("ai-assistants-card-app-claude-code") }),
-      })).toBeDisabled();
+      expect(checked(claude)).toBeDisabled();
+      expect(checked(claude)).toHaveAttribute("title", msg("ai-assistants-card-allow-assistant-apps-to-connect-2"));
+      // No gear while off, its place kept so turning the switch on moves nothing.
+      expect(gearOf(claude, msg("ai-assistants-card-app-claude-code"))).toBeNull();
+      expect(claude.querySelector(".intel-gear-slot")).not.toBeNull();
       // What an app already did stays readable after the switch goes off.
-      expect(within(claude).getByRole("link")).toHaveAttribute("href", "/settings/intelligence/activity?app=claude-code");
+      expect(within(await card()).getByRole("link", { name: msg("ai-assistants-card-activity") })).toHaveAttribute(
+        "href", "/settings/intelligence/activity",
+      );
+    });
+  });
+
+  describe("what one app gets", () => {
+    const codexName = () => msg("ai-assistants-card-app-codex-app");
+    const title = () => msg("ai-access-dialog-app-title", { app: codexName() });
+    const cell = (row: string, column: string) => msg("ai-access-dialog-cell", { row, column });
+    const offer = (column: "shared" | "not-shared") =>
+      cell(msg("ai-access-dialog-offer"), column === "shared" ? msg("ai-access-dialog-shared") : msg("ai-access-dialog-not-shared"));
+    const codexOwn = (own: Partial<Pick<AgentAccessState["apps"][number], "categories" | "groups">>) => {
+      const codex = agentAppFixture("codex");
+      return {
+        ...codex,
+        categories: { ...codex.categories, ...own.categories },
+        groups: { ...codex.groups, ...own.groups },
+      };
+    };
+    const access = (over: Partial<AgentAccessState> = {}, own: Parameters<typeof codexOwn>[0] = {}): AgentAccessState => ({
+      ...agentAccessFixture,
+      enabled: true,
+      allow_writes: true,
+      apps: [agentAppFixture("claude-code"), codexOwn(own), agentAppFixture("other")],
+      ...over,
+    });
+    const openCodex = async () => {
+      const region = await screen.findByRole("region", { name: msg("ai-assistants-card-assistant-apps-2") });
+      await userEvent.click(await within(region).findByRole("button", { name: title() }));
+      return screen.getByRole("dialog", { name: title() });
+    };
+
+    it("offers shared or not shared and on or off, with no switch of its own, and saves each pick for that app only", async () => {
+      let stored = access();
+      mocked.agentAccess.mockResolvedValue(stored);
+      mocked.patchAppAccess.mockImplementation(async (_app, { categories, groups }) => {
+        const codex = stored.apps[1];
+        stored = access({}, { categories: { ...codex.categories, ...categories }, groups: { ...codex.groups, ...groups } });
+        return stored;
+      });
+      mount();
+      const dialog = await openCodex();
+
+      // 5 kinds of data by 2, and 4 kinds of change by 2; none locked.
+      expect(within(dialog).getAllByRole("radio")).toHaveLength(18);
+      expect(within(dialog).queryByRole("checkbox")).toBeNull();
+      expect(within(dialog).queryByRole("columnheader", { name: msg("ai-access-dialog-any-model") })).toBeNull();
+      expect(within(dialog).queryByRole("columnheader", { name: msg("ai-access-dialog-local-only") })).toBeNull();
+      expect(within(dialog).queryByText(msg("ai-access-dialog-held-for-all"))).toBeNull();
+      // Nothing narrowed yet: nothing to match.
+      expect(within(dialog).queryByRole("button", { name: msg("ai-access-dialog-match-all-apps") })).toBeNull();
+
+      await userEvent.click(within(dialog).getByRole("radio", { name: offer("not-shared") }));
+      expect(mocked.patchAppAccess).toHaveBeenLastCalledWith("codex", { categories: { offer: "not_shared" } });
+      expect(mocked.patchAgentAccess).not.toHaveBeenCalled();
+      await waitFor(() => expect(within(dialog).getByRole("radio", { name: offer("not-shared") })).toBeChecked());
+
+      await userEvent.click(within(dialog).getByRole("button", { name: msg("ai-access-dialog-match-all-apps") }));
+      expect(mocked.patchAppAccess).toHaveBeenLastCalledWith("codex", {
+        categories: { public_posting: "shared", market_statistic: "shared", private_pursuit: "shared", offer: "shared", candidate: "shared" },
+        groups: agentAccessFixture.groups,
+      });
+      await waitFor(() => expect(within(dialog).getByRole("radio", { name: offer("shared") })).toBeChecked());
+    });
+
+    it("says a failed save as the dialog strip and keeps the stored choice", async () => {
+      mocked.agentAccess.mockResolvedValue(access());
+      mocked.patchAppAccess.mockRejectedValue(new Error("boom"));
+      mount();
+      const dialog = await openCodex();
+
+      await userEvent.click(within(dialog).getByRole("radio", { name: offer("not-shared") }));
+
+      const alert = await within(dialog).findByRole("alert");
+      expect(alert).toHaveClass("ledger-form-error");
+      expect(alert).not.toHaveClass("intel-error");
+      expect(within(dialog).getByRole("radio", { name: offer("shared") })).toBeChecked();
+    });
+
+    it("locks what all apps are kept from, and only that", async () => {
+      mocked.agentAccess.mockResolvedValue(
+        access({
+          categories: { ...agentAccessFixture.categories, candidate: "local_only", offer: "not_shared" },
+          groups: { ...agentAccessFixture.groups, tuning_radar: "off" },
+        }),
+      );
+      mount();
+      const dialog = await openCodex();
+
+      for (const [name, kept] of [
+        [msg("ai-access-dialog-profile"), msg("ai-access-dialog-not-shared")],
+        [msg("ai-access-dialog-offer"), msg("ai-access-dialog-not-shared")],
+        [msg("ai-access-dialog-tuning-the-radar"), msg("ai-access-dialog-off")],
+      ]) {
+        // The held choice shows, and cannot change; the choice that would open it is a lock.
+        const taken = within(dialog).getByRole("radio", { name: cell(name, kept) });
+        expect(taken).toBeChecked();
+        expect(taken).toBeDisabled();
+        expect(within(dialog).getByRole("img", { name: msg("ai-access-dialog-locked-cell", { row: name }) })).toBeInTheDocument();
+      }
+      expect(within(dialog).queryByRole("radio", { name: cell(msg("ai-access-dialog-profile"), msg("ai-access-dialog-shared")) })).toBeNull();
+      expect(within(dialog).getAllByRole("img", { name: /./ }).filter((img) => img.classList.contains("intel-access-lock"))).toHaveLength(3);
+      expect(within(dialog).getByText(msg("ai-access-dialog-held-for-all"))).toBeInTheDocument();
+      // The control: a row all apps get stays the app's to choose.
+      expect(within(dialog).getByRole("radio", { name: cell(msg("ai-access-dialog-postings"), msg("ai-access-dialog-shared")) })).toBeEnabled();
+    });
+
+    it("names on its own line only what the app holds back beyond all apps", async () => {
+      mocked.agentAccess.mockResolvedValue(
+        access(
+          { categories: { ...agentAccessFixture.categories, candidate: "local_only" } },
+          { categories: { offer: "not_shared", candidate: "not_shared" }, groups: { tracking_progress: "off" } },
+        ),
+      );
+      mount();
+      const region = await screen.findByRole("region", { name: msg("ai-assistants-card-assistant-apps-2") });
+      const held = region.querySelector(".intel-access-held") as HTMLElement;
+      await waitFor(() => expect(held.children).toHaveLength(2));
+      const [all, codex] = Array.from(held.children) as HTMLElement[];
+      expect(all.querySelector("b")).toHaveTextContent(msg("ai-assistants-card-all-apps"));
+      expect(codex.querySelector("b")).toHaveTextContent(codexName());
+      expect(codex).toHaveTextContent(msg("ai-assistants-card-not-shared", { list: msg("ai-access-dialog-offer") }));
+      expect(codex).toHaveTextContent(msg("ai-assistants-card-changes-off", { list: msg("ai-access-dialog-tracking-progress") }));
+      // Profile is the line for all apps' to say: the app's own line does not repeat it.
+      expect(codex).not.toHaveTextContent(msg("ai-access-dialog-profile"));
+      expect(all).toHaveTextContent(msg("ai-assistants-card-local-only", { list: msg("ai-access-dialog-profile") }));
+    });
+
+    it("says read only for an app whose own choices leave it no change", async () => {
+      mocked.agentAccess.mockResolvedValue(
+        access(
+          { groups: { ...agentAccessFixture.groups, controlling_collection: "off" } },
+          { groups: { tracking_progress: "off", keeping_findings: "off", tuning_radar: "off" } },
+        ),
+      );
+      mount();
+      const region = await screen.findByRole("region", { name: msg("ai-assistants-card-assistant-apps-2") });
+      const held = region.querySelector(".intel-access-held") as HTMLElement;
+      await waitFor(() => expect(held.children).toHaveLength(2));
+      expect(held.children[1]).toHaveTextContent(msg("ai-assistants-card-read-only"));
+      expect(held.children[1]).not.toHaveTextContent(msg("ai-access-dialog-tracking-progress"));
     });
   });
 });
@@ -1338,7 +1551,9 @@ describe("capabilities card", () => {
     expect(mocked.setAiEgressEnabled).toHaveBeenCalledExactlyOnceWith(true);
 
     await act(async () => { reject(new Error("unavailable")); });
-    expect(within(dialog).getByRole("alert")).toBeInTheDocument();
+    const egressAlert = within(dialog).getByRole("alert");
+    expect(egressAlert).toHaveClass("ledger-form-error");
+    expect(egressAlert).not.toHaveClass("settings-message");
     expect(gate).not.toBeChecked();
     mocked.setAiEgressEnabled.mockResolvedValue(withEgress(true));
     await userEvent.click(allow);

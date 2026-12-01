@@ -3,36 +3,43 @@
 //
 // The card is the one consent (docs/decisions/0017): one switch lets apps
 // connect, and from then on they get everything. Most people turn it on, set
-// up one app and never come back, so the card holds only that. The few who
-// want less open Customize; the card's last line names what they held back,
-// and only that. The tiles stay dimmed and their setup unreachable until the
-// switch is on.
+// up one app and never come back, so the card holds only that. The switch's
+// frame holds the apps it governs. Once it is on, a gear beside it sets what
+// all apps get, and a gear on each app's card narrows that for the app
+// (docs/decisions/0033); the card's last line names what each holds back, and
+// only that. Until the switch is on, Connect waits and the gears are absent,
+// their places kept so nothing moves when they appear.
 //
-// Each tile says what the engine knows of its app (`AgentAppState`): what the
-// app's own settings say, and its most recent call. An app that is connected
-// or has called wears a check, and trades its Connect button for its
-// Activity and the gear that reopens its command; one that needs a step
-// (an older skill, a removed rule) keeps a single button for that step.
+// Each card is one row: the app, what the engine knows of it
+// (`AgentAppState`: what the app's own settings say, and its most recent
+// call), and two buttons that each do one thing. The connection button shows
+// the command (Connect, Update, or Connected for a reconnect); the gear sets
+// what the app gets.
 import { errorText } from "../../api/errorText";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type AgentAccessChoices, type AgentAccessState, api } from "../../api";
 import { ageLabel } from "../../format";
 import { list } from "../../copy/format";
-import { AssistantMark, Button, Dialog, Icon, RouterLink, Switch, type AssistantApp } from "../../ui";
+import { type AgentAccessChoices, type AgentAccessState, type AppAccessChoices, api } from "../../api";
+import { AssistantMark, Button, CardMessage, Dialog, Icon, RouterLink, Switch, type AssistantApp } from "../../ui";
 import {
   AgentAccessDialog,
+  AppAccessDialog,
   CATEGORIES,
   GROUPS,
+  appHeldBack,
   categoryChoice,
   groupChoice,
+  groupLocked,
 } from "./AgentAccessDialog";
 import { OriginBadge } from "./OriginBadge";
 import { ACTIVITY_ROUTE } from "../../routing/paths";
 import {
   aiAssistantsCardAllowAssistantAppsToConnect,
   aiAssistantsCardAllowAssistantAppsToConnect2,
+  aiAccessDialogAppTitle,
+  aiAccessDialogTitle,
+  aiAssistantsCardAllApps,
   aiAssistantsCardAnthropic,
-  aiAssistantsCardAppActivity,
   aiAssistantsCardAppState,
   aiAssistantsCardAssistantApps,
   aiAssistantsCardAssistantApps2,
@@ -49,9 +56,7 @@ import {
   aiAssistantsCardConnectTheCodexApp,
   aiAssistantsCardCopy,
   aiAssistantsCardActivity,
-  aiAssistantsCardCustomize,
   aiAssistantsCardDone,
-  aiAssistantsCardEverythingShared,
   aiAssistantsCardLetTheAppRunCommands,
   aiAssistantsCardLocalOnly,
   aiAssistantsCardNotShared,
@@ -59,11 +64,11 @@ import {
   aiAssistantsCardOpenai,
   aiAssistantsCardOtherUsed,
   aiAssistantsCardReadOnly,
+  aiAssistantsCardReconnect,
   aiAssistantsCardRunThisOnceInA,
   aiAssistantsCardUpdate,
   aiAssistantsCardUpToTheApp,
   aiAssistantsCardWhatAppsDo,
-  aiCapabilitiesCardConfigure,
 } from "../../copy/gen/ai";
 
 type App = "claude-code" | "codex" | "other";
@@ -99,8 +104,8 @@ const APPS: Record<
 
 type AppState = AgentAccessState["apps"][number];
 
-/** What one tile shows: its second line, whether it wears the check, and its
- *  one step when it has one. A connected host that has called says when,
+/** What one tile shows: its second line, whether it is connected, and the
+ *  step its connection button offers when it needs one. A connected host that has called says when,
  *  the stronger fact; a host whose files need a step names it, whatever its
  *  calls say, since the step is what the person can act on. The open door
  *  has no files to read: it shows only its last call. */
@@ -125,8 +130,7 @@ function tileView(app: App, state: AppState | undefined, now: number): {
   if (connection === "rule_missing") {
     return { line: aiAssistantsCardAppState({ state: "rule-missing", service, age: "" }), done: false, step: "connect" };
   }
-  // Connect never changes the app's sandbox mode, so it is offered no button;
-  // the gear still shows the command.
+  // Connect never changes the app's sandbox mode, so it is offered no button.
   if (connection === "read_only") {
     return { line: aiAssistantsCardAppState({ state: "read-only", service, age: "" }), done: false, step: null };
   }
@@ -142,28 +146,57 @@ function tileView(app: App, state: AppState | undefined, now: number): {
 /** What the open door's app is asked to run first. */
 const FIRST_COMMAND = /* not copy */ "roleband capabilities";
 
-/** The card's last line: what the person held back, one sentence per kind of
- *  choice, and nothing when they held back nothing. While the switch is off
- *  and nothing is held back, it says what turning it on shares instead. */
+const names = (rows: readonly { name: () => string }[]) => list(rows.map((row) => row.name()));
+
+/** What all apps are kept from, one sentence per kind of choice, and nothing
+ *  when they get everything. */
 function heldBack(state: AgentAccessState): string[] {
-  const names = <T extends string>(rows: readonly { id: T; name: () => string }[], keep: (id: T) => boolean) =>
-    rows.filter((row) => keep(row.id)).map((row) => row.name());
-  const notShared = names(CATEGORIES, (id) => categoryChoice(state, id) === "not_shared");
-  const localOnly = names(CATEGORIES, (id) => categoryChoice(state, id) === "local_only");
-  const off = names(GROUPS, (id) => groupChoice(state, id) === "off");
+  const notShared = CATEGORIES.filter((c) => categoryChoice(state, c.id) === "not_shared");
+  const localOnly = CATEGORIES.filter((c) => categoryChoice(state, c.id) === "local_only");
+  const off = GROUPS.filter((g) => groupChoice(state, g.id) === "off");
   const lines: string[] = [];
-  if (notShared.length) lines.push(aiAssistantsCardNotShared({ list: list(notShared) }));
-  if (localOnly.length) lines.push(aiAssistantsCardLocalOnly({ list: list(localOnly) }));
+  if (notShared.length) lines.push(aiAssistantsCardNotShared({ list: names(notShared) }));
+  if (localOnly.length) lines.push(aiAssistantsCardLocalOnly({ list: names(localOnly) }));
   if (off.length === GROUPS.length) lines.push(aiAssistantsCardReadOnly());
-  else if (off.length) lines.push(aiAssistantsCardChangesOff({ list: list(off) }));
-  if (!lines.length && !state.enabled) lines.push(aiAssistantsCardEverythingShared());
+  else if (off.length) lines.push(aiAssistantsCardChangesOff({ list: names(off) }));
   return lines;
+}
+
+/** What one app is kept from beyond what all apps are, which its own line
+ *  names without repeating the line for all apps. */
+function appLines(state: AgentAccessState, app: App): string[] {
+  const held = appHeldBack(state, state.apps.find((item) => item.app === app));
+  const lines: string[] = [];
+  if (held.categories.length) lines.push(aiAssistantsCardNotShared({ list: names(held.categories) }));
+  const allOff = GROUPS.every((g) => groupLocked(state, g.id) || held.groups.some((h) => h.id === g.id));
+  if (held.groups.length && allOff) lines.push(aiAssistantsCardReadOnly());
+  else if (held.groups.length) lines.push(aiAssistantsCardChangesOff({ list: names(held.groups) }));
+  return lines;
+}
+
+/** The card's last line: one line per owner of a choice, all apps first, each
+ *  led by its owner's name, and nothing for an owner that holds nothing back. */
+function footLines(state: AgentAccessState): { owner: string; key: string; text: string }[] {
+  const owners = [
+    { key: "all", owner: aiAssistantsCardAllApps(), lines: heldBack(state) },
+    ...(Object.keys(APPS) as App[]).map((app) => ({ key: app, owner: APPS[app].name, lines: appLines(state, app) })),
+  ];
+  return owners.filter((one) => one.lines.length).map(({ key, owner, lines }) => ({ key, owner, text: lines.join(" ") }));
+}
+
+function AppMark({ app }: { app: App }) {
+  return APPS[app].mark ? (
+    <AssistantMark app={APPS[app].mark!} display={APPS[app].name} size={22} />
+  ) : (
+    <Icon name="grid" size={20} />
+  );
 }
 
 export function AssistantsCard() {
   const [state, setState] = useState<AgentAccessState | null>(null);
   const [setup, setSetup] = useState<App | null>(null);
-  const [customizing, setCustomizing] = useState(false);
+  // Which gear's dialog is open: the one for all apps, or one app's.
+  const [editing, setEditing] = useState<App | "all" | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -216,8 +249,19 @@ export function AssistantsCard() {
   // the person switched off stays off, since the save leaves the groups out.
   const connect = (next: boolean) => save(() => api.setAgentAccess({ enabled: next, allow_writes: next }));
   const customize = (choices: AgentAccessChoices) => save(() => api.patchAgentAccess(choices));
+  const customizeApp = (app: App) => (choices: AppAccessChoices) => save(() => api.patchAppAccess(app, choices));
 
-  const lines = state ? heldBack(state) : [];
+  const lines = state ? footLines(state) : [];
+  const waiting = allowed ? undefined : aiAssistantsCardAllowAssistantAppsToConnect2();
+  // The gear's place is kept while the switch is off, so turning it on moves nothing.
+  const gear = (label: string, open: () => void) =>
+    allowed ? (
+      <Button className="ui-btn-strong ui-btn-square intel-gear" aria-label={label} title={label} onClick={open}>
+        <Icon name="gear" size={18} />
+      </Button>
+    ) : (
+      <span className="intel-gear-slot" aria-hidden="true" />
+    );
 
   return (
     <section className="intel-card" aria-label={aiAssistantsCardAssistantApps2()}>
@@ -231,106 +275,107 @@ export function AssistantsCard() {
         </span>
       </div>
 
-      <div className="intel-access-gate">
-        <Switch
-          checked={allowed}
-          disabled={saving || state == null}
-          onChange={connect}
-          label={aiAssistantsCardAllowAssistantAppsToConnect()}
-        />
-        <div className="intel-access-gate-copy">
-          <b className="intel-grant-name">{aiAssistantsCardAllowAssistantAppsToConnect()}</b>
-          {/* Once on, the person knows what apps read; the sentence that
-              stays is the one no setting changes. */}
-          {!allowed && <span className="intel-access-gate-note">{aiAssistantsCardWhatAppsDo()}</span>}
-          <span className="intel-access-gate-note">{aiAssistantsCardUpToTheApp()}</span>
+      <div className="intel-access-group">
+        <div className="intel-access-gate">
+          <Switch
+            checked={allowed}
+            disabled={saving || state == null}
+            onChange={connect}
+            label={aiAssistantsCardAllowAssistantAppsToConnect()}
+          />
+          <div className="intel-access-gate-copy">
+            <b className="intel-grant-name">{aiAssistantsCardAllowAssistantAppsToConnect()}</b>
+            {/* Once on, the person knows what apps read; the sentence that
+                stays is the one no setting changes. */}
+            {!allowed && <span className="intel-access-gate-note">{aiAssistantsCardWhatAppsDo()}</span>}
+            <span className="intel-access-gate-note">{aiAssistantsCardUpToTheApp()}</span>
+          </div>
+          {gear(aiAccessDialogTitle(), () => setEditing("all"))}
         </div>
-      </div>
 
-      <div className="intel-tiles">
-        {(Object.keys(APPS) as App[]).map((app) => {
-          const view = tileView(app, state?.apps.find((item) => item.app === app), now);
-          return (
-            <div key={app} className={`intel-tile${allowed ? "" : " is-waiting"}`} data-app={app}>
-              <span className="intel-tile-mark">
-                {APPS[app].mark ? (
-                  <AssistantMark app={APPS[app].mark!} display={APPS[app].name} size={22} />
-                ) : (
-                  <Icon name="grid" size={20} />
-                )}
-                {view.done && (
-                  <span className="intel-tile-check" role="img" aria-label={aiAssistantsCardConnected()}>
-                    <Icon name="check" size={10} />
-                  </span>
-                )}
-              </span>
-              <span>
-                <span className="intel-tile-name">{APPS[app].name}</span>
-                <span className="intel-tile-state">{view.line}</span>
-              </span>
-              {view.step ? (
-                <Button
-                  className="ui-btn-strong"
-                  disabled={!allowed}
-                  title={allowed ? undefined : aiAssistantsCardAllowAssistantAppsToConnect2()}
-                  onClick={() => setSetup(app)}
-                >
-                  {view.step === "update" ? aiAssistantsCardUpdate() : aiAssistantsCardConnect()}
-                </Button>
-              ) : (
-                <span className="intel-tile-acts">
-                  <RouterLink
-                    to={`${ACTIVITY_ROUTE}?app=${app}`}
-                    aria-label={aiAssistantsCardAppActivity({ app: APPS[app].name })}
-                  >
-                    {aiAssistantsCardActivity()}
-                  </RouterLink>
-                  <Button
-                    variant="icon"
-                    disabled={!allowed}
-                    title={allowed ? undefined : aiAssistantsCardAllowAssistantAppsToConnect2()}
-                    aria-label={aiCapabilitiesCardConfigure({ name: APPS[app].name })}
-                    onClick={() => setSetup(app)}
-                  >
-                    <Icon name="gear" size={18} />
-                  </Button>
+        <div className="intel-tiles">
+          {(Object.keys(APPS) as App[]).map((app) => {
+            const view = tileView(app, state?.apps.find((item) => item.app === app), now);
+            const connected = view.done && view.step == null;
+            return (
+              <div key={app} className={`intel-tile${allowed ? "" : " is-waiting"}`} data-app={app}>
+                <span className="intel-tile-mark">
+                  <AppMark app={app} />
                 </span>
-              )}
-            </div>
-          );
-        })}
+                <span>
+                  <span className="intel-tile-name">{APPS[app].name}</span>
+                  <span className="intel-tile-state">{view.line}</span>
+                </span>
+                <span className="intel-tile-acts">
+                  {view.step == null && !view.done ? (
+                    // No button that cannot help; its place is kept, so the gears stay in one column.
+                    <span className="intel-connect-slot" aria-hidden="true" />
+                  ) : (
+                    <Button
+                      className={`intel-connect${connected ? " is-connected" : " ui-btn-strong"}`}
+                      disabled={!allowed}
+                      title={waiting ?? (connected ? aiAssistantsCardReconnect() : undefined)}
+                      onClick={() => setSetup(app)}
+                    >
+                      {connected && <Icon name="check" size={16} />}
+                      {view.step === "update"
+                        ? aiAssistantsCardUpdate()
+                        : connected
+                          ? aiAssistantsCardConnected()
+                          : aiAssistantsCardConnect()}
+                    </Button>
+                  )}
+                  {gear(aiAccessDialogAppTitle({ app: APPS[app].name }), () => setEditing(app))}
+                </span>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       <div className="intel-access-foot">
         <span className="intel-access-held">
           {lines.map((line) => (
-            <span key={line}>{line}</span>
+            <span key={line.key}>
+              <b>{line.owner}</b>
+              {/* not copy */ " · "}
+              {line.text}
+            </span>
           ))}
         </span>
-        <Button variant="link" disabled={state == null} onClick={() => setCustomizing(true)}>
-          {aiAssistantsCardCustomize()}
-        </Button>
         <RouterLink variant="link" to={ACTIVITY_ROUTE}>
           {aiAssistantsCardActivity()}
         </RouterLink>
       </div>
 
-      {error && !customizing && (
-        <div className="intel-error" role="alert">
+      {error && editing == null && (
+        <CardMessage role="alert">
           {error}
-        </div>
+        </CardMessage>
       )}
 
       {state && setup && (
         <SetupDialog app={setup} state={state} onClose={closeSetup} />
       )}
-      {state && customizing && (
+      {state && editing === "all" && (
         <AgentAccessDialog
           state={state}
           saving={saving}
           error={error}
           onChange={customize}
-          onClose={() => setCustomizing(false)}
+          onClose={() => setEditing(null)}
+        />
+      )}
+      {state && editing != null && editing !== "all" && (
+        <AppAccessDialog
+          app={editing}
+          name={APPS[editing].name}
+          mark={<AppMark app={editing} />}
+          state={state}
+          saving={saving}
+          error={error}
+          onChange={customizeApp(editing)}
+          onClose={() => setEditing(null)}
         />
       )}
     </section>

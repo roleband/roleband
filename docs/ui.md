@@ -502,6 +502,7 @@ writing a screen-local version.
 | Empty result | `EmptyState` (`narrowedBy` explains which filters emptied it) |
 | On/off setting | `Switch` |
 | Text the person copies to use elsewhere: a sentence for their assistant, a command | `CopyField` |
+| A file the person keeps, drawn as a page that opens it; an empty page that takes one, chosen or dropped | `FilePage` (a state mark, a download corner on hover), `FileDrop` (named by the words on it, with what a press does as its description; keeps the keyboard while a file is on its way; a file let go beside it is refused, not opened in the window) |
 | Pick one of a few modes | `Segmented` |
 | Pick from a list | `Select` (native) or `FilterSelect` (searchable facet picker) |
 | Time of day | `TimeField`: typed, or picked from a list of half hours, each with an optional note |
@@ -526,7 +527,7 @@ writing a box, label or table of a screen's own:
 | Job | Class | Sheet |
 |---|---|---|
 | A card without `Card`'s heading, inset `space-5` (`space-4` below 640px) | `.panel` | `design/overlays.css` |
-| A small uppercase label: a kicker, a group or column head, in faint ink; `.eyebrow-muted` beside it for muted ink. It is chrome, so it is not selectable ([Text selection](#text-selection)). A role that needs another ink adds a rule that sets only the colour | `.eyebrow`, `.eyebrow-muted` | `design/surfaces.css` |
+| A small uppercase label: a kicker, a group or column head, in faint ink; `.eyebrow-muted` beside it for muted ink. It stays selectable, so a drag copies it with the value it names; one over a control is marked chrome ([Text selection](#text-selection)). A role that needs another ink adds a rule that sets only the colour | `.eyebrow`, `.eyebrow-muted` | `design/surfaces.css` |
 | A table of rows with uppercase column heads and hairline rows; `.num` cells right-aligned in tabular figures | `.data-table` | `design/surfaces.css` |
 | A compact table of figures by row, its row heads apart from its column heads. A screen that uses it imports the sheet itself | `.traj-table` | `patterns/figure-table.css` |
 | A dialog's form: fields and labels in one grid, and its action row, with a destructive action set apart by `.is-leading`. A screen that uses it imports the sheet itself | `.ledger-form`, `.ledger-form-actions` | `design/materials/register-material.css` |
@@ -612,6 +613,9 @@ Modifier classes on top of a variant:
 
 - `ui-btn-strong` on a ghost: full ink on a strong hairline, for the dense
   register screens.
+- `ui-btn-square` on a ghost: icon only, square at its size, for a control
+  that stands beside a ghost button of the same row as its twin (an app's
+  gear beside its Connect). Requires `aria-label`.
 - `ui-btn-quiet` on a link: an aside that must not outrank the content beside
   it ("Show 23 more").
 - `ui-btn-tile` (with `ui-btn-tile-copy`, `-title`, `-description`): a
@@ -732,9 +736,22 @@ Selection follows what an element is, never its class name. One rule block in
   `[role="tab"]`, `[role="option"]`, `[role="switch"]`.
 - Declared decoration: `[aria-hidden="true"]`, `.sr-only`.
 - Shared chrome classes: `.ui-btn`, `.stat-chip`, `.skip-link`, `.rail-item`,
-  `.ui-badge`, `.chip`, `.eyebrow`.
+  `.ui-badge`, `.chip`.
 
 `a[href]` is deliberately absent: a link in running text stays copyable.
+
+A label that names a value (`.eyebrow` over a fact, a column or row head, the
+head of a list or report) stays selectable. In Chromium a drag that starts on
+unselectable text selects nothing at all, not even the values after it, so an
+unselectable label would break every drag that begins on it, and the top-left
+head is where people start to copy a table. The copy then carries the label
+with its value ("PUBLICLY TRADED Yes"), which is what makes a pasted figure
+mean something. A label that names a control (a segmented choice, a row of
+chips, a switch) carries `data-selection="chrome"` where it is written.
+
+Inline pieces that sit side by side keep a space between them in the markup,
+because a copy joins adjacent inline elements with nothing ("16:00" and "6 h"
+paste as "16:006 h").
 
 What a screen adds:
 
@@ -744,6 +761,8 @@ What a screen adds:
   nothing at all. A mixed region marks its chrome children.
 - `data-selection="content"` on the element itself, for content inside a
   control (a job title inside a row link).
+- `copyable` on a `Badge` that states a row's fact in a table (a source's
+  status, a company's scan state), so a copied row keeps it.
 - `dragSurface` from `src/ui` on a dragged element (the schedule dial). It
   cancels `mousedown` so a drag starting there selects nothing; a focusable
   drag surface focuses itself in its own handler.
@@ -1254,8 +1273,9 @@ it opens from. Job detail and Compare use it.
   most one primary. It wraps instead of using a breakpoint.
 
 **Job detail** (`features/job-detail/`) is the screen for reading a posting;
-its primary is Apply, an anchor wearing the primary classes, after an edged
-Tailor CV; Compare and the save star come first, as icons.
+its primary is Apply, an anchor wearing the primary classes; Compare and the
+save star come first, as icons. Tailor CV is not in the bar: it is a step on
+the way, offered at the end of the read and by the Workspace's step.
 
 - **The pay panel leads the main column**, and the employer's text follows it
   directly. The role requirements panel is off the screen
@@ -1357,7 +1377,19 @@ Tailor CV; Compare and the save star come first, as icons.
   posting there. Each is a clickable card. Both save the role first, and
   *Saves the role to your pipeline* shows while it is unsaved; a role already
   saved takes no second write. A role already applied ends on nothing, and the
-  bar's Tailor CV and Apply leave with the steps.
+  bar's Apply leaves with the steps.
+- **A role's CV sits under Pipeline in the Workspace's side column**
+  (`CvSection`), drawn as a page (`FilePage`). While the role is in
+  Researching, Networking or a stage after applying, an empty page
+  (`FileDrop`) takes a CV the person made, chosen or dropped on it. Kept, the
+  page is marked Ready to send, then Sent with the application when the
+  person's move applies to the role. Pressed, it opens the CV in a dialog (a
+  PDF in the browser's own viewer, text as text) with Download and a bin that
+  asks first; once the role is applied to, a CV not sent offers Mark as sent,
+  which turns into Undo in its place while the dialog is open. Pointed at, the
+  page's corner offers Download.
+  The Workspace's Tailor your CV step reads in the person's language from its
+  kind, and its words open the Tailor CV hand-off at the step.
 - **A posting that opened with no text reads it** from the employer's site
   once the page is shown (`postingText.ts`), when the detail says it can
   (`description_readable`); the open never waits on the site. Under the
@@ -1586,7 +1618,7 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | Axe in both themes | `a11y.spec.ts` |
 | Pay split bar: hatch strength, gaps, forced colours; the split label's help mark | `pay-split-bar.spec.ts` |
 | Visible primaries counted | `job-detail.spec.ts`, `profile.spec.ts` |
-| The posting's side column stays in view with no scroll of its own and keeps its first rows, folds More like this, and follows the description in one column; the pay panel's small copy grows with the scroll; a section's heading sticks; the bar carries the role; a posting opened from a list has no way to step to another row; the posting ends on two numbered next steps, Tailor your CV then Apply, which save the role first and leave once it is applied; Tailor CV hands over one sentence in the copy control, offers to connect an assistant when none is set up, and offers both when the engine cannot say; the bar's actions end on the text's right edge on a wide window; the next posting turns in place, in one cover, with no loading line | `job-detail.spec.ts` |
+| The posting's side column stays in view with no scroll of its own and keeps its first rows, folds More like this, and follows the description in one column; the pay panel's small copy grows with the scroll; a section's heading sticks; the bar carries the role; a posting opened from a list has no way to step to another row; the posting ends on two numbered next steps, Tailor your CV then Apply, which save the role first and leave once it is applied; Tailor CV hands over one sentence in the copy control, offers to connect an assistant when none is set up, and offers both when the engine cannot say; the Tailor your CV step opens the hand-off at the step, and the CV under Pipeline is added, opened, downloaded and discarded after a question; the bar's actions end on the text's right edge on a wide window; the next posting turns in place, in one cover, with no loading line | `job-detail.spec.ts` |
 | A posting steps by its box's width alone: frame, columns and type together, the text across its column, the bar, menus and pop-ups at their size, nothing zoomed | `job-detail-steps.spec.ts` |
 | A posting that opened with no text reads it once and says so under a running line, offers the posting when the site is slow and Try again when the read failed, and asks nothing when nothing can read it; text that came in leaves its held headings' ground on the page's own pixels | `job-detail.spec.ts`, `features/job-detail/postingText.test.tsx` |
 | First-run setup | `routing/setupMode.test.tsx`, `features/scope/walk/Walk.test.tsx`, `features/companies/SetupCompanies.test.tsx`, `welcome.spec.ts` |

@@ -32,6 +32,14 @@ settings-region-automatic = System
 # kind=label note="A region option: the country, then a sample of its formats"
 settings-region-option = { $country }: { $number }, { $date }
 
+## Settings > Preferences > Pipeline
+# kind=heading note="The Preferences card for how roles in the pipeline are set up"
+settings-pipeline-title = Pipeline
+# kind=label same-as=applications-step-tailor-cv note="The switch that gives each role the Tailor your CV next step"
+settings-tailor-step-label = Tailor your CV
+# kind=sentence note="Under the switch; $researching and $networking are the stage names Researching and Networking"
+settings-tailor-step-description = Each role gets this next step the first time it reaches { $researching } or { $networking }.
+
 ## features/settings/ChronographDial.tsx
 # kind=label
 settings-chronograph-dial-night = Night

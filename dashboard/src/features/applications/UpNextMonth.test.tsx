@@ -42,8 +42,8 @@ const interview = (jobId: number, at: Date, label: string, outcome: "passed" | n
   kind: "interview", job_id: jobId, at: at.toISOString(), interview_id: at.getTime() % 100000, label,
   all_day: false, format: "video", link: null, outcome,
 });
-const step = (jobId: number, at: Date, text: string, id = at.getTime() % 100000): ApplicationCalendarItem => ({
-  kind: "step", job_id: jobId, at: at.toISOString(), step: text, step_id: id,
+const step = (jobId: number, at: Date, text: string, id = at.getTime() % 100000, kind: "tailor_cv" | null = null): ApplicationCalendarItem => ({
+  kind: "step", job_id: jobId, at: at.toISOString(), step: text, step_id: id, step_kind: kind,
 });
 
 const items = [
@@ -236,6 +236,20 @@ describe("UpNextMonth", () => {
     expect(list.getByText(msg("applications-upnext-step", { step: "Book the flight" }))).toBeInTheDocument();
     expect(errors.mock.calls.flat().join(" ")).not.toMatch(/same key/);
     errors.mockRestore();
+  });
+
+  it("words the Tailor your CV step in the reader's language, whatever words it was stored in", async () => {
+    const user = userEvent.setup();
+    const at = new Date(2026, 10, 7, 23, 59);
+    calendar.mockResolvedValue({ items: [step(1, at, "Adapter le CV", 31, "tailor_cv")] });
+    renderMonth();
+    await waitFor(() => expect(day(/^Sat, Nov 7: /)).toBeInTheDocument());
+
+    await user.click(day(/^Sat, Nov 7: /));
+
+    const list = within(picked());
+    expect(list.getByText(msg("applications-upnext-step", { step: msg("applications-step-tailor-cv") }))).toBeInTheDocument();
+    expect(list.queryByText(/Adapter le CV/)).toBeNull();
   });
 
   it("says so when the month cannot load, and keeps its grid", async () => {

@@ -42,7 +42,6 @@ role-job-detail-back = 返回
 role-job-detail-1-in-compare-pick-one = 对比中 1 个 · 再选一个
 role-job-detail-compare-roles = 对比 { $compareCount } 个职位
 role-job-detail-view-apply = 申请
-role-job-detail-tailor-cv = 定制简历
 role-job-detail-next-kicker = 后续步骤
 role-job-detail-next-saves = 会将该职位保存到你的管道
 role-job-detail-next-tailor-title = 为该职位定制简历

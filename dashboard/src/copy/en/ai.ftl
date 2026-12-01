@@ -490,22 +490,20 @@ ai-assistants-card-app-claude-code = Claude Code
 ai-assistants-card-app-codex-app = Codex app
 # kind=label wording=as-is
 ai-assistants-card-app-other-app = Other app
-# kind=sentence note="Under the Allow assistant apps to connect switch while it is off: what a connected app may read and do"
-ai-assistants-card-what-apps-do = They read your roles, compensation, notes, offer and profile, and keep your progress up to date.
-# kind=sentence note="Under the Allow assistant apps to connect switch, in both states"
-ai-assistants-card-up-to-the-app = What an app does with what it reads is up to that app and the model it uses.
-# kind=sentence note="The card's last line while the switch is off and nothing is held back from assistant apps"
-ai-assistants-card-everything-shared = Everything is shared once this is on.
+# kind=sentence note="Under the Allow assistant apps to connect switch while it is off: what a connected app does"
+ai-assistants-card-what-apps-do = They read and update your job search.
+# kind=sentence note="Under the Allow assistant apps to connect switch, in both states: what an app reads is sent to the AI model it runs on, such as Claude for Claude Code"
+ai-assistants-card-up-to-the-app = What they read goes to the AI model each app uses.
 # kind=status note="The card's last line: the kinds of data the person keeps from assistant apps. $list is their names, joined as a list"
 ai-assistants-card-not-shared = Not shared: { $list }.
-# kind=status note="The card's last line: the kinds of data kept to models on this computer, which a connected app gets as not shared. $list is their names, joined as a list"
-ai-assistants-card-local-only = Models on this computer only: { $list }.
+# kind=status note="The card's last line: the kinds of data only AI on this computer may read, which a connected app gets as not shared. $list is their names, joined as a list"
+ai-assistants-card-local-only = Local AI only: { $list }.
 # kind=status note="The card's last line: the kinds of change assistant apps may not make. $list is their names, joined as a list"
 ai-assistants-card-changes-off = Changes off: { $list }.
-# kind=status note="The card's last line when assistant apps may make no change at all"
-ai-assistants-card-read-only = Apps only read.
-# kind=button note="Opens the dialog where the person chooses, per kind of data and kind of change, what assistant apps get"
-ai-assistants-card-customize = Customize
+# kind=status note="The card's last line when assistant apps, or one app, may make no change at all"
+ai-assistants-card-read-only = Read only.
+# kind=label note="Leads the card's last line about what every assistant app is kept from, as Codex app leads the line about that app"
+ai-assistants-card-all-apps = All apps
 # kind=link note="Opens the screen listing each read, change and refusal by assistant apps"
 ai-assistants-card-activity = Activity
 # kind=button note="An app tile's action while the app is not connected, or its settings no longer let it run commands without asking"
@@ -529,24 +527,40 @@ ai-assistants-card-app-state = { $state ->
 }
 # kind=status note="The Other app tile's second line once any other app has run a command. $age is already worded, such as 5m ago or just now"
 ai-assistants-card-other-used = Used { $age }
-# kind=aria note="The check on the icon of an app that is connected or has run a command"
+# kind=button note="An app tile's action once the app is connected or has run a command. It reopens the command, to connect the app again"
 ai-assistants-card-connected = Connected
-# kind=aria note="An app tile's Activity button: the Activity screen, showing only this app's entries"
-ai-assistants-card-app-activity = { $app } activity
+# kind=tooltip note="On the Connected button of an app tile"
+ai-assistants-card-reconnect = Run the command again to reconnect
 
 ## features/intelligence/AgentAccessDialog.tsx
-# kind=heading
-ai-access-dialog-title = Customize what apps get
-# kind=heading note="Above the grid of kinds of data, each read by any model, by models on this computer only, or by none"
+# kind=heading note="The dialog, opened from the gear beside the Allow assistant apps to connect switch, where the person chooses what every assistant app may read and change"
+ai-access-dialog-title = What all apps get
+# kind=sentence note="Under the heading What all apps get: each app's card has a gear that narrows this for that app"
+ai-access-dialog-all-apps-note = Applies to all apps. Refine each one from its own card.
+# kind=heading note="The dialog, opened from the gear on an app's card, where the person chooses what that app may read and change. $app is the app's name, such as Codex app"
+ai-access-dialog-app-title = What { $app } gets
+# kind=heading note="In one app's dialog, above the grid of kinds of data, each shared with the app or not"
+ai-access-dialog-app-data = Data it reads
+# kind=heading note="In one app's dialog, above the grid of kinds of change, each on or off"
+ai-access-dialog-app-changes = What it changes
+# kind=label note="A column of one app's data grid: the app may read it"
+ai-access-dialog-shared = Shared
+# kind=sentence note="Under one app's data grid: a lock marks a choice held back for every app, which one app's dialog cannot open"
+ai-access-dialog-held-for-all = Held back for all apps.
+# kind=aria note="A lock in one app's grid. $row is a kind of data or change"
+ai-access-dialog-locked-cell = { $row }: held back for all apps
+# kind=button note="In one app's dialog: gives the app everything that all apps get"
+ai-access-dialog-match-all-apps = Match all apps
+# kind=heading note="Above the grid of kinds of data, each read by any AI model, by AI on this computer only, or by none"
 ai-access-dialog-data = Data apps read
 # kind=heading note="Above the grid of kinds of change, each on or off"
 ai-access-dialog-changes = What apps change
-# kind=label note="A column of the data grid: any model the app uses may read it"
-ai-access-dialog-any-model = Any model
-# kind=label note="A column of the data grid: only models on this computer may read it"
-ai-access-dialog-local-only = Local only
+# kind=label note="A column of the data grid: the AI model an assistant app uses may read it, wherever it runs"
+ai-access-dialog-any-model = Any AI model
+# kind=label note="A column of the data grid: only AI that runs on this computer may read it"
+ai-access-dialog-local-only = Local AI only
 # kind=tooltip
-ai-access-dialog-local-only-tip = Models on this computer only. A connected app gets it as not shared.
+ai-access-dialog-local-only-tip = Only AI that runs on this computer reads it. Assistant apps don't get it.
 # kind=label note="A column of the data grid: no model may read it"
 ai-access-dialog-not-shared = Not shared
 # kind=label note="A column of the changes grid"

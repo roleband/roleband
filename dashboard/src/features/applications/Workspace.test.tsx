@@ -6,7 +6,8 @@ import { loadNotesEditor, notesEditorNow } from "./notesEditorChunk";
 import type { ActivityItem, ApplicationCard, ApplicationDetail, ApplicationStep } from "../../api";
 import { applicationCardFixture, applicationDetailFixture, stepFixture } from "../../test/fixtures";
 import { msg } from "../../test/msg";
-import { date as formatDate } from "../../copy/format";
+import { setReducedMotion } from "../../test/reducedMotion";
+import { ago, date as formatDate } from "../../copy/format";
 import { ToastProvider, useEscapeLayer } from "../../ui";
 import { dayKey, dueFromDay } from "./monthGrid";
 import { WORKSPACE_TWO_COLUMNS, Workspace, type WorkspaceProps } from "./Workspace";
@@ -33,7 +34,7 @@ let detail: ApplicationDetail;
 let handlers: Pick<
   WorkspaceProps,
   "onAddStep" | "onEditStep" | "onFinishStep" | "onReopenStep" | "onRemoveStep" | "onAddComment" | "onEditComment" | "onDeleteComment" | "onSaveNotes" | "onLoadNotesVersions" | "onEditInterview"
->;
+> & { onTailor: (at: HTMLElement) => void };
 
 // The person's view choices, the Workspace's layouts among them, read before each test.
 beforeEach(async () => {
@@ -67,6 +68,7 @@ beforeEach(() => {
     onSaveNotes: vi.fn(async () => true),
     onLoadNotesVersions: vi.fn(async () => []),
     onEditInterview: vi.fn(),
+    onTailor: vi.fn(),
   };
 });
 
@@ -125,6 +127,7 @@ function Harness({ card: initial, done: initialDone = [], side }: { card: Applic
         }}
         onEditComment={handlers.onEditComment}
         onDeleteComment={handlers.onDeleteComment}
+        onTailor={handlers.onTailor}
         side={side}
       />
     </ToastProvider>
@@ -399,6 +402,52 @@ describe("the Workspace's activity", () => {
   });
 });
 
+describe("the activity's clock", () => {
+  it("dates every entry against the clock the page passes, the same one for a comment and a change", () => {
+    const hoursBefore = (hours: number) => new Date(NOW.getTime() - hours * 3_600_000).toISOString();
+    const commentAt = hoursBefore(3);
+    const changeAt = hoursBefore(50);
+    items = [
+      { kind: "comment", id: 7, created_at: commentAt, actor: "user", source: "app", body: "Spoke to the recruiter.", edited_at: null },
+      { kind: "event", id: 6, created_at: changeAt, actor: "user", source: "app", event_type: "updated", from_stage: "researching", to_stage: "applied", changed: ["stage"] },
+    ];
+    // The page's clock is ten days behind the real one: a feed that reads the
+    // real clock would call these entries ten days older.
+    expect(ago(commentAt), "the fixture tells the two clocks apart").not.toBe(ago(commentAt, NOW));
+    expect(ago(changeAt), "the fixture tells the two clocks apart").not.toBe(ago(changeAt, NOW));
+
+    renderWorkspace();
+
+    const stamped = (iso: string) => within(activity()).getByText((_, node) => node?.tagName === "TIME" && node.getAttribute("datetime") === iso);
+    expect(stamped(commentAt)).toHaveTextContent(ago(commentAt, NOW));
+    expect(stamped(changeAt)).toHaveTextContent(ago(changeAt, NOW));
+  });
+});
+
+describe("a jump in the activity", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ["scrolls smoothly", false, "smooth"],
+    ["scrolls at once when the person asked for reduced motion", true, "auto"],
+  ])("%s", async (_what, reduce, behavior) => {
+    setReducedMotion(reduce);
+    const scrolled: (ScrollIntoViewOptions | boolean | undefined)[] = [];
+    Element.prototype.scrollIntoView = vi.fn((arg?: boolean | ScrollIntoViewOptions) => void scrolled.push(arg));
+    items = Array.from({ length: 30 }, (_, n): ActivityItem => ({
+      kind: "comment", id: 1000 + n, created_at: new Date(NOW.getTime() - n * 3 * DAY).toISOString(), actor: "user", source: "app", body: `Note ${n}`, edited_at: null,
+    }));
+    renderWorkspace();
+
+    await userEvent.click(within(activity()).getAllByRole("button", { name: isMonthDivider })[0]);
+    const menu = await screen.findByRole("dialog", { name: msg("applications-feed-jump-label") });
+    await userEvent.click(within(menu).getByRole("button", { name: new RegExp(msg("applications-feed-jump-applied")) }));
+
+    await waitFor(() => expect(scrolled.length).toBeGreaterThan(0));
+    expect(scrolled).toEqual(scrolled.map(() => expect.objectContaining({ behavior })));
+  }, 20_000);
+});
+
 describe("the next step", () => {
   it("is typed in a field that takes several lines, with its day and Save step after the words", async () => {
     renderWorkspace();
@@ -560,6 +609,51 @@ describe("several next steps", () => {
     renderWorkspace({ steps: [first] });
     await userEvent.click(tick(first.text));
     await waitFor(() => expect(screen.getByRole("textbox", { name: msg("applications-ws-next-add") })).toHaveFocus());
+  });
+});
+
+describe("the Tailor your CV step", () => {
+  // The engine stores English words; the row reads the step by its kind, so
+  // the stored words here differ from the catalogue's to tell the two apart.
+  const tailor = stepFixture({ id: 21, text: "Tailor the CV (stored)", kind: "tailor_cv" });
+  const WORDS = () => msg("applications-step-tailor-cv");
+  const rows = () => Array.from(document.querySelectorAll(".app-ws-step-words"), (words) => words.textContent);
+
+  it("reads in the person's words from its kind, and its press hands the role over at the step", async () => {
+    renderWorkspace({ steps: [tailor] });
+    expect(rows()).toEqual([WORDS()]);
+    expect(screen.queryByText(tailor.text)).toBeNull();
+    expect(screen.getByRole("button", { name: msg("applications-upnext-done-label", { step: WORDS() }) })).toBeInTheDocument();
+    const press = screen.getByRole("button", { name: WORDS() });
+    expect(press).toHaveAttribute("aria-haspopup", "dialog");
+    await userEvent.click(press);
+    expect(handlers.onTailor).toHaveBeenCalledTimes(1);
+    const at = vi.mocked(handlers.onTailor).mock.calls[0][0];
+    expect(at.closest("[data-step-id]")).toHaveAttribute("data-step-id", String(tailor.id));
+    expect(handlers.onFinishStep).not.toHaveBeenCalled();
+  });
+
+  it("leaves a step the person wrote in the same words as plain words", () => {
+    renderWorkspace({ steps: [stepFixture({ id: 22, text: WORDS(), kind: null })] });
+    expect(rows()).toEqual([WORDS()]);
+    expect(screen.queryByRole("button", { name: WORDS() })).toBeNull();
+  });
+
+  it("keeps its kind through an edit that keeps its words, and sends new words when reworded", async () => {
+    renderWorkspace({ steps: [tailor] });
+    const edit = () => screen.getByRole("button", { name: msg("applications-ws-next-edit", { step: WORDS() }) });
+    const field = () => screen.getByRole("textbox", { name: msg("applications-ws-next-edit", { step: WORDS() }) });
+    await userEvent.click(edit());
+    expect(field()).toHaveValue(WORDS());
+    await userEvent.type(field(), "{Enter}");
+    // The words the engine stored go back, so the step stays its kind.
+    expect(handlers.onEditStep).toHaveBeenLastCalledWith(tailor, tailor.text, null);
+
+    await waitFor(() => expect(edit()).toBeInTheDocument());
+    await userEvent.click(edit());
+    await userEvent.clear(field());
+    await userEvent.type(field(), "Tailor the CV for the platform team{Enter}");
+    expect(handlers.onEditStep).toHaveBeenLastCalledWith(tailor, "Tailor the CV for the platform team", null);
   });
 });
 

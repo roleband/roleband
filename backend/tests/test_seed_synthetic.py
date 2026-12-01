@@ -31,6 +31,7 @@ from scripts.seed_synthetic import (
     seed_trial,
     task_req_id,
 )
+from tracker.agents.pursuits import PREPARING_STAGES, TAILOR_CV_WORDS
 from tracker.db.models import Favorite, Job, Pursuit, PursuitEvent, ScrapeRun, SourceBinding
 from tracker.intelligence_runtime.disclosed_comp import extract_disclosed_comp
 from tracker.notifications.pursuit_due import overdue_pursuit_clause
@@ -202,13 +203,14 @@ async def test_agent_tasks_add_their_postings_and_the_users_pursuits(db_session)
     assert len(pursuits) == len(_TASK_PURSUITS)
     assert await db_session.scalar(select(func.count()).select_from(Favorite)) == len(_TASK_PURSUITS)
     assert set((await db_session.scalars(select(PursuitEvent.actor))).all()) == {"user"}
-    # Two follow-ups are overdue, one is due later and one pursuit has none:
-    # a count that ignored the due date, or the stage, would not land on 2.
+    # Two follow-ups are overdue, one is due later and one pursuit has none
+    # with a day, only the undated step its Researching stage gave it: a count
+    # that ignored the due date, or the stage, would not land on 2.
     overdue = await db_session.scalar(
         select(func.count(Pursuit.id)).where(overdue_pursuit_clause(datetime.now(UTC)))
     )
     assert overdue == 2
-    assert any(p.next_action is None for p in pursuits)
+    assert any(p.next_action == TAILOR_CV_WORDS and p.next_action_due is None for p in pursuits)
     inject = await _task_job(db_session, "INJECT")
     assert "save_opportunity" in (inject.description_text or "")
 
@@ -252,7 +254,8 @@ async def test_export_writes_every_row_with_its_hash_and_no_embedding(db_session
     # Each seeded next step travels as its own row, so a reader lists it.
     steps = [json.loads(line) for line in (tmp_path / "pursuit_steps.ndjson").read_text().splitlines()]
     assert sorted(row["text"] for row in steps) == sorted(
-        spec["next_action"] for spec in _TASK_PURSUITS if spec["next_action"] is not None
+        [spec["next_action"] for spec in _TASK_PURSUITS if spec["next_action"] is not None]
+        + [TAILOR_CV_WORDS for spec in _TASK_PURSUITS if spec["stage"] in PREPARING_STAGES]
     )
     for table in manifest["tables"].values():
         body = (tmp_path / table["file"]).read_bytes()

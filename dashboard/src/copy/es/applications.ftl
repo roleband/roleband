@@ -638,3 +638,29 @@ applications-feed-fold = { $count ->
 }
 applications-comment-placeholder = Escribe lo que pasó
 applications-comment-submit = Comentar
+
+## El paso Adapta tu CV y el CV guardado con un puesto, bajo Seguimiento en la columna lateral
+applications-step-tailor-cv = Adapta tu CV
+applications-cv-title = CV
+applications-cv-add = Añade un CV que hiciste
+applications-cv-empty = Suelta aquí tu CV
+applications-cv-drop = Suelta para añadirlo
+applications-cv-open = Abrir el CV
+applications-cv-download = Descargar
+applications-cv-download-label = Descargar el CV
+applications-cv-ready = Listo para enviar
+applications-cv-sent = Enviado { $day }
+applications-cv-sent-with = Con tu candidatura
+applications-cv-mark-sent = Marcar como enviado
+applications-cv-mark-sent-undo = Deshacer
+applications-cv-discard-label = Descartar el CV
+applications-cv-discard-confirm = ¿Descartar este CV para siempre?
+applications-cv-discard = Descartar
+applications-cv-close = Cerrar el CV
+applications-cv-no-preview = Este tipo de archivo se abre en la app con la que se hizo. Descárgalo para leerlo.
+applications-cv-read-failed = No se pudo abrir el CV
+applications-cv-download-failed = No se pudo descargar el CV. Inténtalo de nuevo.
+applications-cv-add-failed = No se pudo añadir el CV. Inténtalo de nuevo.
+applications-cv-discard-failed = No se pudo descartar el CV. Inténtalo de nuevo.
+applications-cv-sent-failed = No se pudo marcar el CV como enviado. Inténtalo de nuevo.
+applications-cv-unsent-failed = No se pudo deshacer. Inténtalo de nuevo.

@@ -102,8 +102,11 @@ export type AgentAccessState = Schemas["AgentAccessResponse"];
 /** A change to the master switch saves both gates together. */
 export type AgentAccessInput = Pick<Schemas["AgentAccessConfig"], "enabled" | "allow_writes">;
 
-/** Customize sends the individual choices the person changed. */
+/** What all apps get: the individual choices the person changed. */
 export type AgentAccessChoices = Schemas["AgentAccessChoices"];
+
+/** One app's own choices, which only narrow what all apps get. */
+export type AppAccessChoices = Schemas["AppAccessChoices"];
 
 /** A saved BYOK connection; the key is write-only. */
 export type CloudLLMProfile = Schemas["CloudModelProfile"];
@@ -167,6 +170,8 @@ export const intelligenceApi = {
     putJSON<AgentAccessState>("/api/intelligence/agents", access),
   patchAgentAccess: (choices: AgentAccessChoices) =>
     patchJSON<AgentAccessState>("/api/intelligence/agents", choices),
+  patchAppAccess: (app: AgentAccessState["apps"][number]["app"], choices: AppAccessChoices) =>
+    patchJSON<AgentAccessState>(`/api/intelligence/agents/apps/${encodeURIComponent(app)}`, choices),
   cloudLLMProfiles: () => getJSON<CloudLLMState>("/api/intelligence/cloud-models"),
   addCloudLLMProfile: (profile: CloudLLMProfileInput) =>
     postJSON<CloudLLMProfile>("/api/intelligence/cloud-models", profile),

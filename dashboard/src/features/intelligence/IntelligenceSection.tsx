@@ -52,6 +52,7 @@ import {
   aiIntelligenceSectionBandLoadFailed,
   aiIntelligenceSectionMatchesLoadFailed,
 } from "../../copy/gen/ai";
+import { CardMessage } from "../../ui/Card";
 import { Msg } from "../../ui/Msg";
 import { fitBandName } from "./serverText";
 
@@ -112,7 +113,7 @@ export function IntelligenceTab() {
       <AssistantsCard />
       <TopPicksCard />
       <CapabilitiesCard status={status} setStatus={setStatus} />
-      {error && <div className="intel-error" role="alert">{error}</div>}
+      {error && <CardMessage role="alert">{error}</CardMessage>}
     </div>
   );
 }
@@ -319,7 +320,7 @@ function RankingCard({
         />
       )}
 
-      {error && <div className="intel-error" role="alert">{error}</div>}
+      {error && <CardMessage role="alert">{error}</CardMessage>}
     </section>
   );
 }

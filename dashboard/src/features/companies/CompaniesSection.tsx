@@ -94,7 +94,7 @@ export function CompaniesSection() {
                   <CompaniesIndex />
                 </div>
                 <div className="ledger-register">
-                  <div className="ledger-row ledger-colhead" aria-hidden="true">
+                  <div className="eyebrow eyebrow-muted ledger-row ledger-colhead" aria-hidden="true">
                     <span />
                     <span />
                     <span>{companiesSectionCompany()}</span>

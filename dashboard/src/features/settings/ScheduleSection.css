@@ -848,7 +848,6 @@
    pass, so "24h" beats "24h cadence" and buys the row its legible size. */
 .schedule-ledger-every {
   display: inline-block;
-  margin-left: var(--app-space-1);
   padding: 1px var(--app-space-1);
   border: 1px solid var(--app-border);
   border-radius: var(--app-radius-sm);

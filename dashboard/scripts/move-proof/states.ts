@@ -1,8 +1,14 @@
+import { companies } from "./states/companies";
+import { compare } from "./states/compare";
 import { intelligence } from "./states/intelligence";
+import { intelligenceErrors } from "./states/intelligence-errors";
+import { notifications } from "./states/notifications";
+import { pipeline } from "./states/pipeline";
 import { profile } from "./states/profile";
 import { radar } from "./states/radar";
 import { review } from "./states/review";
 import { schedule } from "./states/schedule";
+import { settingsCompanies } from "./states/settings-companies";
 import type { MoveProofState } from "./states/state";
 import { statistics } from "./states/statistics";
 import { walk } from "./states/walk";
@@ -13,11 +19,17 @@ export type { MoveProofState } from "./states/state";
  *  lives in its own file under `states/`; a new set adds its file and one line
  *  in each list here, kept in alphabetical order. */
 export const STATE_SETS: Record<string, MoveProofState[]> = {
+  companies,
+  compare,
   intelligence,
+  "intelligence-errors": intelligenceErrors,
+  notifications,
+  pipeline,
   profile,
   radar,
   review,
   schedule,
+  "settings-companies": settingsCompanies,
   statistics,
   walk,
 };

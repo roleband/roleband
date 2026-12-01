@@ -1,0 +1,192 @@
+/* A file as a small page (`FilePage`), and the empty page that takes one
+   (`FileDrop`). The page is paper in the surface's own colour; its strokes are
+   the ink at a few strengths, so both themes draw it from their tokens. */
+
+.ui-file-page {
+  position: relative;
+  flex: none;
+  width: 96px;
+  height: 124px;
+}
+
+.ui-file-sheet {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: var(--app-space-3) var(--app-space-2);
+  border: 1px solid var(--app-border);
+  border-radius: 3px;
+  background: var(--app-surface-raised);
+  box-shadow: var(--app-shadow);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: transform var(--app-duration-fast) var(--app-ease), border-color var(--app-duration-fast) var(--app-ease);
+}
+
+.ui-file-sheet:hover:not([aria-disabled="true"]),
+.ui-file-page:focus-within .ui-file-sheet {
+  transform: translateY(-2px);
+}
+
+.ui-file-sheet:hover:not([aria-disabled="true"]) {
+  border-color: var(--app-border-strong);
+}
+
+.ui-file-strokes {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ui-file-strokes i {
+  display: block;
+  height: 3px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--app-text) 15%, transparent);
+}
+
+.ui-file-strokes i[data-kind="name"] {
+  height: 6px;
+  margin-bottom: 1px;
+  background: color-mix(in srgb, var(--app-text) 50%, transparent);
+}
+
+.ui-file-strokes i[data-kind="contact"] {
+  height: 2px;
+  margin-bottom: var(--app-space-1);
+  background: color-mix(in srgb, var(--app-text) 10%, transparent);
+}
+
+.ui-file-strokes i[data-kind="head"] {
+  margin-top: var(--app-space-1);
+  background: color-mix(in srgb, var(--app-text) 32%, transparent);
+}
+
+/* The state, set off the page's corner by a ring of the ground it sits on. */
+.ui-file-mark {
+  position: absolute;
+  right: -9px;
+  bottom: -9px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: var(--app-surface-raised);
+  box-shadow: 0 0 0 3px var(--app-canvas);
+}
+
+.ui-file-mark[data-mark="ready"] {
+  background: var(--app-positive);
+}
+
+.ui-file-mark[data-mark="sent"] {
+  background: var(--app-chosen-mark);
+}
+
+/* The download corner shows while the page is pointed at or holds the keyboard. */
+.ui-file-corner {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--app-border-strong);
+  border-radius: 50%;
+  background: var(--app-surface-raised);
+  color: var(--app-text);
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(-2px);
+  transition: opacity var(--app-duration-fast) var(--app-ease);
+}
+
+.ui-file-page:hover .ui-file-corner,
+.ui-file-page:focus-within .ui-file-corner {
+  opacity: 1;
+}
+
+.ui-file-corner:hover {
+  border-color: var(--app-text-muted);
+}
+
+/* With nothing to point, the corner stays shown. */
+@media (hover: none) {
+  .ui-file-corner {
+    opacity: 1;
+  }
+}
+
+/* The empty page: a dashed outline that takes a file. */
+.ui-file-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--app-space-1);
+  border: 1px dashed var(--app-border-strong);
+  background: transparent;
+  box-shadow: none;
+  color: var(--app-text-muted);
+  font-size: var(--app-type-micro);
+  line-height: 1.3;
+  text-align: center;
+}
+
+.ui-file-empty:hover:not([aria-disabled="true"]) {
+  color: var(--app-text);
+}
+
+.ui-file-empty[data-over] {
+  border-style: solid;
+  border-color: var(--app-chosen-line);
+  background: var(--app-chosen-wash);
+  color: var(--app-chosen-text);
+}
+
+.ui-file-empty[aria-disabled="true"] {
+  cursor: progress;
+}
+
+.ui-file-input {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-file-sheet,
+  .ui-file-corner {
+    transition: none;
+  }
+
+  .ui-file-sheet:hover:not([aria-disabled="true"]),
+  .ui-file-page:focus-within .ui-file-sheet,
+  .ui-file-corner {
+    transform: none;
+  }
+}
+
+/* A contrast theme paints over fills: the strokes and the state mark keep
+   their shape in the system's colours, the mark's kind told by its icon. */
+@media (forced-colors: active) {
+  .ui-file-strokes i,
+  .ui-file-mark {
+    forced-color-adjust: none;
+  }
+
+  .ui-file-strokes i,
+  .ui-file-strokes i[data-kind] {
+    background: CanvasText;
+  }
+
+  .ui-file-mark[data-mark] {
+    background: CanvasText;
+    color: Canvas;
+    box-shadow: 0 0 0 3px Canvas;
+  }
+}

@@ -51,7 +51,7 @@ export function DismissBeacon({
       revealLabel={sharedNotForMe()}
       reveal={
         <>
-          <div className="job-reveal-kicker">{jobsNotForMeJustNow()}</div>
+          <div className="eyebrow">{jobsNotForMeJustNow()}</div>
           <div className="job-reveal-row">
             <RevealRole job={job} struck />
           </div>

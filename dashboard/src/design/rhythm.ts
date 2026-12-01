@@ -28,8 +28,10 @@ const RHYTHM_PROPS = [
  * still count, so `var(--app-space-2) 12px` is one literal. A `calc()` made of
  * nothing but literal lengths takes nothing off anything, so it is read as the
  * lengths it holds. */
-const EXEMPT_CALL = /^(?:var|calc|clamp|env)\(/;
-const LITERAL_CALC = /^calc\((?:[\d.\s+\-*/()]|px|rem|em)*\)$/;
+const EXEMPT_CALL = /^(?:var|calc|clamp|env)\(/i;
+const LITERAL_CALC = /^calc\((?:[\d.\s+\-*/()]|px|rem|em)*\)$/i;
+/** A zero percentage adds nothing to a length, so `calc(0% + 13px)` is 13px. */
+const ZERO_PERCENT = /(?<![\w.])0(?:\.0+)?%/g;
 
 /** The value with every exempt call, nesting included, blanked out. */
 function outsideExemptCalls(value: string): string {
@@ -45,7 +47,7 @@ function outsideExemptCalls(value: string): string {
         else if (value[j] === ")" && --depth === 0) break;
       }
       const whole = value.slice(i, j + 1);
-      out += LITERAL_CALC.test(whole) ? ` ${whole.slice(4)} ` : " ";
+      out += LITERAL_CALC.test(whole.replace(ZERO_PERCENT, "0")) ? ` ${whole.slice(4).replace(ZERO_PERCENT, "0")} ` : " ";
       i = j + 1;
       continue;
     }
@@ -58,11 +60,11 @@ function outsideExemptCalls(value: string): string {
 export function literalsIn(source: string): string[] {
   const out: string[] = [];
   for (const prop of RHYTHM_PROPS) {
-    const re = new RegExp(`(?:^|[;{\\s])${prop}:\\s*([^;}]+)`, "g");
+    const re = new RegExp(`(?:^|[;{\\s])${prop}\\s*:\\s*([^;}]+)`, "gi");
     for (const match of strip(source).matchAll(re)) {
       const value = match[1];
-      for (const length of outsideExemptCalls(value).matchAll(/(?<![\w.])(\d*\.?\d+)(px|rem|em)\b/g)) {
-        const n = Number(length[1]) * (length[2] === "px" ? 1 : 16);
+      for (const length of outsideExemptCalls(value).matchAll(/(?<![\w.])(\d*\.?\d+)(px|rem|em)\b/gi)) {
+        const n = Number(length[1]) * (length[2].toLowerCase() === "px" ? 1 : 16);
         if (n > 3 && n <= 48) out.push(`${prop}: ${value.trim()}`);
       }
     }

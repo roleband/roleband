@@ -214,7 +214,8 @@ def test_upgrading_top_picks_keeps_old_runs_and_accepts_new_handoffs(baseline_da
     assert run_psql(dsn, bin_dir, "select run_id, local_day from pick_delivery") == "run_new|2026-11-27"
     result = run_alembic(env, "check")
     assert result.returncode == 0 and "No new upgrade operations detected" in result.stdout, result.stderr
-    refused = run_alembic(env, "downgrade", "-1")
+    # Named, not "-1": a later head would be the one step down.
+    refused = run_alembic(env, "downgrade", "f6d8a3c2b7e1-1")
     assert refused.returncode and "Top picks deliveries would be lost" in refused.stderr
     assert run_psql(dsn, bin_dir, old_rows) == before
     assert run_psql(dsn, bin_dir, "select count(*) from pick_delivery") == "1"

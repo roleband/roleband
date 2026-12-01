@@ -73,6 +73,7 @@ import { usePostings } from "./usePostings";
 import { useStageAsk } from "./useStageAsk";
 import { useReorder, ReorderMenu } from "./useReorder";
 import { useViewFilter } from "./useViewFilter";
+import { firstStepWords } from "./stepWords";
 
 
 /** Each column's header, and the sort it chooses. A city is not a rank, so
@@ -110,8 +111,9 @@ function useListSort() {
 
 function NextStep({ card, now }: { card: ApplicationCard; now: Date }) {
   const due = dueOf(card);
-  const what = due?.kind === "interview" ? card.next_interview?.label : card.next_action;
-  if (!due && !card.next_action) return null;
+  const step = firstStepWords(card);
+  const what = due?.kind === "interview" ? card.next_interview?.label : step;
+  if (!due && !step) return null;
   return (
     <span className="app-list-next">
       {what && <span className="app-list-next-what"><Content text={what} /></span>}

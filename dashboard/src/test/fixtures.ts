@@ -367,7 +367,7 @@ export const jobFixture: Job & Pick<JobList["items"][number], "posting_reality">
 
 /** One open next step. */
 export function stepFixture(overrides: Partial<ApplicationStep> = {}): ApplicationStep {
-  return { id: 1, text: "Follow up with the recruiter", due: null, created_at: "2026-11-01T09:00:00Z", done_at: null, ...overrides };
+  return { id: 1, text: "Follow up with the recruiter", kind: null, due: null, created_at: "2026-11-01T09:00:00Z", done_at: null, ...overrides };
 }
 
 /** One application on the board: a role in Considering, starred, with no
@@ -409,6 +409,7 @@ export function applicationDetailFixture(overrides: Partial<ApplicationDetail> =
     application: applicationCardFixture({ pursuit_id: 10, stage: "applied", stage_since: "2026-11-01T09:00:00Z" }),
     interviews: [],
     done_steps: [],
+    cv: null,
     stages_reached: [
       { stage: "saved", at: "2026-10-20T09:00:00Z" },
       { stage: "applied", at: "2026-11-01T09:00:00Z" },
@@ -748,6 +749,22 @@ export const intelligenceFitFixture: IntelligenceFit = {
   ],
 };
 
+type AgentAppFixture = AgentAccessState["apps"][number];
+
+/** One app as `GET /api/intelligence/agents` sends it, holding none of its own
+ *  choices back. */
+export const agentAppFixture = (
+  app: AgentAppFixture["app"],
+  connection: AgentAppFixture["connection"] = null,
+  last_call_at: string | null = null,
+): AgentAppFixture => ({
+  app,
+  connection,
+  last_call_at,
+  categories: { public_posting: "shared", market_statistic: "shared", private_pursuit: "shared", offer: "shared", candidate: "shared" },
+  groups: { tracking_progress: "on", keeping_findings: "on", tuning_radar: "on", controlling_collection: "on" },
+});
+
 /** Agent access with both gates off, as `GET /api/intelligence/agents` sends it. */
 export const agentAccessFixture: AgentAccessState = {
   enabled: false,
@@ -770,11 +787,7 @@ export const agentAccessFixture: AgentAccessState = {
     { host: "codex", command: "roleband connect codex --apply" },
   ],
   // Never connected and never called: every tile offers Connect.
-  apps: [
-    { app: "claude-code", connection: null, last_call_at: null },
-    { app: "codex", connection: null, last_call_at: null },
-    { app: "other", connection: null, last_call_at: null },
-  ],
+  apps: [agentAppFixture("claude-code"), agentAppFixture("codex"), agentAppFixture("other")],
 };
 
 /** A saved oMLX connection as the local-model routes serve it: the default

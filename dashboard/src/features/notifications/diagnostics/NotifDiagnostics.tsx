@@ -324,6 +324,8 @@ export function NotifDiagnostics({ diag }: { diag: Diagnostics }) {
                   <span className="notif-diag-source mono">{row.source}</span>
                   <span className="notif-diag-msg">
                     {row.message}
+                    {/* A real space, not a margin: a copy joins inline pieces with nothing. */}
+                    {ctx && " "}
                     {ctx && <code className="notif-diag-ctx mono">{ctx}</code>}
                   </span>
                 </li>
@@ -362,11 +364,11 @@ export function NotifDiagnostics({ diag }: { diag: Diagnostics }) {
                     <td className="mono">{fmtDuration(s.duration_seconds)}</td>
                     <td>
                       {s.errors.length ? (
-                        <Badge tone="danger" size="sm">{notificationsNotifDiagnosticsError()}</Badge>
+                        <Badge tone="danger" size="sm" copyable>{notificationsNotifDiagnosticsError()}</Badge>
                       ) : s.drift_count ? (
-                        <Badge tone="warning" size="sm"><Msg of={notificationsNotifDiagnosticsDrift} elems={{ drift_count: s.drift_count }} /></Badge>
+                        <Badge tone="warning" size="sm" copyable><Msg of={notificationsNotifDiagnosticsDrift} elems={{ drift_count: s.drift_count }} /></Badge>
                       ) : (
-                        <Badge tone="success" size="sm">{notificationsNotifDiagnosticsOk()}</Badge>
+                        <Badge tone="success" size="sm" copyable>{notificationsNotifDiagnosticsOk()}</Badge>
                       )}
                     </td>
                   </tr>

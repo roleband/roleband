@@ -7,8 +7,9 @@
     "font-src": ["'self'", "data:"],
     "connect-src": ["'self'", "{usage_host}"],
     "object-src": ["'none'"],
+    "frame-src": ["blob:"],
     "base-uri": ["'none'"],
     "form-action": ["'self'"],
-    "frame-ancestors": ["'none'"]
+    "frame-ancestors": ["'self'"]
   }
 }

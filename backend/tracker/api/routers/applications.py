@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Query
+from fastapi.responses import Response
 
 from tracker.agents import applications as reads
 from tracker.agents.pursuits import (
@@ -33,6 +34,17 @@ from tracker.agents.pursuits import (
     update_interview,
     update_step,
 )
+from tracker.agents.role_cv import (
+    CvHeld,
+    CvRefused,
+    CvSentWrite,
+    CvWrite,
+    attach_cv,
+    discard_cv,
+    mark_cv_sent,
+    public_cv,
+    read_cv,
+)
 from tracker.api.deps import Offset, SessionDep
 from tracker.api.errors import ErrorCode, api_error
 from tracker.api.schemas.applications import (
@@ -40,6 +52,7 @@ from tracker.api.schemas.applications import (
     ApplicationBoardResponse,
     ApplicationCalendarResponse,
     ApplicationCommentResponse,
+    ApplicationCvResponse,
     ApplicationDeleted,
     ApplicationDetailResponse,
     ApplicationInterviewResponse,
@@ -218,3 +231,62 @@ async def delete_step_ep(job_id: int, step_id: int, session: SessionDep) -> dict
         raise api_error(404, ErrorCode.STEP_NOT_FOUND, str(err)) from err
     await session.commit()
     return {"id": step_id, "deleted": True}
+
+
+# --- the CV kept with a role -----------------------------------------------------
+# The person's own: no agent operation reads or writes the file (docs/decisions/0033).
+
+
+@router.post("/api/jobs/{job_id}/pursuit/cv", response_model=ApplicationCvResponse)
+async def attach_cv_ep(job_id: int, payload: CvWrite, session: SessionDep) -> dict:
+    """Keep a CV the person made with the role; its Tailor your CV step is
+    ticked. A role with a CV already refuses another (409)."""
+    try:
+        row = await attach_cv(session, job_id, payload, now=datetime.now(UTC))
+    except LookupError as err:
+        raise api_error(404, ErrorCode.APPLICATION_NOT_FOUND, str(err)) from err
+    except CvRefused as err:
+        raise api_error(422, ErrorCode.CV_REFUSED, str(err), reason=err.code) from err
+    except CvHeld as err:
+        raise api_error(409, ErrorCode.CV_HELD, str(err)) from err
+    await session.commit()
+    return {"cv": public_cv(row)}
+
+
+@router.get(
+    "/api/jobs/{job_id}/pursuit/cv/{cv_id}",
+    response_class=Response,
+    responses={200: {"content": {"application/octet-stream": {}}, "description": "The file, as the person gave it."}},
+)
+async def read_cv_ep(job_id: int, cv_id: int, session: SessionDep) -> Response:
+    try:
+        row, content = await read_cv(session, job_id, cv_id)
+    except LookupError as err:
+        raise api_error(404, ErrorCode.CV_NOT_FOUND, str(err)) from err
+    return Response(
+        content=content,
+        media_type=row.media_type,
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.patch("/api/jobs/{job_id}/pursuit/cv/{cv_id}", response_model=ApplicationCvResponse)
+async def mark_cv_sent_ep(job_id: int, cv_id: int, payload: CvSentWrite, session: SessionDep) -> dict:
+    """Mark the role's CV sent with the application, or take that back: only
+    the person says so, besides their move that applies to the role."""
+    try:
+        row = await mark_cv_sent(session, job_id, cv_id, sent=payload.sent, now=datetime.now(UTC))
+    except LookupError as err:
+        raise api_error(404, ErrorCode.CV_NOT_FOUND, str(err)) from err
+    await session.commit()
+    return {"cv": public_cv(row)}
+
+
+@router.delete("/api/jobs/{job_id}/pursuit/cv/{cv_id}", response_model=ApplicationDeleted)
+async def discard_cv_ep(job_id: int, cv_id: int, session: SessionDep) -> dict:
+    try:
+        await discard_cv(session, job_id, cv_id)
+    except LookupError as err:
+        raise api_error(404, ErrorCode.CV_NOT_FOUND, str(err)) from err
+    await session.commit()
+    return {"id": cv_id, "deleted": True}

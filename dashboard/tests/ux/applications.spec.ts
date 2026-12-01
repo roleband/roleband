@@ -140,7 +140,7 @@ async function installPipeline(page: Page, start: ApplicationCard[] = cards) {
   await mockApi(page, "POST", "/api/jobs/*/pursuit/steps", async (route, request) => {
     const write = request.postDataJSON() as { text: string; due: string | null };
     stepWrites.push({ add: write });
-    const step: ApplicationStep = { id: nextStepId++, text: write.text, due: write.due, created_at: "2026-11-04T12:00:00Z", done_at: null };
+    const step: ApplicationStep = { id: nextStepId++, text: write.text, kind: null, due: write.due, created_at: "2026-11-04T12:00:00Z", done_at: null };
     setSteps(jobOf(request.url()), (steps) => [...steps, step]);
     await route.fulfill({ json: { step } });
   });
@@ -982,7 +982,9 @@ test("moving into Interviewing asks when the interview is, and records it with t
 
 test("the interview form fits the window: the times beside the month on a laptop, under it on a phone, and Save always in view", async ({ page, isMobile }) => {
   test.skip(isMobile, "phones are not supported: on the phone device the form's opening never settles");
-  // The real clock: a fixed one would hold the dialog's opening animation still.
+  // A running clock, set in November so the form opens on November's six
+  // weeks: a fixed one would hold the dialog's opening animation still.
+  await page.clock.setSystemTime(new Date(2026, 10, 4, 10, 0));
   await installPipeline(page);
   const openForm = async () => {
     await page.goto("/pipeline/board");
@@ -1029,13 +1031,19 @@ test("the interview form fits the window: the times beside the month on a laptop
   const timeLabel = (await dialog.getByText(msg("applications-interview-time"), { exact: true }).boundingBox())!;
   expect(Math.abs(centre(timeLabel) - centre(monthName)), "the time's label is level with the month's name").toBeLessThanOrEqual(2);
 
-  // Paging the months moves nothing: February's four weeks take as much room as November's six.
+  // Paging the months moves nothing: a month of four or five weeks takes as
+  // much room as one of six. A year of pages always holds both kinds, whatever
+  // month the real clock opens on.
   const heightOf = async () => (await month.boundingBox())!.height;
-  const november = await heightOf();
-  for (let step = 0; step < 3; step++) await dialog.getByRole("button", { name: msg("applications-month-next") }).click();
-  await expect(dialog.getByText("February 2027")).toBeVisible();
-  expect(await heightOf(), "February's grid").toBe(november);
-  expect((await dialog.boundingBox())!.height, "the dialog's height").toBe(box.height);
+  const opening = await heightOf();
+  const title = dialog.locator(".app-daypicker-title");
+  for (let step = 1; step <= 12; step++) {
+    const shown = await title.textContent();
+    await dialog.getByRole("button", { name: msg("applications-month-next") }).click();
+    await expect(title).not.toHaveText(shown ?? "");
+    expect(await heightOf(), `the grid ${step} months on`).toBe(opening);
+    expect((await dialog.boundingBox())!.height, `the dialog's height ${step} months on`).toBe(box.height);
+  }
 
   // A short window: the middle scrolls, the head and Save hold still.
   await page.setViewportSize({ width: 1280, height: 520 });
