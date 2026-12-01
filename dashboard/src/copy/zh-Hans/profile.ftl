@@ -304,7 +304,6 @@ profile-summary-step-see-your-radar = { $choice ->
 
 ## features/scope/walk/Walk.tsx
 profile-walk-locked-reason = 回答前三个问题后，其余步骤才会开放。
-profile-walk-optional = 可选
 profile-walk-skip = 跳过
 profile-walk-summary = 摘要
 profile-walk-what-your-radar-looks-for = 你的雷达在找什么
@@ -418,10 +417,10 @@ profile-walk-steps-where-do-you-want-to = 你想在哪里工作？
 profile-walk-steps-where-you-re-based-and = 你的所在地，以及为合适的职位你愿意走多远。
 profile-walk-steps-your-bases-and-how-far = 所在地与可接受距离
 profile-walk-steps-any-particular-roles = 哪些职能？
-profile-walk-steps-every-role-of-each-kind = 选择要聚焦的职能，或跳过以纳入全部职能。
+profile-walk-steps-every-role-of-each-kind = 可选。选择要聚焦的职能，或跳过以纳入全部职能。
 profile-walk-steps-particular-roles-or-any-that = 部分职能，或全部职能
 profile-walk-steps-anything-you-care-about-or = 有你在意或想避开的内容吗？
-profile-walk-steps-the-fields-and-industries-the = 要寻找或避开的方向和行业。跳过则不排除任何内容。
+profile-walk-steps-the-fields-and-industries-the = 可选。要寻找或避开的方向和行业。跳过则不排除任何内容。
 profile-walk-steps-topics-to-look-for-and = 要寻找的领域，以及要去掉的领域
 
 ## features/scope/walk/walkModel.ts (by hand)

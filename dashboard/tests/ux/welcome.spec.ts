@@ -167,7 +167,8 @@ test("a fresh install goes from the intro through Profile's walk to a board that
   // buttons keep one row, a phone's included.
   for (const question of [msg("profile-walk-steps-any-particular-roles"), "Anything you care about, or want to avoid?"]) {
     await expect(page.getByRole("heading", { name: question })).toBeVisible();
-    await expect(page.locator(".walk-card-head").getByText("Optional", { exact: true })).toBeVisible();
+    await expect(page.locator(".walk-card-head .scope-step-note")).toHaveText(/^Optional\. /);
+    await expect(page.locator(".walk-card-head .ui-badge")).toHaveCount(0);
     const back = (await page.getByRole("button", { name: "Back" }).boundingBox())!;
     const skip = (await page.getByRole("button", { name: "Skip" }).boundingBox())!;
     const advance = (await page.getByRole("button", { name: "Continue" }).boundingBox())!;
