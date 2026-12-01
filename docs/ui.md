@@ -982,6 +982,14 @@ where the ring is drawn:
   ring, drawn on its own layer (`::after`), so a pointer jump is marked too and
   the focus ring underneath never fades with it. It fades out; under reduced
   motion it holds still until the feed's timer takes it away.
+- A link that sends the person to another screen to do one thing lands on
+  it: the link names its place in the address (`/settings/plugins#stock-prices`,
+  `routing/landing.ts`), and the screen scrolls that section to its top and
+  focuses the control the link promised, or the section's heading when it
+  offers two equal ways in. A card above that finishes loading later does not
+  push the place down: the screen keeps it at the top for two seconds, and
+  stops at the person's first scroll, click or key. A screen opened without a
+  place stays at its top with nothing focused.
 - In a combobox, focus stays in the field and the active option
   (`aria-activedescendant` or `aria-selected`) wears the ring inside, over the
   hover fill. The command palette's field draws no ring of its own: focus
@@ -1607,6 +1615,7 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | Primitive states not repainted | `design/primitive-states.test.ts` |
 | Chosen and on states; the invalid field's edge | `design/state-grammar.test.ts`, `state-grammar.spec.ts`, `welcome.spec.ts`, `companies.spec.ts` |
 | Focus ring | `design/focus-ring.test.ts`, `focus-ring.spec.ts`, `combobox-cursor.spec.ts` |
+| A link that sends the person to do one thing lands on it: the section at the top of its screen, the control focused, kept there while a card above loads, never moved after the person scrolls; the same screen without a place stays at its top | `routing/landing.test.tsx`, `landing.spec.ts`, `companies.spec.ts` |
 | Text selection | `design/selection.test.ts`, `selection.spec.ts` |
 | Viewport breakpoint set | `design/breakpoints.test.ts` |
 | Overlays pass `app-overlay`; primitives paint their own chrome | `design/settings-doorway.test.ts` |

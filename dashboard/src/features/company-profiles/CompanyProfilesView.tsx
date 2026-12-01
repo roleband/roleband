@@ -59,6 +59,7 @@ import {
 import { Msg } from "../../ui/Msg";
 import { errorText } from "../../api/errorText";
 import { shellNavCompanies } from "../../copy/gen/shell";
+import { ADD_COMPANIES_PATH } from "../../routing/landing";
 
 // The material rides on `body` so anything portalled outside this tree is
 // painted by the same register material as the screen (as on Companies and
@@ -380,7 +381,7 @@ export function CompanyProfilesView() {
       <main className="main prof-main" data-design-system="app" ref={rootRef}>
         <PageHeader title={shellNavCompanies()} />
         <EmptyState title={profilesCompanyProfilesViewYouAreNotTrackingAny()}>
-          <Msg of={profilesCompanyProfilesViewTrackOneInAndIts} elems={{ link: <Link to="/settings/companies">{profilesCompanyProfilesViewSettingsCompanies()}</Link> }} />
+          <Msg of={profilesCompanyProfilesViewTrackOneInAndIts} elems={{ link: <Link to={ADD_COMPANIES_PATH}>{profilesCompanyProfilesViewSettingsCompanies()}</Link> }} />
         </EmptyState>
       </main>
     );

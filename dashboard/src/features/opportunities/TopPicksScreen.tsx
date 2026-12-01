@@ -80,9 +80,9 @@ import { useBoardController, type BoardSurface } from "./useBoardController";
 import "../../patterns/jobs/job-page.css";
 import "./board-shell.css";
 import "./top-picks.css";
+import { ASSISTANT_APPS_PATH } from "../../routing/landing";
 
 /** Settings › AI: where an assistant is connected, and its connection fixed. */
-const SETTINGS_AI_PATH = "/settings/intelligence";
 // Top picks reads with the Radar's lenses off, so there is none to clear.
 const nothingToClear = () => {};
 /** Showing's positions on Top picks: the picks, and the picks the person
@@ -401,12 +401,12 @@ export function PicksNotes({ picks, onPicksChange }: { picks: PicksState; onPick
     if (picks.routine_host && picks.routine_host_connection === null) {
       notes.push({
         key: "disconnected",
-        body: <>{picksNoteDisconnected({ host })}{" "}<RouterLink variant="link" to={SETTINGS_AI_PATH}>{picksNoteConnect()}</RouterLink></>,
+        body: <>{picksNoteDisconnected({ host })}{" "}<RouterLink variant="link" to={ASSISTANT_APPS_PATH}>{picksNoteConnect()}</RouterLink></>,
       });
     } else if (picks.routine_host_connection === "rule_missing") {
       notes.push({
         key: "asks",
-        body: <>{picksNoteAsks({ host })}{" "}<RouterLink variant="link" to={SETTINGS_AI_PATH}>{picksNoteFix()}</RouterLink></>,
+        body: <>{picksNoteAsks({ host })}{" "}<RouterLink variant="link" to={ASSISTANT_APPS_PATH}>{picksNoteFix()}</RouterLink></>,
       });
     }
   }

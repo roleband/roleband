@@ -46,7 +46,7 @@ test("is a screen under Settings › AI, with its own header and a way back", as
     .toHaveAttribute("aria-current", "page");
 
   await main.getByRole("link", { name: "Customize" }).click();
-  await expect(page).toHaveURL(/\/settings\/intelligence$/);
+  await expect(page).toHaveURL(/\/settings\/intelligence#assistant-access$/);
   await page.goBack();
   await crumbs.getByRole("link", { name: "AI" }).click();
   await expect(page).toHaveURL(/\/settings\/intelligence$/);
