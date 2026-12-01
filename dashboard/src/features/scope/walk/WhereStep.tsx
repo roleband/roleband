@@ -50,7 +50,7 @@ import { placeName } from "../../../copy/vocab";
 /** Past this many places inside, the chooser gets its own filter. */
 const CHOOSER_FILTER_AT = 12;
 /** How long typing pauses before the place search is asked. */
-const SEARCH_DEBOUNCE_MS = 150;
+const PLACE_SEARCH_DELAY_MS = 150;
 
 type Found = { query: string; places: PlaceResult[]; unions: UnionResult[] };
 /** A search row: the place, where it is in words, and the other name it was
@@ -111,7 +111,7 @@ export function WhereStep() {
       api.searchPlaces(needle, 10, controller.signal)
         .then((result) => setFound({ query: needle, places: result.places, unions: result.unions }))
         .catch(() => {});
-    }, SEARCH_DEBOUNCE_MS);
+    }, PLACE_SEARCH_DELAY_MS);
     return () => {
       window.clearTimeout(timer);
       controller.abort();

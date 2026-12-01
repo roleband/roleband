@@ -2,7 +2,8 @@
  * Every English message with its contract, uses and diagnostics, and per
  * language its state and samples beside the English. The data comes from
  * `scripts/copy/review.mjs` through the Vite plugin's worker. */
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { Button, SearchField, Select } from "../../ui";
 import * as M from "../gen/review";
 import { number } from "../format";
@@ -86,28 +87,12 @@ function matches(m: Message, f: Filters, changed: string[]): boolean {
 
 /** The deck's data, or `failed` when the dev server could not build it. */
 function useDeckData(): { data: Data | null; failed: boolean } {
-  const [data, setData] = useState<Data | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    void fetch("/__copy-review/data")
-      .then((response) => {
-        if (!response.ok) throw new Error(String(response.status));
-        return response.json();
-      })
-      .then(
-        (loaded) => {
-          if (alive) setData(loaded);
-        },
-        () => {
-          if (alive) setFailed(true);
-        },
-      );
-    return () => {
-      alive = false;
-    };
+  const { data, error } = useAsyncResource<Data>(async () => {
+    const response = await fetch("/__copy-review/data");
+    if (!response.ok) throw new Error(String(response.status));
+    return response.json();
   }, []);
-  return { data, failed };
+  return { data, failed: error !== null };
 }
 
 /** A rendered sample, flagged when it overflows the message's declared width. */

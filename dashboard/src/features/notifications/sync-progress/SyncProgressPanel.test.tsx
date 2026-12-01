@@ -298,6 +298,57 @@ describe("useSyncClock", () => {
     expect(result.current.nowMs).toBe(BASE);
   });
 
+  it("keeps no timer while idle, starts one when a scan starts and drops it when it ends", () => {
+    const { result, rerender } = renderHook(({ live }) => useSyncClock(BASE, live), {
+      initialProps: { live: false },
+    });
+    expect(vi.getTimerCount()).toBe(0);
+    rerender({ live: true });
+    expect(vi.getTimerCount()).toBe(1);
+    act(() => {
+      vi.advanceTimersByTime(4000);
+    });
+    expect(result.current.nowMs).toBe(BASE + 4000);
+    rerender({ live: false });
+    expect(vi.getTimerCount()).toBe(0);
+    // The last reading stays.
+    act(() => {
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(result.current.nowMs).toBe(BASE + 4000);
+  });
+
+  it("pauses while the tab is hidden and catches up when it is shown again", () => {
+    let visibility = "visible";
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility });
+    try {
+      const { result } = renderHook(() => useSyncClock(BASE, true));
+      act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+      visibility = "hidden";
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(vi.getTimerCount()).toBe(0);
+      act(() => {
+        vi.advanceTimersByTime(30_000);
+      });
+      expect(result.current.nowMs).toBe(BASE + 2000);
+      visibility = "visible";
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(result.current.nowMs).toBe(BASE + 32_000);
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(result.current.nowMs).toBe(BASE + 33_000);
+    } finally {
+      Reflect.deleteProperty(document, "visibilityState");
+    }
+  });
+
   it("estimates a server clock running ahead of ours", () => {
     const { result } = renderHook(() => useSyncClock(BASE + 20_000, true));
     expect(result.current.skewMs).toBe(20_000);

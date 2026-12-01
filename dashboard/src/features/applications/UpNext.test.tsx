@@ -2,11 +2,12 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, type ApplicationBoard, type ApplicationCard } from "../../api";
 import type { AsyncResource } from "../../hooks/useAsyncResource";
 import { applicationCardFixture, stepFixture } from "../../test/fixtures";
 import { msg } from "../../test/msg";
+import { setReducedMotion } from "../../test/reducedMotion";
 import * as dueByDay from "./dueByDay";
 import { UpNext } from "./UpNext";
 
@@ -105,7 +106,24 @@ beforeEach(() => {
   vi.mocked(dueByDay.upNext).mockClear();
 });
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe("Up next", () => {
+  it.each([
+    ["smoothly", false, "smooth"],
+    ["at once when the person asked for reduced motion", true, "auto"],
+  ])("brings a day picked in the month into view %s", async (_how, reduce, behavior) => {
+    setReducedMotion(reduce);
+    render(<Page cards={[openai, stripe]} />);
+
+    await userEvent.click(screen.getByRole("button", { name: /^Fri, Nov 6/ }));
+
+    const hiringManager = rows().find((row) => row.hasAttribute("data-picked"))!;
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts[0]).toBe(hiringManager.closest("section"));
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ behavior }));
+  });
+
   it("leaves a ticked step out of the month while the month reads again", async () => {
     const user = userEvent.setup();
     const step = (id: number, text: string) => ({ kind: "step" as const, job_id: 1, at: today, step: text, step_id: id, step_kind: null });

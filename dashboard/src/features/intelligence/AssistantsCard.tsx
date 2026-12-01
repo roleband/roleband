@@ -20,7 +20,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ageLabel } from "../../format";
 import { list } from "../../copy/format";
 import { type AgentAccessChoices, type AgentAccessState, type AppAccessChoices, api } from "../../api";
-import { AssistantMark, Button, Dialog, Icon, RouterLink, Switch, type AssistantApp } from "../../ui";
+import { AssistantMark, Button, CardMessage, Dialog, Icon, RouterLink, Switch, type AssistantApp } from "../../ui";
 import {
   AgentAccessDialog,
   AppAccessDialog,
@@ -349,9 +349,9 @@ export function AssistantsCard() {
       </div>
 
       {error && editing == null && (
-        <div className="intel-error" role="alert">
+        <CardMessage role="alert">
           {error}
-        </div>
+        </CardMessage>
       )}
 
       {state && setup && (

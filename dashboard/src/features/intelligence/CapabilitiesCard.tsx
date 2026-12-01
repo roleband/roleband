@@ -85,6 +85,7 @@ import {
 } from "../../copy/gen/ai";
 import { fmtMoney } from "../../money";
 import { Content } from "../../ui/Content";
+import { CardMessage } from "../../ui/Card";
 import { Msg } from "../../ui/Msg";
 import { availabilityText, originText, testReason } from "./serverText";
 
@@ -435,7 +436,7 @@ export function CapabilitiesCard({
         )}
       </div>
 
-      {error && !egressConfirmOpen && <div className="intel-error" role="alert">{error}</div>}
+      {error && !egressConfirmOpen && <CardMessage role="alert">{error}</CardMessage>}
 
       {egressConfirmOpen && (
         <Dialog
@@ -463,7 +464,7 @@ export function CapabilitiesCard({
                 </ul>
               </div>
             ) : <p className="intel-dialog-note">{aiEgressEmpty()}</p>}
-            {error && <div className="intel-error" role="alert">{error}</div>}
+            {error && <p className="ledger-form-error" role="alert">{error}</p>}
             <div className="ledger-form-actions">
               <Button disabled={savingEgress} onClick={() => setEgressConfirmOpen(false)}>
                 {aiAimLineCancel()}

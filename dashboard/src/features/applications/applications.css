@@ -761,17 +761,11 @@
   margin-top: var(--app-space-4);
 }
 
-/* The form's own labels, in the ledger form's label recipe: a group of
+/* The form's own labels, on the shared eyebrow in muted ink: a group of
    chips is named by text, not by a label element, which names one field. */
 .app-interview-optional-head,
 .app-interview-label {
   margin: 0;
-  color: var(--app-text-muted);
-  font-family: var(--app-font-mono);
-  font-size: var(--app-type-whisper);
-  font-weight: var(--app-type-whisper-weight);
-  letter-spacing: var(--app-type-whisper-track);
-  text-transform: uppercase;
 }
 
 .app-interview-optional-head {
@@ -2051,13 +2045,7 @@
 
 .app-ws-label {
   margin: 0;
-  color: var(--app-text-faint);
-  font-family: var(--app-font-mono);
-  font-size: var(--app-type-whisper);
-  font-weight: var(--app-type-whisper-weight);
   line-height: var(--app-control-sm);
-  letter-spacing: var(--app-type-whisper-track);
-  text-transform: uppercase;
 }
 
 .app-ws-body {

@@ -76,7 +76,7 @@ export function Block({ section, action, alone, children, reorder }: {
         />
       )}
       <div className="app-ws-head">
-        <h2 id={id} className="app-ws-label" tabIndex={-1}>{label}</h2>
+        <h2 id={id} className="eyebrow app-ws-label" tabIndex={-1}>{label}</h2>
         {!alone && (
           <Button variant="icon" size="sm" className="app-ws-eye" aria-label={applicationsWsHide({ section: label })} onClick={reorder.onHide}>
             <Icon name="eye" size={14} />

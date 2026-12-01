@@ -95,4 +95,17 @@ describe("rhythm literals only fall", () => {
     expect(literalsIn(".g { padding: 6px max(6px, env(safe-area-inset-bottom, 8px)); }")).toHaveLength(2);
     expect(literalsIn(".g { margin: var(--app-space-2, 12px); }")).toEqual([]);
   });
+
+  it("reads a literal however it is spelled: case, a space before the colon, a zero term in calc()", () => {
+    expect(literalsIn(".j { padding: 13PX; }")).toEqual(["padding: 13PX"]);
+    expect(literalsIn(".j { PADDING: 0.75REM; Gap: 12Px; }")).toHaveLength(2);
+    expect(literalsIn(".j { padding : 13px; gap\t:\n12px; }")).toHaveLength(2);
+    expect(literalsIn(".j { padding: calc(0% + 13px); }")).toHaveLength(1);
+    expect(literalsIn(".j { padding: CALC(13PX); }")).toHaveLength(1);
+    expect(literalsIn(".j { padding: calc(0px + 13px); }")).toHaveLength(1);
+    // A percentage that is not zero still takes the length off a measure.
+    expect(literalsIn(".j { padding: calc(100% - 13px); }")).toEqual([]);
+    expect(literalsIn(".j { padding: VAR(--app-space-2, 13PX); }")).toEqual([]);
+    expect(literalsIn(".j { padding: 13PX; /* PADDING: 13PX */ }")).toHaveLength(1);
+  });
 });

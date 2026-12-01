@@ -26,7 +26,7 @@ function Stat({ label, value, hint }: { label: string; value: number; hint?: str
   return (
     <div className="sync-stat">
       <span className="sync-stat-value">{copyNumber(value)}</span>
-      <span className="sync-stat-label">{label}</span>
+      <span className="eyebrow sync-stat-label">{label}</span>
       {hint && <span className="sync-stat-hint">{hint}</span>}
     </div>
   );
@@ -42,7 +42,7 @@ export function SyncProgressPanel({ progress: p }: { progress: SyncProgress }) {
   return (
     <div className="sync-progress" data-phase={p.phase}>
       <div className="sync-progress-head">
-        <span className="sync-phase">{PHASE_LABEL[p.phase]}</span>
+        <span className="eyebrow sync-phase">{PHASE_LABEL[p.phase]}</span>
         <span className="sync-percent">{p.percent}%</span>
       </div>
 

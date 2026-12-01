@@ -1954,14 +1954,12 @@ test("the activity shows under the rows, and a month's divider holds under the t
   await expect(feed.locator("button[aria-pressed]")).toHaveCount(0);
   await expect(feed.getByRole("textbox", { name: msg("applications-comment-label") })).toBeVisible();
 
-  // The month with the most entries: one that began a day ago holds a single
-  // entry, too short for its divider to be held at all.
-  const months = feed.locator(".app-feed-month");
-  const heights = await months.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
-  const longest = months.nth(heights.indexOf(Math.max(...heights)));
-  const divider = longest.locator(".app-feed-divider");
+  // The notes run a day apart back from the real clock, so the current month
+  // may hold a single note; the month before it is always a whole one.
+  const first = feed.locator(".app-feed-month").nth(1);
+  const divider = first.locator(".app-feed-divider");
   // Scroll until that month's entries pass under the tabs.
-  const reach = await longest.evaluate((el) => el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2);
+  const reach = await first.evaluate((el) => el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2);
   const top = (await scroll.boundingBox())!.y;
   await scrollPosting(scroll, await scroll.evaluate((el) => el.scrollTop) + reach - top);
   const tabs = (await panel.locator(".jd-tabs").boundingBox())!;

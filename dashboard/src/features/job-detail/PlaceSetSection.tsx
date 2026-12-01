@@ -1,7 +1,8 @@
 import { errorText } from "../../api/errorText";
 import { errorTryAgain } from "../../copy/gen/errors";
-import { useCallback, useEffect, useState } from "react";
-import { PlaceSetDecision, PlaceSetDetail, api } from "../../api";
+import { useCallback, useState } from "react";
+import { useAsyncResource } from "../../hooks/useAsyncResource";
+import { PlaceSetDecision, api } from "../../api";
 import type { components } from "../../api.gen";
 import { fmtCompIn } from "../../money";
 import { postingPlaces } from "../../patterns/jobs/location";
@@ -53,23 +54,10 @@ export function PlaceSetSection({
   jobId: number;
   onOpen: (id: number, companySlug?: string | null) => void;
 }) {
-  const [detail, setDetail] = useState<PlaceSetDetail | null>(null);
-  const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const { toast } = useToast();
-
-  useEffect(() => {
-    let active = true;
-    setDetail(null);
-    setFailed(false);
-    api
-      .placeSet(jobId)
-      .then((value) => active && setDetail(value))
-      .catch(() => active && setFailed(true));
-    return () => {
-      active = false;
-    };
-  }, [jobId]);
+  const { data: detail, error, mutate } = useAsyncResource(() => api.placeSet(jobId), [jobId]);
+  const failed = error !== null;
 
   const decide = useCallback(
     async (decision: PlaceSetDecision) => {
@@ -77,7 +65,7 @@ export function PlaceSetSection({
       setBusy(true);
       try {
         const next = await api.reviewPlaceSet(jobId, decision);
-        setDetail(next);
+        mutate(() => next);
         if (decision === "different") {
           toast({
             key: "place-set-verdict",
@@ -95,7 +83,7 @@ export function PlaceSetSection({
         setBusy(false);
       }
     },
-    [busy, jobId, toast],
+    [busy, jobId, mutate, toast],
   );
 
   if (failed) {

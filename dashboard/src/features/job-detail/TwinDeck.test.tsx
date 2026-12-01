@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +8,7 @@ import { MissionStateProvider } from "../../context/MissionState";
 import { SyncStateProvider } from "../../context/SyncState";
 import { jobDetailRowFixture, statsFixture, statusFixture, twinProposalFixture } from "../../test/fixtures";
 import { msg } from "../../test/msg";
+import { setReducedMotion } from "../../test/reducedMotion";
 import { TwinDeck } from "./TwinDeck";
 
 vi.mock("../../api", () => ({ api: { twins: vi.fn(), stats: vi.fn(), status: vi.fn() } }));
@@ -49,6 +50,38 @@ describe("TwinDeck", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Compare with related roles" }));
     expect(onCompare).toHaveBeenCalledWith([1, 2]);
+  });
+});
+
+describe("TwinDeck opening a twin", () => {
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(() => vi.unstubAllGlobals());
+
+  async function openTwinsList(onOpen: () => void) {
+    vi.mocked(api.twins).mockResolvedValue(twinDetail());
+    render(<TwinDeck jobId={1} onOpen={onOpen} onCompare={vi.fn()} />);
+    await userEvent.click(await screen.findByRole("button", { name: /Has a related role/ }));
+  }
+
+  it("turns the page for a beat before it opens the twin", async () => {
+    setReducedMotion(false);
+    const onOpen = vi.fn();
+    await openTwinsList(onOpen);
+
+    await userEvent.click(screen.getByRole("button", { name: /Staff Security Architect/ }));
+
+    expect(onOpen, "not before the page has turned").not.toHaveBeenCalled();
+    await waitFor(() => expect(onOpen).toHaveBeenCalledWith(2, expect.any(String)));
+  });
+
+  it("opens the twin at once when the person asked for reduced motion", async () => {
+    setReducedMotion(true);
+    const onOpen = vi.fn();
+    await openTwinsList(onOpen);
+
+    await userEvent.click(screen.getByRole("button", { name: /Staff Security Architect/ }));
+
+    expect(onOpen).toHaveBeenCalledWith(2, expect.any(String));
   });
 });
 

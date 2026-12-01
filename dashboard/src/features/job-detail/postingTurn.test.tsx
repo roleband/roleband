@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Job } from "../../api";
 import { ErrorBoundary } from "../../ui/ErrorBoundary";
 import { jobFixture } from "../../test/fixtures";
+import { setReducedMotion } from "../../test/reducedMotion";
 import { forgetTurnSpeed, turnPosting, useHeld, useShownPosting } from "./postingTurn";
 
 const first: Job = { ...jobFixture, id: 101, title: "First" };
@@ -27,6 +28,7 @@ afterEach(() => {
   document.body.replaceChildren();
   delete document.documentElement.dataset.postingTurn;
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   Reflect.deleteProperty(document, "startViewTransition");
 });
 
@@ -125,6 +127,35 @@ describe("useShownPosting", () => {
 });
 
 describe("turnPosting", () => {
+  it("changes the posting with no turn for a person who asked for reduced motion", () => {
+    setReducedMotion(true);
+    const startViewTransition = vi.fn();
+    Object.defineProperty(document, "startViewTransition", { configurable: true, value: startViewTransition });
+    const box = document.body.appendChild(document.createElement("div"));
+    const commit = vi.fn();
+
+    turnPosting(box, commit);
+
+    expect(commit, "the change is drawn on the spot").toHaveBeenCalledTimes(1);
+    expect(startViewTransition).not.toHaveBeenCalled();
+    expect(box.style.getPropertyValue("view-transition-name")).toBe("");
+  });
+
+  it("turns the page for a person who did not (the control)", () => {
+    setReducedMotion(false);
+    const startViewTransition = vi.fn(() => {
+      const done = new Promise<void>(() => undefined);
+      return { ready: done, finished: done, updateCallbackDone: done, skipTransition: () => undefined };
+    });
+    Object.defineProperty(document, "startViewTransition", { configurable: true, value: startViewTransition });
+    const commit = vi.fn();
+
+    turnPosting(document.body.appendChild(document.createElement("div")), commit);
+
+    expect(startViewTransition).toHaveBeenCalledTimes(1);
+    expect(commit, "inside the turn, not before it").not.toHaveBeenCalled();
+  });
+
   it("names only the reading area that turns, and only for the turn", async () => {
     let update: (() => Promise<void>) | null = null;
     let end = () => {};

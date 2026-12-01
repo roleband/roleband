@@ -1031,19 +1031,19 @@ test("the interview form fits the window: the times beside the month on a laptop
   const timeLabel = (await dialog.getByText(msg("applications-interview-time"), { exact: true }).boundingBox())!;
   expect(Math.abs(centre(timeLabel) - centre(monthName)), "the time's label is level with the month's name").toBeLessThanOrEqual(2);
 
-  // Paging the months moves nothing: February 2027's four weeks take as much
-  // room as the month the form opens on, today's, whichever that is.
+  // Paging the months moves nothing: a month of four or five weeks takes as
+  // much room as one of six. A year of pages always holds both kinds, whatever
+  // month the real clock opens on.
   const heightOf = async () => (await month.boundingBox())!.height;
-  const opened = await heightOf();
-  const names = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-  const [name, year] = (await dialog.locator(".app-daypicker-title").innerText()).trim().split(" ");
-  expect(names, "the month the form opens on").toContain(name);
-  const away = (2027 - Number(year)) * 12 + (1 - names.indexOf(name));
-  const pager = dialog.getByRole("button", { name: away < 0 ? msg("applications-month-prev") : msg("applications-month-next") });
-  for (let step = 0; step < Math.abs(away); step++) await pager.click();
-  await expect(dialog.getByText("February 2027")).toBeVisible();
-  expect(await heightOf(), "February's grid").toBe(opened);
-  expect((await dialog.boundingBox())!.height, "the dialog's height").toBe(box.height);
+  const opening = await heightOf();
+  const title = dialog.locator(".app-daypicker-title");
+  for (let step = 1; step <= 12; step++) {
+    const shown = await title.textContent();
+    await dialog.getByRole("button", { name: msg("applications-month-next") }).click();
+    await expect(title).not.toHaveText(shown ?? "");
+    expect(await heightOf(), `the grid ${step} months on`).toBe(opening);
+    expect((await dialog.boundingBox())!.height, `the dialog's height ${step} months on`).toBe(box.height);
+  }
 
   // A short window: the middle scrolls, the head and Save hold still.
   await page.setViewportSize({ width: 1280, height: 520 });

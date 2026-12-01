@@ -54,12 +54,6 @@
   padding: var(--app-space-3) var(--app-space-3);
   border-bottom: 1px solid var(--app-border);
   background: var(--app-surface-subtle);
-  color: var(--app-text-faint);
-  font-family: var(--app-font-mono);
-  font-size: var(--app-type-whisper);
-  font-weight: var(--app-type-whisper-weight);
-  letter-spacing: var(--app-type-whisper-track);
-  text-transform: uppercase;
 }
 
 .review-description-scroll {

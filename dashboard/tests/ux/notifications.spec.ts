@@ -1,10 +1,12 @@
 import { installJobDetailRoutes } from "./boardHarness";
+import { msg } from "../../src/test/msg";
+import { routeLiveScan } from "./syncProgressFixtures";
 import { expect, mockGet, test } from "./fixtures";
 import { detail } from "./boardHarness";
 import { installSettingsRoutes } from "./settingsHarness";
 import { installTopPicksRoutes } from "./topPicksHarness";
 import { expectMeasuredToolbar } from "./measuredToolbar";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { facetsFixture, jobFixture, jobListFixture, statsFixture, statusFixture } from "../../src/test/fixtures";
 
 // The notification lenses (status, priority, category) live in the query
@@ -473,4 +475,53 @@ test("a careers page gone from its address is found and moved to from its notice
   await expect.poll(() => putBody).toEqual({ adapter: "ashby", board_token: "hex", board_region: null });
   await expect(page.getByText("Now scanning the new careers page of Hex Technologies")).toBeVisible();
   await expect(page.getByText("Careers page gone: Hex Technologies · 2 days")).toHaveCount(0);
+});
+
+/* A running scan's row opens onto its progress: the phase name over the bar and
+   a name under each count. They are small uppercase labels that name a value,
+   so they wear the shared label type, and the counts beside them do not. */
+test("a running scan's details name the phase and each count in the small label type, and the counts keep their own", async ({ page }) => {
+  await routeLiveScan(page);
+  await page.goto("/notifications");
+  await page.getByRole("button", { name: msg("notifications-notification-row-show-details", { choice: "no" }) }).click();
+
+  const details = page.getByRole("region", { name: msg("notifications-notification-row-details-for", { title: "Scan started" }) });
+  const style = (locator: Locator) => locator.evaluate((el) => {
+    const css = getComputedStyle(el);
+    return { transform: css.textTransform, family: css.fontFamily, size: css.fontSize };
+  });
+
+  const phase = details.getByText(msg("notifications-model-scanning-companies"), { exact: true });
+  await expect(phase).toBeVisible();
+  const labels = [
+    phase,
+    details.getByText(msg("notifications-sync-progress-panel-companies-scanned"), { exact: true }),
+    details.getByText(msg("notifications-sync-progress-panel-still-scraping"), { exact: true }),
+    details.getByText(msg("notifications-sync-progress-panel-roles-found"), { exact: true }),
+    details.getByText(msg("notifications-sync-progress-panel-recorded"), { exact: true }),
+  ];
+  // A bare eyebrow, the shared label type the panel's names must match.
+  const reference = await details.evaluate((el) => {
+    const probe = el.appendChild(document.createElement("span"));
+    probe.className = "eyebrow";
+    const css = getComputedStyle(probe);
+    const type = { transform: css.textTransform, family: css.fontFamily, size: css.fontSize };
+    probe.remove();
+    return type;
+  });
+  for (const label of labels) {
+    await expect(label).toBeVisible();
+    const drawn = await style(label);
+    expect(drawn.transform).toBe("uppercase");
+    expect(drawn.family).toBe(reference.family);
+    expect(drawn.size).toBe(reference.size);
+  }
+
+  // The figure above a name is the tile's other child, in its own type: the
+  // name holds no number.
+  const rolesFound = labels[3];
+  const tile = details.locator(".sync-stat").filter({ hasText: msg("notifications-sync-progress-panel-roles-found") });
+  await expect(tile.locator(".sync-stat-value")).toHaveText("312");
+  expect((await style(tile.locator(".sync-stat-value"))).transform).toBe("none");
+  await expect(rolesFound).not.toContainText("312");
 });

@@ -153,7 +153,11 @@ describe("errors", () => {
 
     for (const name of ["Fit ranking", msg("ai-assistants-card-assistant-apps-2"), "Extended capabilities"]) {
       const card = await screen.findByRole("region", { name });
-      expect(await within(card).findByRole("alert")).toHaveTextContent(msg("error-generic"));
+      const alert = await within(card).findByRole("alert");
+      expect(alert).toHaveTextContent(msg("error-generic"));
+      // The shared card message in its danger tone, not a screen-local box.
+      expect(alert).toHaveClass("settings-message", "is-danger");
+      expect(alert).not.toHaveClass("intel-error");
     }
     expect(screen.getAllByRole("alert")).toHaveLength(3);
   });
@@ -164,6 +168,7 @@ describe("errors", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(msg("error-generic"));
+    expect(alert).toHaveClass("settings-message", "is-danger");
     expect(alert.parentElement).toBe(
       screen.getByRole("region", { name: msg("ai-intelligence-section-intelligence") }),
     );
@@ -850,7 +855,11 @@ describe("assistants card", () => {
     const dialog = screen.getByRole("dialog", { name: msg("ai-access-dialog-title") });
     await userEvent.click(within(dialog).getByRole("radio", { name: offerKept() }));
 
-    expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
+    const alert = await within(dialog).findByRole("alert");
+    // A dialog says its error as the dialog strip, not as the card's tinted box.
+    expect(alert).toHaveClass("ledger-form-error");
+    expect(alert).not.toHaveClass("settings-message");
+    expect(alert).not.toHaveClass("intel-error");
     // The stored choice did not change, so the dialog still shows it.
     expect(within(dialog).getByRole("radio", { name: offerShared() })).toBeChecked();
   });
@@ -1253,6 +1262,20 @@ describe("assistants card", () => {
       await waitFor(() => expect(within(dialog).getByRole("radio", { name: offer("shared") })).toBeChecked());
     });
 
+    it("says a failed save as the dialog strip and keeps the stored choice", async () => {
+      mocked.agentAccess.mockResolvedValue(access());
+      mocked.patchAppAccess.mockRejectedValue(new Error("boom"));
+      mount();
+      const dialog = await openCodex();
+
+      await userEvent.click(within(dialog).getByRole("radio", { name: offer("not-shared") }));
+
+      const alert = await within(dialog).findByRole("alert");
+      expect(alert).toHaveClass("ledger-form-error");
+      expect(alert).not.toHaveClass("intel-error");
+      expect(within(dialog).getByRole("radio", { name: offer("shared") })).toBeChecked();
+    });
+
     it("locks what all apps are kept from, and only that", async () => {
       mocked.agentAccess.mockResolvedValue(
         access({
@@ -1528,7 +1551,9 @@ describe("capabilities card", () => {
     expect(mocked.setAiEgressEnabled).toHaveBeenCalledExactlyOnceWith(true);
 
     await act(async () => { reject(new Error("unavailable")); });
-    expect(within(dialog).getByRole("alert")).toBeInTheDocument();
+    const egressAlert = within(dialog).getByRole("alert");
+    expect(egressAlert).toHaveClass("ledger-form-error");
+    expect(egressAlert).not.toHaveClass("settings-message");
     expect(gate).not.toBeChecked();
     mocked.setAiEgressEnabled.mockResolvedValue(withEgress(true));
     await userEvent.click(allow);
