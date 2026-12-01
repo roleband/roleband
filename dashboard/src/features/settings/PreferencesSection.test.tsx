@@ -21,12 +21,22 @@ describe("Settings › Preferences", () => {
     const server = fakeViewChoiceServer({});
     render(<PreferencesSection />);
     expect(screen.getByRole("heading", { level: 2, name: msg("settings-pipeline-title") })).toBeInTheDocument();
-    expect(screen.getByText(msg("settings-tailor-step-description", { stage: STAGE_LABEL.researching }))).toBeInTheDocument();
+    expect(screen.getByText(msg("settings-tailor-step-description", { researching: STAGE_LABEL.researching, networking: STAGE_LABEL.networking }))).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
     const step = screen.getByRole("checkbox", { name: msg("settings-tailor-step-label") });
     expect(step).toBeChecked();
     await userEvent.click(step);
     expect(step).not.toBeChecked();
     await waitFor(() => expect(server.saved()).toEqual({ "pipeline.tailor-cv-step": false }));
+  });
+
+  it("says a choice it could not save, since the engine still reads the one before", async () => {
+    const server = fakeViewChoiceServer({});
+    server.save.mockRejectedValue(new TypeError("Failed to fetch"));
+    render(<PreferencesSection />);
+    await userEvent.click(screen.getByRole("checkbox", { name: msg("settings-tailor-step-label") }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(msg("settings-save-failed"));
+    expect(server.saved()).toEqual({});
   });
 
   it("shows the step switched off when the person turned it off before", async () => {

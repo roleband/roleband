@@ -170,3 +170,23 @@
     transform: none;
   }
 }
+
+/* A contrast theme paints over fills: the strokes and the state mark keep
+   their shape in the system's colours, the mark's kind told by its icon. */
+@media (forced-colors: active) {
+  .ui-file-strokes i,
+  .ui-file-mark {
+    forced-color-adjust: none;
+  }
+
+  .ui-file-strokes i,
+  .ui-file-strokes i[data-kind] {
+    background: CanvasText;
+  }
+
+  .ui-file-mark[data-mark] {
+    background: CanvasText;
+    color: Canvas;
+    box-shadow: 0 0 0 3px Canvas;
+  }
+}

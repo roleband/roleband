@@ -6580,6 +6580,21 @@
     "title": "Criterion",
     "type": "object"
    },
+   "CvSentWrite": {
+    "additionalProperties": false,
+    "description": "The person says whether the role's CV went with their application.",
+    "properties": {
+     "sent": {
+      "title": "Sent",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "sent"
+    ],
+    "title": "CvSentWrite",
+    "type": "object"
+   },
    "CvWrite": {
     "additionalProperties": false,
     "description": "A CV the person made, given to one role: the file's name and its bytes.",
@@ -52676,6 +52691,63 @@
      }
     },
     "summary": "Read Cv Ep"
+   },
+   "patch": {
+    "description": "Mark the role's CV sent with the application, or take that back: only\nthe person says so, besides their move that applies to the role.",
+    "operationId": "mark_cv_sent_ep_api_jobs__job_id__pursuit_cv__cv_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "cv_id",
+      "required": true,
+      "schema": {
+       "title": "Cv Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CvSentWrite"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApplicationCvResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Mark Cv Sent Ep"
    }
   },
   "/api/jobs/{job_id}/pursuit/interviews": {

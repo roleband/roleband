@@ -24,6 +24,7 @@ import { useAsyncResource, useRefetchOn } from "../../hooks/useAsyncResource";
 import { commonTryAgain } from "../../copy/gen/common";
 import { Badge, Button, CompanyIcon, Content, Icon } from "../../ui";
 import { useRoleLink } from "./roleLink";
+import { stepWords } from "./stepWords";
 import { OUTCOME_LABEL } from "./interviewWords";
 import { dayKey, fromDayKey, itemsByDay, monthOf, monthSpan, monthWeeks, shiftDay, shiftMonth } from "./monthGrid";
 
@@ -41,7 +42,7 @@ function DayItem({ item, card, match }: { item: ApplicationCalendarItem; card: A
         <span className="app-next-name">
           {item.kind === "interview"
             ? applicationsUpnextInterview({ label: item.label })
-            : applicationsUpnextStep({ step: item.step })}
+            : applicationsUpnextStep({ step: stepWords({ text: item.step, kind: item.step_kind }) })}
         </span>
         <Link {...role(card, "workspace")} className="app-tile-open app-upnext-role">
           <CompanyIcon slug={card.company} display={company} size={16} />

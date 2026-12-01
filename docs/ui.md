@@ -1380,11 +1380,14 @@ the way, offered at the end of the read and by the Workspace's step.
   bar's Apply leaves with the steps.
 - **A role's CV sits under Pipeline in the Workspace's side column**
   (`CvSection`), drawn as a page (`FilePage`). While the role is in
-  Researching or Networking, an empty page (`FileDrop`) takes a CV the person
-  made, chosen or dropped on it. Kept, the page is marked Ready to send, then
-  Sent with the application once the role reaches Applied. Pressed, it opens
-  the CV in a dialog (a PDF in the browser's own viewer, text as text) with
-  Download and a bin that asks first; pointed at, its corner offers Download.
+  Researching, Networking or a stage after applying, an empty page
+  (`FileDrop`) takes a CV the person made, chosen or dropped on it. Kept, the
+  page is marked Ready to send, then Sent with the application when the
+  person's move applies to the role. Pressed, it opens the CV in a dialog (a
+  PDF in the browser's own viewer, text as text) with Download and a bin that
+  asks first; once the role is applied to, a CV not sent offers Mark as sent,
+  which turns into Undo in its place while the dialog is open. Pointed at, the
+  page's corner offers Download.
   The Workspace's Tailor your CV step reads in the person's language from its
   kind, and its words open the Tailor CV hand-off at the step.
 - **A posting that opened with no text reads it** from the employer's site

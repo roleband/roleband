@@ -13,6 +13,8 @@ import {
   applicationsCvDownloadLabel,
   applicationsCvDrop,
   applicationsCvEmpty,
+  applicationsCvMarkSent,
+  applicationsCvMarkSentUndo,
   applicationsCvNoPreview,
   applicationsCvOpen,
   applicationsCvReadFailed,
@@ -79,16 +81,34 @@ function useCvFile(jobId: number, cv: ApplicationCv) {
 }
 
 /** The CV open to read, in the app's dialog: its state in the head with
- *  Download, the bin and Close; the file below. The bin asks first. */
-function CvReader({ jobId, cv, now, onClose, onDiscard }: {
+ *  Mark as sent once the role is applied to, Download, the bin and Close; the
+ *  file below. The bin asks first. */
+function CvReader({ jobId, cv, applied, now, onClose, onMarkSent, onDiscard }: {
   jobId: number;
   cv: ApplicationCv;
+  applied: boolean;
   now: Date;
   onClose: () => void;
+  onMarkSent: (sent: boolean) => Promise<boolean>;
   onDiscard: () => void;
 }) {
   const { file, error, retry } = useCvFile(jobId, cv);
   const [confirming, setConfirming] = useState(false);
+  // What the person last said while the reader is open. Once pressed, Mark as
+  // sent stays in its place as Undo, so a wrong press is taken back where it
+  // was made, and the keyboard stays on it whenever the role's read lands.
+  const [said, setSaid] = useState<boolean | null>(null);
+  const marking = useRef(false);
+  const mark = async () => {
+    if (marking.current) return;
+    marking.current = true;
+    const sent = !said;
+    try {
+      if (await onMarkSent(sent)) setSaid(sent);
+    } finally {
+      marking.current = false;
+    }
+  };
   const bin = useRef<HTMLButtonElement>(null);
   const keep = () => {
     setConfirming(false);
@@ -104,6 +124,12 @@ function CvReader({ jobId, cv, now, onClose, onDiscard }: {
           <span className="app-cv-state">{state}</span>
           <span className="app-cv-when">{when}</span>
         </p>
+        {applied && (said !== null || !cv.sent_at) && (
+          <Button variant="ghost" size="sm" onClick={() => void mark()}>
+            <Icon name={said ? "undo" : "send"} size={16} />
+            {said ? applicationsCvMarkSentUndo() : applicationsCvMarkSent()}
+          </Button>
+        )}
         <Button variant="ghost" size="sm" disabled={!file} onClick={() => file && saveFile(file.blob, cv.filename)}>
           <Icon name="download" size={16} />
           {applicationsCvDownload()}
@@ -140,18 +166,23 @@ function CvReader({ jobId, cv, now, onClose, onDiscard }: {
 
 /**
  * The CV kept with the role, under Pipeline in the side column: one page.
- * Before the person has applied, an empty page takes a CV they made, dropped
- * on it or chosen; once one is kept, the page is marked Ready to send, then
- * Sent when the role moves to Applied. Pressed, the page opens the CV to read,
- * with Download and Discard; pointed at, it offers Download in its corner.
+ * While the role is prepared or applied to, an empty page takes a CV the
+ * person made, dropped on it or chosen; once one is kept, the page is marked
+ * Ready to send, then Sent when the person's move applies to the role or they
+ * mark it sent. Pressed, the page opens the CV to read, with Download and
+ * Discard; pointed at, it offers Download in its corner.
  */
-export function CvSection({ jobId, cv, preparing, now, onAttach, onDiscard }: {
+export function CvSection({ jobId, cv, preparing, applied, now, onAttach, onMarkSent, onDiscard }: {
   jobId: number;
   cv: ApplicationCv | null;
   /** The role is being prepared for an application: an empty page takes a CV. */
   preparing: boolean;
+  /** The role is applied to: an empty page still takes a CV, and the reader
+   *  marks one not sent as sent. */
+  applied: boolean;
   now: Date;
   onAttach: (file: File) => Promise<boolean>;
+  onMarkSent: (cv: ApplicationCv, sent: boolean) => Promise<boolean>;
   onDiscard: (cv: ApplicationCv) => Promise<boolean>;
 }) {
   const { toast } = useToast();
@@ -166,9 +197,13 @@ export function CvSection({ jobId, cv, preparing, now, onAttach, onDiscard }: {
   useEffect(() => {
     if (!refocus.current) return;
     refocus.current = false;
+    // The person may have moved on while the file was on its way: the
+    // keyboard follows the page only from nothing or from this section.
+    const held = document.activeElement;
+    if (held && held !== document.body && !box.current?.contains(held)) return;
     box.current?.querySelector<HTMLElement>(".ui-file-sheet")?.focus();
   }, [cvId]);
-  if (!cv && !preparing) return null;
+  if (!cv && !preparing && !applied) return null;
 
   const download = async (kept: ApplicationCv) => {
     try {
@@ -218,8 +253,10 @@ export function CvSection({ jobId, cv, preparing, now, onAttach, onDiscard }: {
         <CvReader
           jobId={jobId}
           cv={cv}
+          applied={applied}
           now={now}
           onClose={() => setReading(false)}
+          onMarkSent={(sent) => onMarkSent(cv, sent)}
           onDiscard={() => {
             setReading(false);
             refocus.current = true;

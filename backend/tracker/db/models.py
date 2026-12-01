@@ -1493,7 +1493,7 @@ class PursuitDocument(Base):
     The bytes are a file named `stored_name` in the data folder's
     `role-documents` directory, never a column, so a dump of the database
     holds no CV. `sent_at` is set when the person moves the role from a stage
-    before applying to Applied or past it.
+    before applying to Applied or past it, or marks the CV sent themselves.
     """
 
     __tablename__ = "pursuit_documents"

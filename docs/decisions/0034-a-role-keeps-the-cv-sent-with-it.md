@@ -19,8 +19,9 @@ step of its own nor know it again later, and the words it stored were English.
 - The dashboard adds a CV (`POST /api/jobs/{job_id}/pursuit/cv`, the bytes as
   base64, since the API takes JSON), reads it back
   (`GET /api/jobs/{job_id}/pursuit/cv/{cv_id}`, the bytes with `no-store` and
-  `nosniff`) and discards it (`DELETE` on the same path: the file, then the
-  row). These routes are the person's own: no agent operation reads or writes a
+  `nosniff`), marks it sent or not (`PATCH` on the same path, `{"sent": ...}`)
+  and discards it (`DELETE` on the same path: the file, then the row). These
+  routes are the person's own: no agent operation reads or writes a
   role's CV. 0030's rule that no route returns a stored file holds for the
   background documents; a role's CV goes back to the person's dashboard only.
 - A next step may carry a kind. Its one kind, `tailor_cv`, is the step the
@@ -28,15 +29,22 @@ step of its own nor know it again later, and the words it stored were English.
   role (`pursuits.cv_step_added_at`), never for a role that reached Applied or
   later first, unless the role holds a CV or the person turned the step off in
   Settings › Preferences (the view choice `pipeline.tailor-cv-step`, on when
-  never set). The dashboard words the step
+  never set). A role that moved while the step was off gets it on its next
+  move into one once it is on. The upgrade that adds the column marks every
+  role that has reached a stage after applying, so it is past the step
+  wherever it stands. The dashboard words the step
   by its kind, in the reader's language. Reworded, it becomes the person's own
   step, with no kind; a change of day keeps the kind.
 - Keeping a CV ticks the step. A move to Applied, Interviewing, Offer or
   Accepted ticks it too. The CV is marked sent (`sent_at`, kept through later
-  moves) only by the person's move that applies, from Saved, Researching or
-  Networking to one of those stages. The CV shows what the person did: a later
-  move, a return from an ending, or a CV kept after applying leaves it as it
-  was. A move to an ending leaves both alone.
+  moves) by the person's own move that applies, from Saved, Researching or
+  Networking to one of those stages, or by the person in the reader once the
+  role is applied to, which they can take back. The CV shows what the person
+  did: an assistant's move, a later move, a return from an ending, or a CV
+  kept after applying leaves it as it was. A move to an ending leaves both alone.
+- The empty page takes a CV while the role is prepared for or applied to, so
+  a CV made after applying has a place: discarded, the one before it gives way
+  to it, and it reads Ready to send until the person marks it sent.
 - The dashboard shows a PDF in the browser's own viewer, framed from memory
   (`frame-src blob:`), text as text, and any other kind as a download. Safari
   gives that frame the page's own policy, so the dashboard may be framed by
@@ -70,6 +78,15 @@ step of its own nor know it again later, and the words it stored were English.
 - **Several CVs per role, as versions.** A person sends one CV with an
   application; versions would ask which one went, which `sent_at` answers for
   the one kept.
+- **The engine marks a CV kept after applying sent.** The role was applied
+  to, but the person has not said this CV went with it; the card would show
+  something they did not do.
+- **Undo for Mark as sent in a toast.** The reader is a modal dialog: its
+  focus trap keeps a toast out of the keyboard's reach. Undo takes Mark as
+  sent's place instead, where the press was made.
+- **Mark as not sent in every sent CV's reader.** A control on every reader
+  for a rare correction; the button that marks it offers Undo while the
+  reader is open.
 - **A setting in `/api/settings`.** The settings the engine reads live there,
   but a save there applies the whole settings object again, scan scope
   included, for a switch that changes one rule of one write.

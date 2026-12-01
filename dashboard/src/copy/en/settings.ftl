@@ -37,8 +37,8 @@ settings-region-option = { $country }: { $number }, { $date }
 settings-pipeline-title = Pipeline
 # kind=label same-as=applications-step-tailor-cv note="The switch that gives each role the Tailor your CV next step"
 settings-tailor-step-label = Tailor your CV
-# kind=sentence note="Under the switch; $stage is the stage name Researching"
-settings-tailor-step-description = Each role gets this next step the first time it reaches { $stage }.
+# kind=sentence note="Under the switch; $researching and $networking are the stage names Researching and Networking"
+settings-tailor-step-description = Each role gets this next step the first time it reaches { $researching } or { $networking }.
 
 ## features/settings/ChronographDial.tsx
 # kind=label

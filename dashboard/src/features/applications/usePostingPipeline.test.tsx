@@ -31,6 +31,8 @@ vi.mock("../../api", async (importOriginal) => ({
     activity: vi.fn(),
     updateStep: vi.fn(),
     attachCv: vi.fn(),
+    cvFile: vi.fn(),
+    markCvSent: vi.fn(),
     discardCv: vi.fn(),
   },
 }));
@@ -572,11 +574,53 @@ describe("the role's CV", () => {
     expect(within(column()).queryByText(msg("applications-cv-title"))).toBeNull();
   });
 
-  it("offers no empty page once the role has been applied for", async () => {
+  it("still offers the empty page once the role has been applied to", async () => {
     detail = at("applied");
     renderPosting(posting({ is_favorite: true, pursuit: pursuit("applied") }), "workspace");
+    await waitFor(() => expect(emptyPage()).not.toBeNull());
+  });
+
+  it("offers no empty page while the role is only saved", async () => {
+    detail = at("saved");
+    renderPosting(posting({ is_favorite: true, pursuit: pursuit("saved") }), "workspace");
     await within(main()).findByText(msg("applications-ws-next"));
     expect(emptyPage()).toBeNull();
+  });
+
+  it("marks a CV kept after applying sent only when the person says so in the reader", async () => {
+    detail = { ...at("applied"), cv: kept };
+    vi.mocked(api.cvFile).mockReturnValue(new Promise(() => undefined));
+    vi.mocked(api.markCvSent).mockImplementation(async (_job, _cv, sent) => {
+      const cv = { ...kept, sent_at: sent ? daysAgo(0) : null };
+      if (detail) detail = { ...detail, cv };
+      return { cv };
+    });
+    renderPosting(posting({ is_favorite: true, pursuit: pursuit("applied") }), "workspace");
+    expect(await within(column()).findByText(msg("applications-cv-ready"))).toBeInTheDocument();
+
+    await userEvent.click(within(column()).getByRole("button", { name: msg("applications-cv-open") }));
+    const reader = await screen.findByRole("dialog", { name: kept.filename });
+    await userEvent.click(within(reader).getByRole("button", { name: msg("applications-cv-mark-sent") }));
+    expect(api.markCvSent).toHaveBeenCalledWith(101, kept.id, true);
+    expect(await within(column()).findByText(msg("applications-cv-sent-with"))).toBeInTheDocument();
+    expect(within(column()).queryByText(msg("applications-cv-ready"))).toBeNull();
+
+    await userEvent.click(within(reader).getByRole("button", { name: msg("applications-cv-mark-sent-undo") }));
+    expect(api.markCvSent).toHaveBeenLastCalledWith(101, kept.id, false);
+    expect(await within(column()).findByText(msg("applications-cv-ready"))).toBeInTheDocument();
+  });
+
+  it("says a mark that failed, and the CV still reads ready to send", async () => {
+    detail = { ...at("interviewing"), cv: kept };
+    vi.mocked(api.cvFile).mockReturnValue(new Promise(() => undefined));
+    vi.mocked(api.markCvSent).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    renderPosting(posting({ is_favorite: true, pursuit: pursuit("interviewing") }), "workspace");
+    await userEvent.click(await within(column()).findByRole("button", { name: msg("applications-cv-open") }));
+    const reader = await screen.findByRole("dialog", { name: kept.filename });
+    await userEvent.click(within(reader).getByRole("button", { name: msg("applications-cv-mark-sent") }));
+    expect(await screen.findByText(msg("applications-cv-sent-failed"))).toBeInTheDocument();
+    expect(within(column()).getByText(msg("applications-cv-ready"))).toBeInTheDocument();
+    expect(within(reader).getByRole("button", { name: msg("applications-cv-mark-sent") })).toBeInTheDocument();
   });
 
   it("refuses a file over 10 MB before sending it, in the person's words", async () => {

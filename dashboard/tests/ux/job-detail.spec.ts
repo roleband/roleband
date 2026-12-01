@@ -1290,6 +1290,107 @@ test("the Tailor your CV step opens the hand-off at the step, and the CV under P
   await expect(add, "the empty page takes another").toBeVisible();
 });
 
+/* Once the role is applied to, the empty page still takes a CV. Kept then, it
+   reads Ready to send until the person marks it sent in the reader; Undo takes
+   Mark as sent's place, so a wrong press is taken back where it was made. */
+test("a CV added after applying reads ready to send until the person marks it sent, and Undo takes that back in place", async ({ page, isMobile }) => {
+  const PDF = "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n";
+  const NAME = "Ana Ruiz CV, after applying.pdf";
+  let cv: Record<string, unknown> | null = null;
+  const marks: unknown[] = [];
+  await mockGet(page, "/api/applications/303/activity", (route) => route.fulfill({ json: { items: [] } }));
+  await openLongPosting(page, { width: 1440, height: 1000 });
+  await mockGet(page, "/api/jobs/303", (route) => route.fulfill({
+    json: { ...longPosting, pursuit: { ...longPosting.pursuit, stage: "applied" } },
+  }));
+  await mockGet(page, "/api/applications/303", (route) => route.fulfill({ json: applicationDetailFixture({
+    application: applicationCardFixture({
+      job_id: 303, pursuit_id: 10, stage: "applied", company: "apple", stage_since: new Date(Date.now() - DAY).toISOString(), steps: [],
+    }),
+    stages_reached: [{ stage: "applied", at: new Date(Date.now() - DAY).toISOString() }],
+    cv: cv as never,
+  }) }));
+  await mockApi(page, "POST", "/api/jobs/303/pursuit/cv", (route) => {
+    cv = { id: 5, filename: NAME, media_type: "application/pdf", size_bytes: PDF.length, attached_at: new Date().toISOString(), sent_at: null };
+    return route.fulfill({ json: { cv } });
+  });
+  await mockApi(page, ["GET", "PATCH"], "/api/jobs/303/pursuit/cv/5", (route, request) => {
+    if (request.method() === "GET") return route.fulfill({ contentType: "application/pdf", body: PDF });
+    const { sent } = request.postDataJSON() as { sent: boolean };
+    marks.push(sent);
+    cv = { ...cv!, sent_at: sent ? new Date().toISOString() : null };
+    return route.fulfill({ json: { cv } });
+  });
+  await page.goto("/company/apple/job/303?tab=workspace");
+  const column = detail(page).locator(".jd-aside");
+
+  const add = column.getByRole("button", { name: msg("applications-cv-add") });
+  await expect(add, "the empty page still takes a CV after applying").toContainText(msg("applications-cv-empty"));
+  await column.locator('input[type="file"]').setInputFiles({ name: NAME, mimeType: "application/pdf", buffer: Buffer.from(PDF) });
+  await expect(column.getByText(msg("applications-cv-ready")), "kept after applying, it is not said to have gone").toBeVisible();
+  expect(marks).toEqual([]);
+
+  await column.getByRole("button", { name: msg("applications-cv-open") }).click();
+  const reader = page.getByRole("dialog", { name: NAME });
+  const mark = reader.getByRole("button", { name: msg("applications-cv-mark-sent") });
+  const download = reader.getByRole("button", { name: msg("applications-cv-download") });
+  await expect(mark).toBeVisible();
+  if (!isMobile) {
+    // One row in the head, inside the reader's edge, clear of Download.
+    const [markBox, downloadBox, readerBox] = [(await mark.boundingBox())!, (await download.boundingBox())!, (await reader.boundingBox())!];
+    expect(Math.abs(markBox.y - downloadBox.y), "Mark as sent shares Download's row").toBeLessThanOrEqual(1);
+    expect(markBox.x + markBox.width, "and ends before it").toBeLessThanOrEqual(downloadBox.x);
+    expect(markBox.x, "inside the reader").toBeGreaterThanOrEqual(readerBox.x);
+  }
+
+  await mark.click();
+  await expect(reader.getByText(msg("applications-cv-sent-with"))).toBeVisible();
+  await expect(column.getByText(msg("applications-cv-sent-with"))).toBeVisible();
+  const undo = reader.getByRole("button", { name: msg("applications-cv-mark-sent-undo") });
+  await expect(undo).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(reader.getByText(msg("applications-cv-ready"))).toBeVisible();
+  await expect(mark).toBeFocused();
+  expect(marks).toEqual([true, false]);
+});
+
+test("in a contrast theme the CV page keeps its strokes and its mark", async ({ page, isMobile }) => {
+  test.skip(isMobile, "desktop screens only");
+  await page.emulateMedia({ forcedColors: "active" });
+  const cv = { id: 5, filename: "Ana Ruiz CV.pdf", media_type: "application/pdf", size_bytes: 64, attached_at: new Date().toISOString(), sent_at: null };
+  await mockGet(page, "/api/applications/303/activity", (route) => route.fulfill({ json: { items: [] } }));
+  await openLongPosting(page, { width: 1440, height: 1000 });
+  await mockGet(page, "/api/jobs/303", (route) => route.fulfill({
+    json: { ...longPosting, pursuit: { ...longPosting.pursuit, stage: "applied" } },
+  }));
+  await mockGet(page, "/api/applications/303", (route) => route.fulfill({ json: applicationDetailFixture({
+    application: applicationCardFixture({
+      job_id: 303, pursuit_id: 10, stage: "applied", company: "apple", stage_since: new Date(Date.now() - DAY).toISOString(), steps: [],
+    }),
+    cv: cv as never,
+  }) }));
+  await page.goto("/company/apple/job/303?tab=workspace");
+  await expect(detail(page).locator(".jd-aside .ui-file-mark")).toBeVisible();
+  const paint = await page.evaluate(() => {
+    const style = (selector: string) => getComputedStyle(document.querySelector(selector)!).backgroundColor;
+    return {
+      paper: style(".jd-aside .ui-file-sheet"),
+      strokes: [...document.querySelectorAll(".jd-aside .ui-file-strokes i")].map((stroke) => getComputedStyle(stroke).backgroundColor),
+      mark: style(".jd-aside .ui-file-mark"),
+    };
+  });
+  // A see-through fill of the paper's own colour draws nothing either.
+  const channels = (color: string) => color.match(/[\d.]+/g)!.map(Number);
+  const blank = (color: string) => {
+    const [r, g, b, alpha = 1] = channels(color);
+    const [pr, pg, pb] = channels(paint.paper);
+    return alpha === 0 || (r === pr && g === pg && b === pb);
+  };
+  expect(paint.strokes.length, "the page draws its strokes").toBeGreaterThan(3);
+  expect(paint.strokes.filter(blank), `strokes painted ${paint.strokes.join(", ")} on ${paint.paper}`).toEqual([]);
+  expect(blank(paint.mark), `the mark paints ${paint.mark} on ${paint.paper}`).toBe(false);
+});
+
 const LONG_STEP = `Ask Mo for an ${"introduction".repeat(6)} before the panel, and who else joins the system design round`;
 
 test("a long next step wraps in its own column: nothing paints over its day or its edit button", async ({ page }) => {

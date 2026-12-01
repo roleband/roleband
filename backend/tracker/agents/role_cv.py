@@ -47,6 +47,14 @@ class CvWrite(BaseModel):
     content_base64: str = Field(min_length=1, max_length=MAX_CV_BASE64)
 
 
+class CvSentWrite(BaseModel):
+    """The person says whether the role's CV went with their application."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sent: bool
+
+
 class CvRefused(ValueError):
     """A file the engine does not keep as a role's CV. `code` is
     `unsupported_type`, `empty`, `too_large` or `not_base64`."""
@@ -158,6 +166,19 @@ async def read_cv(
     except FileNotFoundError as error:
         raise LookupError("the CV's file is gone") from error
     return row, content
+
+
+async def mark_cv_sent(session: AsyncSession, job_id: int, cv_id: int, *, sent: bool, now: datetime) -> PursuitDocument:
+    """Mark the role's CV sent, or not, as the person says. A CV already sent
+    keeps the day it went."""
+    await lock_role_writes(session, job_id)
+    row = await _cv_on(session, job_id, cv_id)
+    if not sent:
+        row.sent_at = None
+    elif row.sent_at is None:
+        row.sent_at = now
+    await session.flush()
+    return row
 
 
 async def discard_cv(

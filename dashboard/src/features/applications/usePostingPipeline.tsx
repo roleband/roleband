@@ -20,6 +20,9 @@ const BEFORE_APPLYING: ReadonlySet<StageSlug> = new Set(["saved", "researching",
 /** The stages a role is prepared for an application in: the CV section's
  *  empty page takes a CV the person made. */
 const PREPARING: ReadonlySet<StageSlug> = new Set(["researching", "networking"]);
+/** The stages of a role applied to, Accepted too: the empty page still takes
+ *  a CV, and a CV not marked sent can be. */
+const APPLIED: ReadonlySet<StageSlug> = new Set(["applied", "interviewing", "offer", "accepted"]);
 
 /** What the posting shows of its role's place in the pipeline. */
 export interface PostingPipeline {
@@ -203,8 +206,10 @@ export function usePostingPipeline(
             jobId={card.job_id}
             cv={detail.cv}
             preparing={PREPARING.has(card.stage)}
+            applied={APPLIED.has(card.stage)}
             now={now}
             onAttach={actions.attachCv}
+            onMarkSent={actions.markCvSent}
             onDiscard={actions.discardCv}
           />
         )}

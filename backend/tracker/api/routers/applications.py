@@ -37,9 +37,11 @@ from tracker.agents.pursuits import (
 from tracker.agents.role_cv import (
     CvHeld,
     CvRefused,
+    CvSentWrite,
     CvWrite,
     attach_cv,
     discard_cv,
+    mark_cv_sent,
     public_cv,
     read_cv,
 )
@@ -266,6 +268,18 @@ async def read_cv_ep(job_id: int, cv_id: int, session: SessionDep) -> Response:
         media_type=row.media_type,
         headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
     )
+
+
+@router.patch("/api/jobs/{job_id}/pursuit/cv/{cv_id}", response_model=ApplicationCvResponse)
+async def mark_cv_sent_ep(job_id: int, cv_id: int, payload: CvSentWrite, session: SessionDep) -> dict:
+    """Mark the role's CV sent with the application, or take that back: only
+    the person says so, besides their move that applies to the role."""
+    try:
+        row = await mark_cv_sent(session, job_id, cv_id, sent=payload.sent, now=datetime.now(UTC))
+    except LookupError as err:
+        raise api_error(404, ErrorCode.CV_NOT_FOUND, str(err)) from err
+    await session.commit()
+    return {"cv": public_cv(row)}
 
 
 @router.delete("/api/jobs/{job_id}/pursuit/cv/{cv_id}", response_model=ApplicationDeleted)

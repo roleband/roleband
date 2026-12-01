@@ -638,6 +638,12 @@
   },
   {
    "method": "PATCH",
+   "path": "/api/jobs/{job_id}/pursuit/cv/{cv_id}",
+   "excluded": "person_only",
+   "reason": "Marks the CV the person keeps with a role sent with their application, or not; only the person says which CV went."
+  },
+  {
+   "method": "PATCH",
    "path": "/api/jobs/{job_id}/pursuit/interviews/{interview_id}",
    "operation": "interviews.patch"
   },

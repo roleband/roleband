@@ -11,6 +11,7 @@ only for this account, and is read back and discarded by id under its role.
 from __future__ import annotations
 
 import base64
+import importlib.util
 import stat
 import sys
 from datetime import UTC, datetime, timedelta
@@ -24,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tracker.agents import role_cv
 from tracker.agents.pursuits import TAILOR_CV_WORDS
-from tracker.db.models import Job, PursuitDocument, PursuitStep
+from tracker.db.models import Job, Pursuit, PursuitDocument, PursuitEvent, PursuitStep
 from tracker.platform.stored_files import unlink_unless_committed, write_new
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("no_escape")]
@@ -370,6 +371,101 @@ async def test_only_the_persons_move_that_applies_marks_the_cv_sent(api_client, 
     await _move(api_client, returned, "withdrawn")
     await _move(api_client, returned, "applied")
     assert (await _detail(api_client, returned))["cv"]["sent_at"] is None
+
+
+async def test_an_assistants_move_to_applied_ticks_the_step_and_leaves_the_cv_unsent(
+    api_client, db_session, roles, folder
+):
+    from tracker.agents.pursuits import PursuitUpdate, upsert_pursuit
+
+    with_cv, with_step = roles
+    await _move(api_client, with_cv, "researching")
+    assert (await _attach(api_client, with_cv)).status_code == 200
+    await _move(api_client, with_step, "researching")
+
+    for job in roles:
+        await upsert_pursuit(db_session, job, PursuitUpdate(stage="applied"), actor="agent")
+    await db_session.commit()
+
+    # Whether the CV went is the person's to say: the CV is theirs alone.
+    assert (await _detail(api_client, with_cv))["cv"]["sent_at"] is None
+    assert await _open_steps(api_client, with_step) == []
+    assert [s["kind"] for s in (await _detail(api_client, with_step))["done_steps"]] == ["tailor_cv"]
+
+
+def _upgrade_step():
+    path = Path(__file__).parents[1] / "alembic" / "versions" / "b3e7d2a9c4f1_tailor_cv_step.py"
+    spec = importlib.util.spec_from_file_location("tailor_cv_step_upgrade", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.MARK_ROLES_PAST_THE_STEP
+
+
+async def test_the_upgrade_puts_a_role_applied_to_already_past_the_step(api_client, db_session, folder):
+    """A role that reached a stage after applying before the step existed,
+    even one back at Saved since, gets no step on a later move to Researching;
+    a role that never reached one does."""
+    jobs = [
+        Job(company="acme", req_id=f"u{n}", dedupe_key=f"acme:u{n}", title=f"Staff PM {n}",
+            url=f"https://careers.example.test/u{n}", status="open", level_band="staff",
+            first_seen=NOW - timedelta(days=5), last_seen=NOW, in_scope=True)
+        for n in range(4)
+    ]
+    db_session.add_all(jobs)
+    await db_session.flush()
+    stages = {"interviewing": jobs[0], "saved": jobs[1], "withdrawn": jobs[2]}
+    pursuits = {stage: Pursuit(job_id=job.id, stage=stage, priority=3) for stage, job in stages.items()}
+    never = Pursuit(job_id=jobs[3].id, stage="saved", priority=3)
+    db_session.add_all([*pursuits.values(), never])
+    await db_session.flush()
+    moves = {"saved": [("saved", "applied"), ("applied", "saved")], "withdrawn": [("saved", "withdrawn")]}
+    db_session.add_all([
+        PursuitEvent(pursuit_id=pursuits[stage].id, actor="user", event_type="updated", from_stage=a, to_stage=b, detail={})
+        for stage, steps in moves.items() for a, b in steps
+    ])
+    await db_session.commit()
+
+    await db_session.execute(_upgrade_step())
+    await db_session.commit()
+
+    for job in jobs:
+        await _move(api_client, job.id, "researching")
+    kinds = {job.id: [s["kind"] for s in await _open_steps(api_client, job.id)] for job in jobs}
+    assert kinds == {jobs[0].id: [], jobs[1].id: [], jobs[2].id: ["tailor_cv"], jobs[3].id: ["tailor_cv"]}
+
+
+async def _mark(api_client, job_id: int, cv_id: int, sent: bool):
+    return await api_client.patch(f"/api/jobs/{job_id}/pursuit/cv/{cv_id}", json={"sent": sent})
+
+
+async def test_the_person_marks_a_cv_sent_and_takes_it_back(api_client, db_session, roles, folder):
+    job, other = roles
+    await _move(api_client, job, "researching")
+    await _move(api_client, job, "applied")
+    cv = (await _attach(api_client, job)).json()["cv"]
+    assert cv["sent_at"] is None
+
+    marked = await _mark(api_client, job, cv["id"], True)
+    assert marked.status_code == 200, marked.text
+    sent = marked.json()["cv"]["sent_at"]
+    assert sent is not None
+    assert (await _detail(api_client, job))["cv"]["sent_at"] == sent
+    # Said again, it keeps the day it went.
+    assert (await _mark(api_client, job, cv["id"], True)).json()["cv"]["sent_at"] == sent
+
+    taken_back = await _mark(api_client, job, cv["id"], False)
+    assert taken_back.status_code == 200
+    assert taken_back.json()["cv"]["sent_at"] is None
+    assert (await _detail(api_client, job))["cv"]["sent_at"] is None
+    assert len(list(folder.iterdir())) == 1, "the file stays"
+
+    # Another role's route never reaches it, and the body says only whether it went.
+    await _move(api_client, other, "researching")
+    assert (await _mark(api_client, other, cv["id"], True)).status_code == 404
+    dated = await api_client.patch(f"/api/jobs/{job}/pursuit/cv/{cv['id']}", json={"sent": True, "sent_at": "2026-01-01"})
+    assert dated.status_code == 422
+    assert (await _detail(api_client, job))["cv"]["sent_at"] is None
 
 
 async def test_a_day_keeps_the_step_the_engines_and_new_words_make_it_the_persons(

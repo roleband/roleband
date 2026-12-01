@@ -8,8 +8,8 @@ import { recordDay } from "./recordDays";
 import { CvSection } from "./CvSection";
 
 /* The CV kept with a role, under Pipeline in the side column: an empty page
- * while the role is prepared for, then the page marked with its state, which
- * opens the file to read, download or discard. */
+ * while the role is prepared for or applied to, then the page marked with its
+ * state, which opens the file to read, mark sent, download or discard. */
 
 vi.mock("../../api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api")>()),
@@ -31,15 +31,26 @@ function keptCv(overrides: Partial<ApplicationCv> = {}): ApplicationCv {
   };
 }
 
-function renderSection(props: { cv?: ApplicationCv | null; preparing?: boolean } = {}) {
+function renderSection(props: { cv?: ApplicationCv | null; preparing?: boolean; applied?: boolean } = {}) {
   const onAttach = vi.fn(async () => true);
+  const onMarkSent = vi.fn(async () => true);
   const onDiscard = vi.fn(async () => true);
-  render(
+  const tree = (cv: ApplicationCv | null) => (
     <ToastProvider>
-      <CvSection jobId={101} cv={props.cv ?? null} preparing={props.preparing ?? true} now={NOW} onAttach={onAttach} onDiscard={onDiscard} />
-    </ToastProvider>,
+      <CvSection
+        jobId={101}
+        cv={cv}
+        preparing={props.preparing ?? true}
+        applied={props.applied ?? false}
+        now={NOW}
+        onAttach={onAttach}
+        onMarkSent={onMarkSent}
+        onDiscard={onDiscard}
+      />
+    </ToastProvider>
   );
-  return { onAttach, onDiscard };
+  const view = render(tree(props.cv ?? null));
+  return { onAttach, onMarkSent, onDiscard, show: (cv: ApplicationCv | null) => view.rerender(tree(cv)) };
 }
 
 const emptyPage = () => screen.queryByRole("button", { name: msg("applications-cv-add") });
@@ -70,10 +81,18 @@ describe("the CV section", () => {
     expect(screen.queryByText(msg("applications-cv-ready"))).toBeNull();
   });
 
-  it("draws nothing for a role past preparing that has no CV", () => {
-    renderSection({ preparing: false });
+  it("draws nothing for a role saved or ended that has no CV", () => {
+    renderSection({ preparing: false, applied: false });
     expect(screen.queryByText(msg("applications-cv-title"))).toBeNull();
     expect(emptyPage()).toBeNull();
+  });
+
+  it("still takes a CV once the role is applied to", async () => {
+    const { onAttach } = renderSection({ preparing: false, applied: true });
+    expect(emptyPage()).toHaveTextContent(msg("applications-cv-empty"));
+    const file = new File(["my CV"], "cv.pdf", { type: "application/pdf" });
+    await userEvent.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, file);
+    expect(onAttach).toHaveBeenCalledWith(file);
   });
 
   it("takes a file chosen from the empty page", async () => {
@@ -109,7 +128,7 @@ describe("the CV section", () => {
 
   it("marks the CV sent with the application once the role is past preparing", () => {
     const cv = keptCv({ sent_at: "2026-11-20T09:00:00Z" });
-    renderSection({ cv, preparing: false });
+    renderSection({ cv, preparing: false, applied: true });
     expect(screen.getByText(msg("applications-cv-sent", { day: recordDay(cv.sent_at!, NOW) }))).toBeInTheDocument();
     expect(screen.getByText(msg("applications-cv-sent-with"))).toBeInTheDocument();
     expect(screen.queryByText(msg("applications-cv-ready"))).toBeNull();
@@ -191,6 +210,59 @@ describe("the CV reader", () => {
     expect(reader(cv)).toBeNull();
   });
 
+  it("marks a CV sent once the role is applied to, and Undo in its place takes that back", async () => {
+    vi.mocked(api.cvFile).mockResolvedValue(PDF);
+    const cv = keptCv();
+    const { onMarkSent, show } = renderSection({ cv, preparing: false, applied: true });
+    await userEvent.click(page());
+    const mark = within(reader(cv)!).getByRole("button", { name: msg("applications-cv-mark-sent") });
+
+    await userEvent.click(mark);
+    expect(onMarkSent).toHaveBeenLastCalledWith(cv, true);
+    // The role read again: the CV reads sent, and Undo holds the keyboard in Mark as sent's place.
+    const sent = { ...cv, sent_at: "2026-11-21T11:59:00Z" };
+    show(sent);
+    expect(within(reader(sent)!).getByText(msg("applications-cv-sent", { day: recordDay(sent.sent_at, NOW) }))).toBeInTheDocument();
+    expect(mark).toHaveTextContent(msg("applications-cv-mark-sent-undo"));
+    expect(mark).toHaveFocus();
+
+    await userEvent.click(mark);
+    expect(onMarkSent).toHaveBeenLastCalledWith(sent, false);
+    show(cv);
+    expect(mark).toHaveTextContent(msg("applications-cv-mark-sent"));
+    expect(mark).toHaveFocus();
+  });
+
+  it("offers Mark as sent only for a CV not sent once the role is applied to", async () => {
+    vi.mocked(api.cvFile).mockResolvedValue(PDF);
+    const markButton = () => screen.queryByRole("button", { name: msg("applications-cv-mark-sent") });
+    // Before applying, the move that applies marks it.
+    const preparing = renderSection({ cv: keptCv(), preparing: true, applied: false });
+    await userEvent.click(page());
+    expect(reader(keptCv())).not.toBeNull();
+    expect(markButton()).toBeNull();
+    // A CV already sent says so in the head, with nothing to press.
+    preparing.show(null);
+    const sent = keptCv({ sent_at: "2026-11-20T09:00:00Z" });
+    renderSection({ cv: sent, preparing: false, applied: true });
+    await userEvent.click(screen.getByRole("button", { name: msg("applications-cv-open") }));
+    expect(reader(sent)).not.toBeNull();
+    expect(markButton()).toBeNull();
+    expect(screen.queryByRole("button", { name: msg("applications-cv-mark-sent-undo") })).toBeNull();
+  });
+
+  it("keeps Mark as sent as it was when the mark is refused", async () => {
+    vi.mocked(api.cvFile).mockResolvedValue(PDF);
+    const cv = keptCv();
+    const { onMarkSent } = renderSection({ cv, preparing: false, applied: true });
+    onMarkSent.mockResolvedValueOnce(false);
+    await userEvent.click(page());
+    const mark = within(reader(cv)!).getByRole("button", { name: msg("applications-cv-mark-sent") });
+    await userEvent.click(mark);
+    expect(onMarkSent).toHaveBeenCalledWith(cv, true);
+    expect(mark).toHaveTextContent(msg("applications-cv-mark-sent"));
+  });
+
   it("says a file it could not read, and reads it again on Try again", async () => {
     vi.mocked(api.cvFile).mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValueOnce(PDF);
     const cv = keptCv();
@@ -217,13 +289,33 @@ describe("the keyboard, and files let go elsewhere", () => {
   function drawn(cv: ApplicationCv | null, onAttach: (file: File) => Promise<boolean>, onDiscard = vi.fn(async () => true)) {
     const tree = (kept: ApplicationCv | null) => (
       <ToastProvider>
-        <CvSection jobId={101} cv={kept} preparing now={NOW} onAttach={onAttach} onDiscard={onDiscard} />
+        <CvSection jobId={101} cv={kept} preparing applied={false} now={NOW} onAttach={onAttach} onMarkSent={vi.fn(async () => true)} onDiscard={onDiscard} />
       </ToastProvider>
     );
     const view = render(tree(cv));
     return { show: (next: ApplicationCv | null) => view.rerender(tree(next)), view, onDiscard };
   }
   const fileInput = () => document.querySelector<HTMLInputElement>('input[type="file"]')!;
+
+  it("leaves the keyboard where the person moved it while the file was on its way", async () => {
+    let land: (kept: boolean) => void = () => undefined;
+    const onAttach = vi.fn(() => new Promise<boolean>((resolve) => {
+      land = resolve;
+    }));
+    const { show } = drawn(null, onAttach);
+    emptyPage()!.focus();
+    await userEvent.upload(fileInput(), new File(["my CV"], "cv.pdf"));
+    await waitFor(() => expect(onAttach).toHaveBeenCalled());
+    const elsewhere = document.createElement("button");
+    document.body.append(elsewhere);
+    elsewhere.focus();
+
+    await act(async () => land(true));
+    show(keptCv());
+
+    expect(elsewhere).toHaveFocus();
+    elsewhere.remove();
+  });
 
   it("moves the keyboard to the page that replaces the one pressed, after adding and after discarding", async () => {
     vi.mocked(api.cvFile).mockResolvedValue(PDF);

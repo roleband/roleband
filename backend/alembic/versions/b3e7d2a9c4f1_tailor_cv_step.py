@@ -9,11 +9,25 @@ down_revision = "f6d8a3c2b7e1"
 branch_labels = None
 depends_on = None
 
+#: A role that has reached a stage after applying is past the Tailor your CV
+#: step, wherever it stands now: a later move to Researching or Networking
+#: gives it none, as for a role that reaches Applied first from here on.
+MARK_ROLES_PAST_THE_STEP = sa.text("""
+    UPDATE pursuits SET cv_step_added_at = now()
+    WHERE cv_step_added_at IS NULL
+      AND (stage IN ('applied', 'interviewing', 'offer', 'accepted')
+           OR EXISTS (
+               SELECT 1 FROM pursuit_events e
+               WHERE e.pursuit_id = pursuits.id
+                 AND e.to_stage IN ('applied', 'interviewing', 'offer', 'accepted')))
+""")
+
 
 def upgrade() -> None:
     op.add_column("pursuit_steps", sa.Column("kind", sa.String(16), nullable=True))
     op.create_check_constraint("ck_pursuit_step_kind", "pursuit_steps", "kind IN ('tailor_cv')")
     op.add_column("pursuits", sa.Column("cv_step_added_at", sa.DateTime(timezone=True), nullable=True))
+    op.get_bind().execute(MARK_ROLES_PAST_THE_STEP)
     op.create_table(
         "pursuit_documents",
         sa.Column("id", sa.Integer(), primary_key=True),

@@ -102,6 +102,8 @@ export const applicationsApi = {
     postJSON<Schemas["ApplicationCvResponse"]>(`/api/jobs/${jobId}/pursuit/cv`, cv),
   cvFile: (jobId: number, cvId: number, signal?: AbortSignal) =>
     getBlob(`/api/jobs/${jobId}/pursuit/cv/${cvId}`, signal),
+  markCvSent: (jobId: number, cvId: number, sent: boolean) =>
+    patchJSON<Schemas["ApplicationCvResponse"]>(`/api/jobs/${jobId}/pursuit/cv/${cvId}`, { sent } satisfies Schemas["CvSentWrite"]),
   discardCv: (jobId: number, cvId: number) =>
     deleteJSON<Schemas["ApplicationDeleted"]>(`/api/jobs/${jobId}/pursuit/cv/${cvId}`),
 };

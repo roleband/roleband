@@ -2569,7 +2569,12 @@ export interface paths {
         delete: operations["discard_cv_ep_api_jobs__job_id__pursuit_cv__cv_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Mark Cv Sent Ep
+         * @description Mark the role's CV sent with the application, or take that back: only
+         *     the person says so, besides their move that applies to the role.
+         */
+        patch: operations["mark_cv_sent_ep_api_jobs__job_id__pursuit_cv__cv_id__patch"];
         trace?: never;
     };
     "/api/jobs/{job_id}/pursuit/interviews": {
@@ -6678,6 +6683,14 @@ export interface components {
              * @enum {string}
              */
             unit: "days" | "listings";
+        };
+        /**
+         * CvSentWrite
+         * @description The person says whether the role's CV went with their application.
+         */
+        CvSentWrite: {
+            /** Sent */
+            sent: boolean;
         };
         /**
          * CvWrite
@@ -22999,6 +23012,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApplicationDeleted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_cv_sent_ep_api_jobs__job_id__pursuit_cv__cv_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+                cv_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CvSentWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationCvResponse"];
                 };
             };
             /** @description Validation Error */

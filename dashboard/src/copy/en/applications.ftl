@@ -705,6 +705,10 @@ applications-cv-ready = Ready to send
 applications-cv-sent = Sent { $day }
 # kind=status note="Under Sent: the CV went with the application"
 applications-cv-sent-with = With your application
+# kind=button note="In the CV reader's head, for a CV not marked sent once the role is applied to: the person says it went with their application"
+applications-cv-mark-sent = Mark as sent
+# kind=button same-as=applications-move-undo note="Takes the place of Mark as sent once it is pressed, while the CV reader stays open: marks the CV not sent again"
+applications-cv-mark-sent-undo = Undo
 # kind=aria note="The bin in the CV reader's head: asks before deleting the file"
 applications-cv-discard-label = Discard the CV
 # kind=sentence note="Asked in the CV reader before the file is deleted from this computer"
@@ -723,3 +727,7 @@ applications-cv-download-failed = Couldn't download the CV. Try again.
 applications-cv-add-failed = Couldn't add the CV. Try again.
 # kind=error note="A toast when discarding the CV failed and the API said nothing more"
 applications-cv-discard-failed = Couldn't discard the CV. Try again.
+# kind=error note="A toast when marking the CV sent failed"
+applications-cv-sent-failed = Couldn't mark the CV as sent. Try again.
+# kind=error note="A toast when Undo after Mark as sent failed: the CV still reads as sent"
+applications-cv-unsent-failed = Couldn't undo. Try again.

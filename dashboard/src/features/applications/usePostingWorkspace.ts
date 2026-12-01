@@ -9,6 +9,8 @@ import {
   applicationsCommentFailed,
   applicationsCvAddFailed,
   applicationsCvDiscardFailed,
+  applicationsCvSentFailed,
+  applicationsCvUnsentFailed,
   applicationsInterviewDeleteFailed,
   applicationsUpnextDone,
   applicationsUpnextOutcomeSet,
@@ -47,6 +49,8 @@ export interface PostingWorkspaceActions {
   deleteInterview: (id: number) => Promise<boolean>;
   /** Keeps a CV the person chose with the role; a refusal says why. */
   attachCv: (file: File) => Promise<boolean>;
+  /** Marks the CV sent with the application, or not, as the person says. */
+  markCvSent: (cv: ApplicationCv, sent: boolean) => Promise<boolean>;
   discardCv: (cv: ApplicationCv) => Promise<boolean>;
 }
 
@@ -326,6 +330,11 @@ export function usePostingWorkspace(
     },
     [card, writeRole, toast],
   );
+  const markCvSent = useCallback(
+    (cv: ApplicationCv, sent: boolean) =>
+      send((job) => api.markCvSent(job, cv.id, sent), sent ? applicationsCvSentFailed() : applicationsCvUnsentFailed()),
+    [send],
+  );
   const discardCv = useCallback(
     (cv: ApplicationCv) => send((job) => api.discardCv(job, cv.id), applicationsCvDiscardFailed()),
     [send],
@@ -353,6 +362,7 @@ export function usePostingWorkspace(
     saveInterview,
     deleteInterview,
     attachCv,
+    markCvSent,
     discardCv,
   };
 }
