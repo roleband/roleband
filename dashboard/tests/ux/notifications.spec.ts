@@ -549,7 +549,7 @@ test("a drag across a scan's diagnostics copies the report with its heads", asyn
       errors: [], notes: null,
     } },
   };
-  await page.route("/api/notifications?**", (route) => route.fulfill({ json: {
+  await mockGet(page, "/api/notifications?**", (route) => route.fulfill({ json: {
     ...notifList, total: 1, unread_count: 0, high_unread_count: 0, category_counts: { sync_warning: 1 }, items: [warning],
   } }));
   await page.goto("/notifications");
