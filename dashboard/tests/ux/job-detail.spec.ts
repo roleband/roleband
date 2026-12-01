@@ -1711,7 +1711,10 @@ test("a / in the notes offers the blocks by name in reach of the pointer, and a 
 });
 
 test("the activity shows under the rows, and a month's divider holds under the tabs while its month passes", async ({ page }) => {
-  const now = Date.now();
+  // Mid-month, so the first month holds enough entries to scroll under the
+  // tabs; on a month's first day it would hold one.
+  const now = new Date(2026, 10, 20, 12, 0).getTime();
+  await page.clock.setFixedTime(now);
   const items = Array.from({ length: 60 }, (_, n) => ({
     kind: "comment", id: 2000 + n, created_at: new Date(now - n * DAY).toISOString(), actor: "user", source: "app",
     body: `Note ${n}: what the recruiter said, and what to send before the next round.`, edited_at: null,
