@@ -1262,6 +1262,20 @@ describe("assistants card", () => {
       await waitFor(() => expect(within(dialog).getByRole("radio", { name: offer("shared") })).toBeChecked());
     });
 
+    it("says a failed save as the dialog strip and keeps the stored choice", async () => {
+      mocked.agentAccess.mockResolvedValue(access());
+      mocked.patchAppAccess.mockRejectedValue(new Error("boom"));
+      mount();
+      const dialog = await openCodex();
+
+      await userEvent.click(within(dialog).getByRole("radio", { name: offer("not-shared") }));
+
+      const alert = await within(dialog).findByRole("alert");
+      expect(alert).toHaveClass("ledger-form-error");
+      expect(alert).not.toHaveClass("intel-error");
+      expect(within(dialog).getByRole("radio", { name: offer("shared") })).toBeChecked();
+    });
+
     it("locks what all apps are kept from, and only that", async () => {
       mocked.agentAccess.mockResolvedValue(
         access({
