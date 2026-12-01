@@ -59,6 +59,12 @@ RoleBand is a single-user application that runs on your own computer.
   and the brief, and clears what past picks say about you; a database backup
   made before keeps its copy of the rows
   ([Top picks](docs/architecture.md#top-picks)).
+- A CV you keep with a role in the pipeline is stored as the file came, in the
+  `role-documents` folder of RoleBand's data folder, created readable by your
+  account only. Only your own dashboard adds, opens or discards it; no
+  assistant operation reads it. Discard deletes the file. Like the `documents`
+  folder, it is not in the database backups
+  ([decision 0034](docs/decisions/0034-a-role-keeps-the-cv-sent-with-it.md)).
 - The Mac app installs an update only when its release files are signed with one
   of the app's two release keys and the new app meets the signing rule the installed
   app carries. A candidate that fails is discarded. The app sends the person to a

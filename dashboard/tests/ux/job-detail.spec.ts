@@ -464,9 +464,26 @@ test("a role off the pipeline shows the star alone, and saving turns it into the
   await expect(panel.locator(".jd-aside .section-title", { hasText: msg("applications-posting-row") })).toHaveCount(0);
   await expect(panel.getByRole("link", { name: VIEW_APPLY })).toHaveClass(/ui-btn-primary/);
 
+  // Where the bar's controls and the star itself stand: saving adds the
+  // stage menu's arrow in room the star already keeps, so none of them moves.
+  const bar = panel.locator(".cover-bar");
+  const places = () => bar.evaluate((el) => {
+    const left = (node: Element | null | undefined) => node ? Math.round(node.getBoundingClientRect().left * 10) / 10 : null;
+    const star = el.querySelector(".star-btn");
+    return {
+      compare: left(el.querySelector('[aria-label="Compare"]')),
+      star: left(star),
+      mark: left(star?.querySelector("svg")),
+      apply: left(el.querySelector("a.ui-btn-primary")),
+    };
+  });
+  const before = await places();
+  expect(Object.values(before), "every control found").not.toContain(null);
+
   await panel.getByRole("button", { name: msg("jobs-save"), pressed: false }).click();
   // Saved just now: the stage alone, with no count of days.
   await expect(panel.getByRole("button", { name: stageStar("Considering"), exact: true })).toBeVisible();
+  expect(await places(), "nothing in the bar moves as the role is saved").toEqual(before);
   await expect(panel.getByRole("button", { name: msg("jobs-save") }), "the stage takes the star's place").toHaveCount(0);
   const facts = panel.locator("dl.jd-pipeline-facts");
   await expect(facts.locator("dd").first()).toHaveText(msg("taxonomy-stage-saved"));
@@ -1166,6 +1183,218 @@ test("on the Workspace the side column keeps where the role stands, under the sh
   await expect(panel.locator(".pkg-panel")).toBeVisible();
   await expect(column.locator(".jd-dock")).toHaveCount(1);
   await expect(column.getByText(msg("role-job-detail-details"), { exact: true })).toBeVisible();
+});
+
+/* The Tailor your CV step hands the role to the person's assistant from the
+   step itself. The CV kept with the role sits under Pipeline as a page: chosen,
+   it is ready to send and the step is ticked; pressed, it opens to read and
+   download; discarded after a question, the empty page takes another. */
+test("the Tailor your CV step opens the hand-off at the step, and the CV under Pipeline is added, read and discarded", async ({ page, isMobile }) => {
+  await assistant(page, true);
+  const tailor = stepFixture({ id: 31, text: "Tailor your CV", kind: "tailor_cv" });
+  const PDF = "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n";
+  const NAME = "Ana Ruiz CV.pdf";
+  let cv: Record<string, unknown> | null = null;
+  let ticked = false;
+  const sent: unknown[] = [];
+  let discarded = 0;
+  await mockGet(page, "/api/applications/303/activity", (route) => route.fulfill({ json: { items: [] } }));
+  await openLongPosting(page, { width: 1440, height: 1000 });
+  await mockGet(page, "/api/jobs/303", (route) => route.fulfill({
+    json: { ...longPosting, pursuit: { ...longPosting.pursuit, stage: "researching", next_action: tailor.text } },
+  }));
+  await mockGet(page, "/api/applications/303", (route) => route.fulfill({ json: applicationDetailFixture({
+    application: applicationCardFixture({
+      job_id: 303, pursuit_id: 10, stage: "researching", company: "apple", stage_since: new Date(Date.now() - DAY).toISOString(),
+      steps: ticked ? [] : [tailor],
+    }),
+    done_steps: ticked ? [{ ...tailor, done_at: new Date().toISOString() }] : [],
+    stages_reached: [{ stage: "researching", at: new Date(Date.now() - DAY).toISOString() }],
+    cv: cv as never,
+  }) }));
+  await mockApi(page, "POST", "/api/jobs/303/pursuit/cv", (route, request) => {
+    sent.push(request.postDataJSON());
+    cv = { id: 5, filename: NAME, media_type: "application/pdf", size_bytes: PDF.length, attached_at: new Date().toISOString(), sent_at: null };
+    ticked = true;
+    return route.fulfill({ json: { cv } });
+  });
+  await mockApi(page, ["GET", "DELETE"], "/api/jobs/303/pursuit/cv/5", (route, request) => {
+    if (request.method() === "GET") return route.fulfill({ contentType: "application/pdf", body: PDF });
+    discarded += 1;
+    cv = null;
+    return route.fulfill({ json: { id: 5, deleted: true } });
+  });
+  // The reader frames the CV from memory: a refusal by the page's policy is a blank reader.
+  const refused: string[] = [];
+  page.on("console", (message) => {
+    if (/Content Security Policy/i.test(message.text())) refused.push(message.text());
+  });
+  await page.goto("/company/apple/job/303?tab=workspace");
+  const panel = detail(page);
+  const column = panel.locator(".jd-aside");
+
+  // The step reads in the person's words, and its press opens the hand-off where the step is.
+  const step = column.getByRole("button", { name: msg("applications-step-tailor-cv"), exact: true });
+  await step.click();
+  const handOff = page.getByRole("dialog", { name: msg("role-job-detail-tailor-heading") });
+  await expect(handOff).toContainText(msg("role-job-detail-tailor-sentence", { id: 303, title: longPosting.title, company: "Apple" }));
+  const row = (await column.locator('[data-step-id="31"]').boundingBox())!;
+  const pop = (await handOff.boundingBox())!;
+  const gap = Math.min(Math.abs(pop.y - (row.y + row.height)), Math.abs(row.y - (pop.y + pop.height)));
+  expect(gap, "the hand-off opens at the step").toBeLessThan(32);
+  await page.keyboard.press("Escape");
+  await expect(handOff).toHaveCount(0);
+
+  // A CV chosen from the empty page is kept, ready to send, and ticks the step.
+  const add = column.getByRole("button", { name: msg("applications-cv-empty") });
+  await expect(add).toContainText(msg("applications-cv-empty"));
+  await column.locator('input[type="file"]').setInputFiles({ name: NAME, mimeType: "application/pdf", buffer: Buffer.from(PDF) });
+  await expect(column.getByText(msg("applications-cv-ready"))).toBeVisible();
+  expect(sent).toEqual([{ filename: NAME, content_base64: Buffer.from(PDF).toString("base64") }]);
+  await expect(add).toHaveCount(0);
+  await expect(step, "keeping a CV ticks the step").toHaveCount(0);
+
+  // Its download corner shows while the page is pointed at, and always where nothing points.
+  const sheet = column.getByRole("button", { name: msg("applications-cv-open") });
+  const corner = column.getByRole("button", { name: msg("applications-cv-download-label") });
+  if (!isMobile) {
+    await expect(corner).toHaveCSS("opacity", "0");
+    await sheet.hover();
+  }
+  await expect(corner).toHaveCSS("opacity", "1");
+
+  // Pressed, the page opens the CV in the app's dialog, framed from memory, with Download.
+  await sheet.click();
+  const reader = page.getByRole("dialog", { name: NAME });
+  await expect(reader.getByText(msg("applications-cv-ready"))).toBeVisible();
+  await expect(reader.locator("iframe")).toHaveAttribute("src", /^blob:/);
+  // A browser with no PDF viewer of its own, headless Chromium among them,
+  // saves the framed PDF as a download under its blob's name: the one awaited
+  // is Download's, from a blob of its own.
+  const framed = await reader.locator("iframe").getAttribute("src");
+  const saved = page.waitForEvent("download", (download) => download.url() !== framed);
+  await reader.getByRole("button", { name: msg("applications-cv-download") }).click();
+  // WebKit saves a name's spaces as underscores.
+  expect((await saved).suggestedFilename().replaceAll("_", " ")).toBe(NAME);
+  expect(refused, refused.join("\n")).toEqual([]);
+
+  // Discard asks first; Escape leaves only the question, and the CV stays.
+  const bin = reader.getByRole("button", { name: msg("applications-cv-discard-label") });
+  const question = reader.getByRole("group", { name: msg("applications-cv-discard-confirm") });
+  await bin.click();
+  await expect(question).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(question).toHaveCount(0);
+  await expect(reader).toBeVisible();
+  expect(discarded).toBe(0);
+  await bin.click();
+  await question.getByRole("button", { name: msg("applications-cv-discard") }).click();
+  await expect(reader).toHaveCount(0);
+  expect(discarded).toBe(1);
+  await expect(add, "the empty page takes another").toBeVisible();
+});
+
+/* Once the role is applied to, the empty page still takes a CV. Kept then, it
+   reads Ready to send until the person marks it sent in the reader; Undo takes
+   Mark as sent's place, so a wrong press is taken back where it was made. */
+test("a CV added after applying reads ready to send until the person marks it sent, and Undo takes that back in place", async ({ page, isMobile }) => {
+  const PDF = "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n";
+  const NAME = "Ana Ruiz CV, after applying.pdf";
+  let cv: Record<string, unknown> | null = null;
+  const marks: unknown[] = [];
+  await mockGet(page, "/api/applications/303/activity", (route) => route.fulfill({ json: { items: [] } }));
+  await openLongPosting(page, { width: 1440, height: 1000 });
+  await mockGet(page, "/api/jobs/303", (route) => route.fulfill({
+    json: { ...longPosting, pursuit: { ...longPosting.pursuit, stage: "applied" } },
+  }));
+  await mockGet(page, "/api/applications/303", (route) => route.fulfill({ json: applicationDetailFixture({
+    application: applicationCardFixture({
+      job_id: 303, pursuit_id: 10, stage: "applied", company: "apple", stage_since: new Date(Date.now() - DAY).toISOString(), steps: [],
+    }),
+    stages_reached: [{ stage: "applied", at: new Date(Date.now() - DAY).toISOString() }],
+    cv: cv as never,
+  }) }));
+  await mockApi(page, "POST", "/api/jobs/303/pursuit/cv", (route) => {
+    cv = { id: 5, filename: NAME, media_type: "application/pdf", size_bytes: PDF.length, attached_at: new Date().toISOString(), sent_at: null };
+    return route.fulfill({ json: { cv } });
+  });
+  await mockApi(page, ["GET", "PATCH"], "/api/jobs/303/pursuit/cv/5", (route, request) => {
+    if (request.method() === "GET") return route.fulfill({ contentType: "application/pdf", body: PDF });
+    const { sent } = request.postDataJSON() as { sent: boolean };
+    marks.push(sent);
+    cv = { ...cv!, sent_at: sent ? new Date().toISOString() : null };
+    return route.fulfill({ json: { cv } });
+  });
+  await page.goto("/company/apple/job/303?tab=workspace");
+  const column = detail(page).locator(".jd-aside");
+
+  const add = column.getByRole("button", { name: msg("applications-cv-empty") });
+  await expect(add, "the empty page still takes a CV after applying").toContainText(msg("applications-cv-empty"));
+  await column.locator('input[type="file"]').setInputFiles({ name: NAME, mimeType: "application/pdf", buffer: Buffer.from(PDF) });
+  await expect(column.getByText(msg("applications-cv-ready")), "kept after applying, it is not said to have gone").toBeVisible();
+  expect(marks).toEqual([]);
+
+  await column.getByRole("button", { name: msg("applications-cv-open") }).click();
+  const reader = page.getByRole("dialog", { name: NAME });
+  const mark = reader.getByRole("button", { name: msg("applications-cv-mark-sent") });
+  const download = reader.getByRole("button", { name: msg("applications-cv-download") });
+  await expect(mark).toBeVisible();
+  if (!isMobile) {
+    // The reader rises and grows as it opens: measured once it has settled.
+    await expect.poll(() => reader.evaluate((el) => el.getAnimations().every((one) => one.playState === "finished"))).toBe(true);
+    // One row in the head, inside the reader's edge, clear of Download.
+    const [markBox, downloadBox, readerBox] = [(await mark.boundingBox())!, (await download.boundingBox())!, (await reader.boundingBox())!];
+    expect(Math.abs(markBox.y - downloadBox.y), "Mark as sent shares Download's row").toBeLessThanOrEqual(1);
+    expect(markBox.x + markBox.width, "and ends before it").toBeLessThanOrEqual(downloadBox.x);
+    expect(markBox.x, "inside the reader").toBeGreaterThanOrEqual(readerBox.x);
+  }
+
+  await mark.click();
+  await expect(reader.getByText(msg("applications-cv-sent-with"))).toBeVisible();
+  await expect(column.getByText(msg("applications-cv-sent-with"))).toBeVisible();
+  const undo = reader.getByRole("button", { name: msg("applications-cv-mark-sent-undo") });
+  await expect(undo).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(reader.getByText(msg("applications-cv-ready"))).toBeVisible();
+  await expect(mark).toBeFocused();
+  expect(marks).toEqual([true, false]);
+});
+
+test("in a contrast theme the CV page keeps its strokes and its mark", async ({ page, isMobile }) => {
+  test.skip(isMobile, "desktop screens only");
+  await page.emulateMedia({ forcedColors: "active" });
+  const cv = { id: 5, filename: "Ana Ruiz CV.pdf", media_type: "application/pdf", size_bytes: 64, attached_at: new Date().toISOString(), sent_at: null };
+  await mockGet(page, "/api/applications/303/activity", (route) => route.fulfill({ json: { items: [] } }));
+  await openLongPosting(page, { width: 1440, height: 1000 });
+  await mockGet(page, "/api/jobs/303", (route) => route.fulfill({
+    json: { ...longPosting, pursuit: { ...longPosting.pursuit, stage: "applied" } },
+  }));
+  await mockGet(page, "/api/applications/303", (route) => route.fulfill({ json: applicationDetailFixture({
+    application: applicationCardFixture({
+      job_id: 303, pursuit_id: 10, stage: "applied", company: "apple", stage_since: new Date(Date.now() - DAY).toISOString(), steps: [],
+    }),
+    cv: cv as never,
+  }) }));
+  await page.goto("/company/apple/job/303?tab=workspace");
+  await expect(detail(page).locator(".jd-aside .ui-file-mark")).toBeVisible();
+  const paint = await page.evaluate(() => {
+    const style = (selector: string) => getComputedStyle(document.querySelector(selector)!).backgroundColor;
+    return {
+      paper: style(".jd-aside .ui-file-sheet"),
+      strokes: [...document.querySelectorAll(".jd-aside .ui-file-strokes i")].map((stroke) => getComputedStyle(stroke).backgroundColor),
+      mark: style(".jd-aside .ui-file-mark"),
+    };
+  });
+  // A see-through fill of the paper's own colour draws nothing either.
+  const channels = (color: string) => color.match(/[\d.]+/g)!.map(Number);
+  const blank = (color: string) => {
+    const [r, g, b, alpha = 1] = channels(color);
+    const [pr, pg, pb] = channels(paint.paper);
+    return alpha === 0 || (r === pr && g === pg && b === pb);
+  };
+  expect(paint.strokes.length, "the page draws its strokes").toBeGreaterThan(3);
+  expect(paint.strokes.filter(blank), `strokes painted ${paint.strokes.join(", ")} on ${paint.paper}`).toEqual([]);
+  expect(blank(paint.mark), `the mark paints ${paint.mark} on ${paint.paper}`).toBe(false);
 });
 
 const LONG_STEP = `Ask Mo for an ${"introduction".repeat(6)} before the panel, and who else joins the system design round`;
@@ -1890,7 +2119,7 @@ test("Apply opens the employer's form at the click and saves the role behind it,
   expect(writes, "already saved: no second write").toBe(1);
 });
 
-test("Tailor CV saves the role and hands the person's assistant one sentence that names this role", async ({ page }) => {
+test("Tailor CV at the end of the read saves the role and hands the person's assistant one sentence that names this role", async ({ page }) => {
   let writes = 0;
   await mockApi(page, "PUT", "/api/jobs/101/favorite", (route) => {
     writes += 1;
@@ -1900,7 +2129,8 @@ test("Tailor CV saves the role and hands the person's assistant one sentence tha
   await assistant(page, true);
   await page.goto("/company/openai/job/101");
   const panel = detail(page);
-  await panel.locator(".cover-bar").getByRole("button", { name: msg("role-job-detail-tailor-cv") }).click();
+  const tailor = panel.locator(".jd-end").getByRole("button", { name: TAILOR });
+  await tailor.click();
   const handOff = page.getByRole("dialog", { name: msg("role-job-detail-tailor-heading") });
   await expect(handOff).toBeVisible();
   const sentence = msg("role-job-detail-tailor-sentence", { id: 101, title: jobFixture.title, company: "OpenAI" });
@@ -1914,8 +2144,8 @@ test("Tailor CV saves the role and hands the person's assistant one sentence tha
   await page.keyboard.press("Escape");
   await expect(handOff).toHaveCount(0);
 
-  // The end's first step opens the same hand-off, and writes nothing again.
-  await panel.locator(".jd-end").getByRole("button", { name: TAILOR }).click();
+  // Asked again, the same hand-off, and nothing written again.
+  await tailor.click();
   await expect(handOff).toBeVisible();
   expect(writes, "already saved: no second write").toBe(1);
 });
@@ -1924,7 +2154,7 @@ test("with no assistant set up, Tailor CV offers to connect one instead of a sen
   await assistant(page, false);
   await mockGet(page, "/api/jobs/101", (route) => route.fulfill({ json: { ...jobFixture, is_favorite: true } }));
   await page.goto("/company/openai/job/101");
-  await detail(page).locator(".cover-bar").getByRole("button", { name: msg("role-job-detail-tailor-cv") }).click();
+  await detail(page).locator(".jd-end").getByRole("button", { name: TAILOR }).click();
   const handOff = page.getByRole("dialog", { name: msg("role-job-detail-tailor-heading") });
   await expect(handOff.getByRole("link", { name: msg("role-job-detail-tailor-connect-link") })).toHaveAttribute("href", "/settings/intelligence");
   await expect(handOff).not.toContainText("roleband");
@@ -1935,7 +2165,7 @@ test("when the engine cannot say whether an assistant is set up, Tailor CV offer
   await mockGet(page, "/api/intelligence/agents", (route) => route.fulfill({ status: 500, json: { detail: "down" } }));
   await mockGet(page, "/api/jobs/101", (route) => route.fulfill({ json: { ...jobFixture, is_favorite: true } }));
   await page.goto("/company/openai/job/101");
-  await detail(page).locator(".cover-bar").getByRole("button", { name: msg("role-job-detail-tailor-cv") }).click();
+  await detail(page).locator(".jd-end").getByRole("button", { name: TAILOR }).click();
   const handOff = page.getByRole("dialog", { name: msg("role-job-detail-tailor-heading") });
   const sentence = msg("role-job-detail-tailor-sentence", { id: 101, title: jobFixture.title, company: "OpenAI" });
   await expect(handOff.getByRole("button", { name: msg("shared-copy-text", { text: sentence }) })).toBeVisible();
@@ -1951,9 +2181,31 @@ test("an applied role ends on nothing, and the bar keeps only its tools", async 
   await expect(panel.locator(".jd-end"), "applied: nothing to suggest").toHaveCount(0);
   const bar = panel.locator(".cover-bar");
   await expect(bar.getByRole("link", { name: VIEW_APPLY })).toHaveCount(0);
-  await expect(bar.getByRole("button", { name: msg("role-job-detail-tailor-cv") })).toHaveCount(0);
+  await expect(bar.getByRole("button", { name: /tailor/i })).toHaveCount(0);
   await expect(bar.getByRole("button", { name: "Compare", exact: true })).toBeVisible();
 });
+
+/* The bar holds the two tools and Apply, in the pipeline or not: Tailor CV is
+   a step on the way to applying, offered at the end of the read. */
+for (const inPipeline of [false, true]) {
+  test(`the bar holds Compare, the star and Apply, and Tailor CV waits at the end: ${inPipeline ? "in the pipeline" : "off it"}`, async ({ page }) => {
+    if (inPipeline) {
+      await mockGet(page, "/api/jobs/101", (route) => route.fulfill({ json: { ...jobFixture, is_favorite: true } }));
+      await mockGet(page, "/api/applications/101", (route) => route.fulfill({ json: applicationDetailFixture({
+        application: applicationCardFixture({ stage: "researching", stage_since: new Date().toISOString() }),
+      }) }));
+    }
+    await page.goto("/company/openai/job/101");
+    const panel = detail(page);
+    const bar = panel.locator(".cover-bar");
+    await expect(bar.getByRole("link", { name: VIEW_APPLY })).toBeVisible();
+    const star = inPipeline ? stageStar(msg("taxonomy-stage-researching")) : msg("jobs-save");
+    await expect(bar.getByRole("button", { name: star, exact: true })).toBeVisible();
+    await expect(bar.locator(".jd-bar-actions").getByRole("button")).toHaveCount(2);
+    await expect(bar.getByRole("button", { name: /tailor/i })).toHaveCount(0);
+    await expect(panel.locator(".jd-end").getByRole("button", { name: TAILOR })).toBeVisible();
+  });
+}
 
 /* On a wide window the bar spans the window while the text stops at its width
    step: the bar's actions end on the text's right edge, and Back keeps the

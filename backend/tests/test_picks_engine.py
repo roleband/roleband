@@ -34,6 +34,7 @@ from tracker.picks.background import DocumentError, Reading
 from tracker.picks.brief import BriefBody, BriefError, Patch, RevisionMoved
 from tracker.picks.health import RunFact, health
 from tracker.picks.rules import ruled_out
+from tracker.platform import stored_files
 from tracker.settings_store import get_top_picks_settings, update_top_picks_settings
 
 pytestmark = pytest.mark.asyncio
@@ -631,7 +632,7 @@ async def test_a_document_whose_write_fails_leaves_no_part_of_it(db_session, scr
             self.handle.write(data[:4])
             raise OSError(28, "No space left on device")
 
-    monkeypatch.setattr(background.os, "fdopen", Full)
+    monkeypatch.setattr(stored_files.os, "fdopen", Full)
     with pytest.raises(OSError):
         await background.store_document(db_session, filename="cv.pdf", content=b"%PDF-1.7 Dana Reyes", now=NOW,
                                         directory=tmp_path)

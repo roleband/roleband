@@ -35,6 +35,7 @@ import { PipelineRowContext } from "./pipelineRow";
 import { PipelineToolbar } from "./PipelineToolbar";
 import { UpNextMonth } from "./UpNextMonth";
 import { useViewFilter } from "./useViewFilter";
+import { stepWords } from "./stepWords";
 
 /** The key a calendar item and an Up next row share when they are one thing. */
 const itemKey = (item: UpNextItem) =>
@@ -98,7 +99,7 @@ function ItemRow({ item, now, match, picked, actions }: {
   const role = useRoleLink();
   const { card } = item;
   const company = companyName(card.company);
-  const step = item.kind === "step" ? item.step.text : "";
+  const step = item.kind === "step" ? stepWords(item.step) : "";
   return (
     <li
       className="app-upnext-item"

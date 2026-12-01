@@ -20,6 +20,7 @@ import { OUTCOME_LABEL } from "./interviewWords";
 import { useQuickChange } from "./useQuickChange";
 import { useRoleWrite } from "./useRoleWrite";
 import { useStageMove } from "./useStageMove";
+import { stepWords } from "./stepWords";
 
 type Outcome = NonNullable<InterviewUpdate["outcome"]>;
 
@@ -88,7 +89,7 @@ export function useBoardController({ said }: { said?: (title: string, stage: Sta
         paint: () => patch(card.job_id, withoutStep(card, step.id)),
         send: () => writeRole(card, () => api.updateStep(card.job_id, step.id, { done: true })),
         undo: () => writeRole(card, () => api.updateStep(card.job_id, step.id, { done: false })),
-        text: applicationsUpnextDone({ step: step.text }),
+        text: applicationsUpnextDone({ step: stepWords(step) }),
       }),
     [change, patch, writeRole],
   );

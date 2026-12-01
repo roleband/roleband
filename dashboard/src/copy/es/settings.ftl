@@ -9,6 +9,11 @@ settings-region-label = Números y fechas
 settings-region-description = { $number } · { $date }
 settings-region-automatic = Sistema
 settings-region-option = { $country }: { $number }, { $date }
+
+## Ajustes > Preferencias > Seguimiento
+settings-pipeline-title = Seguimiento
+settings-tailor-step-label = Adapta tu CV
+settings-tailor-step-description = Cada puesto recibe este siguiente paso la primera vez que llega a { $researching } o { $networking }.
 settings-save-failed = No se pudo guardar. Inténtalo de nuevo.
 
 ## features/settings/ChronographDial.tsx

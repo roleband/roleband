@@ -5,7 +5,21 @@
    through. */
 
 import type { Schemas } from "./schemas";
-import { deleteJSON, getJSON, patchJSON, postJSON, putJSON } from "./transport";
+import { localFetch } from "./localAuthentication";
+import { deleteJSON, getJSON, httpError, patchJSON, postJSON, putJSON, unanswered } from "./transport";
+
+/** A file the API serves, as its bytes and the type it was served with. Only
+ *  the CV reader reads one, so it lives here, out of the app's first load. */
+async function getBlob(url: string, signal?: AbortSignal): Promise<Blob> {
+  let res: Response;
+  try {
+    res = await (signal ? localFetch(url, { signal }) : localFetch(url));
+  } catch (caught) {
+    throw unanswered(caught);
+  }
+  if (!res.ok) throw await httpError(res);
+  return res.blob();
+}
 
 /** One application as the board shows it. A starred role with no pursuit yet
  *  is a card at `saved` with `pursuit_id` null. */
@@ -41,6 +55,9 @@ export type StepWrite = Schemas["StepWrite"];
 
 /** A partial step write: an absent field is left as it is; `done` ticks it or opens it again. */
 export type StepUpdate = Schemas["StepUpdate"];
+
+/** The CV the person keeps with a role; the file itself is `cvFile`. */
+export type ApplicationCv = Schemas["ApplicationCv"];
 
 /** One interview or dated next step on the calendar, naming its application by job id. */
 export type ApplicationCalendarItem = Schemas["ApplicationCalendarResponse"]["items"][number];
@@ -79,4 +96,14 @@ export const applicationsApi = {
     patchJSON<Schemas["ApplicationStepResponse"]>(`/api/jobs/${jobId}/pursuit/steps/${stepId}`, update),
   deleteStep: (jobId: number, stepId: number) =>
     deleteJSON<Schemas["ApplicationDeleted"]>(`/api/jobs/${jobId}/pursuit/steps/${stepId}`),
+  /** Keeps a CV the person made with the role; the bytes go as base64, the
+   *  API taking JSON only. */
+  attachCv: (jobId: number, cv: Schemas["CvWrite"]) =>
+    postJSON<Schemas["ApplicationCvResponse"]>(`/api/jobs/${jobId}/pursuit/cv`, cv),
+  cvFile: (jobId: number, cvId: number, signal?: AbortSignal) =>
+    getBlob(`/api/jobs/${jobId}/pursuit/cv/${cvId}`, signal),
+  markCvSent: (jobId: number, cvId: number, sent: boolean) =>
+    patchJSON<Schemas["ApplicationCvResponse"]>(`/api/jobs/${jobId}/pursuit/cv/${cvId}`, { sent } satisfies Schemas["CvSentWrite"]),
+  discardCv: (jobId: number, cvId: number) =>
+    deleteJSON<Schemas["ApplicationDeleted"]>(`/api/jobs/${jobId}/pursuit/cv/${cvId}`),
 };

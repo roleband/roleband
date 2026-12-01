@@ -681,3 +681,53 @@ applications-feed-fold = { $count ->
 applications-comment-placeholder = Write what happened
 # kind=button
 applications-comment-submit = Comment
+
+## The Tailor your CV step, and the CV kept with a role, under Pipeline in the side column
+# kind=label note="The words of the next step a role gets the first time it reaches Researching or Networking; pressed, it hands the role to the person's assistant to tailor their CV"
+applications-step-tailor-cv = Tailor your CV
+# kind=heading note="The side column's section under Pipeline holding the CV kept with the role"
+applications-cv-title = CV
+# kind=aria note="The empty page under the CV heading: opens the computer's file chooser for a CV the person made"
+applications-cv-add = Add a CV you made
+# kind=label note="On the empty page: a CV file can be dropped on it, or the page pressed to choose one"
+applications-cv-empty = Drop your own CV
+# kind=label note="On the empty page while a file is held over it"
+applications-cv-drop = Drop to add
+# kind=aria note="The page drawing of the role's CV: opens it to read"
+applications-cv-open = Open the CV
+# kind=button note="In the CV reader's head: saves the file to the computer"
+applications-cv-download = Download
+# kind=aria note="The round button on the CV page's corner, shown on hover: saves the file to the computer"
+applications-cv-download-label = Download the CV
+# kind=status note="Beside the CV page: the CV is the one to send with the application"
+applications-cv-ready = Ready to send
+# kind=status note="Beside the CV page once the role moved to Applied; $day is the day, short"
+applications-cv-sent = Sent { $day }
+# kind=status note="Under Sent: the CV went with the application"
+applications-cv-sent-with = With your application
+# kind=button note="In the CV reader's head, for a CV not marked sent once the role is applied to: the person says it went with their application"
+applications-cv-mark-sent = Mark as sent
+# kind=button same-as=applications-move-undo note="Takes the place of Mark as sent once it is pressed, while the CV reader stays open: marks the CV not sent again"
+applications-cv-mark-sent-undo = Undo
+# kind=aria note="The bin in the CV reader's head: asks before deleting the file"
+applications-cv-discard-label = Discard the CV
+# kind=sentence note="Asked in the CV reader before the file is deleted from this computer"
+applications-cv-discard-confirm = Discard this CV for good?
+# kind=button note="Confirms deleting the CV file"
+applications-cv-discard = Discard
+# kind=aria note="Closes the CV reader"
+applications-cv-close = Close the CV
+# kind=sentence note="In the CV reader for a file the browser cannot show, such as a Word document"
+applications-cv-no-preview = This kind of file opens in the app it was made in. Download it to read it.
+# kind=heading note="In the CV reader when the file could not be read from this computer; Try again follows"
+applications-cv-read-failed = Couldn't open the CV
+# kind=error note="A toast when the CV page's download corner could not read the file and the API said nothing more"
+applications-cv-download-failed = Couldn't download the CV. Try again.
+# kind=error note="A toast when a CV the person chose could not be added and the API said nothing more"
+applications-cv-add-failed = Couldn't add the CV. Try again.
+# kind=error note="A toast when discarding the CV failed and the API said nothing more"
+applications-cv-discard-failed = Couldn't discard the CV. Try again.
+# kind=error note="A toast when marking the CV sent failed"
+applications-cv-sent-failed = Couldn't mark the CV as sent. Try again.
+# kind=error note="A toast when Undo after Mark as sent failed: the CV still reads as sent"
+applications-cv-unsent-failed = Couldn't undo. Try again.

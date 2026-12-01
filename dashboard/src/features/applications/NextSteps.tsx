@@ -21,6 +21,7 @@ import { DueField } from "./DueField";
 import { useFocusAfter } from "./focusAfter";
 import { GrowField } from "./GrowField";
 import { dayKey, dueFromDay } from "./monthGrid";
+import { stepWords } from "./stepWords";
 
 function StepForm({ id, text: initialText, day: initialDay, now, placeholder, label, focusFirst, onSave, onSaved, onCancel, onRemove }: {
   /** The words field's id, for a label beside the form. */
@@ -113,35 +114,43 @@ function StepForm({ id, text: initialText, day: initialDay, now, placeholder, la
 
 /** One open step: a tick to finish it, its words, its day and the button
  *  that changes it. Long words wrap in their own column; the tick, the day and
- *  the button stay level with the first line. */
-function StepRow({ step, now, editRef, onFinish, onEdit }: {
+ *  the button stay level with the first line. The Tailor your CV step's words
+ *  are the way to start it: pressed, they hand the role to the person's
+ *  assistant. */
+function StepRow({ step, now, editRef, onFinish, onEdit, onTailor }: {
   step: ApplicationStep;
   now: Date;
   editRef: (button: HTMLButtonElement | null) => void;
   onFinish: () => void;
   onEdit: () => void;
+  onTailor?: (at: HTMLElement) => void;
 }) {
   const due = dueOfStep(step);
+  const words = stepWords(step);
   return (
     <div className="app-ws-step">
       <Button
         variant="icon"
         size="sm"
         className="ui-btn-tick app-upnext-tick"
-        aria-label={applicationsUpnextDoneLabel({ step: step.text })}
+        aria-label={applicationsUpnextDoneLabel({ step: words })}
         aria-pressed={false}
         onClick={onFinish}
       >
         <Icon name="check" size={12} />
       </Button>
-      <span className="app-ws-step-words"><Content text={step.text} /></span>
+      <span className="app-ws-step-words">
+        {step.kind === "tailor_cv" && onTailor ? (
+          <Button variant="link" aria-haspopup="dialog" onClick={(event) => onTailor(event.currentTarget)}>{words}</Button>
+        ) : <Content text={words} />}
+      </span>
       {due && <span className="app-ws-step-due"><DueBadge due={due} now={now} /></span>}
       <Button
         ref={editRef}
         variant="icon"
         size="sm"
         className="app-row-tool"
-        aria-label={applicationsWsNextEdit({ step: step.text })}
+        aria-label={applicationsWsNextEdit({ step: words })}
         onClick={onEdit}
       >
         <Icon name="edit" size={14} />
@@ -160,6 +169,7 @@ function DoneRow({ step, now, onReopen, onDelete }: {
 }) {
   const [confirming, setConfirming] = useState(false);
   const bin = useRef<HTMLButtonElement>(null);
+  const words = stepWords(step);
   // Leaving the question puts the focus back on the bin that asked it, as the
   // question's own buttons go with it.
   const keep = () => {
@@ -175,13 +185,13 @@ function DoneRow({ step, now, onReopen, onDelete }: {
           variant="icon"
           size="sm"
           className="ui-btn-tick app-upnext-tick"
-          aria-label={applicationsUpnextDoneLabel({ step: step.text })}
+          aria-label={applicationsUpnextDoneLabel({ step: words })}
           aria-pressed
           onClick={onReopen}
         >
           <Icon name="check" size={12} />
         </Button>
-        <span className="app-ws-step-words"><Content text={step.text} /></span>
+        <span className="app-ws-step-words"><Content text={words} /></span>
         {step.done_at && (
           <time className="app-ws-step-when" dateTime={step.done_at} title={formatDate(step.done_at, "full")}>
             {recordDay(step.done_at, now)}
@@ -192,7 +202,7 @@ function DoneRow({ step, now, onReopen, onDelete }: {
           variant="icon"
           size="sm"
           className="app-row-tool"
-          aria-label={applicationsWsNextDeleteLabel({ step: step.text })}
+          aria-label={applicationsWsNextDeleteLabel({ step: words })}
           onClick={() => setConfirming(true)}
         >
           <Icon name="trash" size={14} />
@@ -281,7 +291,7 @@ function DoneSteps({ done, now, onReopen, onRemove, outside }: {
  *  added; one at a time is changed in place. The line under the last is where
  *  the next one is typed. A ticked step moves to the done steps folded under
  *  it, where its tick opens it again and its delete takes it off for good. */
-export function NextSteps({ steps, done, now, onAdd, onEdit, onFinish, onReopen, onRemove }: {
+export function NextSteps({ steps, done, now, onAdd, onEdit, onFinish, onReopen, onRemove, onTailor }: {
   steps: readonly ApplicationStep[];
   done: readonly ApplicationStep[];
   now: Date;
@@ -290,6 +300,8 @@ export function NextSteps({ steps, done, now, onAdd, onEdit, onFinish, onReopen,
   onFinish: (step: ApplicationStep) => void;
   onReopen: (step: ApplicationStep) => Promise<boolean>;
   onRemove: (step: ApplicationStep) => Promise<boolean>;
+  /** Hands the role to the person's assistant, from the Tailor your CV step. */
+  onTailor?: (at: HTMLElement) => void;
 }) {
   // The step whose edit is open, and which opening of it: an edit left and
   // opened again is a new session, which a save sent from the old one never
@@ -333,12 +345,14 @@ export function NextSteps({ steps, done, now, onAdd, onEdit, onFinish, onReopen,
             <li key={step.id} data-step-id={step.id}>
               {editing?.id === step.id ? (
                 <StepForm
-                  text={step.text}
+                  text={stepWords(step)}
                   day={step.due ? dayKey(new Date(step.due)) : ""}
                   now={now}
-                  label={applicationsWsNextEdit({ step: step.text })}
+                  label={applicationsWsNextEdit({ step: stepWords(step) })}
                   focusFirst
-                  onSave={(text, day) => onEdit(step, text, day ? dueFromDay(day) : null)}
+                  // The engine's step keeps its kind while its words stand as
+                  // shown: only new words make it the person's own.
+                  onSave={(text, day) => onEdit(step, text === stepWords(step) ? step.text : text, day ? dueFromDay(day) : null)}
                   onSaved={() => close(step, editing.session)}
                   onCancel={() => close(step)}
                   onRemove={async () => {
@@ -359,6 +373,7 @@ export function NextSteps({ steps, done, now, onAdd, onEdit, onFinish, onReopen,
                     onFinish(step);
                   }}
                   onEdit={() => open(step)}
+                  onTailor={onTailor}
                 />
               )}
             </li>

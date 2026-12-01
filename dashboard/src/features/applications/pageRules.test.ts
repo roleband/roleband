@@ -52,7 +52,7 @@ describe("the feed", () => {
 
   it("names a step by its words and what was done to it, over the one-step wording", () => {
     const step = (action: NonNullable<ActivityEvent["step"]>["action"]) =>
-      eventChanges(event(1, { changed: ["steps", "next_action"], step: { id: 7, action, text: "Send the portfolio", due: null } }));
+      eventChanges(event(1, { changed: ["steps", "next_action"], step: { id: 7, action, text: "Send the portfolio", kind: null, due: null } }));
     expect(step("added")).toEqual([msg("applications-feed-step-added", { step: "Send the portfolio" })]);
     expect(step("done")).toEqual([msg("applications-feed-step-done", { step: "Send the portfolio" })]);
     expect(step("reopened")).toEqual([msg("applications-feed-step-reopened", { step: "Send the portfolio" })]);

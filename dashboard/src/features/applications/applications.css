@@ -1838,6 +1838,110 @@
   font-size: var(--app-type-meta);
 }
 
+/* The CV kept with the role: its page, and beside it its state over its
+   day, read from the page's top edge. */
+.app-cv {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--app-space-4);
+}
+
+.app-cv-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding-top: var(--app-space-1);
+}
+
+.app-cv-state {
+  font-weight: var(--app-weight-name);
+}
+
+.app-cv-when {
+  color: var(--app-text-muted);
+  font-size: var(--app-type-meta);
+}
+
+/* The CV open to read: one row of its state and the file's tools over the
+   file, which fills the dialog to its edges. */
+.app-cv-reader {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+.app-cv-reader-head {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-1);
+  padding: var(--app-space-2) var(--app-space-2) var(--app-space-2) var(--app-space-4);
+  border-bottom: 1px solid var(--app-border);
+}
+
+.app-cv-reader-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--app-space-2);
+  min-width: 0;
+  margin: 0 auto 0 0;
+}
+
+/* Close stands apart from what acts on the file. */
+.app-cv-reader-rule {
+  align-self: stretch;
+  width: 1px;
+  margin: var(--app-space-1);
+  background: var(--app-border);
+}
+
+.app-cv-reader-confirm {
+  padding: var(--app-space-2) var(--app-space-2) var(--app-space-2) var(--app-space-4);
+  border-bottom: 1px solid var(--app-border);
+}
+
+.app-cv-reader-confirm > span {
+  margin-inline-end: auto;
+}
+
+.app-cv-reader-body {
+  display: grid;
+  place-items: center;
+  height: min(640px, calc(70vh / var(--page-zoom, 1)));
+  background: var(--app-surface-sunken);
+}
+
+.app-cv-reader-body[data-shown="frame"],
+.app-cv-reader-body[data-shown="text"] {
+  place-items: stretch;
+}
+
+.app-cv-reader-frame {
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.app-cv-reader-text {
+  margin: 0;
+  padding: var(--app-space-4) var(--app-space-5);
+  overflow: auto;
+  font-family: var(--app-font-sans);
+  font-size: var(--app-type-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.app-cv-reader-note {
+  max-width: 36ch;
+  margin: 0;
+  padding: var(--app-space-4);
+  color: var(--app-text-muted);
+  text-align: center;
+}
+
 .app-interview-actions > .app-interview-delete {
   margin-inline-end: auto;
 }

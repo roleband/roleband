@@ -1290,6 +1290,11 @@ class Pursuit(Base):
     next_action_due: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True, index=True
     )
+    # When the role was given its Tailor your CV step, or first reached an
+    # applied stage without one. Set once, so a role that leaves Researching
+    # and comes back, whose step was deleted, or that was applied to before it
+    # was prepared, is not given another.
+    cv_step_added_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -1468,6 +1473,9 @@ class PursuitStep(Base):
     )
     text: Mapped[str] = mapped_column(Text)
     due: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    # A step the engine adds, for the dashboard to word and act on; `text`
+    # keeps its English words for every other reader. Null for the person's own.
+    kind: Mapped[str | None] = mapped_column(String(16), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -1475,6 +1483,41 @@ class PursuitStep(Base):
 
     __table_args__ = (
         CheckConstraint("text <> ''", name="ck_pursuit_step_text"),
+        CheckConstraint("kind IN ('tailor_cv')", name="ck_pursuit_step_kind"),
+    )
+
+
+class PursuitDocument(Base):
+    """A file the person keeps with one role: the CV for it, one per role.
+
+    The bytes are a file named `stored_name` in the data folder's
+    `role-documents` directory, never a column, so a dump of the database
+    holds no CV. `sent_at` is set when the person moves the role from a stage
+    before applying to Applied or past it, or marks the CV sent themselves.
+    """
+
+    __tablename__ = "pursuit_documents"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    pursuit_id: Mapped[int] = mapped_column(
+        ForeignKey("pursuits.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    filename: Mapped[str] = mapped_column(Text, nullable=False)
+    media_type: Mapped[str] = mapped_column(String(128), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    stored_name: Mapped[str] = mapped_column(String(96), nullable=False, unique=True)
+    attached_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint("pursuit_id", "kind", name="uq_pursuit_document_kind"),
+        CheckConstraint("kind IN ('cv')", name="ck_pursuit_document_kind"),
+        CheckConstraint("sha256 ~ '^[0-9a-f]{64}$'", name="ck_pursuit_document_sha256"),
+        CheckConstraint("size_bytes >= 0", name="ck_pursuit_document_size"),
     )
 
 

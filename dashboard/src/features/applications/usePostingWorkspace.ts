@@ -1,11 +1,16 @@
 import { useCallback, useRef } from "react";
-import { api, ApiError, type NotesVersion, type ActivityItem, type ApplicationDetail, type ApplicationInterview, type ApplicationStep, type InterviewWrite } from "../../api";
+import { api, ApiError, type NotesVersion, type ActivityItem, type ApplicationCv, type ApplicationDetail, type ApplicationInterview, type ApplicationStep, type InterviewWrite } from "../../api";
+import { errorText } from "../../api/errorText";
 import { useJobWorkspace } from "../../context/JobWorkspace";
 import { useAsyncResource, useRefetchOn } from "../../hooks/useAsyncResource";
 import { useToast } from "../../ui";
 import {
   applicationsCommentDeleteFailed,
   applicationsCommentFailed,
+  applicationsCvAddFailed,
+  applicationsCvDiscardFailed,
+  applicationsCvSentFailed,
+  applicationsCvUnsentFailed,
   applicationsInterviewDeleteFailed,
   applicationsUpnextDone,
   applicationsUpnextOutcomeSet,
@@ -15,6 +20,7 @@ import { OUTCOME_LABEL } from "./interviewWords";
 import type { NotesSaved } from "./NotesEditor";
 import type { PostingApplication } from "./usePostingApplication";
 import { useQuickChange } from "./useQuickChange";
+import { stepWords } from "./stepWords";
 
 const NO_ACTIVITY: readonly ActivityItem[] = [];
 
@@ -41,6 +47,25 @@ export interface PostingWorkspaceActions {
   addInterview: (interview: InterviewWrite) => Promise<boolean>;
   saveInterview: (id: number, interview: InterviewWrite) => Promise<boolean>;
   deleteInterview: (id: number) => Promise<boolean>;
+  /** Keeps a CV the person chose with the role; a refusal says why. */
+  attachCv: (file: File) => Promise<boolean>;
+  /** Marks the CV sent with the application, or not, as the person says. */
+  markCvSent: (cv: ApplicationCv, sent: boolean) => Promise<boolean>;
+  discardCv: (cv: ApplicationCv) => Promise<boolean>;
+}
+
+/** The largest file the engine keeps as a CV; a larger one is refused here,
+ *  before its bytes are read. */
+const MAX_CV_BYTES = 10 * 1024 * 1024;
+
+/** A file's bytes as base64, the API taking JSON bodies only. */
+function base64Of(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ""));
+    reader.onerror = () => reject(reader.error ?? new Error("the file could not be read"));
+    reader.readAsDataURL(file);
+  });
 }
 
 /**
@@ -191,7 +216,7 @@ export function usePostingWorkspace(
       ),
       send: () => writeRole(card, () => api.updateStep(card.job_id, step.id, { done: true })),
       undo: () => writeRole(card, () => api.updateStep(card.job_id, step.id, { done: false })),
-      text: applicationsUpnextDone({ step: step.text }),
+      text: applicationsUpnextDone({ step: stepWords(step) }),
     });
   }, [card, change, writeRole, paintSteps]);
 
@@ -287,6 +312,53 @@ export function usePostingWorkspace(
     [send],
   );
 
+  /** Paints the CV a CV write leaves the role with, as the engine answered it,
+   *  on the role the write was made on. The announcement reads the role again,
+   *  but a read that fails keeps the application last read, and the page
+   *  would show the CV as it was before the write. */
+  const paintCv = useCallback(
+    (jobId: number, cv: ApplicationCv | null) =>
+      paintDetail((current) => (current.application.job_id === jobId ? { ...current, cv } : current)),
+    [paintDetail],
+  );
+  /** The CV writes go in order with the role's others, and their announcement
+   *  reads the role again: the step a kept CV ticks with it. A refusal says
+   *  why, in the engine's words for it. */
+  const attachCv = useCallback(
+    async (file: File): Promise<boolean> => {
+      if (!card) return false;
+      try {
+        if (file.size > MAX_CV_BYTES) throw new ApiError("too large", 422, "cv-refused", { reason: "too_large" });
+        const content_base64 = await base64Of(file);
+        await writeRole(card, async () => {
+          const { cv } = await api.attachCv(card.job_id, { filename: file.name, content_base64 });
+          paintCv(card.job_id, cv);
+        });
+      } catch (caught) {
+        toast({ key: "applications", tone: "error", text: errorText(caught, applicationsCvAddFailed()) });
+        return false;
+      }
+      return true;
+    },
+    [card, writeRole, toast, paintCv],
+  );
+  const markCvSent = useCallback(
+    (cv: ApplicationCv, sent: boolean) =>
+      send(async (job) => {
+        const answer = await api.markCvSent(job, cv.id, sent);
+        paintCv(job, answer.cv);
+      }, sent ? applicationsCvSentFailed() : applicationsCvUnsentFailed()),
+    [send, paintCv],
+  );
+  const discardCv = useCallback(
+    (cv: ApplicationCv) =>
+      send(async (job) => {
+        await api.discardCv(job, cv.id);
+        paintCv(job, null);
+      }, applicationsCvDiscardFailed()),
+    [send, paintCv],
+  );
+
   return {
     activity: feed.data?.items ?? NO_ACTIVITY,
     // The first read lands in `error`, or in `refreshError` when the
@@ -308,5 +380,8 @@ export function usePostingWorkspace(
     addInterview,
     saveInterview,
     deleteInterview,
+    attachCv,
+    markCvSent,
+    discardCv,
   };
 }

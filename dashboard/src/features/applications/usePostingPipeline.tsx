@@ -3,6 +3,7 @@ import type { ApplicationInterview, InterviewWrite, Job } from "../../api";
 import { applicationsWsLoadFailed } from "../../copy/gen/applications";
 import type { StageSlug } from "../../copy/vocabulary";
 import { AsyncBoundary } from "../../ui";
+import { CvSection } from "./CvSection";
 import { PipelineSection } from "./PipelineSection";
 import { PostingStage } from "./PostingStage";
 import type { RoleTab } from "./roleLink";
@@ -16,6 +17,12 @@ const PostingWorkspace = lazy(() => import("./PostingWorkspace"));
 /** The stages before the person has applied: the employer's page is still
  *  where they apply. */
 const BEFORE_APPLYING: ReadonlySet<StageSlug> = new Set(["saved", "researching", "networking"]);
+/** The stages a role is prepared for an application in: the CV section's
+ *  empty page takes a CV the person made. */
+const PREPARING: ReadonlySet<StageSlug> = new Set(["researching", "networking"]);
+/** The stages of a role applied to, Accepted too: the empty page still takes
+ *  a CV, and a CV not marked sent can be. */
+const APPLIED: ReadonlySet<StageSlug> = new Set(["applied", "interviewing", "offer", "accepted"]);
 
 /** What the posting shows of its role's place in the pipeline. */
 export interface PostingPipeline {
@@ -75,7 +82,7 @@ function postingKey(event: KeyboardEvent): boolean {
  */
 export function usePostingPipeline(
   job: Job | null,
-  { showSaved, paintPosting, paintNotes, rereadPosting, onSave, now, column, beside, tab: asked, onTab }: {
+  { showSaved, paintPosting, paintNotes, rereadPosting, onSave, now, column, beside, tab: asked, onTab, onTailor }: {
     /** Paints the posting's star. */
     showSaved: (on: boolean) => void;
     /** Paints the posting's own copy of its stage. */
@@ -94,6 +101,8 @@ export function usePostingPipeline(
     /** The tab the address asks for. */
     tab: RoleTab | null;
     onTab: (tab: RoleTab) => void;
+    /** Hands the role to the person's assistant, from the Tailor your CV step. */
+    onTailor?: (at: HTMLElement) => void;
   },
 ): PostingPipeline {
   const application = usePostingApplication(job, { showSaved, paintPosting, rereadPosting });
@@ -163,6 +172,7 @@ export function usePostingPipeline(
             onFinishStep={actions.finishStep}
             onReopenStep={actions.reopenStep}
             onRemoveStep={actions.removeStep}
+            onTailor={onTailor}
             onSaveNotes={actions.saveNotes}
             onLoadNotesVersions={actions.notesVersions}
             onAddInterview={() => setAsking({ kind: "add" })}
@@ -190,6 +200,19 @@ export function usePostingPipeline(
           workspace={tab === "workspace"}
           onPriority={(priority) => void actions.setPriority(priority)}
         />
+        {tab === "workspace" && detail && (
+          <CvSection
+            key={card.job_id}
+            jobId={card.job_id}
+            cv={detail.cv}
+            preparing={PREPARING.has(card.stage)}
+            applied={APPLIED.has(card.stage)}
+            now={now}
+            onAttach={actions.attachCv}
+            onMarkSent={actions.markCvSent}
+            onDiscard={actions.discardCv}
+          />
+        )}
         {asking && (
           <Suspense fallback={null}>
             <InterviewDialog

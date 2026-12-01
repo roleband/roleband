@@ -921,20 +921,29 @@ li.jd-next .jd-next-title:focus-visible {
   padding-inline-end: var(--jd-bar-end, var(--app-space-5));
 }
 
-.jd-tailor {
+.jd-apply {
   margin-inline-start: var(--app-space-4);
 }
 
 /* ---- stage (bar) + pipeline rows (aside) --------------------------------- */
 
-/* The saved star with its menu's arrow: the star's own size, room for the
-   arrow. The star keeps the radar row's colour through every stage: an ended
-   application quiets nothing here, so the star means saved wherever the role
-   is seen. */
+/* The star in the bar with its menu's arrow: the star's own size, room for
+   the arrow. Off the board the arrow is kept but not shown, so saving draws
+   it in place and nothing beside the star moves. The saved star keeps the
+   radar row's colour through every stage: an ended application quiets
+   nothing here, so the star means saved wherever the role is seen. */
 .ui-btn-icon.ui-btn-sm.jd-stage {
   width: auto;
   gap: 2px;
   padding: 0 var(--app-space-1);
+}
+
+.jd-stage-mark {
+  display: inline-flex;
+}
+
+.jd-stage[aria-pressed="false"] > svg {
+  visibility: hidden;
 }
 
 .jd-stage-star {

@@ -559,6 +559,13 @@ TABLE_OWNERS: dict[str, TableOwnership] = {
         writers=("tracker/agents/pursuits.py",),
         readers=("tracker/agents/applications.py", "tracker/agents/operations/changes.py"),
     ),
+    # The CV the person keeps with a role; its file is in `role-documents`.
+    "pursuit_documents": TableOwnership(
+        claim="user",
+        lifecycle="authored",
+        writers=("tracker/agents/role_cv.py", "tracker/agents/pursuits.py"),
+        readers=("tracker/agents/role_cv.py", "tracker/agents/pursuits.py", "tracker/agents/applications.py"),
+    ),
     "pursuit_interviews": TableOwnership(
         claim="user",
         lifecycle="authored",

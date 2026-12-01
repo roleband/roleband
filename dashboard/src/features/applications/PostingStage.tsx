@@ -1,13 +1,13 @@
 import { Suspense, lazy, useState } from "react";
 import type { InterviewWrite } from "../../api";
 import type { StageSlug } from "../../copy/vocabulary";
-import { StarButton } from "../../patterns/jobs/JobControls";
 import { Button, Icon, MenuItem } from "../../ui";
 import {
   applicationsMenuRemove,
   applicationsStageMenuLabel,
   applicationsStageStar,
 } from "../../copy/gen/applications";
+import { jobsSave } from "../../copy/gen/jobs";
 import { StageMenu } from "./StageMenu";
 import { stageName } from "./StageLabel";
 import type { PostingApplication } from "./usePostingApplication";
@@ -42,7 +42,27 @@ export function PostingStage({
   const setOpen = onOpen;
   const [asking, setAsking] = useState(false);
 
-  if (!card) return <StarButton on={false} onToggle={onSave} size={20} />;
+  // Off the board the star is the stage button with its menu's arrow kept
+  // but not shown, so saving shows the arrow in room already kept: the star
+  // stays under the pointer and nothing beside it moves.
+  if (!card) {
+    return (
+      <Button
+        variant="icon"
+        size="sm"
+        className="star-btn jd-stage"
+        aria-pressed={false}
+        aria-label={jobsSave()}
+        title={jobsSave()}
+        onClick={onSave}
+      >
+        <span className="jd-stage-mark">
+          <Icon name="star" size={20} />
+        </span>
+        <Icon name="chevronDown" size={12} />
+      </Button>
+    );
+  }
 
   const ending = card.ended_at_stage;
   const label = stageName(card);

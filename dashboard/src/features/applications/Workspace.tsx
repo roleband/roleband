@@ -91,6 +91,8 @@ export interface WorkspaceProps {
   onFinishStep: (step: ApplicationStep) => void;
   onReopenStep: (step: ApplicationStep) => Promise<boolean>;
   onRemoveStep: (step: ApplicationStep) => Promise<boolean>;
+  /** Hands the role to the person's assistant, from the Tailor your CV step. */
+  onTailor?: (at: HTMLElement) => void;
   onSaveNotes: (notes: string, was: string, putBack?: boolean) => Promise<NotesSaved>;
   onLoadNotesVersions: () => Promise<NotesVersion[]>;
   onAddInterview: () => void;
@@ -195,6 +197,7 @@ export function Workspace(props: WorkspaceProps) {
         onFinish={props.onFinishStep}
         onReopen={props.onReopenStep}
         onRemove={props.onRemoveStep}
+        onTailor={props.onTailor}
       />
     ),
     notes: () => (

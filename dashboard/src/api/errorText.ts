@@ -69,6 +69,9 @@ import {
   errorCommentNotYours,
   errorApplicationUnderWay,
   errorNotesMoved,
+  errorCvNotFound,
+  errorCvRefused,
+  errorCvHeld,
 } from "../copy/gen/errors";
 import { ApiError, type ErrorCode, type ErrorParams } from "./transport";
 
@@ -107,6 +110,7 @@ const BY_CODE: Record<ErrorCode, (params: ErrorParams) => string> = {
   "comment-not-found": () => errorCommentNotFound(),
   "interview-not-found": () => errorInterviewNotFound(),
   "step-not-found": () => errorStepNotFound(),
+  "cv-not-found": () => errorCvNotFound(),
   "plugin-not-found": () => errorPluginNotFound(),
   "plugin-not-runnable": () => errorPluginNotRunnable(),
   "plugin-running": () => errorPluginRunning(),
@@ -121,6 +125,8 @@ const BY_CODE: Record<ErrorCode, (params: ErrorParams) => string> = {
   "company-refused": () => errorCompanyRefused(),
   "consent-required": () => errorConsentRequired(),
   "scope-refused": () => errorScopeRefused(),
+  "cv-refused": (p) => errorCvRefused({ reason: typeof p.reason === "string" ? p.reason : "other" }),
+  "cv-held": () => errorCvHeld(),
   "schedule-refused": () => errorScheduleRefused(),
   "scheduling-unavailable": (p) => {
     const named = names(p.companies);

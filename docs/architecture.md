@@ -1704,6 +1704,22 @@ and `steps.undo` opens it again. No operation deletes a step. The server keeps
 same transaction as every step write.
 `backend/tests/test_agent_pursuit_and_draft_writes.py` holds each write to
 the rows it changes.
+A step may carry a kind: `tailor_cv` is the step the engine adds the first
+time a role reaches Researching or Networking, once per role
+(`pursuits.cv_step_added_at`, also set by a first move to Applied or later, so
+a role applied to first never gets it), while the view choice `pipeline.tailor-cv-step`
+is on and the role holds no CV. `_write_pursuit` adds it with the stage move,
+and ticks it when the role reaches Applied or later; rewording it clears the
+kind ([0034](decisions/0034-a-role-keeps-the-cv-sent-with-it.md)).
+A role holds at most one CV, a `pursuit_documents` row with its file in the
+data folder's `role-documents` directory (`tracker/agents/role_cv.py`). The
+person's dashboard adds, reads, marks sent and discards it through
+`/api/jobs/{job_id}/pursuit/cv`; no agent operation reaches it. Keeping one
+ticks the `tailor_cv` step. The person's own move that applies (from Saved,
+Researching or Networking to Applied or later) marks it sent, and so does the
+person in the reader, who can take that back (`PATCH .../cv/{cv_id}`); an
+assistant's move, a later move, a return from an ending, or a CV kept after
+applying leaves it as it was.
 The role's page saves the notes over the text it started from (`notes_was`):
 notes written elsewhere meanwhile are refused with `notes-moved`, and the page
 merges the two and saves again. The person's saves from the page fold into
@@ -1807,10 +1823,13 @@ bounds and browser-origin isolation are owned by
 Every file of the dashboard build is served under one Content-Security-Policy
 (`dashboard/csp-policy.json`, rendered by `backend/tracker/api/csp.py` with the
 configured usage-statistics host), with `X-Content-Type-Options: nosniff` and
-`X-Frame-Options: DENY`: scripts from this origin only, connections to this
-origin and that host alone, and no page may frame it. The API serves no
-documentation pages and no schema route; `scripts.export_openapi` builds the
-schema in process. `vite preview` serves the same
+`X-Frame-Options: SAMEORIGIN`: scripts from this origin only, connections to
+this origin and that host alone, and no other site may frame it. The dashboard
+frames only a file it holds in memory (`frame-src blob:`): a role's CV opened
+to read. Safari gives such a file the page's own policy, so `frame-ancestors`
+is `'self'` rather than `'none'`, or the reader's frame would be refused.
+The API serves no documentation pages and no schema route;
+`scripts.export_openapi` builds the schema in process. `vite preview` serves the same
 file, and `dashboard/tests/ux/csp.spec.ts` walks every route of the build for a
 refusal.
 
