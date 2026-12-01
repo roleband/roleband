@@ -24,9 +24,11 @@
 }
 
 .jd-container {
+  /* The room under the page's last line. */
+  --jd-end: 96px;
   max-width: 1200px;
   margin: 0 auto;
-  padding: var(--app-space-6) var(--app-space-6) 96px;
+  padding: var(--app-space-6) var(--app-space-6) var(--jd-end);
 }
 
 /* ---- steps ----------------------------------------------------------------
@@ -238,6 +240,11 @@
 .jd-aside {
   position: sticky;
   top: var(--app-space-6);
+  /* Its hold reaches through the room under the page's last line: a column
+     that fits the window keeps its place to the page's end, so when the page
+     grows under it (a run of changes opened, a comment added) it stays where
+     it stands instead of dropping from where the end had pushed it. */
+  margin-bottom: calc(-1 * var(--jd-end));
 }
 
 /* ---- the role in the bar -------------------------------------------------- */
@@ -2151,6 +2158,7 @@ li.jd-next .jd-next-title:focus-visible {
   /* One column: the side column follows the description and scrolls with it. */
   .jd-aside {
     position: static;
+    margin-bottom: 0;
   }
 
   /* In one column the side column follows the text: nothing docks, and the

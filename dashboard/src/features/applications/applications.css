@@ -1776,8 +1776,17 @@
   border-top: 1px solid var(--app-border);
 }
 
+/* The whole line opens the run, its day and chevron too: the button on its
+   words is the line's one control, and its box is stretched over the line. */
 .app-event-fold {
+  position: relative;
   padding-block: var(--app-space-2);
+}
+
+.app-event-toggle::after {
+  content: "";
+  position: absolute;
+  inset: 0;
 }
 
 .app-event-toggle.ui-btn {
@@ -1806,6 +1815,12 @@
 .app-feed-list > .app-event {
   border-top: 1px solid var(--app-border);
   padding-block: var(--app-space-2);
+}
+
+/* A month's divider is already a rule: its first entry draws none of its
+   own, so a month opens on one line, not two. */
+.app-feed-divider + .app-feed-list > :first-child {
+  border-top: 0;
 }
 
 .app-event-changes > .app-event {

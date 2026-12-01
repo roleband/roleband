@@ -3233,3 +3233,120 @@ test("a role that is gone says so, and a failed load offers Try again in the per
   await expect(failed.getByRole("button", { name: "Try again" })).toBeVisible();
   await expect(page.getByText(/API|service/)).toHaveCount(0);
 });
+
+/** A pointer click at the middle of what `target` covers. */
+async function clickCentre(page: Page, target: Locator) {
+  const box = (await target.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+}
+
+/* The Workspace's activity, as a feed of three months with runs of changes. */
+async function openActivityFeed(page: Page, size = { width: 1440, height: 900 }) {
+  const now = new Date(2026, 11, 1, 12, 0).getTime();
+  await page.clock.setFixedTime(now);
+  const event = (id: number, ago: number, change: Record<string, unknown>) => ({
+    kind: "event", id, created_at: new Date(now - ago).toISOString(), actor: "user", source: "app",
+    event_type: "updated", from_stage: "interviewing", to_stage: "interviewing", changed: ["priority"], ...change,
+  });
+  const comment = (id: number, ago: number, body: string) => ({
+    kind: "comment", id, created_at: new Date(now - ago).toISOString(), actor: "user", source: "app", body, edited_at: null,
+  });
+  const items = [
+    ...[1, 2, 3, 4, 5].map((id) => event(id, id * 60_000, {})),
+    comment(1, 14 * DAY, "Final loop next week."),
+    event(6, 21 * DAY, { from_stage: "applied", changed: ["stage"] }),
+    event(9, 22 * DAY, {}),
+    comment(2, 40 * DAY, "Recruiter screen went well."),
+    event(7, 50 * DAY, { from_stage: "saved", to_stage: "applied", changed: ["stage"] }),
+    event(8, 52 * DAY, { event_type: "created", from_stage: null, to_stage: "saved", changed: [] }),
+  ];
+  const opened = await openWorkspace(page, { items, size });
+  return { ...opened, feed: opened.panel.getByRole("region", { name: msg("applications-feed-title") }) };
+}
+
+/* A month's divider is its rule: the month's first entry draws no line of
+   its own under it, while the entries after it keep theirs, so a month opens
+   on one line. */
+test("a month opens on one line: its divider's rule, and entries ruled from each other", async ({ page }) => {
+  const { feed } = await openActivityFeed(page);
+  const months = feed.locator(".app-feed-month");
+  await expect(months).toHaveCount(3);
+  for (const month of await months.all()) {
+    await expect(month.locator(".app-feed-divider")).toBeVisible();
+    const tops = await month.locator(":scope > .app-feed-list > *").evaluateAll((rows) => rows.map((row) => getComputedStyle(row).borderTopWidth));
+    expect(tops[0], "the first entry under a divider draws no line").toBe("0px");
+    for (const top of tops.slice(1)) expect(top, "the entries after it keep their line").toBe("1px");
+  }
+});
+
+/* The whole line of a run opens it, its day and chevron included, and folds
+   it again; the keyboard opens it from the button once, not open and shut. */
+test("a run opens and folds from anywhere on its line, and once from the keyboard", async ({ page }) => {
+  const { feed } = await openActivityFeed(page);
+  const fold = feed.locator(".app-event-fold").first();
+  const toggle = fold.getByRole("button");
+  const changes = feed.locator(".app-event-changes").first();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(changes).toBeHidden();
+  // By the pointer, as a person clicks: the day and the chevron are covered
+  // by the line's one control, which a locator click would refuse.
+  await clickCentre(page, fold.locator("time"));
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(changes.locator(".app-event")).toHaveCount(5);
+  await clickCentre(page, fold.locator("svg").last());
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(changes).toBeHidden();
+  // Its mark at the line's start, and the line's own top edge.
+  await clickCentre(page, fold.locator("svg").first());
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  const line = (await fold.boundingBox())!;
+  await page.mouse.click(line.x + line.width / 2, line.y + 2);
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.focus();
+  await page.keyboard.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Space");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+});
+
+/* Opening a run grows the page downward only. At the page's end the side
+   column stands where the end lets it; a page that grows under it must not
+   free it to drop, nor move the line the person opened. The window is sized
+   so the column fits it with less room to spare than the page's foot. */
+test("opening a run at the page's end moves neither its line nor the side column, frame by frame", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones are not supported");
+  const { feed, scroll, column } = await openActivityFeed(page);
+  const room = await scroll.evaluate((box) => {
+    const aside = box.querySelector<HTMLElement>(".jd-aside")!;
+    box.scrollTop = 0;
+    return { tall: aside.getBoundingClientRect().height, stop: parseFloat(getComputedStyle(aside).top), box: box.clientHeight };
+  });
+  const height = 900 - room.box + Math.ceil(room.tall + room.stop + 40);
+  await page.setViewportSize({ width: 1440, height });
+  await scroll.evaluate((box) => { box.scrollTop = box.scrollHeight; });
+  await page.waitForTimeout(300);
+  const fold = feed.locator(".app-event-fold").last();
+  await expect(fold).toBeInViewport();
+  await expect.poll(() => column.evaluate((el) => Math.round(el.getBoundingClientRect().bottom)),
+    "at the end the column stands lifted by the page's foot").toBeLessThan(height);
+  await fold.evaluate((row) => {
+    const aside = document.querySelector(".jd-aside")!;
+    const samples: number[][] = [];
+    (window as unknown as { samples: number[][] }).samples = samples;
+    const t0 = performance.now();
+    const tick = () => {
+      samples.push([Math.round(performance.now() - t0), row.getBoundingClientRect().top, aside.getBoundingClientRect().top]);
+      if (performance.now() - t0 < 800) requestAnimationFrame(tick);
+    };
+    // The first sample is taken now, before the click, so it is the baseline.
+    tick();
+  });
+  await clickCentre(page, fold.locator("time"));
+  await expect(fold.getByRole("button")).toHaveAttribute("aria-expanded", "true");
+  await page.waitForTimeout(900);
+  const samples = await page.evaluate(() => (window as unknown as { samples: number[][] }).samples);
+  const [, row0, aside0] = samples[0];
+  const moved = samples.filter(([, row, aside]) => Math.abs(row - row0) > 0.5 || Math.abs(aside - aside0) > 0.5);
+  expect(moved.slice(0, 5).map(([t, row, aside]) => `${t}ms: line ${row.toFixed(1)} (was ${row0.toFixed(1)}), column ${aside.toFixed(1)} (was ${aside0.toFixed(1)})`),
+    "nothing the person sees moves but the run opening below its line").toEqual([]);
+});
