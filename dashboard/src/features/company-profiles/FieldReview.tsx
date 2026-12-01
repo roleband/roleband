@@ -160,7 +160,7 @@ export function FieldReview({
           >
             <span className="prof-review-choice-v">{displayValue(item.field, c.value)}</span>
             <span className="eyebrow prof-review-choice-s"><SourceLabel source={c.source} names={sourceNames} /></span>
-            {suggested && <span className="prof-review-suggested">{profilesFieldReviewSuggested()}</span>}
+            {suggested && <span className="eyebrow eyebrow-action">{profilesFieldReviewSuggested()}</span>}
           </Button>
         );
       })}

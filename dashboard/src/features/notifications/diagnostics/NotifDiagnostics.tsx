@@ -280,19 +280,19 @@ export function NotifDiagnostics({ diag }: { diag: Diagnostics }) {
     <div className="notif-diag">
       <dl className="notif-diag-meta">
         <div>
-          <dt>{notificationsNotifDiagnosticsRun()}</dt>
+          <dt className="eyebrow">{notificationsNotifDiagnosticsRun()}</dt>
           <dd className="mono">#{diag.run_id ?? "?"}</dd>
         </div>
         <div>
-          <dt>{notificationsNotifDiagnosticsStatus()}</dt>
+          <dt className="eyebrow">{notificationsNotifDiagnosticsStatus()}</dt>
           <dd className="mono">{diag.run_status ?? "?"}</dd>
         </div>
         <div>
-          <dt>{notificationsNotifDiagnosticsDuration()}</dt>
+          <dt className="eyebrow">{notificationsNotifDiagnosticsDuration()}</dt>
           <dd className="mono">{fmtDuration(diag.duration_seconds)}</dd>
         </div>
         <div>
-          <dt>{notificationsNotifDiagnosticsSourcesOk()}</dt>
+          <dt className="eyebrow">{notificationsNotifDiagnosticsSourcesOk()}</dt>
           <dd className="mono">
             {diag.totals.sources_ok ?? 0}/{diag.totals.sources_total ?? diag.sources.length}
           </dd>
@@ -301,7 +301,7 @@ export function NotifDiagnostics({ diag }: { diag: Diagnostics }) {
 
       {diag.errors.length > 0 && (
         <section className="notif-diag-block">
-          <h4><Msg of={notificationsNotifDiagnosticsErrors} elems={{ length: diag.errors.length }} /></h4>
+          <h4 className="eyebrow"><Msg of={notificationsNotifDiagnosticsErrors} elems={{ length: diag.errors.length }} /></h4>
           <ul className="notif-diag-list">
             {diag.errors.map((e, i) => (
               <li key={`${e.source}-${i}`} className="bad">
@@ -315,7 +315,7 @@ export function NotifDiagnostics({ diag }: { diag: Diagnostics }) {
 
       {diag.drift.length > 0 && (
         <section className="notif-diag-block">
-          <h4><Msg of={notificationsNotifDiagnosticsDriftAlerts} elems={{ length: diag.drift.length }} /></h4>
+          <h4 className="eyebrow"><Msg of={notificationsNotifDiagnosticsDriftAlerts} elems={{ length: diag.drift.length }} /></h4>
           <ul className="notif-diag-list">
             {diag.drift.map((row, i) => {
               const ctx = fmtContext(row.context);
@@ -337,18 +337,18 @@ export function NotifDiagnostics({ diag }: { diag: Diagnostics }) {
 
       {diag.sources.length > 0 && (
         <section className="notif-diag-block">
-          <h4>{notificationsNotifDiagnosticsPerSource()}</h4>
+          <h4 className="eyebrow">{notificationsNotifDiagnosticsPerSource()}</h4>
           <div className="notif-diag-scroll">
             <table className="notif-diag-table">
               <thead>
                 <tr>
-                  <th scope="col">{notificationsNotifDiagnosticsSource()}</th>
-                  <th scope="col">{notificationsNotifDiagnosticsScanned()}</th>
-                  <th scope="col">{notificationsNotifDiagnosticsKept()}</th>
-                  <th scope="col">{notificationsNotifDiagnosticsNew()}</th>
-                  <th scope="col">{notificationsNotifDiagnosticsClosed()}</th>
-                  <th scope="col">{notificationsNotifDiagnosticsTook()}</th>
-                  <th scope="col">{notificationsNotifDiagnosticsStatus()}</th>
+                  <th scope="col" className="eyebrow">{notificationsNotifDiagnosticsSource()}</th>
+                  <th scope="col" className="eyebrow">{notificationsNotifDiagnosticsScanned()}</th>
+                  <th scope="col" className="eyebrow">{notificationsNotifDiagnosticsKept()}</th>
+                  <th scope="col" className="eyebrow">{notificationsNotifDiagnosticsNew()}</th>
+                  <th scope="col" className="eyebrow">{notificationsNotifDiagnosticsClosed()}</th>
+                  <th scope="col" className="eyebrow">{notificationsNotifDiagnosticsTook()}</th>
+                  <th scope="col" className="eyebrow">{notificationsNotifDiagnosticsStatus()}</th>
                 </tr>
               </thead>
               <tbody>

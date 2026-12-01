@@ -2024,3 +2024,36 @@ test("on a phone the tabs keep their row, and Up next takes the tap", async ({ p
   await upNext.click();
   await expect(page).toHaveURL(/\/pipeline\/up-next$/);
 });
+
+test("the interview form names its chip groups in its own field-label type, and keeps those names out of a copy", async ({ page, isMobile }) => {
+  /* The dialog form owns its labels: a `label` names one field, and the text
+     that names a group of chips takes the form's group label, so Round and
+     Format read exactly as Time does. A name over a row of chips names a
+     control, so it stays out of a copy (docs/ui.md, "Text selection"). */
+  test.skip(isMobile, "phones are not supported: on the phone device the form's opening never settles");
+  await installPipeline(page);
+  await page.goto("/pipeline/board");
+  await menuButton(page, "Principal Engineering Manager").click();
+  await menu(page, "Principal Engineering Manager").getByRole("button", { name: "Interviewing" }).click();
+  const dialog = page.getByRole("dialog", { name: msg("applications-interview-title") });
+  await expect(dialog).toBeVisible();
+
+  const type = (target: Locator) => target.evaluate((element) => {
+    const css = getComputedStyle(element);
+    return {
+      color: css.color, family: css.fontFamily, size: css.fontSize, weight: css.fontWeight,
+      tracking: css.letterSpacing, transform: css.textTransform,
+    };
+  });
+  const field = await type(dialog.getByText(msg("applications-interview-time"), { exact: true }));
+  expect(field.transform, "the field label is the form's uppercase label").toBe("uppercase");
+  for (const name of [msg("applications-interview-round"), msg("applications-interview-format")]) {
+    const group = dialog.getByText(name, { exact: true });
+    await expect(dialog.getByRole("group", { name })).toBeVisible();
+    expect(await type(group), `${name} reads as the field label does`).toEqual(field);
+    expect(
+      await group.evaluate((element) => getComputedStyle(element).userSelect),
+      `${name} names a row of chips, so a copy leaves it out`,
+    ).toBe("none");
+  }
+});

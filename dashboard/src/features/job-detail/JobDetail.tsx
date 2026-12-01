@@ -663,7 +663,7 @@ export function JobDetail({
                 {!applied && (
                   <footer className="jd-end">
                     <div className="jd-next-head">
-                      <h2 className="jd-next-kicker">{roleJobDetailNextKicker()}</h2>
+                      <h2 className="jd-next-kicker eyebrow eyebrow-action">{roleJobDetailNextKicker()}</h2>
                       {!job.is_favorite && <span className="jd-next-note">{roleJobDetailNextSaves()}</span>}
                     </div>
                     <ol className="jd-next-steps">

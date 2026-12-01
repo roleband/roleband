@@ -67,7 +67,7 @@ export function ScopeGuideButton({ className = "" }: { className?: string }) {
       >
         <div className="scope-guide-head">
           <div>
-            <div className="scope-guide-eyebrow">{profileScopeGuideRadarGuide()}</div>
+            <div className="eyebrow eyebrow-action">{profileScopeGuideRadarGuide()}</div>
             <h2>{profileScopeGuideHowYourRadarWorks2()}</h2>
           </div>
           <Button variant="icon" aria-label={profileScopeGuideCloseGuide()} onClick={() => setOpen(false)}>

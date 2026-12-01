@@ -302,9 +302,9 @@ export function InterviewDialog({ card, interview, moving = false, onCancel, onS
           <p className="app-interview-zone">{applicationsInterviewZone({ zone: timeZone(now) })}</p>
 
           <section className="app-interview-optional" aria-label={applicationsInterviewOptional()}>
-            <p className="eyebrow eyebrow-muted app-interview-optional-head" aria-hidden="true">{applicationsInterviewOptional()}</p>
+            <p className="ledger-form-group-label app-interview-optional-head" aria-hidden="true">{applicationsInterviewOptional()}</p>
             <div className="app-interview-field">
-              <p id={roundId} className="eyebrow eyebrow-muted app-interview-label">{applicationsInterviewRound()}</p>
+              <p id={roundId} className="ledger-form-group-label app-interview-label" data-selection="chrome">{applicationsInterviewRound()}</p>
               <div className="app-interview-picks" role="group" aria-labelledby={roundId}>
                 {rounds.map((name) => (
                   <FilterChip key={name} selected={named === name} onClick={() => toggleRound(name)}>{name}</FilterChip>
@@ -341,7 +341,7 @@ export function InterviewDialog({ card, interview, moving = false, onCancel, onS
               </div>
             </div>
             <div className="app-interview-field">
-              <p id={formatId} className="eyebrow eyebrow-muted app-interview-label">{applicationsInterviewFormat()}</p>
+              <p id={formatId} className="ledger-form-group-label app-interview-label" data-selection="chrome">{applicationsInterviewFormat()}</p>
               <div className="app-interview-picks" role="group" aria-labelledby={formatId}>
                 {FORMATS.map(([value, name]) => (
                   <FilterChip key={value} selected={format === value} onClick={() => setFormat(format === value ? "" : value)}>

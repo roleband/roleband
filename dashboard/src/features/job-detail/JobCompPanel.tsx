@@ -292,7 +292,7 @@ export function JobCompDock({ job }: { job: Job }) {
   const widths = segmentWidths(pkg);
   return (
     <div className="pkg-mini">
-      <div className="pkg-mini-eyebrow">{headlineLabel}</div>
+      <div className="pkg-mini-eyebrow eyebrow eyebrow-action">{headlineLabel}</div>
       <div className="big">
         {span(headline, headlineCurrency)}
         {headlineUnit && <span className="pkg-per">{headlineUnit}</span>}
