@@ -982,7 +982,9 @@ test("moving into Interviewing asks when the interview is, and records it with t
 
 test("the interview form fits the window: the times beside the month on a laptop, under it on a phone, and Save always in view", async ({ page, isMobile }) => {
   test.skip(isMobile, "phones are not supported: on the phone device the form's opening never settles");
-  // The real clock: a fixed one would hold the dialog's opening animation still.
+  // A running clock, set in November so the form opens on November's six
+  // weeks: a fixed one would hold the dialog's opening animation still.
+  await page.clock.setSystemTime(new Date(2026, 10, 4, 10, 0));
   await installPipeline(page);
   const openForm = async () => {
     await page.goto("/pipeline/board");
