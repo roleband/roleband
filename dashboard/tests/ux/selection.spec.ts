@@ -236,7 +236,6 @@ test("selecting the whole board copies the roles and none of the instruments", a
   expect(shell).toContain("Staff Product Manager, API");   // the roles survive
   expect(shell).not.toContain("⌘ K");                      // the palette hint does not
   expect(shell).not.toMatch(/\bopen\b\s*$/);               // nor a top-bar count's unit
-  expect(shell).not.toContain("Page 1 of");                // nor the pager
   expect(shell).not.toContain("LOCATION");                 // nor the column heads
 });
 

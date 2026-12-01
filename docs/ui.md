@@ -534,6 +534,7 @@ writing a box, label or table of a screen's own:
 | A list of facts as terms and values (`dl`). Only where a role's page is drawn, since its sheet loads with Job detail | `.kv` | `features/job-detail/job-detail.css` |
 | A tile with one figure: label, figure and a line under it | `.kpi`, `.kpi-l`, `.kpi-n`, `.kpi-s` | `design/dataviz.css` |
 | A one-line note where a list or panel has nothing to show, or its read failed | `.empty-hint` | `design/overlays.css` |
+| The page numbers under a long list, drawn by `patterns/Pager` and styled nowhere else: their list, a page, the current page (marked as a chosen tab is, not a control) and a gap | `.pager-pages`, `.pager-page`, `.pager-current`, `.pager-gap` | `patterns/Pager.css` |
 
 `.data-table` and the `.kpi` classes apply only under a root marked
 `data-design-system="app"`; the others apply anywhere.

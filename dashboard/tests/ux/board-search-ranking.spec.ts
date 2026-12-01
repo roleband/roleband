@@ -39,7 +39,8 @@ test("sorting by a column sends sort + order to the server and resets to page on
   const params = () => new URL(jobRequests[jobRequests.length - 1]).searchParams;
 
   // Advance to page 2 so we can prove sorting resets pagination.
-  await page.getByRole("button", { name: /Next/ }).click();
+  await page.getByRole("navigation", { name: msg("shared-pager-label") })
+    .getByRole("button", { name: msg("shared-pager-page", { page: 2 }) }).click();
   await expect.poll(() => params().get("offset")).toBe("20");
 
   // Pick "Location" from the sort control: server gets the new field...
@@ -477,20 +478,22 @@ test("the pager pages the related section only, and a collapsed direct response 
 
   // Collapsed: 1 exact row, nothing to page.
   await expect(page.getByRole("heading", { name: msg("radar-exact-head", { count: 1 }) })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Next/ })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: msg("shared-pager-label") })).toHaveCount(0);
 
   // Expanded: the pager appears with the RELATED count as its authority.
   await page.getByRole("button", { name: msg("radar-show-other", { count: 60 }) }).click();
-  await expect(page.getByText("Page 1 of 3")).toBeVisible();
-  await page.getByRole("button", { name: "Next", exact: true }).click();
-  await expect(page.getByText("Page 2 of 3")).toBeVisible();
+  const pages = page.getByRole("navigation", { name: msg("shared-pager-label") });
+  await expect(pages.locator("[aria-current=page]")).toHaveText("1");
+  await expect(pages.getByRole("button", { name: msg("shared-pager-page", { page: 3 }) })).toBeVisible();
+  await pages.getByRole("button", { name: msg("shared-pager-page", { page: 2 }) }).click();
+  await expect(pages.locator("[aria-current=page]")).toHaveText("2");
   await expect(page.getByRole("heading", { name: msg("radar-exact-head", { count: 1 }) })).toBeVisible();
   await expect.poll(() => requests.some((url) => {
     const params = new URL(url).searchParams;
     return params.get("offset") === "20" && params.get("include_related") === "true";
   })).toBe(true);
-  await page.getByRole("button", { name: "Previous", exact: true }).click();
-  await expect(page.getByText("Page 1 of 3")).toBeVisible();
+  await pages.getByRole("button", { name: msg("shared-pager-page", { page: 1 }) }).click();
+  await expect(pages.locator("[aria-current=page]")).toHaveText("1");
 });
 
 test("a truncated direct response names the related section, not the exact count", async ({ page }) => {

@@ -239,7 +239,17 @@ test("a full page of roles lives in the page flow, pager included", async ({ pag
       .sort();
     return {
       pagerVisible: pager.top >= mainBox.top && pager.bottom <= mainBox.bottom + 1,
-      pagerText: document.querySelector(".pager span")?.textContent,
+      pagerCurrent: document.querySelector(".pager [aria-current=page]")?.textContent,
+      // What a select-all over the pager copies: its numbers are chrome.
+      pagerCopies: (() => {
+        const selection = window.getSelection()!;
+        selection.removeAllRanges();
+        selection.selectAllChildren(document.querySelector(".pager")!);
+        const text = selection.toString().trim();
+        selection.removeAllRanges();
+        return text;
+      })(),
+      pagerLast: [...document.querySelectorAll(".pager li")].at(-1)?.textContent,
       clipped,
       sticky,
       overflowsX: main.scrollWidth > main.clientWidth,
@@ -247,12 +257,48 @@ test("a full page of roles lives in the page flow, pager included", async ({ pag
   });
   // Scrolled to the end, the pager stands after row 20 like any page content.
   expect(flow.pagerVisible).toBe(true);
-  expect(flow.pagerText).toContain("Page 1 of 11");
+  expect(flow.pagerCurrent).toBe("1");
+  expect(flow.pagerLast).toBe("11");
+  expect(flow.pagerCopies).toBe("");
   expect(flow.clipped).toBe(0);
   // The full pinned set, and nothing else: the docked toolbar, the register,
   // the column head.
   expect(flow.sticky).toEqual(["board-toolbar", "list-head", "rail-shell-rail"]);
   expect(flow.overflowsX).toBe(false);
+});
+
+test("a page chosen from the keyboard keeps focus in the pager while the next page loads", async ({ page }) => {
+  // The chosen number becomes the current mark; focus goes to that mark, not
+  // to the document, so Tab goes on to the next number. The slow answer for
+  // the next page lets the screen show whatever it shows while loading.
+  await page.setViewportSize({ width: 1600, height: 800 });
+  await page.route("/api/jobs?**", async (route) => {
+    const offset = Number(new URL(route.request().url()).searchParams.get("offset") ?? 0);
+    if (offset > 0) await new Promise((resolve) => setTimeout(resolve, 400));
+    return route.fulfill({
+      json: {
+        ...jobListFixture,
+        total: 216,
+        items: Array.from({ length: 20 }, (_, i) => ({
+          ...jobFixture,
+          id: 2000 + offset + i,
+          title: `Role ${offset + i} Group Product Manager`,
+        })),
+      },
+    });
+  });
+  await page.goto("/");
+  await expect(page.locator(".job-row").first()).toBeVisible();
+
+  const pager = page.getByRole("navigation", { name: msg("shared-pager-label") });
+  await pager.getByRole("button", { name: msg("shared-pager-page", { page: 2 }) }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Role 20 Group Product Manager")).toBeVisible();
+  const current = pager.locator("[aria-current=page]");
+  await expect(current).toHaveText("2");
+  await expect(current).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(pager.getByRole("button", { name: msg("shared-pager-page", { page: 3 }) })).toBeFocused();
 });
 
 /* The row is a two-line grid, and the city gets the room it needs.

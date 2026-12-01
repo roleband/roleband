@@ -1,0 +1,52 @@
+/* The page numbers under a long list (patterns/Pager.tsx). Loaded with the
+   pager, so a screen without one does not carry it; the row's place under the
+   list is `.pager` in design/surfaces.css. */
+
+.pager-pages {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A page number is a ui/Button of the icon variant at the bar rank: its
+   number alone at rest, an edge under the pointer. The current page and a gap
+   take the same box, so the row keeps its rhythm. */
+.pager-page,
+.pager-gap {
+  min-width: var(--app-control-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.pager-gap {
+  display: inline-block;
+  color: var(--app-text-faint);
+  font-size: var(--app-type-meta);
+  text-align: center;
+}
+
+/* The current page is marked as the chosen word of a tab bar is: its ink and
+   a short bar at its foot. It is not a control. */
+.pager-current {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--app-control-sm);
+  padding: 0 var(--app-control-sm-pad);
+  color: var(--app-chosen-text);
+  font-family: var(--app-font-sans);
+  font-size: var(--app-type-meta);
+  font-weight: var(--app-weight-ui);
+}
+
+.pager-current::after {
+  content: "";
+  position: absolute;
+  inset: auto var(--app-space-2) 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--app-chosen-mark);
+}
