@@ -154,15 +154,16 @@ describe("the board filter register", () => {
 
     await user.click(screen.getByRole("button", { name: "More filters" }));
     const tracks = screen.getAllByRole("group").filter((g) => g.classList.contains("ui-seg"));
-    expect(tracks.map((g) => g.getAttribute("aria-label"))).toEqual([msg("radar-filter-listed-within"), "Showing"]);
+    expect(tracks.map((g) => g.getAttribute("aria-label"))).toEqual(["Showing", msg("radar-filter-listed-within")]);
   });
 
-  /* The MODE, last and lowest. Open roles IS the board — its count is the top
-     bar's, and that count is the link back — so Closed and Not-for-me belong
-     at the foot of the drawer a reader opens on purpose, never in a strip
-     above every list. No segmented lens sits at the TOP of the column
-     ("Status", "Visibility"). */
-  it("holds the mode at the foot of the drawer, and never at the head of the column", async () => {
+  /* The MODE sits in the drawer a reader opens on purpose, never in a strip
+     above every list: Open roles IS the board (its count is the top bar's,
+     and that count is the link back). Inside the drawer it stands directly
+     above Listed within, the two filters that decide which roles are in the
+     list at all. No segmented lens sits at the TOP of the column ("Status",
+     "Visibility"). */
+  it("holds the mode in the drawer directly above Listed within, never at the head of the column", async () => {
     const user = userEvent.setup();
     renderFilters();
     for (const name of ["Status", "Visibility", "Show"]) {
@@ -171,10 +172,10 @@ describe("the board filter register", () => {
     expect(screen.queryByRole("group", { name: "Showing" })).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "More filters" }));
-    const showing = screen.getByRole("group", { name: "Showing" });
-    // Last in the drawer: everything that narrows the open board comes first.
-    const groups = screen.getAllByRole("group");
-    expect(groups[groups.length - 1]).toBe(showing);
+    const titles = Array.from(document.querySelectorAll(".filter-group"), (g) => g.querySelector("h3")?.textContent ?? "");
+    const at = titles.indexOf("Showing");
+    expect(at, "Showing is a group in the drawer").toBeGreaterThanOrEqual(0);
+    expect(titles[at + 1], "the next group is Listed within").toBe(msg("radar-filter-listed-within"));
   });
 
   it("makes the three populations exclusive by construction, and names the default first", async () => {

@@ -471,14 +471,15 @@ const said = (reason: string, words: string) =>
 const pageTop = (locator: Locator) => locator.evaluate((el) =>
   Math.round(el.getBoundingClientRect().top + document.querySelector(".main")!.scrollTop));
 
-test("Showing sits last in the filter column; Not for me lists the removed picks with both voices, nothing above the list", async ({ page }) => {
+test("Showing sits directly above Listed within; Not for me lists the removed picks with both voices, nothing above the list", async ({ page }) => {
   await installTopPicksRoutes(page);
   await page.goto("/top-picks");
   const firstRow = await pageTop(page.locator(".job-row").first());
   const group = await showing(page);
   await expect(group.getByRole("button")).toHaveText([msg("shell-nav-top-picks"), msg("shared-not-for-me")]);
-  const groups = page.locator(".board-filters [role=group]");
-  expect(await groups.last().getAttribute("aria-label")).toBe(msg("radar-filter-showing"));
+  const labels = await page.locator(".board-filters [role=group]").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")));
+  expect(labels[labels.indexOf(msg("radar-filter-showing")) + 1], "the control after Showing is Listed within")
+    .toBe(msg("radar-filter-listed-within"));
 
   const markedFacets = page.waitForResponse((response) => {
     const { pathname, searchParams } = new URL(response.url());

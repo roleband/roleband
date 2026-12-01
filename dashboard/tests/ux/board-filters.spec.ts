@@ -517,8 +517,8 @@ test("the way back leaves on its own, and a second dismissal moves it rather tha
 
 /* The MODE: which population the board is showing. Open roles is
    the board itself — the side bar's Radar entry links to it — and Closed and
-   Not-for-me sit at the FOOT of `More filters`, because a reader goes there on
-   purpose and comes back. They are exclusive by construction (one control,
+   Not-for-me sit in `More filters`, above Listed within, because a reader goes
+   there on purpose and comes back. They are exclusive by construction (one control,
    three positions), they count as one filter, and `?show=` carries them so the
    view is shareable and the top bar's plain `/` can undo them. */
 test("Not for me, reached from the drawer, restores a role and grows a standing rule", async ({
