@@ -51,6 +51,23 @@ describe("grewSince", () => {
 
   it("fires when a rename also adds one more", () => {
     expect(grewSince("names", names("a"), names("b", "c"))).toEqual(["b (new)", "c (new)"]);
+    expect(grewSince("names", names("old/Sheet.css :: .a"), names("new/Sheet.css :: .a", "new/Sheet.css :: .b")))
+      .toEqual(["new/Sheet.css :: .b (new)"]);
+  });
+
+  it("does not let a fixed entry pay for an unrelated new one", () => {
+    // One offender fixed, another admitted: the totals balance, the names do not.
+    expect(grewSince("names", names("a.css :: .fixed", "a.css :: .kept"), names("a.css :: .kept", "b.css :: .fresh")))
+      .toEqual(["b.css :: .fresh (new)"]);
+    // A habit cleared in one folder does not make room for another habit elsewhere.
+    expect(grewSince("counts", counts({ "features/a": { "literal-copy": 5 } }), counts({ "features/b": { "plural-ternary": 3 } })))
+      .toEqual(["features/b > plural-ternary: 3 (new)"]);
+    // The same habit, its folder renamed, is a move.
+    expect(grewSince("counts", counts({ "features/a": { "literal-copy": 5 } }), counts({ "features/b": { "literal-copy": 5 } })))
+      .toEqual([]);
+    // A retired import edge never pays for a new one.
+    const config = (file: string) => `export const LEGACY_EDGES = [\n  { file: '${file}', imports: 'src/api', why: 'old' },\n]\n`;
+    expect(grewSince("edges", config("src/a.ts"), config("src/b.ts"))).toEqual(["src/b.ts imports src/api (new)"]);
   });
 
   it("reads the rows of LEGACY_EDGES", () => {

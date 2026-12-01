@@ -60,11 +60,24 @@ function entries(kind: Kind, text: string): Map<string, number> {
   return out;
 }
 
-/** What `head` holds that `base` did not, when that is more than the change
- *  took out. Entries that left and entries that came in are matched by size:
- *  a rename or a move is one out and one in, and is not growth. A counter that
- *  was already there and went up is always growth. Returns the lines that say
- *  what grew, none when nothing did. */
+/** What an entry keeps when it only moved, or null when it cannot move. A
+ *  `file :: selector` name keeps its selector; a counter keeps its key below
+ *  the first level, so a sheet or folder may be renamed but a counter of one
+ *  habit never pays for another. Matching the whole remainder, not a total, is
+ *  what keeps a fixed entry from making room for an unrelated new one. */
+function movedAs(kind: Kind, name: string): string | null {
+  if (kind === "edges") return null;
+  if (kind === "names") {
+    const at = name.indexOf(" :: ");
+    return at < 0 ? null : name.slice(at);
+  }
+  return name.split(" > ").slice(1).join(" > ");
+}
+
+/** What `head` holds that `base` did not. A counter that was already there and
+ *  went up is growth. A new entry is not, when the change took out an entry it
+ *  only moved from (see `movedAs`) of at least its size; each entry taken out
+ *  pays for one. Returns the lines that say what grew, none when nothing did. */
 export function grewSince(kind: Kind, base: string, head: string): string[] {
   const before = entries(kind, base);
   const after = entries(kind, head);
@@ -73,14 +86,20 @@ export function grewSince(kind: Kind, base: string, head: string): string[] {
     const was = before.get(name);
     if (was !== undefined && size > was) grew.push(`${name}: ${was} -> ${size}`);
   }
-  const added = [...after].filter(([name, size]) => !before.has(name) && size > 0);
+  const added = [...after].filter(([name, size]) => !before.has(name) && size > 0).sort(([a], [b]) => (a < b ? -1 : 1));
   const removed = [...before].filter(([name]) => !after.has(name));
-  const sum = (rows: readonly (readonly [string, number])[]) => rows.reduce((n, [, size]) => n + size, 0);
-  if (sum(added) > sum(removed)) {
-    for (const [name, size] of added.sort(([a], [b]) => (a < b ? -1 : 1))) {
-      const entry = kind === "counts" ? `${name}: ${size}` : name;
-      grew.push(`${entry} (new)`);
+  const spent = new Set<string>();
+  for (const [name, size] of added) {
+    const key = movedAs(kind, name);
+    const from = key === null ? undefined : removed.find(
+      ([old, oldSize]) => !spent.has(old) && oldSize >= size && movedAs(kind, old) === key,
+    );
+    if (from) {
+      spent.add(from[0]);
+      continue;
     }
+    const entry = kind === "counts" ? `${name}: ${size}` : name;
+    grew.push(`${entry} (new)`);
   }
   return grew;
 }
