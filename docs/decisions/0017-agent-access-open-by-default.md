@@ -62,4 +62,5 @@ open, and the person switches off what they do not want.
   agents from that kind of change altogether.
 - **Choices per assistant from the start.** Needs a credential per assistant
   that the macOS engine does not have yet; the per-category choices do not
-  wait for it.
+  wait for it. Decision 0033 adds choices per app that narrow these, keyed by
+  the host the caller names.

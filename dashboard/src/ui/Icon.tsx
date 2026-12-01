@@ -14,6 +14,7 @@
 import {
   Activity,
   Link,
+  Lock,
   Ellipsis,
   MessageSquare,
   SquareKanban,
@@ -147,6 +148,8 @@ const ICONS = {
   panelExpand: PanelLeftOpen,
   cloud: Cloud,
   laptop: Laptop,
+  // A choice held back above this one, which it cannot open.
+  lock: Lock,
   pause: Pause,
   // Columns of cards: the pipeline's Board.
   board: SquareKanban,

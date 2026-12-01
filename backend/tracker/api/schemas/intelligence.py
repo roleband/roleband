@@ -36,7 +36,7 @@ from typing import Any, Literal
 
 from pydantic import ConfigDict, Field, RootModel
 
-from tracker.agents.config import CategoryChoice, GroupChoice
+from tracker.agents.config import App, AppCategoryChoice, CategoryChoice, GroupChoice
 from tracker.agents.operations.descriptor import ActionGroup, DataClass
 from tracker.api.schemas.base import Built
 from tracker.api.schemas.jobs import JobRow
@@ -335,11 +335,17 @@ class AgentAppState(Built):
 
     `connection` is what the host's own files say (`agent_hosts.connection`):
     null when it was never connected, and always null for `other`, which has
-    no files to read. `last_call_at` is the app's most recent recorded call."""
+    no files to read. `last_call_at` is the app's most recent recorded call.
 
-    app: Literal["claude-code", "codex", "other"]
+    `categories` and `groups` are the app's own choices, every category and
+    group named and a missing choice filled in as open. They only narrow the
+    choices for all apps: the app gets what both allow."""
+
+    app: App
     connection: Literal["connected", "outdated", "rule_missing", "read_only"] | None
     last_call_at: datetime | None
+    categories: dict[DataClass, AppCategoryChoice]
+    groups: dict[ActionGroup, GroupChoice]
 
 
 class AgentAccessResponse(Built):
