@@ -168,7 +168,7 @@ psycopg2-binary==2.9.13
     # via -r requirements.txt
 py-serializable==2.1.0
     # via cyclonedx-python-lib
-pycparser==3.0
+pycparser==3.12
     # via cffi
 pydantic==2.13.4
     # via
