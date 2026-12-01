@@ -302,9 +302,9 @@ export function JobDetail({
   /** The room in the side column for the Workspace's short lists. */
   const [beside, setBeside] = useState<HTMLElement | null>(null);
   // More like this is for choosing where to go next, so it stands open at the
-  // top of a posting and folds once the person is reading (the pay panel has
-  // left and its copy stands in the column), leaving the role's own facts
-  // beside the text. Opened while reading, it stays open for that posting.
+  // top of a posting and folds once the person is reading: with the scroll, as
+  // the side column travels to its stop line (readingChrome.ts), leaving the
+  // role's own facts beside the text. Opened while reading, it stays open for that posting.
   // Folded at the top, it is folded everywhere: a choice kept with the person's settings.
   const [similarFolded, setSimilarFolded] = useState(readSimilarFolded);
   const [reading, setReading] = useState(false);
@@ -335,24 +335,48 @@ export function JobDetail({
   // stopping with the hero's last line at the top. Measured again for each
   // tab: the posting's related roles sit between its tabs and its columns,
   // and the Workspace has nothing there.
+  // With or without tabs, a posting whose pay copy docks in the side column
+  // scrolls at least until the pay panel has wholly left: the copy grows as
+  // the panel goes, and a page that ended sooner would stop with the copy
+  // half grown over a strip of the panel still showing.
   useLayoutEffect(() => {
     const box = scrollRef.current;
-    if (!box || tab == null) return;
+    if (!box) return;
     let sized: HTMLElement | null = null;
     const fit = () => {
-      // From the hero's foot, where the tabs stand unheld: held, they sit at
-      // the top however far the columns under them have scrolled.
       const hero = box.querySelector<HTMLElement>(".jd-hero");
       const grid = box.querySelector<HTMLElement>(".jd-grid");
       if (sized && sized !== grid) sized.style.minHeight = "";
       sized = grid;
-      if (hero && grid) {
-        grid.style.minHeight = `${box.clientHeight - (grid.getBoundingClientRect().top - hero.getBoundingClientRect().bottom)}px`;
+      if (!hero || !grid) return;
+      const gridTop = grid.getBoundingClientRect().top;
+      let floor = 0;
+      // From the hero's foot, where the tabs stand unheld: held, they sit at
+      // the top however far the columns under them have scrolled.
+      if (tab != null) floor = box.clientHeight - (gridTop - hero.getBoundingClientRect().bottom);
+      const panel = grid.querySelector<HTMLElement>(".pkg-panel");
+      const dock = grid.querySelector<HTMLElement>(".jd-dock");
+      if (panel && dock && dock.offsetParent !== null) {
+        // Where the panel's foot leaves: under the held tabs, or the box's top.
+        const tabs = box.querySelector<HTMLElement>(".jd-tabs");
+        const held = tabs ? (parseFloat(getComputedStyle(tabs).top) || 0) + tabs.getBoundingClientRect().height : 0;
+        // What the page scrolls after the grid, which the grid's height leaves
+        // alone. Read with the grid at least the window's height: a page
+        // shorter than the window counts the window's empty foot as more page.
+        grid.style.minHeight = `${box.clientHeight}px`;
+        const after = box.scrollHeight - (grid.getBoundingClientRect().bottom - box.getBoundingClientRect().top + box.scrollTop);
+        // A pixel over: a scroll lands on whole device pixels, and one short
+        // would leave the panel's edge as a line under the bar.
+        floor = Math.max(floor, Math.ceil(panel.getBoundingClientRect().bottom - gridTop + box.clientHeight - held - after) + 1);
       }
+      grid.style.minHeight = floor > 0 ? `${floor}px` : "";
     };
     fit();
     const watch = new ResizeObserver(fit);
     watch.observe(box);
+    // The pay panel comes and goes with what the posting says.
+    const main = box.querySelector<HTMLElement>(".jd-main");
+    if (main) watch.observe(main);
     return () => {
       watch.disconnect();
       if (sized) sized.style.minHeight = "";
@@ -443,10 +467,14 @@ export function JobDetail({
   const [dockEl, setDockEl] = useState<HTMLElement | null>(null);
   const [roleEl, setRoleEl] = useState<HTMLElement | null>(null);
   const [tabsEl, setTabsEl] = useState<HTMLElement | null>(null);
+  const [foldEl, setFoldEl] = useState<HTMLElement | null>(null);
   useStuckTabs(tabsEl);
   useReadingChrome(
     scrollRef,
-    { title: titleEl, main: mainEl, dock: dockEl, role: roleEl, under: tabsEl },
+    {
+      title: titleEl, main: mainEl, dock: dockEl, role: roleEl, under: tabsEl,
+      fold: foldEl, followFold: !similarFolded && openedWhileReading !== job?.id,
+    },
     setReading,
   );
 
@@ -765,7 +793,7 @@ export function JobDetail({
                     </div>
                     {/* The rows stay in the page while folded, out of sight and out
                         of reach, so the fold closes as smoothly as it opens. */}
-                    <div className="similar-fold" data-shut={similarShut || undefined} inert={similarShut}>
+                    <div className="similar-fold" ref={setFoldEl} data-shut={similarShut || undefined} inert={similarShut}>
                       <div className="similar-groups">
                         {cross.length > 0 && (
                           <div className="similar-group">

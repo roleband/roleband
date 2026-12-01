@@ -1174,6 +1174,19 @@ li.jd-next .jd-next-title:focus-visible {
     visibility 0s var(--app-duration-slow);
 }
 
+/* Folding with the scroll (readingChrome.ts sets `data-folding`, the row's
+   share and `--jd-fold`, 0 to 1): the scroll is the motion, so the fold takes
+   no time of its own, which would leave the column taller than its room for
+   as long as it ran. Part of the way, the rows are clipped to the row. */
+.similar-fold[data-folding] {
+  opacity: calc(1 - var(--jd-fold, 0));
+  transition: none;
+}
+
+.similar-fold[data-folding] > .similar-groups {
+  overflow: hidden;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .similar-fold,
   .similar-fold[data-shut] {
