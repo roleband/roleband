@@ -470,8 +470,6 @@ profile-summary-step-see-your-radar = { $choice ->
 ## features/scope/walk/Walk.tsx
 # kind=sentence note="Beside the step tabs while the steps after the first three are locked"
 profile-walk-locked-reason = The other steps open once you answer the first three.
-# kind=label note="Beside the question of a step the walk can be finished without (Discipline, World)"
-profile-walk-optional = Optional
 # kind=button note="The forward button of an optional step while it still keeps everything; skipping keeps every choice"
 profile-walk-skip = Skip
 # kind=label wording=as-is
@@ -676,13 +674,13 @@ profile-walk-steps-your-bases-and-how-far = Your bases, and how far you'd go
 # kind=tooltip
 profile-walk-steps-any-particular-roles = Which disciplines?
 # kind=sentence
-profile-walk-steps-every-role-of-each-kind = Pick the disciplines to focus on, or skip to include every one.
+profile-walk-steps-every-role-of-each-kind = Optional. Pick the disciplines to focus on, or skip to include every one.
 # kind=status note="The gist under the Disciplines step of the walk"
 profile-walk-steps-particular-roles-or-any-that = Some disciplines, or every one
 # kind=tooltip wording=as-is
 profile-walk-steps-anything-you-care-about-or = Anything you care about, or want to avoid?
 # kind=sentence
-profile-walk-steps-the-fields-and-industries-the = Fields and industries to look for or avoid. Skip it to rule nothing out.
+profile-walk-steps-the-fields-and-industries-the = Optional. Fields and industries to look for or avoid. Skip it to rule nothing out.
 # kind=status
 profile-walk-steps-topics-to-look-for-and = Worlds to look for, and worlds to drop
 

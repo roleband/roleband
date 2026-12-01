@@ -320,7 +320,6 @@ profile-summary-step-see-your-radar = { $choice ->
 
 ## features/scope/walk/Walk.tsx
 profile-walk-locked-reason = Los demás pasos se abren cuando respondas las tres primeras preguntas.
-profile-walk-optional = Opcional
 profile-walk-skip = Omitir
 profile-walk-summary = Resumen
 profile-walk-what-your-radar-looks-for = Lo que busca tu radar
@@ -439,10 +438,10 @@ profile-walk-steps-where-do-you-want-to = ¿Dónde quieres trabajar?
 profile-walk-steps-where-you-re-based-and = Dónde vives y hasta dónde irías por el puesto adecuado.
 profile-walk-steps-your-bases-and-how-far = Tus bases y hasta dónde irías
 profile-walk-steps-any-particular-roles = ¿Qué disciplinas?
-profile-walk-steps-every-role-of-each-kind = Elige en qué disciplinas enfocarte, u omítelo para incluirlas todas.
+profile-walk-steps-every-role-of-each-kind = Opcional. Elige en qué disciplinas enfocarte, u omítelo para incluirlas todas.
 profile-walk-steps-particular-roles-or-any-that = Algunas disciplinas, o todas
 profile-walk-steps-anything-you-care-about-or = ¿Algo que te importe o que quieras evitar?
-profile-walk-steps-the-fields-and-industries-the = Campos e industrias que buscar o evitar. Omítelo para no descartar nada.
+profile-walk-steps-the-fields-and-industries-the = Opcional. Campos e industrias que buscar o evitar. Omítelo para no descartar nada.
 profile-walk-steps-topics-to-look-for-and = Ámbitos que buscar y ámbitos que descartar
 
 ## features/scope/walk/walkModel.ts (by hand)

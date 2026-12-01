@@ -2,7 +2,6 @@ import "../ScopeSection.css";
 import "./walk.css";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Badge } from "../../../ui/Badge";
 import { Button } from "../../../ui/Button";
 import { TabBar, type TabBarItem } from "../../../ui/TabBar";
 import { ResourceLoadState } from "../../../ui/ResourceLoadState";
@@ -26,7 +25,6 @@ import {
   profileWalkContinueReasonLevel,
   profileWalkContinueReasonWhere,
   profileWalkLockedReason,
-  profileWalkOptional,
   profileWalkSkip,
   profileWalkSteps,
   profileWalkSummary,
@@ -391,7 +389,6 @@ export function Walk({ setup }: { setup?: WalkSetup } = {}) {
                   <h2 className="scope-step-title" id={`walk-step-${view}`} tabIndex={-1} ref={headingRef}>
                     {current.title}
                   </h2>
-                  {current.optional && <Badge tone="neutral" variant="outline" size="sm">{profileWalkOptional()}</Badge>}
                 </div>
                 <p className="scope-step-note">{current.note}</p>
               </header>

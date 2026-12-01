@@ -1748,32 +1748,37 @@ it("an answered step and an optional one show no reason beside Continue", async 
   }
 });
 
-/* Discipline and World can be passed by, and say so: the label beside the
-   question, and a quieter Skip beside Continue for as long as the step keeps
-   everything. Continue stays, so a reader who presses it from habit moves on
+/* Discipline and World can be passed by, and say so: the note under the
+   question opens with "Optional.", and a quieter Skip sits beside Continue for
+   as long as the step keeps everything. The note carries it alone: no badge
+   beside the question restates it. Continue stays, so a reader who presses it from habit moves on
    the same way; narrowing takes Skip away. */
 it("an optional step says so, and offers Skip beside Continue until the step narrows something", async () => {
   load.mockResolvedValue(catalog(FRESH));
   const user = userEvent.setup();
   renderSetup();
   await screen.findByRole("complementary", { name: "Your progress" });
-  const optional = () => screen.queryByText("Optional");
-  expect(optional()).toBeNull();
+  const note = () => document.querySelector(".walk-card-head .scope-step-note")!;
+  const optional = () => /^Optional\./.test(note().textContent ?? "");
+  expect(optional()).toBe(false);
 
   await user.click(screen.getByLabelText("Leading a team"));
   await user.click(screen.getByRole("button", { name: "Continue" }));
-  expect(optional()).toBeNull();
+  expect(optional()).toBe(false);
   await user.click(screen.getByRole("button", { name: /^Staff/ }));
   await user.click(screen.getByRole("button", { name: "Continue" }));
   await user.type(screen.getByLabelText("Where are you based?"), "silicon");
   await user.click(screen.getByRole("button", { name: "Add Silicon Valley" }));
-  expect(optional()).toBeNull();
+  expect(optional()).toBe(false);
   await user.click(screen.getByRole("button", { name: "Continue" }));
 
-  // Discipline: marked in its head, beside the question.
+  // Discipline: the note under the question says it, and nothing else in the head does.
   const roles = screen.getByRole("region", { name: msg("profile-walk-steps-any-particular-roles") });
-  expect(within(roles).getByText("Optional").closest("header")).toContainElement(screen.getByRole("heading", { name: msg("profile-walk-steps-any-particular-roles") }));
-  expect(within(roles).getByText(msg("profile-walk-steps-every-role-of-each-kind"))).toBeVisible();
+  const rolesNote = within(roles).getByText(msg("profile-walk-steps-every-role-of-each-kind"));
+  expect(rolesNote).toBeVisible();
+  expect(rolesNote.closest("header")).toContainElement(screen.getByRole("heading", { name: msg("profile-walk-steps-any-particular-roles") }));
+  expect(optional()).toBe(true);
+  expect(roles.querySelector("header .ui-badge")).toBeNull();
   const skip = screen.getByRole("button", { name: "Skip" });
   const advance = screen.getByRole("button", { name: "Continue" });
   expect(skip).toBeEnabled();
@@ -1794,8 +1799,8 @@ it("an optional step says so, and offers Skip beside Continue until the step nar
 
   // World: the same, and a pick makes it Continue; setup's Summary follows.
   const subjects = screen.getByRole("region", { name: "Anything you care about, or want to avoid?" });
-  expect(within(subjects).getByText("Optional")).toBeVisible();
-  expect(within(subjects).getByText(/Skip it to rule nothing out\./)).toBeVisible();
+  expect(within(subjects).getByText(/^Optional\. .*Skip it to rule nothing out\.$/)).toBeVisible();
+  expect(subjects.querySelector("header .ui-badge")).toBeNull();
   expect(screen.getByRole("button", { name: "Skip" })).toBeEnabled();
   await user.click(within(screen.getByRole("group", { name: "Interested in" })).getByLabelText("AI & Machine Learning"));
   expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
@@ -1810,7 +1815,7 @@ it("in Profile's walk, World untouched offers Skip beside Done, and narrowed onl
   renderWalk();
   await screen.findByRole("complementary", { name: "Your progress" });
   await user.click(stripButton("World"));
-  expect(screen.getByText("Optional")).toBeVisible();
+  expect(screen.getByText(/^Optional\. /)).toBeVisible();
   expect(screen.getByRole("button", { name: "Skip" })).toBeEnabled();
   expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
   await user.click(within(screen.getByRole("group", { name: "Interested in" })).getByLabelText("AI & Machine Learning"));
