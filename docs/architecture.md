@@ -1696,7 +1696,8 @@ same transaction as every step write.
 the rows it changes.
 A step may carry a kind: `tailor_cv` is the step the engine adds the first
 time a role reaches Researching or Networking, once per role
-(`pursuits.cv_step_added_at`), while the view choice `pipeline.tailor-cv-step`
+(`pursuits.cv_step_added_at`, also set by a first move to Applied or later, so
+a role applied to first never gets it), while the view choice `pipeline.tailor-cv-step`
 is on and the role holds no CV. `_write_pursuit` adds it with the stage move,
 and ticks it when the role reaches Applied or later; rewording it clears the
 kind ([0034](decisions/0034-a-role-keeps-the-cv-sent-with-it.md)).
@@ -1704,7 +1705,8 @@ A role holds at most one CV, a `pursuit_documents` row with its file in the
 data folder's `role-documents` directory (`tracker/agents/role_cv.py`). The
 person's dashboard adds, reads and discards it through
 `/api/jobs/{job_id}/pursuit/cv`; no agent operation reaches it. Keeping one
-ticks the `tailor_cv` step, and the move to Applied marks it sent.
+ticks the `tailor_cv` step, and the move to Applied marks it sent; one kept
+after that move is marked sent as it is kept.
 The role's page saves the notes over the text it started from (`notes_was`):
 notes written elsewhere meanwhile are refused with `notes-moved`, and the page
 merges the two and saves again. The person's saves from the page fold into

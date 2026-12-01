@@ -588,6 +588,17 @@ describe("the role's CV", () => {
     expect(api.attachCv).not.toHaveBeenCalled();
     expect(emptyPage()).not.toBeNull();
   });
+
+  it("says why the engine refused a CV, and keeps the empty page", async () => {
+    detail = at("researching");
+    vi.mocked(api.attachCv).mockRejectedValueOnce(new ApiError("held", 409, "cv-held"));
+    renderPosting(posting({ is_favorite: true, pursuit: pursuit("researching") }), "workspace");
+    await waitFor(() => expect(emptyPage()).not.toBeNull());
+    await choose(new File(["my CV"], "cv.pdf", { type: "application/pdf" }));
+    expect(await screen.findByText(msg("error-cv-held"))).toBeInTheDocument();
+    expect(emptyPage()).not.toBeNull();
+    expect(within(column()).queryByText(msg("applications-cv-ready"))).toBeNull();
+  });
 });
 
 describe("one write, one read", () => {

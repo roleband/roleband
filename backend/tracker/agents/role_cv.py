@@ -26,7 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tracker.agents.pursuits import lock_role_writes, tick_tailor_step
+from tracker.agents.pursuits import APPLIED_STAGES, lock_role_writes, tick_tailor_step
 from tracker.db.models import Pursuit, PursuitDocument
 from tracker.picks.background import DOCUMENT_TYPES, MAX_DOCUMENT_BYTES
 from tracker.platform.paths import DATA_DIR
@@ -135,6 +135,8 @@ async def attach_cv(
     row = PursuitDocument(
         pursuit_id=pursuit.id, kind=CV, filename=name, media_type=media_type, size_bytes=len(content),
         sha256=digest, stored_name=stored_name, attached_at=now,
+        # Kept once the role is applied to, it is the CV that went with it.
+        sent_at=now if pursuit.stage in APPLIED_STAGES else None,
     )
     session.add(row)
     try:

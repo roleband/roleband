@@ -26,12 +26,12 @@
   transition: transform var(--app-duration-fast) var(--app-ease), border-color var(--app-duration-fast) var(--app-ease);
 }
 
-.ui-file-sheet:hover:not(:disabled),
+.ui-file-sheet:hover:not([aria-disabled="true"]),
 .ui-file-page:focus-within .ui-file-sheet {
   transform: translateY(-2px);
 }
 
-.ui-file-sheet:hover:not(:disabled) {
+.ui-file-sheet:hover:not([aria-disabled="true"]) {
   border-color: var(--app-border-strong);
 }
 
@@ -139,7 +139,7 @@
   text-align: center;
 }
 
-.ui-file-empty:hover:not(:disabled) {
+.ui-file-empty:hover:not([aria-disabled="true"]) {
   color: var(--app-text);
 }
 
@@ -150,7 +150,7 @@
   color: var(--app-chosen-text);
 }
 
-.ui-file-empty:disabled {
+.ui-file-empty[aria-disabled="true"] {
   cursor: progress;
 }
 
@@ -164,7 +164,7 @@
     transition: none;
   }
 
-  .ui-file-sheet:hover:not(:disabled),
+  .ui-file-sheet:hover:not([aria-disabled="true"]),
   .ui-file-page:focus-within .ui-file-sheet,
   .ui-file-corner {
     transform: none;

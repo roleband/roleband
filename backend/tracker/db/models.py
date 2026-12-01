@@ -1290,9 +1290,10 @@ class Pursuit(Base):
     next_action_due: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True, index=True
     )
-    # When the role was given its Tailor your CV step. Set once, so a role
-    # that leaves Researching and comes back, or whose step was deleted, is
-    # not given another.
+    # When the role was given its Tailor your CV step, or first reached an
+    # applied stage without one. Set once, so a role that leaves Researching
+    # and comes back, whose step was deleted, or that was applied to before it
+    # was prepared, is not given another.
     cv_step_added_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

@@ -199,6 +199,7 @@ export function usePostingPipeline(
         />
         {tab === "workspace" && detail && (
           <CvSection
+            key={card.job_id}
             jobId={card.job_id}
             cv={detail.cv}
             preparing={PREPARING.has(card.stage)}

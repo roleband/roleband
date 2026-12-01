@@ -157,6 +157,17 @@ export function CvSection({ jobId, cv, preparing, now, onAttach, onDiscard }: {
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  // An attach or a discard swaps the page for another element: the keyboard
+  // moves to the one that replaces it, unless it is somewhere else by then.
+  // While the computer's file chooser hands a file over, nothing holds it.
+  const refocus = useRef(false);
+  const cvId = cv?.id ?? null;
+  useEffect(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    box.current?.querySelector<HTMLElement>(".ui-file-sheet")?.focus();
+  }, [cvId]);
   if (!cv && !preparing) return null;
 
   const download = async (kept: ApplicationCv) => {
@@ -168,8 +179,10 @@ export function CvSection({ jobId, cv, preparing, now, onAttach, onDiscard }: {
   };
   const attach = async (file: File) => {
     setBusy(true);
+    const held = document.activeElement;
+    refocus.current = !held || held === document.body || (box.current?.contains(held) ?? false);
     try {
-      await onAttach(file);
+      if (!(await onAttach(file))) refocus.current = false;
     } finally {
       setBusy(false);
     }
@@ -179,7 +192,7 @@ export function CvSection({ jobId, cv, preparing, now, onAttach, onDiscard }: {
   return (
     <>
       <div className="section-title">{applicationsCvTitle()}</div>
-      <div className="app-cv">
+      <div className="app-cv" ref={box}>
         {cv ? (
           <FilePage
             label={applicationsCvOpen()}
@@ -209,7 +222,10 @@ export function CvSection({ jobId, cv, preparing, now, onAttach, onDiscard }: {
           onClose={() => setReading(false)}
           onDiscard={() => {
             setReading(false);
-            void onDiscard(cv);
+            refocus.current = true;
+            void onDiscard(cv).then((gone) => {
+              if (!gone) refocus.current = false;
+            });
           }}
         />
       )}

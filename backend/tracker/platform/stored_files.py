@@ -9,6 +9,7 @@ from pathlib import Path
 
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import SessionTransaction
 
 
 def _inside(folder: Path, name: str) -> Path:
@@ -39,17 +40,29 @@ def write_new(folder: Path, name: str, content: bytes) -> Path:
 
 
 def unlink_unless_committed(session: AsyncSession, path: Path) -> None:
-    """Delete the file at `path` if the transaction that names it rolls back,
-    so no file stays on disk without the row that finds it."""
+    """Delete the file at `path` unless the transaction that names it commits,
+    so no file stays on disk without the row that finds it. A session closed
+    with the transaction open ends it as a rollback does, and fires no
+    rollback event, so the end of the transaction is what is watched. A
+    savepoint inside it fires the commit and end events too, and is neither
+    the commit nor the end."""
+    sync = session.sync_session
+    root = sync.get_transaction() or sync.begin()
     committed = False
+    ended = False
 
     def keep(_session: object) -> None:
         nonlocal committed
-        committed = True
+        if sync.get_transaction() is root and not sync.in_nested_transaction():
+            committed = True
 
-    def drop(_session: object) -> None:
+    def end(_session: object, transaction: SessionTransaction) -> None:
+        nonlocal ended
+        if ended or transaction is not root:
+            return
+        ended = True
         if not committed:
             path.unlink(missing_ok=True)
 
-    event.listen(session.sync_session, "after_commit", keep, once=True)
-    event.listen(session.sync_session, "after_rollback", drop, once=True)
+    event.listen(sync, "after_commit", keep)
+    event.listen(sync, "after_transaction_end", end)

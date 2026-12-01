@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, api, type ApplicationCv } from "../../api";
@@ -209,5 +209,104 @@ describe("the CV reader", () => {
     await userEvent.click(page());
     expect(await within(reader(cv)!).findByText(msg("error-cv-not-found"))).toBeInTheDocument();
     expect(within(reader(cv)!).queryByRole("button", { name: msg("common-try-again") })).toBeNull();
+  });
+});
+
+describe("the keyboard, and files let go elsewhere", () => {
+  /** The section as the posting draws it, drawn again with the CV it reads next. */
+  function drawn(cv: ApplicationCv | null, onAttach: (file: File) => Promise<boolean>, onDiscard = vi.fn(async () => true)) {
+    const tree = (kept: ApplicationCv | null) => (
+      <ToastProvider>
+        <CvSection jobId={101} cv={kept} preparing now={NOW} onAttach={onAttach} onDiscard={onDiscard} />
+      </ToastProvider>
+    );
+    const view = render(tree(cv));
+    return { show: (next: ApplicationCv | null) => view.rerender(tree(next)), view, onDiscard };
+  }
+  const fileInput = () => document.querySelector<HTMLInputElement>('input[type="file"]')!;
+
+  it("moves the keyboard to the page that replaces the one pressed, after adding and after discarding", async () => {
+    vi.mocked(api.cvFile).mockResolvedValue(PDF);
+    const cv = keptCv();
+    const onAttach = vi.fn(async () => true);
+    const { show, onDiscard } = drawn(null, onAttach);
+    emptyPage()!.focus();
+    await userEvent.upload(fileInput(), new File(["my CV"], "cv.pdf"));
+    await waitFor(() => expect(onAttach).toHaveBeenCalled());
+    show(cv);
+    await waitFor(() => expect(page()).toHaveFocus());
+
+    await userEvent.click(page());
+    await userEvent.click(within(reader(cv)!).getByRole("button", { name: msg("applications-cv-discard-label") }));
+    await userEvent.click(screen.getByRole("button", { name: msg("applications-cv-discard") }));
+    expect(onDiscard).toHaveBeenCalledWith(cv);
+    show(null);
+    await waitFor(() => expect(emptyPage()).toHaveFocus());
+  });
+
+  it("leaves the keyboard where it is when the CV was refused", async () => {
+    const onAttach = vi.fn(async () => false);
+    const { show } = drawn(null, onAttach);
+    emptyPage()!.focus();
+    await userEvent.upload(fileInput(), new File(["my CV"], "cv.pdf"));
+    await waitFor(() => expect(onAttach).toHaveBeenCalled());
+    const elsewhere = document.createElement("button");
+    document.body.append(elsewhere);
+    elsewhere.focus();
+    // A CV kept from another window later does not take the keyboard.
+    show(keptCv());
+    await screen.findByText(msg("applications-cv-ready"));
+    expect(elsewhere).toHaveFocus();
+    elsewhere.remove();
+  });
+
+  it("keeps the keyboard on the empty page while a file is on its way, and takes no other", async () => {
+    let settle!: (kept: boolean) => void;
+    const onAttach = vi.fn(() => new Promise<boolean>((resolve) => (settle = resolve)));
+    drawn(null, onAttach);
+    const target = emptyPage()!;
+    target.focus();
+    await userEvent.upload(fileInput(), new File(["first"], "first.pdf"));
+    expect(target).toHaveAttribute("aria-busy", "true");
+    expect(target).toHaveAttribute("aria-disabled", "true");
+    expect(target).not.toBeDisabled();
+    target.focus();
+    expect(target).toHaveFocus();
+    fireEvent.drop(target, carrying(["Files"], [new File(["second"], "second.pdf")]));
+    await userEvent.upload(fileInput(), new File(["third"], "third.pdf"));
+    expect(onAttach).toHaveBeenCalledTimes(1);
+    await act(async () => settle(false));
+    expect(target).not.toHaveAttribute("aria-busy");
+  });
+
+  it("closes only the discard question on Escape, with the keyboard back on the bin, then the reader", async () => {
+    vi.mocked(api.cvFile).mockResolvedValue(PDF);
+    const cv = keptCv();
+    renderSection({ cv });
+    await userEvent.click(page());
+    const bin = within(reader(cv)!).getByRole("button", { name: msg("applications-cv-discard-label") });
+    await userEvent.click(bin);
+    expect(screen.getByRole("group", { name: msg("applications-cv-discard-confirm") })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("group", { name: msg("applications-cv-discard-confirm") })).toBeNull();
+    expect(reader(cv)).not.toBeNull();
+    expect(bin).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(reader(cv)).toBeNull();
+  });
+
+  it("refuses a file let go beside the empty page, but not text, a field's own drop, or once no page takes one", () => {
+    const file = new File(["my CV"], "cv.pdf");
+    const { show } = drawn(null, vi.fn(async () => true));
+    // fireEvent answers false when the drop was refused.
+    expect(fireEvent.dragOver(document.body, carrying(["Files"], [file]))).toBe(false);
+    expect(fireEvent.drop(document.body, carrying(["Files"], [file]))).toBe(false);
+    expect(fireEvent.drop(document.body, carrying(["text/plain"]))).toBe(true);
+    const field = document.createElement("textarea");
+    document.body.append(field);
+    expect(fireEvent.drop(field, carrying(["Files"], [file]))).toBe(true);
+    field.remove();
+    show(keptCv());
+    expect(fireEvent.drop(document.body, carrying(["Files"], [file]))).toBe(true);
   });
 });

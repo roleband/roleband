@@ -401,6 +401,9 @@ async def _follow_stage(session: AsyncSession, pursuit: Pursuit, plan: _StepPlan
             plan.add(TAILOR_CV_WORDS, None, kind=TAILOR_CV)
             pursuit.cv_step_added_at = datetime.now(UTC)
     elif pursuit.stage in APPLIED_STAGES:
+        # A role applied to before it was prepared is past the step.
+        if pursuit.cv_step_added_at is None:
+            pursuit.cv_step_added_at = datetime.now(UTC)
         step = plan.open_of_kind(TAILOR_CV)
         if step is not None:
             plan.change(step, {"done": True})

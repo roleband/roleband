@@ -25,14 +25,15 @@ step of its own nor know it again later, and the words it stored were English.
   background documents; a role's CV goes back to the person's dashboard only.
 - A next step may carry a kind. Its one kind, `tailor_cv`, is the step the
   engine adds the first time a role reaches Researching or Networking, once per
-  role (`pursuits.cv_step_added_at`), unless the role holds a CV or the person
-  turned the step off in Settings › Preferences (the view choice
-  `pipeline.tailor-cv-step`, on when never set). The dashboard words the step
+  role (`pursuits.cv_step_added_at`), never for a role that reached Applied or
+  later first, unless the role holds a CV or the person turned the step off in
+  Settings › Preferences (the view choice `pipeline.tailor-cv-step`, on when
+  never set). The dashboard words the step
   by its kind, in the reader's language. Reworded, it becomes the person's own
   step, with no kind; a change of day keeps the kind.
 - Keeping a CV ticks the step. A move to Applied, Interviewing, Offer or
   Accepted ticks it too and marks the CV sent (`sent_at`, kept through later
-  moves). A move to an ending leaves both alone.
+  moves); a CV kept once the role is past Applied is marked sent as it is kept. A move to an ending leaves both alone.
 - The dashboard shows a PDF in the browser's own viewer, framed from memory
   (`frame-src blob:`), text as text, and any other kind as a download. Safari
   gives that frame the page's own policy, so the dashboard may be framed by

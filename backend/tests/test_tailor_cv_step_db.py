@@ -19,11 +19,13 @@ from typing import Any
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tracker.agents import role_cv
 from tracker.agents.pursuits import TAILOR_CV_WORDS
 from tracker.db.models import Job, PursuitDocument, PursuitStep
+from tracker.platform.stored_files import unlink_unless_committed, write_new
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("no_escape")]
 
@@ -213,6 +215,7 @@ async def test_the_file_reads_back_under_its_role_only(api_client, db_session, r
     assert response.content == PDF
     assert response.headers["content-type"].startswith("application/pdf")
     assert response.headers["cache-control"] == "no-store"
+    assert response.headers["x-content-type-options"] == "nosniff"
     elsewhere = await api_client.get(f"/api/jobs/{other}/pursuit/cv/{cv_id}")
     assert elsewhere.status_code == 404 and elsewhere.json()["detail"]["code"] == "cv-not-found"
 
@@ -319,6 +322,47 @@ async def test_a_write_that_rolls_back_leaves_no_file(db_session, roles, folder)
     assert (await db_session.scalars(select(PursuitDocument))).all() == []
     step = await db_session.scalar(select(PursuitStep).where(PursuitStep.kind == "tailor_cv"))
     assert step is not None and step.done_at is None
+
+
+async def test_a_session_closed_without_commit_leaves_no_file_and_a_savepoint_is_not_its_end(db_session, tmp_path):
+    factory = async_sessionmaker(db_session.bind, class_=AsyncSession)
+    async with factory() as session:
+        await session.execute(text("select 1"))
+        dropped = write_new(tmp_path, "dropped.pdf", PDF)
+        unlink_unless_committed(session, dropped)
+        async with session.begin_nested():
+            await session.execute(text("select 1"))
+        assert dropped.exists(), "a savepoint ending is not the transaction's end"
+    assert not dropped.exists()
+
+    async with factory() as session:
+        await session.execute(text("select 1"))
+        kept = write_new(tmp_path, "kept.pdf", PDF)
+        unlink_unless_committed(session, kept)
+        await session.commit()
+        # The next transaction on the same session is not the file's.
+        await session.execute(text("select 1"))
+        await session.rollback()
+    assert kept.read_bytes() == PDF
+
+
+async def test_a_role_applied_to_before_it_was_prepared_never_gets_the_step(api_client, db_session, roles, folder):
+    job, _ = roles
+    await _move(api_client, job, "applied")
+    await _move(api_client, job, "researching")
+    assert [s for s in await _open_steps(api_client, job) if s["kind"] == "tailor_cv"] == []
+
+
+async def test_a_cv_kept_after_applying_is_the_one_sent(api_client, db_session, roles, folder):
+    job, _ = roles
+    await _move(api_client, job, "researching")
+    await _move(api_client, job, "applied")
+    response = await _attach(api_client, job)
+    assert response.status_code == 200
+    assert response.json()["cv"]["sent_at"] is not None
+    # Back to preparing, it stays the CV that went.
+    await _move(api_client, job, "researching")
+    assert (await _detail(api_client, job))["cv"]["sent_at"] == response.json()["cv"]["sent_at"]
 
 
 async def test_a_day_keeps_the_step_the_engines_and_new_words_make_it_the_persons(

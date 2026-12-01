@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { Icon } from "./Icon";
 import "./FilePage.css";
 
@@ -68,10 +68,27 @@ export interface FileDropProps {
 }
 
 /** An empty page that takes one file: pressed, it opens the computer's file
- *  chooser; a file dropped on it is taken as chosen. */
+ *  chooser; a file dropped on it is taken as chosen. While a file is on its
+ *  way the page keeps the keyboard and takes no other. While it is shown, a
+ *  file let go beside it is refused rather than opened in the window in
+ *  place of the app; a field that takes dropped text keeps its own drop. */
 export function FileDrop({ label, children, dropText, accept, onFile, busy = false }: FileDropProps) {
   const input = useRef<HTMLInputElement>(null);
-  const inputId = useId();
+  useEffect(() => {
+    const stray = (event: globalThis.DragEvent) => {
+      if (event.defaultPrevented || !event.dataTransfer?.types.includes("Files")) return;
+      const at = event.target instanceof Element ? event.target : null;
+      if (at?.closest("input, textarea, [contenteditable]:not([contenteditable='false'])")) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "none";
+    };
+    window.addEventListener("dragover", stray);
+    window.addEventListener("drop", stray);
+    return () => {
+      window.removeEventListener("dragover", stray);
+      window.removeEventListener("drop", stray);
+    };
+  }, []);
   // Counted, not flagged: dragging across the page's own words enters and
   // leaves them, and the page is held over until the last of those is left.
   const [over, setOver] = useState(0);
@@ -87,16 +104,18 @@ export function FileDrop({ label, children, dropText, accept, onFile, busy = fal
         className="ui-file-sheet ui-file-empty"
         aria-label={label}
         aria-busy={busy || undefined}
+        aria-disabled={busy || undefined}
         data-over={over > 0 ? "" : undefined}
-        disabled={busy}
-        onClick={() => input.current?.click()}
+        onClick={() => {
+          if (!busy) input.current?.click();
+        }}
         onDragEnter={(event) => {
-          if (!holdsFiles(event)) return;
+          if (!holdsFiles(event) || busy) return;
           event.preventDefault();
           setOver((n) => n + 1);
         }}
         onDragOver={(event) => {
-          if (!holdsFiles(event)) return;
+          if (!holdsFiles(event) || busy) return;
           event.preventDefault();
           event.dataTransfer.dropEffect = "copy";
         }}
@@ -112,7 +131,6 @@ export function FileDrop({ label, children, dropText, accept, onFile, busy = fal
       </button>
       <input
         ref={input}
-        id={inputId}
         className="ui-file-input"
         type="file"
         accept={accept}
