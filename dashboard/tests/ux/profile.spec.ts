@@ -1,4 +1,5 @@
 import { expect, mockGet, test, viewChoices } from "./fixtures";
+import { msg } from "../../src/test/msg";
 import {
   emptyScopeCellsFixture, facetsFixture, jobListFixture, notificationsFixture, profileSuggestionFixture, settingsSaveFixture,
   picksStateFixture, statsFixture, statusFixture, usageStateFixture,
@@ -1404,13 +1405,15 @@ for (const count of [1, 50]) {
     await toggle.click();
     await expect(list.getByRole("button", { name: /Remove exclusion/ })).toHaveCount(Math.min(count, 5));
     if (count > 5) {
-      await expect(list.getByText("Page 1 of 10")).toBeVisible();
-      await list.getByRole("button", { name: "Next" }).click();
-      await expect(list.getByText("Page 2 of 10")).toBeVisible();
+      const pages = list.getByRole("navigation", { name: msg("shared-pager-label") });
+      await expect(pages.locator("[aria-current=page]")).toHaveText("1");
+      await expect(pages.getByRole("button", { name: msg("shared-pager-page", { page: 10 }) })).toBeVisible();
+      await pages.getByRole("button", { name: msg("shared-pager-page", { page: 2 }) }).click();
+      await expect(pages.locator("[aria-current=page]")).toHaveText("2");
       await expect(list.getByRole("button", { name: /Remove exclusion Software Engineering Infrastructure 6 / })).toBeVisible();
       expect((await list.boundingBox())!.height).toBeLessThan(650);
     } else {
-      await expect(list.getByRole("button", { name: "Next" })).toHaveCount(0);
+      await expect(list.getByRole("navigation", { name: msg("shared-pager-label") })).toHaveCount(0);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await toggle.click();

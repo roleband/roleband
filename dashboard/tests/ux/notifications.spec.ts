@@ -282,10 +282,12 @@ test("search asks the server and the pager walks the offset", async ({ page }) =
     return route.fulfill({ json: { ...notifList, total: 45, offset } });
   });
   await page.goto("/notifications");
-  await expect(page.getByText("Page 1 of 3")).toBeVisible();
+  const pages = page.getByRole("navigation", { name: msg("shared-pager-label") });
+  await expect(pages.locator("[aria-current=page]")).toHaveText("1");
+  await expect(pages.getByRole("button", { name: msg("shared-pager-page", { page: 3 }) })).toBeVisible();
 
-  await page.getByRole("button", { name: "Next" }).click();
-  await expect(page.getByText("Page 2 of 3")).toBeVisible();
+  await pages.getByRole("button", { name: msg("shared-pager-page", { page: 2 }) }).click();
+  await expect(pages.locator("[aria-current=page]")).toHaveText("2");
   await expect.poll(() => new URL(requests[requests.length - 1]).searchParams.get("offset")).toBe("20");
 
   await page.getByRole("searchbox", { name: "Search notifications" }).fill("google");
@@ -293,7 +295,7 @@ test("search asks the server and the pager walks the offset", async ({ page }) =
     const p = new URL(requests[requests.length - 1]).searchParams;
     return `${p.get("q")}@${p.get("offset")}`;
   }).toBe("google@0");
-  await expect(page.getByText("Page 1 of 3")).toBeVisible();
+  await expect(pages.locator("[aria-current=page]")).toHaveText("1");
 });
 
 test("an unknown status falls back to All", async ({ page, isMobile }) => {

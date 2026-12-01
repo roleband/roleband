@@ -203,15 +203,7 @@
   margin-top: var(--app-space-4);
   display: flex;
   justify-content: center;
-  align-items: center;
-  gap: var(--app-space-2);
-  color: var(--app-text-muted);
-  font-family: var(--app-font-mono);
-  font-size: var(--app-type-meta);
-  font-variant-numeric: tabular-nums;
 }
-
-/* Prev / Next are ui/Button ghost/sm; the pager only lays them out. */
 
 /* ---- data surfaces ------------------------------------------------------- */
 /* `.panel`, `.loading`/`.spinner` and `.empty-hint` are stated in

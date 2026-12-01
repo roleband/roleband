@@ -11,6 +11,7 @@ import { StageDimmer } from "./StageDimmer";
 import { calculateScopeImpact } from "./scopeDraftModel";
 import { ToastProvider } from "../../ui/Toast";
 import { profileStateFixture, scopeCatalogFixture, settingsSaveFixture } from "../../test/fixtures";
+import { msg } from "../../test/msg";
 
 vi.mock("../../api", () => ({
   api: {
@@ -346,14 +347,22 @@ it("keeps fifty exclusions collapsed, pages five at a time, and reconciles a shr
   expect(within(region).getAllByRole("button", { name: /Remove exclusion/ })).toHaveLength(5);
   expect(within(region).getByText(/Platform team 1”/)).toBeVisible();
   expect(within(region).queryByText(/Platform team 6”/)).toBeNull();
-  for (let page = 1; page < 10; page++) await userEvent.click(within(region).getByRole("button", { name: "Next" }));
-  expect(region).toHaveTextContent("Page 10 of 10");
-  expect(within(region).getByRole("button", { name: "Next" })).toBeDisabled();
+  const pages = () => within(region).getByRole("navigation", { name: msg("shared-pager-label") });
+  /** The pager's row as read: each number or gap, the current page in brackets. */
+  const row = () => within(pages()).getAllByRole("listitem", { hidden: true }).map((item) =>
+    item.querySelector("[aria-current=page]") ? `[${item.textContent}]` : item.textContent);
+  expect(row()).toEqual(["[1]", "2", "3", "4", "5", "…", "10"]);
+  await userEvent.click(within(pages()).getByRole("button", { name: msg("shared-pager-page", { page: 2 }) }));
+  expect(row()).toEqual(["1", "[2]", "3", "4", "5", "…", "10"]);
+  expect(within(region).getByText(/Platform team 6”/)).toBeVisible();
+  await userEvent.click(within(pages()).getByRole("button", { name: msg("shared-pager-page", { page: 10 }) }));
+  expect(row()).toEqual(["1", "…", "6", "7", "8", "9", "[10]"]);
   for (let id = 46; id <= 50; id++) {
     await userEvent.click(within(region).getByRole("button", { name: `Remove exclusion Platform team ${id} at acme` }));
     await waitFor(() => expect(within(region).queryByRole("button", { name: `Remove exclusion Platform team ${id} at acme` })).toBeNull());
   }
-  expect(region).toHaveTextContent("Page 9 of 9");
+  // The last page emptied: the pager steps back to the new last page.
+  expect(row()).toEqual(["1", "…", "5", "6", "7", "8", "[9]"]);
   expect(within(region).getAllByRole("button", { name: /Remove exclusion/ })).toHaveLength(5);
   await userEvent.click(toggle);
   expect(toggle).toHaveAttribute("aria-expanded", "false");

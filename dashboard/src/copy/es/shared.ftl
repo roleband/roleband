@@ -65,9 +65,8 @@ shared-company-no-open-roles = No hay puestos abiertos ahora mismo
 shared-company-view-profile = Ver perfil
 
 ## patterns/Pager.tsx
-shared-pager-prev = Anterior
-shared-pager-page-of = Página { $page } de { $pages }
-shared-pager-next = Siguiente
+shared-pager-label = Páginas
+shared-pager-page = Página { $page }
 
 ## ui/EChart.tsx
 shared-echart-chart-unavailable = Gráfico no disponible. { $summary }

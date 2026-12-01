@@ -239,7 +239,17 @@ test("a full page of roles lives in the page flow, pager included", async ({ pag
       .sort();
     return {
       pagerVisible: pager.top >= mainBox.top && pager.bottom <= mainBox.bottom + 1,
-      pagerText: document.querySelector(".pager span")?.textContent,
+      pagerCurrent: document.querySelector(".pager [aria-current=page]")?.textContent,
+      // What a select-all over the pager copies: its numbers are chrome.
+      pagerCopies: (() => {
+        const selection = window.getSelection()!;
+        selection.removeAllRanges();
+        selection.selectAllChildren(document.querySelector(".pager")!);
+        const text = selection.toString().trim();
+        selection.removeAllRanges();
+        return text;
+      })(),
+      pagerLast: [...document.querySelectorAll(".pager li")].at(-1)?.textContent,
       clipped,
       sticky,
       overflowsX: main.scrollWidth > main.clientWidth,
@@ -247,7 +257,9 @@ test("a full page of roles lives in the page flow, pager included", async ({ pag
   });
   // Scrolled to the end, the pager stands after row 20 like any page content.
   expect(flow.pagerVisible).toBe(true);
-  expect(flow.pagerText).toContain("Page 1 of 11");
+  expect(flow.pagerCurrent).toBe("1");
+  expect(flow.pagerLast).toBe("11");
+  expect(flow.pagerCopies).toBe("");
   expect(flow.clipped).toBe(0);
   // The full pinned set, and nothing else: the docked toolbar, the register,
   // the column head.
