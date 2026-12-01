@@ -14,13 +14,16 @@ afterEach(() => {
 });
 
 let rerenderPlace: () => void = () => {};
+let makeReady: () => void = () => {};
 let go: (to: string) => void = () => {};
 
-function Place({ landing, ready = true, withAction = true }: { landing: Landing; ready?: boolean; withAction?: boolean }) {
+function Place({ landing, ready: readyAtFirst = true, withAction = true }: { landing: Landing; ready?: boolean; withAction?: boolean }) {
   const section = useRef<HTMLElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const [, setTick] = useState(0);
+  const [ready, setReady] = useState(readyAtFirst);
   rerenderPlace = () => setTick((n) => n + 1);
+  makeReady = () => setReady(true);
   go = useNavigate();
   useLanding(landing, section, () => (withAction ? button.current : null), ready);
   return (
@@ -51,9 +54,9 @@ describe("useLanding", () => {
   });
 
   it("waits until the section is ready, then lands", () => {
-    const { rerender } = at(landingPath("/x", LANDINGS.stockPrices), <Place landing={LANDINGS.stockPrices} ready={false} />);
+    at(landingPath("/x", LANDINGS.stockPrices), <Place landing={LANDINGS.stockPrices} ready={false} />);
     expect(scroll).not.toHaveBeenCalled();
-    rerender(<MemoryRouter initialEntries={[landingPath("/x", LANDINGS.stockPrices)]}><Place landing={LANDINGS.stockPrices} ready /></MemoryRouter>);
+    act(() => makeReady());
     expect(scroll).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "Add your key" })).toHaveFocus();
   });

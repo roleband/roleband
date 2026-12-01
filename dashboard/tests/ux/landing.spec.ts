@@ -33,6 +33,21 @@ async function expectLanded(section: Locator) {
 
 const scrolledTo = (page: Page) => page.locator(".main").first().evaluate((el) => el.scrollTop);
 
+/** Holds the Fit ranking card's answer until the test lets it through, so the
+ *  card above grows exactly when the case needs it to. */
+async function holdFit(page: Page): Promise<() => void> {
+  let release!: () => void;
+  const released = new Promise<void>((done) => { release = done; });
+  await mockGet(page, "/api/intelligence/fit", async (route) => {
+    await released;
+    await route.fulfill({ json: intelligenceFit });
+  });
+  return release;
+}
+
+/** The ranking has drawn: the card above stands at its full height. */
+const fitDrawn = (page: Page) => expect(page.locator(".intel-field-svg")).toBeVisible();
+
 test("Connect an assistant lands on the switch that allows assistant apps, while it is off", async ({ page }) => {
   await page.goto("/settings/intelligence#assistant-apps");
   const card = page.getByRole("region", { name: msg("ai-assistants-card-assistant-apps-2") });
@@ -44,17 +59,12 @@ test("Connect an assistant lands on the switch that allows assistant apps, while
 test("the place stays at the top while a card above it finishes loading and grows", async ({ page }) => {
   // The Fit ranking card above answers after the Assistant apps card has
   // landed, and grows by its chart: the place keeps its spot regardless.
-  await mockGet(page, "/api/intelligence/fit", async (route) => {
-    await new Promise((done) => setTimeout(done, 800));
-    await route.fulfill({ json: intelligenceFit });
-  });
-  const fit = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/intelligence/fit");
+  const release = await holdFit(page);
   await page.goto("/settings/intelligence#assistant-apps");
   const card = page.getByRole("region", { name: msg("ai-assistants-card-assistant-apps-2") });
   await expect(card.getByRole("checkbox", { name: msg("ai-assistants-card-allow-assistant-apps-to-connect") })).toBeFocused();
-  await fit;
-  // The ranking has drawn: the card above now stands at its full height.
-  await page.waitForTimeout(400);
+  release();
+  await fitDrawn(page);
   await expectLanded(card);
 });
 
@@ -64,6 +74,15 @@ test("Connect an assistant lands on the first app still to connect, once apps ar
   await page.goto("/settings/intelligence#assistant-apps");
   const card = page.getByRole("region", { name: msg("ai-assistants-card-assistant-apps-2") });
   await expect(card.locator(".intel-tile").first().getByRole("button", { name: msg("ai-assistants-card-connect") })).toBeFocused();
+  await expectLanded(card);
+});
+
+test("a note about one app lands on that app's button, past an earlier app still to connect", async ({ page }) => {
+  await mockApi(page, ["GET"], "/api/intelligence/agents", (route) =>
+    route.fulfill({ json: { ...agentAccessFixture, enabled: true, allow_writes: true } }));
+  await page.goto("/settings/intelligence?app=codex#assistant-apps");
+  const card = page.getByRole("region", { name: msg("ai-assistants-card-assistant-apps-2") });
+  await expect(card.locator('.intel-tile[data-app="codex"]').getByRole("button", { name: msg("ai-assistants-card-connect") })).toBeFocused();
   await expectLanded(card);
 });
 
@@ -111,11 +130,7 @@ test("the same screens opened without a place stay at their top, with nothing fo
 
 test("once the person scrolls, a card that grows above never moves the screen under them", async ({ page, isMobile }) => {
   test.skip(isMobile, "phones are not supported");
-  await mockGet(page, "/api/intelligence/fit", async (route) => {
-    await new Promise((done) => setTimeout(done, 1200));
-    await route.fulfill({ json: intelligenceFit });
-  });
-  const fit = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/intelligence/fit");
+  const release = await holdFit(page);
   await page.goto("/settings/intelligence#assistant-apps");
   const card = page.getByRole("region", { name: msg("ai-assistants-card-assistant-apps-2") });
   await expect(card.getByRole("checkbox", { name: msg("ai-assistants-card-allow-assistant-apps-to-connect") })).toBeFocused();
@@ -124,7 +139,9 @@ test("once the person scrolls, a card that grows above never moves the screen un
     await page.keyboard.press("PageUp");
     return scrolledTo(page);
   }).toBe(0);
-  await fit;
-  await page.waitForTimeout(400);
+  release();
+  await fitDrawn(page);
+  // The frames after the card grew, where a hold still running would move the screen.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   expect(await scrolledTo(page), "the screen stays where the person put it").toBe(0);
 });

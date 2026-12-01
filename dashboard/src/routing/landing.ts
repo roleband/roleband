@@ -54,7 +54,8 @@ export function useLanding(
     if (!place) return;
     landed.add(landing);
     landedAt.set(location, landed);
-    place.scrollIntoView?.({ block: "start", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    const behavior: ScrollBehavior = prefersReducedMotion() ? "auto" : "smooth";
+    place.scrollIntoView?.({ block: "start", behavior });
     const target = pick.current() ?? place.querySelector<HTMLElement>("h2, h3");
     if (target) {
       if (!target.matches("a[href], button, input, select, textarea, [tabindex]")) target.tabIndex = -1;
@@ -62,7 +63,7 @@ export function useLanding(
       // leave off, where the browser takes the option; the scroll is the one above.
       target.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
     }
-    const hold = holdInPlace(place);
+    const hold = holdInPlace(place, behavior);
     return () => {
       // Torn down before the screen settled and before the person moved
       // (React's development double run, or a remount while loading): the
@@ -80,17 +81,14 @@ const SETTLE_MS = 2000;
  *  loading: a card above that grows after the scroll would push the place
  *  down the screen. Ends at the person's first scroll, click or key, so a
  *  screen they have started to read is never moved under them. */
-function holdInPlace(place: HTMLElement): { end: () => void; holding: () => boolean } {
+function holdInPlace(place: HTMLElement, behavior: ScrollBehavior): { end: () => void; holding: () => boolean } {
   const scroller = scrollerOf(place);
   if (!scroller || typeof ResizeObserver === "undefined") return { end: () => {}, holding: () => false };
   let holding = true;
-  // The observer's first call reports the sizes it started from, not a
-  // change: answering it would cut the landing's own smooth scroll short.
-  let started = false;
-  const watch = new ResizeObserver(() => {
-    if (started) place.scrollIntoView({ block: "start", behavior: "auto" });
-    started = true;
-  });
+  // The same scroll as the landing's: a newer smooth scroll takes over the one
+  // in flight and heads for the place's new spot, where an instant jump during
+  // the animation would be overtaken by it in some engines.
+  const watch = new ResizeObserver(() => place.scrollIntoView({ block: "start", behavior }));
   for (const child of Array.from(scroller.children)) watch.observe(child);
   const inputs = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
   const end = () => {
@@ -122,6 +120,12 @@ function scrollerOf(el: HTMLElement): HTMLElement | null {
 
 /** The links that land, one per place. */
 export const ASSISTANT_APPS_PATH = landingPath("/settings/intelligence", LANDINGS.assistantApps);
+/** The search parameter that names the one app a link to Assistant apps is about. */
+export const ASSISTANT_APP_PARAM = "app";
+/** Assistant apps, landing on one app's button: a note about that app's connection. */
+export function assistantAppPath(app: string): string {
+  return landingPath(`/settings/intelligence?${new URLSearchParams({ [ASSISTANT_APP_PARAM]: app })}`, LANDINGS.assistantApps);
+}
 export const ASSISTANT_ACCESS_PATH = landingPath("/settings/intelligence", LANDINGS.assistantAccess);
 export const ADD_COMPANIES_PATH = landingPath("/settings/companies", LANDINGS.addCompanies);
 export const STOCK_PRICES_PATH = landingPath("/settings/plugins", LANDINGS.stockPrices);
