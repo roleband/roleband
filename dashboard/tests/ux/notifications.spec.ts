@@ -392,6 +392,8 @@ test("View all sits in the panel's foot, clear of the panel's edges", async ({ p
   const panel = page.locator(".notif-popover .ui-popover-inner");
   const viewAll = page.getByRole("button", { name: "View all" });
   await expect(viewAll).toBeVisible();
+  // The panel opens with a small scale-in: a box read mid-scale is short by a fraction of a pixel.
+  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
   const outer = (await panel.boundingBox())!;
   const inner = (await viewAll.boundingBox())!;
   const headInset = await page.locator(".notif-popover-head").evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft));
