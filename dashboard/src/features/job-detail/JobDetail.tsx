@@ -360,7 +360,10 @@ export function JobDetail({
         // Where the panel's foot leaves: under the held tabs, or the box's top.
         const tabs = box.querySelector<HTMLElement>(".jd-tabs");
         const held = tabs ? (parseFloat(getComputedStyle(tabs).top) || 0) + tabs.getBoundingClientRect().height : 0;
-        // What the page scrolls after the grid, which the grid's height leaves alone.
+        // What the page scrolls after the grid, which the grid's height leaves
+        // alone. Read with the grid at least the window's height: a page
+        // shorter than the window counts the window's empty foot as more page.
+        grid.style.minHeight = `${box.clientHeight}px`;
         const after = box.scrollHeight - (grid.getBoundingClientRect().bottom - box.getBoundingClientRect().top + box.scrollTop);
         // A pixel over: a scroll lands on whole device pixels, and one short
         // would leave the panel's edge as a line under the bar.

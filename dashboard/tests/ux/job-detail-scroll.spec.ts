@@ -80,7 +80,11 @@ async function openPosting(page: Page, { size, inPipeline, text, pay = true, red
   const panel = detail(page);
   await expect(panel.locator(".similar-row")).toHaveCount(6);
   await expect(panel.locator(".jd-tabs")).toHaveCount(inPipeline ? 1 : 0);
-  if (pay) await expect(panel.locator(".pkg-panel")).toBeVisible();
+  // A case with pay has the panel and its copy, or the hand-over checks would pass on nothing.
+  if (pay) {
+    await expect(panel.locator(".pkg-panel")).toBeVisible();
+    await expect(panel.locator(".jd-aside .jd-dock .pkg-mini")).toHaveCount(1);
+  }
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 
@@ -230,6 +234,17 @@ test("the side column holds through the whole scroll of a short posting in a sma
   await openPosting(page, { size: { width: 1024, height: 768 }, inPipeline: false, text: { kind: "seed" } });
   expectHeld(await sweep(page));
 });
+
+/* A window taller than the page: the page's foot first stands above the
+   window's, and the floor that lets the panel leave is measured again once
+   the page reaches past it. */
+for (const inPipeline of [false, true]) {
+  test(`the side column holds through the whole scroll of a short posting in a tall window: ${inPipeline ? "a role in the pipeline" : "a posting from the Radar"}`, async ({ page, isMobile }) => {
+    test.skip(isMobile, "phones are not supported");
+    await openPosting(page, { size: { width: 1440, height: 1400 }, inPipeline, text: { kind: "seed" } });
+    expectHeld(await sweep(page));
+  });
+}
 
 test("the side column holds through the whole scroll of a short posting under reduced motion", async ({ page, isMobile }) => {
   test.skip(isMobile, "phones are not supported");
