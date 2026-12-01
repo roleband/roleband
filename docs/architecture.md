@@ -1705,8 +1705,9 @@ A role holds at most one CV, a `pursuit_documents` row with its file in the
 data folder's `role-documents` directory (`tracker/agents/role_cv.py`). The
 person's dashboard adds, reads and discards it through
 `/api/jobs/{job_id}/pursuit/cv`; no agent operation reaches it. Keeping one
-ticks the `tailor_cv` step, and the move to Applied marks it sent; one kept
-after that move is marked sent as it is kept.
+ticks the `tailor_cv` step. Only the move that applies (from Saved,
+Researching or Networking to Applied or later) marks it sent; a later move, a
+return from an ending, or a CV kept after applying leaves it as it was.
 The role's page saves the notes over the text it started from (`notes_was`):
 notes written elsewhere meanwhile are refused with `notes-moved`, and the page
 merges the two and saves again. The person's saves from the page fold into

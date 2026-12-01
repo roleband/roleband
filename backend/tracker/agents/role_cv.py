@@ -26,7 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tracker.agents.pursuits import APPLIED_STAGES, lock_role_writes, tick_tailor_step
+from tracker.agents.pursuits import lock_role_writes, tick_tailor_step
 from tracker.db.models import Pursuit, PursuitDocument
 from tracker.picks.background import DOCUMENT_TYPES, MAX_DOCUMENT_BYTES
 from tracker.platform.paths import DATA_DIR
@@ -112,8 +112,10 @@ async def attach_cv(
     session: AsyncSession, job_id: int, payload: CvWrite, *, now: datetime, directory: Path | None = None,
 ) -> PursuitDocument:
     """Keep a CV the person made with the role, and tick its Tailor your CV
-    step: the role has its CV. A role with a CV already refuses another
-    (`CvHeld`); a role not in the pipeline is a `LookupError`."""
+    step: the role has its CV. It is kept unsent at any stage: only the
+    person's move that applies to the role marks it sent. A role with a CV
+    already refuses another (`CvHeld`); a role not in the pipeline is a
+    `LookupError`."""
     name = Path(payload.filename.replace("\\", "/")).name.strip()
     suffix = Path(name).suffix.lower()
     media_type = DOCUMENT_TYPES.get(suffix)
@@ -135,8 +137,6 @@ async def attach_cv(
     row = PursuitDocument(
         pursuit_id=pursuit.id, kind=CV, filename=name, media_type=media_type, size_bytes=len(content),
         sha256=digest, stored_name=stored_name, attached_at=now,
-        # Kept once the role is applied to, it is the CV that went with it.
-        sent_at=now if pursuit.stage in APPLIED_STAGES else None,
     )
     session.add(row)
     try:

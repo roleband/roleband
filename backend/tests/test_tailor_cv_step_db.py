@@ -4,7 +4,7 @@ the real routes on real Postgres.
 The first move into Researching or Networking adds one undated step of kind
 `tailor_cv`, once per role, unless the person switched it off on the
 Preferences page. A CV the person gives the role ticks that step; a move to
-Applied ticks it and marks the CV sent. The file lives in its own folder,
+Applied ticks it, and the person's move that applies marks the CV sent. The file lives in its own folder,
 only for this account, and is read back and discarded by id under its role.
 """
 
@@ -353,16 +353,23 @@ async def test_a_role_applied_to_before_it_was_prepared_never_gets_the_step(api_
     assert [s for s in await _open_steps(api_client, job) if s["kind"] == "tailor_cv"] == []
 
 
-async def test_a_cv_kept_after_applying_is_the_one_sent(api_client, db_session, roles, folder):
-    job, _ = roles
-    await _move(api_client, job, "researching")
-    await _move(api_client, job, "applied")
-    response = await _attach(api_client, job)
+async def test_only_the_persons_move_that_applies_marks_the_cv_sent(api_client, db_session, roles, folder):
+    late, returned = roles
+    # Kept after applying, the CV is not said to have gone, nor by a later move.
+    await _move(api_client, late, "researching")
+    await _move(api_client, late, "applied")
+    response = await _attach(api_client, late)
     assert response.status_code == 200
-    assert response.json()["cv"]["sent_at"] is not None
-    # Back to preparing, it stays the CV that went.
-    await _move(api_client, job, "researching")
-    assert (await _detail(api_client, job))["cv"]["sent_at"] == response.json()["cv"]["sent_at"]
+    assert response.json()["cv"]["sent_at"] is None
+    await _move(api_client, late, "interviewing")
+    assert (await _detail(api_client, late))["cv"]["sent_at"] is None
+
+    # Coming back from an ending is not applying.
+    await _move(api_client, returned, "researching")
+    assert (await _attach(api_client, returned)).status_code == 200
+    await _move(api_client, returned, "withdrawn")
+    await _move(api_client, returned, "applied")
+    assert (await _detail(api_client, returned))["cv"]["sent_at"] is None
 
 
 async def test_a_day_keeps_the_step_the_engines_and_new_words_make_it_the_persons(

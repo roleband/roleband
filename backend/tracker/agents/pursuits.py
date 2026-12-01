@@ -246,8 +246,11 @@ TAILOR_CV_WORDS = "Tailor your CV"
 #: one gives the role its Tailor your CV step.
 PREPARING_STAGES = frozenset({"researching", "networking"})
 #: The stages of a role applied to and still moving. A move into one ticks the
-#: step done and marks the role's CV sent.
+#: step done.
 APPLIED_STAGES = frozenset({"applied", "interviewing", "offer", "accepted"})
+#: The stages of a role not applied to yet. The person's move from one into an
+#: applied stage is the application, and marks the role's CV sent.
+BEFORE_APPLYING_STAGES = frozenset({"saved"}) | PREPARING_STAGES
 
 
 async def _write_pursuit(
@@ -321,7 +324,7 @@ async def _write_pursuit(
         if step_write is not None:
             touched = await step_write(session, plan)
         if "stage" in changed:
-            await _follow_stage(session, pursuit, plan, created=created)
+            await _follow_stage(session, pursuit, plan, created=created, before=before)
         if plan.told is not None:
             first = plan.first()
             soonest = {
@@ -386,12 +389,17 @@ async def _write_pursuit(
     return pursuit, touched
 
 
-async def _follow_stage(session: AsyncSession, pursuit: Pursuit, plan: _StepPlan, *, created: bool) -> None:
+async def _follow_stage(
+    session: AsyncSession, pursuit: Pursuit, plan: _StepPlan, *, created: bool, before: str
+) -> None:
     """What a role's new stage does to its CV step and its CV. The first move
     into a preparing stage adds the step, unless the person switched it off or
-    the role has a CV already; a move into an applied stage ticks the step and
-    marks the CV sent. A step change the write itself asked for stays the one
-    its event tells: the step this adds or ticks follows from the stage."""
+    the role has a CV already; a move into an applied stage ticks the step.
+    Only the move that applies, from a stage before applying, marks the CV
+    sent: the CV shows what the person did, so a later move, a return from an
+    ending, or a CV kept after applying leaves it as it was. A step change the
+    write itself asked for stays the one its event tells: the step this adds
+    or ticks follows from the stage."""
     asked = plan.told
     held = None if created else await session.scalar(
         select(PursuitDocument).where(PursuitDocument.pursuit_id == pursuit.id, PursuitDocument.kind == "cv")
@@ -407,7 +415,7 @@ async def _follow_stage(session: AsyncSession, pursuit: Pursuit, plan: _StepPlan
         step = plan.open_of_kind(TAILOR_CV)
         if step is not None:
             plan.change(step, {"done": True})
-        if held is not None and held.sent_at is None:
+        if held is not None and held.sent_at is None and before in BEFORE_APPLYING_STAGES:
             held.sent_at = datetime.now(UTC)
     if asked is not None:
         plan.told = asked

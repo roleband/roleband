@@ -32,8 +32,11 @@ step of its own nor know it again later, and the words it stored were English.
   by its kind, in the reader's language. Reworded, it becomes the person's own
   step, with no kind; a change of day keeps the kind.
 - Keeping a CV ticks the step. A move to Applied, Interviewing, Offer or
-  Accepted ticks it too and marks the CV sent (`sent_at`, kept through later
-  moves); a CV kept once the role is past Applied is marked sent as it is kept. A move to an ending leaves both alone.
+  Accepted ticks it too. The CV is marked sent (`sent_at`, kept through later
+  moves) only by the person's move that applies, from Saved, Researching or
+  Networking to one of those stages. The CV shows what the person did: a later
+  move, a return from an ending, or a CV kept after applying leaves it as it
+  was. A move to an ending leaves both alone.
 - The dashboard shows a PDF in the browser's own viewer, framed from memory
   (`frame-src blob:`), text as text, and any other kind as a download. Safari
   gives that frame the page's own policy, so the dashboard may be framed by
