@@ -1,5 +1,5 @@
 import { act, render } from "@testing-library/react";
-import { MemoryRouter, useLocation, type Location } from "react-router-dom";
+import { MemoryRouter, useLocation, useNavigate, type Location, type NavigateFunction } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api";
 import { JobWorkspaceProvider, useJobActions } from "./JobWorkspace";
@@ -20,18 +20,20 @@ vi.mock("../api", () => ({
 
 let verbs: ReturnType<typeof useJobActions>;
 let here: Location;
+let go: NavigateFunction;
 
 function Probe() {
   verbs = useJobActions();
   here = useLocation();
+  go = useNavigate();
   return null;
 }
 
 type Entry = string | { pathname: string; state: unknown };
 
-function mountAt(entry: Entry) {
+function mountAt(entry: Entry, before: Entry[] = []) {
   render(
-    <MemoryRouter initialEntries={[entry]}>
+    <MemoryRouter initialEntries={[...before, entry]} initialIndex={before.length}>
       <JobWorkspaceProvider>
         <Probe />
       </JobWorkspaceProvider>
@@ -85,5 +87,53 @@ describe("openJob", () => {
     act(() => verbs.openJob(9, "globex"));
     expect(state()?.backgroundLocation?.pathname).toBe("/compare");
     expect(state()?.steppedFrom).toBeUndefined();
+  });
+});
+
+/* A posting that belongs to another page (a top pick opened from a
+ * notification belongs to Top picks) is read as if the reader had gone to that
+ * page and opened it there: Back closes the posting onto the page, and Back
+ * again returns to where the reader was. */
+describe("openJob over a named page", () => {
+  const back = () => act(() => go(-1));
+
+  it("from elsewhere, enters the page, covers it with the posting, and Back walks out the same way", () => {
+    mountAt("/notifications", ["/radar"]);
+    act(() => verbs.openJob(303, "stripe", { over: "/top-picks" }));
+    expect(here.pathname).toBe("/company/stripe/job/303");
+    expect(state()?.backgroundLocation?.pathname, "the posting covers Top picks").toBe("/top-picks");
+    expect(api.markJobViewed).toHaveBeenCalledWith(303);
+    back();
+    expect(here.pathname, "closing the posting lands on Top picks").toBe("/top-picks");
+    expect(state()?.backgroundLocation).toBeUndefined();
+    back();
+    expect(here.pathname, "and Back again returns to where the reader was").toBe("/notifications");
+  });
+
+  it("from a posting's cover over another list, the posting still covers the named page", () => {
+    mountAt({ pathname: "/company/acme/job/7", state: { backgroundLocation: { pathname: "/", search: "", hash: "", state: null, key: "list" } } });
+    act(() => verbs.openJob(303, "stripe", { over: "/top-picks" }));
+    expect(state()?.backgroundLocation?.pathname).toBe("/top-picks");
+    back();
+    expect(here.pathname).toBe("/top-picks");
+  });
+
+  it("already on that page, opens one cover over it and adds no second visit to it", () => {
+    mountAt("/top-picks", ["/radar"]);
+    act(() => verbs.openJob(303, "stripe", { over: "/top-picks" }));
+    expect(state()?.backgroundLocation?.pathname).toBe("/top-picks");
+    back();
+    expect(here.pathname).toBe("/top-picks");
+    back();
+    expect(here.pathname).toBe("/radar");
+  });
+
+  it("from a posting already covering that page, stays one cover over it", () => {
+    const topPicks = { pathname: "/top-picks", search: "", hash: "", state: null, key: "picks" };
+    mountAt({ pathname: "/company/acme/job/7", state: { backgroundLocation: topPicks } }, ["/top-picks"]);
+    act(() => verbs.openJob(303, "stripe", { over: "/top-picks" }));
+    expect(state()?.backgroundLocation?.pathname).toBe("/top-picks");
+    back();
+    expect(here.pathname, "Back returns to the posting this one replaced, not a second Top picks").toBe("/company/acme/job/7");
   });
 });

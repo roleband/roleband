@@ -110,9 +110,10 @@ describe("opening a role notification", () => {
   });
 });
 
-/* A top pick is opened where its reasons are, on Top picks, not as the bare
- * posting it names; a note that the checks fell behind has no posting at
- * all and opens Top picks too. */
+/* A top pick opens its own posting in full, over Top picks, so closing it
+ * lands where the pick's reasons are (the history is `openJob`'s, tested
+ * there). A note that the checks fell behind names no posting and opens Top
+ * picks itself, and so does a pick whose posting is gone. */
 describe("opening a Top picks notification", () => {
   const picksFeed = (): NotificationList => ({
     total: 3, limit: PAGE_SIZE, offset: 0, unread_count: 3, high_unread_count: 2,
@@ -141,13 +142,25 @@ describe("opening a Top picks notification", () => {
     vi.mocked(api.markNotificationRead).mockImplementation(async (id) => row({ id, read_at: "2026-07-13T02:00:00Z" }));
   });
 
-  it("opens Top picks for a pick, not the posting it names, and marks it read", async () => {
+  it("opens the pick's own posting over Top picks, and marks it read", async () => {
     const user = userEvent.setup();
     mountWithScreens();
     await user.click(await screen.findByText("New top pick at Stripe"));
+    expect(nav.openJob).toHaveBeenCalledTimes(1);
+    expect(nav.openJob).toHaveBeenCalledWith(303, "stripe", { over: "/top-picks" });
+    expect(api.markNotificationRead).toHaveBeenCalledWith(7, true);
+  });
+
+  it("opens Top picks itself for a pick whose posting is gone", async () => {
+    vi.mocked(api.notifications).mockImplementation(async () => ({
+      ...picksFeed(),
+      items: [row({ id: 10, category: "top_pick", source_type: "pick", title: "New top pick at Acme", company: "acme" })],
+    }));
+    const user = userEvent.setup();
+    mountWithScreens();
+    await user.click(await screen.findByText("New top pick at Acme"));
     expect(await screen.findByText("The Top picks screen")).toBeInTheDocument();
     expect(nav.openJob).not.toHaveBeenCalled();
-    expect(api.markNotificationRead).toHaveBeenCalledWith(7, true);
   });
 
   it("opens Top picks for checks that fell behind", async () => {
@@ -164,5 +177,6 @@ describe("opening a Top picks notification", () => {
     await user.click(await screen.findByText("Follow up with OpenAI"));
     expect(nav.openJob).toHaveBeenCalledWith(101, "openai");
     expect(screen.queryByText("The Top picks screen")).not.toBeInTheDocument();
+    expect(nav.openJob.mock.calls[0], "over the page the reader is on, not Top picks").toHaveLength(2);
   });
 });
