@@ -267,6 +267,40 @@ test("a full page of roles lives in the page flow, pager included", async ({ pag
   expect(flow.overflowsX).toBe(false);
 });
 
+test("a page chosen from the keyboard keeps focus in the pager while the next page loads", async ({ page }) => {
+  // The chosen number becomes the current mark; focus goes to that mark, not
+  // to the document, so Tab goes on to the next number. The slow answer for
+  // the next page lets the screen show whatever it shows while loading.
+  await page.setViewportSize({ width: 1600, height: 800 });
+  await page.route("/api/jobs?**", async (route) => {
+    const offset = Number(new URL(route.request().url()).searchParams.get("offset") ?? 0);
+    if (offset > 0) await new Promise((resolve) => setTimeout(resolve, 400));
+    return route.fulfill({
+      json: {
+        ...jobListFixture,
+        total: 216,
+        items: Array.from({ length: 20 }, (_, i) => ({
+          ...jobFixture,
+          id: 2000 + offset + i,
+          title: `Role ${offset + i} Group Product Manager`,
+        })),
+      },
+    });
+  });
+  await page.goto("/");
+  await expect(page.locator(".job-row").first()).toBeVisible();
+
+  const pager = page.getByRole("navigation", { name: msg("shared-pager-label") });
+  await pager.getByRole("button", { name: msg("shared-pager-page", { page: 2 }) }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Role 20 Group Product Manager")).toBeVisible();
+  const current = pager.locator("[aria-current=page]");
+  await expect(current).toHaveText("2");
+  await expect(current).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(pager.getByRole("button", { name: msg("shared-pager-page", { page: 3 }) })).toBeFocused();
+});
+
 /* The row is a two-line grid, and the city gets the room it needs.
  * A one-line row is too narrow for the city at the widths this screen is used
  * at, so it truncates ("San Francisc…") while the age column has room to

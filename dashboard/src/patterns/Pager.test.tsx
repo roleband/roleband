@@ -1,5 +1,6 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { Pager, pageSlots } from "./Pager";
 import { msg } from "../test/msg";
@@ -8,6 +9,17 @@ const pages = () => screen.getByRole("navigation", { name: msg("shared-pager-lab
 /** The row as a reader sees it: each number or gap, the current page in brackets. */
 const row = () => within(pages()).getAllByRole("listitem", { hidden: true }).map((item) =>
   item.querySelector("[aria-current=page]") ? `[${item.textContent}]` : item.textContent);
+
+/** A list that owns its offset, as the screens do. */
+function Paged() {
+  const [offset, setOffset] = useState(0);
+  return (
+    <>
+      <Pager total={24 * 50} pageSize={50} offset={offset} onOffsetChange={setOffset} />
+      <button type="button">Elsewhere</button>
+    </>
+  );
+}
 
 describe("Pager", () => {
   it.each([0, 1, 20])("is not there when %s results fit on one page", (total) => {
@@ -86,5 +98,71 @@ describe("Pager", () => {
         });
       }
     }
+  });
+
+  it("keeps keyboard focus in the row: a chosen page's mark takes it, and Tab goes on from there", async () => {
+    const user = userEvent.setup();
+    render(<Paged />);
+    const page = (n: number) => screen.getByRole("button", { name: msg("shared-pager-page", { page: n }) });
+    page(3).focus();
+    await user.keyboard("{Enter}");
+    const mark = within(pages()).getByText("3");
+    expect(mark).toHaveAttribute("aria-current", "page");
+    expect(document.activeElement).toBe(mark);
+    await user.tab();
+    expect(document.activeElement).toBe(page(4));
+    await user.keyboard(" ");
+    expect(document.activeElement).toBe(within(pages()).getByText("4"));
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(page(3));
+  });
+
+  it("hands focus to the mark when the list shows a skeleton in the pager's place while it loads", async () => {
+    let answer: () => void = () => {};
+    function Loading() {
+      const [offset, setOffset] = useState(0);
+      const [loading, setLoading] = useState(false);
+      const choose = (next: number) => {
+        setOffset(next);
+        setLoading(true);
+        answer = () => setLoading(false);
+      };
+      return loading
+        ? <p>Loading</p>
+        : <Pager total={24 * 50} pageSize={50} offset={offset} onOffsetChange={choose} />;
+    }
+    const user = userEvent.setup();
+    render(<Loading />);
+    screen.getByRole("button", { name: msg("shared-pager-page", { page: 5 }) }).focus();
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("navigation")).toBeNull();
+    act(() => answer());
+    expect(document.activeElement).toBe(within(pages()).getByText("5"));
+  });
+
+  it("leaves alone a focus the person put elsewhere before the page changed", async () => {
+    function Late() {
+      const [offset, setOffset] = useState(0);
+      const [asked, setAsked] = useState<number | null>(null);
+      return (
+        <>
+          <Pager total={24 * 50} pageSize={50} offset={offset} onOffsetChange={setAsked} />
+          <button type="button" onClick={() => asked != null && setOffset(asked)}>Elsewhere</button>
+        </>
+      );
+    }
+    const user = userEvent.setup();
+    render(<Late />);
+    await user.click(screen.getByRole("button", { name: msg("shared-pager-page", { page: 2 }) }));
+    const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
+    await user.click(elsewhere);
+    expect(within(pages()).getByText("2")).toHaveAttribute("aria-current", "page");
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it("takes no focus when the offset moves for another reason", () => {
+    const { rerender } = render(<Pager total={24 * 50} pageSize={50} offset={0} onOffsetChange={vi.fn()} />);
+    rerender(<Pager total={24 * 50} pageSize={50} offset={150} onOffsetChange={vi.fn()} />);
+    expect(document.activeElement).toBe(document.body);
   });
 });
