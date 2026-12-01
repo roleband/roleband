@@ -312,6 +312,15 @@ export function usePostingWorkspace(
     [send],
   );
 
+  /** Paints the CV a CV write leaves the role with, as the engine answered it,
+   *  on the role the write was made on. The announcement reads the role again,
+   *  but a read that fails keeps the application last read, and the page
+   *  would show the CV as it was before the write. */
+  const paintCv = useCallback(
+    (jobId: number, cv: ApplicationCv | null) =>
+      paintDetail((current) => (current.application.job_id === jobId ? { ...current, cv } : current)),
+    [paintDetail],
+  );
   /** The CV writes go in order with the role's others, and their announcement
    *  reads the role again: the step a kept CV ticks with it. A refusal says
    *  why, in the engine's words for it. */
@@ -321,23 +330,33 @@ export function usePostingWorkspace(
       try {
         if (file.size > MAX_CV_BYTES) throw new ApiError("too large", 422, "cv-refused", { reason: "too_large" });
         const content_base64 = await base64Of(file);
-        await writeRole(card, () => api.attachCv(card.job_id, { filename: file.name, content_base64 }));
+        await writeRole(card, async () => {
+          const { cv } = await api.attachCv(card.job_id, { filename: file.name, content_base64 });
+          paintCv(card.job_id, cv);
+        });
       } catch (caught) {
         toast({ key: "applications", tone: "error", text: errorText(caught, applicationsCvAddFailed()) });
         return false;
       }
       return true;
     },
-    [card, writeRole, toast],
+    [card, writeRole, toast, paintCv],
   );
   const markCvSent = useCallback(
     (cv: ApplicationCv, sent: boolean) =>
-      send((job) => api.markCvSent(job, cv.id, sent), sent ? applicationsCvSentFailed() : applicationsCvUnsentFailed()),
-    [send],
+      send(async (job) => {
+        const answer = await api.markCvSent(job, cv.id, sent);
+        paintCv(job, answer.cv);
+      }, sent ? applicationsCvSentFailed() : applicationsCvUnsentFailed()),
+    [send, paintCv],
   );
   const discardCv = useCallback(
-    (cv: ApplicationCv) => send((job) => api.discardCv(job, cv.id), applicationsCvDiscardFailed()),
-    [send],
+    (cv: ApplicationCv) =>
+      send(async (job) => {
+        await api.discardCv(job, cv.id);
+        paintCv(job, null);
+      }, applicationsCvDiscardFailed()),
+    [send, paintCv],
   );
 
   return {

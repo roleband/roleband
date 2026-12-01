@@ -53,7 +53,7 @@ function renderSection(props: { cv?: ApplicationCv | null; preparing?: boolean; 
   return { onAttach, onMarkSent, onDiscard, show: (cv: ApplicationCv | null) => view.rerender(tree(cv)) };
 }
 
-const emptyPage = () => screen.queryByRole("button", { name: msg("applications-cv-add") });
+const emptyPage = () => screen.queryByRole("button", { name: msg("applications-cv-empty") });
 const page = () => screen.getByRole("button", { name: msg("applications-cv-open") });
 const reader = (cv: ApplicationCv) => screen.queryByRole("dialog", { name: cv.filename });
 /** What a file drag carries: files, or only text dragged from a page. */
@@ -79,6 +79,15 @@ describe("the CV section", () => {
     expect(screen.getByText(msg("applications-cv-title"))).toBeInTheDocument();
     expect(emptyPage()).toHaveTextContent(msg("applications-cv-empty"));
     expect(screen.queryByText(msg("applications-cv-ready"))).toBeNull();
+  });
+
+  it("names the empty page by the words on it, and says after them what a press does", () => {
+    renderSection({ preparing: true });
+    // A name that holds the words on screen is the one speech control and a
+    // person reading the page find; the action follows as its description.
+    const empty = screen.getByRole("button", { name: msg("applications-cv-empty") });
+    expect(empty).toHaveAccessibleDescription(msg("applications-cv-add"));
+    expect(screen.queryByText(msg("applications-cv-add")), "the description is not drawn").not.toBeVisible();
   });
 
   it("draws nothing for a role saved or ended that has no CV", () => {

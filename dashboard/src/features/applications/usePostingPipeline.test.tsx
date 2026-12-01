@@ -545,7 +545,7 @@ describe("the role's CV", () => {
     application: applicationCardFixture({ pursuit_id: 10, stage, stage_since: daysAgo(3) }),
   });
   const kept = { id: 5, filename: "cv.pdf", media_type: "application/pdf", size_bytes: 5, attached_at: daysAgo(0), sent_at: null };
-  const emptyPage = () => within(column()).queryByRole("button", { name: msg("applications-cv-add") });
+  const emptyPage = () => within(column()).queryByRole("button", { name: msg("applications-cv-empty") });
   const choose = async (file: File) => userEvent.upload(column().querySelector<HTMLInputElement>('input[type="file"]')!, file);
 
   beforeEach(() => {
@@ -621,6 +621,33 @@ describe("the role's CV", () => {
     expect(await screen.findByText(msg("applications-cv-sent-failed"))).toBeInTheDocument();
     expect(within(column()).getByText(msg("applications-cv-ready"))).toBeInTheDocument();
     expect(within(reader).getByRole("button", { name: msg("applications-cv-mark-sent") })).toBeInTheDocument();
+  });
+
+  it("shows the CV each write leaves the role with, even when the read after it fails", async () => {
+    detail = at("applied");
+    vi.mocked(api.cvFile).mockReturnValue(new Promise(() => undefined));
+    vi.mocked(api.markCvSent).mockImplementation(async (_job, _cv, sent) => ({ cv: { ...kept, sent_at: sent ? daysAgo(0) : null } }));
+    vi.mocked(api.discardCv).mockResolvedValue({} as Awaited<ReturnType<typeof api.discardCv>>);
+    renderPosting(posting({ is_favorite: true, pursuit: pursuit("applied") }), "workspace");
+    await waitFor(() => expect(emptyPage()).not.toBeNull());
+    // From here on every read of the role fails: what the page shows is what
+    // the writes answered.
+    vi.mocked(api.application).mockRejectedValue(new ApiError("down", 500));
+    const reads = vi.mocked(api.application).mock.calls.length;
+
+    await choose(new File(["my CV"], "cv.pdf", { type: "application/pdf" }));
+    expect(await within(column()).findByText(msg("applications-cv-ready"))).toBeInTheDocument();
+    expect(emptyPage()).toBeNull();
+
+    await userEvent.click(within(column()).getByRole("button", { name: msg("applications-cv-open") }));
+    const reader = await screen.findByRole("dialog", { name: kept.filename });
+    await userEvent.click(within(reader).getByRole("button", { name: msg("applications-cv-mark-sent") }));
+    expect(await within(column()).findByText(msg("applications-cv-sent-with"))).toBeInTheDocument();
+
+    await userEvent.click(within(reader).getByRole("button", { name: msg("applications-cv-discard-label") }));
+    await userEvent.click(screen.getByRole("button", { name: msg("applications-cv-discard") }));
+    await waitFor(() => expect(emptyPage()).not.toBeNull());
+    expect(vi.mocked(api.application).mock.calls.length, "each write asked for a read, and each failed").toBeGreaterThan(reads);
   });
 
   it("refuses a file over 10 MB before sending it, in the person's words", async () => {

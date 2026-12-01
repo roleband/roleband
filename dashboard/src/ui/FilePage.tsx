@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { Icon } from "./Icon";
 import "./FilePage.css";
 
@@ -54,9 +54,12 @@ export function FilePage({ label, onOpen, mark, corner }: FilePageProps) {
 }
 
 export interface FileDropProps {
-  /** What a press does, for the screen reader: "Add a CV you made". */
-  label: string;
-  /** The words on the empty page. */
+  /** What a press does, for the screen reader: "Add a CV you made". It is
+   *  said after the page's own words, which name the page: a name that holds
+   *  the words on screen is the one a person reading them, or saying them to
+   *  speech control, finds. */
+  description: string;
+  /** The words on the empty page, and its name. */
   children: ReactNode;
   /** The words while a file is held over it. */
   dropText: ReactNode;
@@ -72,8 +75,9 @@ export interface FileDropProps {
  *  way the page keeps the keyboard and takes no other. While it is shown, a
  *  file let go beside it is refused rather than opened in the window in
  *  place of the app; a field that takes dropped text keeps its own drop. */
-export function FileDrop({ label, children, dropText, accept, onFile, busy = false }: FileDropProps) {
+export function FileDrop({ description, children, dropText, accept, onFile, busy = false }: FileDropProps) {
   const input = useRef<HTMLInputElement>(null);
+  const described = useId();
   useEffect(() => {
     const stray = (event: globalThis.DragEvent) => {
       if (event.defaultPrevented || !event.dataTransfer?.types.includes("Files")) return;
@@ -102,7 +106,7 @@ export function FileDrop({ label, children, dropText, accept, onFile, busy = fal
       <button
         type="button"
         className="ui-file-sheet ui-file-empty"
-        aria-label={label}
+        aria-describedby={described}
         aria-busy={busy || undefined}
         aria-disabled={busy || undefined}
         data-over={over > 0 ? "" : undefined}
@@ -129,6 +133,9 @@ export function FileDrop({ label, children, dropText, accept, onFile, busy = fal
         <Icon name="upload" size={18} />
         <span>{over > 0 ? dropText : children}</span>
       </button>
+      <span id={described} hidden>
+        {description}
+      </span>
       <input
         ref={input}
         className="ui-file-input"

@@ -502,7 +502,7 @@ writing a screen-local version.
 | Empty result | `EmptyState` (`narrowedBy` explains which filters emptied it) |
 | On/off setting | `Switch` |
 | Text the person copies to use elsewhere: a sentence for their assistant, a command | `CopyField` |
-| A file the person keeps, drawn as a page that opens it; an empty page that takes one, chosen or dropped | `FilePage` (a state mark, a download corner on hover), `FileDrop` (keeps the keyboard while a file is on its way; a file let go beside it is refused, not opened in the window) |
+| A file the person keeps, drawn as a page that opens it; an empty page that takes one, chosen or dropped | `FilePage` (a state mark, a download corner on hover), `FileDrop` (named by the words on it, with what a press does as its description; keeps the keyboard while a file is on its way; a file let go beside it is refused, not opened in the window) |
 | Pick one of a few modes | `Segmented` |
 | Pick from a list | `Select` (native) or `FilterSelect` (searchable facet picker) |
 | Time of day | `TimeField`: typed, or picked from a list of half hours, each with an optional note |

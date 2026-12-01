@@ -236,7 +236,7 @@ export function CvSection({ jobId, cv, preparing, applied, now, onAttach, onMark
             corner={{ label: applicationsCvDownloadLabel(), onPress: () => void download(cv) }}
           />
         ) : (
-          <FileDrop label={applicationsCvAdd()} dropText={applicationsCvDrop()} accept={CV_ACCEPT} busy={busy} onFile={(file) => void attach(file)}>
+          <FileDrop description={applicationsCvAdd()} dropText={applicationsCvDrop()} accept={CV_ACCEPT} busy={busy} onFile={(file) => void attach(file)}>
             {applicationsCvEmpty()}
           </FileDrop>
         )}

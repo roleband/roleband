@@ -1246,7 +1246,7 @@ test("the Tailor your CV step opens the hand-off at the step, and the CV under P
   await expect(handOff).toHaveCount(0);
 
   // A CV chosen from the empty page is kept, ready to send, and ticks the step.
-  const add = column.getByRole("button", { name: msg("applications-cv-add") });
+  const add = column.getByRole("button", { name: msg("applications-cv-empty") });
   await expect(add).toContainText(msg("applications-cv-empty"));
   await column.locator('input[type="file"]').setInputFiles({ name: NAME, mimeType: "application/pdf", buffer: Buffer.from(PDF) });
   await expect(column.getByText(msg("applications-cv-ready"))).toBeVisible();
@@ -1268,7 +1268,11 @@ test("the Tailor your CV step opens the hand-off at the step, and the CV under P
   const reader = page.getByRole("dialog", { name: NAME });
   await expect(reader.getByText(msg("applications-cv-ready"))).toBeVisible();
   await expect(reader.locator("iframe")).toHaveAttribute("src", /^blob:/);
-  const saved = page.waitForEvent("download");
+  // A browser with no PDF viewer of its own, headless Chromium among them,
+  // saves the framed PDF as a download under its blob's name: the one awaited
+  // is Download's, from a blob of its own.
+  const framed = await reader.locator("iframe").getAttribute("src");
+  const saved = page.waitForEvent("download", (download) => download.url() !== framed);
   await reader.getByRole("button", { name: msg("applications-cv-download") }).click();
   // WebKit saves a name's spaces as underscores.
   expect((await saved).suggestedFilename().replaceAll("_", " ")).toBe(NAME);
@@ -1324,7 +1328,7 @@ test("a CV added after applying reads ready to send until the person marks it se
   await page.goto("/company/apple/job/303?tab=workspace");
   const column = detail(page).locator(".jd-aside");
 
-  const add = column.getByRole("button", { name: msg("applications-cv-add") });
+  const add = column.getByRole("button", { name: msg("applications-cv-empty") });
   await expect(add, "the empty page still takes a CV after applying").toContainText(msg("applications-cv-empty"));
   await column.locator('input[type="file"]').setInputFiles({ name: NAME, mimeType: "application/pdf", buffer: Buffer.from(PDF) });
   await expect(column.getByText(msg("applications-cv-ready")), "kept after applying, it is not said to have gone").toBeVisible();
@@ -1336,6 +1340,8 @@ test("a CV added after applying reads ready to send until the person marks it se
   const download = reader.getByRole("button", { name: msg("applications-cv-download") });
   await expect(mark).toBeVisible();
   if (!isMobile) {
+    // The reader rises and grows as it opens: measured once it has settled.
+    await expect.poll(() => reader.evaluate((el) => el.getAnimations().every((one) => one.playState === "finished"))).toBe(true);
     // One row in the head, inside the reader's edge, clear of Download.
     const [markBox, downloadBox, readerBox] = [(await mark.boundingBox())!, (await download.boundingBox())!, (await reader.boundingBox())!];
     expect(Math.abs(markBox.y - downloadBox.y), "Mark as sent shares Download's row").toBeLessThanOrEqual(1);
