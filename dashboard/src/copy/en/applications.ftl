@@ -409,6 +409,14 @@ applications-feed-step-done = Done: { $step }
 applications-feed-step-reopened = Next step opened again: { $step }
 # kind=status note="A recorded change: a next step was removed; $step is the step"
 applications-feed-step-removed = Next step removed: { $step }
+# kind=status note="A recorded change: the person kept a CV they made with the role; $file is its file name"
+applications-feed-cv-added = CV added: { $file }
+# kind=status note="A recorded change: the CV was marked sent, by the person or by their move that applied; $file is its file name"
+applications-feed-cv-sent = CV marked sent: { $file }
+# kind=status note="A recorded change: the person took back the CV's sent mark; $file is its file name"
+applications-feed-cv-unsent = CV marked not sent: { $file }
+# kind=status note="A recorded change: the person discarded the CV; $file is the name the file had"
+applications-feed-cv-discarded = CV discarded: { $file }
 # kind=status note="A recorded change with no field this page names"
 applications-feed-updated = Updated
 # kind=label note="After a recorded change an agent made"
@@ -672,10 +680,10 @@ applications-feed-title = Activity
 applications-feed-empty = No comments or changes yet.
 # kind=heading note="In the Activity block when its comments and changes could not be read; Try again follows"
 applications-feed-load-failed = Couldn't load the activity
-# kind=button note="A folded run of recorded changes. $changes lists what changed, already joined"
+# kind=button note="A folded run of recorded changes, by how many it holds; opened, each change reads on its own line"
 applications-feed-fold = { $count ->
-        [one] 1 update: { $changes }
-       *[other] { $count } updates: { $changes }
+        [one] 1 update
+       *[other] { $count } updates
     }
 # kind=label
 applications-comment-placeholder = Write what happened

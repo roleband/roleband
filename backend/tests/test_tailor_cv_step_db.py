@@ -490,3 +490,74 @@ async def test_a_day_keeps_the_step_the_engines_and_new_words_make_it_the_person
     # Now the person's own, applying leaves it open.
     await _move(api_client, job, "applied")
     assert [s["text"] for s in await _open_steps(api_client, job)] == ["Tailor the CV with Sam"]
+
+
+# --- History ----------------------------------------------------------------------
+
+
+async def _history(api_client, job_id: int) -> list[dict]:
+    """Each recorded change, oldest first: who made it, the stage it left the
+    role in, and what it did to the CV."""
+    response = await api_client.get(f"/api/applications/{job_id}/activity")
+    assert response.status_code == 200, response.text
+    events = [item for item in response.json()["items"] if item["kind"] == "event"]
+    return [
+        {"actor": e["actor"], "stage": e["to_stage"], "cv": e["cv"], "cv_changed": "cv" in e["changed"],
+         "step": (e["step"] or {}).get("action")}
+        for e in reversed(events)
+    ]
+
+
+async def test_history_tells_every_change_the_person_makes_to_the_cv(api_client, db_session, roles, folder):
+    job, _ = roles
+    await _move(api_client, job, "researching")
+    cv = (await _attach(api_client, job, filename="Acme CV.pdf")).json()["cv"]
+    await _move(api_client, job, "applied")
+    await _mark(api_client, job, cv["id"], False)
+    await _mark(api_client, job, cv["id"], True)
+    assert (await api_client.delete(f"/api/jobs/{job}/pursuit/cv/{cv['id']}")).status_code == 200
+
+    named = {"filename": "Acme CV.pdf"}
+    assert await _history(api_client, job) == [
+        {"actor": "user", "stage": "researching", "cv": None, "cv_changed": False, "step": "added"},
+        # The CV and the step it ticks are one change, told once.
+        {"actor": "user", "stage": "researching", "cv": {"action": "added", **named}, "cv_changed": True,
+         "step": "done"},
+        # The move that applies tells the sent mark it set.
+        {"actor": "user", "stage": "applied", "cv": {"action": "sent", **named}, "cv_changed": True, "step": None},
+        {"actor": "user", "stage": "applied", "cv": {"action": "unsent", **named}, "cv_changed": True, "step": None},
+        {"actor": "user", "stage": "applied", "cv": {"action": "sent", **named}, "cv_changed": True, "step": None},
+        {"actor": "user", "stage": "applied", "cv": {"action": "discarded", **named}, "cv_changed": True,
+         "step": None},
+    ]
+
+
+async def test_history_records_no_cv_change_that_did_not_happen(api_client, db_session, roles, folder):
+    from tracker.agents.pursuits import PursuitUpdate, upsert_pursuit
+
+    job, by_assistant = roles
+    await _move(api_client, job, "researching")
+    await _move(api_client, job, "applied")
+    cv = (await _attach(api_client, job)).json()["cv"]
+    before = await _history(api_client, job)
+
+    # Taking back a mark it never had, opening the file, and saying it went twice change nothing.
+    await _mark(api_client, job, cv["id"], False)
+    assert (await api_client.get(f"/api/jobs/{job}/pursuit/cv/{cv['id']}")).status_code == 200
+    await _mark(api_client, job, cv["id"], True)
+    await _mark(api_client, job, cv["id"], True)
+    # A later move leaves the sent mark as it was, so it tells none.
+    await _move(api_client, job, "interviewing")
+    history = await _history(api_client, job)
+    assert history[: len(before)] == before
+    assert [(e["stage"], e["cv"] and e["cv"]["action"]) for e in history[len(before):]] == [
+        ("applied", "sent"), ("interviewing", None),
+    ]
+
+    # An assistant's move leaves the CV unsent, and its event says nothing of the CV.
+    await _move(api_client, by_assistant, "researching")
+    await _attach(api_client, by_assistant)
+    await upsert_pursuit(db_session, by_assistant, PursuitUpdate(stage="applied"), actor="agent")
+    await db_session.commit()
+    last = (await _history(api_client, by_assistant))[-1]
+    assert last == {"actor": "agent", "stage": "applied", "cv": None, "cv_changed": False, "step": None}

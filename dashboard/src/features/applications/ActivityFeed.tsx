@@ -37,7 +37,6 @@ import {
   feedMonths,
   itemKey,
   jumpPoints,
-  runChanges,
   runOpened,
   type ActivityComment,
   type ActivityEvent,
@@ -208,7 +207,7 @@ export function ActivityFeed({ items, failed, onRetry, detail, now, onAdd, onEdi
         <div className="app-event app-event-fold" data-feed={entry.events.map(itemKey).join(" ")} tabIndex={-1}>
           <Icon name="activity" size={12} />
           <Button variant="link" className="ui-btn-quiet app-event-toggle" aria-expanded={open} onClick={() => toggleRun(entry.events, !open)}>
-            {applicationsFeedFold({ count: entry.events.length, changes: list(runChanges(entry.events)) })}
+            {applicationsFeedFold({ count: entry.events.length })}
           </Button>
           <When iso={entry.events[0].created_at} now={now} />
           <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />

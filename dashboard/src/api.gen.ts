@@ -5036,6 +5036,7 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            cv?: components["schemas"]["EventCv"] | null;
             /** Event Type */
             event_type: string;
             /** From Stage */
@@ -8739,6 +8740,16 @@ export interface components {
             median: number | null;
             /** Provenance */
             provenance: string | null;
+        };
+        /** EventCv */
+        EventCv: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "added" | "sent" | "unsent" | "discarded";
+            /** Filename */
+            filename: string;
         };
         /** EventStep */
         EventStep: {

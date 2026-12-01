@@ -20,8 +20,7 @@ import { fakeViewChoiceServer } from "../../test/viewChoicesServer";
 
 const DAY = 86_400_000;
 const NOW = new Date("2026-11-21T12:00:00Z");
-const changes = () => `${msg("applications-feed-moved", { stage: "Applied" })} and ${msg("applications-feed-priority")}`;
-const fold = () => msg("applications-feed-fold", { count: 2, changes: changes() });
+const fold = () => msg("applications-feed-fold", { count: 2 });
 
 /** A month divider's name: the catalogue's jump label around any month. */
 const isMonthDivider = (name: string) => {
@@ -300,6 +299,9 @@ describe("the Workspace's activity", () => {
     expect(within(feed).getByText("Found the hiring manager.")).toBeInTheDocument();
     const toggle = within(feed).getByRole("button", { name: fold() });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
+    // The line counts the changes; it never strings them together.
+    expect(toggle.textContent).toBe(msg("applications-feed-fold", { count: 2 }));
+    expect(toggle.textContent).not.toContain(msg("applications-feed-moved", { stage: "Applied" }));
     expect(seen(feed, msg("applications-feed-priority"))).toBe(false);
 
     await userEvent.click(toggle);

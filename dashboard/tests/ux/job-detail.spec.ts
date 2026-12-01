@@ -1360,6 +1360,53 @@ test("a CV added after applying reads ready to send until the person marks it se
   expect(marks).toEqual([true, false]);
 });
 
+/* Activity tells each change to the CV: the feed reads again after the person
+   marks it sent and after they take that back, and names the file each time. */
+test("marking the CV sent and taking it back each show in Activity, by the file's name", async ({ page }) => {
+  const NAME = "Ana Ruiz CV.pdf";
+  let cv = { id: 5, filename: NAME, media_type: "application/pdf", size_bytes: 40, attached_at: new Date(Date.now() - DAY).toISOString(), sent_at: null as string | null };
+  const told: Record<string, unknown>[] = [];
+  await mockGet(page, "/api/applications/303/activity", (route) => route.fulfill({ json: { items: [...told].reverse() } }));
+  await openLongPosting(page, { width: 1440, height: 1000 });
+  await mockGet(page, "/api/applications/303", (route) => route.fulfill({ json: applicationDetailFixture({
+    application: applicationCardFixture({
+      job_id: 303, pursuit_id: 10, stage: "applied", company: "apple", stage_since: new Date(Date.now() - DAY).toISOString(), steps: [],
+    }),
+    cv: cv as never,
+  }) }));
+  await mockApi(page, ["GET", "PATCH"], "/api/jobs/303/pursuit/cv/5", (route, request) => {
+    if (request.method() === "GET") return route.fulfill({ contentType: "application/pdf", body: "%PDF-1.4\n%%EOF\n" });
+    const { sent } = request.postDataJSON() as { sent: boolean };
+    cv = { ...cv, sent_at: sent ? new Date().toISOString() : null };
+    told.push({
+      kind: "event", id: told.length + 1, created_at: new Date().toISOString(), actor: "user", source: "app", event_type: "updated",
+      from_stage: "applied", to_stage: "applied", changed: ["cv"], cv: { action: sent ? "sent" : "unsent", filename: NAME },
+    });
+    return route.fulfill({ json: { cv } });
+  });
+  await page.goto("/company/apple/job/303?tab=workspace");
+  const panel = detail(page);
+  const feed = panel.getByRole("region", { name: msg("applications-feed-title") });
+  await expect(feed).toContainText(msg("applications-feed-empty"));
+
+  await panel.locator(".jd-aside").getByRole("button", { name: msg("applications-cv-open") }).click();
+  const reader = page.getByRole("dialog", { name: NAME });
+  await reader.getByRole("button", { name: msg("applications-cv-mark-sent") }).click();
+  await expect(feed, "the feed reads again once the mark is saved").toContainText(msg("applications-feed-cv-sent", { file: NAME }));
+  await expect(feed).not.toContainText(msg("applications-feed-cv-unsent", { file: NAME }));
+
+  await reader.getByRole("button", { name: msg("applications-cv-mark-sent-undo") }).click();
+  // Two changes in a row fold under a line that only counts them; opened, each reads on its own.
+  const run = feed.getByRole("button", { name: msg("applications-feed-fold", { count: 2 }), exact: true });
+  await expect(run, "the feed reads again once the mark is taken back").toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(reader).toHaveCount(0);
+  await run.click();
+  await expect(feed.getByText(msg("applications-feed-cv-unsent", { file: NAME }), { exact: true })).toBeVisible();
+  await expect(feed.getByText(msg("applications-feed-cv-sent", { file: NAME }), { exact: true })).toBeVisible();
+  await expect(feed.getByText(msg("applications-feed-updated"), { exact: true })).toHaveCount(0);
+});
+
 test("in a contrast theme the CV page keeps its strokes and its mark", async ({ page, isMobile }) => {
   test.skip(isMobile, "desktop screens only");
   await page.emulateMedia({ forcedColors: "active" });
