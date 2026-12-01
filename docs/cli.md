@@ -128,8 +128,8 @@ the variable the host sets in every command it runs (`CLAUDECODE=1`;
 `CODEX_THREAD_ID` or `CODEX_SANDBOX` for Codex), and the engine records it on
 the call's activity row (`agent_activity.host`). Any other caller, or a value
 the engine does not know, is recorded as `other`. The card shows each app's
-latest call, and its Activity button opens the list filtered to that app
-(`?app=`).
+latest call, and the Activity link at its foot opens the list of every app's
+calls.
 
 ## Access
 

@@ -141,18 +141,19 @@ test("assistant apps with choices held back, and what apps get, say only the cat
   await expect(held.locator(":scope > span")).toHaveCount(2);
   expect(await unbracketed(page, "main"), "/settings/intelligence with choices held back").toEqual([]);
 
-  const gears = page.locator(".intel-gear");
-  await gears.first().click();
+  // Every name here is pseudo-localised, so each gear is found by what it governs.
+  await page.locator(".intel-access-gate .intel-gear").click();
   const all = page.getByRole("dialog");
   await expect(all.getByRole("radio")).toHaveCount(23);
   expect(await unbracketed(page, "[role='dialog']"), "What all apps get").toEqual([]);
-  await all.getByRole("button").last().click();
+  await page.keyboard.press("Escape");
   await expect(all).toBeHidden();
 
-  // Codex app's gear: the third in the column, after the switch's and Claude Code's.
-  await gears.nth(2).click();
+  await page.locator(".intel-tile[data-app='codex'] .intel-gear").click();
   const app = page.getByRole("dialog");
   await expect(app.locator(".intel-access-lock")).toHaveCount(3);
+  // Postings are held back from Codex app alone: this is its dialog, not another app's.
+  await expect(app.locator("input[name='access-public_posting']").nth(1)).toBeChecked();
   expect(await unbracketed(page, "[role='dialog']"), "What Codex app gets").toEqual([]);
 });
 
