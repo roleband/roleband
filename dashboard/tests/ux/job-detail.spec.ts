@@ -3338,7 +3338,8 @@ test("opening a run at the page's end moves neither its line nor the side column
       samples.push([Math.round(performance.now() - t0), row.getBoundingClientRect().top, aside.getBoundingClientRect().top]);
       if (performance.now() - t0 < 800) requestAnimationFrame(tick);
     };
-    requestAnimationFrame(tick);
+    // The first sample is taken now, before the click, so it is the baseline.
+    tick();
   });
   await clickCentre(page, fold.locator("time"));
   await expect(fold.getByRole("button")).toHaveAttribute("aria-expanded", "true");
