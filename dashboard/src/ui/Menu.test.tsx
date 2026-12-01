@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
@@ -41,6 +44,34 @@ function Harness({ onPick = () => undefined }: { onPick?: (what: string) => void
     </>
   );
 }
+
+/** A menu of the given groups of rows, open from the start. */
+function Rows({ groups }: { groups: Array<{ label?: string; rows: string[] }> }) {
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
+  return (
+    <>
+      <button ref={setAnchor}>Open</button>
+      <Menu isOpen={anchor != null} onClose={() => undefined} anchor={anchor} label="Rows">
+        {groups.map((group, g) => (
+          <MenuGroup key={g} label={group.label}>
+            {group.rows.map((row) => <MenuItem key={row} onSelect={() => undefined}>{row}</MenuItem>)}
+          </MenuGroup>
+        ))}
+      </Menu>
+    </>
+  );
+}
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+/** The light theme's tokens, which jsdom does not resolve inside `var()`. */
+const TOKENS = new Map(
+  [...readFileSync(join(HERE, "../design/tokens.css"), "utf8").matchAll(/^\s*(--app-[\w-]+):\s*([^;]+);/gm)]
+    .reverse()
+    .map((match) => [match[1], match[2].trim()]),
+);
+/** Menu.css with every token written out, so jsdom's cascade reads lengths. */
+const MENU_CSS = readFileSync(join(HERE, "Menu.css"), "utf8")
+  .replace(/var\((--app-[\w-]+)\)/g, (_, name: string) => TOKENS.get(name) ?? "unset");
 
 async function openMenu() {
   await userEvent.click(screen.getByRole("button", { name: "Open" }));
@@ -102,6 +133,45 @@ describe("Menu", () => {
     await openMenu();
     await userEvent.click(screen.getByRole("button", { name: "Show all columns" }));
     expect(onPick).toHaveBeenCalledWith("reset");
+  });
+
+  it("lets a menu of one row be that row: it fills the glass, while a menu of more rows keeps its padding", async () => {
+    const style = document.createElement("style");
+    style.textContent = MENU_CSS;
+    document.head.append(style);
+    try {
+      const shape = async (groups: Array<{ label?: string; rows: string[] }>) => {
+        const view = render(<Rows groups={groups} />);
+        const menu = await screen.findByRole("dialog", { name: "Rows" });
+        const body = menu.querySelector(".ui-menu-body")!;
+        const rows = [...body.querySelectorAll(".ui-menu-item")];
+        const read = {
+          bodyPadding: getComputedStyle(body).paddingTop,
+          rowHeights: rows.map((row) => getComputedStyle(row).minHeight),
+        };
+        view.unmount();
+        return read;
+      };
+      const pad = TOKENS.get("--app-space-1");
+      expect(pad, "the body's padding token").toMatch(/^[1-9]\d*px$/);
+      // The glass's height with the padded recipe: a small control and the padding above and below it.
+      const glass = `${parseFloat(TOKENS.get("--app-control-sm")!) + 2 * parseFloat(pad!)}px`;
+      const one = await shape([{ rows: ["Hide column"] }]);
+      expect(one.bodyPadding, "one row: the body pads nothing").toBe("0px");
+      expect(one.rowHeights[0], "and the row is the glass's height").toBe(glass);
+
+      for (const groups of [
+        [{ rows: ["Rename", "Hide column"] }],
+        [{ rows: ["Rename"] }, { rows: ["Hide column"] }],
+        [{ label: "Column", rows: ["Hide column"] }],
+      ]) {
+        const many = await shape(groups);
+        expect(many.bodyPadding, JSON.stringify(groups)).toBe(pad);
+        expect(many.rowHeights.filter((height) => height === glass), JSON.stringify(groups)).toEqual([]);
+      }
+    } finally {
+      style.remove();
+    }
   });
 
   it("pads and sizes the body inside the painted panel, and leaves the popover's outer box alone", async () => {

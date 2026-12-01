@@ -316,14 +316,14 @@ as `unset`.
 
 | Family | Tokens (`--app-` prefix omitted) |
 |---|---|
-| Grounds | `canvas`, `surface`, `surface-raised` / `-subtle` / `-sunken` / `-glass` / `-hover`, `selected` |
+| Grounds | `canvas`, `surface`, `surface-raised` / `-subtle` / `-sunken` / `-glass` / `-hover` / `-lift`, `selected` |
 | Lines and text | `border`, `border-strong`; `text`, `text-muted`, `text-faint` (all AA) |
 | Decor | `decor`: glyph strokes, dots, hairline chrome. Never text |
 | Action | `action` (gold in dark, blue in light) and `action-ink` / `-soft` / `-line` / `-text` / `-ring` / `-glow` |
 | Brand | `brand`, `brand-ink`: the logo's tile, the brand's gold in both themes. Nothing else wears it |
 | States | `chosen-*`, `on-*` (see [Two states](#two-states)) |
 | Status and data | `positive*`, `warning*`, `danger*`, `information`; `data-1` .. `data-4` for charts |
-| Other | `bar`, `mark`, `ambient-*`, `shadow`, `shadow-pop`, plus the type, geometry and motion scales below |
+| Other | `bar`, `mark`, `ambient-*`, `shadow`, `shadow-pop`, `shadow-lift` (with `surface-lift`, a card brought forward under the pointer), plus the type, geometry and motion scales below |
 
 Motion uses `--app-ease` for hover and pop, `--app-ease-travel` for things that
 glide, and `--app-duration-fast` / `-medium` / `-slow` (120 / 180 / 260ms).
@@ -512,7 +512,7 @@ writing a screen-local version.
 | Pick one of a few modes | `Segmented` |
 | Pick from a list | `Select` (native) or `FilterSelect` (searchable facet picker) |
 | Time of day | `TimeField`: typed, or picked from a list of half hours, each with an optional note |
-| A dropdown of actions or choices | `Menu` with `MenuGroup`, `MenuItem`, `MenuCheck`, `MenuRadio`; it pads and sizes itself, so a caller never styles the popover around it |
+| A dropdown of actions or choices | `Menu` with `MenuGroup`, `MenuItem`, `MenuCheck`, `MenuRadio`; it pads and sizes itself, so a caller never styles the popover around it. A menu of one row is that row: it fills the glass to its edge and takes its corner, with its focus ring inside |
 | Toggle a filter | `FilterChip` |
 | Filter register | `FacetGroup`, `FilterGroup`, `FilterRegister`, `FilterDrawer` from `ui/FilterRail` |
 | Search box | `SearchField` |

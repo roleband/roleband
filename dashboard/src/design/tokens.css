@@ -29,6 +29,10 @@
   --app-surface: rgba(255, 255, 255, 0.92);
   --app-surface-raised: #ffffff;
   --app-surface-subtle: #f9fafb;
+  /* The ground of a card brought forward under the pointer. Light keeps the
+     card's own white and lets the lift shadow carry it; dark, where a shadow
+     does not read, steps the ground up. */
+  --app-surface-lift: #ffffff;
   --app-surface-sunken: #e5e7eb;
   --app-surface-glass: rgba(249, 250, 251, 0.82);
   /* As dark as every text step allows on a hovered row (tokens.test.ts):
@@ -150,6 +154,9 @@
      page a shadow is invisible and the panel's hairline does the work. */
   --app-shadow: 0 1px 2px rgba(24, 26, 32, 0.06), 0 6px 16px -6px rgba(24, 26, 32, 0.1);
   --app-shadow-pop: 0 1px 2px rgba(24, 26, 32, 0.08), 0 24px 64px -12px rgba(24, 26, 32, 0.28);
+  /* A card brought forward under the pointer: off the page, well short of a
+     popover's pop. Dark draws it as a hairline glow. */
+  --app-shadow-lift: 0 1px 2px rgba(24, 26, 32, 0.08), 0 10px 24px -10px rgba(24, 26, 32, 0.22);
   /* --- Geometry -----------------------------------------------------------
    * A tokenised type ramp needs tokenised positions: when the boxes grow with
    * the type and the distances between them are literals, the screen congests
@@ -336,6 +343,7 @@
   --app-surface: rgba(255, 255, 255, 0.028);
   --app-surface-raised: #141416;
   --app-surface-subtle: #191a1c;
+  --app-surface-lift: #191a1c;
   --app-surface-sunken: #0d0d0f;
   --app-surface-glass: rgba(14, 14, 16, 0.72);
   --app-surface-hover: rgba(255, 252, 244, 0.055);
@@ -378,6 +386,7 @@
   --app-data-4: #ff8484;
   --app-shadow: none;
   --app-shadow-pop: 0 0 0 1px rgba(236, 234, 228, 0.06), 0 32px 88px -8px rgba(0, 0, 0, 0.66);
+  --app-shadow-lift: 0 0 0 1px rgba(236, 234, 228, 0.06), 0 14px 32px -12px rgba(0, 0, 0, 0.7);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -387,6 +396,7 @@
     --app-surface: rgba(255, 255, 255, 0.028);
     --app-surface-raised: #141416;
     --app-surface-subtle: #191a1c;
+    --app-surface-lift: #191a1c;
     --app-surface-sunken: #0d0d0f;
     --app-surface-glass: rgba(14, 14, 16, 0.72);
     --app-surface-hover: rgba(255, 252, 244, 0.055);
@@ -429,6 +439,7 @@
     --app-data-4: #ff8484;
     --app-shadow: none;
     --app-shadow-pop: 0 0 0 1px rgba(236, 234, 228, 0.06), 0 32px 88px -8px rgba(0, 0, 0, 0.66);
+    --app-shadow-lift: 0 0 0 1px rgba(236, 234, 228, 0.06), 0 14px 32px -12px rgba(0, 0, 0, 0.7);
   }
 }
 

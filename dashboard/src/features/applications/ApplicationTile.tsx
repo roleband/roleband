@@ -98,13 +98,16 @@ export interface ApplicationTileProps {
   /** Whether the card matches the filters while the board highlights
    *  matches; unset when nothing highlights. */
   match?: boolean;
+  /** The card has just been moved here: it wears the ring for a moment, so
+   *  the eye finds where its column put it. */
+  landed?: boolean;
 }
 
 /** One application on the board. The title opens the application, and its
  *  link covers the card; the one button beside the company holds every move.
  *  The card itself drags to another column, the pointer's fast path for the
  *  same moves. */
-export function ApplicationTile({ card, now, onMove, onRemove, drag, dragged, match }: ApplicationTileProps) {
+export function ApplicationTile({ card, now, onMove, onRemove, drag, dragged, match, landed }: ApplicationTileProps) {
   const [menuButton, setMenuButton] = useState<HTMLButtonElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const role = useRoleLink();
@@ -124,6 +127,7 @@ export function ApplicationTile({ card, now, onMove, onRemove, drag, dragged, ma
       data-posting-closed={closed || undefined}
       data-dragging={dragged ? "" : undefined}
       data-match={match == null ? undefined : String(match)}
+      data-landed={landed ? "" : undefined}
       style={dragged ? { transform: `translate(${dragged.dx}px, ${dragged.dy}px)` } : undefined}
       {...dragSurface}
       {...drag}

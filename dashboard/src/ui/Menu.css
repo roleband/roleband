@@ -85,6 +85,25 @@
   color: var(--app-text-faint);
 }
 
+/* A menu of one row is that row: the body pads nothing, and the row is the
+   glass's height, starts its text where it would inside the padding, and
+   takes the glass's inner corner, so pointed at it fills the menu to its
+   edge. The glass clips what spills past it, so the row's focus ring is drawn
+   inside its edge. A menu of two rows or more keeps the padded recipe. */
+.ui-menu-body:has(> .ui-menu-group:only-child > :is(.ui-menu-item, .ui-menu-row):only-child) {
+  padding: 0;
+}
+
+.ui-menu-body > .ui-menu-group:only-child > :is(.ui-btn.ui-menu-item, .ui-menu-row):only-child {
+  min-height: calc(var(--app-control-sm) + 2 * var(--app-space-1));
+  padding-inline: calc(var(--app-control-sm-pad) + var(--app-space-1));
+  border-radius: calc(var(--app-radius-xl) - 1px);
+}
+
+.ui-menu-body > .ui-menu-group:only-child > .ui-btn.ui-menu-item:only-child:focus-visible {
+  outline-offset: calc(-1 * var(--app-ring-offset));
+}
+
 /* A box or a mode: the same row, with the native control as its lead. */
 .ui-menu-row {
   display: flex;
