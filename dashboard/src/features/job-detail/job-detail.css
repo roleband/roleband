@@ -2257,3 +2257,12 @@ li.jd-next .jd-next-title:focus-visible {
   color: var(--app-text-muted);
   font-size: var(--app-type-meta);
 }
+
+/* The Workspace's month dividers stand on the posting page, not on the
+   Pipeline's panel: they take the page's own ground, its base colour and its
+   wash pinned to the window, so a divider shows only its rule and name. */
+.jd-container .app-feed-divider {
+  background-color: var(--app-canvas);
+  background-image: var(--app-ambient-image);
+  background-attachment: fixed, fixed;
+}
