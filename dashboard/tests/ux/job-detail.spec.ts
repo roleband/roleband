@@ -7,7 +7,7 @@ import { msg } from "../../src/test/msg";
 import { expect, mockApi, mockGet, test, viewChoices, watchReads } from "./fixtures";
 import { applicationCardFixture, applicationDetailFixture, compPackageFixture, jobFixture, stepFixture } from "../../src/test/fixtures";
 import { appleJobFixture, comparison, detail, installBoardRoutes, jobFixture2, twoJobList } from "./boardHarness";
-import { expectOnTop, pointAndClick, strangersOver } from "./paint";
+import { expectOnTop, groundStray, pointAndClick, strangersOver } from "./paint";
 
 /* Controls named by what the catalog says, so a copy edit cannot fail a test
    that is not about copy. A stage button carries its days after the stage, and
@@ -1976,6 +1976,59 @@ test("the activity shows under the rows, and a month's divider holds under the t
     return { divider: of(el), page: of(el.closest(".cover")!) };
   });
   expect(grounds.divider, "the divider stands on the page's own ground").toEqual(grounds.page);
+});
+
+/* With motion on, a month divider first painted while the posting is still
+   coming in lands on the page's own pixels, then and after: an element that
+   imitates the page's ground under an element in motion paints the wash
+   against its own box, and the browser keeps that paint once the motion ends.
+   The motion is slowed and the feed held until the posting is on screen, so
+   the dividers are painted mid-entrance on any machine. */
+test("a month divider painted while the posting comes in stands on the page's ground, during the entrance and after it", async ({ page, isMobile }) => {
+  test.skip(isMobile, "the motion is slowed through Chromium's DevTools protocol");
+  const now = Date.now();
+  const items = [0, 20, 45, 75].map((days, n) => ({
+    kind: "comment", id: 3000 + n, created_at: new Date(now - days * DAY).toISOString(), actor: "user", source: "app",
+    body: `Note ${n}`, edited_at: null,
+  }));
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await mockGet(page, "/api/applications/303/activity", async (route) => {
+    await held;
+    await route.fulfill({ json: { items } });
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockGet(page, "/api/jobs/303", (route) => route.fulfill({ json: longPosting }));
+  await mockGet(page, "/api/applications/303", (route) => route.fulfill({ json: applicationDetailFixture({
+    application: applicationCardFixture({ job_id: 303, pursuit_id: 10, stage: "applied", company: "apple", stage_since: new Date(now - 3 * DAY).toISOString() }),
+  }) }));
+  await mockGet(page, "/api/jobs/303/similar**", (route) => route.fulfill({ json: { scope: "cross", items: [] } }));
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send("Animation.enable");
+  await devtools.send("Animation.setPlaybackRate", { playbackRate: 0.1 });
+
+  await page.goto("/company/apple/job/303?tab=workspace");
+  await page.locator(".cover").waitFor();
+  release();
+  const divider = detail(page).locator(".app-feed-divider").first();
+  await divider.waitFor();
+  // Nothing that imitates the page's ground has an ancestor in motion.
+  const underMotion = await page.evaluate(() => {
+    const moving = document.getAnimations().filter((animation) => {
+      const effect = animation.effect as KeyframeEffect | null;
+      return effect?.target != null && effect.pseudoElement == null
+        && effect.getKeyframes().some((frame) => "transform" in frame || "opacity" in frame || "filter" in frame || "translate" in frame);
+    }).map((animation) => (animation.effect as KeyframeEffect).target!);
+    return [...document.querySelectorAll("*")]
+      .filter((el) => getComputedStyle(el).backgroundAttachment.includes("fixed"))
+      .filter((el) => moving.some((target) => target !== el && target.contains(el)))
+      .map((el) => el.className.toString());
+  });
+  expect(underMotion, "no ground imitator is painted inside an element in motion").toEqual([]);
+  expect(await groundStray(page, divider), "while the posting comes in").toBeLessThanOrEqual(2);
+
+  await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length), { timeout: 10_000 }).toBe(0);
+  expect(await groundStray(page, divider), "once the motion has ended").toBeLessThanOrEqual(2);
 });
 
 test("a role in the pipeline opened from the Radar reads on its posting tab, and Back names the Radar", async ({ page }) => {
