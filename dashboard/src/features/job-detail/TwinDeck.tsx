@@ -121,7 +121,7 @@ export function TwinDeck({
           </ol>
           {group.length > 0 && (
             <div className="twin-group-members">
-              <span>{roleTwinDeckViaARelatedGroupNot()}</span>
+              <span className="eyebrow">{roleTwinDeckViaARelatedGroupNot()}</span>
               {group.map((member) => (
                 <Button
                   variant="link"

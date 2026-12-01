@@ -195,7 +195,7 @@ export function JobRequirementsPanel({
 
       {ledger.length > 0 && (
         <div className="req-group">
-          <div data-selection="chrome" className="req-group-label">{roleJobRequirementsPanelCoreSkills()}</div>
+          <div data-selection="chrome" className="req-group-label eyebrow">{roleJobRequirementsPanelCoreSkills()}</div>
           <ul className="req-ledger">
             {ledger.map((s) => (
               <SkillRow
@@ -214,7 +214,7 @@ export function JobRequirementsPanel({
 
       {supporting.length > 0 && (
         <div className="req-group">
-          <div data-selection="chrome" className="req-group-label">{roleJobRequirementsPanelSupporting()}</div>
+          <div data-selection="chrome" className="req-group-label eyebrow">{roleJobRequirementsPanelSupporting()}</div>
           <div className="req-chips">
             {(showAllSupporting ? supporting : supporting.slice(0, SUPPORTING_COLLAPSE)).map(
               (s) => (
@@ -235,7 +235,7 @@ export function JobRequirementsPanel({
 
       {industry.length > 0 && (
         <div className="req-group">
-          <div data-selection="chrome" className="req-group-label">{roleJobRequirementsPanelIndustry()}</div>
+          <div data-selection="chrome" className="req-group-label eyebrow">{roleJobRequirementsPanelIndustry()}</div>
           <div className="req-chips">
             {industry.map((s) => (
               <Badge variant="outline" key={s.concept_id} title={s.evidence[0]?.quote}>
@@ -249,7 +249,7 @@ export function JobRequirementsPanel({
 
       {quals.length > 0 && (
         <div className="req-group">
-          <div data-selection="chrome" className="req-group-label">{roleJobRequirementsPanelQualifications()}</div>
+          <div data-selection="chrome" className="req-group-label eyebrow">{roleJobRequirementsPanelQualifications()}</div>
           <dl className="req-quals">
             {quals.map((q) => {
               const years = linesYears(q);
@@ -282,7 +282,7 @@ export function JobRequirementsPanel({
 
       {ways.length > 0 && (
         <div className="req-group">
-          <div data-selection="chrome" className="req-group-label">{roleJobRequirementsPanelWaysOfWorking()}</div>
+          <div data-selection="chrome" className="req-group-label eyebrow">{roleJobRequirementsPanelWaysOfWorking()}</div>
           <div className="req-ways">
             <span>{ways.map((s) => skillName(s.slug)).join(" · ")}</span>
             <Button
@@ -381,7 +381,7 @@ function SkillRow({
         aria-label={roleJobRequirementsPanelSkillSourcesShowEvidence(spoken)}
         onClick={onToggle}
       >
-        <span className="req-cat">{CATEGORY_LABEL[skill.category] ?? FACET_LABEL[skill.facet]}</span>
+        <span className="req-cat eyebrow">{CATEGORY_LABEL[skill.category] ?? FACET_LABEL[skill.facet]}</span>
         <span className="req-name">{skillName(skill.slug)}</span>
         <span className={`req-band req-band-${skill.importance_band}`}>{bandLabel}</span>
         <span

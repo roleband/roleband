@@ -118,6 +118,12 @@
   color: var(--app-text-muted);
 }
 
+/* Action ink: a kicker that heads the way on (the next steps, the pay the
+   column leads with), in the ink of the action it introduces. */
+.eyebrow-action {
+  color: var(--app-action-text);
+}
+
 /* A count is a fact, so it stops at `meta`. */
 [data-design-system="app"] .results-count {
   color: var(--app-text-muted);

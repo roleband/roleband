@@ -14,7 +14,10 @@ import { SRC, compareNames, inlineLabels, modules, recipeCopies, stylesheets, wr
  *   - `design/surfaces.css`: `.eyebrow`, the label itself, and `.data-table th`;
  *   - `patterns/figure-table.css`: the figure table's column heads;
  *   - `design/dataviz.css`: `.kpi-l`, the label of the shared KPI tile, in the
- *     sheet that states the data vocabulary once for every screen.
+ *     sheet that states the data vocabulary once for every screen;
+ *   - `design/materials/register-material.css`: the dialog form's own labels,
+ *     a field's `label` and `.ledger-form-group-label` for a group of controls,
+ *     one look for every dialog that wears the form.
  * `shell.css` is not an owner. Its two labels belong to the frame alone (the
  * rail brand's subtitle, on the rail's own palette, and the command palette's
  * section heads); no screen uses them, so they are inventory like any screen's.
@@ -31,7 +34,12 @@ import { SRC, compareNames, inlineLabels, modules, recipeCopies, stylesheets, wr
  */
 
 const LIST = "design/label-recipe-names.json";
-const OWNERS = new Set(["design/surfaces.css", "patterns/figure-table.css", "design/dataviz.css"]);
+const OWNERS = new Set([
+  "design/surfaces.css",
+  "patterns/figure-table.css",
+  "design/dataviz.css",
+  "design/materials/register-material.css",
+]);
 const owns = (rel: string) => rel.startsWith("ui/") || OWNERS.has(rel);
 
 const labelCopies = (sheets: readonly Source[], scripts: readonly Source[] = []) =>
@@ -50,7 +58,8 @@ describe("the uppercase label is written only by its owners", () => {
     expect(
       added,
       `These write the small uppercase label outside ui/, surfaces.css, ` +
-        `figure-table.css and dataviz.css ("#2" is a second rule under one selector):\n  ` +
+        `figure-table.css, dataviz.css and register-material.css ("#2" is a second rule ` +
+        `under one selector):\n  ` +
         added.map((name) => `${name}  (${found.get(name)!.join(", ")})`).join("\n  ") +
         `\nPut the .eyebrow class on the element instead (docs/ui.md, "The ` +
         `primitive tier"). A role that needs another ink adds a rule that sets ` +
@@ -141,7 +150,13 @@ describe("the label scan can see a label", () => {
   });
 
   it("leaves the owners alone, and a rule that only sets the ink", () => {
-    for (const owner of ["ui/Probe.css", "design/surfaces.css", "patterns/figure-table.css", "design/dataviz.css"]) {
+    for (const owner of [
+      "ui/Probe.css",
+      "design/surfaces.css",
+      "patterns/figure-table.css",
+      "design/dataviz.css",
+      "design/materials/register-material.css",
+    ]) {
       expect(labelCopies([[owner, `.probe-kicker ${label}`]]).size, owner).toBe(0);
     }
     const ink = ".probe-kicker.eyebrow { color: var(--app-text-muted); }";

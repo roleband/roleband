@@ -61,7 +61,6 @@
    would count as consuming it.) */
 .scope-guide-sheet :is(button, a, input, select, [tabindex]):focus-visible { outline-color: var(--app-action); }
 .scope-guide-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
-.scope-guide-eyebrow { color: var(--app-action-text); font-family: var(--app-font-mono); font-size: var(--app-type-whisper); font-weight: var(--app-type-whisper-weight); letter-spacing: var(--app-type-whisper-track); text-transform: uppercase; }
 .scope-guide-head h2 { margin: 5px 0 0; font-size: var(--app-type-screen); font-weight: var(--app-weight-name); line-height: 1.2; letter-spacing: -.02em; }
 .scope-guide-intro { margin: 18px 0 20px; color: var(--app-text-muted); font-size: var(--app-type-meta); line-height: 1.55; }
 .scope-guide-flow { display: flex; flex-direction: column; gap: 8px; }

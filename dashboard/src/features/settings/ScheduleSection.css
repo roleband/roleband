@@ -459,15 +459,8 @@
   font-size: var(--app-type-body);
   line-height: 1.45;
 }
-/* Self-contained: no base `.section-title` rule supplies the mono/uppercase. */
 .schedule-clock-queue-head .section-title {
   margin: 0 0 var(--app-space-2);
-  color: var(--app-text-muted);
-  font-family: var(--app-font-mono);
-  font-size: var(--app-type-whisper);
-  font-weight: var(--app-type-whisper-weight);
-  letter-spacing: var(--app-type-whisper-track);
-  text-transform: uppercase;
 }
 .schedule-upcoming-list {
   border-top: 1px solid var(--app-border);

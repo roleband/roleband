@@ -82,7 +82,10 @@ body[data-material="register"] .settings-design-system {
   line-height: 1.45;
 }
 
-.ledger-form label {
+/* The form's labels: a `label` names one field, `.ledger-form-group-label`
+ * names a group of controls (a row of chips) that no `label` element can. */
+.ledger-form label,
+.ledger-form-group-label {
   color: var(--app-text-muted);
   font-family: var(--app-font-mono);
   font-size: var(--app-type-whisper);

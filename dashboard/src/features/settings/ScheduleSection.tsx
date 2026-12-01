@@ -708,7 +708,7 @@ function ScheduleStudio({
               {exceptionNote}
               <PlanSettings plan={plan} busy={busy} onPlan={onPlan} />
               <div className="schedule-clock-queue-head">
-                <span className="section-title">{settingsScheduleSectionNextScans()}</span>
+                <span className="section-title eyebrow eyebrow-muted">{settingsScheduleSectionNextScans()}</span>
               </div>
               <div className="schedule-upcoming-list" role="list" aria-label={settingsScheduleSectionNextScans2()}>
                 {plan.upcoming.slice(0, PLAN_RUN_LIMIT).map((run, index) => (
@@ -784,7 +784,7 @@ function ScheduleStudio({
               {waitingNote}
               {exceptionNote}
               <div className="schedule-clock-queue-head">
-                <h3 className="section-title">{settingsScheduleSectionUpcoming()}</h3>
+                <h3 className="section-title eyebrow eyebrow-muted">{settingsScheduleSectionUpcoming()}</h3>
               </div>
               <div className="schedule-upcoming-list">
                 {agenda.slice(0, AGENDA_LIMIT).map((entry, index) => upcomingRow(entry, index))}

@@ -761,8 +761,7 @@
   margin-top: var(--app-space-4);
 }
 
-/* The form's own labels, on the shared eyebrow in muted ink: a group of
-   chips is named by text, not by a label element, which names one field. */
+/* The group labels' look is the form material's; here only their room. */
 .app-interview-optional-head,
 .app-interview-label {
   margin: 0;
