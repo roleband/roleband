@@ -1966,6 +1966,16 @@ test("the activity shows under the rows, and a month's divider holds under the t
   const held = (await divider.boundingBox())!;
   expect(held.y, "under the tabs, not under the bar").toBeCloseTo(tabs.y + tabs.height, 0);
   await expect(divider).toBeInViewport();
+  // It stands on the posting page's own ground, the cover's: the ground of
+  // another surface shows as a band across the page.
+  const grounds = await divider.evaluate((el) => {
+    const of = (node: Element) => {
+      const style = getComputedStyle(node);
+      return { color: style.backgroundColor, image: style.backgroundImage };
+    };
+    return { divider: of(el), page: of(el.closest(".cover")!) };
+  });
+  expect(grounds.divider, "the divider stands on the page's own ground").toEqual(grounds.page);
 });
 
 test("a role in the pipeline opened from the Radar reads on its posting tab, and Back names the Radar", async ({ page }) => {
