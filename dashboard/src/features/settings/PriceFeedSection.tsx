@@ -2,7 +2,8 @@
 // plugin dialogs on this tab do: import it rather than lean on another
 // screen's chunk having loaded it.
 import "../../design/materials/register-material.css";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { LANDINGS, useLanding } from "../../routing/landing";
 import { PRICE_FEED_KEY_URL, PriceFeedState, api } from "../../api";
 import { errorText } from "../../api/errorText";
 import { ago, calendarDay } from "../../copy/format";
@@ -171,8 +172,13 @@ export function PriceFeedSection() {
     }
   };
 
+  const card = useRef<HTMLElement>(null);
+  useLanding(LANDINGS.stockPrices, card, () =>
+    card.current?.querySelector<HTMLElement>("[data-testid=price-feed-row] .ui-btn-strong"),
+  feed.data != null);
+
   return (
-    <Card title={settingsPriceFeedTitle()} intro={settingsPriceFeedIntro()}>
+    <Card ref={card} title={settingsPriceFeedTitle()} intro={settingsPriceFeedIntro()}>
       <AsyncBoundary
         resource={feed}
         failed={settingsPriceFeedLoadFailed()}

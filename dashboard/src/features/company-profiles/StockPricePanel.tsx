@@ -25,6 +25,7 @@ import {
 import { sharedPriceFeedGetKey } from "../../copy/gen/shared";
 import { Msg } from "../../ui/Msg";
 import { usePricesVersion } from "../../context/SyncState";
+import { STOCK_PRICES_PATH } from "../../routing/landing";
 
 const RANGES = ["1m", "3m", "6m", "1y"] as const;
 type Range = (typeof RANGES)[number];
@@ -177,7 +178,7 @@ export function StockPricePanel({ slug, ticker }: { slug: string; ticker?: strin
             art="chart"
             title={profilesStockPricePanelEmptyTitle()}
             actions={data.feed_configured ? undefined : (
-              <RouterLink variant="ghost" size="sm" to="/settings/plugins">{profilesStockPricePanelAddKey()}</RouterLink>
+              <RouterLink variant="ghost" size="sm" to={STOCK_PRICES_PATH}>{profilesStockPricePanelAddKey()}</RouterLink>
             )}
           >
             {data.feed_configured ? (

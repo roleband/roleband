@@ -45,13 +45,13 @@ import { useInstallSetUp } from "../../routing/installSetUp";
 import { SETUP_PATH } from "../../routing/setupMode";
 import { Button, EmptyState, Msg, RouterLink } from "../../ui";
 import { firstScan, nothingFitsYet, type FirstScan, type FirstScanWhen } from "./firstScan";
+import { ADD_COMPANIES_PATH } from "../../routing/landing";
 
 /* The board's words for the first scan: the empty board, the line over a
    list while the scan reads, and the note under the last page. Each reads the
    scan status itself, so a poll re-renders these and never the board. */
 
 const LOOKING_FOR_PATH = "/profile/direction";
-const COMPANIES_PATH = "/settings/companies";
 /** The list is read again at most this often while the first scan finds roles:
     the scan publishes new roles every few minutes, not per company. */
 const REREAD_MS = 60_000;
@@ -115,7 +115,7 @@ export function OpenBoardEmpty({ narrowed, onClear }: { narrowed: boolean; onCle
       body = (
         <>
           <p>{radarFirstScanNone()}</p>
-          <RouterLink variant="link" className="board-first-scan-finish" to={COMPANIES_PATH}>{radarFirstScanFollow()}</RouterLink>
+          <RouterLink variant="link" className="board-first-scan-finish" to={ADD_COMPANIES_PATH}>{radarFirstScanFollow()}</RouterLink>
         </>
       );
       break;
@@ -207,7 +207,7 @@ function FitEmpty() {
     <EmptyState title={radarEmptyFewTitle({ count: followed })}>
       <p>{radarEmptyFew({ choice: more > 0 ? "counted" : "other", more: more > 0 ? copyNumber(roundCount(more)) : "" })}</p>
       <p className="board-empty-actions">
-        <RouterLink variant="link" to={COMPANIES_PATH}>{radarEmptyFollowMore()}</RouterLink>
+        <RouterLink variant="link" to={ADD_COMPANIES_PATH}>{radarEmptyFollowMore()}</RouterLink>
         {changeLink()}
       </p>
     </EmptyState>
@@ -220,7 +220,7 @@ function ReachNote() {
   if (directory?.following) return <Msg of={radarEndFit} elems={{ change: changeLink() }} />;
   return (
     <Msg of={radarEndFew} elems={{
-      follow: <RouterLink variant="link" to={COMPANIES_PATH}>{radarEmptyFollowMore()}</RouterLink>,
+      follow: <RouterLink variant="link" to={ADD_COMPANIES_PATH}>{radarEmptyFollowMore()}</RouterLink>,
       change: <RouterLink variant="link" to={LOOKING_FOR_PATH}>{radarEndChangeLookingFor()}</RouterLink>,
     }} />
   );

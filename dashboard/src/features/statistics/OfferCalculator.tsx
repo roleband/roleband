@@ -139,6 +139,7 @@ import {
   type Vehicle,
 } from "./offerModel";
 import { BONUS_PRESETS, VESTING_PRESETS, nextStep, stageOf, stepsFor, type OfferStep } from "./offerSteps";
+import { STOCK_PRICES_PATH } from "../../routing/landing";
 
 /* The person's own offer, year by year (docs/ui.md, Insights views), asked one
  * question at a time beside a chart that fills in with each answer. Every
@@ -781,7 +782,7 @@ function PriceAnswer({ draft, company, name, terms, open, setOpen, edit, onAnswe
       {!quote && company && hint(
         terms?.feed_configured && company?.ticker
           ? insightsOfferPriceNoClose({ ticker: company.ticker })
-          : <Msg of={insightsOfferPriceNeedsKey} elems={{ link: <Link to="/settings/plugins">{insightsOfferPriceSettings()}</Link> }} />,
+          : <Msg of={insightsOfferPriceNeedsKey} elems={{ link: <Link to={STOCK_PRICES_PATH}>{insightsOfferPriceSettings()}</Link> }} />,
       )}
       <NumberField label={insightsOfferQPrice({ quote: "no", company: name })} value={draft.price} onChange={(price) => edit({ price })} suffix={insightsOfferPerShare()} />
     </>

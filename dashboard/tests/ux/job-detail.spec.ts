@@ -2166,7 +2166,7 @@ test("with no assistant set up, Tailor CV offers to connect one instead of a sen
   await page.goto("/company/openai/job/101");
   await detail(page).locator(".jd-end").getByRole("button", { name: TAILOR }).click();
   const handOff = page.getByRole("dialog", { name: msg("role-job-detail-tailor-heading") });
-  await expect(handOff.getByRole("link", { name: msg("role-job-detail-tailor-connect-link") })).toHaveAttribute("href", "/settings/intelligence");
+  await expect(handOff.getByRole("link", { name: msg("role-job-detail-tailor-connect-link") })).toHaveAttribute("href", "/settings/intelligence#assistant-apps");
   await expect(handOff).not.toContainText("roleband");
   await expect(handOff.locator(".ui-copy-field")).toHaveCount(0);
 });
@@ -2179,7 +2179,7 @@ test("when the engine cannot say whether an assistant is set up, Tailor CV offer
   const handOff = page.getByRole("dialog", { name: msg("role-job-detail-tailor-heading") });
   const sentence = msg("role-job-detail-tailor-sentence", { id: 101, title: jobFixture.title, company: "OpenAI" });
   await expect(handOff.getByRole("button", { name: msg("shared-copy-text", { text: sentence }) })).toBeVisible();
-  await expect(handOff.getByRole("link", { name: msg("role-job-detail-tailor-connect-link") })).toHaveAttribute("href", "/settings/intelligence");
+  await expect(handOff.getByRole("link", { name: msg("role-job-detail-tailor-connect-link") })).toHaveAttribute("href", "/settings/intelligence#assistant-apps");
   await expect(handOff, "unknown is not 'none': the connect sentence stays out").not.toContainText(msg("role-job-detail-tailor-connect"));
 });
 

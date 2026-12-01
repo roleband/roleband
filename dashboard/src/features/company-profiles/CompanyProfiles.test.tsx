@@ -408,7 +408,7 @@ describe("CompanyProfilePanel", () => {
     expect(key).toHaveAttribute("href", "https://www.tiingo.com/account/api/token");
     expect(key).toHaveAttribute("target", "_blank");
     expect(within(empty).getByRole("link", { name: msg("profiles-stock-price-panel-add-key") }))
-      .toHaveAttribute("href", "/settings/plugins");
+      .toHaveAttribute("href", "/settings/plugins#stock-prices");
     expect(screen.queryByText(/offline sample/)).not.toBeInTheDocument();
     expect(screen.queryByText(/python -m/)).not.toBeInTheDocument();
   });

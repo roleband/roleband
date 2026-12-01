@@ -464,7 +464,7 @@ describe("OfferCalculator", () => {
     renderPanel();
     fireEvent.click(await screen.findByRole("button", { name: msg("insights-offer-continue") }));
     expect(step()).toBe("price");
-    expect(within(question()).getByRole("link", { name: msg("insights-offer-price-settings") })).toHaveAttribute("href", "/settings/plugins");
+    expect(within(question()).getByRole("link", { name: msg("insights-offer-price-settings") })).toHaveAttribute("href", "/settings/plugins#stock-prices");
     next();
     expect(within(question()).getByRole("alert")).toHaveTextContent(msg("insights-offer-need", { what: "price" }));
     type(msg("insights-offer-q-price", { quote: "no", company: "Meta" }), "600");

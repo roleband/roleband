@@ -71,9 +71,12 @@ test("an untracked roster says the one true thing, and routes to the fix", async
   // fix" means arriving at a screen that works.
   await installCompanyRegisterRoutes(page);
   await page.getByRole("link", { name: msg("profiles-company-profiles-view-settings-companies") }).click();
-  await expect(page).toHaveURL(/\/settings\/companies$/);
+  await expect(page).toHaveURL(/\/settings\/companies#add-companies$/);
   await expect(page.getByRole("region", { name: "FAANG", exact: true })
     .getByRole("checkbox", { name: "Google" })).toBeChecked();
+  // It lands where the person follows a company, not at the register's top.
+  await expect(page.getByRole("heading", { name: msg("companies-add-more-companies-add-more-companies") })).toBeFocused();
+  await expect(page.getByRole("heading", { name: msg("companies-add-more-companies-add-more-companies") })).toBeInViewport();
 });
 
 test("company profile lists offices observed from open postings", async ({ page }) => {
@@ -331,7 +334,9 @@ test("an empty price chart's key link and button take the click, not the ghost u
   await getKey.click({ trial: true });
 
   await empty.getByRole("link", { name: "Add your key" }).click();
-  await expect(page).toHaveURL(/\/settings\/plugins$/);
+  await expect(page).toHaveURL(/\/settings\/plugins#stock-prices$/);
+  // It lands on the button that adds the key.
+  await expect(page.getByRole("button", { name: msg("settings-price-feed-add") })).toBeFocused();
 });
 
 test("a company profile deep-links from the URL and jumps to its open roles", async ({ page }) => {

@@ -3,6 +3,7 @@ import { errorText } from "../../api/errorText";
 import { ApiError } from "../../api/transport";
 import { wordsLanguage } from "../../copy/runtime";
 import { prefersReducedMotion } from "../../hooks/reducedMotion";
+import { LANDINGS, useLanding } from "../../routing/landing";
 import { FormEvent, ReactNode, useEffect, useRef, useState } from "react";
 import { Dialog, Icon, ProgressBar } from "../../ui";
 import { Button } from "../../ui/Button";
@@ -55,6 +56,10 @@ export function AddMoreCompanies({ onAdd }: { onAdd: () => void }) {
   const { searching, scrollTarget, clearScrollTarget } = useCompanies();
   const { status, requestDirectory } = useCompanyDirectory();
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
+  // A link to follow more companies lands here the same way: its two ways in
+  // are equal, so the heading above them takes focus.
+  useLanding(LANDINGS.addCompanies, sectionRef, () => headingRef.current);
 
   // An index link lands here like it lands on a sector: in view, and focused.
   useEffect(() => {
@@ -72,7 +77,7 @@ export function AddMoreCompanies({ onAdd }: { onAdd: () => void }) {
   const showSet = size > 0 && !searching;
 
   return (
-    <section className="ledger-add-more" aria-labelledby="ledger-add-more-title">
+    <section ref={sectionRef} className="ledger-add-more" aria-labelledby="ledger-add-more-title">
       <h2 className="ledger-sector-title" id="ledger-add-more-title" ref={headingRef} tabIndex={-1}>
         {companiesAddMoreCompaniesAddMoreCompanies()}
       </h2>

@@ -17,6 +17,7 @@
 // what the app gets.
 import { errorText } from "../../api/errorText";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { ageLabel } from "../../format";
 import { list } from "../../copy/format";
 import { type AgentAccessChoices, type AgentAccessState, type AppAccessChoices, api } from "../../api";
@@ -33,6 +34,7 @@ import {
 } from "./AgentAccessDialog";
 import { OriginBadge } from "./OriginBadge";
 import { ACTIVITY_ROUTE } from "../../routing/paths";
+import { ASSISTANT_APP_PARAM, LANDINGS, useLanding } from "../../routing/landing";
 import {
   aiAssistantsCardAllowAssistantAppsToConnect,
   aiAssistantsCardAllowAssistantAppsToConnect2,
@@ -251,6 +253,21 @@ export function AssistantsCard() {
   const customize = (choices: AgentAccessChoices) => save(() => api.patchAgentAccess(choices));
   const customizeApp = (app: App) => (choices: AppAccessChoices) => save(() => api.patchAppAccess(app, choices));
 
+  // A link to connect lands on the switch while it is off, then on the app it
+  // names, or else the first app still to connect; a link to choose what apps
+  // may do, on the gear.
+  const card = useRef<HTMLElement>(null);
+  const [search] = useSearchParams();
+  const named = search.get(ASSISTANT_APP_PARAM);
+  const toggle = () => card.current?.querySelector<HTMLElement>(".intel-access-gate input");
+  const appButton = () =>
+    (named && card.current?.querySelector<HTMLElement>(`[data-app="${CSS.escape(named)}"] .intel-connect`))
+    || card.current?.querySelector<HTMLElement>(".intel-connect:not(.is-connected)");
+  useLanding(LANDINGS.assistantApps, card, () => (allowed ? appButton() ?? toggle() : toggle()), state != null);
+  useLanding(LANDINGS.assistantAccess, card, () =>
+    allowed ? card.current?.querySelector<HTMLElement>(".intel-access-gate .intel-gear") : toggle(),
+  state != null);
+
   const lines = state ? footLines(state) : [];
   const waiting = allowed ? undefined : aiAssistantsCardAllowAssistantAppsToConnect2();
   // The gear's place is kept while the switch is off, so turning it on moves nothing.
@@ -264,7 +281,7 @@ export function AssistantsCard() {
     );
 
   return (
-    <section className="intel-card" aria-label={aiAssistantsCardAssistantApps2()}>
+    <section ref={card} className="intel-card" aria-label={aiAssistantsCardAssistantApps2()}>
       <div className="intel-head">
         <div className="intel-head-title">
           <h2>{aiAssistantsCardAssistantApps()}</h2>
