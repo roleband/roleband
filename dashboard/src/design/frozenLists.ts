@@ -78,7 +78,8 @@ export function grewSince(kind: Kind, base: string, head: string): string[] {
   const sum = (rows: readonly (readonly [string, number])[]) => rows.reduce((n, [, size]) => n + size, 0);
   if (sum(added) > sum(removed)) {
     for (const [name, size] of added.sort(([a], [b]) => (a < b ? -1 : 1))) {
-      grew.push(kind === "counts" ? `${name}: ${size} (new)` : `${name} (new)`);
+      const entry = kind === "counts" ? `${name}: ${size}` : name;
+      grew.push(`${entry} (new)`);
     }
   }
   return grew;

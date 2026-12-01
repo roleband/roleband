@@ -108,6 +108,9 @@ const CHARTER: Record<string, FactClass> = {
   // shows only where the wash is strong, a corner no fixed viewport promises.
   "design/held-ground.test.ts": "token-vocabulary",
   "design/dead-rules.test.ts": "selector-absence",
+  // That a frozen list did not grow against the branch point: a fact about the
+  // lists themselves across two commits, which no render holds.
+  "design/frozen-lists.test.ts": "ownership",
   "design/filter-grammar.test.ts": "token-vocabulary",
   "design/font-weights.test.ts": "token-vocabulary",
   "design/one-definition.test.ts": "selector-absence",
