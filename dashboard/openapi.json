@@ -1461,6 +1461,16 @@
       "title": "Created At",
       "type": "string"
      },
+     "cv": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EventCv"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "event_type": {
       "title": "Event Type",
       "type": "string",
@@ -13624,6 +13634,32 @@
      "provenance"
     ],
     "title": "EstimatedTotalComp",
+    "type": "object"
+   },
+   "EventCv": {
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "enum": [
+       "added",
+       "sent",
+       "unsent",
+       "discarded"
+      ],
+      "title": "Action",
+      "type": "string"
+     },
+     "filename": {
+      "title": "Filename",
+      "type": "string",
+      "x-text": "content"
+     }
+    },
+    "required": [
+     "action",
+     "filename"
+    ],
+    "title": "EventCv",
     "type": "object"
    },
    "EventStep": {

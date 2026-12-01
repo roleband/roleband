@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ActivityItem } from "../../api";
 import { msg } from "../../test/msg";
 import { applicationCardFixture as card, stepFixture } from "../../test/fixtures";
-import { eventChanges, feedEntries, feedMonths, jumpPoints, monthKey, nearestItem, runChanges, runOpened, type ActivityEvent } from "./activity";
+import { eventChanges, feedEntries, feedMonths, jumpPoints, monthKey, nearestItem, runOpened, type ActivityEvent } from "./activity";
 import { latestCrossing } from "./crossings";
 import { upNext } from "./dueByDay";
 
@@ -62,17 +62,31 @@ describe("the feed", () => {
     expect(new Set((["added", "edited", "done", "reopened", "removed"] as const).map((action) => step(action)[0])).size).toBe(5);
   });
 
+  it("names every change to the CV by its file, after the move that marked it sent and before the step it ticked", () => {
+    const cv = (action: NonNullable<ActivityEvent["cv"]>["action"], over: Partial<ActivityEvent> = {}) =>
+      eventChanges(event(1, { changed: ["cv"], cv: { action, filename: "Acme CV.pdf" }, ...over }));
+    const file = { file: "Acme CV.pdf" };
+    expect(cv("added")).toEqual([msg("applications-feed-cv-added", file)]);
+    expect(cv("sent")).toEqual([msg("applications-feed-cv-sent", file)]);
+    expect(cv("unsent")).toEqual([msg("applications-feed-cv-unsent", file)]);
+    expect(cv("discarded")).toEqual([msg("applications-feed-cv-discarded", file)]);
+    // None reads as a bare Updated, and each reads differently.
+    const read = (["added", "sent", "unsent", "discarded"] as const).map((action) => cv(action)[0]);
+    expect(read).not.toContain(msg("applications-feed-updated"));
+    expect(new Set(read).size).toBe(4);
+    expect(cv("sent", { from_stage: "researching", to_stage: "applied", changed: ["stage", "cv"] }))
+      .toEqual([msg("applications-feed-moved", { stage: "Applied" }), msg("applications-feed-cv-sent", file)]);
+    const tailor = { id: 7, action: "done" as const, text: "Tailor your CV", kind: "tailor_cv" as const, due: null };
+    expect(cv("added", { changed: ["cv", "next_action", "steps"], step: tailor }))
+      .toEqual([msg("applications-feed-cv-added", file), msg("applications-feed-step-done", { step: "Tailor your CV" })]);
+  });
+
   it("keeps a run the reader opened open as changes join it at either end, or a run beside it", () => {
     const opened = new Set([2, 3]);
     expect(runOpened([event(9), event(2), event(3)], opened)).toBe(true);
     expect(runOpened([event(2), event(3), event(8)], opened)).toBe(true);
     expect(runOpened([event(2), event(3), event(5)], opened)).toBe(true);
     expect(runOpened([event(5), event(6)], opened)).toBe(false);
-  });
-
-  it("lists a run's changes without repeating one", () => {
-    expect(runChanges([event(1, { changed: ["priority"] }), event(2, { changed: ["priority"] })]))
-      .toEqual([msg("applications-feed-priority")]);
   });
 });
 

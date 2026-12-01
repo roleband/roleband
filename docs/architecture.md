@@ -1720,6 +1720,12 @@ Researching or Networking to Applied or later) marks it sent, and so does the
 person in the reader, who can take that back (`PATCH .../cv/{cv_id}`); an
 assistant's move, a later move, a return from an ending, or a CV kept after
 applying leaves it as it was.
+Every change to the CV is a `pursuit_events` row whose `detail.cv` names
+what was done (`added`, `sent`, `unsent`, `discarded`) and the file's name, so
+History tells it: kept with the role, marked sent by the person or by their
+move that applies (on the move's own event), the mark taken back, discarded.
+Reading or downloading the file, or saying again what is already so, records
+nothing; `backend/tests/test_tailor_cv_step_db.py` holds both.
 The role's page saves the notes over the text it started from (`notes_was`):
 notes written elsewhere meanwhile are refused with `notes-moved`, and the page
 merges the two and saves again. The person's saves from the page fold into

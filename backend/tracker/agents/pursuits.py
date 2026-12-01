@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, TypedDict
 from urllib.parse import urlsplit
 
 from pydantic import AfterValidator, BaseModel, Field, field_validator, model_validator
@@ -242,6 +242,17 @@ STEP_MIRROR = ("next_action", "next_action_due")
 #: reader but the dashboard shows for it; the dashboard words it by kind.
 TAILOR_CV = "tailor_cv"
 TAILOR_CV_WORDS = "Tailor your CV"
+
+#: What a write did to the role's CV, as its event and the Activity schema name it:
+#: kept with the role, marked sent, the mark taken back, or discarded.
+CvAction = Literal["added", "sent", "unsent", "discarded"]
+
+
+class CvChange(TypedDict):
+    """A change to the role's CV that an event tells, with the file's name as it was."""
+
+    action: CvAction
+    filename: str
 #: The stages a role is prepared for an application in. The first move into
 #: one gives the role its Tailor your CV step.
 PREPARING_STAGES = frozenset({"researching", "networking"})
@@ -264,6 +275,7 @@ async def _write_pursuit(
     step_write: StepChange | None = None,
     notes_was: str | None = None,
     new_notes_session: bool = False,
+    cv: CvChange | None = None,
 ) -> tuple[Pursuit, PursuitStep | None]:
     """`upsert_pursuit`, and the one way a step is written: the step change
     runs under the role's lock and revision check, the pursuit's soonest-step
@@ -324,7 +336,7 @@ async def _write_pursuit(
         if step_write is not None:
             touched = await step_write(session, plan)
         if "stage" in changed:
-            await _follow_stage(session, pursuit, plan, created=created, before=before, actor=actor)
+            cv = await _follow_stage(session, pursuit, plan, created=created, before=before, actor=actor) or cv
         if plan.told is not None:
             first = plan.first()
             soonest = {
@@ -363,7 +375,7 @@ async def _write_pursuit(
         before_values.pop("notes")
         after_values.pop("notes")
 
-    if created or changed or said is not None:
+    if created or changed or said is not None or cv is not None:
         session.add(
             PursuitEvent(
                 pursuit_id=pursuit.id,
@@ -375,10 +387,13 @@ async def _write_pursuit(
                 # it replaced (an agent's note over the user's own); a save
                 # carrying on a notes session keeps neither (above).
                 detail={
-                    "changed": sorted({*changed, *(["steps"] if said is not None else [])}),
+                    "changed": sorted({
+                        *changed, *(["steps"] if said is not None else []), *(["cv"] if cv is not None else []),
+                    }),
                     "before": before_values,
                     "after": after_values,
                     **({"step": said} if said is not None else {}),
+                    **({"cv": cv} if cv is not None else {}),
                     **({"via": via} if via is not None else {}),
                     **({"session": carries_on} if carries_on is not None else {}),
                 },
@@ -392,7 +407,7 @@ async def _write_pursuit(
 async def _follow_stage(
     session: AsyncSession, pursuit: Pursuit, plan: _StepPlan, *, created: bool, before: str,
     actor: Literal["user", "agent"],
-) -> None:
+) -> CvChange | None:
     """What a role's new stage does to its CV step and its CV. The first move
     into a preparing stage adds the step, unless the person switched it off or
     the role has a CV already; a move into an applied stage ticks the step.
@@ -400,8 +415,10 @@ async def _follow_stage(
     marks the CV sent: the CV shows what the person did, so an assistant's
     move, a later move, a return from an ending, or a CV kept after applying
     leaves it as it was. A step change the write itself asked for stays the
-    one its event tells: the step this adds or ticks follows from the stage."""
+    one its event tells: the step this adds or ticks follows from the stage.
+    Answers the CV change the move made, which the move's own event tells."""
     asked = plan.told
+    marked: CvChange | None = None
     held = None if created else await session.scalar(
         select(PursuitDocument).where(PursuitDocument.pursuit_id == pursuit.id, PursuitDocument.kind == "cv")
     )
@@ -418,22 +435,35 @@ async def _follow_stage(
             plan.change(step, {"done": True})
         if held is not None and held.sent_at is None and before in BEFORE_APPLYING_STAGES and actor == "user":
             held.sent_at = datetime.now(UTC)
+            marked = CvChange(action="sent", filename=held.filename)
     if asked is not None:
         plan.told = asked
+    return marked
 
 
-async def tick_tailor_step(session: AsyncSession, job_id: int, *, actor: Literal["user", "agent"]) -> Pursuit:
+async def tick_tailor_step(
+    session: AsyncSession, job_id: int, *, actor: Literal["user", "agent"], cv: CvChange | None = None,
+) -> Pursuit:
     """Tick the role's open Tailor your CV step done, when it has one: the
     role has its CV. One pursuit write, so the revision, the soonest-step
-    columns and History follow it as they follow any tick."""
+    columns and History follow it as they follow any tick; `cv`, the CV
+    change that ticks it, is told by the same event."""
     async def tick(session: AsyncSession, plan: _StepPlan) -> PursuitStep | None:
         step = plan.open_of_kind(TAILOR_CV)
         return None if step is None else plan.change(step, {"done": True})
 
     pursuit, _ = await _write_pursuit(
-        session, job_id, {}, actor=actor, expected_revision=None, via=None, step_write=tick
+        session, job_id, {}, actor=actor, expected_revision=None, via=None, step_write=tick, cv=cv
     )
     return pursuit
+
+
+async def record_cv_change(
+    session: AsyncSession, job_id: int, cv: CvChange, *, actor: Literal["user", "agent"],
+) -> None:
+    """Tell History a change to the role's CV that no other write carries:
+    one event, under the role's lock, like any pursuit write."""
+    await _write_pursuit(session, job_id, {}, actor=actor, expected_revision=None, via=None, cv=cv)
 
 
 def priority_chosen(pursuit_id: Any) -> Any:

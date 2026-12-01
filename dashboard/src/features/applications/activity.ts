@@ -1,5 +1,6 @@
 /* An application's feed, apart from how it looks: comments stand on their
- * own, the recorded changes between two comments fold into one quiet line,
+ * own, the recorded changes between two comments fold into one quiet line
+ * that counts them,
  * and the whole history is parted by month, with the points a person can
  * jump to. Pure, so the tests hold the folding and the jumps without a
  * screen. */
@@ -10,6 +11,10 @@ import { stepWords } from "./stepWords";
 import {
   applicationsFeedAdded,
   applicationsFeedAddedAt,
+  applicationsFeedCvAdded,
+  applicationsFeedCvDiscarded,
+  applicationsFeedCvSent,
+  applicationsFeedCvUnsent,
   applicationsFeedMoved,
   applicationsFeedNextStep,
   applicationsFeedNotes,
@@ -63,10 +68,18 @@ const STEP_PHRASE: Record<NonNullable<ActivityEvent["step"]>["action"], (args: {
   removed: applicationsFeedStepRemoved,
 };
 
+const CV_PHRASE: Record<NonNullable<ActivityEvent["cv"]>["action"], (args: { file: string }) => string> = {
+  added: applicationsFeedCvAdded,
+  sent: applicationsFeedCvSent,
+  unsent: applicationsFeedCvUnsent,
+  discarded: applicationsFeedCvDiscarded,
+};
+
 /** What one recorded change did, one phrase per field it touched. A move
  *  names the stage; a next step is named by its words and what was done to
- *  it. A change written before steps were listed names no step, only that
- *  the one next step changed. */
+ *  it; the CV by its file and what was done to it, after the move that marked
+ *  it sent and before the step its arrival ticked. A change written before steps were listed names no step, only
+ *  that the one next step changed. */
 export function eventChanges(event: ActivityEvent): string[] {
   const changes: string[] = [];
   if (event.event_type === "created") {
@@ -76,17 +89,13 @@ export function eventChanges(event: ActivityEvent): string[] {
   }
   if (event.changed.includes("priority")) changes.push(applicationsFeedPriority());
   if (event.changed.includes("notes")) changes.push(applicationsFeedNotes());
+  if (event.cv) changes.push(CV_PHRASE[event.cv.action]({ file: event.cv.filename }));
   if (event.step) {
     changes.push(STEP_PHRASE[event.step.action]({ step: stepWords(event.step) }));
   } else if (event.changed.includes("next_action") || event.changed.includes("next_action_due")) {
     changes.push(applicationsFeedNextStep());
   }
   return changes.length ? changes : [applicationsFeedUpdated()];
-}
-
-/** Every distinct change a run of events made, newest first. */
-export function runChanges(events: readonly ActivityEvent[]): string[] {
-  return [...new Set(events.flatMap(eventChanges))];
 }
 
 export interface FeedMonth {

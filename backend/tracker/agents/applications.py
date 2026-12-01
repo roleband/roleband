@@ -407,6 +407,7 @@ async def activity(
                 "to_stage": e.to_stage,
                 "changed": list(detail.get("changed", [])),
                 "step": _event_step(detail.get("step")),
+                "cv": _event_cv(detail.get("cv")),
             })
         else:
             c = comment_rows[i]
@@ -430,6 +431,13 @@ def _event_step(step: Any) -> dict | None:
         "id": step["id"], "action": step["action"], "text": step["text"], "kind": step.get("kind"),
         "due": step.get("due"),
     }
+
+
+def _event_cv(cv: Any) -> dict | None:
+    """The change to the role's CV an event told, as History reads it."""
+    if not isinstance(cv, dict):
+        return None
+    return {"action": cv["action"], "filename": cv["filename"]}
 
 
 def _on_board():
