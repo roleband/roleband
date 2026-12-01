@@ -371,6 +371,21 @@
       "title": "Allow Writes",
       "type": "boolean"
      },
+     "apps": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/AppAccessChoices"
+      },
+      "default": {},
+      "propertyNames": {
+       "enum": [
+        "claude-code",
+        "codex",
+        "other"
+       ]
+      },
+      "title": "Apps",
+      "type": "object"
+     },
      "categories": {
       "additionalProperties": {
        "enum": [
@@ -502,7 +517,7 @@
    },
    "AgentAppState": {
     "additionalProperties": false,
-    "description": "One assistant app as Settings shows it: a host `roleband connect` sets\nup, or `other` for every other caller.\n\n`connection` is what the host's own files say (`agent_hosts.connection`):\nnull when it was never connected, and always null for `other`, which has\nno files to read. `last_call_at` is the app's most recent recorded call.",
+    "description": "One assistant app as Settings shows it: a host `roleband connect` sets\nup, or `other` for every other caller.\n\n`connection` is what the host's own files say (`agent_hosts.connection`):\nnull when it was never connected, and always null for `other`, which has\nno files to read. `last_call_at` is the app's most recent recorded call.\n\n`categories` and `groups` are the app's own choices, every category and\ngroup named and a missing choice filled in as open. They only narrow the\nchoices for all apps: the app gets what both allow.",
     "properties": {
      "app": {
       "enum": [
@@ -512,6 +527,26 @@
       ],
       "title": "App",
       "type": "string"
+     },
+     "categories": {
+      "additionalProperties": {
+       "enum": [
+        "shared",
+        "not_shared"
+       ],
+       "type": "string"
+      },
+      "propertyNames": {
+       "enum": [
+        "public_posting",
+        "market_statistic",
+        "private_pursuit",
+        "offer",
+        "candidate"
+       ]
+      },
+      "title": "Categories",
+      "type": "object"
      },
      "connection": {
       "anyOf": [
@@ -530,6 +565,25 @@
       ],
       "title": "Connection"
      },
+     "groups": {
+      "additionalProperties": {
+       "enum": [
+        "on",
+        "off"
+       ],
+       "type": "string"
+      },
+      "propertyNames": {
+       "enum": [
+        "tracking_progress",
+        "keeping_findings",
+        "tuning_radar",
+        "controlling_collection"
+       ]
+      },
+      "title": "Groups",
+      "type": "object"
+     },
      "last_call_at": {
       "anyOf": [
        {
@@ -546,7 +600,9 @@
     "required": [
      "app",
      "connection",
-     "last_call_at"
+     "last_call_at",
+     "categories",
+     "groups"
     ],
     "title": "AgentAppState",
     "type": "object"
@@ -709,6 +765,53 @@
      "covered"
     ],
     "title": "Answering",
+    "type": "object"
+   },
+   "AppAccessChoices": {
+    "additionalProperties": false,
+    "description": "One app's own choices. A category or group left out is open to the app\nas far as the choices for all apps open it.",
+    "properties": {
+     "categories": {
+      "additionalProperties": {
+       "enum": [
+        "shared",
+        "not_shared"
+       ],
+       "type": "string"
+      },
+      "propertyNames": {
+       "enum": [
+        "public_posting",
+        "market_statistic",
+        "private_pursuit",
+        "offer",
+        "candidate"
+       ]
+      },
+      "title": "Categories",
+      "type": "object"
+     },
+     "groups": {
+      "additionalProperties": {
+       "enum": [
+        "on",
+        "off"
+       ],
+       "type": "string"
+      },
+      "propertyNames": {
+       "enum": [
+        "tracking_progress",
+        "keeping_findings",
+        "tuning_radar",
+        "controlling_collection"
+       ]
+      },
+      "title": "Groups",
+      "type": "object"
+     }
+    },
+    "title": "AppAccessChoices",
     "type": "object"
    },
    "ApplicationActivityResponse": {
@@ -50560,6 +50663,60 @@
      }
     },
     "summary": "Put Agent Access Ep"
+   }
+  },
+  "/api/intelligence/agents/apps/{app}": {
+   "patch": {
+    "operationId": "patch_app_access_ep_api_intelligence_agents_apps__app__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app",
+      "required": true,
+      "schema": {
+       "enum": [
+        "claude-code",
+        "codex",
+        "other"
+       ],
+       "title": "App",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AppAccessChoices"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AgentAccessResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Patch App Access Ep"
    }
   },
   "/api/intelligence/cloud-models": {

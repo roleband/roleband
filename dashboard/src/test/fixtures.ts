@@ -749,6 +749,22 @@ export const intelligenceFitFixture: IntelligenceFit = {
   ],
 };
 
+type AgentAppFixture = AgentAccessState["apps"][number];
+
+/** One app as `GET /api/intelligence/agents` sends it, holding none of its own
+ *  choices back. */
+export const agentAppFixture = (
+  app: AgentAppFixture["app"],
+  connection: AgentAppFixture["connection"] = null,
+  last_call_at: string | null = null,
+): AgentAppFixture => ({
+  app,
+  connection,
+  last_call_at,
+  categories: { public_posting: "shared", market_statistic: "shared", private_pursuit: "shared", offer: "shared", candidate: "shared" },
+  groups: { tracking_progress: "on", keeping_findings: "on", tuning_radar: "on", controlling_collection: "on" },
+});
+
 /** Agent access with both gates off, as `GET /api/intelligence/agents` sends it. */
 export const agentAccessFixture: AgentAccessState = {
   enabled: false,
@@ -771,11 +787,7 @@ export const agentAccessFixture: AgentAccessState = {
     { host: "codex", command: "roleband connect codex --apply" },
   ],
   // Never connected and never called: every tile offers Connect.
-  apps: [
-    { app: "claude-code", connection: null, last_call_at: null },
-    { app: "codex", connection: null, last_call_at: null },
-    { app: "other", connection: null, last_call_at: null },
-  ],
+  apps: [agentAppFixture("claude-code"), agentAppFixture("codex"), agentAppFixture("other")],
 };
 
 /** A saved oMLX connection as the local-model routes serve it: the default

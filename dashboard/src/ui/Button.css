@@ -80,6 +80,13 @@
 .ui-btn-icon.ui-btn-md { width: var(--app-control-md); padding: 0; flex: none; }
 .ui-btn-icon.ui-btn-lg { width: var(--app-control-lg); padding: 0; flex: none; }
 
+/* An icon-only ghost: the icon rank's square with the ghost's edge and ink, for
+   a gear that stands beside a ghost button of the same row as its twin. A
+   borderless icon beside a bordered button reads as decoration. */
+.ui-btn-ghost.ui-btn-square.ui-btn-sm { width: var(--app-control-sm); padding: 0; flex: none; }
+.ui-btn-ghost.ui-btn-square.ui-btn-md { width: var(--app-control-md); padding: 0; flex: none; }
+.ui-btn-ghost.ui-btn-square.ui-btn-lg { width: var(--app-control-lg); padding: 0; flex: none; }
+
 /* ---- primary: commits state ---------------------------------------------- */
 
 .ui-btn-primary {

@@ -106,7 +106,7 @@ export type {
   StoredPersonaProfile,
 } from "./scope";
 export type {
-  AgentAccessChoices, AgentAccessInput, AgentAccessState, CloudLLMProfile, CloudLLMProfileInput, CloudLLMState, CloudLLMTestResult,
+  AgentAccessChoices, AgentAccessInput, AgentAccessState, AppAccessChoices, CloudLLMProfile, CloudLLMProfileInput, CloudLLMState, CloudLLMTestResult,
   IntelligenceAvailability, IntelligenceExtracted, IntelligenceFit, IntelligenceFitBand,
   IntentStatementResult,
   IntelligenceFitBandPreview, IntelligenceRouting, IntelligenceStatus, IntelligenceTestResult,

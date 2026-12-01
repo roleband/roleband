@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
+import { agentAccessFixture } from "../../../src/test/fixtures";
 import { msg } from "../../../src/test/msg";
 import { mockApi, mockGet } from "../../../tests/ux/fixtures";
 import { installSettingsRoutes, intelligence as status } from "../../../tests/ux/settingsHarness";
@@ -113,10 +114,12 @@ export const intelligenceErrors: MoveProofState[] = [
     path: "/settings/intelligence",
     routes: async (page) => {
       await installSettingsRoutes(page);
+      await mockGet(page, "/api/intelligence/agents", (route) =>
+        route.fulfill({ json: { ...agentAccessFixture, enabled: true, allow_writes: true } }));
       await mockApi(page, "PATCH", "/api/intelligence/agents", (route) => route.fulfill(fail));
     },
     ready: async (page) => {
-      await assistants(page).getByRole("button", { name: msg("ai-assistants-card-customize") }).click();
+      await assistants(page).getByRole("button", { name: msg("ai-access-dialog-title") }).click();
       const dialog = page.getByRole("dialog", { name: msg("ai-access-dialog-title") });
       const cell = msg("ai-access-dialog-cell", {
         row: msg("ai-access-dialog-offer"),

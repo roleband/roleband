@@ -6,6 +6,7 @@ import { expect, mockApi, mockGet, test } from "./fixtures";
 import type { CloudLLMState, LocalLLMState, LocalLLMTestResult, LocalServerControlResult, LocalServerStatus } from "../../src/api";
 import {
   agentAccessFixture,
+  agentAppFixture,
   cloudModelProfileFixture,
   jobFixture,
   jobListFixture,
@@ -356,17 +357,18 @@ test("a drag that starts on the ranking model's label copies the label with its 
   expect(order).toMatch(/about 15 min$/);
 });
 
-test("assistants: one switch lets apps connect, and Customize holds back the rest", async ({
+test("assistants: one switch lets apps connect, its gear holds back from all apps, an app's gear from that app", async ({
   page,
   isMobile,
 }) => {
   await page.goto("/settings/intelligence");
   const assistants = page.getByRole("region", { name: msg("ai-assistants-card-assistant-apps-2") });
 
-  // Before anything can connect, the card says what apps get and that turning
-  // it on shares everything.
+  // Before anything can connect, the card says what apps do, and there is no
+  // gear: nothing they get can be set yet.
   await expect(assistants.getByText(msg("ai-assistants-card-what-apps-do"))).toBeVisible();
-  await expect(assistants.getByText(msg("ai-assistants-card-everything-shared"))).toBeVisible();
+  const gears = assistants.locator(".intel-gear");
+  await expect(gears).toHaveCount(0);
 
   // Nothing is reachable until the gate is on, and that holds for every tile,
   // the open door included.
@@ -385,14 +387,20 @@ test("assistants: one switch lets apps connect, and Customize holds back the res
   await expect(setup.first()).toBeEnabled();
   await expect(assistants.getByText(msg("ai-assistants-card-off-nothing-leaves-this-computer", { choice: "yes" }))).toBeVisible();
   // With nothing held back, the last line says nothing.
-  await expect(assistants.getByText(msg("ai-assistants-card-everything-shared"))).toHaveCount(0);
+  await expect(assistants.locator(".intel-access-held")).toBeEmpty();
   await expect(assistants.getByText(msg("ai-assistants-card-what-apps-do"))).toHaveCount(0);
+  // One gear beside the switch and one on every app's card, in one column.
+  await expect(gears).toHaveCount(4);
+  if (!isMobile) {
+    const rights = await gears.evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().right)));
+    expect(new Set(rights).size, "the gears stand in one column").toBe(1);
+  }
 
-  // Customize: every choice is a column heading said once, and each radio is
+  // What all apps get: every choice is a column heading said once, and each radio is
   // named by its row and column.
   const cell = (row: string, column: string) => msg("ai-access-dialog-cell", { row, column });
   const offerKept = cell(msg("ai-access-dialog-offer"), msg("ai-access-dialog-not-shared"));
-  await assistants.getByRole("button", { name: msg("ai-assistants-card-customize") }).click();
+  await assistants.getByRole("button", { name: msg("ai-access-dialog-title") }).click();
   const customize = page.getByRole("dialog", { name: msg("ai-access-dialog-title") });
   await expect(customize).toBeVisible();
   await expect(customize.getByRole("radio")).toHaveCount(23);
@@ -421,7 +429,29 @@ test("assistants: one switch lets apps connect, and Customize holds back the res
   await expect(customize.getByRole("radio", { name: offerKept })).toBeChecked();
   await customize.getByRole("button", { name: "Done" }).click();
   await expect(customize).toBeHidden();
-  await expect(assistants.getByText(msg("ai-assistants-card-not-shared", { list: msg("ai-access-dialog-offer") }))).toBeVisible();
+  const held = assistants.locator(".intel-access-held");
+  await expect(held).toContainText(msg("ai-assistants-card-all-apps"));
+  await expect(held).toContainText(msg("ai-assistants-card-not-shared", { list: msg("ai-access-dialog-offer") }));
+
+  // What one app gets: Offer is locked, held back for all apps, and a choice
+  // saves for that app alone.
+  const codexName = msg("ai-assistants-card-app-codex-app");
+  const codexTitle = msg("ai-access-dialog-app-title", { app: codexName });
+  await assistants.getByRole("button", { name: codexTitle }).click();
+  const codex = page.getByRole("dialog", { name: codexTitle });
+  await expect(codex).toBeVisible();
+  await expect(codex.getByRole("checkbox")).toHaveCount(0);
+  await expect(codex.getByRole("img", { name: msg("ai-access-dialog-locked-cell", { row: msg("ai-access-dialog-offer") }) })).toBeVisible();
+  await expect(codex.getByText(msg("ai-access-dialog-held-for-all"))).toBeVisible();
+  const trackingOff = cell(msg("ai-access-dialog-tracking-progress"), msg("ai-access-dialog-off"));
+  const appSaved = page.waitForRequest((request) => request.method() === "PATCH" && request.url().endsWith("/api/intelligence/agents/apps/codex"));
+  await codex.getByRole("radio", { name: trackingOff }).click();
+  expect((await appSaved).postDataJSON()).toEqual({ groups: { tracking_progress: "off" } });
+  await expect(codex.getByRole("radio", { name: trackingOff })).toBeChecked();
+  await codex.getByRole("button", { name: "Done" }).click();
+  await expect(codex).toBeHidden();
+  await expect(held).toContainText(codexName);
+  await expect(held).toContainText(msg("ai-assistants-card-changes-off", { list: msg("ai-access-dialog-tracking-progress") }));
 
   // Connect is a dialog carrying the literal command, run once in a terminal.
   await setup.first().click();
@@ -444,7 +474,7 @@ test("assistants: one switch lets apps connect, and Customize holds back the res
   await expect(other).toBeHidden();
 });
 
-test("assistants: a connected app shows its last call, and its Activity and gear sit in line", async ({
+test("assistants: each app is one row, its connection button and gear in line with every other app's", async ({
   page,
   isMobile,
 }) => {
@@ -456,73 +486,68 @@ test("assistants: a connected app shows its last call, and its Activity and gear
       allow_writes: true,
       apps: [
         // Mid-bucket, so the page's own clock reads the same "3h ago".
-        { app: "claude-code", connection: "connected", last_call_at: minutesAgo(180) },
-        { app: "codex", connection: "connected", last_call_at: null },
-        { app: "other", connection: null, last_call_at: null },
+        agentAppFixture("claude-code", "connected", minutesAgo(180)),
+        agentAppFixture("codex", "connected", null),
+        agentAppFixture("other", null, null),
       ],
     },
   }));
-  const requests: URL[] = [];
-  await mockGet(page, "/api/agent-activity?**", (route) => {
-    requests.push(new URL(route.request().url()));
-    return route.fulfill({ json: { items: [], next_cursor: null } });
-  });
   await page.goto("/settings/intelligence");
   const assistants = page.getByRole("region", { name: msg("ai-assistants-card-assistant-apps-2") });
   const tile = (name: string) => assistants.locator(".intel-tile").filter({ hasText: name });
-  const claude = tile(msg("ai-assistants-card-app-claude-code"));
-  const codex = tile(msg("ai-assistants-card-app-codex-app"));
-  const other = tile(msg("ai-assistants-card-app-other-app"));
+  const apps = [
+    [tile(msg("ai-assistants-card-app-claude-code")), msg("ai-assistants-card-app-claude-code")],
+    [tile(msg("ai-assistants-card-app-codex-app")), msg("ai-assistants-card-app-codex-app")],
+    [tile(msg("ai-assistants-card-app-other-app")), msg("ai-assistants-card-app-other-app")],
+  ] as const;
+  const [[claude], , [other]] = apps;
 
   await expect(claude.getByText(msg("ai-assistants-card-app-state", {
     state: "used", service: msg("ai-assistants-card-anthropic"), age: "3h ago",
   }))).toBeVisible();
-  await expect(claude.getByRole("img", { name: msg("ai-assistants-card-connected") })).toBeVisible();
-  await expect(other.getByRole("img", { name: msg("ai-assistants-card-connected") })).toHaveCount(0);
-  // One Connect left on the card: the app that has nothing to show.
-  await expect(assistants.getByRole("button", { name: msg("ai-assistants-card-connect") })).toHaveCount(1);
+  // Connected is the button's state; the one app with nothing to show keeps Connect.
+  await expect(assistants.getByRole("button", { name: msg("ai-assistants-card-connected") })).toHaveCount(2);
+  await expect(other.getByRole("button", { name: msg("ai-assistants-card-connect") })).toBeVisible();
 
-  const configure = (name: string) => msg("ai-capabilities-card-configure", { name });
-  for (const [box, name] of [[claude, msg("ai-assistants-card-app-claude-code")], [codex, msg("ai-assistants-card-app-codex-app")]] as const) {
-    const activity = box.getByRole("link", { name: msg("ai-assistants-card-app-activity", { app: name }) });
-    const gear = box.getByRole("button", { name: configure(name) });
-    await expect(activity).toBeVisible();
+  const rows: { button: { x: number; y: number; width: number; height: number }; gear: { x: number; y: number; width: number; height: number } }[] = [];
+  for (const [box, name] of apps) {
+    const button = box.locator(".intel-connect");
+    const gear = box.getByRole("button", { name: msg("ai-access-dialog-app-title", { app: name }) });
     await expect(gear).toBeEnabled();
-    const [tileBox, textBox, activityBox, gearBox, checkBox, markBox] = await Promise.all([
-      box.boundingBox(),
-      box.locator(".intel-tile-state").boundingBox(),
-      activity.boundingBox(),
-      gear.boundingBox(),
-      box.getByRole("img", { name: msg("ai-assistants-card-connected") }).boundingBox(),
-      box.locator(".intel-tile-mark").boundingBox(),
+    const [tileBox, textBox, buttonBox, gearBox] = await Promise.all([
+      box.boundingBox(), box.locator(".intel-tile-state").boundingBox(), button.boundingBox(), gear.boundingBox(),
     ]);
-    // Both controls inside the tile, after its text, Activity before the gear,
-    // one height and one centre line: a pair, as Test and the gear are.
-    expect(activityBox!.x).toBeGreaterThanOrEqual(textBox!.x + textBox!.width - 0.5);
-    expect(gearBox!.x).toBeGreaterThanOrEqual(activityBox!.x + activityBox!.width);
+    // One row on a desktop: both buttons after the text. On a phone they sit
+    // under it. Either way the gear follows the button, one height and one
+    // centre line, inside the card.
+    if (isMobile) expect(buttonBox!.y).toBeGreaterThanOrEqual(textBox!.y + textBox!.height - 0.5);
+    else expect(buttonBox!.x).toBeGreaterThanOrEqual(textBox!.x + textBox!.width - 0.5);
+    expect(gearBox!.x).toBeGreaterThanOrEqual(buttonBox!.x + buttonBox!.width);
     expect(gearBox!.x + gearBox!.width).toBeLessThanOrEqual(tileBox!.x + tileBox!.width);
-    expect(Math.abs(activityBox!.height - gearBox!.height)).toBeLessThan(1);
-    expect(Math.abs(activityBox!.y + activityBox!.height / 2 - (gearBox!.y + gearBox!.height / 2))).toBeLessThan(1);
-    // The check sits on the mark's corner, inside the tile.
-    expect(checkBox!.x + checkBox!.width).toBeGreaterThan(markBox!.x + markBox!.width);
-    expect(checkBox!.y + checkBox!.height).toBeGreaterThan(markBox!.y + markBox!.height);
-    expect(checkBox!.x + checkBox!.width).toBeLessThan(tileBox!.x + tileBox!.width);
+    expect(Math.abs(buttonBox!.height - gearBox!.height)).toBeLessThan(1);
+    expect(Math.abs(buttonBox!.y + buttonBox!.height / 2 - (gearBox!.y + gearBox!.height / 2))).toBeLessThan(1);
+    rows.push({ button: buttonBox!, gear: gearBox! });
+  }
+  // Connect and Connected take one width and one column, and the gears one
+  // column with the gear beside the switch.
+  const allGear = (await assistants.getByRole("button", { name: msg("ai-access-dialog-title") }).boundingBox())!;
+  for (const row of rows) {
+    expect(Math.abs(row.button.x - rows[0].button.x)).toBeLessThan(1);
+    expect(Math.abs(row.button.width - rows[0].button.width)).toBeLessThan(1);
+    expect(Math.abs(row.gear.x - allGear.x)).toBeLessThan(1);
   }
   if (!isMobile) {
-    // The tiles keep one height whatever each one shows.
-    const heights = await Promise.all([claude, codex, other].map(async (box) => (await box.boundingBox())!.height));
+    // The cards keep one height whatever each one shows.
+    const heights = await Promise.all(apps.map(async ([box]) => (await box.boundingBox())!.height));
     expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(1);
   }
 
-  // The gear reopens the command; Activity opens the list on this app alone.
-  await claude.getByRole("button", { name: configure(msg("ai-assistants-card-app-claude-code")) }).click();
+  // Connected reopens the command, for a reconnect; the gear opens what the app gets.
+  await claude.getByRole("button", { name: msg("ai-assistants-card-connected") }).click();
   const dialog = page.getByRole("dialog", { name: msg("ai-assistants-card-connect-claude-code") });
   await expect(dialog.getByText("roleband connect claude-code --apply", { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Done" }).click();
-  await claude.getByRole("link", { name: msg("ai-assistants-card-app-activity", { app: msg("ai-assistants-card-app-claude-code") }) }).click();
-  await expect(page).toHaveURL(/\/settings\/intelligence\/activity\?app=claude-code$/);
-  await expect(page.getByRole("button", { name: msg("ai-assistants-card-app-claude-code") })).toBeVisible();
-  await expect.poll(() => requests.at(-1)?.searchParams.get("host")).toBe("claude-code");
+  await expect(dialog).toBeHidden();
 });
 
 test("your own model: the probe decides the action, configuration is a dialog", async ({ page }) => {
@@ -858,7 +883,7 @@ test("an information tip near a dialog's edge is shown whole, and goes when the 
     json: { ...agentAccessFixture, enabled: true, allow_writes: true },
   }));
   await page.goto("/settings/intelligence");
-  await page.getByRole("button", { name: msg("ai-assistants-card-customize") }).click();
+  await page.getByRole("button", { name: msg("ai-access-dialog-title") }).click();
   const customize = page.getByRole("dialog", { name: msg("ai-access-dialog-title") });
   await expect(customize).toBeVisible();
 

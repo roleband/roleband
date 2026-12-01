@@ -1525,9 +1525,19 @@ Settings route answers every category and group with a missing choice filled
 in as open, and a group as off while the connection is on and `allow_writes`
 off. A Settings save of the two switches keeps the stored choices, those the
 engine cannot read as they are, so the row still reads as everything off.
-Customize saves just the named choices under the same row lock as the master
-switch. It uses the current connection state. Turning on a group from a
+The dialog for all apps saves just the named choices under the same row lock
+as the master switch. It uses the current connection state. Turning on a group from a
 read-only connection grants the named groups and starts the others off.
+Under `agent_access.apps.<app>` each app (`claude-code`, `codex`, and `other`
+for every caller that names neither) holds its own choices: per category
+`shared` or `not_shared`, per group `on` or `off`
+([decision 0033](decisions/0033-each-assistant-app-gets-its-own-access.md)).
+They only narrow: `AgentAccessConfig.for_app` turns a category the app holds
+back into `not_shared` and a group it turns off into `off`, and the engine
+narrows the row to the host the call names (`agent_hosts.caller`) once per
+request, before it admits the operation. The Settings route lists each app's
+own choices filled in as open, and `PATCH /api/intelligence/agents/apps/{app}`
+saves the named ones under the same lock.
 A keyed write's receipt keeps the whole result; its
 answer, fresh or replayed, leaves the part out. Every operation but the
 handshake declares at least one data class.
