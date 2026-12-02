@@ -1,6 +1,6 @@
 import { CSSProperties, ReactNode, RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useEscapeLayer } from "../ui/escapeLayer";
-import { BEHIND_COVER, BESIDE_COVER, Overlay } from "../ui/Overlay";
+import { BEHIND_COVER, BESIDE_COVER, Overlay, showsFocusRing } from "../ui/Overlay";
 import "./cover.css";
 
 /* The Cover (docs/ui.md "Cover"): a full-viewport surface for
@@ -27,15 +27,17 @@ import "./cover.css";
  * pointer and its place in the tab order, and Escape still goes back. Back
  * hands focus to the page's link to what the cover showed last (the card it
  * was opened from, or the one a link on the posting swapped in), which wears
- * `data-returned` for a moment so the eye finds where it was. Found by its
- * address, because a card pressed with a pointer never held focus.
+ * `data-returned` for a moment so the eye finds where it was, unless it shows
+ * the focus ring, which says as much. Found by its address, because a card
+ * pressed with a pointer never held focus.
  *
  * `data-design-system="app"` stays on the cover in BOTH shells: the rules in
  * design/surfaces.css and design/dataviz.css are gated on it, so a shell that
  * drops it silently unstyles the panels inside. */
 
-/** How long the link back wears `data-returned` once the cover is gone. */
-const RETURNED_MS = 2400;
+/** How long the link back wears `data-returned` once the cover is gone: the
+ *  mark's hold and fade (`app-returned` in features/applications). */
+const RETURNED_MS = 1200;
 
 /** Where the rail ends, so a cover beside it starts there. A rail laid along
  *  the bottom of a narrow window is not beside anything: the cover takes the
@@ -92,6 +94,10 @@ function useBesideRail(on: boolean): CSSProperties | undefined {
         );
         if (!link) return;
         link.focus();
+        // A return by the keyboard lights the link's focus ring, which says
+        // where the person is already; a mark around it would be a second
+        // ring. Only a return by pointer, which lights no ring, is marked.
+        if (showsFocusRing(link)) return;
         link.setAttribute("data-returned", "");
         window.setTimeout(() => link.removeAttribute("data-returned"), RETURNED_MS);
       }, 0);

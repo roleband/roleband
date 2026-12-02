@@ -2,7 +2,7 @@ import type { Locator } from "@playwright/test";
 import type { ApplicationCard, InterviewWrite, Job } from "../../src/api";
 import { readFileSync } from "node:fs";
 import { msg, type MessageKey } from "../../src/test/msg";
-import { applicationCardFixture, applicationDetailFixture, jobDetailFixture, jobFixture, jobListFixture } from "../../src/test/fixtures";
+import { applicationCardFixture, applicationDetailFixture, jobDetailFixture, jobFixture, jobListFixture, stepFixture } from "../../src/test/fixtures";
 import type { ApplicationStep } from "../../src/api";
 import { installBoardRoutes, installJobDetailRoutes } from "./boardHarness";
 import { expect, mockApi, mockGet, test, viewChoices, watchReads, type Page } from "./fixtures";
@@ -52,13 +52,18 @@ async function installPipeline(page: Page, start: ApplicationCard[] = cards) {
     });
   };
   const ticked = new Map<number, ApplicationStep>();
+  /** The role each ticked step belongs to, so a role's read lists its done ones. */
+  const tickedOn = new Map<number, number>();
   const interviews: InterviewWrite[] = [];
   await mockGet(page, "/api/applications", (route) => route.fulfill({ json: { applications: stored } }));
   await mockGet(page, "/api/applications/*", (route, request) => {
     const jobId = Number(new URL(request.url()).pathname.split("/")[3]);
     const card = stored.find((one) => one.job_id === jobId);
     return card
-      ? route.fulfill({ json: applicationDetailFixture({ application: card }) })
+      ? route.fulfill({ json: applicationDetailFixture({
+        application: card,
+        done_steps: [...ticked].filter(([id]) => tickedOn.get(id) === jobId).map(([, step]) => step),
+      }) })
       : route.fulfill({ status: 404, json: { detail: { code: "application-not-found" } } });
   });
   await mockGet(page, "/api/applications/*/activity", (route) => route.fulfill({ json: { items: [] } }));
@@ -158,6 +163,7 @@ async function installPipeline(page: Page, start: ApplicationCard[] = cards) {
     step = { ...step, ...("text" in update ? { text: update.text! } : {}), ...("due" in update ? { due: update.due! } : {}) };
     if (update.done === true) {
       ticked.set(stepId, { ...step, done_at: "2026-11-04T12:00:00Z" });
+      tickedOn.set(stepId, jobId);
       setSteps(jobId, (steps) => steps.filter((one) => one.id !== stepId));
     } else {
       ticked.delete(stepId);
@@ -316,14 +322,53 @@ test("a role opened from the board leaves the rail live and marked, and the rail
   await page.keyboard.press("j");
   await expect(page, "J does not step to the next card's role").toHaveURL(new RegExp(`/job/${firstId}\\?tab=posting$`));
 
+  await watchReturn(page, `.app-tile[data-job-id="${firstId}"]`);
   await board.click();
   await expect(page).toHaveURL(/\/pipeline\/board$/);
   await expect(posting(page)).toHaveCount(0);
   const returned = page.locator(`.app-tile[data-job-id="${firstId}"] a[href]`);
   await expect(returned, "focus lands on the card that was open").toBeFocused();
   await expect(returned).toHaveAttribute("data-returned", "");
-  await expect(returned, "the mark fades on its own").not.toHaveAttribute("data-returned", { timeout: 5000 });
+  await returnShort(page);
 });
+
+/** From now, frame by frame: the opacity of the mark's layer on `selector`
+ *  (on its first cell, for a table row) while its link wears data-returned,
+ *  and when the attribute came and went. */
+async function watchReturn(page: Page, selector: string) {
+  await page.evaluate((selector) => {
+    const seen = { opacities: [] as number[], marked: null as number | null, gone: null as number | null, on: true };
+    (window as unknown as { returnSeen: typeof seen }).returnSeen = seen;
+    const tick = () => {
+      const host = document.querySelector(selector);
+      const marked = host?.querySelector("a[data-returned]") != null;
+      if (marked) {
+        seen.marked ??= performance.now();
+        const layer = host instanceof HTMLTableRowElement ? host.cells[0] : host!;
+        seen.opacities.push(Number(getComputedStyle(layer, "::after").opacity));
+      } else if (seen.marked != null) {
+        seen.gone ??= performance.now();
+      }
+      if (seen.on) requestAnimationFrame(tick);
+    };
+    tick();
+  }, selector);
+}
+
+/** The returned mark holds, then fades rather than cuts, and is gone a
+ *  little over a second after the return. */
+async function returnShort(page: Page) {
+  const done = () => page.evaluate(() => (window as unknown as { returnSeen: { gone: number | null } }).returnSeen.gone != null);
+  await expect.poll(done, { timeout: 3_000, intervals: [50], message: "the mark goes on its own" }).toBe(true);
+  const seen = await page.evaluate(() => {
+    const seen = (window as unknown as { returnSeen: { opacities: number[]; marked: number; gone: number; on: boolean } }).returnSeen;
+    seen.on = false;
+    return seen;
+  });
+  expect(seen.gone - seen.marked, "the mark is gone within about a second and a quarter").toBeLessThan(1_500);
+  expect(seen.opacities[0], "it starts whole").toBe(1);
+  expect(seen.opacities.some((opacity) => opacity > 0 && opacity < 1), "it fades, not cut").toBe(true);
+}
 
 /* A Workspace block moves by dragging its grip, and a hidden block stays
    hidden on the next visit until the plus brings it back. Both are saved
@@ -465,26 +510,96 @@ test("a card drags to another column, and the drop neither opens it nor selects 
   await pressAndCarry(page, 101, to.x, to.y);
   await expect(column(page, "Researching")).toHaveAttribute("data-drop-target", "");
   expect(await page.evaluate(() => window.getSelection()?.toString() ?? "")).toBe("");
+  // The mark's layer, frame by frame while the card wears it.
+  await page.evaluate(() => {
+    const seen = { opacities: [] as number[], on: true };
+    (window as unknown as { markSeen: typeof seen }).markSeen = seen;
+    const tick = () => {
+      const tile = document.querySelector('.app-tile[data-job-id="101"][data-landed]');
+      if (tile) seen.opacities.push(Number(getComputedStyle(tile, "::after").opacity));
+      if (seen.on) requestAnimationFrame(tick);
+    };
+    tick();
+  });
+  const dropped = await page.evaluate(() => performance.now());
   await page.mouse.up();
 
   await expect(column(page, "Researching").getByText("Staff Product Manager, API")).toBeVisible();
-  // Where its new column puts it, the card wears the action ring for a
-  // moment, and no other card does; then the ring goes.
-  const ringed = () => page.locator(".app-tile").evaluateAll((tiles) => {
+  // Where its new column puts it, the card wears the action colour as its own
+  // edge for a moment, and no other card does: a layer lying over the card's
+  // border, never a ring at an offset outside it, which reads as a second edge.
+  const marks = () => page.locator(".app-tile").evaluateAll((tiles) => {
     const probe = document.createElement("span");
     probe.style.color = "var(--app-action)";
     document.body.append(probe);
     const action = getComputedStyle(probe).color;
     probe.remove();
-    return tiles
-      .filter((tile) => getComputedStyle(tile).outlineStyle !== "none" && getComputedStyle(tile).outlineColor === action)
-      .map((tile) => Number((tile as HTMLElement).dataset.jobId));
+    return tiles.flatMap((tile) => {
+      const card = getComputedStyle(tile);
+      const layer = getComputedStyle(tile, "::after");
+      const shown = layer.content !== "none" && layer.borderTopColor === action && Number(layer.opacity) > 0;
+      if (!shown && card.outlineStyle === "none") return [];
+      return [{
+        id: Number((tile as HTMLElement).dataset.jobId),
+        outline: card.outlineStyle,
+        edge: shown && layer.top === `-${card.borderTopWidth}` && layer.left === `-${card.borderLeftWidth}`,
+        at: performance.now(),
+      }];
+    });
   });
-  expect(await ringed(), "the moved card alone wears the action ring").toEqual([101]);
+  const marked = await marks();
+  expect(marked.map(({ id, outline, edge }) => ({ id, outline, edge })), "the moved card alone, one edge on its own border")
+    .toEqual([{ id: 101, outline: "none", edge: true }]);
   await expect.poll(() => stageWrites).toEqual([{ jobId: 101, stage: "researching" }]);
   await expect(page.getByRole("button", { name: msg("applications-move-undo") })).toBeVisible();
   await expect(page).toHaveURL(/\/pipeline\/board$/);
-  await expect.poll(ringed, { timeout: 6_000, message: "and it goes after its fade" }).toEqual([]);
+  // It holds through the travel and a moment after, then fades: gone well
+  // inside a second and a half of the drop.
+  // Gone, and taken off: under reduced motion nothing fades, so the attribute
+  // alone ends the mark.
+  const left = async () => (await marks()).length + await page.locator(".app-tile[data-landed]").count();
+  await expect.poll(left, { timeout: 3_000, intervals: [50], message: "and it goes after its fade" }).toBe(0);
+  const gone = await page.evaluate(() => performance.now());
+  expect(gone - dropped, "the mark is short once the card is seen travelling").toBeLessThan(1_500);
+  const opacities = await page.evaluate(() => {
+    const seen = (window as unknown as { markSeen: { opacities: number[]; on: boolean } }).markSeen;
+    seen.on = false;
+    return seen.opacities;
+  });
+  expect(opacities.some((opacity) => opacity > 0 && opacity < 1), "it fades, not cut").toBe(true);
+  // A move made by pointer hands focus nowhere: no control on the board wears
+  // the keyboard's ring for it. The keyboard's move keeps its place, above.
+  expect(await page.evaluate(() => document.activeElement === document.body), "focus stays where the drag left it").toBe(true);
+  expect(await page.locator(".app-board :focus-visible").count(), "no ring on the moved card's menu").toBe(0);
+});
+
+test("a card taken in hand takes the focus an earlier act left on the board, so a key pressed after the drop lights no ring", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "The pipeline has no phone layout; a touch moves cards from the menu.");
+  const { stageWrites } = await installPipeline(page);
+  await page.goto("/pipeline/board");
+  const back = () => posting(page).getByRole("button", { name: msg("role-job-detail-back-to", { view: msg("shell-tab-pipeline-board") }) }).click();
+  const rings = () => page.locator(".app-board :focus-visible").count();
+
+  // Back from a role leaves the focus on its card. That card is carried away,
+  // then another one is, and each time Escape follows the drop.
+  for (const [moved, to] of [[202, "Researching"], [101, "Researching"]] as const) {
+    // The person waits for the last move to land before the next act.
+    await expect.poll(() => page.evaluate(() => document.querySelector(".app-board:not([aria-hidden])")?.getAnimations({ subtree: true }).length ?? -1)).toBe(0);
+    await page.locator('.app-tile[data-job-id="202"] a[href]').click();
+    await expect(posting(page)).toBeVisible();
+    await back();
+    await expect(page.locator('.app-tile[data-job-id="202"] a[href]'), "the return focuses the card").toBeFocused();
+    await expect(page.locator(`.app-tile[data-job-id="${moved}"]`), `card ${moved} is in view to be taken`).toBeInViewport({ ratio: 1 });
+    const at = await middleOf(page, to);
+    await pressAndCarry(page, moved, at.x, at.y);
+    await page.mouse.up();
+    await expect.poll(() => stageWrites.length).toBeGreaterThan(0);
+    stageWrites.length = 0;
+    await page.keyboard.press("Escape");
+    await expect(page, "Escape on the board goes nowhere").toHaveURL(/\/pipeline\/board$/);
+    expect(await page.evaluate(() => document.activeElement === document.body), `card ${moved}: nothing holds the focus`).toBe(true);
+    expect(await rings(), `card ${moved}: no ring on a card or its menu`).toBe(0);
+  }
 });
 
 test("a drag held at the board's edge scrolls it, and a drop on Interviewing asks for the date first", async ({ page }, testInfo) => {
@@ -671,6 +786,334 @@ test("the Workspace's next steps are typed in place, listed soonest first, each 
     { 900: { done: true } },
     { 900: { done: false } },
   ]);
+});
+
+/** What motion runs under `selector` from now, frame by frame: every property
+ *  a running animation changes, whether any is the page's own script's, and
+ *  the most copies of finished rows drawn at once. A hover's or a focus's CSS
+ *  transition is the stylesheet's own and stays out of the count. */
+async function watchMotion(page: Page, selector: string) {
+  await page.evaluate((selector) => {
+    const seen = { props: [] as string[], scripted: false, ghosts: 0, on: true };
+    (window as unknown as { motionSeen: typeof seen }).motionSeen = seen;
+    const tick = () => {
+      const root = document.querySelector(selector);
+      for (const animation of root?.getAnimations({ subtree: true }) ?? []) {
+        if (animation instanceof CSSTransition) continue;
+        if (!(animation instanceof CSSAnimation)) seen.scripted = true;
+        for (const frame of (animation.effect as KeyframeEffect).getKeyframes()) {
+          for (const key of Object.keys(frame)) {
+            if (!["offset", "easing", "composite", "computedOffset"].includes(key) && !seen.props.includes(key)) seen.props.push(key);
+          }
+        }
+      }
+      seen.ghosts = Math.max(seen.ghosts, root?.querySelectorAll("[data-ghost]").length ?? 0);
+      if (seen.on) requestAnimationFrame(tick);
+    };
+    tick();
+  }, selector);
+}
+const motionSeen = (page: Page) => page.evaluate(() => {
+  const seen = (window as unknown as { motionSeen: { props: string[]; scripted: boolean; ghosts: number; on: boolean } }).motionSeen;
+  seen.on = false;
+  return { props: seen.props, scripted: seen.scripted, ghosts: seen.ghosts };
+});
+
+/** Under `selector`, once it is still: what still runs, the copies still
+ *  drawn, and every element `movable` matches that is left moved or faded. */
+const leftMoving = (page: Page, selector: string, movable: string) => page.evaluate(([selector, movable]) => {
+  const root = document.querySelector(selector)!;
+  return {
+    running: root.getAnimations({ subtree: true }).filter((animation) => !(animation instanceof CSSTransition)).length,
+    ghosts: root.querySelectorAll("[data-ghost]").length,
+    moved: [...root.querySelectorAll<HTMLElement>(movable)].filter((element) => getComputedStyle(element).transform !== "none"
+      || element.style.transform !== "" || element.style.opacity !== "" || element.dataset.travelling != null
+      || element.dataset.arriving != null).length,
+  };
+}, [selector, movable]);
+const still = { running: 0, ghosts: 0, moved: 0 };
+const motionProps = ["transform", "opacity", "boxShadow"];
+
+/** Follows card `jobId` frame by frame from now: its column and its place,
+ *  and every other card that is drawn moved at any frame. */
+async function followCard(page: Page, jobId: number) {
+  await page.evaluate((jobId) => {
+    const seen = { path: [] as Array<{ t: number; column: string | null; x: number; y: number }>, shifted: [] as string[], on: true };
+    (window as unknown as { cardSeen: typeof seen }).cardSeen = seen;
+    const tick = () => {
+      for (const tile of document.querySelectorAll<HTMLElement>(".app-tile[data-job-id]")) {
+        const id = tile.dataset.jobId!;
+        if (id === String(jobId)) {
+          const box = tile.getBoundingClientRect();
+          seen.path.push({ t: performance.now(), column: tile.closest("[data-drop-column]")?.getAttribute("data-drop-column") ?? null, x: box.left, y: box.top });
+        } else if (getComputedStyle(tile).transform !== "none" && !seen.shifted.includes(id)) {
+          seen.shifted.push(id);
+        }
+      }
+      if (seen.on) requestAnimationFrame(tick);
+    };
+    tick();
+  }, jobId);
+}
+const cardSeen = (page: Page) => page.evaluate(() => {
+  const seen = (window as unknown as { cardSeen: { path: Array<{ t: number; column: string | null; x: number; y: number }>; shifted: string[]; on: boolean } }).cardSeen;
+  seen.on = false;
+  return { path: seen.path, shifted: seen.shifted };
+});
+const now = (page: Page) => page.evaluate(() => performance.now());
+
+test("a dropped card glides from where it was let go into its gap, the cards after it close up, and nothing is left moved", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "The pipeline has no phone layout; a touch moves cards from the menu.");
+  const { stageWrites } = await installPipeline(page, [
+    ...cards,
+    applicationCardFixture({ job_id: 404, title: "Director of Product", company: "figma" }),
+    applicationCardFixture({ job_id: 505, title: "Group Product Manager", company: "notion" }),
+  ]);
+  await page.goto("/pipeline/board");
+  const considering = column(page, "Considering");
+  await expect(considering.locator(".app-tile")).toHaveCount(3);
+  const order = await considering.locator(".app-tile").evaluateAll((tiles) => tiles.map((tile) => (tile as HTMLElement).dataset.jobId!));
+  const after = order.slice(order.indexOf("101") + 1);
+
+  const to = await middleOf(page, "Researching");
+  await pressAndCarry(page, 101, to.x, to.y);
+  await expect(column(page, "Researching")).toHaveAttribute("data-drop-target", "");
+  await followCard(page, 101);
+  await watchMotion(page, ".app-board");
+  await frames(page, 2);
+  const release = await now(page);
+  await page.mouse.up();
+  await expect.poll(() => leftMoving(page, ".app-board", ".app-tile")).toEqual(still);
+  const { path, shifted } = await cardSeen(page);
+  const motion = await motionSeen(page);
+
+  const letGo = path.filter((at) => at.t < release).at(-1)!;
+  const rest = (await page.locator('.app-tile[data-job-id="101"]').boundingBox())!;
+  const landed = path.filter((at) => at.t > release && at.column === "researching");
+  const span = Math.hypot(rest.x - letGo.x, rest.y - letGo.y);
+  expect(span, "the card is let go away from its gap").toBeGreaterThan(40);
+  // Its first frame in the new column is still nearer the hand than the gap.
+  const first = landed[0];
+  expect(Math.hypot(first.x - letGo.x, first.y - letGo.y) / span, "the card starts where it was let go").toBeLessThan(0.5);
+  expect(landed.length, "and is drawn on its way over several frames").toBeGreaterThan(3);
+  const last = landed.at(-1)!;
+  expect(Math.hypot(last.x - rest.x, last.y - rest.y), "and rests in its gap").toBeLessThan(1);
+  for (const id of after) expect(shifted, `card ${id} closes up by moving, not by a jump`).toContain(id);
+  expect(motion.scripted).toBe(true);
+  expect(motion.props).toContain("transform");
+  for (const prop of motion.props) expect(motionProps, `${prop} never animates`).toContain(prop);
+  await expect.poll(() => stageWrites).toEqual([{ jobId: 101, stage: "researching" }]);
+
+  // A card let go over its own column glides home from the hand.
+  const home = (await page.locator('.app-tile[data-job-id="404"]').boundingBox())!;
+  await pressAndCarry(page, 404, home.x + home.width / 2 + 40, home.y + home.height / 2 + 70);
+  await followCard(page, 404);
+  await frames(page, 2);
+  const back = await now(page);
+  await page.mouse.up();
+  await expect.poll(() => leftMoving(page, ".app-board", ".app-tile")).toEqual(still);
+  const homeward = (await cardSeen(page)).path.filter((at) => at.t > back);
+  expect(Math.hypot(homeward[0].x - home.x, homeward[0].y - home.y), "it leaves the hand's place, not its own").toBeGreaterThan(20);
+  expect(Math.hypot(homeward.at(-1)!.x - home.x, homeward.at(-1)!.y - home.y), "and rests at home").toBeLessThan(1);
+  expect(stageWrites).toHaveLength(1);
+});
+
+test("a move the server refuses glides the card back from its new place to its old one", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "The pipeline has no phone layout; a touch moves cards from the menu.");
+  await installPipeline(page);
+  await mockApi(page, "PUT", "/api/jobs/*/pursuit", (route) => route.fulfill({ status: 500, json: { detail: "refused" } }));
+  await page.goto("/pipeline/board");
+  const home = (await page.locator('.app-tile[data-job-id="101"]').boundingBox())!;
+
+  const to = await middleOf(page, "Researching");
+  await pressAndCarry(page, 101, to.x, to.y);
+  await followCard(page, 101);
+  await page.mouse.up();
+  await expect(column(page, "Considering").locator('.app-tile[data-job-id="101"]')).toBeVisible();
+  await expect.poll(() => leftMoving(page, ".app-board", ".app-tile")).toEqual(still);
+  const { path } = await cardSeen(page);
+  const away = path.findIndex((at) => at.column === "researching");
+  const back = path.slice(away).filter((at) => at.column === "saved");
+  expect(away, "the card first takes its new place").toBeGreaterThanOrEqual(0);
+  expect(Math.hypot(back[0].x - home.x, back[0].y - home.y), "it starts back from the new place, not at home").toBeGreaterThan(40);
+  expect(back.length, "and is drawn on its way over several frames").toBeGreaterThan(3);
+  expect(Math.hypot(back.at(-1)!.x - home.x, back.at(-1)!.y - home.y), "and rests at home").toBeLessThan(1);
+});
+
+/** Frame by frame from now under `selector`: how opaque the copies of
+ *  finished rows were at their most in a frame where any `rows` element slid
+ *  (more than 3 px from where it stood at the start, and still moving: the
+ *  copy and the row sliding into its place both readable), and how long after
+ *  the copies were all but gone the first row began to move (a pause the eye
+ *  sees). A row held still part way, as one met mid-slide by a second tick
+ *  is, is not sliding. */
+async function watchFold(page: Page, selector: string, rows: string) {
+  await page.evaluate(([selector, rows]) => {
+    const root = document.querySelector(selector)!;
+    const start = new Map<Element, number>();
+    for (const row of root.querySelectorAll(rows)) if (!row.closest("[data-ghost]")) start.set(row, row.getBoundingClientRect().top);
+    const last = new Map(start);
+    const seen = { overlap: 0, copies: false, faded: null as number | null, moved: null as number | null, on: true };
+    (window as unknown as { foldSeen: typeof seen }).foldSeen = seen;
+    let before = 0;
+    const tick = () => {
+      const t = performance.now();
+      const copies = [...root.querySelectorAll("[data-ghost]")].map((copy) => Number(getComputedStyle(copy).opacity));
+      const copy = Math.max(0, ...copies);
+      // A row moved under a copy only if the copy was readable at both ends
+      // of the step: a copy that comes in between two frames came in after a
+      // row already on its way, which then holds.
+      if (copies.length > 0) seen.copies = true;
+      if (seen.copies && copy < 0.1) seen.faded ??= t;
+      let moved = false;
+      for (const [row, top] of last) {
+        if (!row.isConnected) continue;
+        const now = row.getBoundingClientRect().top;
+        if (Math.abs(now - start.get(row)!) > 3 && Math.abs(now - top) > 0.25) moved = true;
+        last.set(row, now);
+      }
+      if (moved) {
+        seen.overlap = Math.max(seen.overlap, Math.min(before, copy));
+        seen.moved ??= t;
+      }
+      before = copy;
+      if (seen.on) requestAnimationFrame(tick);
+    };
+    tick();
+  }, [selector, rows]);
+}
+const foldSeen = (page: Page) => page.evaluate(() => {
+  const seen = (window as unknown as { foldSeen: { overlap: number; copies: boolean; faded: number | null; moved: number | null; on: boolean } }).foldSeen;
+  seen.on = false;
+  return { overlap: seen.overlap, copies: seen.copies, pause: seen.faded == null || seen.moved == null ? null : seen.moved - seen.faded };
+});
+/** The copy is all but gone before a row under it has moved, and the rows
+ *  set off as it goes, with no gap the eye reads as a stop. */
+function foldsClean(fold: Awaited<ReturnType<typeof foldSeen>>, where: string) {
+  expect(fold.copies, `${where}: a copy plays`).toBe(true);
+  expect(fold.overlap, `${where}: no row moves under a copy still readable`).toBeLessThan(0.1);
+  expect(fold.pause, `${where}: the rows set off as the copy goes`).not.toBeNull();
+  expect(fold.pause!, `${where}: with no pause between`).toBeLessThan(150);
+}
+
+const twoSteps = () => ({
+  ...cards[1],
+  steps: [
+    stepFixture({ id: 2021, text: "Email the recruiter" }),
+    stepFixture({ id: 2022, text: "Send the portfolio" }),
+    stepFixture({ id: 2023, text: "Book the reference call" }),
+  ],
+});
+const tickOf = (page: Page, step: string) => posting(page).getByRole("button", { name: msg("applications-upnext-done-label", { step }) });
+
+test("a ticked next step fills its tick and fades while the steps under it close up, and a second tick at once is kept", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "phones are not supported");
+  const { stepWrites } = await installPipeline(page, [cards[0], twoSteps(), cards[2]]);
+  await page.goto("/company/stripe/job/202?tab=workspace");
+  const cover = posting(page);
+  const open = cover.locator(".app-ws-steps > .app-ws-step-list .app-ws-step-words");
+  await expect(open).toHaveText(["Email the recruiter", "Send the portfolio", "Book the reference call"]);
+  const steps = ".app-ws:has(.app-ws-steps)";
+  const movable = ".app-ws-step-list > li, .app-ws-step-add, .app-ws-done-toggle";
+
+  // Two ticks a person makes in a row: the second while the first still plays.
+  await watchMotion(page, steps);
+  await watchFold(page, steps, movable);
+  const during = await page.evaluate(([first, second]) => new Promise<boolean>((resolve) => {
+    document.querySelector<HTMLElement>(`[aria-label="${first}"]`)!.click();
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const playing = document.querySelectorAll("[data-ghost]").length > 0;
+      document.querySelector<HTMLElement>(`[aria-label="${second}"]`)!.click();
+      resolve(playing);
+    }));
+  }), [msg("applications-upnext-done-label", { step: "Email the recruiter" }), msg("applications-upnext-done-label", { step: "Send the portfolio" })]);
+  expect(during, "the second tick lands while the first one plays").toBe(true);
+  await expect(open).toHaveText(["Book the reference call"]);
+  await expect(tickOf(page, "Book the reference call")).toBeFocused();
+  await expect.poll(() => leftMoving(page, steps, movable)).toEqual(still);
+  const motion = await motionSeen(page);
+  foldsClean(await foldSeen(page), "two ticks");
+  expect(motion.ghosts, "both finished rows play out together").toBe(2);
+  expect(motion.props).toContain("transform");
+  for (const prop of motion.props) expect(motionProps, `${prop} never animates`).toContain(prop);
+  await expect.poll(() => stepWrites).toEqual([{ 2021: { done: true } }, { 2022: { done: true } }]);
+  const fold = cover.locator(".app-ws-done-toggle");
+  await expect(fold).toHaveText(msg("applications-ws-next-done-fold", { count: 2 }));
+  await expect(tickOf(page, "Book the reference call")).toBeFocused();
+
+  // Opened again, a done step leaves the done list and takes its place among the open ones.
+  await fold.click();
+  await watchMotion(page, steps);
+  await watchFold(page, steps, movable);
+  await cover.locator(".app-ws-done").getByRole("button", { name: msg("applications-upnext-done-label", { step: "Send the portfolio" }) }).click();
+  await expect(open).toHaveText(["Send the portfolio", "Book the reference call"]);
+  await expect.poll(() => leftMoving(page, steps, movable)).toEqual(still);
+  expect((await motionSeen(page)).ghosts, "the reopened row leaves the done list as a fading copy").toBeGreaterThan(0);
+  foldsClean(await foldSeen(page), "a step opened again");
+  await expect(fold).toHaveText(msg("applications-ws-next-done-fold", { count: 1 }));
+  await expect.poll(() => stepWrites.at(-1)).toEqual({ 2022: { done: false } });
+});
+
+test("under reduced motion a ticked step is a cut: nothing plays, and the steps and the focus end where they do with motion", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "phones are not supported");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { stepWrites } = await installPipeline(page, [cards[0], twoSteps(), cards[2]]);
+  await page.goto("/company/stripe/job/202?tab=workspace");
+  const cover = posting(page);
+  const open = cover.locator(".app-ws-steps > .app-ws-step-list .app-ws-step-words");
+  await expect(open).toHaveText(["Email the recruiter", "Send the portfolio", "Book the reference call"]);
+  const steps = ".app-ws:has(.app-ws-steps)";
+
+  await watchMotion(page, steps);
+  await tickOf(page, "Email the recruiter").click();
+  await expect(open).toHaveText(["Send the portfolio", "Book the reference call"]);
+  await expect(tickOf(page, "Send the portfolio")).toBeFocused();
+  await frames(page, 6);
+  expect(await motionSeen(page)).toEqual({ props: [], scripted: false, ghosts: 0 });
+  expect(await leftMoving(page, steps, ".app-ws-step-list > li, .app-ws-step-add, .app-ws-done-toggle")).toEqual(still);
+  await expect(cover.locator(".app-ws-done-toggle")).toHaveText(msg("applications-ws-next-done-fold", { count: 1 }));
+  await expect.poll(() => stepWrites).toEqual([{ 2021: { done: true } }]);
+});
+
+test("a step ticked in Up next fades in its place while the rows under it close up, and leaves nothing moved", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "phones are not supported");
+  const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
+  const { stepWrites } = await installPipeline(page, [
+    { ...cards[0], steps: [stepFixture({ id: 1011, text: "Ask for an intro", due: tomorrow })] },
+    { ...cards[1], steps: [
+      stepFixture({ id: 2021, text: "Email the recruiter", due: tomorrow }),
+      stepFixture({ id: 2022, text: "Send the portfolio", due: tomorrow }),
+    ] },
+    cards[2],
+  ]);
+  await page.goto("/pipeline/up-next");
+  const rows = page.locator(".app-upnext-item[data-kind='step']");
+  await expect(rows).toHaveCount(3);
+  const words = await rows.allInnerTexts();
+  const first = words.findIndex((text) => text.includes("Email the recruiter"));
+  const under = rows.nth(first + 1);
+  await expect(under).toBeVisible();
+  await under.evaluate((row) => {
+    const seen = { moved: false, on: true };
+    (window as unknown as { underSeen: typeof seen }).underSeen = seen;
+    const tick = () => {
+      if (row.isConnected && getComputedStyle(row).transform !== "none") seen.moved = true;
+      if (seen.on) requestAnimationFrame(tick);
+    };
+    tick();
+  });
+
+  await watchMotion(page, ".app-upnext-list");
+  await watchFold(page, ".app-upnext-list", ".app-upnext-day-name, .app-upnext-item");
+  await page.getByRole("button", { name: msg("applications-upnext-done-label", { step: "Email the recruiter" }) }).click();
+  await expect(rows).toHaveCount(2);
+  await expect.poll(() => leftMoving(page, ".app-upnext-list", ".app-upnext-day-name, .app-upnext-item")).toEqual(still);
+  const motion = await motionSeen(page);
+  foldsClean(await foldSeen(page), "Up next");
+  expect(motion.ghosts, "the ticked row plays out as a copy").toBe(1);
+  for (const prop of motion.props) expect(motionProps, `${prop} never animates`).toContain(prop);
+  expect(await page.evaluate(() => (window as unknown as { underSeen: { moved: boolean } }).underSeen.moved), "the row under it closes up by moving").toBe(true);
+  await expect.poll(() => stepWrites).toEqual([{ 2021: { done: true } }]);
 });
 
 /** An application with `length` entries a day apart, newest now, whose move
@@ -1579,6 +2022,166 @@ test("Considering's star waits with the row's other tools: every role here is st
   await page.locator("body").click({ position: { x: 5, y: 5 } });
   await expect.poll(() => seen(compare), "in compare, the mark stays").toBe("1");
   await expect.poll(() => seen(star)).toBe("0");
+});
+
+/** The returned mark on the row `row` matches, read while it shows: every
+ *  layer that draws it (one per cell on a table row, the tools cell pinned
+ *  over the rest among them) with the box it covers, which edges it draws,
+ *  and whatever in the row wears an outline apart from the focused link. */
+const rowMark = (page: Page, row: string) => page.locator(`${row}:has(a[data-returned])`).evaluate((row) => {
+  const probe = document.createElement("span");
+  probe.style.color = "var(--app-action)";
+  document.body.append(probe);
+  const action = getComputedStyle(probe).color;
+  probe.remove();
+  const parts = row instanceof HTMLTableRowElement ? [...row.cells].filter((cell) => !cell.classList.contains("app-list-margin")) : [row as HTMLElement];
+  const own = row.getBoundingClientRect();
+  return {
+    row: { top: own.top, bottom: own.bottom },
+    layers: parts.map((part) => {
+      const layer = getComputedStyle(part, "::after");
+      // A stand-in placed as the layer is, to read the box it covers.
+      const stand = document.createElement("span");
+      Object.assign(stand.style, { position: layer.position, top: layer.top, right: layer.right, bottom: layer.bottom, left: layer.left });
+      part.append(stand);
+      const box = stand.getBoundingClientRect();
+      stand.remove();
+      const edge = (side: "Top" | "Right" | "Bottom" | "Left") => layer.getPropertyValue(`border-${side.toLowerCase()}-style`) !== "none"
+        && layer.getPropertyValue(`border-${side.toLowerCase()}-color`) === action && parseFloat(layer.getPropertyValue(`border-${side.toLowerCase()}-width`)) >= 2;
+      return {
+        pinned: part.classList.contains("app-list-actions"),
+        drawn: layer.content !== "none" && layer.position === "absolute",
+        top: edge("Top"), bottom: edge("Bottom"), left: edge("Left"), right: edge("Right"),
+        box: { top: box.top, bottom: box.bottom, left: box.left, right: box.right },
+        cell: part.getBoundingClientRect().toJSON() as DOMRect,
+      };
+    }),
+    outlined: [row, ...row.querySelectorAll("*")].filter((el) => el !== document.activeElement && getComputedStyle(el).outlineStyle !== "none").length,
+  };
+});
+
+/** Back by pointer to the row `row` matches: its link takes the focus with no
+ *  ring, and the row's mark lies inside it, over the dividers above and under
+ *  it and never beside them, one ring from its first cell to its last (the
+ *  pinned tools cell's slice included), then fades a little over a second
+ *  after the return. */
+async function markedInside(page: Page, row: string) {
+  const link = page.locator(`${row} a[data-returned]`);
+  await expect(link).toBeFocused();
+  expect(await link.evaluate((el) => el.matches(":focus-visible")), "a return by pointer lights no focus ring").toBe(false);
+  const mark = await rowMark(page, row);
+  expect(mark.outlined, "no outline draws the mark").toBe(0);
+  expect(mark.layers.every((layer) => layer.drawn && layer.top && layer.bottom), "every cell carries its slice of the ring's top and bottom").toBe(true);
+  expect(mark.layers[0].left, "the first cell closes the ring on the left").toBe(true);
+  expect(mark.layers.at(-1)!.right, "the last closes it on the right").toBe(true);
+  // A divider is 1 px: a list's row box ends at its own, a table row's at
+  // the middle of each (the table's borders collapse).
+  for (const layer of mark.layers) {
+    expect(layer.box.top, "over the divider above").toBeLessThanOrEqual(mark.row.top - 0.5);
+    expect(layer.box.top, "not outside it").toBeGreaterThanOrEqual(mark.row.top - 1);
+    expect(layer.box.bottom, "over its own divider").toBeGreaterThanOrEqual(mark.row.bottom);
+    expect(layer.box.bottom, "not under it").toBeLessThanOrEqual(mark.row.bottom + 0.5);
+    expect(layer.box.left, "level with its cell").toBeCloseTo(layer.cell.left, 0);
+    expect(layer.box.right, "level with its cell").toBeCloseTo(layer.cell.right, 0);
+  }
+  await returnShort(page);
+  await expect(page.locator(`${row} a[data-returned]`)).toHaveCount(0);
+}
+
+/** Back by the keyboard to `host` (a card or a row): frame by frame for longer
+ *  than a mark lasts, its link holds the focus and its ring, and nothing else
+ *  draws a ring there: no mark's layer on it or its cells, no outline but the
+ *  link's own. One ring, the focus ring. */
+async function ringAlone(page: Page, host: string) {
+  const seen = await page.evaluate((host) => new Promise<{ frames: number; marked: number; outlined: number; ringless: number }>((resolve) => {
+    const seen = { frames: 0, marked: 0, outlined: 0, ringless: 0 };
+    const from = performance.now();
+    const element = document.querySelector(host)!;
+    const tick = () => {
+      const focused = document.activeElement;
+      const parts = element instanceof HTMLTableRowElement ? [...element.cells] : [element];
+      seen.frames += 1;
+      if (element.querySelector("[data-returned]") || parts.some((part) => getComputedStyle(part, "::after").content !== "none")) seen.marked += 1;
+      if ([element, ...element.querySelectorAll("*")].some((el) => el !== focused && getComputedStyle(el).outlineStyle !== "none")) seen.outlined += 1;
+      if (!(focused && element.contains(focused) && focused.matches(":focus-visible"))) seen.ringless += 1;
+      if (performance.now() - from < 1_500) requestAnimationFrame(tick);
+      else resolve(seen);
+    };
+    tick();
+  }), host);
+  expect(seen.frames, "watched over the mark's whole time").toBeGreaterThan(10);
+  expect(seen.marked, "no mark beside the focus ring").toBe(0);
+  expect(seen.outlined, "no outline of its own").toBe(0);
+  expect(seen.ringless, "the focus ring stays through and after").toBe(0);
+}
+
+test("back from a role to its List row: by pointer the row wears the mark inside its dividers, across the pinned tools; by the keyboard the focus ring alone", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "phones are not supported");
+  await installPipeline(page, backlog);
+  await installPostings(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/pipeline/list");
+  const title = "Group Product Manager";
+  const open = async () => {
+    await listRow(page, title).getByRole("link", { name: title }).click();
+    await expect(posting(page)).toBeVisible();
+  };
+  await open();
+  await watchReturn(page, ".app-list-row:has(a[data-returned])");
+  await posting(page).getByRole("button", { name: msg("role-job-detail-back-to", { view: msg("shell-tab-pipeline-list") }) }).click();
+  await expect(posting(page)).toHaveCount(0);
+  const mark = await rowMark(page, ".app-list-row");
+  expect(mark.layers.some((layer) => layer.pinned), "the pinned tools cell carries its own slice").toBe(true);
+  await markedInside(page, ".app-list-row");
+
+  await open();
+  await page.keyboard.press("Escape");
+  await expect(posting(page)).toHaveCount(0);
+  await expect(listRow(page, title).getByRole("link", { name: title })).toBeFocused();
+  await ringAlone(page, `.app-list-row:has(a[href*="/job/404"])`);
+});
+
+test("back from a role to its Up next row: by pointer the row wears the mark inside its dividers; by the keyboard the focus ring alone", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "phones are not supported");
+  const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
+  await installPipeline(page, [
+    { ...cards[0], steps: [stepFixture({ id: 1011, text: "Ask for an intro", due: tomorrow })] },
+    { ...cards[1], steps: [stepFixture({ id: 2021, text: "Email the recruiter", due: tomorrow })] },
+    cards[2],
+  ]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/pipeline/up-next");
+  const rows = page.locator(".app-upnext-item[data-kind='step']");
+  await expect(rows).toHaveCount(2);
+  const open = async () => {
+    await rows.nth(1).getByRole("link").first().click();
+    await expect(posting(page)).toBeVisible();
+  };
+  await open();
+  await watchReturn(page, ".app-upnext-item:has(a[data-returned])");
+  await posting(page).getByRole("button", { name: msg("role-job-detail-back-to", { view: msg("shell-tab-pipeline-up-next") }) }).click();
+  await expect(posting(page)).toHaveCount(0);
+  await markedInside(page, ".app-upnext-item");
+
+  await open();
+  await page.keyboard.press("Escape");
+  await expect(posting(page)).toHaveCount(0);
+  await expect(rows.nth(1).getByRole("link").first()).toBeFocused();
+  await ringAlone(page, ".app-upnext-item:has(a:focus)");
+});
+
+test("back from a role to its Board card by the keyboard, the card shows the focus ring alone, no mark beside it", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "phones are not supported");
+  await installPipeline(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/pipeline/board");
+  const link = page.locator('.app-tile[data-job-id="202"] a[href]');
+  await link.click();
+  await expect(posting(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(posting(page)).toHaveCount(0);
+  await expect(link, "focus lands on the card that was open").toBeFocused();
+  await ringAlone(page, '.app-tile[data-job-id="202"]');
 });
 
 test("each tab keeps its own filter: the board's stays off Up next, and both come back as they were left", async ({ page }) => {

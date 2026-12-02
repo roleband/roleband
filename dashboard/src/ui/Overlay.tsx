@@ -109,7 +109,7 @@ const QUIET: FocusOptions = { focusVisible: false } as FocusOptions;
 
 /** Whether an element shows its focus ring now. An engine without the
  *  selector answers yes: the ring is the safe reading. */
-function showsFocusRing(el: Element): boolean {
+export function showsFocusRing(el: Element): boolean {
   try {
     return el.matches(":focus-visible");
   } catch {

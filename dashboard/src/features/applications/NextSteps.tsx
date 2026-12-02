@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useId, useRef, useState } from "react";
+import { FormEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ApplicationStep } from "../../api";
 import { date as formatDate } from "../../copy/format";
 import { recordDay } from "./recordDays";
@@ -21,6 +21,7 @@ import { DueField } from "./DueField";
 import { useFocusAfter } from "./focusAfter";
 import { GrowField } from "./GrowField";
 import { dayKey, dueFromDay } from "./monthGrid";
+import { followers, playCount, useRowMotion, type RowMotion } from "./rowMotion";
 import { stepWords } from "./stepWords";
 
 function StepForm({ id, text: initialText, day: initialDay, now, placeholder, label, focusFirst, onSave, onSaved, onCancel, onRemove }: {
@@ -230,9 +231,13 @@ function DoneRow({ step, now, onReopen, onDelete }: {
 
 /** The steps already done, the latest first, folded under one line that says
  *  how many. */
-function DoneSteps({ done, now, onReopen, onRemove, outside }: {
+function DoneSteps({ done, now, onReopen, onRemove, outside, motion, openRow }: {
   done: readonly ApplicationStep[];
   now: Date;
+  /** The steps' motion: a step opened again comes back into the list. */
+  motion: RowMotion;
+  /** The row a step has among the open ones, once drawn there. */
+  openRow: (step: ApplicationStep) => HTMLElement | null;
   onReopen: (step: ApplicationStep) => Promise<boolean>;
   onRemove: (step: ApplicationStep) => Promise<boolean>;
   /** Where the keyboard goes once no done step is left. */
@@ -242,6 +247,15 @@ function DoneSteps({ done, now, onReopen, onRemove, outside }: {
   const listId = useId();
   const box = useRef<HTMLDivElement>(null);
   const focusAfter = useFocusAfter();
+  // The count says one more or one fewer by rising into its place or
+  // dropping into it.
+  const count = useRef<HTMLSpanElement>(null);
+  const counted = useRef(done.length);
+  useLayoutEffect(() => {
+    const was = counted.current;
+    counted.current = done.length;
+    if (was !== done.length && count.current) playCount(count.current, done.length > was);
+  }, [done.length]);
   /** Where the keyboard goes when a step leaves this list: the done step after
    *  it, else the one before, else out of the list. */
   const nextFocus = (step: ApplicationStep) => {
@@ -261,7 +275,7 @@ function DoneSteps({ done, now, onReopen, onRemove, outside }: {
         onClick={() => setOpen((was) => !was)}
       >
         <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />
-        {applicationsWsNextDoneFold({ count: done.length })}
+        <span ref={count} className="app-ws-done-count">{applicationsWsNextDoneFold({ count: done.length })}</span>
       </Button>
       {open && (
         <ul id={listId} className="app-ws-step-list">
@@ -272,6 +286,10 @@ function DoneSteps({ done, now, onReopen, onRemove, outside }: {
                 step={step}
                 onReopen={() => {
                   focusAfter(nextFocus(step));
+                  motion.reopen(
+                    box.current?.querySelector<HTMLElement>(`li[data-step-id="${step.id}"]`) ?? null,
+                    () => openRow(step),
+                  );
                   void onReopen(step);
                 }}
                 onDelete={() => {
@@ -313,6 +331,21 @@ export function NextSteps({ steps, done, now, onAdd, onEdit, onFinish, onReopen,
   editingNow.current = editing;
   const edits = useRef(new Map<number, HTMLButtonElement>());
   const box = useRef<HTMLDivElement>(null);
+  const ghosts = useRef<HTMLDivElement>(null);
+  const openList = useRef<HTMLUListElement>(null);
+  const openRow = (step: ApplicationStep) =>
+    openList.current?.querySelector<HTMLElement>(`li[data-step-id="${step.id}"]`) ?? null;
+  // A ticked step finishes in its place and the list closes up under it
+  // (rowMotion.ts). What moves: the steps, the add line, the done steps, and
+  // the blocks under this one.
+  const rows = useRowMotion({
+    scope: () => box.current,
+    layer: () => ghosts.current,
+    movable: (scope) => [
+      ...scope.querySelectorAll<HTMLElement>(".app-ws-step-list > li, .app-ws-step-add, .app-ws-done-toggle"),
+      ...followers(scope, ".app-ws"),
+    ],
+  });
   const addId = useId();
   const focusAfter = useFocusAfter();
   const addField = () => box.current?.querySelector<HTMLElement>(".app-ws-step-add textarea") ?? null;
@@ -340,7 +373,7 @@ export function NextSteps({ steps, done, now, onAdd, onEdit, onFinish, onReopen,
   return (
     <div className="app-ws-steps" ref={box}>
       {steps.length > 0 && (
-        <ul className="app-ws-step-list">
+        <ul className="app-ws-step-list" ref={openList}>
           {steps.map((step) => (
             <li key={step.id} data-step-id={step.id}>
               {editing?.id === step.id ? (
@@ -370,6 +403,8 @@ export function NextSteps({ steps, done, now, onAdd, onEdit, onFinish, onReopen,
                   }}
                   onFinish={() => {
                     focusAfter(nextFocus(step));
+                    const row = openRow(step);
+                    if (row) rows.finish(row);
                     onFinish(step);
                   }}
                   onEdit={() => open(step)}
@@ -398,7 +433,8 @@ export function NextSteps({ steps, done, now, onAdd, onEdit, onFinish, onReopen,
           onSave={(text, day) => onAdd(text, day ? dueFromDay(day) : null)}
         />
       </div>
-      <DoneSteps done={done} now={now} onReopen={onReopen} onRemove={onRemove} outside={addField} />
+      <DoneSteps done={done} now={now} onReopen={onReopen} onRemove={onRemove} outside={addField} motion={rows} openRow={openRow} />
+      <div ref={ghosts} className="app-row-ghosts" aria-hidden="true" />
     </div>
   );
 }

@@ -1,0 +1,245 @@
+import { useLayoutEffect, useState } from "react";
+import "../../ui/ButtonTick.css";
+import {
+  motionOff,
+  motionTokens,
+  moved,
+  offsetBetween,
+  play,
+  translationOf,
+  zoomOf,
+  type Box,
+} from "./motionPlay";
+
+/* A ticked step finishes where it stood, and the list closes up under it.
+ *
+ * The row itself leaves the list at once, as the write paints it; what plays
+ * is a copy of it, drawn over its old place in a layer of its own, inert and
+ * hidden from assistive technology: its ring fills, its tick comes in, its
+ * words quieten, then it fades. The rows under it close up by transform, from
+ * where they were drawn to where they now rest, so a second tick pressed
+ * while they move takes them on from where they are. A step opened again
+ * comes back the same way in reverse: the list opens for it, it fades in, and
+ * its ring empties.
+ *
+ * The page names the row before the change (`finish`, `reopen`); after the
+ * next render `settle` plays it. Nothing waits for the motion, and under
+ * reduced motion nothing plays. */
+
+/** A list that can close up, and the layer its leaving rows are drawn in. */
+export interface RowScope {
+  scope: () => HTMLElement | null;
+  layer: () => HTMLElement | null;
+  /** Everything in the scope that can change place when a row leaves or
+   *  comes in, in the order drawn. */
+  movable: (scope: HTMLElement) => HTMLElement[];
+}
+
+export type RowPhase = "finish" | "reopen";
+
+/** When each part plays, in milliseconds, from the motion tokens. A finish
+ *  fills its tick (fast), then its copy fades (fast again); the rows under it
+ *  start up once the copy is nearly gone, half way through its fade, so a
+ *  row is never read through the one rising into its place. A reopen's copy
+ *  in the done list fades at once, and its rows start up the same half fade
+ *  later. */
+export function rowTiming(phase: RowPhase, tokens: { fast: number; medium: number; slow: number }) {
+  const move = Math.max(0, tokens.slow - tokens.fast);
+  return phase === "finish"
+    ? { closeDelay: tokens.medium, close: move }
+    : { closeDelay: Math.max(0, tokens.medium - tokens.fast), close: move };
+}
+
+/** Each element's offset, in its own pixels, from where it was drawn to
+ *  where it rests now. Elements that did not move, or that are new, have
+ *  none; `fresh` lists the new ones. */
+export function planRows(
+  before: ReadonlyMap<HTMLElement, Box>,
+  after: ReadonlyMap<HTMLElement, Box>,
+  zoom: number,
+): { shifts: { element: HTMLElement; x: number; y: number }[]; fresh: HTMLElement[] } {
+  const shifts: { element: HTMLElement; x: number; y: number }[] = [];
+  const fresh: HTMLElement[] = [];
+  for (const [element, end] of after) {
+    const start = before.get(element);
+    if (!start) {
+      fresh.push(element);
+      continue;
+    }
+    if (!moved(start, end)) continue;
+    shifts.push({ element, ...offsetBetween(start, end, zoom) });
+  }
+  return { shifts, fresh };
+}
+
+/** Everything after `from` up to the nearest `stop` around it: its later
+ *  siblings, its parent's later siblings, and so on. What a change inside
+ *  `from` pushes up or down. None when no `stop` holds it. */
+export function followers(from: HTMLElement, stop: string): HTMLElement[] {
+  const end = from.closest(stop);
+  if (!end) return [];
+  const found: HTMLElement[] = [];
+  for (let at: Element | null = from; at && at !== end; at = at.parentElement) {
+    for (let next = at.nextElementSibling; next; next = next.nextElementSibling) {
+      if (next instanceof HTMLElement) found.push(next);
+    }
+  }
+  return found;
+}
+
+const boxOf = (element: Element): Box => {
+  const rect = element.getBoundingClientRect();
+  return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+};
+
+/** Whether a box lies anywhere in the window. */
+const onScreen = (box: Box) => box.top + box.height > 0 && box.top < window.innerHeight;
+
+export class RowMotion {
+  private pending: { phase: RowPhase; before: Map<HTMLElement, Box>; arriving: (() => HTMLElement | null) | null } | null = null;
+  private readonly where: RowScope;
+
+  constructor(where: RowScope) {
+    this.where = where;
+  }
+
+  /** A row is ticked: a copy of `leaving` (the row, or the day it alone
+   *  fills) finishes in its place. Call before the change that takes the
+   *  row away. */
+  finish(leaving: HTMLElement) {
+    if (!this.read("finish", null)) return;
+    this.ghost(leaving, "finish");
+  }
+
+  /** A done step opens again: `row`, where it was listed, fades out, and the
+   *  row `arriving` finds once drawn comes in. */
+  reopen(row: HTMLElement | null, arriving: () => HTMLElement | null) {
+    if (!this.read("reopen", arriving)) return;
+    if (row) this.ghost(row, "leave");
+  }
+
+  /** What can move, less the copies drawn in the layer. */
+  private movable(scope: HTMLElement): HTMLElement[] {
+    const layer = this.where.layer();
+    return this.where.movable(scope).filter((element) => !layer?.contains(element));
+  }
+
+  private read(phase: RowPhase, arriving: (() => HTMLElement | null) | null): boolean {
+    const scope = this.where.scope();
+    if (!scope || motionOff()) return false;
+    const before = new Map<HTMLElement, Box>();
+    for (const element of this.movable(scope)) before.set(element, boxOf(element));
+    this.pending = { phase, before, arriving };
+    return true;
+  }
+
+  private ghost(source: HTMLElement, kind: "finish" | "leave") {
+    const layer = this.where.layer();
+    if (!layer) return;
+    const zoom = zoomOf(source);
+    const box = boxOf(source);
+    const home = boxOf(layer);
+    const copy = source.cloneNode(true) as HTMLElement;
+    for (const named of [copy, ...copy.querySelectorAll("[id]")]) named.removeAttribute("id");
+    copy.setAttribute("aria-hidden", "true");
+    copy.inert = true;
+    copy.dataset.ghost = kind;
+    if (kind === "finish") {
+      for (const tick of copy.querySelectorAll<HTMLElement>(".ui-btn-tick")) tick.dataset.tick = "fill";
+    }
+    // Drawn where the row is drawn now, as wide as it is laid out.
+    Object.assign(copy.style, {
+      position: "absolute",
+      left: `${(box.left - home.left) / zoom}px`,
+      top: `${(box.top - home.top) / zoom}px`,
+      width: `${source.offsetWidth}px`,
+      margin: "0",
+      listStyle: "none",
+      transform: "none",
+      opacity: "",
+    });
+    layer.append(copy);
+    // The copy goes when its own fade ends, and in any case soon after.
+    const gone = () => copy.remove();
+    copy.addEventListener("animationend", (event) => {
+      if (event.target === copy) gone();
+    });
+    window.setTimeout(gone, motionTokens().slow * 3);
+  }
+
+  /** After the render that took the row away or brought it back. */
+  settle() {
+    const pending = this.pending;
+    this.pending = null;
+    const scope = this.where.scope();
+    if (!pending || !scope || motionOff()) return;
+    const tokens = motionTokens();
+    const timing = rowTiming(pending.phase, tokens);
+    const elements = this.movable(scope);
+    if (elements.length === 0) return;
+    const zoom = zoomOf(elements[0]);
+    // Where each rests: where it is drawn, less any closing-up still on its
+    // way, so a row met mid-move starts from where the eye has it.
+    const after = new Map<HTMLElement, Box>();
+    for (const element of elements) {
+      const box = boxOf(element);
+      const shift = translationOf(getComputedStyle(element).transform);
+      after.set(element, { ...box, left: box.left - shift.x * zoom, top: box.top - shift.y * zoom });
+    }
+    const { shifts, fresh } = planRows(pending.before, after, zoom);
+    for (const { element, x, y } of shifts) {
+      const from = pending.before.get(element)!;
+      if (!onScreen(from) && !onScreen(after.get(element)!)) continue;
+      void play(element, { transform: [`translate(${x}px, ${y}px)`, "none"] }, {
+        duration: timing.close,
+        // Every row waits for the newest copy to all but go, one already on
+        // its way too: it holds where it is drawn rather than slide under a
+        // copy still readable.
+        delay: timing.closeDelay,
+        ease: tokens.travel,
+      });
+    }
+    const arriving = pending.arriving?.() ?? null;
+    for (const element of fresh) {
+      if (!onScreen(after.get(element)!)) continue;
+      void play(element, { opacity: ["0", "1"] }, { duration: timing.close, delay: timing.closeDelay, ease: tokens.ease });
+    }
+    if (arriving) {
+      // Once it is in, its words come back and its ring empties.
+      const tick = arriving.querySelector<HTMLElement>(".ui-btn-tick");
+      arriving.dataset.arriving = "";
+      if (tick) {
+        tick.dataset.tick = "empty";
+        tick.style.setProperty("--ui-tick-delay", `${timing.close}ms`);
+      }
+      window.setTimeout(() => {
+        delete arriving.dataset.arriving;
+        if (!tick) return;
+        delete tick.dataset.tick;
+        tick.style.removeProperty("--ui-tick-delay");
+      }, tokens.slow + tokens.fast);
+    }
+  }
+}
+
+/** A count that went up rises into its place, after the tick that raised
+ *  it; one that went down drops into it. */
+export function playCount(element: HTMLElement, rising: boolean) {
+  if (motionOff()) return;
+  const tokens = motionTokens();
+  const rise = rising ? 0.6 : -0.6;
+  void play(element, { transform: [`translate(0px, ${rise}em)`, "none"], opacity: ["0", "1"] }, {
+    duration: Math.max(0, tokens.slow - tokens.fast),
+    delay: rising ? tokens.fast : 0,
+    ease: tokens.travel,
+  });
+}
+
+/** One RowMotion for a list, settled after every render. */
+export function useRowMotion(where: RowScope): RowMotion {
+  const [motion] = useState(() => new RowMotion(where));
+  useLayoutEffect(() => {
+    motion.settle();
+  });
+  return motion;
+}

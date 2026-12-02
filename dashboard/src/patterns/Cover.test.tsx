@@ -121,7 +121,7 @@ describe("Cover beside the rail", () => {
     expect(card).toHaveFocus();
     expect(card).toHaveAttribute("data-returned");
     expect(screen.getByText("Another card", { selector: "a" })).not.toHaveAttribute("data-returned");
-    act(() => vi.advanceTimersByTime(2400));
+    act(() => vi.advanceTimersByTime(1200));
     expect(card).not.toHaveAttribute("data-returned");
     expect(page()).not.toHaveAttribute("inert");
   });

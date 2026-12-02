@@ -634,6 +634,9 @@ Modifier classes on top of a variant:
 - `ui-btn-tick` on an icon: a small ring the person ticks to finish something.
   The button keeps the icon rank's size for the pointer and draws the ring
   inside it.
+  `data-tick="fill"` or `"empty"` plays the ring filling or emptying, after
+  `--ui-tick-delay`; its sheet, `ui/ButtonTick.css`, loads with the screens
+  that play it.
 - `ui-beacon` belongs to `patterns/jobs/MarginBeacon` only: the compare and
   dismiss pills in a job list's margin.
 
@@ -1053,6 +1056,38 @@ own animation adds its own reduced-motion block. The welcome screen's motion
 primitives (`features/scope/motion/primitives.tsx`) honour it via
 `MotionStage`.
 
+A thing that changes place on a screen (a card that changes column, a row that
+leaves a list) is measured by hand and played with `animate` from `motion/mini`,
+through `features/applications/motionPlay.ts`: read where each element is drawn,
+let React commit, read where it rests, and play the difference back to nothing.
+The difference is divided by the element's zoom (its drawn width over its
+`offsetWidth`): a measured box is in the window's pixels and a translate in the
+element's own, and parts of the app draw under CSS `zoom` (first-run setup, the
+interview form). A layout-animation library that measures without that
+correction starts a zoomed element in the wrong place. `motionOff()` is the one
+check for reduced motion and for a browser with no `Element.animate`; under it
+every move is a cut to the same end. A row that leaves plays out as a copy over
+its list, hidden from assistive technology and inert, while the rows under it
+close up by transform: nothing animates a height or a margin.
+
+- The Board (`boardTravel.ts`): a dropped card glides from where it was let go
+  into its place, and the cards around both places move aside; one let go over
+  its own column glides home. A move from the card's menu travels once the menu
+  is shut, one through the interview form once the move is saved, and a refused
+  move travels back. A carried card goes on from the hand to any place the
+  board's frame shows at least in part, the frame cutting what lies past its
+  edge, and fades in only at a place none of which shows; a move from the menu
+  travels only between places wholly in view, and fades in elsewhere. The moved card's mark is its own edge in the action
+  colour, never a ring at an offset (which reads as a second edge beside its
+  border); it holds through the travel and 400 ms more, then fades, and under
+  reduced motion holds as long and goes at once.
+- Next steps, in the Workspace and in Up next (`rowMotion.ts`): a ticked step's
+  ring fills and its words quieten, then its copy fades fast, and the rows
+  under it set off as it is all but gone: the copy and the row rising into its
+  place are never both readable, and nothing stops between the two. The done
+  count rises into its place. A step opened again leaves the
+  done list the same way. A second tick never waits for the first one's motion.
+
 ## Icons
 
 There are two icon sets, split by job, and the product's own mark.
@@ -1283,7 +1318,14 @@ it opens from. Job detail and Compare use it.
   Back does. The cover is not modal then: the rest of the page behind it is
   inert (`BEHIND_COVER` without `BESIDE_COVER`), the rail keeps its place in
   the tab order, and Escape goes back. Back lands on the view's link to the
-  role shown last, which takes focus and wears `data-returned` for a moment.
+  role shown last, which takes focus and wears `data-returned` for
+  `RETURNED_MS` (`patterns/Cover.tsx`, 1.2 s): the card or row it sits in
+  holds a mark in the action colour, then fades it. The mark is drawn inside
+  the thing's own edge, over a card's border or a row's dividers, never as a
+  ring at an offset beside them; a List row's cells each carry a slice of it,
+  the pinned tools cell too. A return by the keyboard lights the link's
+  focus ring instead, which already says where the person is, and draws no
+  mark.
   A posting opened from the Radar keeps the whole window.
 - Reached by URL, the same body is the page's one `main` landmark. A role
   opened from a role that is the page takes its place as the page, one
@@ -1652,6 +1694,7 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | Onboarding: the copy control; Top picks' onboarding follows the setup conversation and gives way to the list | `ui/CopyField.test.tsx`, `features/opportunities/TopPicksOnboarding.test.tsx`, `top-picks-onboarding.spec.ts` |
 | First-run setup magnification: the factor, window units, placed pop-ups, the planet's pointer | `features/scope/setupZoom.test.ts`, `features/scope/welcome/globeDrag.test.ts`, `setup-magnification.spec.ts`, `setup-magnification-webkit.spec.ts`, `setup-magnification-unhinted.spec.ts` |
 | The board during and after the first scan | `board-first-scan.spec.ts` |
+| A moved card or a finished step moves by transform, opacity and box-shadow only, from where it was drawn to where it rests under any zoom, leaves nothing moved, and never makes a second tick wait; under reduced motion it is a cut to the same end and the same focus | `features/applications/motionPlay.test.ts`, `boardTravel.test.ts`, `rowMotion.test.ts`, `applications.spec.ts` |
 | Settings › AI shows loading while Top picks settings are read and offers Try again if the read fails. A successful read before setup leaves the card hidden. Once set up, the card shows the switch, status and daily limit from 1 to the most the engine takes, and asks before Remove. Long text, rings and contrast are checked at 1440 and 2000 | `features/intelligence/TopPicksCard.test.tsx`, `top-picks-settings.spec.ts` |
 
 Baselines move only downward. When a gate fails, change the code.
