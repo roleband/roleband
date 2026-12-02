@@ -6,7 +6,8 @@ as `gh run download <run> -p 'windows-test-results-suite-*' -D <dir>` writes the
 the sum of its tests' times in a run, and its median over the runs given. The weights add up
 whatever reports they are given, so a run is refused when it leaves a suite file untimed (a
 shard's report left out, or a file added since the run), times a test twice (one report given
-twice, or two runs in one directory) or times a file outside the suite lane.
+twice, or two runs in one directory), times a file outside the suite lane or gives a time that
+is not a finite count of seconds.
 
 Usage (from `backend/`):
 
@@ -18,6 +19,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import math
 import statistics
 import sys
 import xml.etree.ElementTree as ET
@@ -59,6 +61,7 @@ def run_seconds(run: Path, backend: Path, files: set[str]) -> tuple[dict[str, fl
     seen: set[tuple[str, str]] = set()
     repeated: set[str] = set()
     unknown: set[str] = set()
+    untimed: set[str] = set()
     reports = sorted(run.rglob("pytest.xml"))
     for report in reports:
         for case in ET.parse(report).iter("testcase"):  # noqa: S314 - the run's own JUnit reports
@@ -70,7 +73,11 @@ def run_seconds(run: Path, backend: Path, files: set[str]) -> tuple[dict[str, fl
             if (classname, name) in seen:
                 repeated.add(test_file)
             seen.add((classname, name))
-            seconds[test_file] = seconds.get(test_file, 0.0) + float(case.get("time") or 0)
+            taken = _seconds(case.get("time") or "0")
+            if taken is None:
+                untimed.add(test_file)
+                continue
+            seconds[test_file] = seconds.get(test_file, 0.0) + taken
     faults = []
     if not reports:
         faults.append("holds no pytest.xml")
@@ -79,10 +86,20 @@ def run_seconds(run: Path, backend: Path, files: set[str]) -> tuple[dict[str, fl
         ("more than one report times these files", repeated),
         ("these files are outside the suite lane", seconds.keys() - files),
         ("no test file matches these class names", unknown),
+        ("a test in these files has a time that is not a finite count of seconds", untimed),
     ):
         if names:
             faults.append(f"{fault}: {_some(names)}")
     return seconds, [f"{run}: {fault}" for fault in faults]
+
+
+def _seconds(text: str) -> float | None:
+    """A JUnit `time` as seconds, or None when it is not a finite count of seconds."""
+    try:
+        value = float(text)
+    except ValueError:
+        return None
+    return value if math.isfinite(value) and value >= 0 else None
 
 
 def suite_weights(runs: Sequence[Path], backend: Path, files: set[str]) -> tuple[dict[str, float], list[str]]:
@@ -111,7 +128,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if faults:
         print("\n".join(faults), file=sys.stderr)
         return 1
-    WEIGHTS.write_text(json.dumps(weights, indent=2) + "\n", encoding="utf-8")
+    WEIGHTS.write_text(json.dumps(weights, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     print(f"{len(weights)} suite files, {round(sum(weights.values()))} s in all -> {WEIGHTS}")
     return 0
 

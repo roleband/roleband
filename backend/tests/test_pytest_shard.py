@@ -175,6 +175,22 @@ def test_unusable_weights_are_refused_before_anything_runs(project, args, said):
     assert not ran
 
 
+@pytest.mark.parametrize("text", ['{"tests/test_alpha.py": 1e309}', '{"tests/test_alpha.py": NaN}',
+                                  '{"tests/test_alpha.py": -1}', '{"tests/test_alpha.py": true}', '["tests/test_alpha.py"]'])
+def test_weights_that_are_not_finite_seconds_are_refused(tmp_path, text):
+    weights = tmp_path / "weights.json"
+    weights.write_text(text)
+    with pytest.raises(pytest.UsageError, match="takes a JSON object of test file to seconds"):
+        root_conftest._shard_weights(str(weights))
+
+
+def test_whole_and_fractional_seconds_and_zero_are_weights(tmp_path):
+    weights = tmp_path / "weights.json"
+    weights.write_text('{"tests/test_alpha.py": 0, "tests/test_beta.py": 2.5, "tests/test_gamma.py": 7}')
+    assert root_conftest._shard_weights(str(weights)) == {
+        "tests/test_alpha.py": 0, "tests/test_beta.py": 2.5, "tests/test_gamma.py": 7}
+
+
 @pytest.mark.parametrize("value", ["0/2", "3/2", "2", "a/b", "1/0", "/2"])
 def test_a_shard_outside_its_count_is_refused_before_anything_runs(project, value):
     done, ran = _run(project, "-n", "0", f"--shard={value}")

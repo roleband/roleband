@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 from collections.abc import Mapping
 from pathlib import Path
@@ -74,13 +75,18 @@ def weighted_shards(seconds: Mapping[str, float], total: int) -> dict[str, int]:
     return placed
 
 
+def _is_seconds(value: object) -> bool:
+    """A finite count of seconds, not below zero. JSON reads `1e309` as infinity and `true` as an int."""
+    return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value) and value >= 0
+
+
 def _shard_weights(path: str) -> dict[str, float]:
     try:
         seconds = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         raise pytest.UsageError(f"--shard-weights cannot read {path}: {error}") from None
     if not isinstance(seconds, dict) or not all(
-        isinstance(name, str) and isinstance(value, int | float) and value >= 0 for name, value in seconds.items()
+        isinstance(name, str) and _is_seconds(value) for name, value in seconds.items()
     ):
         raise pytest.UsageError(f"--shard-weights takes a JSON object of test file to seconds, not {path}")
     return seconds

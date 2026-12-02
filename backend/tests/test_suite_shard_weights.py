@@ -24,7 +24,7 @@ def backend(tmp_path: Path) -> Path:
     return root
 
 
-def _report(directory: Path, cases: list[tuple[str, str, float]]) -> None:
+def _report(directory: Path, cases: list[tuple[str, str, float | str]]) -> None:
     directory.mkdir(parents=True)
     rows = "".join(f'<testcase classname="{classname}" name="{name}" time="{seconds}"/>'
                    for classname, name, seconds in cases)
@@ -80,6 +80,15 @@ def test_another_lanes_report_or_an_unknown_test_is_refused(backend, tmp_path):
     _, faults = run_seconds(run, backend, FILES)
     assert faults == [f"{run}: these files are outside the suite lane: tests/test_windows_engine.py",
                       f"{run}: no test file matches these class names: tests.test_renamed"]
+
+
+@pytest.mark.parametrize("time", ["nan", "inf", "-1.5", "slow"])
+def test_a_time_that_is_not_a_finite_count_of_seconds_is_refused(backend, tmp_path, time):
+    run = _run(tmp_path / "run")
+    _report(run / "windows-test-results-suite-3", [("tests.test_alpha", "test_three", time)])
+    weights, faults = suite_weights([run], backend, FILES)
+    assert weights == {}
+    assert faults == [f"{run}: a test in these files has a time that is not a finite count of seconds: tests/test_alpha.py"]
 
 
 def test_no_run_or_an_empty_folder_writes_nothing(backend, tmp_path):
