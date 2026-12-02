@@ -1280,6 +1280,346 @@ test("under reduced motion a ticked step is a cut: nothing plays, and the steps 
   await expect.poll(() => stepWrites).toEqual([{ 2021: { done: true } }]);
 });
 
+/** Frame by frame from now: where each of `blocks` is drawn, the most
+ *  opacity among the copies a finished row plays out as (-1 while none), and
+ *  where each copy is drawn, by the order it came in. */
+async function watchColumn(page: Page, blocks: Record<string, string>) {
+  await page.evaluate((blocks) => {
+    const seen = { tops: {} as Record<string, number[]>, copies: [] as number[], copyTops: [] as number[][], on: true };
+    (window as unknown as { columnSeen: typeof seen }).columnSeen = seen;
+    const ids = new Map<Element, number>();
+    const tick = () => {
+      for (const [name, selector] of Object.entries(blocks)) {
+        (seen.tops[name] ??= []).push(document.querySelector(selector)!.getBoundingClientRect().top);
+      }
+      const copies = [...document.querySelectorAll("[data-ghost]")];
+      seen.copies.push(copies.length > 0 ? Math.max(...copies.map((copy) => Number(getComputedStyle(copy).opacity))) : -1);
+      for (const copy of copies) {
+        if (!ids.has(copy)) ids.set(copy, ids.size);
+        (seen.copyTops[ids.get(copy)!] ??= []).push(copy.getBoundingClientRect().top);
+      }
+      if (seen.on) requestAnimationFrame(tick);
+    };
+    tick();
+  }, blocks);
+}
+const columnSeen = (page: Page) => page.evaluate(() => {
+  const seen = (window as unknown as { columnSeen: { tops: Record<string, number[]>; copies: number[]; copyTops: number[][]; on: boolean } }).columnSeen;
+  seen.on = false;
+  return seen;
+});
+
+/** The role with three open steps, and `more` after them, on its Workspace
+ *  at a desktop width, where the steps stand in the side column over the
+ *  Pipeline and CV blocks. */
+async function openSideSteps(page: Page, more: string[] = []) {
+  const role = twoSteps();
+  role.steps = [...role.steps, ...more.map((text, n) => stepFixture({ id: 2041 + n, text }))];
+  await installPipeline(page, [cards[0], role, cards[2]]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/company/stripe/job/202?tab=workspace");
+  const cover = posting(page);
+  await expect(cover.locator(".app-ws-steps > .app-ws-step-list .app-ws-step-words")).toHaveText(role.steps.map((step) => step.text));
+  await expect(cover.locator(".jd-aside .jd-pipeline-facts")).toBeVisible();
+  return cover;
+}
+const sideMoving = ".app-ws-step-list > li, .app-ws-step-add, .app-ws-done-toggle, .app-ws-head, .jd-aside .section-title, .jd-pipeline-facts, .app-cv";
+
+test("ticked next steps in the side column close up the Pipeline and CV blocks under them too, a second tick at once included", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "phones are not supported");
+  const cover = await openSideSteps(page);
+  const blocks = { pipeline: ".jd-aside .jd-pipeline-facts", cv: ".jd-aside .app-cv" };
+  const firstTick = await centreOf(tickOf(page, "Email the recruiter"));
+  const secondTick = await centreOf(tickOf(page, "Send the portfolio"));
+
+  await watchMotion(page, ".jd-aside");
+  await watchColumn(page, blocks);
+  await page.mouse.click(firstTick.x, firstTick.y);
+  await page.mouse.click(secondTick.x, secondTick.y);
+  await expect(cover.locator(".app-ws-steps > .app-ws-step-list .app-ws-step-words")).toHaveText(["Book the reference call"]);
+  await expect.poll(() => leftMoving(page, ".jd-aside", sideMoving)).toEqual(still);
+  const seen = await columnSeen(page);
+  for (const [name, selector] of Object.entries(blocks)) {
+    glides(seen.tops[name], (await cover.locator(selector).boundingBox())!.y, name);
+  }
+  // It rises with the steps above it: only once the copy over them is all but gone.
+  const rises = seen.tops.pipeline.findIndex((top) => Math.abs(top - seen.tops.pipeline[0]) > 0.5);
+  expect(seen.copies[rises], "nothing rises while a copy is still readable").toBeLessThan(0.1);
+  const motion = await motionSeen(page);
+  expect(motion.ghosts, "each finished row plays out as a copy").toBe(2);
+  for (const prop of motion.props) expect(motionProps, `${prop} never animates`).toContain(prop);
+  await expect(tickOf(page, "Book the reference call")).toBeFocused();
+});
+
+test("at zoom 1.3, with the side column held at its foot, a tick brings what is above the step down and its copy stays where the step was, a second tick included", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "phones are not supported");
+  // Enough steps that the side column is taller than the window.
+  const more = ["Ask about the team's size", "Read the engineering blog", "Find a referral", "Check the salary band",
+    "Draft questions for the panel", "Look up the interviewers", "Plan the travel", "Prepare the system design"];
+  const cover = await openSideSteps(page, more);
+  await page.addStyleTag({ content: "@supports (zoom: 1) { html { --page-zoom: 1.3; zoom: 1.3; } }" });
+  // The page scrolled to its foot: the side column ends where its grid does.
+  await page.evaluate(() => {
+    let at = document.querySelector(".jd-aside")!.parentElement;
+    while (at && !(at.scrollHeight > at.clientHeight && /auto|scroll/.test(getComputedStyle(at).overflowY))) at = at.parentElement;
+    (at ?? document.scrollingElement!).scrollTop = 1e6;
+  });
+  await frames(page, 4);
+  // The step above the two ticked, in view; the block the steps stand in,
+  // whose top edge draws the hairline over them; and the block under them.
+  const blocks = {
+    above: `.app-ws-step-list > li[data-step-id="${2041 + more.length - 3}"]`,
+    card: ".app-ws-card:has(.app-ws-steps)",
+    pipeline: ".jd-aside .jd-pipeline-facts",
+  };
+  const last = tickOf(page, more.at(-1)!);
+  const lastRow = cover.locator(".app-ws-steps > .app-ws-step-list > li").last();
+  const lastAt = (await lastRow.boundingBox())!.y;
+  const middle = tickOf(page, more.at(-2)!);
+  const middleAt = (await cover.locator(".app-ws-steps > .app-ws-step-list > li").nth(-2).boundingBox())!.y;
+
+  await watchMotion(page, ".jd-aside");
+  await watchColumn(page, blocks);
+  const lastTick = await centreOf(last);
+  await page.mouse.click(lastTick.x, lastTick.y);
+  // The second while the first still plays, where the step is drawn now.
+  const middleTick = await centreOf(middle);
+  await page.mouse.click(middleTick.x, middleTick.y);
+  await expect(cover.locator(".app-ws-steps > .app-ws-step-list .app-ws-step-words")).toHaveCount(more.length + 1);
+  await expect.poll(() => leftMoving(page, ".jd-aside", sideMoving)).toEqual(still);
+  const seen = await columnSeen(page);
+  glides(seen.tops.above, (await cover.locator(blocks.above).boundingBox())!.y, "the step above them");
+  const apart = seen.tops.card[0] - seen.tops.above[0];
+  for (const [n, top] of seen.tops.card.entries()) {
+    expect(Math.abs(top - seen.tops.above[n] - apart), "the hairline over the steps travels with them").toBeLessThan(1);
+  }
+  const pipelineMoved = Math.max(...seen.tops.pipeline) - Math.min(...seen.tops.pipeline);
+  expect(pipelineMoved, "the column is held at its foot: what is under the steps stays").toBeLessThan(2);
+  expect(seen.copyTops.length, "each ticked step plays out as a copy").toBe(2);
+  const [firstCopy, secondCopy] = seen.copyTops;
+  for (const top of firstCopy) expect(Math.abs(top - lastAt), "the first copy stays where its step was drawn").toBeLessThan(1);
+  expect(Math.abs(secondCopy[0] - middleAt), "the second copy starts where its step was drawn").toBeLessThan(5);
+  for (const top of secondCopy) expect(Math.abs(top - secondCopy[0]), "and stays there").toBeLessThan(1);
+  for (const prop of (await motionSeen(page)).props) expect(motionProps, `${prop} never animates`).toContain(prop);
+});
+
+/** A role with one open step, two done ones and a run of three changes in
+ *  its history, opened on its Workspace at a desktop width, where the next
+ *  steps stand in the side column over the Pipeline and CV blocks. */
+async function openFolds(page: Page) {
+  await installPipeline(page, [cards[0], { ...cards[1], steps: [stepFixture({ id: 2021, text: "Email the recruiter" })] }, cards[2]]);
+  // The history's minutes all fall in one month whenever the suite runs: the
+  // feed parts its months before it folds runs, so in a month's first hour
+  // they are set an hour before it began.
+  const now = Date.now();
+  const monthBegan = new Date(new Date(now).getFullYear(), new Date(now).getMonth(), 1).getTime();
+  const at = now - monthBegan < 3_600_000 ? monthBegan - 3_600_000 : now;
+  const ago = (minutes: number) => new Date(at - minutes * 60_000).toISOString();
+  await mockGet(page, "/api/applications/202", (route) => route.fulfill({ json: applicationDetailFixture({
+    application: { ...cards[1], steps: [stepFixture({ id: 2021, text: "Email the recruiter" })] },
+    done_steps: [
+      stepFixture({ id: 2031, text: "Send the portfolio", done_at: ago(60) }),
+      stepFixture({ id: 2032, text: "Book the reference call", done_at: ago(120) }),
+    ],
+  }) }));
+  const change = (id: number, minutes: number) => ({
+    kind: "event", id, created_at: ago(minutes), actor: "user", source: "app", event_type: "updated",
+    from_stage: "applied", to_stage: "applied", changed: ["priority"],
+  });
+  const comment = (id: number, minutes: number, body: string) => ({
+    kind: "comment", id, created_at: ago(minutes), actor: "user", source: "app", body, edited_at: null,
+  });
+  await mockGet(page, "/api/applications/202/activity", (route) => route.fulfill({ json: { items: [
+    comment(1, 1, "Called the recruiter."), change(2, 2), change(3, 3), change(4, 4),
+    comment(5, 5, "Sent a thank-you note."), comment(6, 6, "Read the team's blog."),
+  ] } }));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/company/stripe/job/202?tab=workspace");
+  const cover = posting(page);
+  await expect(cover.locator(".app-ws-done-toggle")).toHaveText(msg("applications-ws-next-done-fold", { count: 2 }));
+  await expect(cover.locator(".app-event-toggle")).toHaveText(msg("applications-feed-fold", { count: 3 }));
+  return cover;
+}
+
+/** The two folds: the toggle, the rows it opens, what stands under them,
+ *  the arrow that turns, and the part of the page they all lie in. */
+const FOLDS = {
+  done: { toggle: ".app-ws-done-toggle", rows: ".app-ws-done .app-ws-step-list > li", under: ".jd-pipeline-facts", arrow: ".app-ws-done-toggle > svg", root: ".jd-aside" },
+  run: { toggle: ".app-event-toggle", rows: ".app-event-changes > li", under: ".app-event-run + li", arrow: ".app-event-fold > svg:last-child", root: ".jd-main" },
+} as const;
+type Fold = (typeof FOLDS)[keyof typeof FOLDS];
+
+/** Frame by frame from now: where `under` is drawn, the least opacity among
+ *  the fold's rows on show (-1 while none is; a folded run keeps its rows on
+ *  the page, hidden), the most among the copies (-1 while none), and whether
+ *  its arrow is turned. */
+async function watchUnfold(page: Page, fold: Fold) {
+  await page.evaluate((fold) => {
+    const seen = { tops: [] as number[], rows: [] as number[], copies: [] as number[], turned: false, on: true };
+    (window as unknown as { unfoldSeen: typeof seen }).unfoldSeen = seen;
+    const tick = () => {
+      seen.tops.push(document.querySelector(fold.under)!.getBoundingClientRect().top);
+      const rows = [...document.querySelectorAll(fold.rows)].filter((row) => !row.closest("[data-ghost]") && row.checkVisibility())
+        .map((row) => Number(getComputedStyle(row).opacity));
+      seen.rows.push(rows.length > 0 ? Math.min(...rows) : -1);
+      const copies = [...document.querySelectorAll("[data-ghost]")].map((copy) => Number(getComputedStyle(copy).opacity));
+      seen.copies.push(copies.length > 0 ? Math.max(...copies) : -1);
+      const arrow = document.querySelector(fold.arrow);
+      if (arrow && getComputedStyle(arrow).transform !== "none") seen.turned = true;
+      if (seen.on) requestAnimationFrame(tick);
+    };
+    tick();
+  }, fold);
+}
+const unfoldSeen = (page: Page) => page.evaluate(() => {
+  const seen = (window as unknown as { unfoldSeen: { tops: number[]; rows: number[]; copies: number[]; turned: boolean; on: boolean } }).unfoldSeen;
+  seen.on = false;
+  return seen;
+});
+
+/** What stands under the fold glides from where it stood to where it rests:
+ *  it starts where it was, never passes either end, is seen part way, and is
+ *  not already at its end the first frame it has moved. */
+function glides(tops: number[], to: number, where: string) {
+  const from = tops[0];
+  expect(Math.abs(to - from), `${where}: the fold moves what is under it`).toBeGreaterThan(10);
+  const [low, high] = [Math.min(from, to), Math.max(from, to)];
+  for (const top of tops) expect(top, `${where}: never past either end`).toBeGreaterThanOrEqual(low - 0.5);
+  for (const top of tops) expect(top, `${where}: never past either end`).toBeLessThanOrEqual(high + 0.5);
+  const first = tops.findIndex((top) => Math.abs(top - from) > 0.5);
+  expect(first, `${where}: it moves`).toBeGreaterThan(0);
+  expect(Math.abs(tops[first] - to), `${where}: the first frame it has moved is not already its end`).toBeGreaterThan(2);
+  expect(tops.some((top) => Math.abs(top - from) > 2 && Math.abs(top - to) > 2), `${where}: it is seen part way`).toBe(true);
+}
+
+for (const [name, fold] of Object.entries(FOLDS)) {
+  const what = name === "done" ? "the done steps" : "a run of changes";
+  test(`${what} open with what is under them moving down and their rows coming in, and fold back the same way, by pointer and by key`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "mobile", "phones are not supported");
+    const cover = await openFolds(page);
+    const toggle = cover.locator(fold.toggle).first();
+    const under = cover.locator(fold.under).first();
+    const rest = async () => (await under.boundingBox())!.y;
+
+    // Opened by pointer.
+    await watchMotion(page, fold.root);
+    await watchUnfold(page, fold);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(cover.locator(fold.rows).first()).toBeVisible();
+    await expect.poll(() => leftMoving(page, fold.root, `${fold.rows}, ${fold.under}`)).toEqual(still);
+    let seen = await unfoldSeen(page);
+    glides(seen.tops, await rest(), "opening");
+    expect(seen.copies.every((copy) => copy < 0), "opening: nothing leaves, so no copy").toBe(true);
+    // The rows come in once what stood in their place has mostly made room.
+    const opening = seen.tops.map((top, n) => ({ moved: Math.abs(top - seen.tops[0]) / Math.abs((seen.tops.at(-1) ?? top) - seen.tops[0]), rows: seen.rows[n] }));
+    expect(opening.some(({ rows }) => rows > 0 && rows < 0.9), "opening: the rows fade in").toBe(true);
+    for (const { moved, rows } of opening) if (rows > 0.1) expect(moved, "opening: no row reads over what still stands in its place").toBeGreaterThan(0.5);
+    expect(seen.turned, "opening: the arrow turns").toBe(true);
+    for (const prop of (await motionSeen(page)).props) expect(motionProps, `${prop} never animates`).toContain(prop);
+
+    // Folded by Enter, the focus staying on the toggle.
+    await toggle.focus();
+    await watchMotion(page, fold.root);
+    await watchUnfold(page, fold);
+    await page.keyboard.press("Enter");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(toggle).toBeFocused();
+    await expect.poll(() => leftMoving(page, fold.root, `${fold.rows}, ${fold.under}`)).toEqual(still);
+    seen = await unfoldSeen(page);
+    glides(seen.tops, await rest(), "folding");
+    expect(Math.max(...seen.copies), "folding: the rows play out as a copy").toBeGreaterThan(0.5);
+    // The copy is all but gone before what was under it rises into its place.
+    seen.tops.forEach((top, n) => {
+      if (Math.abs(top - seen.tops[0]) > 3) expect(seen.copies[n], "folding: nothing rises under a copy still readable").toBeLessThan(0.1);
+    });
+    expect(seen.turned, "folding: the arrow turns").toBe(true);
+    expect((await motionSeen(page)).ghosts, "folding: one copy").toBe(1);
+
+    // Opened by Space: the same fold.
+    await watchUnfold(page, fold);
+    await page.keyboard.press("Space");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(toggle).toBeFocused();
+    await expect.poll(() => leftMoving(page, fold.root, `${fold.rows}, ${fold.under}`)).toEqual(still);
+    glides((await unfoldSeen(page)).tops, await rest(), "opening by key");
+  });
+
+  test(`${what}: a second press while the first fold plays lands in its end at once`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "mobile", "phones are not supported");
+    const cover = await openFolds(page);
+    await slowMotion(page, 5);
+    const pressed = await page.evaluate(async (fold) => {
+      const root = document.querySelector(fold.root)!;
+      const toggle = document.querySelector<HTMLElement>(fold.toggle)!;
+      const playing = () => root.getAnimations({ subtree: true }).filter((one) => !(one instanceof CSSTransition)).length;
+      // motion starts what it plays once the press's own work is done, before
+      // the page is drawn: a task later, all of it is under way.
+      const settled = () => new Promise((resolve) => setTimeout(resolve));
+      toggle.click();
+      await settled();
+      const first = playing();
+      toggle.click();
+      await settled();
+      return {
+        first,
+        playing: playing(),
+        copies: document.querySelectorAll("[data-ghost]").length,
+        expanded: toggle.getAttribute("aria-expanded"),
+        rows: [...document.querySelectorAll(fold.rows)].filter((row) => row.checkVisibility()).length,
+        under: getComputedStyle(document.querySelector(fold.under)!).transform,
+      };
+    }, fold);
+    expect(pressed.first, "the first press sets a fold playing").toBeGreaterThan(0);
+    expect(pressed, "the second lands folded, with nothing left playing, no copy, nothing moved").toEqual({
+      first: pressed.first, playing: 0, copies: 0, expanded: "false", rows: 0, under: "none",
+    });
+    await expect(cover.locator(fold.toggle).first()).toHaveAttribute("aria-expanded", "false");
+    expect(await leftMoving(page, fold.root, `${fold.rows}, ${fold.under}`)).toEqual(still);
+  });
+
+  test(`${what}: under reduced motion the fold that plays with motion is a cut to the same end, either way`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "mobile", "phones are not supported");
+    const cover = await openFolds(page);
+    const toggle = cover.locator(fold.toggle).first();
+    const press = () => page.evaluate(async (fold) => {
+      const root = document.querySelector(fold.root)!;
+      const toggle = document.querySelector<HTMLElement>(fold.toggle)!;
+      toggle.click();
+      // A frame later: under reduced motion every style change still passes
+      // through a transition that ends at the next frame.
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return {
+        playing: root.getAnimations({ subtree: true }).filter((one) => !(one instanceof CSSTransition)).length,
+        copies: document.querySelectorAll("[data-ghost]").length,
+        rows: [...document.querySelectorAll(fold.rows)].filter((row) => row.checkVisibility()).length,
+        // How far under the toggle it is drawn, whatever the page's scroll.
+        under: document.querySelector(fold.under)!.getBoundingClientRect().top - toggle.getBoundingClientRect().top,
+      };
+    }, fold);
+    // With motion, opening plays.
+    const moving = await press();
+    expect(moving.playing, "with motion the fold plays").toBeGreaterThan(0);
+    await expect.poll(() => leftMoving(page, fold.root, `${fold.rows}, ${fold.under}`)).toEqual(still);
+    const openRest = (await cover.locator(fold.under).first().boundingBox())!.y - (await toggle.boundingBox())!.y;
+    await toggle.click();
+    await expect.poll(() => leftMoving(page, fold.root, `${fold.rows}, ${fold.under}`)).toEqual(still);
+
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await watchMotion(page, fold.root);
+    const opened = await press();
+    expect(opened.playing, "opening plays nothing").toBe(0);
+    expect(opened.rows, "the rows are there at once").toBe(moving.rows);
+    expect(opened.under, "what is under them is in its place at once").toBeCloseTo(openRest, 0);
+    const folded = await press();
+    expect(folded).toMatchObject({ playing: 0, copies: 0, rows: 0 });
+    await frames(page, 6);
+    expect(await motionSeen(page)).toEqual({ props: [], scripted: false, ghosts: 0 });
+    expect(await leftMoving(page, fold.root, `${fold.rows}, ${fold.under}`)).toEqual(still);
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  });
+}
+
 test("a step ticked in Up next fades in its place while the rows under it close up, and leaves nothing moved", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === "mobile", "phones are not supported");
   const tomorrow = new Date(Date.now() + 86_400_000).toISOString();

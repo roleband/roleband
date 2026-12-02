@@ -182,7 +182,7 @@ export function stopPlaying(element: Element, only?: Property[]) {
  *  what already plays it, so stopping one (a card's shift) leaves another
  *  (its lift's shadow) running. */
 export function play(
-  element: HTMLElement,
+  element: HTMLElement | SVGElement,
   frames: Frames,
   { duration, delay = 0, ease }: { duration: number; delay?: number; ease: Bezier },
 ): Promise<void> {

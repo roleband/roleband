@@ -1087,6 +1087,17 @@ close up by transform: nothing animates a height or a margin.
   place are never both readable, and nothing stops between the two. The done
   count rises into its place. A step opened again leaves the
   done list the same way. A second tick never waits for the first one's motion.
+  In the Workspace, everything around the steps in the page's column closes up
+  with them: in the side column that reaches the Pipeline and CV blocks. When
+  that column is held in the window at its foot, what is above the steps comes
+  down instead: the block that holds them travels as one, its hairline with
+  it, and each copy stays where its row was.
+- Folded lists in the Workspace (`rowMotion.ts`): the done steps and a run of
+  changes in the Activity feed open as a ticked step's fold played backwards:
+  what stands around them in the page's column moves to its new place at once,
+  as far as a tick's does, their rows fade in as it ends, and the arrow turns. Folded again, the list plays out as a
+  copy that fades where it was drawn while the rest closes up. A second press
+  while a fold plays lands in its end at once, with nothing left moving.
 
 ## Icons
 
@@ -1694,7 +1705,7 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | Onboarding: the copy control; Top picks' onboarding follows the setup conversation and gives way to the list | `ui/CopyField.test.tsx`, `features/opportunities/TopPicksOnboarding.test.tsx`, `top-picks-onboarding.spec.ts` |
 | First-run setup magnification: the factor, window units, placed pop-ups, the planet's pointer | `features/scope/setupZoom.test.ts`, `features/scope/welcome/globeDrag.test.ts`, `setup-magnification.spec.ts`, `setup-magnification-webkit.spec.ts`, `setup-magnification-unhinted.spec.ts` |
 | The board during and after the first scan | `board-first-scan.spec.ts` |
-| A moved card or a finished step moves by transform, opacity and box-shadow only, from where it was drawn to where it rests under any zoom, leaves nothing moved, and never makes a second tick wait; under reduced motion it is a cut to the same end and the same focus | `features/applications/motionPlay.test.ts`, `boardTravel.test.ts`, `rowMotion.test.ts`, `applications.spec.ts` |
+| A moved card, a finished step or a folded list moves by transform, opacity and box-shadow only, from where it was drawn to where it rests under any zoom, leaves nothing moved, and never makes a second tick wait; a second press of a fold lands at once; under reduced motion it is a cut to the same end and the same focus | `features/applications/motionPlay.test.ts`, `boardTravel.test.ts`, `rowMotion.test.ts`, `applications.spec.ts` |
 | Settings › AI shows loading while Top picks settings are read and offers Try again if the read fails. A successful read before setup leaves the card hidden. Once set up, the card shows the switch, status and daily limit from 1 to the most the engine takes, and asks before Remove. Long text, rings and contrast are checked at 1440 and 2000 | `features/intelligence/TopPicksCard.test.tsx`, `top-picks-settings.spec.ts` |
 
 Baselines move only downward. When a gate fails, change the code.
