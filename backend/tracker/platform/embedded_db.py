@@ -317,8 +317,18 @@ def run_psql(server_dsn: str, bin_dir: Path, sql: str, *, timeout: float | None 
         raise EmbeddedDbError(f"psql timed out after {timeout:.0f}s running: {sql[:120]}") from None
     if proc.returncode != 0:
         detail = (proc.stderr or proc.stdout or "").strip().splitlines()
-        raise EmbeddedDbError(f"psql failed: {detail[0] if detail else 'no output'}")
+        raise EmbeddedDbError(f"psql failed ({_exit_status(proc.returncode)}): {detail[0] if detail else 'no output'}")
     return (proc.stdout or "").strip()
+
+
+def _exit_status(code: int) -> str:
+    """A process's exit code as a reader can look it up: psql's own codes are small, a POSIX signal is
+    negative, and a Windows process that died before writing a line exits with an NTSTATUS, read in hex."""
+    if code < 0:
+        return f"signal {-code}"
+    if code > 255:
+        return f"exit {code}, 0x{code & 0xFFFFFFFF:08X}"
+    return f"exit {code}"
 
 
 @contextlib.contextmanager

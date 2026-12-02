@@ -295,11 +295,13 @@ Windows app's engine runs too), `--windows-lane suite --shard INDEX/TOTAL` runs 
 file into shards of about equal time by the seconds each file took on Windows
 (`backend/tests/windows-suite-weights.json`; a file it does not name keeps the path hash
 the Linux suite's shards use), and `--backend-workers` sets the pytest worker count
-(default four). To refresh the weights, download the `windows-test-results-suite-*`
-artifacts of one or more green `windows` runs that have every current test file, one
-directory per run, and run `.venv/bin/python -m scripts.windows_suite_weights <dir>...`
-from `backend/`; it takes each file's median and refuses a run with a shard report
-missing, a report given twice or another lane's report. Each run uses a short directory under
+(default four). A test still running after two minutes prints every thread's stack into
+`pytest.log` and runs on, so a stalled wait names where it waits. To refresh the weights,
+download the `windows-test-results-suite-*` artifacts of one or more green `windows` runs
+that have every current test file, one directory per run, and run
+`.venv/bin/python -m scripts.windows_suite_weights <dir>...` from `backend/`; it takes each
+file's median and refuses a run with a shard report missing, a report given twice or another
+lane's report. Each run uses a short directory under
 `%SystemDrive%\rb` for PostgreSQL, native test scratch space and reports. The bundled
 PostgreSQL needs short-name aliases for non-ASCII paths. Keep scratch on a volume
 that creates them. The runner stops its throwaway clusters, releases successful

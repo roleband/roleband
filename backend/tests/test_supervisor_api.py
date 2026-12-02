@@ -8,6 +8,7 @@ read from a file the test writes, so a test can make a running API turn sick.
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import socket
 import subprocess
@@ -206,6 +207,55 @@ async def test_an_api_that_never_becomes_healthy_is_restarted_after_its_grace(tm
         await service.tend(clock[0] + 6)
         assert (service.state, service.reason) == (api_module.WAITING, api_module.UNHEALTHY)
         assert service.process is None
+    finally:
+        await service.stop()
+
+
+async def test_an_api_that_never_answers_says_where_its_start_stands(tmp_path, caplog):
+    service, _ = _service(tmp_path, command=[sys.executable, "-c", "import time; time.sleep(60)"])
+    assert service.readiness(0) == "stopped; last probe: none yet"
+    try:
+        await service.tend(0)
+        await service.tend(4)
+        line = service.readiness(4.5)
+        assert line.startswith(f"starting; 4.5 s after its last start; pid {service.process.pid} running; ")
+        assert line.endswith(", 0.5 s ago") and "last probe: ConnectError" in line
+        with caplog.at_level(logging.ERROR, logger="tracker.supervisor"):
+            await service.tend(6)
+        assert (service.state, service.reason) == (api_module.WAITING, api_module.UNHEALTHY)
+        [restart] = [record.getMessage() for record in caplog.records if "not healthy" in record.getMessage()]
+        assert "6.0 s after its last start" in restart and "last probe: ConnectError" in restart
+    finally:
+        await service.stop()
+
+
+async def test_a_restarted_api_reports_no_probe_of_its_own_until_one_is_made(tmp_path):
+    service, _ = _service(tmp_path)
+    clock = [0.0]
+    try:
+        await _until(service, api_module.RUNNING, clock=clock)
+        assert "last probe: status 200" in service.readiness(clock[0])
+        await service.stop()
+        # The engine tests start the next process on a clock from zero again.
+        await service.tend(0)
+        assert service.readiness(0).endswith(f"pid {service.process.pid} running; last probe: none yet")
+    finally:
+        await service.stop()
+
+
+async def test_the_readiness_line_names_the_status_a_sick_api_answered(tmp_path):
+    service, answer = _service(tmp_path, start_grace_seconds=30)
+    answer.write_text("503")
+    clock = [0.0]
+    try:
+        for _ in range(200):
+            clock[0] += 0.05
+            await service.tend(clock[0])
+            if "status" in service.readiness(clock[0]):
+                break
+            await asyncio.sleep(0.05)
+        assert service.state == api_module.STARTING
+        assert service.readiness(clock[0]).endswith("last probe: status 503, 0.0 s ago")
     finally:
         await service.stop()
 
