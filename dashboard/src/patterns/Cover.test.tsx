@@ -126,6 +126,71 @@ describe("Cover beside the rail", () => {
     expect(page()).not.toHaveAttribute("inert");
   });
 
+  it("takes an earlier return's mark off when the next return is by the keyboard, and a second pointer return keeps its mark its full time", () => {
+    vi.useFakeTimers();
+    const { rerender } = render(<Page open besideRail />);
+    rerender(<Page open={false} besideRail />);
+    act(() => vi.advanceTimersByTime(0));
+    const card = screen.getByText("The role's card", { selector: "a" });
+    expect(card).toHaveAttribute("data-returned");
+
+    // Opened again and closed by the keyboard while the mark still shows.
+    act(() => vi.advanceTimersByTime(400));
+    rerender(<Page open besideRail />);
+    const matches = Element.prototype.matches;
+    const ring = vi.spyOn(Element.prototype, "matches").mockImplementation(function (this: Element, selector: string) {
+      return selector === ":focus-visible" ? true : matches.call(this, selector);
+    });
+    rerender(<Page open={false} besideRail />);
+    act(() => vi.advanceTimersByTime(0));
+    expect(card).toHaveFocus();
+    expect(card, "the focus ring alone").not.toHaveAttribute("data-returned");
+    ring.mockRestore();
+
+    // Two returns by pointer: the second's mark lasts its own full time.
+    rerender(<Page open besideRail />);
+    rerender(<Page open={false} besideRail />);
+    act(() => vi.advanceTimersByTime(0));
+    act(() => vi.advanceTimersByTime(800));
+    rerender(<Page open besideRail />);
+    rerender(<Page open={false} besideRail />);
+    act(() => vi.advanceTimersByTime(0));
+    act(() => vi.advanceTimersByTime(800));
+    expect(card).toHaveAttribute("data-returned");
+    act(() => vi.advanceTimersByTime(400));
+    expect(card).not.toHaveAttribute("data-returned");
+  });
+
+  it("hands focus to the link to the role, not to a link to the page, when the cover's last render already sees the page's address", () => {
+    vi.useFakeTimers();
+    const role = window.location.pathname;
+    function Behind({ open }: { open: boolean }) {
+      return (
+        <>
+          <a href="#main-content" data-behind-cover="">Skip to content</a>
+          <div data-behind-cover="">
+            <a href="/pipeline/list">List</a>
+            <a href={role}>The role's row</a>
+          </div>
+          {open && (
+            <Cover label="Role" asOverlay besideRail onBack={onBack} bar={<Button>Back</Button>}>
+              <p>The role</p>
+            </Cover>
+          )}
+        </>
+      );
+    }
+    const { rerender } = render(<Behind open />);
+    // Back goes to the list, and the cover is drawn once more before it goes.
+    window.history.replaceState(null, "", "/pipeline/list");
+    rerender(<Behind open />);
+    rerender(<Behind open={false} />);
+    act(() => vi.advanceTimersByTime(0));
+    expect(screen.getByText("The role's row", { selector: "a" })).toHaveFocus();
+    expect(screen.getByText("Skip to content", { selector: "a" })).not.toHaveAttribute("data-returned");
+    expect(screen.getByText("List", { selector: "a" })).not.toHaveAttribute("data-returned");
+  });
+
   it("opened over the Radar's list, stays modal and takes the rail with the page", () => {
     render(<Page open besideRail={false} />);
     expect(rail()).toHaveAttribute("inert");

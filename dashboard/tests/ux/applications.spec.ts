@@ -154,6 +154,8 @@ async function installPipeline(page: Page, start: ApplicationCard[] = cards) {
     if (request.method() === "DELETE") {
       stepWrites.push({ remove: stepId });
       setSteps(jobId, (steps) => steps.filter((one) => one.id !== stepId));
+      ticked.delete(stepId);
+      tickedOn.delete(stepId);
       return route.fulfill({ json: { id: stepId, deleted: true } });
     }
     const update = request.postDataJSON() as { text?: string; due?: string | null; done?: boolean };
@@ -167,6 +169,7 @@ async function installPipeline(page: Page, start: ApplicationCard[] = cards) {
       setSteps(jobId, (steps) => steps.filter((one) => one.id !== stepId));
     } else {
       ticked.delete(stepId);
+      tickedOn.delete(stepId);
       setSteps(jobId, (steps) => [...steps.filter((one) => one.id !== stepId), { ...step, done_at: null }]);
     }
     return route.fulfill({ json: { step } });
@@ -582,7 +585,7 @@ test("a card taken in hand takes the focus an earlier act left on the board, so 
 
   // Back from a role leaves the focus on its card. That card is carried away,
   // then another one is, and each time Escape follows the drop.
-  for (const [moved, to] of [[202, "Researching"], [101, "Researching"]] as const) {
+  for (const [moved, to] of [[202, msg("taxonomy-stage-researching")], [101, msg("taxonomy-stage-researching")]] as [number, string][]) {
     // The person waits for the last move to land before the next act.
     await expect.poll(() => page.evaluate(() => document.querySelector(".app-board:not([aria-hidden])")?.getAnimations({ subtree: true }).length ?? -1)).toBe(0);
     await page.locator('.app-tile[data-job-id="202"] a[href]').click();
@@ -790,12 +793,25 @@ test("the Workspace's next steps are typed in place, listed soonest first, each 
 
 /** What motion runs under `selector` from now, frame by frame: every property
  *  a running animation changes, whether any is the page's own script's, and
- *  the most copies of finished rows drawn at once. A hover's or a focus's CSS
+ *  how many copies of finished rows it drew. A hover's or a focus's CSS
  *  transition is the stylesheet's own and stays out of the count. */
 async function watchMotion(page: Page, selector: string) {
   await page.evaluate((selector) => {
     const seen = { props: [] as string[], scripted: false, ghosts: 0, on: true };
     (window as unknown as { motionSeen: typeof seen }).motionSeen = seen;
+    // Every copy drawn, however briefly: frames on a loaded machine can be
+    // further apart than a copy lasts.
+    const copies = new Set<Node>();
+    new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (!(node instanceof HTMLElement)) continue;
+          if (node.dataset.ghost) copies.add(node);
+          for (const copy of node.querySelectorAll("[data-ghost]")) copies.add(copy);
+        }
+      }
+      seen.ghosts = copies.size;
+    }).observe(document.querySelector(selector) ?? document.body, { childList: true, subtree: true });
     const tick = () => {
       const root = document.querySelector(selector);
       for (const animation of root?.getAnimations({ subtree: true }) ?? []) {
@@ -807,7 +823,8 @@ async function watchMotion(page: Page, selector: string) {
           }
         }
       }
-      seen.ghosts = Math.max(seen.ghosts, root?.querySelectorAll("[data-ghost]").length ?? 0);
+      for (const copy of root?.querySelectorAll("[data-ghost]") ?? []) copies.add(copy);
+      seen.ghosts = copies.size;
       if (seen.on) requestAnimationFrame(tick);
     };
     tick();
@@ -870,14 +887,14 @@ test("a dropped card glides from where it was let go into its gap, the cards aft
     applicationCardFixture({ job_id: 505, title: "Group Product Manager", company: "notion" }),
   ]);
   await page.goto("/pipeline/board");
-  const considering = column(page, "Considering");
+  const considering = column(page, msg("taxonomy-stage-saved"));
   await expect(considering.locator(".app-tile")).toHaveCount(3);
   const order = await considering.locator(".app-tile").evaluateAll((tiles) => tiles.map((tile) => (tile as HTMLElement).dataset.jobId!));
   const after = order.slice(order.indexOf("101") + 1);
 
-  const to = await middleOf(page, "Researching");
+  const to = await middleOf(page, msg("taxonomy-stage-researching"));
   await pressAndCarry(page, 101, to.x, to.y);
-  await expect(column(page, "Researching")).toHaveAttribute("data-drop-target", "");
+  await expect(column(page, msg("taxonomy-stage-researching"))).toHaveAttribute("data-drop-target", "");
   await followCard(page, 101);
   await watchMotion(page, ".app-board");
   await frames(page, 2);
@@ -925,11 +942,11 @@ test("a move the server refuses glides the card back from its new place to its o
   await page.goto("/pipeline/board");
   const home = (await page.locator('.app-tile[data-job-id="101"]').boundingBox())!;
 
-  const to = await middleOf(page, "Researching");
+  const to = await middleOf(page, msg("taxonomy-stage-researching"));
   await pressAndCarry(page, 101, to.x, to.y);
   await followCard(page, 101);
   await page.mouse.up();
-  await expect(column(page, "Considering").locator('.app-tile[data-job-id="101"]')).toBeVisible();
+  await expect(column(page, msg("taxonomy-stage-saved")).locator('.app-tile[data-job-id="101"]')).toBeVisible();
   await expect.poll(() => leftMoving(page, ".app-board", ".app-tile")).toEqual(still);
   const { path } = await cardSeen(page);
   const away = path.findIndex((at) => at.column === "researching");
@@ -940,31 +957,85 @@ test("a move the server refuses glides the card back from its new place to its o
   expect(Math.hypot(back.at(-1)!.x - home.x, back.at(-1)!.y - home.y), "and rests at home").toBeLessThan(1);
 });
 
+test("a move refused while the card is still on its way turns back from where the card is drawn, with no jump", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "The pipeline has no phone layout; a touch moves cards from the menu.");
+  await installPipeline(page);
+  await mockApi(page, "PUT", "/api/jobs/*/pursuit", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    await route.fulfill({ status: 500, json: { detail: "refused" } });
+  });
+  await page.goto("/pipeline/board");
+  await slowMotion(page, 5);
+  const home = (await page.locator('.app-tile[data-job-id="101"]').boundingBox())!;
+
+  // Let go well below its gap, so it has a long way to go when refused.
+  const to = await middleOf(page, msg("taxonomy-stage-researching"));
+  await pressAndCarry(page, 101, to.x, to.y + 200);
+  await followCard(page, 101);
+  // Each frame, how far the card in Researching still has to go to its gap,
+  // and where that gap is; then, the moment the card is drawn anew in
+  // Considering, where its way back starts.
+  await page.evaluate(() => {
+    const seen = { gap: null as { x: number; y: number } | null, left: 0, start: null as { x: number; y: number } | null };
+    (window as unknown as { turnSeen: typeof seen }).turnSeen = seen;
+    const tick = () => {
+      const tile = document.querySelector('[data-drop-column="researching"] .app-tile[data-job-id="101"]');
+      if (tile) {
+        const box = tile.getBoundingClientRect();
+        const transform = getComputedStyle(tile).transform;
+        const shift = transform === "none" ? new DOMMatrixReadOnly() : new DOMMatrixReadOnly(transform);
+        seen.gap = { x: box.left - shift.m41, y: box.top - shift.m42 };
+        seen.left = Math.hypot(shift.m41, shift.m42);
+      }
+      if (!seen.start) requestAnimationFrame(tick);
+    };
+    tick();
+    new MutationObserver(() => {
+      const tile = document.querySelector('[data-drop-column="saved"] .app-tile[data-job-id="101"]');
+      if (!tile || !seen.gap || seen.start) return;
+      const box = tile.getBoundingClientRect();
+      seen.start = { x: box.left, y: box.top };
+    }).observe(document.querySelector(".app-board")!, { childList: true, subtree: true });
+  });
+  await page.mouse.up();
+  await expect(column(page, msg("taxonomy-stage-saved")).locator('.app-tile[data-job-id="101"]')).toBeVisible();
+  await expect.poll(() => leftMoving(page, ".app-board", ".app-tile")).toEqual(still);
+  const { path } = await cardSeen(page);
+  const turned = await page.evaluate(() => (window as unknown as { turnSeen: { gap: { x: number; y: number }; left: number; start: { x: number; y: number } } }).turnSeen);
+  expect(turned.left, "the refusal meets the card still well short of its gap").toBeGreaterThan(40);
+  // Turned from its gap, it would start there: the jump the eye sees.
+  expect(Math.hypot(turned.start.x - turned.gap.x, turned.start.y - turned.gap.y), "it turns back from where it is drawn, not from its gap")
+    .toBeGreaterThan(turned.left / 2);
+  const turn = path.findIndex((at, n) => n > 0 && at.column === "saved" && path[n - 1].column === "researching");
+  expect(turn, "the card first takes its new place, and is refused there").toBeGreaterThan(0);
+  const back = path.slice(turn);
+  expect(back.length, "and is drawn on its way over several frames").toBeGreaterThan(3);
+  expect(Math.hypot(back.at(-1)!.x - home.x, back.at(-1)!.y - home.y), "and rests at home").toBeLessThan(1);
+});
+
 /** Frame by frame from now under `selector`: how opaque the copies of
  *  finished rows were at their most in a frame where any `rows` element slid
  *  (more than 3 px from where it stood at the start, and still moving: the
- *  copy and the row sliding into its place both readable), and how long after
- *  the copies were all but gone the first row began to move (a pause the eye
- *  sees). A row held still part way, as one met mid-slide by a second tick
- *  is, is not sliding. */
+ *  copy and the row sliding into its place both readable); each moment the
+ *  copies became all but gone; and each moment the rows set off, from still
+ *  to sliding. A row held still part way, as one met mid-slide by a second
+ *  tick is, is not sliding, and sets off again later. */
 async function watchFold(page: Page, selector: string, rows: string) {
   await page.evaluate(([selector, rows]) => {
     const root = document.querySelector(selector)!;
     const start = new Map<Element, number>();
     for (const row of root.querySelectorAll(rows)) if (!row.closest("[data-ghost]")) start.set(row, row.getBoundingClientRect().top);
     const last = new Map(start);
-    const seen = { overlap: 0, copies: false, faded: null as number | null, moved: null as number | null, on: true };
+    const seen = { overlap: 0, copies: false, fades: [] as number[], starts: [] as number[], on: true };
     (window as unknown as { foldSeen: typeof seen }).foldSeen = seen;
     let before = 0;
+    let sliding = false;
     const tick = () => {
       const t = performance.now();
       const copies = [...root.querySelectorAll("[data-ghost]")].map((copy) => Number(getComputedStyle(copy).opacity));
       const copy = Math.max(0, ...copies);
-      // A row moved under a copy only if the copy was readable at both ends
-      // of the step: a copy that comes in between two frames came in after a
-      // row already on its way, which then holds.
       if (copies.length > 0) seen.copies = true;
-      if (seen.copies && copy < 0.1) seen.faded ??= t;
+      if (before >= 0.1 && copy < 0.1) seen.fades.push(t);
       let moved = false;
       for (const [row, top] of last) {
         if (!row.isConnected) continue;
@@ -972,10 +1043,12 @@ async function watchFold(page: Page, selector: string, rows: string) {
         if (Math.abs(now - start.get(row)!) > 3 && Math.abs(now - top) > 0.25) moved = true;
         last.set(row, now);
       }
-      if (moved) {
-        seen.overlap = Math.max(seen.overlap, Math.min(before, copy));
-        seen.moved ??= t;
-      }
+      // A row moved under a copy only if the copy was readable at both ends
+      // of the step: a copy that comes in between two frames came in after a
+      // row already on its way, which then holds.
+      if (moved) seen.overlap = Math.max(seen.overlap, Math.min(before, copy));
+      if (moved && !sliding) seen.starts.push(t);
+      sliding = moved;
       before = copy;
       if (seen.on) requestAnimationFrame(tick);
     };
@@ -983,18 +1056,43 @@ async function watchFold(page: Page, selector: string, rows: string) {
   }, [selector, rows]);
 }
 const foldSeen = (page: Page) => page.evaluate(() => {
-  const seen = (window as unknown as { foldSeen: { overlap: number; copies: boolean; faded: number | null; moved: number | null; on: boolean } }).foldSeen;
+  const seen = (window as unknown as { foldSeen: { overlap: number; copies: boolean; fades: number[]; starts: number[]; on: boolean } }).foldSeen;
   seen.on = false;
-  return { overlap: seen.overlap, copies: seen.copies, pause: seen.faded == null || seen.moved == null ? null : seen.moved - seen.faded };
+  return { overlap: seen.overlap, copies: seen.copies, fades: seen.fades, starts: seen.starts };
 });
 /** The copy is all but gone before a row under it has moved, and the rows
- *  set off as it goes, with no gap the eye reads as a stop. */
+ *  set off as it goes, each time, with no gap the eye reads as a stop. */
 function foldsClean(fold: Awaited<ReturnType<typeof foldSeen>>, where: string) {
   expect(fold.copies, `${where}: a copy plays`).toBe(true);
   expect(fold.overlap, `${where}: no row moves under a copy still readable`).toBeLessThan(0.1);
-  expect(fold.pause, `${where}: the rows set off as the copy goes`).not.toBeNull();
-  expect(fold.pause!, `${where}: with no pause between`).toBeLessThan(150);
+  expect(fold.starts.length, `${where}: the rows set off`).toBeGreaterThan(0);
+  for (const start of fold.starts) {
+    const fade = fold.fades.filter((at) => at <= start).at(-1);
+    expect(fade, `${where}: rows set off at ${start} only once a copy has gone`).toBeDefined();
+    expect(start - fade!, `${where}: with no pause between`).toBeLessThan(150);
+  }
+  for (const fade of fold.fades) {
+    expect(fold.starts.some((start) => start >= fade && start - fade < 150), `${where}: the copy gone at ${fade} sets rows off`).toBe(true);
+  }
 }
+
+/** Motion at `times` its usual pace, so a second press reliably lands while
+ *  the first still plays, on any machine. */
+const slowMotion = (page: Page, times: number) => page.evaluate((times) => {
+  const root = document.documentElement;
+  for (const name of ["--app-duration-fast", "--app-duration-medium", "--app-duration-slow"]) {
+    // A registered time: the page may read it in seconds or milliseconds.
+    const value = getComputedStyle(root).getPropertyValue(name).trim();
+    const ms = parseFloat(value) * (value.endsWith("ms") ? 1 : 1000);
+    root.style.setProperty(name, `${ms * times}ms`);
+  }
+}, times);
+/** The centre of `locator` on the screen, to press with the pointer later
+ *  without waiting for it to hold still. */
+const centreOf = async (locator: Locator) => {
+  const box = (await locator.boundingBox())!;
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+};
 
 const twoSteps = () => ({
   ...cards[1],
@@ -1017,29 +1115,46 @@ test("a ticked next step fills its tick and fades while the steps under it close
   const movable = ".app-ws-step-list > li, .app-ws-step-add, .app-ws-done-toggle";
 
   // Two ticks a person makes in a row: the second while the first still plays.
+  // The role's read after the first write waits for the second: a read
+  // answered between the two brings the second step back for a moment, a
+  // race of the reads this test is not about.
+  let holdReads = true;
+  await mockGet(page, "/api/applications/202", async (route) => {
+    if (holdReads) await expect.poll(() => stepWrites.length).toBeGreaterThanOrEqual(2);
+    return route.fallback();
+  });
+  const firstTick = await centreOf(tickOf(page, "Email the recruiter"));
+  const secondTick = await centreOf(tickOf(page, "Send the portfolio"));
+  await page.evaluate(() => {
+    const seen = { copies: -1, hit: "" };
+    (window as unknown as { pressSeen: typeof seen }).pressSeen = seen;
+    document.addEventListener("pointerdown", () => {
+      seen.copies = document.querySelectorAll("[data-ghost]").length;
+    });
+    document.addEventListener("click", (event) => {
+      seen.hit = (event.target as Element).closest("button")?.getAttribute("aria-label") ?? "";
+    });
+  });
   await watchMotion(page, steps);
   await watchFold(page, steps, movable);
-  const during = await page.evaluate(([first, second]) => new Promise<boolean>((resolve) => {
-    document.querySelector<HTMLElement>(`[aria-label="${first}"]`)!.click();
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      const playing = document.querySelectorAll("[data-ghost]").length > 0;
-      document.querySelector<HTMLElement>(`[aria-label="${second}"]`)!.click();
-      resolve(playing);
-    }));
-  }), [msg("applications-upnext-done-label", { step: "Email the recruiter" }), msg("applications-upnext-done-label", { step: "Send the portfolio" })]);
-  expect(during, "the second tick lands while the first one plays").toBe(true);
+  await page.mouse.click(firstTick.x, firstTick.y);
+  await page.mouse.click(secondTick.x, secondTick.y);
+  const press = await page.evaluate(() => (window as unknown as { pressSeen: { copies: number; hit: string } }).pressSeen);
+  expect(press.copies, "the second tick lands while the first one plays").toBeGreaterThan(0);
+  expect(press.hit, "and the pointer reaches it through the copy").toBe(msg("applications-upnext-done-label", { step: "Send the portfolio" }));
   await expect(open).toHaveText(["Book the reference call"]);
   await expect(tickOf(page, "Book the reference call")).toBeFocused();
   await expect.poll(() => leftMoving(page, steps, movable)).toEqual(still);
   const motion = await motionSeen(page);
   foldsClean(await foldSeen(page), "two ticks");
-  expect(motion.ghosts, "both finished rows play out together").toBe(2);
+  expect(motion.ghosts, "each finished row plays out as a copy").toBe(2);
   expect(motion.props).toContain("transform");
   for (const prop of motion.props) expect(motionProps, `${prop} never animates`).toContain(prop);
   await expect.poll(() => stepWrites).toEqual([{ 2021: { done: true } }, { 2022: { done: true } }]);
   const fold = cover.locator(".app-ws-done-toggle");
   await expect(fold).toHaveText(msg("applications-ws-next-done-fold", { count: 2 }));
   await expect(tickOf(page, "Book the reference call")).toBeFocused();
+  holdReads = false;
 
   // Opened again, a done step leaves the done list and takes its place among the open ones.
   await fold.click();
@@ -1114,6 +1229,51 @@ test("a step ticked in Up next fades in its place while the rows under it close 
   for (const prop of motion.props) expect(motionProps, `${prop} never animates`).toContain(prop);
   expect(await page.evaluate(() => (window as unknown as { underSeen: { moved: boolean } }).underSeen.moved), "the row under it closes up by moving").toBe(true);
   await expect.poll(() => stepWrites).toEqual([{ 2021: { done: true } }]);
+});
+
+test("two rows ticked in Up next one after the other: the keyboard goes on to the row left between them, never to a fading copy", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "phones are not supported");
+  const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
+  const { stepWrites } = await installPipeline(page, [
+    { ...cards[1], steps: [
+      stepFixture({ id: 2021, text: "Email the recruiter", due: tomorrow }),
+      stepFixture({ id: 2022, text: "Send the portfolio", due: tomorrow }),
+      stepFixture({ id: 2023, text: "Book the reference call", due: tomorrow }),
+    ] },
+  ]);
+  await page.goto("/pipeline/up-next");
+  const rows = page.locator(".app-upnext-list .app-upnext-item[data-kind='step']:not(.app-row-ghosts *)");
+  await expect(rows).toHaveCount(3);
+  const [first, between, last] = await rows.allInnerTexts();
+  const stepOf = (text: string) => ["Email the recruiter", "Send the portfolio", "Book the reference call"].find((step) => text.includes(step))!;
+  const tick = (text: string) => page.getByRole("button", { name: msg("applications-upnext-done-label", { step: stepOf(text) }) });
+  await slowMotion(page, 5);
+  const firstTick = await centreOf(tick(first));
+  const lastTick = await centreOf(tick(last));
+  // What the pointer meets as the second press goes down.
+  await page.evaluate(() => {
+    const seen = { copies: -1, hit: "" };
+    (window as unknown as { pressSeen: typeof seen }).pressSeen = seen;
+    document.addEventListener("pointerdown", () => {
+      seen.copies = document.querySelectorAll("[data-ghost]").length;
+    });
+    document.addEventListener("click", (event) => {
+      seen.hit = (event.target as Element).closest("button")?.getAttribute("aria-label") ?? "";
+    });
+  });
+
+  await page.mouse.click(firstTick.x, firstTick.y);
+  await page.mouse.click(lastTick.x, lastTick.y);
+  const press = await page.evaluate(() => (window as unknown as { pressSeen: { copies: number; hit: string } }).pressSeen);
+  expect(press.copies, "the second press lands while the first row's copy plays").toBeGreaterThan(0);
+  expect(press.hit, "and reaches the row's own tick through it").toBe(msg("applications-upnext-done-label", { step: stepOf(last) }));
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText(stepOf(between));
+  const focused = page.locator(":focus");
+  await expect(focused).toHaveCount(1);
+  expect(await focused.evaluate((element) => element.closest(".app-row-ghosts") == null), "the focus is on a live row").toBe(true);
+  expect(await focused.evaluate((element) => element.closest(".app-upnext-item")?.textContent ?? ""), "the one left between the two").toContain(stepOf(between));
+  await expect.poll(() => stepWrites.length).toBe(2);
 });
 
 /** An application with `length` entries a day apart, newest now, whose move

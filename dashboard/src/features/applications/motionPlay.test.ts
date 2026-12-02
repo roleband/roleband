@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { moved, offsetBetween, overlaps, parseBezier, parseDuration, translationOf, within } from "./motionPlay";
+import { easeAt, moved, offsetBetween, overlaps, parseBezier, parseDuration, translationOf, within } from "./motionPlay";
 
 describe("the motion tokens, read as the stylesheet writes them", () => {
   it("reads a time in ms or s, and keeps the fallback for anything else", () => {
@@ -14,6 +14,30 @@ describe("the motion tokens, read as the stylesheet writes them", () => {
     expect(parseBezier("cubic-bezier(0.22, 1, 0.36, 1)", [0, 0, 1, 1])).toEqual([0.22, 1, 0.36, 1]);
     expect(parseBezier("ease-out", [0, 0, 1, 1])).toEqual([0, 0, 1, 1]);
     expect(parseBezier("cubic-bezier(0.2, 1)", [0, 0, 1, 1])).toEqual([0, 0, 1, 1]);
+    expect(parseBezier("cubic-bezier(0.34, 1.56, 0.64, 1)", [0, 0, 1, 1]), "a y may overshoot").toEqual([0.34, 1.56, 0.64, 1]);
+  });
+
+  it("keeps the fallback for a place left empty or an x outside 0 to 1, as CSS does", () => {
+    expect(parseBezier("cubic-bezier(, 1, 0.36, 1)", [0, 0, 1, 1])).toEqual([0, 0, 1, 1]);
+    expect(parseBezier("cubic-bezier(0.22, 1, 0.36, )", [0, 0, 1, 1])).toEqual([0, 0, 1, 1]);
+    expect(parseBezier("cubic-bezier(1.2, 1, 0.36, 1)", [0, 0, 1, 1])).toEqual([0, 0, 1, 1]);
+    expect(parseBezier("cubic-bezier(0.22, 1, -0.1, 1)", [0, 0, 1, 1])).toEqual([0, 0, 1, 1]);
+  });
+});
+
+describe("how far an ease has gone", () => {
+  it("is the time itself on a straight curve, and starts and ends where the time does", () => {
+    for (const time of [0, 0.25, 0.5, 0.9, 1]) expect(easeAt([0, 0, 1, 1], time)).toBeCloseTo(time, 5);
+    expect(easeAt([0.22, 1, 0.36, 1], 0)).toBe(0);
+    expect(easeAt([0.22, 1, 0.36, 1], 1)).toBe(1);
+    expect(easeAt([0.22, 1, 0.36, 1], -0.2)).toBe(0);
+    expect(easeAt([0.22, 1, 0.36, 1], 1.4)).toBe(1);
+  });
+
+  it("follows the curve between: CSS's ease is 80% of the way at half its time, an ease-out further on early", () => {
+    expect(easeAt([0.25, 0.1, 0.25, 1], 0.5)).toBeCloseTo(0.8024, 3);
+    expect(easeAt([0.22, 1, 0.36, 1], 0.2)).toBeGreaterThan(0.5);
+    expect(easeAt([0.42, 0, 1, 1], 0.2), "an ease-in is behind its time").toBeLessThan(0.2);
   });
 });
 

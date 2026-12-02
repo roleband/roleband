@@ -88,6 +88,9 @@ describe("a ticked row in the page", () => {
     movable: (scope) => [...scope.querySelectorAll<HTMLElement>("li")],
   });
 
+  /** The row a step is listed in, while it is. */
+  const listed = (id: string) => () => document.querySelector<HTMLElement>(`#scope ul > #${id}`);
+
   /** The page's change: the row leaves, and the one under it rests where it stood. */
   const tickTwo = () => {
     const three = document.getElementById("r3")!;
@@ -98,7 +101,7 @@ describe("a ticked row in the page", () => {
   it("draws a copy that finishes in the row's place, hidden and inert, and closes the list up under it", () => {
     setReducedMotion(false);
     const rows = motion();
-    rows.finish(document.getElementById("r2")!);
+    rows.finish(document.getElementById("r2")!, listed("r2"));
     tickTwo();
     rows.settle();
 
@@ -116,10 +119,71 @@ describe("a ticked row in the page", () => {
     expect(moved).toEqual([[document.getElementById("r3"), { transform: ["translate(0px, 40px)", "none"] }]]);
   });
 
+  it("stops a row's closing-up still on its way when the next change leaves it where it rests", () => {
+    setReducedMotion(false);
+    const rows = motion();
+    const three = document.getElementById("r3")!;
+    // A step opens again above the third row: the list opens for it, and the
+    // third row sets off from where it stood, a row lower.
+    rows.reopen(null, () => null);
+    const back = document.createElement("li");
+    document.querySelector("#scope ul")!.prepend(back);
+    boxes.set(back, { left: 0, top: 0, width: 300, height: 32 });
+    boxes.set(three, { left: 0, top: 120, width: 300, height: 32 });
+    rows.settle();
+    expect(animate.mock.contexts).toContain(three);
+    const opening = animate.mock.results[animate.mock.contexts.indexOf(three)].value as { cancel: ReturnType<typeof vi.fn> };
+
+    // Before it has moved, held a row up as it is, the step above it is
+    // ticked: its place is where it was drawn all along.
+    three.style.transform = "matrix(1, 0, 0, 1, 0, -40)";
+    boxes.set(three, { left: 0, top: 80, width: 300, height: 32 });
+    animate.mockClear();
+    rows.finish(document.getElementById("r1")!, listed("r1"));
+    document.getElementById("r1")!.remove();
+    boxes.set(three, { left: 0, top: 40, width: 300, height: 32 });
+    rows.settle();
+    expect(opening.cancel, "its old move stops, so it is drawn where it rests").toHaveBeenCalled();
+    expect(animate.mock.contexts, "and no new one starts").not.toContain(three);
+  });
+
+  it("takes the copy away at once when a refused write lists the row again, and the rows under it stop where they rest", () => {
+    setReducedMotion(false);
+    const rows = motion();
+    rows.finish(document.getElementById("r2")!, listed("r2"));
+    tickTwo();
+    rows.settle();
+    const copy = document.querySelector<HTMLElement>("#layer > [data-ghost]")!;
+    const closing = animate.mock.results[0].value as { cancel: ReturnType<typeof vi.fn> };
+    rows.settle();
+    expect(copy.isConnected, "a render while the row is gone keeps the copy").toBe(true);
+
+    // The write is refused: the row is drawn again in its place.
+    const again = document.createElement("li");
+    again.id = "r2";
+    document.getElementById("r3")!.before(again);
+    boxes.set(again, { left: 0, top: 40, width: 300, height: 32 });
+    boxes.set(document.getElementById("r3")!, { left: 0, top: 80, width: 300, height: 32 });
+    rows.settle();
+    expect(copy.isConnected, "no ticked copy over the row it shows").toBe(false);
+    expect(closing.cancel, "the row under it is drawn where it rests").toHaveBeenCalled();
+  });
+
+  it("keeps the copy while the row is still listed, before the render that takes it away", () => {
+    setReducedMotion(false);
+    const rows = motion();
+    rows.finish(document.getElementById("r2")!, listed("r2"));
+    rows.settle();
+    expect(document.querySelector("#layer > [data-ghost]")).not.toBeNull();
+    tickTwo();
+    rows.settle();
+    expect(document.querySelector("#layer > [data-ghost]")).not.toBeNull();
+  });
+
   it("under reduced motion is a cut: no copy, nothing animated, and the list the same", () => {
     setReducedMotion(true);
     const rows = motion();
-    rows.finish(document.getElementById("r2")!);
+    rows.finish(document.getElementById("r2")!, listed("r2"));
     tickTwo();
     rows.settle();
     expect(document.querySelectorAll("[data-ghost]")).toHaveLength(0);

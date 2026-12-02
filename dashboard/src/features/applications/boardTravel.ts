@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState, type RefObject } from "react";
 import {
+  easeAt,
   motionOff,
   motionTokens,
   moved,
@@ -11,6 +12,7 @@ import {
   visibleFrame,
   within,
   zoomOf,
+  type Bezier,
   type Box,
 } from "./motionPlay";
 
@@ -151,6 +153,10 @@ function travelFrames(plan: TravelPlan, zoom: number, carried: boolean, lift: st
 export class BoardTravel {
   private watch: Watch | null = null;
   private scroller: RefObject<HTMLElement | null>;
+  /** Each card on its way: the tile drawn, and the screen offset it set off
+   *  from, so a card drawn anew mid-way (a refused move puts it back in its
+   *  old column) starts back from where the eye has it. */
+  private flights = new Map<string, { tile: HTMLElement; x: number; y: number; start: number; duration: number; ease: Bezier }>();
 
   constructor(scroller: RefObject<HTMLElement | null>) {
     this.scroller = scroller;
@@ -194,7 +200,18 @@ export class BoardTravel {
     if (!tile) return;
     stopPlaying(tile);
     journeys.delete(tile);
+    this.flights.delete(String(jobId));
     delete tile.dataset.travelling;
+  }
+
+  /** The offset `key` still has to travel, when it is drawn by a new tile
+   *  while its journey runs: the old tile's transform went with it. */
+  private stillToGo(key: string, tile: HTMLElement): { x: number; y: number } {
+    const flight = this.flights.get(key);
+    if (!flight || flight.tile === tile) return { x: 0, y: 0 };
+    const left = 1 - easeAt(flight.ease, (performance.now() - flight.start) / flight.duration);
+    if (left <= 0) this.flights.delete(key);
+    return { x: flight.x * left, y: flight.y * left };
   }
 
   /** The part of the board the person sees: the board's box in the window,
@@ -227,7 +244,12 @@ export class BoardTravel {
       if (named) from.set(key, scrolled(new Map([[key, named]]), watch.scroll, now.scroll, now.zoom).get(key)!);
       else if (before && moved(before, end)) {
         const drawn = now.drawn.get(key)!;
-        from.set(key, { ...before, left: before.left + drawn.left - end.left, top: before.top + drawn.top - end.top });
+        const ahead = this.stillToGo(key, now.elements.get(key)!);
+        from.set(key, {
+          ...before,
+          left: before.left + drawn.left - end.left + ahead.x,
+          top: before.top + drawn.top - end.top + ahead.y,
+        });
       }
     }
     watch.from = null;
@@ -242,16 +264,26 @@ export class BoardTravel {
       const tile = now.elements.get(plan.key)!;
       if (plan.kind === "appear") {
         stopPlaying(tile);
+        this.flights.delete(plan.key);
         void play(tile, { opacity: ["0", "1"] }, { duration: tokens.medium, ease: tokens.ease });
         continue;
       }
       const mine = ++journey;
       journeys.set(tile, mine);
+      this.flights.set(plan.key, {
+        tile,
+        x: plan.from.left - plan.to.left,
+        y: plan.from.top - plan.to.top,
+        start: performance.now(),
+        duration: tokens.slow,
+        ease: tokens.travel,
+      });
       tile.dataset.travelling = plan.kind;
       void play(tile, travelFrames(plan, now.zoom, watch.carried, lift), { duration: tokens.slow, ease: tokens.travel })
         .then(() => {
           if (journeys.get(tile) !== mine) return;
           journeys.delete(tile);
+          if (this.flights.get(plan.key)?.tile === tile) this.flights.delete(plan.key);
           delete tile.dataset.travelling;
         });
     }

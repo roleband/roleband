@@ -6,6 +6,7 @@ import {
   moved,
   offsetBetween,
   play,
+  stopPlaying,
   translationOf,
   zoomOf,
   type Box,
@@ -97,6 +98,7 @@ const onScreen = (box: Box) => box.top + box.height > 0 && box.top < window.inne
 
 export class RowMotion {
   private pending: { phase: RowPhase; before: Map<HTMLElement, Box>; arriving: (() => HTMLElement | null) | null } | null = null;
+  private finishing: { copy: HTMLElement; back: () => HTMLElement | null; gone: boolean }[] = [];
   private readonly where: RowScope;
 
   constructor(where: RowScope) {
@@ -104,11 +106,13 @@ export class RowMotion {
   }
 
   /** A row is ticked: a copy of `leaving` (the row, or the day it alone
-   *  fills) finishes in its place. Call before the change that takes the
-   *  row away. */
-  finish(leaving: HTMLElement) {
+   *  fills) finishes in its place. `back` finds the row listed again, as a
+   *  refused write brings it back. Call before the change that takes the row
+   *  away. */
+  finish(leaving: HTMLElement, back: () => HTMLElement | null) {
     if (!this.read("finish", null)) return;
-    this.ghost(leaving, "finish");
+    const copy = this.ghost(leaving, "finish");
+    if (copy) this.finishing.push({ copy, back, gone: false });
   }
 
   /** A done step opens again: `row`, where it was listed, fades out, and the
@@ -133,9 +137,9 @@ export class RowMotion {
     return true;
   }
 
-  private ghost(source: HTMLElement, kind: "finish" | "leave") {
+  private ghost(source: HTMLElement, kind: "finish" | "leave"): HTMLElement | null {
     const layer = this.where.layer();
-    if (!layer) return;
+    if (!layer) return null;
     const zoom = zoomOf(source);
     const box = boxOf(source);
     const home = boxOf(layer);
@@ -165,6 +169,27 @@ export class RowMotion {
       if (event.target === copy) gone();
     });
     window.setTimeout(gone, motionTokens().slow * 3);
+    return copy;
+  }
+
+  /** A finished row listed again, its write refused, takes its copy away at
+   *  once: the copy would show it ticked over the row itself. The rows under
+   *  it are back where they rest, so their closing-up stops too. A row is
+   *  only back once it has been seen gone. */
+  private dropReturned(scope: HTMLElement) {
+    let returned = false;
+    this.finishing = this.finishing.filter((one) => {
+      if (!one.copy.isConnected) return false;
+      if (!one.back()) {
+        one.gone = true;
+        return true;
+      }
+      if (!one.gone) return true;
+      one.copy.remove();
+      returned = true;
+      return false;
+    });
+    if (returned) for (const element of this.movable(scope)) stopPlaying(element, ["transform"]);
   }
 
   /** After the render that took the row away or brought it back. */
@@ -172,6 +197,7 @@ export class RowMotion {
     const pending = this.pending;
     this.pending = null;
     const scope = this.where.scope();
+    if (scope) this.dropReturned(scope);
     if (!pending || !scope || motionOff()) return;
     const tokens = motionTokens();
     const timing = rowTiming(pending.phase, tokens);
@@ -187,9 +213,14 @@ export class RowMotion {
       after.set(element, { ...box, left: box.left - shift.x * zoom, top: box.top - shift.y * zoom });
     }
     const { shifts, fresh } = planRows(pending.before, after, zoom);
+    // A row drawn where it now rests has nothing left to travel: a move
+    // still on its way from an earlier change stops, or it would draw the
+    // row off its place.
+    const travelling = new Set(shifts.filter(({ element }) => onScreen(pending.before.get(element)!) || onScreen(after.get(element)!))
+      .map(({ element }) => element));
+    for (const element of elements) if (!travelling.has(element)) stopPlaying(element, ["transform"]);
     for (const { element, x, y } of shifts) {
-      const from = pending.before.get(element)!;
-      if (!onScreen(from) && !onScreen(after.get(element)!)) continue;
+      if (!travelling.has(element)) continue;
       void play(element, { transform: [`translate(${x}px, ${y}px)`, "none"] }, {
         duration: timing.close,
         // Every row waits for the newest copy to all but go, one already on

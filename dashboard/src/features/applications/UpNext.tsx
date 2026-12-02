@@ -219,21 +219,26 @@ export function UpNext({ resource, now, actions }: {
     // A tick is pressed in its row. An outcome is chosen in the menu its
     // row's question opens, which stands outside the row: that row is found
     // by the role it belongs to.
+    // The rows listed, less the copies of finished ones still fading out in
+    // the layer beside them: those are inert and never take focus.
+    const live = (selector: string) => [...(agendaRef.current?.querySelectorAll<HTMLElement>(selector) ?? [])]
+      .filter((row) => !row.closest(".app-row-ghosts"));
     const handOn = (row = document.activeElement?.closest(".app-upnext-item")) => {
-      const next = beside(row, agendaRef.current?.querySelectorAll(".app-upnext-item") ?? [], "button, a[href]");
+      const next = beside(row, live(".app-upnext-item"), "button, a[href]");
       if (row && next) focusAfter(() => (row.isConnected ? null : next));
     };
     return {
       onFinishStep: (card, step) => {
         handOn();
-        const row = agendaRef.current?.querySelector<HTMLElement>(`.app-upnext-item[data-step-id="${step.id}"]`);
+        const listed = () => live(`.app-upnext-item[data-step-id="${step.id}"]`)[0] ?? null;
+        const row = listed();
         const day = row?.closest<HTMLElement>(".app-upnext-day");
         const alone = day != null && day.querySelectorAll(".app-upnext-item").length < 2;
-        if (row) rows.finish(alone ? day : row);
+        if (row) rows.finish(alone ? day : row, listed);
         actions.onFinishStep(card, step);
       },
       onSetOutcome: (card, interview, outcome) => {
-        handOn(agendaRef.current?.querySelector(`.app-upnext-item[data-kind="outcome"][data-job-id="${card.job_id}"]`));
+        handOn(live(`.app-upnext-item[data-kind="outcome"][data-job-id="${card.job_id}"]`)[0]);
         actions.onSetOutcome(card, interview, outcome);
       },
     };

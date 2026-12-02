@@ -53,11 +53,32 @@ export function parseDuration(value: string, fallback: number): number {
   return Number.isFinite(amount) && amount >= 0 ? amount : fallback;
 }
 
-/** A `cubic-bezier(...)` as its four numbers; `fallback` for anything else. */
+/** A `cubic-bezier(...)` as its four numbers; `fallback` for anything else,
+ *  an empty place or an x outside 0 to 1 among it, as CSS refuses those. */
 export function parseBezier(value: string, fallback: Bezier): Bezier {
   const match = /^\s*cubic-bezier\(([^)]*)\)\s*$/.exec(value);
-  const parts = match?.[1].split(",").map(Number);
-  return parts?.length === 4 && parts.every(Number.isFinite) ? [parts[0], parts[1], parts[2], parts[3]] : fallback;
+  const words = match?.[1].split(",").map((word) => word.trim());
+  if (words?.length !== 4 || words.some((word) => word === "")) return fallback;
+  const [x1, y1, x2, y2] = words.map(Number);
+  const fine = [x1, y1, x2, y2].every(Number.isFinite) && [x1, x2].every((x) => x >= 0 && x <= 1);
+  return fine ? [x1, y1, x2, y2] : fallback;
+}
+
+/** How far along its way a `cubic-bezier` ease has taken a thing at
+ *  `progress`, the share of its time gone, both from 0 to 1. */
+export function easeAt([x1, y1, x2, y2]: Bezier, progress: number): number {
+  if (progress <= 0) return 0;
+  if (progress >= 1) return 1;
+  const along = (first: number, second: number, t: number) => 3 * first * (1 - t) ** 2 * t + 3 * second * (1 - t) * t ** 2 + t ** 3;
+  // The curve's x only grows with t, so halving finds the t at this time.
+  let low = 0;
+  let high = 1;
+  for (let step = 0; step < 32; step++) {
+    const t = (low + high) / 2;
+    if (along(x1, x2, t) < progress) low = t;
+    else high = t;
+  }
+  return along(y1, y2, (low + high) / 2);
 }
 
 /** The motion tokens as the stylesheet defines them, so a script's timing
@@ -157,7 +178,9 @@ export function stopPlaying(element: Element, only?: Property[]) {
 }
 
 /** Plays `frames` on `element`; resolves when it ends or is stopped. Times
- *  in milliseconds. Each property replaces what already plays it. */
+ *  in milliseconds. Each property plays as its own animation and replaces
+ *  what already plays it, so stopping one (a card's shift) leaves another
+ *  (its lift's shadow) running. */
 export function play(
   element: HTMLElement,
   frames: Frames,
@@ -166,36 +189,35 @@ export function play(
   if (motionOff()) return Promise.resolve();
   const properties = Object.keys(frames) as Property[];
   stopPlaying(element, properties);
-  const controls = animate(element, frames as Record<string, string[]>, {
-    duration: duration / 1000,
-    delay: delay / 1000,
-    ease: [...ease],
-  });
-  let running = playing.get(element);
-  if (!running) {
-    running = new Map();
-    playing.set(element, running);
-  }
-  let ended!: () => void;
-  const done = new Promise<void>((resolve) => {
-    ended = resolve;
-  });
-  const handle: Playing = {
-    cancel: () => {
-      controls.cancel();
+  const running = playing.get(element) ?? new Map<Property, Playing>();
+  playing.set(element, running);
+  const ends = properties.map((property) => {
+    const controls = animate(element, { [property]: frames[property]! }, {
+      duration: duration / 1000,
+      delay: delay / 1000,
+      ease: [...ease],
+    });
+    let ended!: () => void;
+    const end = new Promise<void>((resolve) => {
+      ended = resolve;
+    });
+    const handle: Playing = {
+      cancel: () => {
+        controls.cancel();
+        ended();
+      },
+    };
+    running.set(property, handle);
+    void controls.then(() => {
+      // The last frame motion wrote inline comes off, unless something newer
+      // plays the property now.
+      if (running.get(property) === handle) {
+        running.delete(property);
+        element.style[property] = "";
+      }
       ended();
-    },
-  };
-  for (const property of properties) running.set(property, handle);
-  void controls.then(() => {
-    // The last frame motion wrote inline comes off, unless something newer
-    // plays the property now.
-    for (const property of properties) {
-      if (running.get(property) !== handle) continue;
-      running.delete(property);
-      element.style[property] = "";
-    }
-    ended();
+    });
+    return end;
   });
-  return done;
+  return Promise.all(ends).then(() => undefined);
 }

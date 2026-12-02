@@ -404,7 +404,7 @@ export function NextSteps({ steps, done, now, onAdd, onEdit, onFinish, onReopen,
                   onFinish={() => {
                     focusAfter(nextFocus(step));
                     const row = openRow(step);
-                    if (row) rows.finish(row);
+                    if (row) rows.finish(row, () => openRow(step));
                     onFinish(step);
                   }}
                   onEdit={() => open(step)}
