@@ -105,6 +105,7 @@ test("a tab opened once the first screen has drawn already has its code", async 
      every tab is in hand. Matched by module name, which holds for a dev server
      and a build alike. */
   await installEveryRoute(page);
+  await viewChoices(page, { "sidebar.insights": true });
   const lastScreen = page.waitForResponse(/CompareRoute/);
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Radar", level: 1 })).toBeVisible();
@@ -402,8 +403,7 @@ test("the side bar lists Duplicates only once the person turns it on, and no pla
     rail.locator(`${group} .rail-item:visible`).evaluateAll((items) => items.map((item) => item.getAttribute("aria-label")));
   await expect(rail.getByRole("link", { name: msg("shell-nav-radar"), exact: true })).toBeVisible();
   expect(await names(".rail-top")).toEqual([
-    msg("shell-nav-radar"), msg("shell-nav-top-picks"), msg("shell-nav-pipeline"),
-    msg("shell-nav-insights"), msg("shell-nav-companies"), msg("shell-nav-features"),
+    msg("shell-nav-radar"), msg("shell-nav-top-picks"), msg("shell-nav-pipeline"), msg("shell-nav-features"),
   ]);
   expect(await names(".rail-bottom")).toEqual([
     msg("shell-nav-profile"), msg("shell-nav-settings"), msg("shell-theme-aria"),

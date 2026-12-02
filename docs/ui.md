@@ -841,11 +841,11 @@ about the person and the app. Every entry, the light and dark switch
 included, is the person's to list and to place (`MENU` in `navigation.ts`,
 [decision 0032](decisions/0032-the-side-bar-is-the-persons.md)). Each has a
 switch, the view choice `sidebar.<id>`, and the order of both groups is
-`sidebar.order` (`hooks/sideBar.ts`). A new install lists Radar, Top picks,
-the Pipeline, Insights and Companies at the top and Profile, Settings and the
-light and dark switch at the foot; Duplicates and Notifications start
-unlisted, and the top bar's bell holds the notifications either way: its View
-all opens the page, and on that page the bell is the chosen place
+`sidebar.order` (`hooks/sideBar.ts`). A new install lists Radar, Top picks and
+the Pipeline at the top and Profile, Settings and the light and dark switch at
+the foot; Insights, Companies, Duplicates and Notifications start unlisted,
+and the top bar's bell holds the notifications either way: its View all opens
+the page, and on that page the bell is the chosen place
 (`aria-current`). A place the side bar does not list still opens from the
 Features page, the palette and every link to it.
 
