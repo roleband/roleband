@@ -23,12 +23,14 @@ export function uxProfile(env: NodeJS.ProcessEnv = process.env) {
   const workers = env.ROLEBAND_UX_WORKERS === undefined
     ? (env.CI ? 2 : undefined)
     : positiveInteger(env.ROLEBAND_UX_WORKERS, "ROLEBAND_UX_WORKERS");
-  /* `--strictPort` and `reuseExistingServer: false` already keep one server per port.
-     Vite's own process lock is bypassed: Playwright ends its web server with SIGKILL,
-     so the lock file outlives it, and in a container whose PID 1 reaps nothing the
-     killed server stays a zombie that Vite counts as alive, refusing the next run. */
-  const serve = `--host 127.0.0.1 --port ${port} --strictPort --bypass-lock`;
-  const preview = `npm run preview -- ${serve}`;
+  const serve = `--host 127.0.0.1 --port ${port} --strictPort`;
+  /* A preview bypasses Vite's process lock: Playwright ends its web server with
+     SIGKILL, so the lock file outlives it, and in a container whose PID 1 reaps
+     nothing the killed server stays a zombie that Vite counts as alive, refusing the
+     next run. A preview only serves the built dist, so it shares no cache another
+     server writes. A dev server keeps the lock: it writes the shared optimized-deps
+     cache, and on a host the killed process is reaped, so its lock goes stale. */
+  const preview = `npm run preview -- ${serve} --bypass-lock`;
   return {
     mode: mode as UxMode,
     port,

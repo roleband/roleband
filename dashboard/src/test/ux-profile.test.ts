@@ -22,7 +22,7 @@ describe("browser execution profiles", () => {
     expect(uxProfile({ CI: "1" }).workers).toBe(2);
     expect(uxProfile({ CI: "1", ROLEBAND_UX_WORKERS: "6" }).workers).toBe(6);
     expect(uxProfile({ CI: "1", ROLEBAND_UX_WORKERS: "6" }).mode).toBe("build");
-    expect(uxProfile({}).command).toBe("npm run dev -- --host 127.0.0.1 --port 5173 --strictPort --bypass-lock");
+    expect(uxProfile({}).command).toBe("npm run dev -- --host 127.0.0.1 --port 5173 --strictPort");
   });
 
   it.each(["0", "-1", "1.5", "NaN", "", "4; echo unsafe"])("refuses invalid workers %j", (value) => {
@@ -39,10 +39,14 @@ describe("browser execution profiles", () => {
       .toBe("http://127.0.0.1:8011");
   });
 
-  it.each(["dev", "build", "preview"])("starts every %s server past Vite's process lock, so a killed run's lock cannot refuse the next", (mode) => {
+  it.each(["build", "preview"])("starts the %s mode's preview past Vite's process lock, so a killed run's lock cannot refuse the next", (mode) => {
     const servers = uxProfile({ ROLEBAND_UX_MODE: mode }).command.split("&&").filter((step) => /npm run (dev|preview)/.test(step));
     expect(servers).toHaveLength(1);
-    expect(servers[0]).toMatch(/ -- .*--bypass-lock/);
+    expect(servers[0]).toMatch(/npm run preview -- .*--bypass-lock/);
+  });
+
+  it("keeps Vite's process lock on a dev server, which writes the shared optimized-deps cache", () => {
+    expect(uxProfile({ ROLEBAND_UX_MODE: "dev" }).command).not.toContain("--bypass-lock");
   });
 
   it("refuses an unknown serving mode", () => {
