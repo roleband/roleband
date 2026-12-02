@@ -1,0 +1,27 @@
+{
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "description": "Rules for every change: data safety and what a comment may say"
+    },
+    {
+      "path": "docs/development.md",
+      "description": "Names the document that owns each subject, and how to change a dataset"
+    },
+    {
+      "path": "docs/testing.md",
+      "description": "The change-scoped gate and what a good test is",
+      "scope": ["**/tests/**", "**/*.test.ts", "**/*.test.tsx"]
+    },
+    {
+      "path": "docs/copy.md",
+      "description": "Where text a person reads lives and how translations are kept in step",
+      "scope": ["dashboard/src/copy/**", "dashboard/src/**/*.tsx", "backend/tracker/api/**"]
+    },
+    {
+      "path": "SECURITY.md",
+      "description": "What leaves the machine, signing and update hosts",
+      "scope": ["backend/tracker/**", "dashboard/src/**", "dashboard/csp-policy.json", "launcher/**"]
+    }
+  ]
+}

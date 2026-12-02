@@ -669,7 +669,9 @@ def test_the_contract_tier_inputs_are_derived_not_assumed():
     assert unwatched(contract, [p for p in paths if p != "backend/tracker/**"])
 
 
-@pytest.mark.parametrize("path", ["README.md", "docs/testing.md", "docs/images/board-dark.webp", ".coderabbit.yaml"])
+@pytest.mark.parametrize(
+    "path", ["README.md", "docs/testing.md", "docs/images/board-dark.webp", ".coderabbit.yaml", ".greptile/config.json"]
+)
 def test_a_documentation_change_does_not_regenerate_the_schema(path):
     _, paths = _gate_tier("contract-drift.yml")
     assert not covered(path, paths)
