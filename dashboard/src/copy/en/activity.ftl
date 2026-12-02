@@ -137,6 +137,10 @@ activity-step-role = { $action ->
         [undo] Opened a next step again on { $title } at { $company }
        *[edit] Changed a next step on { $title } at { $company }
     }
+# kind=status note="An AI assistant followed a company, so its open roles are collected; $company names the company"
+activity-followed-company = Followed { $company }
+# kind=status note="An AI assistant stopped following a company; $company names the company"
+activity-unfollowed-company = Unfollowed { $company }
 # kind=status note="A collection recipe drafted for a careers site; $recipe names the recipe"
 activity-drafted-recipe = Drafted a recipe for { $recipe }
 # kind=status note="An AI assistant gave verdicts on pairs of postings that may be the same role"
@@ -210,6 +214,8 @@ activity-field-next-action = Next step
 activity-field-next-action-due = Due
 # kind=label note="A recipe's draft number"
 activity-field-draft = Draft
+# kind=label note="The text of the follow dialog the person agreed to, for a company whose careers site limits automated collection"
+activity-field-agreement = Agreement
 # kind=label note="A value an app removed"
 activity-value-cleared = Cleared
 # kind=status note="A recipe's draft number: Draft 3"

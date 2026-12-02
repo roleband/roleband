@@ -25,6 +25,7 @@ from tracker.agents.operations import (
     companies,
     duplicates,
     export,
+    following,
     insights,
     offer,
     opportunities,
@@ -65,10 +66,12 @@ from tracker.api.agent_operations import (
     operation_route,
 )
 from tracker.api.deps import SessionDep, end_read
+from tracker.api.follow_scans import start_collecting
 from tracker.api.routers import ops, statistics
 from tracker.api.routers import skills as skill_routes
 from tracker.config import get_settings
 from tracker.notifications import generate_top_pick_notifications, reconcile_picks_stalled
+from tracker.notifications.coverage import generate_coverage_notifications
 from tracker.platform.paths import DATA_DIR
 
 router = APIRouter(route_class=AgentRoute, tags=["agent"])
@@ -657,6 +660,60 @@ async def company_list(
         op.session, op.input_as(companies.CompanyListInput), workspace_id=op.workspace_id,
     )
     return _paged(op, paged.data, paged.next_cursor, paged.shortened)
+
+
+@router.get(
+    f"{PREFIX}/companies/find",
+    response_model=Envelope[following.CompanyFindResult],
+    openapi_extra=operation_route(following.COMPANIES_FIND),
+)
+async def company_find(
+    op: Annotated[OperationContext, Depends(admitted(following.COMPANIES_FIND))],
+) -> Envelope[Any]:
+    return op.ok(await following.find(op.session, op.input_as(following.CompanyFindInput)))
+
+
+@router.post(
+    f"{PREFIX}/companies/{{company}}/follow",
+    response_model=Envelope[following.CompanyFollowResult],
+    openapi_extra=operation_route(following.COMPANIES_FOLLOW),
+)
+async def company_follow(
+    op: Annotated[OperationContext, Depends(admitted(following.COMPANIES_FOLLOW))],
+) -> Envelope[Any]:
+    params = op.input_as(following.CompanyFollowInput)
+    outcome = following.FollowOutcome()
+    envelope = await op.write(
+        lambda: following.follow(op.session, params, outcome),
+        described=following.FollowActivity(),
+    )
+    if outcome.applied is not None:
+        # After the commit, as the Companies screen's follow: the first scan,
+        # and the read a user-directed company's agreement asked for.
+        applied = outcome.applied
+        agreed = [applied.tracked[params.company]] if outcome.agreed else []
+        await start_collecting(op.session, applied.added, applied.started, agreed)
+    return envelope
+
+
+@router.post(
+    f"{PREFIX}/companies/{{company}}/unfollow",
+    response_model=Envelope[following.CompanyUnfollowResult],
+    openapi_extra=operation_route(following.COMPANIES_UNFOLLOW),
+)
+async def company_unfollow(
+    op: Annotated[OperationContext, Depends(admitted(following.COMPANIES_UNFOLLOW))],
+) -> Envelope[Any]:
+    params = op.input_as(following.CompanyUnfollowInput)
+    envelope = await op.write(
+        lambda: following.unfollow(op.session, params),
+        described=following.FollowActivity(),
+    )
+    # An unfollowed company costs nobody coverage: its Coverage row goes now,
+    # as the Companies screen's unfollow does.
+    await generate_coverage_notifications(op.session)
+    await op.session.commit()
+    return envelope
 
 
 @router.get(

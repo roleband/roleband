@@ -5155,6 +5155,78 @@
     "title": "CompanyDiscoveryResponse",
     "type": "object"
    },
+   "CompanyFindResult": {
+    "additionalProperties": false,
+    "properties": {
+     "companies": {
+      "items": {
+       "$ref": "#/components/schemas/FoundCompany"
+      },
+      "title": "Companies",
+      "type": "array"
+     },
+     "total": {
+      "minimum": 0.0,
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "total",
+     "companies"
+    ],
+    "title": "CompanyFindResult",
+    "type": "object"
+   },
+   "CompanyFollowResult": {
+    "additionalProperties": false,
+    "properties": {
+     "agreement": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Agreement",
+      "x-text": "record"
+     },
+     "changed": {
+      "title": "Changed",
+      "type": "boolean"
+     },
+     "followed": {
+      "title": "Followed",
+      "type": "boolean"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string",
+      "x-text": "content"
+     },
+     "readable": {
+      "title": "Readable",
+      "type": "boolean"
+     },
+     "slug": {
+      "title": "Slug",
+      "type": "string",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "slug",
+     "name",
+     "followed",
+     "changed",
+     "agreement",
+     "readable"
+    ],
+    "title": "CompanyFollowResult",
+    "type": "object"
+   },
    "CompanyLevelBase": {
     "additionalProperties": false,
     "description": "One band of our own per-level base pay (atlas `level_base.csv`),\nthe reference family, while no pay plugin answers. A total requires known\nbase, bonus and stock.",
@@ -6372,6 +6444,37 @@
      }
     },
     "title": "CompanySelectionPayload",
+    "type": "object"
+   },
+   "CompanyUnfollowResult": {
+    "additionalProperties": false,
+    "properties": {
+     "changed": {
+      "title": "Changed",
+      "type": "boolean"
+     },
+     "followed": {
+      "title": "Followed",
+      "type": "boolean"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string",
+      "x-text": "content"
+     },
+     "slug": {
+      "title": "Slug",
+      "type": "string",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "slug",
+     "name",
+     "followed",
+     "changed"
+    ],
+    "title": "CompanyUnfollowResult",
     "type": "object"
    },
    "CompanyView": {
@@ -9636,6 +9739,162 @@
     "title": "Envelope[ChangesPage]",
     "type": "object"
    },
+   "Envelope_CompanyFindResult_": {
+    "additionalProperties": false,
+    "properties": {
+     "contract_version": {
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CompanyFindResult"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "error": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EnvelopeError"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "meta": {
+      "$ref": "#/components/schemas/EnvelopeMeta"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "operation": {
+      "title": "Operation",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "request_id": {
+      "title": "Request Id",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "warnings": {
+      "items": {
+       "$ref": "#/components/schemas/EnvelopeNotice"
+      },
+      "title": "Warnings",
+      "type": "array"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workspace Id",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "request_id",
+     "workspace_id",
+     "operation",
+     "ok",
+     "data",
+     "meta",
+     "error"
+    ],
+    "title": "Envelope[CompanyFindResult]",
+    "type": "object"
+   },
+   "Envelope_CompanyFollowResult_": {
+    "additionalProperties": false,
+    "properties": {
+     "contract_version": {
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CompanyFollowResult"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "error": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EnvelopeError"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "meta": {
+      "$ref": "#/components/schemas/EnvelopeMeta"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "operation": {
+      "title": "Operation",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "request_id": {
+      "title": "Request Id",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "warnings": {
+      "items": {
+       "$ref": "#/components/schemas/EnvelopeNotice"
+      },
+      "title": "Warnings",
+      "type": "array"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workspace Id",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "request_id",
+     "workspace_id",
+     "operation",
+     "ok",
+     "data",
+     "meta",
+     "error"
+    ],
+    "title": "Envelope[CompanyFollowResult]",
+    "type": "object"
+   },
    "Envelope_CompanyPage_": {
     "additionalProperties": false,
     "properties": {
@@ -9712,6 +9971,84 @@
      "error"
     ],
     "title": "Envelope[CompanyPage]",
+    "type": "object"
+   },
+   "Envelope_CompanyUnfollowResult_": {
+    "additionalProperties": false,
+    "properties": {
+     "contract_version": {
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CompanyUnfollowResult"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "error": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EnvelopeError"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "meta": {
+      "$ref": "#/components/schemas/EnvelopeMeta"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "operation": {
+      "title": "Operation",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "request_id": {
+      "title": "Request Id",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "warnings": {
+      "items": {
+       "$ref": "#/components/schemas/EnvelopeNotice"
+      },
+      "title": "Warnings",
+      "type": "array"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workspace Id",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "request_id",
+     "workspace_id",
+     "operation",
+     "ok",
+     "data",
+     "meta",
+     "error"
+    ],
+    "title": "Envelope[CompanyUnfollowResult]",
     "type": "object"
    },
    "Envelope_CompanyView_": {
@@ -14455,6 +14792,42 @@
      }
     },
     "title": "FindBoardPayload",
+    "type": "object"
+   },
+   "FoundCompany": {
+    "additionalProperties": false,
+    "properties": {
+     "followable": {
+      "title": "Followable",
+      "type": "boolean"
+     },
+     "followed": {
+      "title": "Followed",
+      "type": "boolean"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string",
+      "x-text": "content"
+     },
+     "needs_agreement": {
+      "title": "Needs Agreement",
+      "type": "boolean"
+     },
+     "slug": {
+      "title": "Slug",
+      "type": "string",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "slug",
+     "name",
+     "followed",
+     "followable",
+     "needs_agreement"
+    ],
+    "title": "FoundCompany",
     "type": "object"
    },
    "GetManyPage": {
@@ -44705,6 +45078,55 @@
     "x-operation": "companies.list"
    }
   },
+  "/api/agent/v1/companies/find": {
+   "get": {
+    "operationId": "company_find_api_agent_v1_companies_find_get",
+    "parameters": [
+     {
+      "description": "Words of the company's name, as the person says it (case, spaces and punctuation set aside).",
+      "in": "query",
+      "name": "query",
+      "required": true,
+      "schema": {
+       "maxLength": 100,
+       "minLength": 2,
+       "title": "Query",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Most companies to answer.",
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 10,
+       "maximum": 25,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Envelope_CompanyFindResult_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Company Find",
+    "tags": [
+     "agent"
+    ],
+    "x-operation": "companies.find"
+   }
+  },
   "/api/agent/v1/companies/{company}": {
    "get": {
     "operationId": "company_get_api_agent_v1_companies__company__get",
@@ -44908,6 +45330,78 @@
     "x-operation": "companies.facts.list"
    }
   },
+  "/api/agent/v1/companies/{company}/follow": {
+   "post": {
+    "operationId": "company_follow_api_agent_v1_companies__company__follow_post",
+    "parameters": [
+     {
+      "description": "The company's slug, as companies.find returns it.",
+      "in": "path",
+      "name": "company",
+      "required": true,
+      "schema": {
+       "maxLength": 200,
+       "minLength": 1,
+       "title": "Company",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": false,
+        "properties": {
+         "agreement": {
+          "anyOf": [
+           {
+            "maxLength": 4000,
+            "minLength": 1,
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "Only for a company that needs the person's agreement: the text from details.agreement of the approval_required answer, sent back exactly, and only after the person said yes to it.",
+          "title": "Agreement",
+          "x-text": "record"
+         },
+         "scan_on_schedule": {
+          "default": true,
+          "description": "Only for a company read at the person's direction: true scans it on the regular schedule, false only when the person asks.",
+          "title": "Scan On Schedule",
+          "type": "boolean"
+         }
+        },
+        "required": [],
+        "title": "CompanyFollowInput",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Envelope_CompanyFollowResult_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Company Follow",
+    "tags": [
+     "agent"
+    ],
+    "x-operation": "companies.follow"
+   }
+  },
   "/api/agent/v1/companies/{company}/prices": {
    "get": {
     "operationId": "company_prices_api_agent_v1_companies__company__prices_get",
@@ -44994,6 +45488,56 @@
      "agent"
     ],
     "x-operation": "companies.prices.get"
+   }
+  },
+  "/api/agent/v1/companies/{company}/unfollow": {
+   "post": {
+    "operationId": "company_unfollow_api_agent_v1_companies__company__unfollow_post",
+    "parameters": [
+     {
+      "description": "The company's slug, as companies.find or companies.list returns it.",
+      "in": "path",
+      "name": "company",
+      "required": true,
+      "schema": {
+       "maxLength": 200,
+       "minLength": 1,
+       "title": "Company",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "title": "CompanyUnfollowInput",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Envelope_CompanyUnfollowResult_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Company Unfollow",
+    "tags": [
+     "agent"
+    ],
+    "x-operation": "companies.unfollow"
    }
   },
   "/api/agent/v1/doctor": {

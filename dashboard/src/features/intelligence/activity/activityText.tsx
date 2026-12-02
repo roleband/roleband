@@ -20,6 +20,8 @@ import {
   activityDecidedAndLeftDuplicates,
   activityDecidedDuplicates,
   activityDraftedRecipe,
+  activityFollowedCompany,
+  activityFieldAgreement,
   activityFieldDraft,
   activityFieldNextAction,
   activityFieldNextActionDue,
@@ -49,6 +51,7 @@ import {
   activitySavedRole,
   activityTriedWhileChangesOff,
   activityStepRole,
+  activityUnfollowedCompany,
   activityUpdatedRole,
   activityValueDraft,
 } from "../../../copy/gen/activity";
@@ -102,6 +105,7 @@ const FIELD_NAME: Record<string, () => string> = {
   step_text: activityFieldNextAction,
   step_due: activityFieldNextActionDue,
   draft: activityFieldDraft,
+  agreement: activityFieldAgreement,
 };
 
 const own = <T,>(record: Record<string, T>, key: unknown): T | undefined =>
@@ -190,6 +194,12 @@ export function entryText(entry: ActivityEntry, { plain = false }: { plain?: boo
   const recipe = text(subject.recipe);
   if (recipe && topic === "recipe.drafted") {
     return <Msg of={activityDraftedRecipe} elems={{ recipe: <Content text={recipe} /> }} />;
+  }
+  if (company && topic === "company.followed") {
+    return <Msg of={activityFollowedCompany} elems={{ company: <Content text={companyName(company)} /> }} />;
+  }
+  if (company && topic === "company.unfollowed") {
+    return <Msg of={activityUnfollowedCompany} elems={{ company: <Content text={companyName(company)} /> }} />;
   }
   if (topic === "duplicates.decided" && typeof subject.decided === "number" && typeof subject.left === "number") {
     const { decided, left } = subject;

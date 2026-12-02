@@ -3475,6 +3475,265 @@
    "client_effects": [],
    "contract_version": "1.0",
    "data_classes": [
+    "public_posting"
+   ],
+   "engine_effects": {
+    "external_action": false,
+    "model_egress": false,
+    "outbound_network": false,
+    "state_write": false
+   },
+   "examples": [
+    {
+     "query": "DeepMind"
+    },
+    {
+     "limit": 5,
+     "query": "stripe"
+    }
+   ],
+   "idempotency": "read",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "limit": {
+      "default": 10,
+      "description": "Most companies to answer.",
+      "maximum": 25,
+      "minimum": 1,
+      "title": "Limit",
+      "type": "integer"
+     },
+     "query": {
+      "description": "Words of the company's name, as the person says it (case, spaces and punctuation set aside).",
+      "maxLength": 100,
+      "minLength": 2,
+      "title": "Query",
+      "type": "string"
+     }
+    },
+    "required": [
+     "query"
+    ],
+    "title": "CompanyFindInput",
+    "type": "object"
+   },
+   "introduced": "1.0",
+   "metadata_source": "bundled",
+   "operation": "companies.find",
+   "output_schema": {
+    "$defs": {
+     "FoundCompany": {
+      "additionalProperties": false,
+      "properties": {
+       "followable": {
+        "title": "Followable",
+        "type": "boolean"
+       },
+       "followed": {
+        "title": "Followed",
+        "type": "boolean"
+       },
+       "name": {
+        "title": "Name",
+        "type": "string",
+        "x-text": "content"
+       },
+       "needs_agreement": {
+        "title": "Needs Agreement",
+        "type": "boolean"
+       },
+       "slug": {
+        "title": "Slug",
+        "type": "string",
+        "x-text": "identifier"
+       }
+      },
+      "required": [
+       "slug",
+       "name",
+       "followed",
+       "followable",
+       "needs_agreement"
+      ],
+      "title": "FoundCompany",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "companies": {
+      "items": {
+       "$ref": "#/$defs/FoundCompany"
+      },
+      "title": "Companies",
+      "type": "array"
+     },
+     "total": {
+      "minimum": 0,
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "total",
+     "companies"
+    ],
+    "title": "CompanyFindResult",
+    "type": "object"
+   },
+   "output_schema_ref": "#/output_schema",
+   "required_scopes": [
+    "agent_access.enabled"
+   ],
+   "summary": "Find any company the person can follow by name, followed or not, with its slug and whether following needs their agreement.",
+   "supports_dry_run": false,
+   "tool_tiers": [
+    "small",
+    "standard",
+    "full"
+   ]
+  },
+  {
+   "access": "write",
+   "availability": {
+    "reason": "offline",
+    "state": "unknown"
+   },
+   "client_effects": [],
+   "contract_version": "1.0",
+   "data_classes": [
+    "public_posting"
+   ],
+   "engine_effects": {
+    "external_action": false,
+    "model_egress": false,
+    "outbound_network": false,
+    "state_write": true
+   },
+   "examples": [
+    {
+     "company": "stripe"
+    },
+    {
+     "agreement": "Follow Google DeepMind?\n\n...",
+     "company": "google-deepmind"
+    }
+   ],
+   "idempotency": "natural_key",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "agreement": {
+      "anyOf": [
+       {
+        "maxLength": 4000,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Only for a company that needs the person's agreement: the text from details.agreement of the approval_required answer, sent back exactly, and only after the person said yes to it.",
+      "title": "Agreement",
+      "x-text": "record"
+     },
+     "company": {
+      "description": "The company's slug, as companies.find returns it.",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Company",
+      "type": "string"
+     },
+     "scan_on_schedule": {
+      "default": true,
+      "description": "Only for a company read at the person's direction: true scans it on the regular schedule, false only when the person asks.",
+      "title": "Scan On Schedule",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "company"
+    ],
+    "title": "CompanyFollowInput",
+    "type": "object"
+   },
+   "introduced": "1.0",
+   "metadata_source": "bundled",
+   "operation": "companies.follow",
+   "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "agreement": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Agreement",
+      "x-text": "record"
+     },
+     "changed": {
+      "title": "Changed",
+      "type": "boolean"
+     },
+     "followed": {
+      "title": "Followed",
+      "type": "boolean"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string",
+      "x-text": "content"
+     },
+     "readable": {
+      "title": "Readable",
+      "type": "boolean"
+     },
+     "slug": {
+      "title": "Slug",
+      "type": "string",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "slug",
+     "name",
+     "followed",
+     "changed",
+     "agreement",
+     "readable"
+    ],
+    "title": "CompanyFollowResult",
+    "type": "object"
+   },
+   "output_schema_ref": "#/output_schema",
+   "required_scopes": [
+    "agent_access.enabled",
+    "agent_access.allow_writes"
+   ],
+   "summary": "Follow a company, so its open roles are collected; one that needs the person's agreement asks for it first.",
+   "supports_dry_run": false,
+   "tool_tiers": [
+    "small",
+    "standard",
+    "full"
+   ]
+  },
+  {
+   "access": "read",
+   "availability": {
+    "reason": "offline",
+    "state": "unknown"
+   },
+   "client_effects": [],
+   "contract_version": "1.0",
+   "data_classes": [
     "market_statistic"
    ],
    "engine_effects": {
@@ -5280,6 +5539,93 @@
     "agent_access.enabled"
    ],
    "summary": "A listed company's daily share price bars over a range, with the latest quote.",
+   "supports_dry_run": false,
+   "tool_tiers": [
+    "small",
+    "standard",
+    "full"
+   ]
+  },
+  {
+   "access": "write",
+   "availability": {
+    "reason": "offline",
+    "state": "unknown"
+   },
+   "client_effects": [],
+   "contract_version": "1.0",
+   "data_classes": [
+    "public_posting"
+   ],
+   "engine_effects": {
+    "external_action": false,
+    "model_egress": false,
+    "outbound_network": false,
+    "state_write": true
+   },
+   "examples": [
+    {
+     "company": "stripe"
+    }
+   ],
+   "idempotency": "natural_key",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "company": {
+      "description": "The company's slug, as companies.find or companies.list returns it.",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Company",
+      "type": "string"
+     }
+    },
+    "required": [
+     "company"
+    ],
+    "title": "CompanyUnfollowInput",
+    "type": "object"
+   },
+   "introduced": "1.0",
+   "metadata_source": "bundled",
+   "operation": "companies.unfollow",
+   "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "changed": {
+      "title": "Changed",
+      "type": "boolean"
+     },
+     "followed": {
+      "title": "Followed",
+      "type": "boolean"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string",
+      "x-text": "content"
+     },
+     "slug": {
+      "title": "Slug",
+      "type": "string",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "slug",
+     "name",
+     "followed",
+     "changed"
+    ],
+    "title": "CompanyUnfollowResult",
+    "type": "object"
+   },
+   "output_schema_ref": "#/output_schema",
+   "required_scopes": [
+    "agent_access.enabled",
+    "agent_access.allow_writes"
+   ],
+   "summary": "Stop following a company: it is no longer scanned and its roles leave the radar; its history is kept.",
    "supports_dry_run": false,
    "tool_tiers": [
     "small",
@@ -24627,7 +24973,7 @@
   "brief": "What the person wants from a move, in versions.",
   "capabilities": "The operations this engine offers.",
   "changes": "What changed after a position: postings, stated pay, steps due, source health.",
-  "companies": "Followed companies: profiles, sourced facts, share prices.",
+  "companies": "Companies: find, follow, unfollow; profiles, facts, share prices.",
   "context": "One opportunity as one hashed packet.",
   "describe": "How to call one operation.",
   "doctor": "The engine's checks and settings.",
@@ -24690,6 +25036,14 @@
    "method": "GET",
    "path": "/api/agent/v1/companies/{company}/facts"
   },
+  "companies.find": {
+   "method": "GET",
+   "path": "/api/agent/v1/companies/find"
+  },
+  "companies.follow": {
+   "method": "POST",
+   "path": "/api/agent/v1/companies/{company}/follow"
+  },
   "companies.get": {
    "method": "GET",
    "path": "/api/agent/v1/companies/{company}"
@@ -24701,6 +25055,10 @@
   "companies.prices.get": {
    "method": "GET",
    "path": "/api/agent/v1/companies/{company}/prices"
+  },
+  "companies.unfollow": {
+   "method": "POST",
+   "path": "/api/agent/v1/companies/{company}/unfollow"
   },
   "context.export": {
    "method": "GET",

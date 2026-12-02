@@ -193,6 +193,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/v1/companies/find": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Company Find */
+        get: operations["company_find_api_agent_v1_companies_find_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agent/v1/companies/{company}": {
         parameters: {
             query?: never;
@@ -227,6 +244,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/v1/companies/{company}/follow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Company Follow */
+        post: operations["company_follow_api_agent_v1_companies__company__follow_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agent/v1/companies/{company}/prices": {
         parameters: {
             query?: never;
@@ -238,6 +272,23 @@ export interface paths {
         get: operations["company_prices_api_agent_v1_companies__company__prices_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/v1/companies/{company}/unfollow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Company Unfollow */
+        post: operations["company_unfollow_api_agent_v1_companies__company__unfollow_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6215,6 +6266,28 @@ export interface components {
             /** Sectors */
             sectors: components["schemas"]["DiscoverySector"][];
         };
+        /** CompanyFindResult */
+        CompanyFindResult: {
+            /** Companies */
+            companies: components["schemas"]["FoundCompany"][];
+            /** Total */
+            total: number;
+        };
+        /** CompanyFollowResult */
+        CompanyFollowResult: {
+            /** Agreement */
+            agreement: string | null;
+            /** Changed */
+            changed: boolean;
+            /** Followed */
+            followed: boolean;
+            /** Name */
+            name: string;
+            /** Readable */
+            readable: boolean;
+            /** Slug */
+            slug: string;
+        };
         /**
          * CompanyLevelBase
          * @description One band of our own per-level base pay (atlas `level_base.csv`),
@@ -6595,6 +6668,17 @@ export interface components {
              * @default []
              */
             unfollow: string[];
+        };
+        /** CompanyUnfollowResult */
+        CompanyUnfollowResult: {
+            /** Changed */
+            changed: boolean;
+            /** Followed */
+            followed: boolean;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
         };
         /**
          * CompanyView
@@ -7674,6 +7758,48 @@ export interface components {
             /** Workspace Id */
             workspace_id: string | null;
         };
+        /** Envelope[CompanyFindResult] */
+        Envelope_CompanyFindResult_: {
+            /**
+             * Contract Version
+             * @default 1.0
+             */
+            contract_version: string;
+            data: components["schemas"]["CompanyFindResult"] | null;
+            error: components["schemas"]["EnvelopeError"] | null;
+            meta: components["schemas"]["EnvelopeMeta"];
+            /** Ok */
+            ok: boolean;
+            /** Operation */
+            operation: string;
+            /** Request Id */
+            request_id: string;
+            /** Warnings */
+            warnings?: components["schemas"]["EnvelopeNotice"][];
+            /** Workspace Id */
+            workspace_id: string | null;
+        };
+        /** Envelope[CompanyFollowResult] */
+        Envelope_CompanyFollowResult_: {
+            /**
+             * Contract Version
+             * @default 1.0
+             */
+            contract_version: string;
+            data: components["schemas"]["CompanyFollowResult"] | null;
+            error: components["schemas"]["EnvelopeError"] | null;
+            meta: components["schemas"]["EnvelopeMeta"];
+            /** Ok */
+            ok: boolean;
+            /** Operation */
+            operation: string;
+            /** Request Id */
+            request_id: string;
+            /** Warnings */
+            warnings?: components["schemas"]["EnvelopeNotice"][];
+            /** Workspace Id */
+            workspace_id: string | null;
+        };
         /** Envelope[CompanyPage] */
         Envelope_CompanyPage_: {
             /**
@@ -7682,6 +7808,27 @@ export interface components {
              */
             contract_version: string;
             data: components["schemas"]["CompanyPage"] | null;
+            error: components["schemas"]["EnvelopeError"] | null;
+            meta: components["schemas"]["EnvelopeMeta"];
+            /** Ok */
+            ok: boolean;
+            /** Operation */
+            operation: string;
+            /** Request Id */
+            request_id: string;
+            /** Warnings */
+            warnings?: components["schemas"]["EnvelopeNotice"][];
+            /** Workspace Id */
+            workspace_id: string | null;
+        };
+        /** Envelope[CompanyUnfollowResult] */
+        Envelope_CompanyUnfollowResult_: {
+            /**
+             * Contract Version
+             * @default 1.0
+             */
+            contract_version: string;
+            data: components["schemas"]["CompanyUnfollowResult"] | null;
             error: components["schemas"]["EnvelopeError"] | null;
             meta: components["schemas"]["EnvelopeMeta"];
             /** Ok */
@@ -9037,6 +9184,19 @@ export interface components {
         FindBoardPayload: {
             /** Careers Url */
             careers_url?: string | null;
+        };
+        /** FoundCompany */
+        FoundCompany: {
+            /** Followable */
+            followable: boolean;
+            /** Followed */
+            followed: boolean;
+            /** Name */
+            name: string;
+            /** Needs Agreement */
+            needs_agreement: boolean;
+            /** Slug */
+            slug: string;
         };
         /** GetManyPage */
         GetManyPage: {
@@ -18643,6 +18803,31 @@ export interface operations {
             };
         };
     };
+    company_find_api_agent_v1_companies_find_get: {
+        parameters: {
+            query: {
+                /** @description Words of the company's name, as the person says it (case, spaces and punctuation set aside). */
+                query: string;
+                /** @description Most companies to answer. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_CompanyFindResult_"];
+                };
+            };
+        };
+    };
     company_get_api_agent_v1_companies__company__get: {
         parameters: {
             query?: {
@@ -18707,6 +18892,45 @@ export interface operations {
             };
         };
     };
+    company_follow_api_agent_v1_companies__company__follow_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The company's slug, as companies.find returns it. */
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Agreement
+                     * @description Only for a company that needs the person's agreement: the text from details.agreement of the approval_required answer, sent back exactly, and only after the person said yes to it.
+                     */
+                    agreement?: string | null;
+                    /**
+                     * Scan On Schedule
+                     * @description Only for a company read at the person's direction: true scans it on the regular schedule, false only when the person asks.
+                     * @default true
+                     */
+                    scan_on_schedule?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_CompanyFollowResult_"];
+                };
+            };
+        };
+    };
     company_prices_api_agent_v1_companies__company__prices_get: {
         parameters: {
             query?: {
@@ -18733,6 +18957,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_PricesPage_"];
+                };
+            };
+        };
+    };
+    company_unfollow_api_agent_v1_companies__company__unfollow_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The company's slug, as companies.find or companies.list returns it. */
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_CompanyUnfollowResult_"];
                 };
             };
         };
