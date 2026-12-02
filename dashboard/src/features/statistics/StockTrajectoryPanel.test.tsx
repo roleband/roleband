@@ -82,11 +82,12 @@ describe("StockTrajectoryPanel", () => {
     await screen.findByRole("heading", { level: 2 });
     setSlider(100);
     const hero = await screen.findByRole("heading", { level: 2, name: /projected/ });
-    expect(hero.querySelector("abbr")).toHaveAttribute("title", "$1.45M projected total compensation");
-    expect(within(kpi("Today")).getByText("median TC").closest("abbr"))
-      .toHaveAttribute("title", "median total compensation");
-    expect(within(kpi("Equity share")).getByText("of TC (at risk)").closest("abbr"))
-      .toHaveAttribute("title", "of total compensation (at risk)");
+    const tip = (abbr: Element | null) => abbr!.querySelector(".ui-abbr-tip");
+    expect(tip(hero.querySelector("abbr"))).toHaveTextContent(/^\$1\.45M projected total compensation$/);
+    expect(tip(within(kpi("Today")).getByText("median TC").closest("abbr")))
+      .toHaveTextContent(/^median total compensation$/);
+    expect(tip(within(kpi("Equity share")).getByText("of TC (at risk)").closest("abbr")))
+      .toHaveTextContent(/^of total compensation \(at risk\)$/);
   });
 
   it("charts what a 10% move is worth at today's price, never a chart of zeros", async () => {

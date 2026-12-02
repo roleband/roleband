@@ -152,14 +152,14 @@ describe("PayTable", () => {
 
     const base = within(rowOf("Apple")).getAllByRole("cell")[1];
     expect(base).toHaveTextContent("$232K–$379K");
-    expect(within(base).getByText(msg("insights-pay-table-est-base-full"))).toBeInTheDocument();
+    expect(within(base).getByText(msg("insights-pay-table-est-base-full"), { selector: ".sr-only" })).toBeInTheDocument();
     expect(within(base).getByRole("button")).toHaveAccessibleDescription(
       msg("insights-pay-table-est-base-from", { level: "Principal", disciplines: "Product Management, Engineering Management" }),
     );
 
     const total = within(rowOf("Anthropic")).getAllByRole("cell")[1];
     expect(total).toHaveTextContent("$1.50M");
-    expect(within(total).getByText(msg("insights-pay-table-est-tc-full"))).toBeInTheDocument();
+    expect(within(total).getByText(msg("insights-pay-table-est-tc-full"), { selector: ".sr-only" })).toBeInTheDocument();
     expect(within(total).getByRole("button")).toHaveAccessibleDescription(
       msg("insights-pay-table-est-tc-from", { rung: "Senior Staff Software Engineer" }),
     );

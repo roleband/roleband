@@ -126,6 +126,105 @@ test("the three description cells sit on one row, and the whole posting is one c
   await expect(comparison(page).getByText(SHARED)).toHaveCount(3);
 });
 
+/* The grid's cells are square and opaque; the grid is rounded. A point just
+   inside each corner of the grid's box, outside its curve, must show what is
+   behind the grid, not a head, label or description cell painted over it. */
+test("the comparison is rounded at all four corners", async ({ page, isMobile }) => {
+  test.skip(isMobile, "the phone form runs edge to edge, square");
+  await page.goto("/");
+  await selectThree(page);
+  await page.goto("/compare");
+  const grid = page.locator(".compare-grid");
+  await expect(page.locator(".cmp-prose")).toHaveCount(3);
+  const hits = await grid.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const at = (x: number, y: number) => {
+      const hit = document.elementFromPoint(x, y);
+      return hit !== el && el.contains(hit) ? hit!.className : "outside";
+    };
+    return {
+      topLeft: at(r.left + 2, r.top + 2),
+      topRight: at(r.right - 2, r.top + 2),
+      bottomLeft: at(r.left + 2, r.bottom - 2),
+      bottomRight: at(r.right - 2, r.bottom - 2),
+      // The control: well inside the curve, the corner cell is there.
+      inside: at(r.left + 24, r.top + 24),
+    };
+  });
+  expect(hits).toEqual({ topLeft: "outside", topRight: "outside", bottomLeft: "outside", bottomRight: "outside", inside: "cmp-corner" });
+  // Clipping must not cost the sticky head: deep in the descriptions it is still at the top.
+  const scroller = page.locator(".compare-cover .cover-scroll");
+  await scroller.evaluate((el) => el.scrollBy({ top: el.scrollHeight, behavior: "instant" }));
+  const head = (await page.locator(".cmp-head").first().boundingBox())!;
+  expect(Math.abs(head.y - (await scroller.boundingBox())!.y)).toBeLessThan(1);
+});
+
+/* Clipping the corners must not clip a column: in a window too narrow for
+   three columns, the cover still scrolls to the last one. */
+test("in a narrow window, the cover scrolls to the last column", async ({ page, isMobile }) => {
+  test.skip(isMobile, "the phone form has its own snap test");
+  await page.setViewportSize({ width: 700, height: 800 });
+  await page.goto("/");
+  await selectThree(page);
+  await page.goto("/compare");
+  const scroller = page.locator(".compare-cover .cover-scroll");
+  const last = page.locator(".cmp-head").last();
+  await expect(page.locator(".cmp-head")).toHaveCount(3);
+  await scroller.evaluate((el) => el.scrollTo({ left: el.scrollWidth, behavior: "instant" }));
+  const view = (await scroller.boundingBox())!;
+  const head = (await last.boundingBox())!;
+  expect(head.x + head.width).toBeLessThanOrEqual(view.x + view.width + 1);
+  await expect(last.getByRole("button", { name: /Remove/ })).toBeInViewport();
+});
+
+test("Est. TC opens its full words on hover, above the rows below it", async ({ page, isMobile }) => {
+  test.skip(isMobile, "hover and Tab are pointer and keyboard flows");
+  await page.goto("/");
+  await selectThree(page);
+  await page.goto("/compare");
+  const label = page.locator(".cmp-label").filter({ has: page.locator("abbr") });
+  const tip = label.locator(".ui-abbr-tip");
+  await expect(label.locator('abbr > [aria-hidden="true"]').first()).toHaveText("Est. TC");
+  await expect(tip).toBeHidden();
+
+  await label.locator("abbr").hover();
+  await expect(tip).toBeVisible();
+  await expect(tip).toHaveText("Estimated total compensation");
+  // The tip hangs over the next row's label, which is a sticky layer of its
+  // own: the tip must be the one painted there.
+  const box = (await tip.boundingBox())!;
+  // The tip ignores the pointer, so it takes hits only for this probe.
+  const onTop = await tip.evaluate((el, [x, y]) => {
+    (el as HTMLElement).style.pointerEvents = "auto";
+    const hit = document.elementFromPoint(x, y)?.className;
+    (el as HTMLElement).style.pointerEvents = "";
+    return hit;
+  }, [box.x + 6, box.y + box.height / 2]);
+  expect(onTop).toBe("ui-abbr-tip");
+
+  await page.mouse.move(0, 0);
+  await expect(tip).toBeHidden();
+});
+
+test("Est. TC selects and copies like the labels beside it", async ({ page, isMobile }) => {
+  test.skip(isMobile, "a drag selection is a pointer flow");
+  await page.goto("/");
+  await selectThree(page);
+  await page.goto("/compare");
+  const selected = async (text: string) => {
+    const box = (await page.locator(".cmp-label").getByText(text, { exact: true }).boundingBox())!;
+    await page.mouse.move(box.x + 1, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2, { steps: 5 });
+    await page.mouse.up();
+    return page.evaluate(() => window.getSelection()!.toString().trim());
+  };
+  // The control: a plain label beside it selects.
+  expect(await selected("Locations")).toMatch(/^locations$/i);
+  // The short form selects, and only the words on screen reach the clipboard.
+  expect(await selected("Est. TC")).toMatch(/^est\. tc$/i);
+});
+
 test("each column carries Save and Not for me; Not for me leaves the comparison with a way back", async ({ page }) => {
   let favorite: [number, boolean] | null = null;
   await page.route("/api/jobs/*/favorite", async (route) => {

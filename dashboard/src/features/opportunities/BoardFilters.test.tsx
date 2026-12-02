@@ -111,8 +111,8 @@ describe("the board filter register", () => {
 
   it("titles the pay pair Base, the column it bounds, and spells it out on hover", () => {
     renderFilters({ filters: { ...DEFAULT_FILTERS, base_max: 900000 } });
-    expect(screen.getByText("Base from").closest("abbr")).toHaveAttribute("title", "Base salary from");
-    expect(screen.getByText("Base up to").closest("abbr")).toHaveAttribute("title", "Base salary up to");
+    expect(screen.getByText("Base from").closest("abbr")!.querySelector(".ui-abbr-tip")).toHaveTextContent(/^Base salary from$/);
+    expect(screen.getByText("Base up to").closest("abbr")!.querySelector(".ui-abbr-tip")).toHaveTextContent(/^Base salary up to$/);
     expect(screen.queryByText(/Est\. TC/)).toBeNull();
   });
 
