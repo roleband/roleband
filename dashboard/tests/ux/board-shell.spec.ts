@@ -700,8 +700,18 @@ test("a drag across the search's interpreted filters copies none of its label", 
   await page.mouse.up();
   expect(copied.trim()).toBe("");
 
-  // The list under it is content: a role's title still copies.
-  const title = page.getByText(twoJobList.items[0].title, { exact: true }).first();
-  await title.dblclick();
-  expect(await page.evaluate(() => window.getSelection()?.toString() ?? "")).not.toBe("");
+  // The list under it is content: a role's title still copies. Read while the
+  // button is down, as above: the release clicks the row, which opens the
+  // posting as a cover and makes the list behind it inert, and inert text
+  // drops out of the selection's text.
+  const titleText = twoJobList.items[0].title;
+  const titleBox = (await page.getByText(titleText, { exact: true }).first().boundingBox())!;
+  await page.evaluate(() => window.getSelection()?.removeAllRanges());
+  await page.mouse.move(titleBox.x + 1, titleBox.y + titleBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(titleBox.x + titleBox.width - 1, titleBox.y + titleBox.height / 2, { steps: 12 });
+  await expect.poll(() => page.evaluate(() => window.getSelection()?.toString().trim() ?? "")).not.toBe("");
+  const titleCopied = await page.evaluate(() => window.getSelection()?.toString().trim() ?? "");
+  await page.mouse.up();
+  expect(titleText).toContain(titleCopied);
 });
