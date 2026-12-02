@@ -710,8 +710,6 @@ test("a drag across the search's interpreted filters copies none of its label", 
   await page.mouse.move(titleBox.x + 1, titleBox.y + titleBox.height / 2);
   await page.mouse.down();
   await page.mouse.move(titleBox.x + titleBox.width - 1, titleBox.y + titleBox.height / 2, { steps: 12 });
-  await expect.poll(() => page.evaluate(() => window.getSelection()?.toString().trim() ?? "")).not.toBe("");
-  const titleCopied = await page.evaluate(() => window.getSelection()?.toString().trim() ?? "");
+  await expect.poll(() => page.evaluate(() => window.getSelection()?.toString().trim() ?? "")).toBe(titleText);
   await page.mouse.up();
-  expect(titleText).toContain(titleCopied);
 });
