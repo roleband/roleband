@@ -55,12 +55,53 @@ def missing_checks(coderabbit: dict, greptile: dict) -> list[str]:
     return [check["name"] for check in checks if slug(check["name"]) not in ids]
 
 
+def unmatched_rules(coderabbit: dict, greptile: dict) -> list[str]:
+    """Greptile rules CodeRabbit has no counterpart for.
+
+    A scoped rule answers a path instruction with the same paths; a rule with no scope
+    answers a custom check of the same name.
+    """
+    reviews = coderabbit["reviews"]
+    paths = [expand(entry["path"]) for entry in reviews["path_instructions"]]
+    checks = {slug(check["name"]) for check in reviews["pre_merge_checks"]["custom_checks"]}
+    return [
+        rule.get("id", rule["rule"])
+        for rule in greptile["rules"]
+        if (set(rule["scope"]) not in paths if rule.get("scope") else rule.get("id") not in checks)
+    ]
+
+
 def test_every_path_instruction_has_a_greptile_rule_with_the_same_scope():
     assert missing_scopes(_coderabbit(), _greptile()) == []
 
 
 def test_every_custom_check_has_a_greptile_rule():
     assert missing_checks(_coderabbit(), _greptile()) == []
+
+
+def test_every_greptile_rule_has_a_coderabbit_counterpart():
+    assert unmatched_rules(_coderabbit(), _greptile()) == []
+
+
+def test_a_rule_added_only_to_greptile_is_caught():
+    greptile = _greptile()
+    greptile["rules"].append({"id": "sdk-rules", "rule": "x", "scope": ["sdk/**"]})
+    greptile["rules"].append({"id": "licence-header", "rule": "x"})
+    assert unmatched_rules(_coderabbit(), greptile) == ["sdk-rules", "licence-header"]
+
+
+def test_a_coderabbit_instruction_removed_while_its_greptile_rule_stays_is_caught():
+    coderabbit = _coderabbit()
+    coderabbit["reviews"]["path_instructions"] = [
+        entry
+        for entry in coderabbit["reviews"]["path_instructions"]
+        if entry["path"] != "launcher/**"
+    ]
+    checks = coderabbit["reviews"]["pre_merge_checks"]["custom_checks"]
+    coderabbit["reviews"]["pre_merge_checks"]["custom_checks"] = [
+        check for check in checks if check["name"] != "Data safety"
+    ]
+    assert unmatched_rules(coderabbit, _greptile()) == ["launcher-rules", "data-safety"]
 
 
 def test_a_path_instruction_added_only_to_coderabbit_is_caught():
