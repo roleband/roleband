@@ -78,6 +78,11 @@ WINDOWS_SKIPS: tuple[tuple[re.Pattern[str], str], ...] = (
         "deploy/*.sh, setup.sh, launchd registration and the shell restore drill; the Windows app ships none of them",
     ),
     (
+        re.compile(r"a workflow step's shell runs on Linux runners"),
+        "replays of a workflow step's bash script; those jobs run on Linux, and the Linux lane runs these "
+        "tests (tests/test_ci_workflow_triggers.py)",
+    ),
+    (
         re.compile(r"a pseudo-terminal is POSIX"),
         "the client's terminal detection; Python has no pty module on Windows, and the "
         "Linux lane runs it (tests/test_cli.py)",
