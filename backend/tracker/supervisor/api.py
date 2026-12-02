@@ -142,6 +142,7 @@ class ApiService:
         self._process_identity = runner.process_started_at(self.process) if sys.platform == "win32" else None
         self._started_at = self._probed_at = now
         self._failures = 0
+        self._last_probe, self._last_probe_at = "none yet", None
         self._set(STARTING)
         logger.info("api started (pid %s) on %s:%s", self.process.pid, self.host, self.port)
 

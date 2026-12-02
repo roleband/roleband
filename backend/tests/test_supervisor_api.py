@@ -229,6 +229,20 @@ async def test_an_api_that_never_answers_says_where_its_start_stands(tmp_path, c
         await service.stop()
 
 
+async def test_a_restarted_api_reports_no_probe_of_its_own_until_one_is_made(tmp_path):
+    service, _ = _service(tmp_path)
+    clock = [0.0]
+    try:
+        await _until(service, api_module.RUNNING, clock=clock)
+        assert "last probe: status 200" in service.readiness(clock[0])
+        await service.stop()
+        # The engine tests start the next process on a clock from zero again.
+        await service.tend(0)
+        assert service.readiness(0).endswith(f"pid {service.process.pid} running; last probe: none yet")
+    finally:
+        await service.stop()
+
+
 async def test_the_readiness_line_names_the_status_a_sick_api_answered(tmp_path):
     service, answer = _service(tmp_path, start_grace_seconds=30)
     answer.write_text("503")
