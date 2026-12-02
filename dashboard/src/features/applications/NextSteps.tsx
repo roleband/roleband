@@ -21,7 +21,7 @@ import { DueField } from "./DueField";
 import { useFocusAfter } from "./focusAfter";
 import { GrowField } from "./GrowField";
 import { dayKey, dueFromDay } from "./monthGrid";
-import { columnAround, followers, playCount, useRowMotion, type RowMotion } from "./rowMotion";
+import { columnAround, playCount, useRowMotion, type RowMotion } from "./rowMotion";
 import { stepWords } from "./stepWords";
 
 function StepForm({ id, text: initialText, day: initialDay, now, placeholder, label, focusFirst, onSave, onSaved, onCancel, onRemove }: {
@@ -351,14 +351,14 @@ export function NextSteps({ steps, done, now, onAdd, onEdit, onFinish, onReopen,
     openList.current?.querySelector<HTMLElement>(`li[data-step-id="${step.id}"]`) ?? null;
   // A ticked step finishes in its place and the list closes up under it, and
   // the done steps open and fold the same way (rowMotion.ts). What moves: the
-  // steps, the add line, the done steps, and the blocks under this one.
+  // steps, the add line, the done steps, and every block around this one in
+  // the page's column.
   const rows = useRowMotion({
     scope: () => box.current,
     layer: () => ghosts.current,
-    movable: (scope, phase) => [
+    movable: (scope) => [
       ...scope.querySelectorAll<HTMLElement>(".app-ws-step-list > li, .app-ws-step-add, .app-ws-done-toggle"),
-      // A fold reaches every block around this one in the page's column.
-      ...(phase === "unfold" || phase === "fold" ? columnAround(scope) : followers(scope, ".app-ws")),
+      ...columnAround(scope),
     ],
   });
   const addId = useId();

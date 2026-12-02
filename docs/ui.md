@@ -1087,11 +1087,15 @@ close up by transform: nothing animates a height or a margin.
   place are never both readable, and nothing stops between the two. The done
   count rises into its place. A step opened again leaves the
   done list the same way. A second tick never waits for the first one's motion.
+  In the Workspace, everything around the steps in the page's column closes up
+  with them: in the side column that reaches the Pipeline and CV blocks. When
+  that column is held in the window at its foot, what is above the steps comes
+  down instead: the block that holds them travels as one, its hairline with
+  it, and each copy stays where its row was.
 - Folded lists in the Workspace (`rowMotion.ts`): the done steps and a run of
   changes in the Activity feed open as a ticked step's fold played backwards:
-  what stands around them in the page's column moves to its new place at once
-  (in the side column that reaches the Pipeline and CV blocks), their rows fade
-  in as it ends, and the arrow turns. Folded again, the list plays out as a
+  what stands around them in the page's column moves to its new place at once,
+  as far as a tick's does, their rows fade in as it ends, and the arrow turns. Folded again, the list plays out as a
   copy that fades where it was drawn while the rest closes up. A second press
   while a fold plays lands in its end at once, with nothing left moving.
 

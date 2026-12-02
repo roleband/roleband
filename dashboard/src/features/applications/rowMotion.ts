@@ -38,8 +38,8 @@ export interface RowScope {
   scope: () => HTMLElement | null;
   layer: () => HTMLElement | null;
   /** Everything that can change place when a row leaves or comes in, or a
-   *  list folds (`phase`), in the order drawn. */
-  movable: (scope: HTMLElement, phase: RowPhase) => HTMLElement[];
+   *  list folds, in the order drawn. */
+  movable: (scope: HTMLElement) => HTMLElement[];
 }
 
 /** `unfold` and `fold`: a folded list opens, or closes again. */
@@ -90,29 +90,14 @@ export function planRows(
   return { shifts, fresh };
 }
 
-/** Everything after `from` up to the nearest `stop` around it: its later
- *  siblings, its parent's later siblings, and so on. What a change inside
- *  `from` pushes up or down. None when no `stop` holds it. */
-export function followers(from: HTMLElement, stop: string): HTMLElement[] {
-  const end = from.closest(stop);
-  if (!end) return [];
-  const found: HTMLElement[] = [];
-  for (let at: Element | null = from; at && at !== end; at = at.parentElement) {
-    for (let next = at.nextElementSibling; next; next = next.nextElementSibling) {
-      if (next instanceof HTMLElement) found.push(next);
-    }
-  }
-  return found;
-}
-
 /** Everything around `from` in the role page's column, before it and after
- *  it: what a list folding inside `from` can move. The side column holds
- *  blocks of its own under the Workspace's (Pipeline, CV), and is held in
- *  the window, so a list that grows there pushes what is under it down, or,
- *  with the column held at its foot, what is above it up. Outside the role
- *  page, its Workspace column. */
+ *  it: what a list that grows or shrinks inside `from` can move. The side
+ *  column holds blocks of its own under the Workspace's (Pipeline, CV), and
+ *  is held in the window, so a list that grows there pushes what is under it
+ *  down, or, with the column held at its foot, what is above it up. Outside
+ *  the role page, its Workspace column. */
 export function columnAround(from: HTMLElement): HTMLElement[] {
-  const end = from.closest(".jd-grid > *") ?? from.closest(".app-ws");
+  const end = columnOf(from);
   if (!end) return [];
   const found: HTMLElement[] = [];
   for (let at: Element = from; at !== end && at.parentElement; at = at.parentElement) {
@@ -121,6 +106,21 @@ export function columnAround(from: HTMLElement): HTMLElement[] {
     }
   }
   return found;
+}
+
+/** The role page's column `from` stands in; outside the role page, its
+ *  Workspace column. */
+const columnOf = (from: HTMLElement): Element | null => from.closest(".jd-grid > *") ?? from.closest(".app-ws");
+
+/** The block of its column that holds `from`. A list that grows or shrinks
+ *  in a column held in the window at its foot moves this whole block, its
+ *  own hairlines included, so the block itself is what travels, and what is
+ *  in it travels only as far as it moves within the block. */
+function blockAround(from: HTMLElement): HTMLElement | null {
+  const end = columnOf(from);
+  let at: HTMLElement = from;
+  while (end && at.parentElement && at.parentElement !== end) at = at.parentElement;
+  return end && at.parentElement === end ? at : null;
 }
 
 const boxOf = (element: Element): Box => {
@@ -135,6 +135,8 @@ interface Pending {
   phase: RowPhase;
   before: Map<HTMLElement, Box>;
   arriving: (() => HTMLElement | null) | null;
+  /** Where the copies' layer was drawn before the change. */
+  layerAt: Box | null;
   /** A fold's arrow, once drawn again. */
   arrow?: () => Element | null;
 }
@@ -144,8 +146,6 @@ interface Pending {
 interface Folding {
   played: Element[];
   copy: HTMLElement | null;
-  /** Where the copy's layer was drawn when the copy was made. */
-  layerAt: Box | null;
   playing: boolean;
 }
 
@@ -153,6 +153,8 @@ export class RowMotion {
   private pending: Pending | null = null;
   private finishing: { copy: HTMLElement; back: () => HTMLElement | null; gone: boolean }[] = [];
   private folding: Folding | null = null;
+  /** How far each copy is held from where its layer drew it. */
+  private readonly pins = new WeakMap<HTMLElement, { x: number; y: number }>();
   private readonly where: RowScope;
 
   constructor(where: RowScope) {
@@ -176,13 +178,7 @@ export class RowMotion {
     this.folding = null;
     if (!this.read(opening ? "unfold" : "fold", null)) return;
     this.pending!.arrow = arrow;
-    const layer = this.where.layer();
-    this.folding = {
-      played: [],
-      copy: !opening && list ? this.ghost(list, "leave") : null,
-      layerAt: layer ? boxOf(layer) : null,
-      playing: false,
-    };
+    this.folding = { played: [], copy: !opening && list ? this.ghost(list, "leave") : null, playing: false };
   }
 
   /** A row is ticked: a copy of `leaving` (the row, or the day it alone
@@ -202,18 +198,22 @@ export class RowMotion {
     if (row) this.ghost(row, "leave");
   }
 
-  /** What can move, less the copies drawn in the layer. */
-  private movable(scope: HTMLElement, phase: RowPhase): HTMLElement[] {
+  /** What can move, and the block of the column that holds it, less the
+   *  copies drawn in the layer. */
+  private movable(scope: HTMLElement): HTMLElement[] {
     const layer = this.where.layer();
-    return this.where.movable(scope, phase).filter((element) => !layer?.contains(element));
+    const found = this.where.movable(scope).filter((element) => !layer?.contains(element));
+    const block = blockAround(scope);
+    return block && !found.includes(block) ? [block, ...found] : found;
   }
 
   private read(phase: RowPhase, arriving: (() => HTMLElement | null) | null): boolean {
     const scope = this.where.scope();
     if (!scope || motionOff()) return false;
     const before = new Map<HTMLElement, Box>();
-    for (const element of this.movable(scope, phase)) before.set(element, boxOf(element));
-    this.pending = { phase, before, arriving };
+    for (const element of this.movable(scope)) before.set(element, boxOf(element));
+    const layer = this.where.layer();
+    this.pending = { phase, before, arriving, layerAt: layer ? boxOf(layer) : null };
     return true;
   }
 
@@ -269,7 +269,7 @@ export class RowMotion {
       returned = true;
       return false;
     });
-    if (returned) for (const element of this.movable(scope, "finish")) stopPlaying(element, ["transform"]);
+    if (returned) for (const element of this.movable(scope)) stopPlaying(element, ["transform"]);
   }
 
   /** After the render that took the row away or brought it back. */
@@ -282,6 +282,8 @@ export class RowMotion {
     const tokens = motionTokens();
     const timing = rowTiming(pending.phase, tokens);
     const plays: { element: Element; end: Promise<void> }[] = [];
+    // Measured before anything new plays: a new move stops the one before.
+    this.pinCopies(pending, blockAround(scope));
     this.playRows(pending, scope, timing, tokens, plays);
     // The toggle's arrow is drawn anew pointing the new way, and turns there
     // from the way the old one pointed, with the press.
@@ -292,18 +294,32 @@ export class RowMotion {
     }
     const folding = this.folding;
     if (folding && (pending.phase === "unfold" || pending.phase === "fold")) {
-      // A column held in the window at its foot moves the layer when the list
-      // goes: the copy stays where the list was drawn.
-      const layer = this.where.layer();
-      if (folding.copy && folding.layerAt && layer) {
-        const { x, y } = offsetBetween(folding.layerAt, boxOf(layer), zoomOf(layer));
-        folding.copy.style.transform = x || y ? `translate(${x}px, ${y}px)` : "none";
-      }
       folding.played = plays.map(({ element }) => element);
       folding.playing = plays.length > 0;
       void Promise.all(plays.map(({ end }) => end)).then(() => {
         folding.playing = false;
       });
+    }
+  }
+
+  /** A column held in the window at its foot moves the copies' layer when a
+   *  list in it grows or shrinks: every copy still drawn is held where it was
+   *  seen, a copy from an earlier change included, by its own `translate`.
+   *  A copy made for this change was drawn against its block where that
+   *  block's last move had taken it; that move ends now, so the copy keeps
+   *  it. */
+  private pinCopies(pending: Pending, block: HTMLElement | null) {
+    const layer = this.where.layer();
+    if (!layer || !pending.layerAt) return;
+    const zoom = zoomOf(layer);
+    const shift = offsetBetween(pending.layerAt, boxOf(layer), zoom);
+    const carried = block?.contains(layer) ? translationOf(getComputedStyle(block).transform) : { x: 0, y: 0 };
+    for (const copy of layer.children) {
+      if (!(copy instanceof HTMLElement)) continue;
+      const held = this.pins.get(copy);
+      const pin = held ? { x: held.x + shift.x, y: held.y + shift.y } : { x: shift.x + carried.x, y: shift.y + carried.y };
+      this.pins.set(copy, pin);
+      copy.style.translate = pin.x || pin.y ? `${pin.x}px ${pin.y}px` : "";
     }
   }
 
@@ -314,34 +330,61 @@ export class RowMotion {
     tokens: MotionTokens,
     plays: { element: Element; end: Promise<void> }[],
   ) {
-    const elements = this.movable(scope, pending.phase);
+    const elements = this.movable(scope);
     if (elements.length === 0) return;
     const zoom = zoomOf(scope);
+    const block = blockAround(scope);
+    const translation = (element: Element) => translationOf(getComputedStyle(element).transform);
+    const blockAt = block ? translation(block) : { x: 0, y: 0 };
     // Where each rests: where it is drawn, less any closing-up still on its
-    // way, so a row met mid-move starts from where the eye has it.
+    // way, its block's included, so a row met mid-move starts from where the
+    // eye has it.
     const after = new Map<HTMLElement, Box>();
     for (const element of elements) {
       const box = boxOf(element);
-      const shift = translationOf(getComputedStyle(element).transform);
-      after.set(element, { ...box, left: box.left - shift.x * zoom, top: box.top - shift.y * zoom });
+      const own = translation(element);
+      const carried = element !== block && block?.contains(element) ? blockAt : { x: 0, y: 0 };
+      after.set(element, { ...box, left: box.left - (own.x + carried.x) * zoom, top: box.top - (own.y + carried.y) * zoom });
     }
-    const { shifts, fresh } = planRows(pending.before, after, zoom);
-    // A row drawn where it now rests has nothing left to travel: a move
-    // still on its way from an earlier change stops, or it would draw the
-    // row off its place.
-    const travelling = new Set(shifts.filter(({ element }) => onScreen(pending.before.get(element)!) || onScreen(after.get(element)!))
-      .map(({ element }) => element));
-    for (const element of elements) if (!travelling.has(element)) stopPlaying(element, ["transform"]);
-    for (const { element, x, y } of shifts) {
-      if (!travelling.has(element)) continue;
-      plays.push({ element, end: play(element, { transform: [`translate(${x}px, ${y}px)`, "none"] }, {
-        duration: timing.close,
-        // Every row waits for the newest copy to all but go, one already on
-        // its way too: it holds where it is drawn rather than slide under a
-        // copy still readable.
-        delay: timing.closeDelay,
-        ease: tokens.travel,
-      }) });
+    const { fresh } = planRows(pending.before, after, zoom);
+    const shown = (element: HTMLElement) => onScreen(pending.before.get(element)!) || onScreen(after.get(element)!);
+    const offset = (element: HTMLElement) => offsetBetween(pending.before.get(element)!, after.get(element)!, zoom);
+    // The block travels as one; what is in it, only as far as it moves
+    // within it.
+    const blockMove = block && pending.before.has(block) && moved(pending.before.get(block)!, after.get(block)!) && shown(block)
+      ? offset(block)
+      : null;
+    const travel = new Map<HTMLElement, { x: number; y: number }>();
+    for (const element of elements) {
+      if (!pending.before.has(element)) continue;
+      const { x, y } = offset(element);
+      const within = blockMove && element !== block && block!.contains(element) ? blockMove : { x: 0, y: 0 };
+      const rest = { x: x - within.x, y: y - within.y };
+      // A row drawn where it now rests has nothing left to travel: a move
+      // still on its way from an earlier change stops, or it would draw the
+      // row off its place.
+      if ((Math.abs(rest.x) > 0.5 / zoom || Math.abs(rest.y) > 0.5 / zoom) && shown(element)) travel.set(element, rest);
+    }
+    for (const element of elements) if (!travel.has(element)) stopPlaying(element, ["transform"]);
+    const closing = {
+      duration: timing.close,
+      // Every row waits for the newest copy to all but go, one already on
+      // its way too: it holds where it is drawn rather than slide under a
+      // copy still readable.
+      delay: timing.closeDelay,
+      ease: tokens.travel,
+    };
+    for (const [element, { x, y }] of travel) {
+      plays.push({ element, end: play(element, { transform: [`translate(${x}px, ${y}px)`, "none"] }, closing) });
+    }
+    // The copies are drawn in the block, and hold still while it travels.
+    const layer = this.where.layer();
+    if (layer && block?.contains(layer)) {
+      for (const copy of layer.children) {
+        if (!(copy instanceof HTMLElement)) continue;
+        if (!blockMove) stopPlaying(copy, ["transform"]);
+        else plays.push({ element: copy, end: play(copy, { transform: [`translate(${-blockMove.x}px, ${-blockMove.y}px)`, "none"] }, closing) });
+      }
     }
     const arriving = pending.arriving?.() ?? null;
     for (const element of fresh) {

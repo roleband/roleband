@@ -1280,12 +1280,141 @@ test("under reduced motion a ticked step is a cut: nothing plays, and the steps 
   await expect.poll(() => stepWrites).toEqual([{ 2021: { done: true } }]);
 });
 
+/** Frame by frame from now: where each of `blocks` is drawn, the most
+ *  opacity among the copies a finished row plays out as (-1 while none), and
+ *  where each copy is drawn, by the order it came in. */
+async function watchColumn(page: Page, blocks: Record<string, string>) {
+  await page.evaluate((blocks) => {
+    const seen = { tops: {} as Record<string, number[]>, copies: [] as number[], copyTops: [] as number[][], on: true };
+    (window as unknown as { columnSeen: typeof seen }).columnSeen = seen;
+    const ids = new Map<Element, number>();
+    const tick = () => {
+      for (const [name, selector] of Object.entries(blocks)) {
+        (seen.tops[name] ??= []).push(document.querySelector(selector)!.getBoundingClientRect().top);
+      }
+      const copies = [...document.querySelectorAll("[data-ghost]")];
+      seen.copies.push(copies.length > 0 ? Math.max(...copies.map((copy) => Number(getComputedStyle(copy).opacity))) : -1);
+      for (const copy of copies) {
+        if (!ids.has(copy)) ids.set(copy, ids.size);
+        (seen.copyTops[ids.get(copy)!] ??= []).push(copy.getBoundingClientRect().top);
+      }
+      if (seen.on) requestAnimationFrame(tick);
+    };
+    tick();
+  }, blocks);
+}
+const columnSeen = (page: Page) => page.evaluate(() => {
+  const seen = (window as unknown as { columnSeen: { tops: Record<string, number[]>; copies: number[]; copyTops: number[][]; on: boolean } }).columnSeen;
+  seen.on = false;
+  return seen;
+});
+
+/** The role with three open steps, and `more` after them, on its Workspace
+ *  at a desktop width, where the steps stand in the side column over the
+ *  Pipeline and CV blocks. */
+async function openSideSteps(page: Page, more: string[] = []) {
+  const role = twoSteps();
+  role.steps = [...role.steps, ...more.map((text, n) => stepFixture({ id: 2041 + n, text }))];
+  await installPipeline(page, [cards[0], role, cards[2]]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/company/stripe/job/202?tab=workspace");
+  const cover = posting(page);
+  await expect(cover.locator(".app-ws-steps > .app-ws-step-list .app-ws-step-words")).toHaveText(role.steps.map((step) => step.text));
+  await expect(cover.locator(".jd-aside .jd-pipeline-facts")).toBeVisible();
+  return cover;
+}
+const sideMoving = ".app-ws-step-list > li, .app-ws-step-add, .app-ws-done-toggle, .app-ws-head, .jd-aside .section-title, .jd-pipeline-facts, .app-cv";
+
+test("ticked next steps in the side column close up the Pipeline and CV blocks under them too, a second tick at once included", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "phones are not supported");
+  const cover = await openSideSteps(page);
+  const blocks = { pipeline: ".jd-aside .jd-pipeline-facts", cv: ".jd-aside .app-cv" };
+  const firstTick = await centreOf(tickOf(page, "Email the recruiter"));
+  const secondTick = await centreOf(tickOf(page, "Send the portfolio"));
+
+  await watchMotion(page, ".jd-aside");
+  await watchColumn(page, blocks);
+  await page.mouse.click(firstTick.x, firstTick.y);
+  await page.mouse.click(secondTick.x, secondTick.y);
+  await expect(cover.locator(".app-ws-steps > .app-ws-step-list .app-ws-step-words")).toHaveText(["Book the reference call"]);
+  await expect.poll(() => leftMoving(page, ".jd-aside", sideMoving)).toEqual(still);
+  const seen = await columnSeen(page);
+  for (const [name, selector] of Object.entries(blocks)) {
+    glides(seen.tops[name], (await cover.locator(selector).boundingBox())!.y, name);
+  }
+  // It rises with the steps above it: only once the copy over them is all but gone.
+  const rises = seen.tops.pipeline.findIndex((top) => Math.abs(top - seen.tops.pipeline[0]) > 0.5);
+  expect(seen.copies[rises], "nothing rises while a copy is still readable").toBeLessThan(0.1);
+  const motion = await motionSeen(page);
+  expect(motion.ghosts, "each finished row plays out as a copy").toBe(2);
+  for (const prop of motion.props) expect(motionProps, `${prop} never animates`).toContain(prop);
+  await expect(tickOf(page, "Book the reference call")).toBeFocused();
+});
+
+test("at zoom 1.3, with the side column held at its foot, a tick brings what is above the step down and its copy stays where the step was, a second tick included", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "phones are not supported");
+  // Enough steps that the side column is taller than the window.
+  const more = ["Ask about the team's size", "Read the engineering blog", "Find a referral", "Check the salary band",
+    "Draft questions for the panel", "Look up the interviewers", "Plan the travel", "Prepare the system design"];
+  const cover = await openSideSteps(page, more);
+  await page.addStyleTag({ content: "@supports (zoom: 1) { html { --page-zoom: 1.3; zoom: 1.3; } }" });
+  // The page scrolled to its foot: the side column ends where its grid does.
+  await page.evaluate(() => {
+    let at = document.querySelector(".jd-aside")!.parentElement;
+    while (at && !(at.scrollHeight > at.clientHeight && /auto|scroll/.test(getComputedStyle(at).overflowY))) at = at.parentElement;
+    (at ?? document.scrollingElement!).scrollTop = 1e6;
+  });
+  await frames(page, 4);
+  // The step above the two ticked, in view; the block the steps stand in,
+  // whose top edge draws the hairline over them; and the block under them.
+  const blocks = {
+    above: `.app-ws-step-list > li[data-step-id="${2041 + more.length - 3}"]`,
+    card: ".app-ws-card:has(.app-ws-steps)",
+    pipeline: ".jd-aside .jd-pipeline-facts",
+  };
+  const last = tickOf(page, more.at(-1)!);
+  const lastRow = cover.locator(".app-ws-steps > .app-ws-step-list > li").last();
+  const lastAt = (await lastRow.boundingBox())!.y;
+  const middle = tickOf(page, more.at(-2)!);
+  const middleAt = (await cover.locator(".app-ws-steps > .app-ws-step-list > li").nth(-2).boundingBox())!.y;
+
+  await watchMotion(page, ".jd-aside");
+  await watchColumn(page, blocks);
+  const lastTick = await centreOf(last);
+  await page.mouse.click(lastTick.x, lastTick.y);
+  // The second while the first still plays, where the step is drawn now.
+  const middleTick = await centreOf(middle);
+  await page.mouse.click(middleTick.x, middleTick.y);
+  await expect(cover.locator(".app-ws-steps > .app-ws-step-list .app-ws-step-words")).toHaveCount(more.length + 1);
+  await expect.poll(() => leftMoving(page, ".jd-aside", sideMoving)).toEqual(still);
+  const seen = await columnSeen(page);
+  glides(seen.tops.above, (await cover.locator(blocks.above).boundingBox())!.y, "the step above them");
+  const apart = seen.tops.card[0] - seen.tops.above[0];
+  for (const [n, top] of seen.tops.card.entries()) {
+    expect(Math.abs(top - seen.tops.above[n] - apart), "the hairline over the steps travels with them").toBeLessThan(1);
+  }
+  const pipelineMoved = Math.max(...seen.tops.pipeline) - Math.min(...seen.tops.pipeline);
+  expect(pipelineMoved, "the column is held at its foot: what is under the steps stays").toBeLessThan(2);
+  expect(seen.copyTops.length, "each ticked step plays out as a copy").toBe(2);
+  const [firstCopy, secondCopy] = seen.copyTops;
+  for (const top of firstCopy) expect(Math.abs(top - lastAt), "the first copy stays where its step was drawn").toBeLessThan(1);
+  expect(Math.abs(secondCopy[0] - middleAt), "the second copy starts where its step was drawn").toBeLessThan(5);
+  for (const top of secondCopy) expect(Math.abs(top - secondCopy[0]), "and stays there").toBeLessThan(1);
+  for (const prop of (await motionSeen(page)).props) expect(motionProps, `${prop} never animates`).toContain(prop);
+});
+
 /** A role with one open step, two done ones and a run of three changes in
  *  its history, opened on its Workspace at a desktop width, where the next
  *  steps stand in the side column over the Pipeline and CV blocks. */
 async function openFolds(page: Page) {
   await installPipeline(page, [cards[0], { ...cards[1], steps: [stepFixture({ id: 2021, text: "Email the recruiter" })] }, cards[2]]);
-  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  // The history's minutes all fall in one month whenever the suite runs: the
+  // feed parts its months before it folds runs, so in a month's first hour
+  // they are set an hour before it began.
+  const now = Date.now();
+  const monthBegan = new Date(new Date(now).getFullYear(), new Date(now).getMonth(), 1).getTime();
+  const at = now - monthBegan < 3_600_000 ? monthBegan - 3_600_000 : now;
+  const ago = (minutes: number) => new Date(at - minutes * 60_000).toISOString();
   await mockGet(page, "/api/applications/202", (route) => route.fulfill({ json: applicationDetailFixture({
     application: { ...cards[1], steps: [stepFixture({ id: 2021, text: "Email the recruiter" })] },
     done_steps: [
