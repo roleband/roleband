@@ -8,11 +8,11 @@ What must hold, each a plausible way to get it wrong:
 2. **Only what a person loses.** An unfollowed company never rings; neither
    does a Workday company, scanned when its user asks, nor one
    followed yesterday that no scan has reached yet. A followed company rings
-   after 3 days without a full scan; `lossy` counts as one; an empty careers
-   page rings at once.
+   after 3 days without a full scan; `lossy` counts as one. A careers page
+   that lists no roles never rings: the company is most likely not hiring.
 3. **One notice for an outage.** Five or more stale companies that are half or
    more of the automatically scanned ones ring once, not once each, and the
-   per-company rows go; an empty board still rings on its own.
+   per-company rows go.
 4. **Reconciled, not appended.** One row per company however many passes run;
    the row ages in place without losing its read or dismissed state; a full
    scan (or an unfollow) retracts it; other categories are never touched.
@@ -196,10 +196,12 @@ def test_it_rings_only_for_what_a_person_loses():
     assert rings(_item())
     assert not rings(_item(stale=False)), "scanned in full within 3 days"
     assert not rings(_item(automatic=False)), "Workday: scanned when its user asks"
-    assert rings(_item(stale=False, empty_since=NOW)), "an empty page rings at once"
     assert not rings(_item(), outage=True), "one outage notice instead"
-    assert rings(_item(empty_since=NOW), outage=True), "an empty board is not our outage"
-    assert not rings(_item(automatic=False, empty_since=NOW))
+    assert not rings(_item(stale=False, empty_since=NOW, cause="empty_listing")), "lists no roles: not hiring"
+    assert not rings(_item(empty_since=NOW - timedelta(days=30), cause="empty_listing")), (
+        "an empty page stays quiet however long it lists nothing"
+    )
+    assert rings(_item(stale=False, cause="board_missing")), "a page gone from its address still rings"
 
 
 # --------------------------------------------------------------------------- #
@@ -279,13 +281,12 @@ async def _coverage_rows(session) -> list[Notification]:
 async def test_one_row_per_company_that_ages_in_place_and_leaves_on_a_full_scan(db_session):
     await _seed(db_session)
 
-    assert await generate_coverage_notifications(db_session, now=NOW) == 2
+    assert await generate_coverage_notifications(db_session, now=NOW) == 1
     await db_session.commit()
     rows = await _coverage_rows(db_session)
     assert [(r.source_type, r.source_id, r.title) for r in rows] == [
         ("binding", 21, "Couldn't scan Stalled · 4 days"),
-        ("binding", 27, "Emptyco lists no roles · 1 day"),
-    ], "fresh, lossy-fresh, unfollowed, Workday and followed-yesterday companies do not ring"
+    ], "fresh, lossy-fresh, unfollowed, Workday, followed-yesterday and empty companies do not ring"
     first = rows[0]
     assert first.meta["cause"] == "unreachable" and first.meta["cause_message"] == "ReadError: "
     read_stamp = NOW + timedelta(minutes=5)
@@ -307,9 +308,26 @@ async def test_one_row_per_company_that_ages_in_place_and_leaves_on_a_full_scan(
     await db_session.commit()
     await generate_coverage_notifications(db_session, now=later)
     await db_session.commit()
-    assert [r.source_id for r in await _coverage_rows(db_session)] == [27]
+    assert await _coverage_rows(db_session) == []
     others = (await db_session.scalars(select(Notification).where(Notification.category == "pursuit_due"))).all()
     assert len(others) == 1, "another category sharing source_id 21 is untouched"
+
+
+@pytest.mark.asyncio
+async def test_a_lists_no_roles_notice_already_in_the_bell_goes_on_the_next_pass(db_session):
+    """A row rung for an empty page before empty pages went quiet is retracted
+    like any row whose company no longer rings, without touching the others."""
+    await _seed(db_session)
+    db_session.add(Notification(created_at=NOW - timedelta(days=1), priority="normal", category="coverage",
+                                title="Emptyco lists no roles · 1 day", source_type="binding", source_id=27,
+                                meta={"cause": "empty_listing"}))
+    await db_session.commit()
+
+    await generate_coverage_notifications(db_session, now=NOW)
+    await db_session.commit()
+    assert [(r.source_id, r.title) for r in await _coverage_rows(db_session)] == [
+        (21, "Couldn't scan Stalled · 4 days"),
+    ]
 
 
 @pytest.mark.asyncio
@@ -318,7 +336,7 @@ async def test_stale_starts_at_three_days_without_a_full_scan(db_session):
     just_before = NOW - timedelta(days=4) + STALE_AFTER - timedelta(minutes=1)
     await generate_coverage_notifications(db_session, now=just_before)
     await db_session.commit()
-    assert [r.source_id for r in await _coverage_rows(db_session)] == [27]
+    assert await _coverage_rows(db_session) == []
 
 
 @pytest.mark.asyncio
@@ -331,8 +349,8 @@ async def test_the_notice_reads_the_stale_bound_from_config(db_session, monkeypa
     monkeypatch.setattr(get_settings(), "coverage_stale_after_days", 6.0)
     await generate_coverage_notifications(db_session, now=NOW)
     await db_session.commit()
-    # Only the empty board rings; stalled (21, four days unscanned) is not yet stale.
-    assert [r.source_id for r in await _coverage_rows(db_session)] == [27]
+    # Stalled (21, four days unscanned) is not yet stale.
+    assert await _coverage_rows(db_session) == []
 
 
 @pytest.mark.asyncio
@@ -345,7 +363,7 @@ async def test_unfollowing_retracts_the_row(db_session):
     await db_session.commit()
     await generate_coverage_notifications(db_session, now=NOW)
     await db_session.commit()
-    assert [r.source_id for r in await _coverage_rows(db_session)] == [27]
+    assert await _coverage_rows(db_session) == []
 
 
 @pytest.mark.asyncio
@@ -358,7 +376,7 @@ async def test_an_outage_rings_once_and_its_companies_leave_when_scans_get_throu
     rows = await _coverage_rows(db_session)
     # stalled, fresh, lossyco and newco are stale: four, under OUTAGE_MIN.
     assert OUTAGE_MIN == 5
-    assert [r.source_id for r in rows] == [21, 22, 23, 26, 27]
+    assert [r.source_id for r in rows] == [21, 22, 23, 26]
 
     await _company(db_session, "fifthco", binding_id=28)
     await _scan(db_session, 28, "fifthco", "ok", timedelta(days=6))
@@ -366,7 +384,7 @@ async def test_an_outage_rings_once_and_its_companies_leave_when_scans_get_throu
     await generate_coverage_notifications(db_session, now=week)
     await db_session.commit()
     rows = await _coverage_rows(db_session)
-    assert [(r.source_type, r.source_id) for r in rows] == [("outage", 0), ("binding", 27)]
+    assert [(r.source_type, r.source_id) for r in rows] == [("outage", 0)]
     outage = rows[0]
     assert outage.title == "Couldn't scan 5 companies"
     assert outage.meta["companies"] == ["fifthco", "fresh", "lossyco", "newco", "stalled"]
@@ -378,5 +396,5 @@ async def test_an_outage_rings_once_and_its_companies_leave_when_scans_get_throu
     await generate_coverage_notifications(db_session, now=week)
     await db_session.commit()
     assert [(r.source_type, r.source_id) for r in await _coverage_rows(db_session)] == [
-        ("binding", 21), ("binding", 27),
+        ("binding", 21),
     ]

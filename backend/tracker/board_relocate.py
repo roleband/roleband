@@ -23,7 +23,9 @@ board of the same name listing a role or two, while the company's real board
 lists the roles RoleBand read before the move.
 
 Nothing here writes. It suggests; the person confirms, and the API re-verifies
-the board before `company_store.record_board_move` writes the move. Every
+the board before `company_store.record_board_move` writes the move. A
+suggestion strong enough to need no one (`moves_on_its_own`) is written by the
+background pass instead (`workflows/board_moves.py`). Every
 fetch goes through `platform.safe_fetch`, the one public-only fetch path.
 """
 
@@ -45,16 +47,20 @@ from tracker.board_resolve import PROBE_MAX_BYTES, board_answers, detect_by_page
 from tracker.connectors import ADAPTER_REGISTRY
 from tracker.platform.ratelimit import RateLimiterPool
 from tracker.platform.safe_fetch import BlockedDestination, fetch_public
+from tracker.schema import BoardRegion
 from tracker.source_policy import collection_access
 
 logger = logging.getLogger(__name__)
 
 __all__ = [
+    "AUTO_MOVE_MIN_SHARED",
     "GUESS_FAMILIES",
     "MovedBoard",
     "board_titles",
     "check_address",
     "find_moved_board",
+    "moves_on_its_own",
+    "read_board_titles",
     "shared_titles",
     "token_guesses",
 ]
@@ -75,6 +81,13 @@ _SUFFIXES = ("", "-inc", "hq")
 _TOKEN = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 
 FoundBy = Literal["page", "name", "address"]
+
+#: Titles a board guessed from the name must share with what the company last
+#: listed before RoleBand follows it there without asking. Higher than
+#: `shared_titles`' own bar: a suggestion can be declined, a quiet move is
+#: only ever found by its wrong roles, and a large company's history holds
+#: every common title a namesake lists.
+AUTO_MOVE_MIN_SHARED = 5
 
 
 @dataclass(frozen=True)
@@ -286,3 +299,48 @@ async def find_moved_board(
     if best is None:
         logger.info("board relocation: nothing found for %s over %d guesses", slug, len(guesses))
     return best
+
+
+async def read_board_titles(found: MovedBoard, client: httpx.AsyncClient) -> list[str] | None:
+    """The titles a found board lists now, or None when its family cannot be
+    read here."""
+    region = BoardRegion(found.board_region) if found.board_region else None
+    return await _read_board(DetectedBoard(found.adapter, found.board_token, region), client)
+
+
+def _distinct(titles: Iterable[str]) -> set[str]:
+    return {_norm(title) for title in titles if title.strip()}
+
+
+def moves_on_its_own(
+    found: MovedBoard, *, board: Iterable[str] | None, last_listed: Iterable[str], ever_read: Iterable[str],
+) -> bool:
+    """Whether a found board is the company's beyond reasonable doubt, so the
+    move needs no one's word.
+
+    `board` is the titles the found board lists now (None when its family
+    cannot be read here: nothing to check, so no move). `last_listed` is what
+    the company listed at its last read that found roles; `ever_read` every
+    title RoleBand has read there.
+
+    - `page`: the company's own careers page names the board. It must list
+      roles that overlap what RoleBand read there (`shared_titles`): a careers
+      page can name a parent's, a sister company's or a region's board.
+    - `name`: a guess. At least `AUTO_MOVE_MIN_SHARED` titles must be on both
+      the board and the company's last listing, and they must be half of each:
+      a namesake lists a few common titles, a company that moved lists most of
+      the roles it listed before.
+    - `address`: the person's own answer, never a background one.
+    """
+    if board is None:
+        return False
+    theirs = _distinct(board)
+    if not theirs:
+        return False
+    if found.found_by == "page":
+        return shared_titles(ever_read, theirs) > 0
+    if found.found_by == "name":
+        mine = _distinct(last_listed)
+        shared = len(mine & theirs)
+        return shared >= AUTO_MOVE_MIN_SHARED and 2 * shared >= len(mine) and 2 * shared >= len(theirs)
+    return False

@@ -359,7 +359,7 @@ async def test_the_attention_report_keeps_an_empty_board_in_view(db_session, boa
     assert (item["company"], item["stale"], item["cause"]) == ("apple", False, CAUSE_EMPTY_LISTING)
     assert item["empty_since"] == first_empty
     assert (item["listed_before"], item["held_open"]) == (2, 2)
-    assert rings(item), "rings at once for a followed company"
+    assert not rings(item), "in the report, but no notice: the company is most likely not hiring"
 
     boards["apple"] = (["a"], "complete")
     await pipeline.run_pipeline(companies=["apple"], hydrate=False)

@@ -107,3 +107,28 @@ async def last_read_titles(session: AsyncSession, company: str) -> list[str]:
         select(Job.title).where(Job.company == company),
     )
     return [title for (title,) in (await session.execute(stmt)).all() if title]
+
+
+#: Rows one read of a board finds share its time to within the read; rows the
+#: company had taken down by then were last seen at an earlier read.
+_ONE_READ = timedelta(hours=2)
+
+
+async def last_listed_titles(session: AsyncSession, company: str) -> list[str]:
+    """The role titles a company listed at the newest read that found any: its
+    inventory rows last seen then (an empty read sees none, so they keep that
+    time), and its postings still open. What a board found under the company's
+    name must largely repeat before RoleBand follows the company there without
+    asking (`board_relocate.moves_on_its_own`)."""
+    newest = (
+        select(func.max(PostingInventory.last_seen_at))
+        .where(PostingInventory.company == company)
+        .scalar_subquery()
+    )
+    stmt = union(
+        select(PostingInventory.title).where(
+            PostingInventory.company == company, PostingInventory.last_seen_at >= newest - _ONE_READ,
+        ),
+        select(Job.title).where(Job.company == company, Job.status == "open"),
+    )
+    return [title for (title,) in (await session.execute(stmt)).all() if title]
