@@ -201,6 +201,10 @@ const CHARTER: Record<string, FactClass> = {
   // Renders for opening and closing; reads the sheets for the rule that must
   // not exist: a tip placed from outside its component.
   "ui/InfoTip.test.tsx": "selector-absence",
+  // Renders for the keys; reads the sheet for which rule wins on which shape
+  // of menu: the one-row rule outranks the body's padding only where the
+  // body holds one row. How the filled row paints is the UX suite's.
+  "ui/Menu.test.tsx": "cascade",
 };
 
 describe("the source-scan charter", () => {

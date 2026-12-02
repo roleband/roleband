@@ -468,9 +468,23 @@ test("a card drags to another column, and the drop neither opens it nor selects 
   await page.mouse.up();
 
   await expect(column(page, "Researching").getByText("Staff Product Manager, API")).toBeVisible();
+  // Where its new column puts it, the card wears the action ring for a
+  // moment, and no other card does; then the ring goes.
+  const ringed = () => page.locator(".app-tile").evaluateAll((tiles) => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--app-action)";
+    document.body.append(probe);
+    const action = getComputedStyle(probe).color;
+    probe.remove();
+    return tiles
+      .filter((tile) => getComputedStyle(tile).outlineStyle !== "none" && getComputedStyle(tile).outlineColor === action)
+      .map((tile) => Number((tile as HTMLElement).dataset.jobId));
+  });
+  expect(await ringed(), "the moved card alone wears the action ring").toEqual([101]);
   await expect.poll(() => stageWrites).toEqual([{ jobId: 101, stage: "researching" }]);
   await expect(page.getByRole("button", { name: msg("applications-move-undo") })).toBeVisible();
   await expect(page).toHaveURL(/\/pipeline\/board$/);
+  await expect.poll(ringed, { timeout: 6_000, message: "and it goes after its fade" }).toEqual([]);
 });
 
 test("a drag held at the board's edge scrolls it, and a drop on Interviewing asks for the date first", async ({ page }, testInfo) => {
@@ -502,6 +516,8 @@ test("a drag held at the board's edge scrolls it, and a drop on Interviewing ask
   await dialog.getByRole("button", { name: msg("applications-interview-cancel") }).click();
   await expect(column(page, "Considering").getByText("Staff Product Manager, API")).toBeVisible();
   expect(stageWrites).toEqual([]);
+  // A move called off lands nowhere, so no card wears the ring.
+  await expect(page.locator(".app-tile[data-landed]")).toHaveCount(0);
 });
 
 test("a role's posting moves its stage from the keyboard: M opens the menu, a number picks the stage", async ({ page }) => {
@@ -1325,7 +1341,7 @@ const seen = (control: Locator) => control.evaluate(async (el) => {
   return getComputedStyle(el).opacity;
 });
 
-test("the Board's lanes are open: a card is the only box, and a card's and a lane's menu wait for the pointer or the keyboard", async ({ page }, testInfo) => {
+test("the Board's lanes are open: a card is the only box, it comes forward under the pointer, and a card's and a lane's menu wait for the pointer or the keyboard", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === "mobile", "Where nothing hovers the menus always show.");
   await installPipeline(page);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -1344,11 +1360,31 @@ test("the Board's lanes are open: a card is the only box, and a card's and a lan
   const menu = tile.locator(".app-tile-menu");
   const laneMenu = lane.locator(".app-column-menu");
   expect([await seen(menu), await seen(laneMenu)], "nothing to press on a card or a lane at rest").toEqual(["0", "0"]);
+  /** The card's edge and shadow once any fade has landed, and where it stands. */
+  const card = () => tile.evaluate(async (el) => {
+    await Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => {})));
+    const style = getComputedStyle(el);
+    const { x, y, width, height } = el.getBoundingClientRect();
+    return { edge: style.borderTopColor, shadow: style.boxShadow, place: [x, y, width, height] };
+  });
+  const rest = await card();
+  expect(rest.shadow, "a card at rest lies on the page").toBe("none");
   await tile.hover();
   await expect.poll(() => seen(menu), "under the pointer the card's menu shows").toBe("1");
-  await expect.poll(() => seen(laneMenu), "and its lane's").toBe("1");
+  // The card comes forward: its edge firms and it lifts, in place, at its size.
+  const forward = await card();
+  expect(forward.edge, "its edge firms").not.toBe(rest.edge);
+  expect(forward.shadow, "and it lifts off the page").not.toBe("none");
+  expect(forward.place, "without moving or growing").toEqual(rest.place);
+  // The pointer is on the card, not on its column: the lane stays plain and keeps its menu away.
+  expect(await seen(laneMenu), "the lane's menu waits for its head").toBe("0");
+  expect(await box(lane), "and the lane wears no mark").toEqual({ fill: "rgba(0, 0, 0, 0)", edge: "none", border: 0 });
+  await lane.locator(".app-column-name").hover();
+  await expect.poll(() => seen(laneMenu), "on the lane's head its menu shows").toBe("1");
+  await expect.poll(() => card().then((now) => now.shadow), "and the card it left lies down again").toBe("none");
   await page.mouse.move(0, 0);
   await expect.poll(() => seen(menu)).toBe("0");
+  await expect.poll(() => seen(laneMenu)).toBe("0");
 
   // The keyboard reaches it as it reaches any button, and it shows while it holds the focus.
   await menu.focus();
@@ -1360,7 +1396,7 @@ test("the Board's lanes are open: a card is the only box, and a card's and a lan
   await expect.poll(() => seen(menu), "open, it stays").toBe("1");
 });
 
-test("wherever a lane's menu comes out, its whole column is marked, so the person sees which column the menu changes", async ({ page }, testInfo) => {
+test("the pointer on a column's head marks the whole column, so the person sees which column its menu changes; on a card or in the lane under the cards it marks nothing", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === "mobile", "Where nothing hovers the menus always show and no pointer marks a column.");
   await installPipeline(page);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -1372,50 +1408,80 @@ test("wherever a lane's menu comes out, its whole column is marked, so the perso
     await Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => {})));
     return getComputedStyle(el).boxShadow !== "none";
   }))).then((on) => names.filter((_, i) => on[i]));
+  /** Which columns show a ring or a menu at this instant, before any fade lands. */
+  const showing = () => Promise.all(names.map((name) => column(page, name).evaluate((el) => ({
+    ring: getComputedStyle(el).boxShadow !== "none",
+    menu: getComputedStyle(el.querySelector(".app-column-menu")!).opacity !== "0",
+  })))).then((all) => names.filter((_, i) => all[i].ring || all[i].menu));
+  const middle = async (node: Locator) => {
+    const at = (await node.boundingBox())!;
+    return { x: at.x + at.width / 2, y: at.y + at.height / 2 };
+  };
   await page.mouse.move(0, 0);
   expect(await marked(), "at rest no column is marked").toEqual([]);
 
-  // Decided's menu stands at its far end; the pointer low in its empty lane brings it out.
+  // A card is the pointer's, not its column's.
+  const card = await middle(column(page, "Considering").locator(".app-tile").first());
+  await page.mouse.move(card.x, card.y);
+  await expect.poll(() => seen(column(page, "Considering").locator(".app-tile-menu").first()), "the card answers").toBe("1");
+  expect(await showing(), "a card under the pointer marks no column").toEqual([]);
+
+  // Decided's menu stands at its far end; low in its empty lane the pointer is on nothing.
   const decided = column(page, "Decided");
+  const decidedMenu = decided.locator(".app-column-menu");
   await decided.locator(".app-column-head").scrollIntoViewIfNeeded();
   const lane = (await decided.boundingBox())!;
   await page.mouse.move(lane.x + lane.width / 2, lane.y + lane.height - 24);
-  await expect.poll(() => seen(decided.locator(".app-column-menu")), "the pointer in the lane brings its menu out").toBe("1");
+  await frames(page, 4);
+  expect(await showing(), "the empty lane under the cards marks nothing").toEqual([]);
+
+  // On its head, the column marks and brings its menu out.
+  const decidedHead = await middle(decided.locator(".app-column-name"));
+  await page.mouse.move(decidedHead.x, decidedHead.y);
+  await expect.poll(() => seen(decidedMenu), "the pointer on the head brings its menu out").toBe("1");
   await expect.poll(marked, "and marks that column alone").toEqual(["Decided"]);
   // The mark is the one a drop gives a column, so the two read as one sign.
   const look = (el: Element) => { const style = getComputedStyle(el); return `${style.backgroundColor} ${style.boxShadow}`; };
   const hovered = await decided.evaluate(look);
+  // On the menu itself, which stands in the head, the column stays marked.
+  const menuAt = await middle(decidedMenu);
+  await page.mouse.move(menuAt.x, menuAt.y);
+  await expect.poll(marked).toEqual(["Decided"]);
 
   // One column at a time, at every moment: read the instant the pointer
-  // crosses, before any fade lands, the column it left is already plain.
-  const decidedMenu = decided.locator(".app-column-menu");
+  // crosses to the next head, before any fade lands, the column it left is already plain.
   const offer = column(page, "Offer");
-  const offerLane = (await offer.boundingBox())!;
-  const inOffer = { x: offerLane.x + offerLane.width / 2, y: offerLane.y + offerLane.height - 24 };
-  const now = () => Promise.all(names.map((name) => column(page, name).evaluate((el) => ({
-    ring: getComputedStyle(el).boxShadow !== "none",
-    menu: getComputedStyle(el.querySelector(".app-column-menu")!).opacity !== "0",
-  })))).then((all) => names.filter((_, i) => all[i].ring || all[i].menu));
-  const menuBox = (await decidedMenu.boundingBox())!;
-  await page.mouse.move(menuBox.x + menuBox.width / 2, menuBox.y + menuBox.height / 2);
-  await expect.poll(marked).toEqual(["Decided"]);
-  await page.mouse.move(inOffer.x, inOffer.y);
-  expect(await now(), "the column left goes at once, so two never show together").toEqual(["Offer"]);
+  const offerHead = await middle(offer.locator(".app-column-name"));
+  await page.mouse.move(offerHead.x, offerHead.y);
+  expect(await showing(), "the column left goes at once, so two never show together").toEqual(["Offer"]);
 
   // Open, the menu keeps its column marked while the pointer is elsewhere,
   // and no other column marks under the pointer while it is open.
+  await page.mouse.move(menuAt.x, menuAt.y);
   await decidedMenu.click();
   await expect(decidedMenu).toHaveAttribute("aria-expanded", "true");
-  await page.mouse.move(inOffer.x, inOffer.y);
+  // Its one row is the menu: the row fills the glass to its 1px edge on every side.
+  const glass = page.locator(".ui-popover-inner").filter({ has: page.locator(".ui-menu-item") });
+  const inset = await glass.evaluate(async (el) => {
+    await Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => {})));
+    const outer = el.getBoundingClientRect();
+    const row = el.querySelector(".ui-menu-item")!.getBoundingClientRect();
+    return [row.left - outer.left, outer.right - row.right, row.top - outer.top, outer.bottom - row.bottom].map(Math.round);
+  });
+  expect(inset, "the menu's one row fills its glass").toEqual([1, 1, 1, 1]);
+  await page.mouse.move(offerHead.x, offerHead.y);
   await expect.poll(marked, "open, the menu keeps its column marked, and only it").toEqual(["Decided"]);
-  expect(await seen(offer.locator(".app-column-menu")), "and the column under the pointer shows no menu").toBe("0");
+  expect(await seen(offer.locator(".app-column-menu")), "and the head under the pointer shows no menu").toBe("0");
 
-  // Closed by a press in the next column, the menu keeps the focus, as a
-  // pressed button does, yet its ⋯ goes with the pointer: one column marked.
-  await page.mouse.click(inOffer.x, inOffer.y);
+  // Closed by a press in the next lane, the menu keeps the focus, as a
+  // pressed button does, yet its ⋯ goes: the lane under the pointer marks nothing.
+  const offerLane = (await offer.boundingBox())!;
+  await page.mouse.click(offerLane.x + offerLane.width / 2, offerLane.y + offerLane.height - 24);
   await expect(decidedMenu).toHaveAttribute("aria-expanded", "false");
-  await expect.poll(marked, "the pointer's column alone").toEqual(["Offer"]);
+  await expect.poll(marked, "the lane under the pointer marks nothing").toEqual([]);
   expect(await seen(decidedMenu), "the pressed menu does not stay out").toBe("0");
+  await page.mouse.move(offerHead.x, offerHead.y);
+  await expect.poll(marked, "its head marks it").toEqual(["Offer"]);
   await page.mouse.move(0, 0);
   await expect.poll(marked, "left, no column is marked").toEqual([]);
 
@@ -1425,7 +1491,7 @@ test("wherever a lane's menu comes out, its whole column is marked, so the perso
   await pressAndCarry(page, 101, home.x + home.width / 2, home.y + home.height - 40);
   await expect(page.locator(".app-board[data-dragging]")).toHaveCount(1);
   await expect.poll(marked, "the column a card leaves never marks").toEqual([]);
-  // Carried on, the column it would land in wears the same mark the menu gave Decided.
+  // Carried on, the column it would land in wears the same mark the head gave Decided.
   const to = await middleOf(page, "Researching");
   await page.mouse.move(to.x, to.y, { steps: 8 });
   await expect(column(page, "Researching")).toHaveAttribute("data-drop-target", "");

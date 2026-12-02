@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { ApplicationCard } from "../../api";
 import { STAGE_LABEL } from "../../copy/vocabulary";
 import { useViewChoices } from "../../hooks/viewChoices";
@@ -25,6 +25,11 @@ import { useCardDrag } from "./useCardDrag";
 import { stepColumns, useScrollEdges } from "./useScrollEdges";
 import { useStageAsk } from "./useStageAsk";
 import { useViewFilter } from "./useViewFilter";
+
+/** How long a moved card wears its ring in its new place: the ring's own
+ *  fade (`app-returned` in applications.css), which a card a cover hands
+ *  back to wears as long. */
+const LANDED_MS = 2400;
 
 /** One column's ⋯ menu. Hiding is the one thing it does; the last shown
  *  column cannot hide, so the board is never empty of columns. */
@@ -102,6 +107,14 @@ export function BoardView({ board, now }: {
   }, []);
   const edges = useScrollEdges(scrollNode);
   const focusAfter = useFocusAfter();
+  // A moved card leaves the column the person is looking at for a place its
+  // new column's order picks, so it wears the ring there for a moment.
+  const [landed, setLanded] = useState<{ jobId: number } | null>(null);
+  useEffect(() => {
+    if (!landed) return;
+    const timer = window.setTimeout(() => setLanded(null), LANDED_MS);
+    return () => window.clearTimeout(timer);
+  }, [landed]);
   const besideCard = (jobId: number) => {
     const tile = scroller.current?.querySelector(`.app-tile[data-job-id="${jobId}"]`);
     const column = tile?.closest(".app-column");
@@ -110,9 +123,12 @@ export function BoardView({ board, now }: {
   };
   const moveKeepingFocus: typeof move = (card, stage, interview) => {
     const fallback = besideCard(card.job_id);
-    const follow = () => focusAfter(() => scroller.current?.querySelector<HTMLElement>(
-      `[data-drop-stage="${stage}"] .app-tile[data-job-id="${card.job_id}"] .app-tile-menu`,
-    ) ?? fallback);
+    const follow = () => {
+      setLanded({ jobId: card.job_id });
+      focusAfter(() => scroller.current?.querySelector<HTMLElement>(
+        `[data-drop-stage="${stage}"] .app-tile[data-job-id="${card.job_id}"] .app-tile-menu`,
+      ) ?? fallback);
+    };
     // A move that asks for an interview waits in its form, which keeps focus
     // until the move lands; only then does focus follow the card.
     if (!interview) {
@@ -236,6 +252,7 @@ export function BoardView({ board, now }: {
                                   drag={handlers(card)}
                                   dragged={drag?.jobId === card.job_id ? drag : null}
                                   match={filtering && highlight ? hits(card) : undefined}
+                                  landed={landed?.jobId === card.job_id}
                                 />
                               ))}
                             </div>

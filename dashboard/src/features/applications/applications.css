@@ -236,7 +236,7 @@
 }
 
 .app-tile:is(:hover, :has(:focus-visible)) .app-tile-menu,
-.app-board:not([data-dragging], :has(.app-column-menu[aria-expanded="true"])) .app-column:hover > .app-column-head > .app-column-menu,
+.app-board:not([data-dragging], :has(.app-column-menu[aria-expanded="true"])) .app-column-head:hover > .app-column-menu,
 .app-column:has(:focus-visible) > .app-column-head > .app-column-menu,
 :is(.app-tile-menu, .app-column-menu)[aria-expanded="true"] {
   opacity: 1;
@@ -294,10 +294,24 @@
   border: 1px solid var(--app-border);
   border-radius: var(--app-radius-md);
   background: var(--app-surface-raised);
+  transition:
+    border-color var(--app-duration-fast) var(--app-ease),
+    background-color var(--app-duration-fast) var(--app-ease),
+    box-shadow var(--app-duration-medium) var(--app-ease);
 }
 
-.app-tile:has(.app-tile-open:hover) {
-  background: var(--app-surface-subtle);
+/* The card under the pointer comes forward: its edge firms and it lifts off
+   the page. It neither moves nor grows, so its edge never slips out from
+   under the pointer, and nothing around it dims. Under a drag only the
+   carried card rides above the rest. A card with a closed posting keeps its
+   warning edge. */
+:where(.app-board:not([data-dragging])) .app-tile:hover {
+  background-color: var(--app-surface-lift);
+  box-shadow: var(--app-shadow-lift);
+}
+
+:where(.app-board:not([data-dragging])) .app-tile:hover:not([data-posting-closed]) {
+  border-color: var(--app-border-strong);
 }
 
 .app-tile[data-posting-closed] {
@@ -454,14 +468,16 @@
 }
 
 /* A lane's ⋯ menu acts on the whole column, and in a wide column it stands
-   far from the name it belongs to. So wherever the pointer brings the menu
-   out, and while it is open, the column wears the mark a card's drop would
-   give it: the person sees which column the menu changes. One column at a
-   time: while a menu is open the pointer marks no other, and the mark, like
-   the menu, comes on with a fade and goes at once. Focus alone does not
-   mark: the focused control wears the one focus ring, and the column marks
-   once its menu opens. Under a drag only the drop marks, so the column the
-   card leaves stays plain. */
+   far from the name it belongs to. So while the pointer is on the column's
+   head, where the menu comes out, and while the menu is open, the column
+   wears the mark a card's drop would give it: the person sees which column
+   the menu changes. The pointer on a card, or in the lane under the cards,
+   is on that card or on nothing, so the column stays plain and its menu
+   away. One column at a time: while a menu is open the pointer marks no
+   other, and the mark, like the menu, comes on with a fade and goes at once.
+   Focus alone does not mark: the focused control wears the one focus ring,
+   and the column marks once its menu opens. Under a drag only the drop
+   marks, so the column the card leaves stays plain. */
 .app-board:not([data-dragging]) .app-column:has(> .app-column-head > .app-column-menu[aria-expanded="true"]) {
   background-color: var(--app-surface-hover);
   box-shadow: inset 0 0 0 1px var(--app-border-strong);
@@ -471,7 +487,7 @@
 }
 
 @media (hover: hover) {
-  .app-board:not([data-dragging], :has(.app-column-menu[aria-expanded="true"])) .app-column:hover {
+  .app-board:not([data-dragging], :has(.app-column-menu[aria-expanded="true"])) .app-column:has(> .app-column-head:hover) {
     background-color: var(--app-surface-hover);
     box-shadow: inset 0 0 0 1px var(--app-border-strong);
     transition:
@@ -479,7 +495,7 @@
       box-shadow var(--app-duration-fast) var(--app-ease);
   }
 
-  .app-board-frame[data-under] .app-board:not([data-dragging], :has(.app-column-menu[aria-expanded="true"])) .app-column:hover > .app-column-head {
+  .app-board-frame[data-under] .app-board:not([data-dragging], :has(.app-column-menu[aria-expanded="true"])) .app-column-head:hover {
     background-image: linear-gradient(var(--app-surface-hover), var(--app-surface-hover)), var(--app-ambient-image);
     background-attachment: scroll, fixed, fixed;
   }
@@ -510,6 +526,10 @@
 [data-highlight] .app-tile[data-match="true"] {
   border-color: var(--app-action);
   box-shadow: inset 0 0 0 1px var(--app-action);
+}
+
+.app-board[data-highlight]:not([data-dragging]) .app-tile[data-match="true"]:hover {
+  box-shadow: inset 0 0 0 1px var(--app-action), var(--app-shadow-lift);
 }
 
 [data-highlight] .app-tile[data-match="false"],
@@ -2805,8 +2825,10 @@
 /* Outcome. */
 /* Back from a role opened here: the card or row it was opened from, or the
    one a link on its posting swapped in, wears the ring for a moment, so the eye finds
-   where it was (patterns/Cover marks the link with data-returned). */
-:is(.app-tile, .app-list-row, .app-upnext-item):has(a[data-returned]) {
+   where it was (patterns/Cover marks the link with data-returned). A card moved
+   on the Board wears the same ring in the place its new column puts it. */
+:is(.app-tile, .app-list-row, .app-upnext-item):has(a[data-returned]),
+.app-tile[data-landed] {
   outline: var(--app-ring-width) solid var(--app-action);
   outline-offset: var(--app-ring-offset);
   animation: app-returned 2.4s ease-out forwards;
@@ -2818,7 +2840,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :is(.app-tile, .app-list-row, .app-upnext-item):has(a[data-returned]) {
+  :is(.app-tile, .app-list-row, .app-upnext-item):has(a[data-returned]),
+  .app-tile[data-landed] {
     animation: none;
   }
 }
