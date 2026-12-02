@@ -597,7 +597,8 @@ when the decision said the tier was not needed. A release, a
 manual or weekly run, or a diff that cannot be read runs both tiers. The bundle
 copies the whole engine and dashboard but watches only its own inputs, so an
 engine change it does not name is built by the weekly run or the next release.
-The same test holds that each tier's list covers every file its steps read.
+The same test holds that each tier's list covers every file its steps read, and every
+file the Swift tests name off their own `#filePath`.
 
 The backend, contract-drift and dashboard workflows filter the same way, with one tier
 each (`TIER`, `PATHS` in their `changes` job), and only a pull request can skip it: a push
