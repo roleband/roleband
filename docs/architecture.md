@@ -899,6 +899,21 @@ restores its prior binding. Both directions withhold closure authority for
 the first run. These operations are available through the API; recipe binding
 without a comparison still refuses an adapter-collected company.
 
+A company that moves its roles to another job board leaves its page gone from
+its address (`board_missing`) or listing nothing. `board_relocate.find_moved_board`
+looks for the new board: the board the company's careers page names, then the
+company's name on Ashby, Greenhouse and Workable, a guess counting only if its
+roles overlap what RoleBand read there. A gone page rings a Coverage notice that
+offers the board found, and the person's answer is `PUT /api/companies/{company}/board`.
+An empty page rings nothing, since it is far more often a company between
+openings. The `board_moves` post-pass (`workflows/board_moves.py`) searches for
+both on its own, for companies the run read, once a week at most, and moves a
+company without asking only when `board_relocate.moves_on_its_own` holds
+([0035](decisions/0035-a-moved-careers-page-is-followed-without-asking.md)).
+Either way the move is `company_store.record_board_move`: the old binding
+retires and the new one is seeded with closure withheld, so the old board's
+postings close by the ordinary rule once the new one is read in full.
+
 ### Table ownership
 
 **Table ownership.** Every table is claimed once in

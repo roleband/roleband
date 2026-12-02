@@ -76,6 +76,7 @@ from tracker.skills.analytics import compute_skill_demand
 from tracker.skills.extract import extract_requirements
 from tracker.source_policy import collection_access, scanned_automatically
 from tracker.taxonomy.locations import normalize_cities
+from tracker.workflows.board_moves import follow_moved_boards
 from tracker.workflows.collection_types import ScanMode, SourceStats
 from tracker.workflows.posting_pages import page_band, read_posting_pages
 from tracker.workflows.posting_text import read_text, stored_posting
@@ -667,6 +668,13 @@ async def _pass_posting_pages(ctx: PostPassContext) -> None:
     )
 
 
+async def _pass_board_moves(ctx: PostPassContext) -> None:
+    """Follow companies whose roles moved to a new careers page: only the
+    companies this run read, so a one-company scan searches at most that one,
+    and this run's empty and gone pages are what it reads."""
+    ctx.results["board_moves"] = await follow_moved_boards(ctx.session, companies=ctx.per_source.keys())
+
+
 async def _pass_relevance_review(ctx: PostPassContext) -> None:
     await run_relevance_review(
         ctx.session, cap=ctx.settings.relevance_review_max_per_run
@@ -824,6 +832,8 @@ POST_PASSES: tuple[PostPass, ...] = (
     # Network, bounded: one paced request per owed page. Full runs only, never
     # a capped smoke or a discovery probe.
     PostPass("posting_pages", _pass_posting_pages, capped_ok=False),
+    # Network, bounded like posting_pages, and full runs only.
+    PostPass("board_moves", _pass_board_moves, capped_ok=False, enabled=lambda s: s.board_moves_enabled),
     # Advisory only: stores a verdict row, never touches domains/in_scope.
     # Runs after domains_backfill (above) so "unclassified" is real, not
     # merely not-yet-derived. Standing-debt drain like the backfills:
