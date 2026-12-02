@@ -172,7 +172,7 @@ describe("what one option contributes", () => {
       tracks: new Set(["product_program"]),
     });
     const perLocation = countByOption(index, narrow, "locations");
-    // Silicon Valley still has the 5 product_program postings behind it,
+    // Bay Area still has the 5 product_program postings behind it,
     // because the location axis is the one being asked about.
     expect(perLocation.get("silicon_valley")).toBe(5);
     expect(perLocation.get("united_states")).toBe(5);

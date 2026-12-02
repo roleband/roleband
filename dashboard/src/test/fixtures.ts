@@ -558,7 +558,7 @@ export const facetsFixture: Facets = {
      register renders, and the shape that lets a test prove an all-board value
      is dropped: `united_states` counts every role the board has. */
   location_groups: {
-    silicon_valley: { display: "Silicon Valley", parent: "united_states" },
+    silicon_valley: { display: "Bay Area", parent: "united_states" },
     new_york: { display: "New York", parent: "united_states" },
     united_states: { display: "United States", parent: null },
   },

@@ -55,6 +55,7 @@ def _names(slug: str, group: dict) -> list[str]:
     elif kind == "region":
         names += list(REGIONS.get(slug, {}).get("aliases", ()))
     elif kind == "metro":
+        names += list(group.get("aliases", ()))
         # A metro's plain city names ("bay area", "seattle") find it; the
         # state-qualified patterns ("san mateo, ca") are matching rules, not names.
         names += [sub for sub in group.get("substrings", ()) if "," not in sub and len(sub) >= 4]

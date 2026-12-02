@@ -157,7 +157,7 @@ def _resolve(locations: list[str]) -> tuple[list[str], list[str]]:
                 here.add(home)
         # The countries this place names, or implies through a metro or a
         # city fallback, decide which city it can be ("Cupertino" is the one
-        # in the US because Silicon Valley matched).
+        # in the US because the Bay Area matched).
         city = city_for_piece(piece, named or here)
         if city is None:
             continue

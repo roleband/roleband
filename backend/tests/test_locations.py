@@ -338,6 +338,7 @@ def test_bay_area_cities_are_silicon_valley(raw):
     "Belmont, MA",
     "Fremont, NE",
     "Fremont, Ohio",
+    "Silicon Valley Bank, Tempe, AZ",  # the region's other name is a typed alias, not a posting matcher
 ])
 def test_namesakes_elsewhere_are_not_silicon_valley(raw):
     assert "silicon_valley" not in location_groups_for([raw]), raw

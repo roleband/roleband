@@ -267,7 +267,7 @@ export function WhereStep() {
           variant="ghost"
           className="walk-place"
           disabled={added}
-          aria-label={profileWhereStepAdd({ choice: (covering && !added) ? "yes" : "no", display: (covering && !added) ? String(placeProse(placeName(covering))) : "", name: (covering && !added) ? String(name) : "", name2: (covering && !added) ? "" : String(name) })}
+          aria-label={profileWhereStepAdd({ choice: (covering && !added) ? "yes" : "no", display: (covering && !added) ? String(placeProse(placeName(covering))) : "", name: (covering && !added) ? String(placeProse(name)) : "", name2: (covering && !added) ? "" : String(name) })}
           onClick={() => {
             if (!catalogTree.bySlug.has(place.slug)) learnPlaces([place]);
             // A place a base already covers narrows that base to it: the
@@ -392,7 +392,7 @@ export function WhereStep() {
                       )}
                       {reaches.length > 1 && (
                         <Segmented
-                          label={profileWhereStepHowFarFrom({ display: String(base.display) })}
+                          label={profileWhereStepHowFarFrom({ display: String(placeProse(base.display)) })}
                           value={base.slug}
                           onChange={(slug) => replaceLocations(withReach(locations, selectedLocations, base.slug, slug))}
                           options={reaches.map((option) => ({ value: option.slug, label: display(option.slug) }))}

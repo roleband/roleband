@@ -53,7 +53,7 @@ describe("JobCard", () => {
     expect(cell).toHaveAttribute("title", "San Francisco, CA · New York City, NY · Seattle, WA");
     expect(cell.querySelector(".job-loc-more .sr-only")).toHaveTextContent(msg("jobs-loc-more", { places: "New York City, NY and Seattle, WA" }));
     // The cell names the posting's places and nothing the app files them under.
-    expect(cell).not.toHaveTextContent("Silicon Valley");
+    expect(cell).not.toHaveTextContent("Bay Area");
 
     rerender(
       <JobCard job={jobFixture} onOpen={vi.fn()} onToggleFav={vi.fn()} compareOn={false} onToggleCompare={vi.fn()} />
@@ -197,7 +197,7 @@ describe("JobCard", () => {
     expect(screen.getByText("Staff")).toBeInTheDocument();
     expect(screen.getByText("Product & Program")).toBeInTheDocument();
     expect(screen.getByText(/San Francisco/)).toBeInTheDocument();
-    expect(screen.queryByText("Silicon Valley")).toBeNull();
+    expect(screen.queryByText("Bay Area")).toBeNull();
     expect(screen.getByText("$400K")).toBeInTheDocument();
     expect(screen.queryByText(/\$650K|\$735K|\$820K/)).toBeNull();
     expect(screen.getByText("1 day")).toBeInTheDocument();
@@ -280,7 +280,7 @@ describe("JobCard", () => {
     expect(row.querySelector(".ui-badge-accent")).toBeNull();
     expect(row.querySelector(".comp-bar")).toBeNull();
     expect(row.querySelector(".jr-loc")).toHaveTextContent(/^San Francisco, CA$/);
-    expect(row).not.toHaveTextContent("Silicon Valley");
+    expect(row).not.toHaveTextContent("Bay Area");
   });
 
   it("keeps card open, favorite, and compare actions independent", async () => {

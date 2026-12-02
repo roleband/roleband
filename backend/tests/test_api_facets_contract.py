@@ -136,7 +136,7 @@ async def test_facets_offer_visible_companies_tracked_locations_with_roles_and_w
     ]
     # The UK is tracked but no role names it; London has a role but is not tracked.
     assert body["location_groups"] == {
-        "silicon_valley": {"display": "Silicon Valley", "parent": "united_states"},
+        "silicon_valley": {"display": "Bay Area", "parent": "united_states"},
         "new_york": {"display": "New York", "parent": "united_states"},
         "united_states": {"display": "United States", "parent": "north_america"},
     }
