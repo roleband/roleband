@@ -312,6 +312,54 @@ def test_the_build_tier_watches_the_backend_files_the_runtime_lock_check_reads()
     assert not [path for path in read if not covered(path, native)]
 
 
+#: A Swift test that names a file off its own source path: `URL(fileURLWithPath: #filePath)`
+#: and the chain of path steps after it, which may run over several lines.
+SWIFT_FILE_PATH = re.compile(
+    r'URL\(fileURLWithPath: #filePath\)((?:\s*\.(?:deletingLastPathComponent\(\)|appendingPathComponent\("[^"]*"\)))+)'
+)
+SWIFT_PATH_STEP = re.compile(r'\.(?:(deletingLastPathComponent)\(\)|appendingPathComponent\("([^"]*)"\))')
+
+
+def swift_file_reads(source: str, path: str) -> set[str]:
+    """The repository paths the Swift file at `path` names off its own `#filePath`."""
+    reads = set()
+    for chain in SWIFT_FILE_PATH.finditer(source):
+        here = path
+        for up, part in SWIFT_PATH_STEP.findall(chain[1]):
+            here = posixpath.dirname(here) if up else posixpath.join(here, part)
+        reads.add(posixpath.normpath(here))
+    return reads
+
+
+def _swift_test_reads() -> set[str]:
+    tests = REPO / "launcher" / "macos" / "Tests"
+    return {read for swift in tests.rglob("*.swift")
+            for read in swift_file_reads(swift.read_text(encoding="utf-8"), swift.relative_to(REPO).as_posix())}
+
+
+def test_the_build_tier_watches_the_files_the_swift_tests_read():
+    """`build` runs the Swift tests, and some read files outside the package off their own
+    `#filePath`: the shared launcher contracts, a backend constant the update helper must
+    outwait. Those reads sit inside Swift, out of the step deriver's sight."""
+    _, native, _ = _mac_tiers()
+    assert sorted(path for path in _swift_test_reads() if not covered(path, native)) == []
+
+
+def test_the_swift_test_reads_are_derived_not_assumed():
+    """The control for the test above: the deriver resolves a chain over several lines, and
+    finds the reads the Swift tests are known to make outside the package."""
+    source = (
+        'let a = URL(fileURLWithPath: #filePath).deletingLastPathComponent()\n'
+        '    .appendingPathComponent("../../x/y.py").standardizedFileURL\n'
+        'let b = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()\n'
+        '    .appendingPathComponent("contracts/c.json")\n'
+    )
+    assert swift_file_reads(source, "l/m/Tests/T/A.swift") == {"l/m/x/y.py", "l/m/Tests/contracts/c.json"}
+    reads = _swift_test_reads()
+    assert "backend/tracker/supervisor/prepare.py" in reads
+    assert "launcher/contracts/status-cases.json" in reads
+
+
 def test_the_decision_script_reads_globs_as_this_test_does():
     spec = importlib.util.spec_from_file_location(
         "ci_changes", REPO / "launcher" / "macos" / "Tools" / "ci_changes.py"
