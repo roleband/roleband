@@ -700,16 +700,58 @@ test("a drag across the search's interpreted filters copies none of its label", 
   await page.mouse.up();
   expect(copied.trim()).toBe("");
 
-  // The list under it is content: a role's title still copies. Read while the
-  // button is down, as above: the release clicks the row, which opens the
-  // posting as a cover and makes the list behind it inert, and inert text
-  // drops out of the selection's text.
+  // The list under it is content: a role's title still copies.
   const titleText = twoJobList.items[0].title;
-  const titleBox = (await page.getByText(titleText, { exact: true }).first().boundingBox())!;
-  await page.evaluate(() => window.getSelection()?.removeAllRanges());
-  await page.mouse.move(titleBox.x + 1, titleBox.y + titleBox.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(titleBox.x + titleBox.width - 1, titleBox.y + titleBox.height / 2, { steps: 12 });
-  await expect.poll(() => page.evaluate(() => window.getSelection()?.toString().trim() ?? "")).toBe(titleText);
-  await page.mouse.up();
+  expect(await titleLines(page, titleText)).toHaveLength(1);
+  await expectTitleCopiesWhole(page, titleText);
 });
+
+test("a title that wraps in a narrow window still copies whole", async ({ page, isMobile }) => {
+  test.skip(isMobile, "drag-to-select is a pointer gesture; touch selects by long-press");
+  // From 860px down a row's title wraps instead of ending in an ellipsis.
+  await page.setViewportSize({ width: 760, height: 900 });
+  const long = "Staff Product Manager, Developer Platform and Infrastructure for Enterprise Customers, "
+    + "Payments, Identity, Observability and Data Residency across Europe, the Americas and Asia Pacific";
+  await mockGet(page, "/api/jobs?**", (route) => route.fulfill({ json: {
+    ...twoJobList,
+    items: [{ ...twoJobList.items[0], title: long }, twoJobList.items[1]],
+  } }));
+  await page.goto("/");
+  await expect(page.getByText(long, { exact: true })).toBeVisible();
+  await expect(page.locator(".job-title").first()).toHaveCSS("white-space", "normal");
+  expect((await titleLines(page, long)).length).toBeGreaterThan(1);
+  await expectTitleCopiesWhole(page, long);
+});
+
+/** The line boxes of a row title's text, top to bottom. */
+async function titleLines(page: Page, title: string) {
+  return page.getByText(title, { exact: true }).first().evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const lines: { left: number; right: number; mid: number }[] = [];
+    for (const rect of range.getClientRects()) {
+      if (rect.width === 0) continue;
+      const mid = rect.top + rect.height / 2;
+      const same = lines.find((line) => Math.abs(line.mid - mid) < rect.height / 2);
+      if (same) { same.left = Math.min(same.left, rect.left); same.right = Math.max(same.right, rect.right); }
+      else lines.push({ left: rect.left, right: rect.right, mid });
+    }
+    return lines.sort((a, b) => a.mid - b.mid);
+  });
+}
+
+/* Presses at the title's first character and drags to its last, then reads
+   while the button is still down: the release clicks the row, which opens the
+   posting as a cover and makes the list behind it inert, and inert text drops
+   out of the selection's text. */
+async function expectTitleCopiesWhole(page: Page, title: string) {
+  const lines = await titleLines(page, title);
+  const first = lines[0];
+  const last = lines[lines.length - 1];
+  await page.evaluate(() => window.getSelection()?.removeAllRanges());
+  await page.mouse.move(first.left + 1, first.mid);
+  await page.mouse.down();
+  await page.mouse.move(last.right - 1, last.mid, { steps: 12 });
+  await expect.poll(() => page.evaluate(() => window.getSelection()?.toString().trim() ?? "")).toBe(title);
+  await page.mouse.up();
+}
