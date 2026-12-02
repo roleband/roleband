@@ -56,21 +56,22 @@ describe("the Features page", () => {
     expect(screen.getByRole("group", { name: msg("features-theme") })).toBeInTheDocument();
   });
 
-  it("shows a new install's menu: every switch on but Duplicates and Notifications", () => {
+  it("shows a new install's menu: the daily work and the foot on, research and upkeep off", () => {
     fakeViewChoiceServer({});
     page();
-    for (const name of ["Radar", "Top picks", "Pipeline", "Insights", "Companies", "Profile", "Settings", msg("shell-nav-theme")]) {
+    for (const name of ["Radar", "Top picks", "Pipeline", "Profile", "Settings", msg("shell-nav-theme")]) {
       expect(inMenu(name), name).toBeChecked();
     }
-    expect(inMenu("Duplicates")).not.toBeChecked();
-    expect(inMenu("Notifications")).not.toBeChecked();
+    for (const name of ["Insights", "Companies", "Duplicates", "Notifications"]) {
+      expect(inMenu(name), name).not.toBeChecked();
+    }
   });
 
   it("shows the person's saved answers for Insights, Companies and Duplicates", async () => {
-    fakeViewChoiceServer({ "sidebar.insights": false, "sidebar.companies": false, "sidebar.duplicates": true });
+    fakeViewChoiceServer({ "sidebar.insights": true, "sidebar.companies": false, "sidebar.duplicates": true });
     page();
     await vi.waitFor(() => expect(inMenu("Duplicates")).toBeChecked());
-    expect(inMenu("Insights")).not.toBeChecked();
+    expect(inMenu("Insights")).toBeChecked();
     expect(inMenu("Companies")).not.toBeChecked();
   });
 
@@ -130,6 +131,7 @@ describe("the Features page", () => {
     const mine = {
       "sidebar.radar": false,
       "sidebar.duplicates": true,
+      "sidebar.insights": true,
       "sidebar.order": { top: ["settings", "radar"], foot: ["theme"] },
     };
     const server = fakeViewChoiceServer(mine);
@@ -139,6 +141,7 @@ describe("the Features page", () => {
     await user.click(screen.getByRole("button", { name: msg("features-restore") }));
     await vi.waitFor(() => expect(inMenu("Radar")).toBeChecked());
     expect(inMenu("Duplicates")).not.toBeChecked();
+    expect(inMenu("Insights")).not.toBeChecked();
     await vi.waitFor(() => expect(server.saved()["sidebar.order"]).toEqual({
       top: ["radar", "top-picks", "pipeline", "insights", "companies", "duplicates", "notifications"],
       foot: ["profile", "settings", "theme"],

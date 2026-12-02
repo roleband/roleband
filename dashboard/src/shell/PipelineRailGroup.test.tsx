@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NavRail } from "./NavRail";
+import { forgetViewChoices } from "../hooks/viewChoices";
 
 vi.mock("../context/JobWorkspace", () => ({
   useJobWorkspace: () => ({ compareIds: new Set<number>() }),
@@ -16,7 +17,10 @@ vi.mock("../context/MissionState", () => ({
  * rail says where the person is: the Pipeline, and the view under the role.
  * Its address sits under the company, which must not light Companies. */
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  forgetViewChoices();
+});
 
 function Where() {
   const location = useLocation();
@@ -46,6 +50,7 @@ function railOver(under: string | null) {
 
 describe("the rail beside a role opened from the Pipeline", () => {
   it("marks the Pipeline and the view under the role as the place, and no other entry", () => {
+    forgetViewChoices({ "sidebar.companies": true });
     const rail = railOver("/pipeline/board");
     expect(rail.getByRole("link", { name: "Pipeline" })).toHaveAttribute("aria-current", "true");
     expect(rail.getByRole("link", { name: "Board" })).toHaveAttribute("aria-current", "true");

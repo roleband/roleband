@@ -9,7 +9,8 @@ import { NavRail } from "./NavRail";
 import { FeaturesScreen } from "../features/menu/FeaturesScreen";
 
 /* No feature is new today, so the mark is tested on a fixture: Insights, as
- * if the version under test had added it. A feature declares itself new in
+ * if the version under test had added it. It starts off the side bar, so the
+ * mark shows on Features and the page alone. A feature declares itself new in
  * the catalog and nothing else. */
 vi.mock("../navigation", async (original) => {
   const real = await original<typeof import("../navigation")>();
