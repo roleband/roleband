@@ -2258,7 +2258,7 @@
 }
 
 /* Motion: a moved card travels (boardTravel.ts), a ticked step finishes
-   (rowMotion.ts). Scripts measure and move; these rules give the travelling
+   and a folded list opens (rowMotion.ts). Scripts measure and move; these rules give the travelling
    card its place above the board and draw the finish. Under reduced motion
    the scripts play nothing and none of these attributes is set. */
 
@@ -2271,7 +2271,8 @@
 /* A list that closes up holds a layer over itself for the copies of the
    rows that leave it; the copies take no room and no pointer. */
 .app-ws-steps,
-.app-upnext-list {
+.app-upnext-list,
+.app-feed {
   position: relative;
 }
 
@@ -2286,7 +2287,7 @@
    `data-tick`, ui/Button.css) while its words quieten, then it fades, fast,
    so it is nearly gone before the rows under it rise into its place
    (rowTiming in rowMotion.ts). A done step opened again fades out where it
-   was listed, as fast. */
+   was listed, as fast, and so does a list folded away. */
 .app-row-ghosts > [data-ghost="finish"] {
   animation: app-row-fade var(--app-duration-fast) var(--app-ease) var(--app-duration-fast) both;
 }

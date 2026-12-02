@@ -21,7 +21,7 @@ import { DueField } from "./DueField";
 import { useFocusAfter } from "./focusAfter";
 import { GrowField } from "./GrowField";
 import { dayKey, dueFromDay } from "./monthGrid";
-import { followers, playCount, useRowMotion, type RowMotion } from "./rowMotion";
+import { columnAround, followers, playCount, useRowMotion, type RowMotion } from "./rowMotion";
 import { stepWords } from "./stepWords";
 
 function StepForm({ id, text: initialText, day: initialDay, now, placeholder, label, focusFirst, onSave, onSaved, onCancel, onRemove }: {
@@ -234,7 +234,8 @@ function DoneRow({ step, now, onReopen, onDelete }: {
 function DoneSteps({ done, now, onReopen, onRemove, outside, motion, openRow }: {
   done: readonly ApplicationStep[];
   now: Date;
-  /** The steps' motion: a step opened again comes back into the list. */
+  /** The steps' motion: a step opened again comes back into the list, and
+   *  the done steps open and fold. */
   motion: RowMotion;
   /** The row a step has among the open ones, once drawn there. */
   openRow: (step: ApplicationStep) => HTMLElement | null;
@@ -246,6 +247,11 @@ function DoneSteps({ done, now, onReopen, onRemove, outside, motion, openRow }: 
   const [open, setOpen] = useState(false);
   const listId = useId();
   const box = useRef<HTMLDivElement>(null);
+  // Opening or folding draws only this list, not the steps around it, so the
+  // fold plays from here.
+  useLayoutEffect(() => {
+    motion.settle();
+  }, [motion, open]);
   const focusAfter = useFocusAfter();
   // The count says one more or one fewer by rising into its place or
   // dropping into it.
@@ -272,7 +278,15 @@ function DoneSteps({ done, now, onReopen, onRemove, outside, motion, openRow }: 
         className="ui-btn-quiet app-ws-done-toggle"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
-        onClick={() => setOpen((was) => !was)}
+        onClick={() => {
+          // The done steps open as the mirror of a step folding into them.
+          motion.fold(
+            !open,
+            box.current?.querySelector<HTMLElement>(":scope > .app-ws-step-list") ?? null,
+            () => box.current?.querySelector(".app-ws-done-toggle > svg") ?? null,
+          );
+          setOpen((was) => !was);
+        }}
       >
         <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />
         <span ref={count} className="app-ws-done-count">{applicationsWsNextDoneFold({ count: done.length })}</span>
@@ -335,15 +349,16 @@ export function NextSteps({ steps, done, now, onAdd, onEdit, onFinish, onReopen,
   const openList = useRef<HTMLUListElement>(null);
   const openRow = (step: ApplicationStep) =>
     openList.current?.querySelector<HTMLElement>(`li[data-step-id="${step.id}"]`) ?? null;
-  // A ticked step finishes in its place and the list closes up under it
-  // (rowMotion.ts). What moves: the steps, the add line, the done steps, and
-  // the blocks under this one.
+  // A ticked step finishes in its place and the list closes up under it, and
+  // the done steps open and fold the same way (rowMotion.ts). What moves: the
+  // steps, the add line, the done steps, and the blocks under this one.
   const rows = useRowMotion({
     scope: () => box.current,
     layer: () => ghosts.current,
-    movable: (scope) => [
+    movable: (scope, phase) => [
       ...scope.querySelectorAll<HTMLElement>(".app-ws-step-list > li, .app-ws-step-add, .app-ws-done-toggle"),
-      ...followers(scope, ".app-ws"),
+      // A fold reaches every block around this one in the page's column.
+      ...(phase === "unfold" || phase === "fold" ? columnAround(scope) : followers(scope, ".app-ws")),
     ],
   });
   const addId = useId();
