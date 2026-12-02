@@ -143,8 +143,13 @@ Save each in `tradeoffs` as a statement of what wins.
    the point, and how far a stretch should I allow?"
 
 Save `targets` (`companies`, `kinds`, `avoid`) and, for a change of direction,
-`direction`. If a named company is not on their Radar, say its roles cannot be
-seen and that following it in RoleBand fixes that.
+`direction`. For each named company they do not follow yet, offer to follow it
+so its roles reach the Radar, and on a yes follow it yourself:
+`roleband companies find --query NAME --json` gives its slug, then
+`roleband companies follow SLUG --json`. When that stops with
+`approval_required`, show them `error.details.agreement` word for word and send
+it back as `agreement` only after they agree. A company that is not
+`followable` cannot be read: say so once.
 
 ## `calibration`
 

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "../../../api";
+import { companyName } from "../../../format";
 import { msg } from "../../../test/msg";
 import type { ActivityEntry, ActivityPage } from "../../../api/agentActivity";
 import { ActivityScreen } from "./ActivityScreen";
@@ -233,6 +234,41 @@ describe("ActivityScreen: the inspector", () => {
     // The list is still the newest page, and no row on it claims the entry.
     expect(rows()).toHaveLength(3);
     for (const row of rows()) expect(row).not.toHaveAttribute("aria-current");
+  });
+
+  it("words an assistant's follow itself and shows the agreement the person gave, as they were shown it", async () => {
+    const agreement = "Follow Google DeepMind?\n\nIts careers site limits automated collection.";
+    vi.mocked(api.agentActivityEntry).mockResolvedValue(entry({
+      id: 78, occurred_at: ago(5), operation: "companies.follow", kind: "change",
+      summary: "engine words, not the screen's",
+      subject: { topic: "company.followed", company: "google-deepmind" },
+      changes: [{ field: "agreement", before: null, after: agreement }],
+    }));
+    renderScreen("/settings/intelligence/activity?entry=78");
+
+    // The panel is replaced once the entry arrives: read it afresh each time.
+    await waitFor(() => expect(within(inspector()).getByRole("heading", { level: 2 }))
+      .toHaveTextContent(msg("activity-followed-company", { company: companyName("google-deepmind") })));
+    expect(inspector()).not.toHaveTextContent("engine words");
+    const changed = within(inspector()).getByLabelText(msg("activity-what-changed"));
+    const row = within(changed).getByText(msg("activity-field-agreement")).parentElement as HTMLElement;
+    expect(row).toHaveTextContent("Its careers site limits automated collection.");
+  });
+
+  it("names a company the screen did not know of yet by the name the entry carries, not its slug", async () => {
+    // Followed after the screen loaded its company names: they hold no name for it.
+    expect(companyName("veterinary-practice-partners")).toBe("veterinary-practice-partners");
+    vi.mocked(api.agentActivityEntry).mockResolvedValue(entry({
+      id: 79, occurred_at: ago(5), operation: "companies.unfollow", kind: "change",
+      summary: "engine words, not the screen's",
+      subject: { topic: "company.unfollowed", company: "veterinary-practice-partners", name: "Veterinary Practice Partners" },
+      changes: [],
+    }));
+    renderScreen("/settings/intelligence/activity?entry=79");
+
+    await waitFor(() => expect(within(inspector()).getByRole("heading", { level: 2 }))
+      .toHaveTextContent(msg("activity-unfollowed-company", { company: "Veterinary Practice Partners" })));
+    expect(inspector()).not.toHaveTextContent("veterinary-practice-partners");
   });
 
   it("says so when a link names an entry the log does not hold, and shows no other", async () => {

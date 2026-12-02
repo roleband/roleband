@@ -2,7 +2,7 @@
 name: roleband-top-picks
 description: Set up, run and change RoleBand top picks, the few open roles worth the person's attention, chosen against what they want. Use when the person says "set up my top picks" or "update my top picks" in any language (such as "configura mis destacados" or "设置我的首选"), asks why a role was or was not picked, or when a scheduled task says to run the RoleBand top picks check.
 ---
-<!-- roleband-top-picks skill, version 2. `roleband connect` installed these files and `roleband picks status` keeps unedited ones current; once you edit a file, neither changes it. -->
+<!-- roleband-top-picks skill, version 3. `roleband connect` installed these files and `roleband picks status` keeps unedited ones current; once you edit a file, neither changes it. -->
 
 # RoleBand top picks
 

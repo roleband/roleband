@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 import pytest
 from sqlalchemy import select
 
+from tracker.api import scan_requests
 from tracker.api.routers import companies as companies_router
 from tracker.company_discovery import build_company_discovery, has_consented
 from tracker.company_store import CompanyError, record_consent
@@ -50,14 +51,14 @@ def started(monkeypatch) -> dict[str, list]:
         calls["role_discovery"].append(list(slugs))
         return True
 
-    real_ring = companies_router.scan_requests.ring
+    real_ring = scan_requests.ring
 
     async def ring(session, *, requested_by):
         calls["scans"].append(requested_by)
         await real_ring(session, requested_by=requested_by)
 
     monkeypatch.setattr(companies_router.job_requests, "ring_role_discovery", role_discovery)
-    monkeypatch.setattr(companies_router.scan_requests, "ring", ring)
+    monkeypatch.setattr(scan_requests, "ring", ring)
     return calls
 
 

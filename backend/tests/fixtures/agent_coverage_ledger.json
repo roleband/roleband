@@ -60,6 +60,10 @@
   {
    "operation": "picks.finish",
    "why": "An assistant closes the run it opened; the dashboard holds no run."
+  },
+  {
+   "operation": "companies.unfollow",
+   "why": "The dashboard unfollows through the selection and switch routes companies.follow covers: an assistant names stopping as its own write, so following and stopping cannot be confused."
   }
  ],
  "rows": [
@@ -212,7 +216,7 @@
   {
    "method": "GET",
    "path": "/api/companies/directory",
-   "operation": "companies.directory.search"
+   "operation": "companies.find"
   },
   {
    "method": "GET",
