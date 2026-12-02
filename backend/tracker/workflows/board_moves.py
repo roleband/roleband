@@ -66,7 +66,8 @@ from tracker.platform.safe_fetch import public_client
 logger = logging.getLogger(__name__)
 
 #: `app_settings` key: {slug: ISO time of the last search}. Engine state, not
-#: a setting: only companies still searchable keep an entry.
+#: a setting: an entry goes once its company moved, or once its week is out
+#: and the company no longer needs a search.
 SEARCHED_KEY: Final = "board_moves_searched"
 
 #: Days a page must list nothing, after listing roles, before it is searched.
@@ -84,6 +85,7 @@ class Searchable:
     display: str
     adapter: str | None
     board_token: str | None
+    board_region: str | None
     careers_url: str | None
 
 
@@ -140,7 +142,9 @@ async def _move(session: AsyncSession, company: Searchable, found: MovedBoard, n
     try:
         async with session.begin_nested():
             row = await session.get(TrackedCompany, company.slug, populate_existing=True, with_for_update=True)
-            if row is None or (row.adapter, row.board_token) != (company.adapter, company.board_token):
+            if row is None or (row.adapter, row.board_token, row.board_region) != (
+                company.adapter, company.board_token, company.board_region,
+            ):
                 logger.info("board moves: %s changed while it was searched; left as it is", company.slug)
                 return False
             moved = await record_board_move(
@@ -164,7 +168,9 @@ async def _search_one(
     row = await session.get(TrackedCompany, slug, populate_existing=True)
     if row is None:
         return "nothing", None
-    company = Searchable(slug, row.display or slug, row.adapter, row.board_token, row.careers_url)
+    company = Searchable(
+        slug, row.display or slug, row.adapter, row.board_token, row.board_region, row.careers_url,
+    )
     ever_read = await last_read_titles(session, slug)
     last_listed = await last_listed_titles(session, slug)
     # The search is network: no transaction stays open across it.
@@ -199,7 +205,13 @@ async def follow_moved_boards(
     items, _outage = await coverage_report(session, now)
     burst = missing_burst(items)
     wanted = {item["company"] for item in items if wants_search(item, burst=burst)}
-    searched = {slug: at for slug, at in (await _searched(session)).items() if slug in wanted}
+    # A search time is kept until its week is out even for a company not
+    # wanted now: one that lists roles for a day, or whose provider is having a
+    # burst, must not come back as never searched.
+    searched = {
+        slug: at for slug, at in (await _searched(session)).items()
+        if slug in wanted or now - at < SEARCH_AGAIN_AFTER
+    }
     in_run = wanted if companies is None else wanted & set(companies)
     slugs = due(sorted(in_run), searched, now)
     summary: dict = {"searched": [], "moved": [], "suggested": [], "failed": []}

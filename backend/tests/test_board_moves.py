@@ -43,6 +43,7 @@ from tracker.db.models import (
     SourceBinding,
     TrackedCompany,
 )
+from tracker.db.queries.companies import last_listed_titles
 from tracker.workflows import board_moves
 from tracker.workflows.board_moves import (
     MAX_PER_RUN,
@@ -473,6 +474,93 @@ async def test_gone_pages_wait_while_one_provider_answers_no_such_board_for_most
         summary = await follow_moved_boards(db_session, now=NOW, client=client)
 
     assert summary["searched"] == [] and asked == []
+
+
+@pytest.mark.asyncio
+async def test_the_last_listing_is_what_no_read_marked_gone_not_what_was_touched_lately(db_session):
+    """An unchanged inventory row is touched once a window, so its
+    `last_seen_at` lags the read that saw it; a row the company took down
+    carries `gone_at`. Five fresh titles of a twenty-title listing are a
+    quarter of it, and a namesake listing those five stays where it is."""
+    listed = [f"Role {i}" for i in range(15)] + SEEN[:5]
+    binding_id = await _company(db_session, "hex-technologies", display="Hex Technologies",
+                                token="hextechnologies", titles=listed)
+    await _empty_for(db_session, "hex-technologies", binding_id, days=4)
+    await db_session.execute(
+        update(PostingInventory).where(PostingInventory.company == "hex-technologies",
+                                       PostingInventory.title.in_(SEEN[:5]))
+        .values(last_seen_at=NOW - timedelta(days=4, hours=1))
+    )
+    await db_session.execute(
+        update(PostingInventory).where(PostingInventory.company == "hex-technologies",
+                                       PostingInventory.title.in_(listed[:15]))
+        .values(last_seen_at=NOW - timedelta(days=9))
+    )
+    # Taken down before the page went quiet: not part of the last listing.
+    db_session.add(PostingInventory(
+        dedupe_key="hex-technologies:gone", company="hex-technologies", req_id="gone",
+        title="Office Manager", url="https://example.test/gone", level_band="senior",
+        level_confidence="high", track="ic", content_hash="gone", first_seen_at=NOW - timedelta(days=40),
+        last_seen_at=NOW - timedelta(days=20), gone_at=NOW - timedelta(days=20),
+    ))
+    await db_session.commit()
+
+    assert sorted(await last_listed_titles(db_session, "hex-technologies")) == sorted(listed)
+    async with _internet({"hex": SEEN[:5]}) as client:
+        summary = await follow_moved_boards(db_session, now=NOW, client=client)
+    assert summary["moved"] == [] and summary["suggested"] == ["hex-technologies"]
+    assert await _board(db_session, "hex-technologies") == ("greenhouse", "hextechnologies")
+
+
+@pytest.mark.asyncio
+async def test_a_region_the_person_changed_during_the_search_is_kept(db_session, monkeypatch):
+    await _hex(db_session)
+    await db_session.commit()
+    real = board_moves.find_moved_board
+
+    async def find(**kwargs):
+        await db_session.execute(
+            update(TrackedCompany).where(TrackedCompany.slug == "hex-technologies").values(board_region="eu")
+        )
+        await db_session.commit()
+        return await real(**kwargs)
+
+    monkeypatch.setattr(board_moves, "find_moved_board", find)
+    async with _internet({"hex": SEEN}) as client:
+        summary = await follow_moved_boards(db_session, now=NOW, client=client)
+
+    assert summary["moved"] == []
+    db_session.expire_all()
+    row = await db_session.get(TrackedCompany, "hex-technologies")
+    assert (row.adapter, row.board_token, row.board_region) == ("greenhouse", "hextechnologies", "eu")
+
+
+@pytest.mark.asyncio
+async def test_a_company_that_listed_roles_for_a_day_keeps_its_week(db_session):
+    binding_id = await _hex(db_session)
+    await db_session.commit()
+    async with _internet({}) as client:
+        assert (await follow_moved_boards(db_session, now=NOW, client=client))["searched"] == ["hex-technologies"]
+
+    # It lists roles for a run, so it needs no search and leaves the wanted set...
+    await _scan(db_session, binding_id, "hex-technologies", "ok", timedelta(days=-1), scanned=6)
+    await db_session.commit()
+    async with _internet({}) as client:
+        await follow_moved_boards(db_session, now=NOW + timedelta(days=1, hours=1), client=client)
+    assert (await _searched(db_session)).keys() == {"hex-technologies"}, "its search time is not forgotten"
+
+    # ...then is empty again for three days, still inside its week.
+    for ago in (-2, -5):
+        await _scan(db_session, binding_id, "hex-technologies", "empty", timedelta(days=ago))
+    await db_session.commit()
+    asked: list[str] = []
+    async with _internet({"hex": SEEN}, asked) as client:
+        again = await follow_moved_boards(db_session, now=NOW + timedelta(days=5, hours=1), client=client)
+    assert again["searched"] == [] and asked == []
+
+    async with _internet({"hex": SEEN}) as client:
+        week = await follow_moved_boards(db_session, now=NOW + timedelta(days=7, hours=1), client=client)
+    assert week["moved"] == ["hex-technologies -> ashby:hex"]
 
 
 def test_the_pass_runs_on_full_scans_only_and_has_an_off_switch():

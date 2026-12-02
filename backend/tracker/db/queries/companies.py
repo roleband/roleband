@@ -109,25 +109,18 @@ async def last_read_titles(session: AsyncSession, company: str) -> list[str]:
     return [title for (title,) in (await session.execute(stmt)).all() if title]
 
 
-#: Rows one read of a board finds share its time to within the read; rows the
-#: company had taken down by then were last seen at an earlier read.
-_ONE_READ = timedelta(hours=2)
-
-
 async def last_listed_titles(session: AsyncSession, company: str) -> list[str]:
-    """The role titles a company listed at the newest read that found any: its
-    inventory rows last seen then (an empty read sees none, so they keep that
-    time), and its postings still open. What a board found under the company's
-    name must largely repeat before RoleBand follows the company there without
-    asking (`board_relocate.moves_on_its_own`)."""
-    newest = (
-        select(func.max(PostingInventory.last_seen_at))
-        .where(PostingInventory.company == company)
-        .scalar_subquery()
-    )
+    """The role titles a company listed at its last complete read that found
+    any: its inventory rows no complete read has marked gone, and its postings
+    still open. An empty or failed read marks nothing gone, so through an empty
+    spell or a gone page these are what the company last listed.
+    `last_seen_at` cannot say this: an unchanged row is touched only once a
+    window. What a board found under the company's name must largely repeat
+    before RoleBand follows the company there without asking
+    (`board_relocate.moves_on_its_own`)."""
     stmt = union(
         select(PostingInventory.title).where(
-            PostingInventory.company == company, PostingInventory.last_seen_at >= newest - _ONE_READ,
+            PostingInventory.company == company, PostingInventory.gone_at.is_(None),
         ),
         select(Job.title).where(Job.company == company, Job.status == "open"),
     )
