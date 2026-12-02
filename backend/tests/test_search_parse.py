@@ -228,6 +228,38 @@ def test_the_bay_area_parses_by_either_name(query):
     assert parse(query).location_group == ["silicon_valley"]
 
 
+@pytest.mark.parametrize(
+    ("query", "location"),
+    [("silicon valley", "silicon_valley"), ("remote sweden", "sweden"), ("kingdom of sweden", "sweden")],
+)
+def test_a_family_keyword_inside_a_place_name_names_no_family(query, location):
+    # "silicon" is a Hardware keyword and " swe" a Software one; inside a
+    # place's name they are part of the place.
+    parsed = parse(query)
+    assert parsed.family == []
+    assert parsed.location_group == [location]
+
+
+def test_a_place_s_name_leaves_the_family_to_the_rest_of_the_query():
+    parsed = parse("staff engineer silicon valley")
+    assert parsed.family == ["software_engineering"]
+    assert parsed.location_group == ["silicon_valley"]
+    assert parsed.level_band == ["staff"]
+
+
+@pytest.mark.parametrize(
+    ("query", "family"),
+    [
+        ("silicon validation engineer", "hardware_engineering"),
+        ("rtl designer portland", "hardware_engineering"),
+        ("swe new grad sweden", "software_engineering"),
+        ("ux designer luxembourg", "design_ux"),
+    ],
+)
+def test_a_family_keyword_outside_the_place_name_still_counts(query, family):
+    assert parse(query).family == [family]
+
+
 def test_a_country_name_inside_another_word_is_not_a_location():
     # Bounded matching fixes names EMBEDDED in longer words. It cannot fix
     # genuine lexical ambiguity — "a china shop" really does contain the whole

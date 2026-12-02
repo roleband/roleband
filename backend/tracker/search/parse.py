@@ -252,6 +252,15 @@ def companies_mentioned(
     }
 
 
+def _blanked(text: str, spans: list[_Span]) -> str:
+    """`text` with every claimed span turned to spaces, so a later reader sees
+    only the words no earlier filter took. Offsets stay the same."""
+    chars = list(text)
+    for start, end in spans:
+        chars[start:end] = " " * (end - start)
+    return "".join(chars)
+
+
 def parse_query(raw: str, *, companies: Mapping[str, Iterable[str]]) -> ParsedQuery:
     """Parse free text into structured filters + a semantic remainder.
 
@@ -268,39 +277,9 @@ def parse_query(raw: str, *, companies: Mapping[str, Iterable[str]]) -> ParsedQu
     companies_named, company_spans = _company_spans(low, companies)
     spans.extend(company_spans)
 
-    # --- role family ------------------------------------------------------ #
-    # A posting gets exactly one family, by the taxonomy's own precedence
-    # (`roles.family_named`): a sales, support or documentation engineer
-    # before software engineering's catch-all `engineer`. The query is read by
-    # the same rule, so the filter matches how postings are filed; the chosen
-    # family's own keywords leave the remainder.
-    families: list[str] = []
-    family = family_named(text)
-    group = get_group(family) if family else None
-    if group is not None:
-        spans.extend(span for kw in group.keywords for span in _find_all(low, kw))
-        families.append(group.slug)
-
-    # --- level bands ------------------------------------------------------- #
-    bands: list[str] = []
-    for token, band in LEVEL_SYNONYMS:
-        found = _find_all(low, token)
-        if found:
-            spans.extend(found)
-            if band.value not in bands:
-                bands.append(band.value)
-
-    # --- workplace type ---------------------------------------------------- #
-    workplaces: list[str] = []
-    for token, wp in _WORKPLACE_KEYWORDS:
-        found = _find_all(low, token)
-        if found:
-            spans.extend(found)
-            if wp.value not in workplaces:
-                workplaces.append(wp.value)
-
     # --- location groups --------------------------------------------------- #
     locations: list[str] = []
+    places_from = len(spans)
     # All groups, not just tracked ones: the tracked set is a runtime DB setting,
     # and downstream `in_scope` filtering already applies it to results.
     #
@@ -326,6 +305,39 @@ def parse_query(raw: str, *, companies: Mapping[str, Iterable[str]]) -> ParsedQu
                 hit = True
         if hit:
             locations.append(slug)
+
+    # --- role family ------------------------------------------------------ #
+    # A posting gets exactly one family, by the taxonomy's own precedence
+    # (`roles.family_named`): a sales, support or documentation engineer
+    # before software engineering's catch-all `engineer`. The query is read by
+    # the same rule, so the filter matches how postings are filed; the chosen
+    # family's own keywords leave the remainder. Place names are read first and
+    # blanked out here: "silicon" inside "silicon valley" names the region, not
+    # the Hardware / Silicon family.
+    families: list[str] = []
+    family = family_named(_blanked(text, spans[places_from:]))
+    group = get_group(family) if family else None
+    if group is not None:
+        spans.extend(span for kw in group.keywords for span in _find_all(low, kw))
+        families.append(group.slug)
+
+    # --- level bands ------------------------------------------------------- #
+    bands: list[str] = []
+    for token, band in LEVEL_SYNONYMS:
+        found = _find_all(low, token)
+        if found:
+            spans.extend(found)
+            if band.value not in bands:
+                bands.append(band.value)
+
+    # --- workplace type ---------------------------------------------------- #
+    workplaces: list[str] = []
+    for token, wp in _WORKPLACE_KEYWORDS:
+        found = _find_all(low, token)
+        if found:
+            spans.extend(found)
+            if wp.value not in workplaces:
+                workplaces.append(wp.value)
 
     # --- compensation ------------------------------------------------------ #
     comp_min, comp_max = _extract_comp(low, spans)
