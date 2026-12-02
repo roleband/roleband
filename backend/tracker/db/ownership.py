@@ -471,6 +471,8 @@ TABLE_OWNERS: dict[str, TableOwnership] = {
             # Usage sharing: the consent record and the install ID.
             "tracker/usage_stats/consent.py",
             "tracker/usage_stats/install_id.py",
+            # When each company whose roles may have moved was last searched.
+            "tracker/workflows/board_moves.py",
         ),
         readers=("tracker/settings_store.py",),
     ),

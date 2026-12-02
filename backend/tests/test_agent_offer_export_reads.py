@@ -364,6 +364,21 @@ async def test_a_secret_at_the_cut_of_a_shortened_setting_stays_redacted(workspa
     assert "token=[" in shown, "the cut lands in the redaction, not in the key"
 
 
+@pytest.mark.parametrize(("attention", "level"), [
+    ({"followed": 9, "flagged": 2, "stale": 0, "empty": 2}, "ok"),
+    ({"followed": 9, "flagged": 3, "stale": 1, "empty": 2}, "attention"),
+    ({"followed": 9, "flagged": 1, "stale": 0, "empty": 0}, "attention"),
+    ({"followed": 9, "flagged": 6, "stale": 6, "empty": 0, "outage": True}, "failing"),
+], ids=["only-empty-pages", "one-not-scanned", "one-page-gone", "outage"])
+async def test_the_doctor_calls_coverage_trouble_only_what_a_person_loses(attention, level):
+    report = export.doctor_report(
+        {"db": "ok", "bindings_attention": attention}, settings=get_settings(),
+        access=AgentAccessConfig(enabled=True), engine_version="0", workspace=DATA_DIR, tier="full",
+    ).model_dump(mode="json")
+    (coverage,) = [check for check in report["checks"] if check["check"] == "coverage"]
+    assert coverage["state"] == level
+
+
 def _json_size(value: object) -> int:
     return len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
 

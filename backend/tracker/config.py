@@ -423,6 +423,10 @@ class Settings(BaseSettings):
     # rule as closure reconciliation). Thresholds are a starting hypothesis — run
     # `python -m tracker.lineage.backfill --calibrate` and tune. See tracker/lineage/.
     lineage_enabled: bool = True
+    # Follow a followed company to its new careers page on its own when the
+    # evidence leaves no doubt (`workflows/board_moves.py`). Network: a few
+    # paced requests per searched company, full scans only.
+    board_moves_enabled: bool = True
     # Calibrated for the configured 768-dim embedding space from gate-passing
     # candidate percentiles, each checked on two independent half-samples; the
     # percentile each threshold sits at is named beside it. They are specific to

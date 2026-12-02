@@ -147,6 +147,9 @@ def test_table_order_is_load_bearing():
         # posting_pages after disclosed_comp: its queue is "the text stated no
         # pay", which only disclosed_comp has decided.
         "posting_pages",
+        # board_moves reads only the scan's own runs, so any place after the
+        # scan works; it sits with the other network pass by convention.
+        "board_moves",
         # relevance_review after domains_backfill (so "unclassified" is real
         # debt, not not-yet-derived) and after embeddings/disclosed_comp only
         # by convention — it reads no other pass's output and writes only its
@@ -186,9 +189,12 @@ def test_capped_scan_excludes_lineage_twins_and_tuning():
     #
     # `posting_pages` for a fourth: it spends one request per owed
     # posting, and a capped smoke is a check of collection, not a reader of forms.
+    #
+    # `board_moves` for a fifth: it moves a company to another board, a write
+    # an operator's capped smoke must never make.
     full_scrape_only = {p.name for p in POST_PASSES if not p.capped_ok}
     assert full_scrape_only == {
-        "lineage", "twins", "tuning", "inventory_retention", "posting_pages"
+        "lineage", "twins", "tuning", "inventory_retention", "posting_pages", "board_moves"
     }
 
 
