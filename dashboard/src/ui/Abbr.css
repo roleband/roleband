@@ -1,18 +1,20 @@
 /* ui/Abbr: see Abbr.tsx. A short form keeps its label's type; the full words
-   open in a tip below it, painted like ui/InfoTip's. The tip is PROSE, so it
-   drops the label's mono caps and sits at the fact floor. */
+   open in a tip painted like ui/InfoTip's. The tip is PROSE, so it drops the
+   label's mono caps and sits at the fact floor. */
 .ui-abbr {
-  position: relative;
   text-decoration: none;
   cursor: help;
 }
 
+/* Placed in window coordinates by ui/useTipPlacement. It takes the pointer, so
+   a reader can move onto it to read it. */
 .ui-abbr-tip {
-  position: absolute;
-  z-index: 80;
-  top: calc(100% + 7px);
-  left: 0;
+  position: fixed;
+  inset: auto;
+  margin: 0;
   width: max-content;
+  height: auto;
+  overflow: visible;
   /* A window unit is divided by the setup zoom, which magnifies it (setupZoom.css). */
   max-width: min(320px, calc(100vw / var(--page-zoom, 1) - 40px));
   padding: var(--app-space-1) var(--app-space-2);
@@ -29,20 +31,20 @@
   text-align: left;
   text-transform: none;
   white-space: normal;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transform: translateY(-3px);
+  cursor: default;
   transition:
     opacity var(--app-duration-fast),
-    transform var(--app-duration-fast),
-    visibility var(--app-duration-fast);
+    transform var(--app-duration-fast);
 }
 
-/* Hover on the short form, or keyboard focus on the control it sits in. */
-.ui-abbr:hover .ui-abbr-tip,
-button:focus-visible .ui-abbr-tip {
-  opacity: 1;
-  visibility: visible;
-  transform: translateY(0);
+.ui-abbr-tip:not([data-open]) {
+  display: none;
+}
+
+/* It fades in from just above where it lands. */
+@starting-style {
+  .ui-abbr-tip[data-open] {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
 }

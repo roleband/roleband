@@ -206,6 +206,16 @@ textarea {
   user-select: text;
 }
 
+/* An abbreviation's short form (ui/Abbr) is hidden from readers, who hear the
+   full words instead, but it is the text on screen. It takes selection from
+   where it sits rather than from the `[aria-hidden]` rule above: selectable in
+   a label as the words beside it are, and not in a control or a chrome region.
+   After that rule, so the tie between the two goes to this one. */
+.ui-abbr-short {
+  -webkit-user-select: inherit;
+  user-select: inherit;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

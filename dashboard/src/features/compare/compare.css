@@ -125,13 +125,6 @@
   color: var(--app-text);
 }
 
-/* Every label is a sticky layer of its own, so a later row's label would
-   paint over the full words a short label opens below itself (ui/Abbr). */
-.cmp-label:hover,
-.cmp-label:focus-within {
-  z-index: 2;
-}
-
 /* A cell across every role column holds its content in one body, so the phone
    form can keep that body in view whichever column is showing. */
 .cmp-span-body {

@@ -128,33 +128,39 @@ test("the three description cells sit on one row, and the whole posting is one c
 
 /* The grid's cells are square and opaque; the grid is rounded. A point just
    inside each corner of the grid's box, outside its curve, must show what is
-   behind the grid, not a head, label or description cell painted over it. */
+   behind the grid, not a head, label or description cell painted over it. A
+   corner is probed only once it is on screen: off screen, the probe finds
+   nothing at all, which is not the same as finding the page behind. */
 test("the comparison is rounded at all four corners", async ({ page, isMobile }) => {
   test.skip(isMobile, "the phone form runs edge to edge, square");
   await page.goto("/");
   await selectThree(page);
   await page.goto("/compare");
   const grid = page.locator(".compare-grid");
+  const scroller = page.locator(".compare-cover .cover-scroll");
   await expect(page.locator(".cmp-prose")).toHaveCount(3);
-  const hits = await grid.evaluate((el) => {
+  const probe = (edge: "top" | "bottom") => grid.evaluate((el, side) => {
     const r = el.getBoundingClientRect();
+    const y = side === "top" ? r.top + 2 : r.bottom - 2;
     const at = (x: number, y: number) => {
+      if (y < 0 || y > window.innerHeight || x < 0 || x > window.innerWidth) return "off screen";
       const hit = document.elementFromPoint(x, y);
-      return hit !== el && el.contains(hit) ? hit!.className : "outside";
+      if (!hit) return "nothing";
+      return hit !== el && el.contains(hit) ? hit.className : "behind the grid";
     };
     return {
-      topLeft: at(r.left + 2, r.top + 2),
-      topRight: at(r.right - 2, r.top + 2),
-      bottomLeft: at(r.left + 2, r.bottom - 2),
-      bottomRight: at(r.right - 2, r.bottom - 2),
-      // The control: well inside the curve, the corner cell is there.
-      inside: at(r.left + 24, r.top + 24),
+      left: at(r.left + 2, y),
+      right: at(r.right - 2, y),
+      // The control: well inside the curve, a cell is there.
+      inside: at(r.left + 24, side === "top" ? r.top + 24 : r.bottom - 24),
     };
-  });
-  expect(hits).toEqual({ topLeft: "outside", topRight: "outside", bottomLeft: "outside", bottomRight: "outside", inside: "cmp-corner" });
+  }, edge);
+
+  expect(await probe("top")).toEqual({ left: "behind the grid", right: "behind the grid", inside: expect.stringContaining("cmp-corner") });
+  await scroller.evaluate((el) => el.scrollTo({ top: el.scrollHeight, behavior: "instant" }));
+  expect(await probe("bottom")).toEqual({ left: "behind the grid", right: "behind the grid", inside: expect.stringContaining("cmp-label") });
+
   // Clipping must not cost the sticky head: deep in the descriptions it is still at the top.
-  const scroller = page.locator(".compare-cover .cover-scroll");
-  await scroller.evaluate((el) => el.scrollBy({ top: el.scrollHeight, behavior: "instant" }));
   const head = (await page.locator(".cmp-head").first().boundingBox())!;
   expect(Math.abs(head.y - (await scroller.boundingBox())!.y)).toBeLessThan(1);
 });
@@ -177,14 +183,14 @@ test("in a narrow window, the cover scrolls to the last column", async ({ page, 
   await expect(last.getByRole("button", { name: /Remove/ })).toBeInViewport();
 });
 
-test("Est. TC opens its full words on hover, above the rows below it", async ({ page, isMobile }) => {
-  test.skip(isMobile, "hover and Tab are pointer and keyboard flows");
+test("Est. TC opens its full words on hover, above the rows below it, and holds while read", async ({ page, isMobile }) => {
+  test.skip(isMobile, "hover is a pointer flow");
   await page.goto("/");
   await selectThree(page);
   await page.goto("/compare");
   const label = page.locator(".cmp-label").filter({ has: page.locator("abbr") });
   const tip = label.locator(".ui-abbr-tip");
-  await expect(label.locator('abbr > [aria-hidden="true"]').first()).toHaveText("Est. TC");
+  await expect(label.locator(".ui-abbr-short")).toHaveText("Est. TC");
   await expect(tip).toBeHidden();
 
   await label.locator("abbr").hover();
@@ -193,15 +199,24 @@ test("Est. TC opens its full words on hover, above the rows below it", async ({ 
   // The tip hangs over the next row's label, which is a sticky layer of its
   // own: the tip must be the one painted there.
   const box = (await tip.boundingBox())!;
-  // The tip ignores the pointer, so it takes hits only for this probe.
-  const onTop = await tip.evaluate((el, [x, y]) => {
-    (el as HTMLElement).style.pointerEvents = "auto";
-    const hit = document.elementFromPoint(x, y)?.className;
-    (el as HTMLElement).style.pointerEvents = "";
-    return hit;
-  }, [box.x + 6, box.y + box.height / 2]);
+  const onTop = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.className, [box.x + 6, box.y + box.height / 2]);
   expect(onTop).toBe("ui-abbr-tip");
 
+  // A reader can move onto the tip, across the gap, and it stays.
+  await page.mouse.move(box.x + 6, box.y + box.height / 2, { steps: 4 });
+  await page.waitForTimeout(300);
+  await expect(tip).toBeVisible();
+
+  // Escape hides it where the pointer is, and leaves the comparison open.
+  await page.keyboard.press("Escape");
+  await expect(tip).toBeHidden();
+  await expect(comparison(page)).toBeVisible();
+
+  // Away and back: it shows again.
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(300);
+  await label.locator("abbr").hover();
+  await expect(tip).toBeVisible();
   await page.mouse.move(0, 0);
   await expect(tip).toBeHidden();
 });
