@@ -18,7 +18,7 @@ taxonomy-band-principal = Principal
 # kind=name note="A level band; slug director_plus"
 taxonomy-band-director-plus = Director+
 # kind=name note="A metro, region or country RoleBand groups by; slug silicon_valley"
-taxonomy-place-silicon-valley = Silicon Valley
+taxonomy-place-silicon-valley = Bay Area
 # kind=name note="A metro, region or country RoleBand groups by; slug pacific_northwest"
 taxonomy-place-pacific-northwest = Pacific Northwest
 # kind=name note="A metro, region or country RoleBand groups by; slug new_york"

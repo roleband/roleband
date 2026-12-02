@@ -223,6 +223,11 @@ def test_the_model_may_choose_only_the_companies_it_was_given():
 # --------------------------------------------------------------------------- #
 
 
+@pytest.mark.parametrize("query", ["product manager bay area", "product manager silicon valley"])
+def test_the_bay_area_parses_by_either_name(query):
+    assert parse(query).location_group == ["silicon_valley"]
+
+
 def test_a_country_name_inside_another_word_is_not_a_location():
     # Bounded matching fixes names EMBEDDED in longer words. It cannot fix
     # genuine lexical ambiguity — "a china shop" really does contain the whole

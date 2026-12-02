@@ -23,7 +23,7 @@ US = "?country=US&level=staff"
 
 
 def _posting(req: str, company: str = "google", **over) -> Job:
-    """An open staff product manager in Silicon Valley at `company`. A posting
+    """An open staff product manager in the Bay Area at `company`. A posting
     carries its place's whole parent chain, as the enricher writes it."""
     over.setdefault("dedupe_key", f"{company}:{req}")
     over.setdefault("location_groups", ["silicon_valley", "united_states", "north_america"])

@@ -93,7 +93,7 @@ const catalog = scopeCatalogFixture({
     { slug: "staff", order: 2, default_enabled: true, selected: true, new: false, count: 7, decoder: { acme: { company_wide: "L6" } } },
   ],
   locations: [
-    { slug: "silicon_valley", display: "Silicon Valley", default_enabled: true, selected: true, new: false, count: 6, kind: "metro", parent: "united_states", uncovered_by: [], prominent: true },
+    { slug: "silicon_valley", display: "Bay Area", default_enabled: true, selected: true, new: false, count: 6, kind: "metro", parent: "united_states", uncovered_by: [], prominent: true },
     { slug: "united_states", display: "United States", default_enabled: true, selected: false, new: false, count: 9, kind: "country", parent: null, uncovered_by: [], prominent: true },
     { slug: "europe", display: "Europe", default_enabled: false, selected: false, new: false, count: 5, kind: "region", parent: null, uncovered_by: ["acme"], prominent: true },
     // Tracked, and one source cannot be asked about it — the case the coverage

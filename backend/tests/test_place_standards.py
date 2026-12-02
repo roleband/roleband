@@ -158,6 +158,12 @@ def test_a_metro_stands_for_the_city_it_is_named_after():
     assert [p["kind"] for p in search_places("new york")["places"]] == ["metro"]
 
 
+def test_the_bay_area_is_found_by_its_own_name_and_by_the_one_outsiders_use():
+    for query in ("bay area", "silicon valley", "silicon"):
+        top = search_places(query)["places"][0]
+        assert (top["slug"], top["display"]) == ("silicon_valley", "Bay Area"), query
+
+
 def test_a_union_is_offered_beside_the_places():
     assert [u["slug"] for u in search_places("eu")["unions"]] == ["european_union"]
     assert [u["slug"] for u in search_places("european")["unions"]] == ["european_union"]

@@ -99,7 +99,7 @@ test("the place line shows the posting's places and no area tags", async ({ page
   const meta = detail(page).locator(".job-meta");
   await expect(meta.getByText("Mountain View, CA", { exact: true })).toBeVisible();
   await expect(meta.getByText("Redmond, WA", { exact: true })).toBeVisible();
-  for (const area of ["Silicon Valley", "Pacific Northwest", "United States", "North America"]) {
+  for (const area of ["Bay Area", "Pacific Northwest", "United States", "North America"]) {
     await expect(detail(page).locator(".jd-hero").getByText(area, { exact: true })).toHaveCount(0);
   }
   await expect(meta.locator(".ui-badge")).toHaveCount(0);

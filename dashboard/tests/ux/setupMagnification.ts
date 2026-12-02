@@ -226,7 +226,7 @@ async function walkSetup(page: Page, at: (screen: Screen) => Promise<void>, { pl
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "Where do you want to work?" })).toBeVisible();
   await page.getByLabel("Where are you based?").fill("silicon");
-  await page.getByRole("button", { name: "Add Silicon Valley" }).click();
+  await page.getByRole("button", { name: "Add Bay Area" }).click();
   await settle("where");
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "Which disciplines?" })).toBeVisible();

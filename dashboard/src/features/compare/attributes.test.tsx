@@ -48,7 +48,7 @@ describe("comparison attributes", () => {
     const sunnyvale = job({ locations: ["Sunnyvale, CA, USA"], location_groups: ["silicon_valley", "united_states", "north_america"] });
     const { container } = render(<>{ATTRIBUTES.map((a) => <div key={a.key}>{a.label}: {a.render(sunnyvale)}</div>)}</>);
     expect(container).toHaveTextContent("Sunnyvale, CA, USA");
-    for (const area of ["Silicon Valley", "United States", "North America", "Regions"]) {
+    for (const area of ["Bay Area", "United States", "North America", "Regions"]) {
       expect(container, area).not.toHaveTextContent(area);
     }
   });

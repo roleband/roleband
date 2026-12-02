@@ -50,6 +50,8 @@ def _bounded_needles() -> dict[str, tuple[str, ...]]:
         country = BY_SLUG.get(slug)
         if country is not None:
             needles.update(country.aliases)
+        if meta.get("kind") == "metro":
+            needles.update(meta.get("aliases", ()))
         out[slug] = tuple(sorted(filter(None, needles), key=len, reverse=True))
     return out
 

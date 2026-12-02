@@ -105,7 +105,7 @@ test("one page scroll: the hero leaves, and the page rests against the search ba
   // Two clicks from the pinned rail — open the group, choose the value — and
   // neither of them scrolls back up (groups rest closed).
   await rail.getByRole("button", { name: "Location", exact: true }).click();
-  await rail.getByRole("checkbox", { name: "Silicon Valley" }).check();
+  await rail.getByRole("checkbox", { name: "Bay Area" }).check();
   await expect(page.getByText("Valley Group PM")).toBeVisible();
 });
 

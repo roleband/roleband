@@ -232,7 +232,7 @@ describe("the board filter register", () => {
       expect(screen.getByRole("button", { name })).toHaveAttribute("aria-expanded", "false");
     }
     // Nothing chosen, so a closed group offers nothing — not one row.
-    for (const label of ["Silicon Valley", "Staff", "OpenAI", msg("vocab-track-management")]) {
+    for (const label of ["Bay Area", "Staff", "OpenAI", msg("vocab-track-management")]) {
       expect(screen.queryByLabelText(label)).toBeNull();
     }
 
@@ -240,7 +240,7 @@ describe("the board filter register", () => {
     // reader narrows by every session still lead the column.
     await openGroup(user, "Location");
     expect(screen.getByRole("button", { name: "Location" })).toHaveAttribute("aria-expanded", "true");
-    await user.click(screen.getByLabelText("Silicon Valley"));
+    await user.click(screen.getByLabelText("Bay Area"));
     expect(update).toHaveBeenCalledWith({ location_group: ["silicon_valley"], offset: 0 });
   });
 
@@ -323,7 +323,7 @@ describe("the board filter register", () => {
     expect(screen.queryByLabelText("United States")).toBeNull();
     // Its two metros survive at the TOP level, since the parent they nest
     // under is not offered.
-    for (const metro of ["Silicon Valley", "New York"]) {
+    for (const metro of ["Bay Area", "New York"]) {
       expect(screen.getByLabelText(metro)).toBeInTheDocument();
       expect(screen.getByLabelText(metro).closest(".check-row")).not.toHaveClass("is-child");
     }
@@ -338,7 +338,7 @@ describe("the board filter register", () => {
     renderFilters({ facets: withoutTotal as Facets });
     await openGroup(user, "Location");
     expect(screen.getByLabelText("United States")).toBeInTheDocument();
-    expect(screen.getByLabelText("Silicon Valley")).toBeInTheDocument();
+    expect(screen.getByLabelText("Bay Area")).toBeInTheDocument();
   });
 
   it("nests a metro under the country it belongs to, by position and nothing else", async () => {
@@ -353,7 +353,7 @@ describe("the board filter register", () => {
     // Here `united_states` (4) narrows a 9-role board, so it is offered, and
     // its metros indent under it.
     expect(screen.getByLabelText("United States").closest(".check-row")).not.toHaveClass("is-child");
-    expect(screen.getByLabelText("Silicon Valley").closest(".check-row")).toHaveClass("is-child");
+    expect(screen.getByLabelText("Bay Area").closest(".check-row")).toHaveClass("is-child");
   });
 
   it("selects a whole group from the expanded Select all, sorted selected-first then by count", async () => {
@@ -361,7 +361,7 @@ describe("the board filter register", () => {
     const facets: Facets = {
       ...facetsFixture,
       total: 9,
-      location_groups: { silicon_valley: { display: "Silicon Valley", parent: null }, uk: { display: "UK", parent: null } },
+      location_groups: { silicon_valley: { display: "Bay Area", parent: null }, uk: { display: "UK", parent: null } },
       counts: { ...facetsFixture.counts, location_group: { silicon_valley: 1, uk: 2 } },
     };
     const { update } = renderFilters({ facets });
