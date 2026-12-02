@@ -2257,6 +2257,69 @@
   padding-inline-start: calc(var(--app-control-sm) + var(--app-space-2));
 }
 
+/* Motion: a moved card travels (boardTravel.ts), a ticked step finishes
+   (rowMotion.ts). Scripts measure and move; these rules give the travelling
+   card its place above the board and draw the finish. Under reduced motion
+   the scripts play nothing and none of these attributes is set. */
+
+/* A card on its way rides above the columns it crosses, as a carried one
+   does. */
+.app-tile[data-travelling="travel"] {
+  z-index: 2;
+}
+
+/* A list that closes up holds a layer over itself for the copies of the
+   rows that leave it; the copies take no room and no pointer. */
+.app-ws-steps,
+.app-upnext-list {
+  position: relative;
+}
+
+.app-row-ghosts {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* A ticked step: its ring fills and its tick comes in (the tick's own
+   `data-tick`, ui/Button.css) while its words quieten, then it fades, fast,
+   so it is nearly gone before the rows under it rise into its place
+   (rowTiming in rowMotion.ts). A done step opened again fades out where it
+   was listed, as fast. */
+.app-row-ghosts > [data-ghost="finish"] {
+  animation: app-row-fade var(--app-duration-fast) var(--app-ease) var(--app-duration-fast) both;
+}
+
+.app-row-ghosts > [data-ghost="leave"] {
+  animation: app-row-fade var(--app-duration-fast) var(--app-ease) both;
+}
+
+[data-ghost="finish"] :is(.app-ws-step-words, .app-upnext-what) {
+  animation: app-words-quiet var(--app-duration-fast) var(--app-ease) both;
+}
+
+/* A step opened again, in its place among the open ones: once the list has
+   opened for it, its words come back as its ring empties (the tick's own
+   `data-tick`, ui/Button.css). */
+.app-ws-step-list > li[data-arriving] .app-ws-step-words {
+  animation: app-words-quiet var(--app-duration-fast) var(--app-ease) calc(var(--app-duration-slow) - var(--app-duration-fast)) both reverse;
+}
+
+/* The done count rises into its place by transform, which an inline box
+   does not take. */
+.app-ws-done-count {
+  display: inline-block;
+}
+
+@keyframes app-row-fade {
+  to { opacity: 0; }
+}
+
+@keyframes app-words-quiet {
+  to { opacity: 0.5; }
+}
+
 /* The open steps, one under another, and the line that adds the next one
    under the last. */
 .app-ws-steps,
@@ -2824,24 +2887,86 @@
 
 /* Outcome. */
 /* Back from a role opened here: the card or row it was opened from, or the
-   one a link on its posting swapped in, wears the ring for a moment, so the eye finds
-   where it was (patterns/Cover marks the link with data-returned). A card moved
-   on the Board wears the same ring in the place its new column puts it. */
-:is(.app-tile, .app-list-row, .app-upnext-item):has(a[data-returned]),
-.app-tile[data-landed] {
-  outline: var(--app-ring-width) solid var(--app-action);
-  outline-offset: var(--app-ring-offset);
-  animation: app-returned 2.4s ease-out forwards;
+   one a link on its posting swapped in, wears a mark for a moment, so the eye
+   finds where it was (patterns/Cover marks the link with data-returned for
+   RETURNED_MS, which the mark's fade ends with). A card moved on the Board
+   wears it in the place its new column puts it.
+   The mark is drawn inside the thing's own edge, in the action colour, as
+   wide as a match's edge, on a layer that fades: a ring at an offset stands
+   apart from a card's border or a row's dividers and reads as a second edge.
+   The layer leaves what lies under it alone (a hover's lift or ground, a
+   travel's shadow, a closed posting's warning edge). A return by the
+   keyboard is not marked: the focus ring of the link it lands on says as
+   much (patterns/Cover). */
+.app-tile:has(a[data-returned])::after,
+.app-tile[data-landed]::after,
+.app-upnext-item:has(a[data-returned])::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border: var(--app-ring-width) solid var(--app-action);
+  border-radius: inherit;
+  pointer-events: none;
 }
 
+/* An Up next row's edges are its dividers, the one above it and its own. */
+.app-upnext-item:has(a[data-returned])::after {
+  inset: -1px 0;
+}
+
+/* A List row is a table row, which its cells draw: each carries its slice of
+   the one ring over its dividers, and the tools cell pinned over the rest
+   carries its own, so the pinned cell never covers the mark. */
+.app-list-row:has(a[data-returned]) > :not(.app-list-actions, .app-list-margin) {
+  position: relative;
+}
+
+.app-list-row:has(a[data-returned]) > :not(.app-list-margin)::after {
+  content: "";
+  position: absolute;
+  inset: -1px 0;
+  border-block: var(--app-ring-width) solid var(--app-action);
+  pointer-events: none;
+}
+
+.app-list-row:has(a[data-returned]) > :first-child::after {
+  border-left: var(--app-ring-width) solid var(--app-action);
+}
+
+.app-list-row:has(a[data-returned]) > .app-list-actions::after {
+  border-right: var(--app-ring-width) solid var(--app-action);
+}
+
+.app-tile:has(a[data-returned])::after,
+.app-upnext-item:has(a[data-returned])::after,
+.app-list-row:has(a[data-returned]) > :not(.app-list-margin)::after {
+  animation: app-returned 1.2s var(--app-ease) forwards;
+}
+
+/* A card moved on the Board is also seen travelling there, so its mark holds
+   through the travel and a moment after, then fades, and BoardView's
+   LANDED_MS takes it away as the fade ends. */
+.app-tile[data-landed]::after {
+  animation: app-landed var(--app-duration-slow) var(--app-ease) calc(var(--app-duration-slow) + 400ms) forwards;
+}
+
+/* Held for two thirds of its span, then faded. */
 @keyframes app-returned {
-  0%, 60% { outline-color: var(--app-action); }
-  100% { outline-color: transparent; }
+  0%, 67% { opacity: 1; }
+  100% { opacity: 0; }
 }
 
+@keyframes app-landed {
+  to { opacity: 0; }
+}
+
+/* Reduced motion: the mark holds still for the same span, and its timer
+   takes it away. */
 @media (prefers-reduced-motion: reduce) {
-  :is(.app-tile, .app-list-row, .app-upnext-item):has(a[data-returned]),
-  .app-tile[data-landed] {
+  .app-tile:has(a[data-returned])::after,
+  .app-tile[data-landed]::after,
+  .app-upnext-item:has(a[data-returned])::after,
+  .app-list-row:has(a[data-returned]) > :not(.app-list-margin)::after {
     animation: none;
   }
 }

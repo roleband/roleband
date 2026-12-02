@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, RefObject } from "react";
 import type { ApplicationCard } from "../../api";
 import type { StageSlug } from "../../copy/vocabulary";
@@ -76,7 +76,11 @@ function release(element: Element, pointerId: number) {
 
 /** The drag's state outside React: the press, the click latch and the frame.
  *  One per board, made once, so the handlers of every render share it. */
-function cardDragMachine(scroller: RefObject<HTMLElement | null>, show: (state: CardDragState | null) => void) {
+function cardDragMachine(
+  scroller: RefObject<HTMLElement | null>,
+  show: (state: CardDragState | null) => void,
+  letGo: (card: ApplicationCard) => void,
+) {
   let held: Press | null = null;
   let swallow = false;
   let frame: number | null = null;
@@ -129,7 +133,10 @@ function cardDragMachine(scroller: RefObject<HTMLElement | null>, show: (state: 
     const was = held;
     held = null;
     if (was) release(was.element, was.pointerId);
-    if (was?.moved) show(null);
+    if (was?.moved && !was.dropped) {
+      letGo(was.card);
+      show(null);
+    }
     return was;
   };
 
@@ -160,6 +167,12 @@ function cardDragMachine(scroller: RefObject<HTMLElement | null>, show: (state: 
         if (Math.hypot(held.x - held.startX, held.y - held.startY) < THRESHOLD) return;
         held.moved = true;
         capture(held.element, held.pointerId);
+        // A card taken in hand takes the focus from wherever an earlier act
+        // left it (the card a role was opened from, a menu's button), as a
+        // press anywhere else on the page does: a key pressed after the drop
+        // would light the keyboard's ring there.
+        const active = document.activeElement;
+        if (active instanceof HTMLElement && active !== document.body) active.blur();
       }
       schedule();
     },
@@ -184,6 +197,7 @@ function cardDragMachine(scroller: RefObject<HTMLElement | null>, show: (state: 
       held.dropped = true;
       if (frame !== null) cancelAnimationFrame(frame);
       frame = null;
+      letGo(held.card);
       show(null);
     },
     unmount() {
@@ -202,13 +216,17 @@ function cardDragMachine(scroller: RefObject<HTMLElement | null>, show: (state: 
 
 /** Drag the board's cards between its columns. `scroller` is the board's
  *  scrolling box: drop targets are read inside it, and a drag held at its
- *  edge scrolls it. */
+ *  edge scrolls it. `onLetGo` hears of a carried card let go, by a drop or
+ *  not, while it is still drawn where the pointer left it. */
 export function useCardDrag(
   scroller: RefObject<HTMLElement | null>,
   onDrop: (card: ApplicationCard, stage: StageSlug) => void,
+  onLetGo?: (card: ApplicationCard) => void,
 ) {
   const [drag, setDrag] = useState<CardDragState | null>(null);
-  const [machine] = useState(() => cardDragMachine(scroller, setDrag));
+  const letGo = useRef(onLetGo);
+  letGo.current = onLetGo;
+  const [machine] = useState(() => cardDragMachine(scroller, setDrag, (card) => letGo.current?.(card)));
   // Escape drops nothing: the card goes back where it was.
   useEscapeLayer(drag != null, () => machine.giveUp());
   useEffect(() => () => machine.unmount(), [machine]);
