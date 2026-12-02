@@ -7,6 +7,7 @@ import { expect, mockGet, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 import { jobFixture, jobListFixture, statusFixture } from "../../src/test/fixtures";
 import { deepList, detail, installBoardRoutes, twoJobList } from "./boardHarness";
+import { coveredTop } from "./geometry";
 
 test.beforeEach(async ({ page }) => {
   await installBoardRoutes(page);
@@ -299,6 +300,38 @@ test("a page chosen from the keyboard keeps focus in the pager while the next pa
   await expect(current).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(pager.getByRole("button", { name: msg("shared-pager-page", { page: 3 }) })).toBeFocused();
+});
+
+test("a page chosen at the foot of the list opens at its first row, in full under the column head", async ({ page }) => {
+  // The next page answers slowly, so the screen shows its shorter skeleton
+  // while it loads: a scroll left where the click found it is clipped to that
+  // skeleton and the page opens part way down, its first row under the head.
+  // A short window, so the skeleton overflows it as it does a laptop's.
+  await page.setViewportSize({ width: 1600, height: 600 });
+  await mockGet(page, "/api/jobs?**", async (route) => {
+    const offset = Number(new URL(route.request().url()).searchParams.get("offset") ?? 0);
+    if (offset > 0) await new Promise((resolve) => setTimeout(resolve, 400));
+    return route.fulfill({
+      json: {
+        ...jobListFixture,
+        total: 216,
+        items: Array.from({ length: 20 }, (_, i) => ({
+          ...jobFixture,
+          id: 2000 + offset + i,
+          title: `Role ${offset + i} Group Product Manager`,
+        })),
+      },
+    });
+  });
+  await page.goto("/");
+  await expect(page.locator(".job-row")).toHaveCount(20);
+  await page.locator(".main").evaluate((main) => { main.scrollTop = main.scrollHeight; });
+
+  const pager = page.getByRole("navigation", { name: msg("shared-pager-label") });
+  await pager.getByRole("button", { name: msg("shared-pager-page", { page: 2 }) }).click();
+  const first = page.locator(".job-row").first();
+  await expect(first).toContainText("Role 20 Group Product Manager");
+  await expect.poll(() => coveredTop(first)).toBe(0);
 });
 
 /* The row is a two-line grid, and the city gets the room it needs.
