@@ -202,9 +202,17 @@ test("Est. TC opens its full words on hover, above the rows below it, and holds 
   const onTop = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.className, [box.x + 6, box.y + box.height / 2]);
   expect(onTop).toBe("ui-abbr-tip");
 
-  // A reader can move onto the tip, across the gap, and it stays.
-  await page.mouse.move(box.x + 6, box.y + box.height / 2, { steps: 4 });
-  await page.waitForTimeout(300);
+  // A reader can move onto the tip at any speed: the pointer stops halfway
+  // across the gap, far longer than a tooltip's usual grace, and the tip stays.
+  const short = (await label.locator(".ui-abbr-short").boundingBox())!;
+  expect(box.y, "the tip opens below the label").toBeGreaterThan(short.y + short.height);
+  const x = box.x + 6;
+  await page.mouse.move(x, short.y + short.height - 1);
+  await page.mouse.move(x, (short.y + short.height + box.y) / 2);
+  await page.waitForTimeout(600);
+  await expect(tip).toBeVisible();
+  await page.mouse.move(x, box.y + box.height / 2);
+  await page.waitForTimeout(600);
   await expect(tip).toBeVisible();
 
   // Escape hides it where the pointer is, and leaves the comparison open.

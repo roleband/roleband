@@ -1,11 +1,10 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { Abbr, LEAVE_GRACE_MS } from "./Abbr";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { Abbr } from "./Abbr";
 
 const isOpen = (tip: Element) => tip.hasAttribute("data-open");
 const tipOf = (abbr: Element) => abbr.querySelector(".ui-abbr-tip")!;
 
-afterEach(() => vi.useRealTimers());
 
 describe("Abbr", () => {
   it("shows the short form, carries the full words in its own tip, and speaks only the full words", () => {
@@ -22,30 +21,23 @@ describe("Abbr", () => {
     expect(isOpen(tipOf(abbr))).toBe(false);
   });
 
-  it("opens on hover, and stays open while the pointer crosses onto the tip", () => {
-    vi.useFakeTimers();
+  it("opens on hover, stays while the pointer is on the tip, and closes when it leaves both", () => {
     render(<Abbr short="Est. TC" full="Estimated total compensation" />);
     const abbr = document.querySelector("abbr")!;
     const tip = tipOf(abbr);
 
     fireEvent.pointerEnter(abbr);
     expect(isOpen(tip)).toBe(true);
-    // Off the short form, through the gap, onto the tip: still open.
-    fireEvent.pointerLeave(abbr);
-    act(() => { vi.advanceTimersByTime(LEAVE_GRACE_MS - 1); });
+    // The tip is inside the abbr: moving from the short form onto it (the
+    // gap is bridged in Abbr.css; tests/ux/compare.spec.ts crosses it slowly)
+    // is movement within, not a leave.
+    fireEvent.pointerOver(tip, { relatedTarget: abbr.querySelector(".ui-abbr-short") });
     expect(isOpen(tip)).toBe(true);
-    fireEvent.pointerEnter(abbr);
-    act(() => { vi.advanceTimersByTime(LEAVE_GRACE_MS); });
-    expect(isOpen(tip), "the tip holds itself open").toBe(true);
-
-    // Away for good: it closes once the grace has run.
     fireEvent.pointerLeave(abbr);
-    act(() => { vi.advanceTimersByTime(LEAVE_GRACE_MS); });
     expect(isOpen(tip)).toBe(false);
   });
 
   it("hides on Escape without the pointer moving, and shows again on the next entry", () => {
-    vi.useFakeTimers();
     render(<Abbr short="Est. TC" full="Estimated total compensation" />);
     const abbr = document.querySelector("abbr")!;
     const tip = tipOf(abbr);
@@ -53,13 +45,11 @@ describe("Abbr", () => {
     fireEvent.pointerEnter(abbr);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(isOpen(tip)).toBe(false);
-    // Crossing within the grace is not a new entry: it stays hidden.
-    fireEvent.pointerLeave(abbr);
-    fireEvent.pointerEnter(abbr);
+    // Moving within it does not undo the Escape.
+    fireEvent.pointerOver(abbr.querySelector(".ui-abbr-short")!, { relatedTarget: tip });
     expect(isOpen(tip)).toBe(false);
 
     fireEvent.pointerLeave(abbr);
-    act(() => { vi.advanceTimersByTime(LEAVE_GRACE_MS); });
     fireEvent.pointerEnter(abbr);
     expect(isOpen(tip)).toBe(true);
   });

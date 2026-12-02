@@ -1,7 +1,8 @@
 import { type RefObject, useLayoutEffect } from "react";
 import { placeLeft, placeTop } from "./place";
 
-const GAP = 7;
+/** Space between the trigger and the tip. Abbr.css bridges it. */
+export const GAP = 7;
 const MARGIN = 8;
 /** The tip stylesheets' width cap, repeated where a hung tip narrows it to its host. */
 const MAX_WIDTH = "320px, calc(100vw / var(--page-zoom, 1) - 40px)";
@@ -39,8 +40,11 @@ export function useTipPlacement(
       if (host) panel.style.maxWidth = `min(${from.width}px, ${MAX_WIDTH})`;
       else panel.style.removeProperty("max-width");
       const options = { gap: GAP, margin: MARGIN, align };
-      panel.style.top = `${placeTop(from, panel.offsetHeight, window.innerHeight, options)}px`;
+      const top = placeTop(from, panel.offsetHeight, window.innerHeight, options);
+      panel.style.top = `${top}px`;
       panel.style.left = `${placeLeft(from, panel.offsetWidth, window.innerWidth, options)}px`;
+      // Which side of the trigger it landed on, for a tip that bridges the gap.
+      panel.dataset.side = top >= from.bottom ? "below" : "above";
     };
     place();
     // A scroll anywhere (a dialog's own included) moves the trigger under it.

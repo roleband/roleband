@@ -41,6 +41,26 @@
   display: none;
 }
 
+/* The tip reaches back across the gap to the short form (GAP in
+   useTipPlacement, plus its own border), on whichever side it opened. The
+   pointer crossing to it is then always on the abbreviation or on the tip,
+   however slowly it moves, so the tip never closes on the way. */
+.ui-abbr-tip::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  height: 8px;
+}
+
+.ui-abbr-tip[data-side="below"]::before {
+  bottom: 100%;
+}
+
+.ui-abbr-tip[data-side="above"]::before {
+  top: 100%;
+}
+
 /* It fades in from just above where it lands. */
 @starting-style {
   .ui-abbr-tip[data-open] {
