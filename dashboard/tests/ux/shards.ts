@@ -16,24 +16,30 @@ export function uxShard(env: NodeJS.ProcessEnv = process.env): Shard | undefined
   return { index, total };
 }
 
+/** The weight of each of `files`: its recorded time, or for a file with none
+ *  the median of the recorded ones, so a new spec is still run and a stale
+ *  weights file only costs balance, never coverage. */
+export function specWeights(files: string[], weights: Record<string, number>): Record<string, number> {
+  const known = files.map((file) => weights[file]).filter((weight) => weight !== undefined).sort((a, b) => a - b);
+  const fallback = known.length ? known[Math.floor(known.length / 2)] : 1;
+  return Object.fromEntries(files.map((file) => [file, weights[file] ?? fallback]));
+}
+
 /** The spec files split into `total` shards of about equal recorded time.
  *
  *  Playwright's own `--shard` cuts the test list into runs of equal COUNT, in
  *  file order, so the heavy specs that sort late all land on the last shard.
  *  Here each file goes whole, heaviest first, to the shard with the least time
- *  so far. A file with no recorded time weighs the median, so a new spec is
- *  still run and a stale weights file only costs balance, never coverage. Ties
- *  break by name and by shard number, so every runner computes the same split.
+ *  so far, weighed by `specWeights`. Ties break by name and by shard number, so
+ *  every runner computes the same split.
  */
 export function splitSpecs(files: string[], weights: Record<string, number>, total: number): string[][] {
-  const known = files.map((file) => weights[file]).filter((weight) => weight !== undefined).sort((a, b) => a - b);
-  const fallback = known.length ? known[Math.floor(known.length / 2)] : 1;
-  const weightOf = (file: string) => weights[file] ?? fallback;
-  const order = [...new Set(files)].sort((a, b) => weightOf(b) - weightOf(a) || (a < b ? -1 : a > b ? 1 : 0));
+  const weight = specWeights(files, weights);
+  const order = [...new Set(files)].sort((a, b) => weight[b] - weight[a] || (a < b ? -1 : a > b ? 1 : 0));
   const shards = Array.from({ length: total }, () => ({ time: 0, files: [] as string[] }));
   for (const file of order) {
     const lightest = shards.reduce((best, shard) => (shard.time < best.time ? shard : best));
-    lightest.time += weightOf(file);
+    lightest.time += weight[file];
     lightest.files.push(file);
   }
   return shards.map((shard) => shard.files.sort());

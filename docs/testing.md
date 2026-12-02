@@ -338,9 +338,12 @@ own server with a strict port; an existing server is refused.
 `ROLEBAND_UX_SHARD=INDEX/TOTAL` runs one CI shard: whole spec files, balanced by
 the seconds each took in a recorded run (`tests/ux/shard-weights.json`). A spec
 with no recorded time weighs the median, so a stale file costs only balance. To
-refresh it, download the `playwright-results-*` artifacts of a green `dashboard`
-run and run `node scripts/ux-shard-weights.mjs <dir>/*/*/results.json` from
-`dashboard/`. A spec too heavy to balance fails `src/test/ux-shards.test.ts`;
+refresh it, download the `playwright-results-*` artifacts of one green `dashboard`
+run on a commit that has every current spec, and run
+`node scripts/ux-shard-weights.mjs <dir>/*/*/results.json` from `dashboard/`. The
+script adds up every report it is given, so it refuses reports that leave a spec
+file untimed in a project (a missing shard artifact) or time a test twice (the
+reports of two runs). A spec too heavy to balance fails `src/test/ux-shards.test.ts`;
 split it.
 
 `--docker-browsers` (for `all`, `dashboard` or `ux`) runs the checked build and
