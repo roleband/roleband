@@ -245,11 +245,11 @@ class TestRecovery:
         return journal
 
     def test_a_migrated_database_is_put_back_and_the_migrated_one_kept(self, retained, monkeypatch):
-        from tests.test_windows_migration import PREVIOUS, _heads, _prepare
+        from tests.test_windows_migration import PREVIOUS, _heads, _prepared
         from tracker.platform.embedded_db import ensure_server, stop_server
 
         journal = self._failed_update(retained)
-        assert _prepare(retained).returncode == 0, "the new version migrates behind its checkpoint"
+        _prepared(retained, "the new version migrates behind its checkpoint")
         assert _heads(retained) != [PREVIOUS]
         record = json.loads((retained / "recovery" / "pre-migration.json").read_text(encoding="utf-8"))
         assert record["update_id"] == journal.read(retained)["id"]
@@ -273,10 +273,10 @@ class TestRecovery:
             self, retained, monkeypatch):
         """0.1.2 to 0.1.3 migrates, then fails; 0.1.4 takes it over and Windows does not install it; the person
         installs 0.1.2 again by hand. 0.1.2 puts back the database from before 0.1.3's migration."""
-        from tests.test_windows_migration import PREVIOUS, _heads, _prepare
+        from tests.test_windows_migration import PREVIOUS, _heads, _prepared
 
         journal = self._failed_update(retained)
-        assert _prepare(retained).returncode == 0, "the new version migrates behind its checkpoint"
+        _prepared(retained, "the new version migrates behind its checkpoint")
         assert _heads(retained) != [PREVIOUS]
         journal.settle(retained, "0.1.3", prepared=False)
         journal.begin(retained, from_version="0.1.3", to_version="0.1.4", package=retained.parent / "next.msix",

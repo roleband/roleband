@@ -88,6 +88,11 @@ def raw(port, method, path, body=None, headers=None):
         connection.close()
 
 
+def not_running(service, now):
+    """Why the API is not running yet: its readiness line, then its log."""
+    return f"{service.readiness(now)}\n{service.log.read_text(encoding='utf-8')}"
+
+
 def test_real_api_signs_control_and_browser_responses_and_keeps_committed_state_after_stop(database):
     from tracker.platform.embedded_db import run_psql
 
@@ -108,7 +113,7 @@ def test_real_api_signs_control_and_browser_responses_and_keeps_committed_state_
             while service.state != RUNNING and time.monotonic() - started < startup_budget:
                 await asyncio.sleep(0.1)
                 await service.tend(time.monotonic() - started)
-            assert service.state == RUNNING, service.log.read_text(encoding="utf-8")
+            assert service.state == RUNNING, not_running(service, time.monotonic() - started)
             client = Client(root)
             assert client.endpoint.endswith(f".localhost:{port}")
             host = client.endpoint.removeprefix("http://")
@@ -154,7 +159,7 @@ def test_real_api_signs_control_and_browser_responses_and_keeps_committed_state_
                 while service.state != RUNNING and time.monotonic() - began < startup_budget:
                     await asyncio.sleep(.1)
                     await service.tend(time.monotonic() - began)
-                assert service.state == RUNNING, service.log.read_text(encoding="utf-8")
+                assert service.state == RUNNING, not_running(service, time.monotonic() - began)
                 replacement = Client(root)
                 assert replacement.secret != old.secret
                 assert replacement.endpoint != old.endpoint
@@ -196,7 +201,7 @@ def test_a_restarted_api_keeps_the_engines_browser_address_and_open_tabs(databas
         while service.state != RUNNING and time.monotonic() - began < startup_budget:
             await asyncio.sleep(.1)
             await service.tend(time.monotonic() - began)
-        assert service.state == RUNNING, service.log.read_text(encoding="utf-8")
+        assert service.state == RUNNING, not_running(service, time.monotonic() - began)
 
     def signed_read(browser, endpoint):
         header = authorization(browser["secret"], browser["key_id"], "GET", "/api/settings/locale", endpoint)

@@ -513,3 +513,21 @@ def test_test_clusters_take_the_locale_the_settings_resolve(monkeypatch):
     finally:
         monkeypatch.undo()
         get_settings.cache_clear()
+
+
+@pytest.mark.parametrize(("code", "stderr", "said"), [
+    (1, 'ERROR:  relation "gone" does not exist\nLINE 1: SELECT * FROM gone', 'psql failed (exit 1): ERROR:  relation "gone" does not exist'),
+    (2, "", "psql failed (exit 2): no output"),
+    # STATUS_DLL_NOT_FOUND: a Windows client that could not load its libraries prints nothing.
+    (3221225781, "", "psql failed (exit 3221225781, 0xC0000135): no output"),
+    (-9, "", "psql failed (signal 9): no output"),
+])
+def test_a_failed_psql_says_how_it_ended_even_when_it_printed_nothing(tmp_path, monkeypatch, code, stderr, said):
+    from tracker.platform import embedded_db
+
+    (tmp_path / ("psql.exe" if os.name == "nt" else "psql")).write_text("")
+    monkeypatch.setattr(embedded_db.subprocess, "run",
+                        lambda argv, **_: subprocess.CompletedProcess(argv, code, "", stderr))
+    with pytest.raises(embedded_db.EmbeddedDbError) as raised:
+        embedded_db.run_psql("postgresql://127.0.0.1:9/roleband", tmp_path, "SELECT 1")
+    assert str(raised.value) == said

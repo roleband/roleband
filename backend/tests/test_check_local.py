@@ -124,6 +124,22 @@ def test_a_windows_suite_shard_cuts_the_suite_lane_selection(tmp_path):
             runner.windows_tests(tmp_path, lane, "1/2")
 
 
+@pytest.mark.parametrize(("stall", "dumped"), [(1, True), (30, False)])
+def test_a_stalled_windows_test_prints_where_it_waits_and_runs_on(tmp_path, monkeypatch, stall, dumped):
+    """The Windows lanes' pytest command, run as they run it (xdist workers): a test past the stall limit
+    prints its own frame into the log the step keeps, and still passes; one inside the limit prints nothing."""
+    (tmp_path / "test_stall.py").write_text(
+        "import time\n\n\ndef test_waits_on_a_server_that_never_answers():\n    time.sleep(2.5)\n")
+    monkeypatch.setattr(runner, "STALL_DUMP_SECONDS", stall)
+    (tmp_path / "report").mkdir()
+    argv = runner.windows_pytest(sys.executable, tmp_path / "report", 1, ["test_stall.py"])
+    env = {key: value for key, value in os.environ.items() if not key.startswith("PYTEST_")}
+    done = subprocess.run(argv, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=120)
+    log = done.stdout + done.stderr
+    assert done.returncode == 0, log
+    assert ("in test_waits_on_a_server_that_never_answers" in log) is dumped, log
+
+
 @pytest.mark.parametrize("value", ["0/4", "5/4", "4", "a/4", "1/", "-1/4"])
 def test_a_shard_outside_its_count_is_refused(value):
     with pytest.raises(runner.argparse.ArgumentTypeError):

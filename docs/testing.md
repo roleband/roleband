@@ -293,7 +293,9 @@ selects specific pytest files or cases instead.
 `--windows-lane checkpoints|engine|suite|native` runs one CI lane (`suite` is the rest of the backend suite, which the
 Windows app's engine runs too), `--windows-lane suite --shard INDEX/TOTAL` runs one CI shard of it, cut by test
 file as the backend workflow cuts the Linux suite, and `--backend-workers`
-sets the pytest worker count (default four). Each run uses a short directory under
+sets the pytest worker count (default four). A test still running after two minutes
+prints every thread's stack into `pytest.log` and runs on, so a stalled wait names
+where it waits. Each run uses a short directory under
 `%SystemDrive%\rb` for PostgreSQL, native test scratch space and reports. The bundled
 PostgreSQL needs short-name aliases for non-ASCII paths. Keep scratch on a volume
 that creates them. The runner stops its throwaway clusters, releases successful
