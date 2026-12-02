@@ -91,6 +91,16 @@ def test_a_time_that_is_not_a_finite_count_of_seconds_is_refused(backend, tmp_pa
     assert faults == [f"{run}: a test in these files has a time that is not a finite count of seconds: tests/test_alpha.py"]
 
 
+def test_finite_times_whose_sum_overflows_are_refused_even_when_the_median_would_hide_it(backend, tmp_path):
+    runs = [_run(tmp_path / "fast", 1.0), _run(tmp_path / "middle", 2.0), _run(tmp_path / "huge")]
+    _report(runs[2] / "windows-test-results-suite-3", [("tests.test_alpha", "test_three", 1e308),
+                                                       ("tests.test_alpha", "test_four", 1e308)])
+    weights, faults = suite_weights(runs, backend, FILES)
+    assert weights == {}
+    assert faults == [
+        f"{runs[2]}: a test in these files has a time that is not a finite count of seconds: tests/test_alpha.py"]
+
+
 def test_no_run_or_an_empty_folder_writes_nothing(backend, tmp_path):
     assert suite_weights([], backend, FILES) == ({}, ["give at least one run"])
     empty = tmp_path / "empty"

@@ -78,6 +78,7 @@ def run_seconds(run: Path, backend: Path, files: set[str]) -> tuple[dict[str, fl
                 untimed.add(test_file)
                 continue
             seconds[test_file] = seconds.get(test_file, 0.0) + taken
+    untimed.update(name for name, total in seconds.items() if not math.isfinite(total))
     faults = []
     if not reports:
         faults.append("holds no pytest.xml")
