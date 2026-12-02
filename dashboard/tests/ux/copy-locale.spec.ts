@@ -1,7 +1,8 @@
-import { expect, test, type Page } from "./fixtures";
+import { expect, test, viewChoices, type Page } from "./fixtures";
 import { unbracketed } from "./pseudoScan";
 import { installEveryRoute } from "./routesHarness";
 import { msg } from "../../src/test/msg";
+import { MENU } from "../../src/navigation";
 
 /* Languages, switched live (docs/copy.md, section 6).
  *
@@ -110,6 +111,8 @@ test.describe("the pseudo locale", () => {
 
   test("after a live switch, the shell and every migrated message are bracketed on every route (the rest is reported)", async ({ page }, info) => {
     await installEveryRoute(page);
+    // The walk reaches every route through the rail, so every place is listed.
+    await viewChoices(page, Object.fromEntries(MENU.map((entry) => [`sidebar.${entry.id}`, true])));
     await locale(page, { language: "en", region: null });
     await page.addInitScript(() => localStorage.setItem("roleband.copy-check", "1"));
     await page.goto("/settings/preferences");
