@@ -23,6 +23,7 @@ import { blocksFor, type Block } from "./notesBlocks";
 import type { NotesVersion } from "../../api";
 import { mergeNotes } from "./notesMerge";
 import { NotesToolbar, type BarKeys } from "./NotesToolbar";
+import { dragPastEdge } from "./notesDragEdge";
 import { NotesVersions } from "./NotesVersions";
 import { pictureFiles, readablePaste } from "./notesPaste";
 
@@ -340,6 +341,7 @@ export default function NotesEditor({ jobId, notes, onSave, loadVersions, tools,
       Markdown.configure({ markedOptions: { gfm: true, breaks: true } }),
       slashMenu,
       barShortcuts,
+      dragPastEdge,
     ],
     content: draft.pending ?? notes ?? "",
     contentType: "markdown",
