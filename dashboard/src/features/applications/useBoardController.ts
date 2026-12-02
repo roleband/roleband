@@ -4,6 +4,7 @@ import { useJobWorkspace } from "../../context/JobWorkspace";
 import { useSaveCommand } from "../../context/useSaveCommand";
 import type { StageSlug } from "../../copy/vocabulary";
 import { useAsyncResource, useRefetchOn } from "../../hooks/useAsyncResource";
+import { holdRead } from "../../hooks/useRoleSaves";
 import { useToast } from "../../ui";
 import {
   applicationsChangeFailed,
@@ -42,7 +43,9 @@ export function useBoardController({ said }: { said?: (title: string, stage: Sta
   const { toast } = useToast();
   const saveRole = useSaveCommand();
 
-  const board = useAsyncResource<ApplicationBoard>((signal) => api.applications(signal), []);
+  // A read answered while a write to any role is in flight may undo what the
+  // board painted for it: that role's last write reads the board again.
+  const board = useAsyncResource<ApplicationBoard>((signal) => api.applications(signal), [], { hold: () => holdRead() });
   const { mutate, refresh } = board;
   // A star, a stage or a step set on any surface changes the board.
   useRefetchOn(favVersion, refresh);
