@@ -75,9 +75,9 @@ jobs:
       fail-fast: false
       matrix:
         # The suite lane is the rest of the backend suite, split by test file across
-        # four runners with the backend lane's cut (`--shard` in backend/conftest.py).
-        # The hash places files unevenly, so a shard count is chosen by the largest
-        # shard it leaves; SUITE_SHARDS below names the same count.
+        # four runners by the seconds each file takes on Windows (`--shard-weights` in
+        # backend/conftest.py, tests/windows-suite-weights.json); a file the weights do
+        # not name keeps the backend lane's path hash. SUITE_SHARDS below names the count.
         include:
           - lane: checkpoints
           - lane: engine

@@ -5,6 +5,7 @@ a test that falls to no shard, or to both, would go unseen or run twice."""
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import shutil
 import subprocess
@@ -126,6 +127,51 @@ def test_a_shard_with_none_of_the_selection_passes_and_an_empty_selection_does_n
         assert len(ran) == (3 if index == owner else 0)
     done, ran = _run(project, "-n", workers, "-m", "not odd and odd", f"--shard={owner}/2")
     assert done.returncode == 5, done.stdout + done.stderr
+    assert not ran
+
+
+def test_weighted_shards_put_each_file_heaviest_first_on_the_lightest_shard_whatever_the_order():
+    seconds = {"tests/test_a.py": 9, "tests/test_b.py": 5, "tests/test_c.py": 4, "tests/test_d.py": 3, "tests/test_e.py": 3}
+    placed = root_conftest.weighted_shards(seconds, 2)
+    assert placed == {"tests/test_a.py": 1, "tests/test_b.py": 2, "tests/test_c.py": 2,
+                      "tests/test_d.py": 1, "tests/test_e.py": 2}
+    assert root_conftest.weighted_shards(dict(reversed(seconds.items())), 2) == placed
+    loads = [sum(value for name, value in seconds.items() if placed[name] == shard) for shard in (1, 2)]
+    assert loads == [12, 12]
+
+
+@pytest.mark.parametrize("workers", ["0", "2"])
+def test_weights_place_the_files_they_name_and_the_rest_keep_their_hash(project, workers):
+    """A heavy file alone fills its shard, the light ones it names fill the other, and a file the
+    weights do not name goes where its path hash sends it; together the shards still run all once."""
+    named = [f"tests/{name}" for name in FILES[:6]]
+    weights = {named[0]: 100.0, **{name: 1.0 for name in named[1:]}}
+    (project / "weights.json").write_text(json.dumps(weights))
+    _, everything = _run(project, "-n", workers)
+    shards = {}
+    for index in (1, 2):
+        done, ran = _run(project, "-n", workers, f"--shard={index}/2", "--shard-weights=weights.json")
+        assert done.returncode == 0, done.stdout + done.stderr
+        shards[index] = {nodeid.split("::")[0] for nodeid in ran}
+    assert set().union(*shards.values()) == {nodeid.split("::")[0] for nodeid in everything}
+    assert not shards[1] & shards[2]
+    unnamed = {f"tests/{name}" for name in FILES[6:]}
+    assert shards[1] - unnamed == {named[0]}
+    assert shards[2] - unnamed == set(named[1:])
+    for path in unnamed:
+        assert path in shards[root_conftest.shard_of(path, 2)]
+
+
+@pytest.mark.parametrize(("args", "said"), [
+    (["--shard-weights=weights.json"], "--shard-weights places files only with --shard"),
+    (["--shard=1/2", "--shard-weights=missing.json"], "--shard-weights cannot read missing.json"),
+    (["--shard=1/2", "--shard-weights=weights.json"], "--shard-weights takes a JSON object of test file to seconds"),
+])
+def test_unusable_weights_are_refused_before_anything_runs(project, args, said):
+    (project / "weights.json").write_text(json.dumps({"tests/test_alpha.py": "slow"}))
+    done, ran = _run(project, "-n", "0", *args)
+    assert done.returncode == 4, done.stdout + done.stderr
+    assert said in done.stderr
     assert not ran
 
 

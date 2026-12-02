@@ -118,7 +118,7 @@ def test_a_windows_suite_shard_cuts_the_suite_lane_selection(tmp_path):
         (tmp_path / "tests" / name).touch()
     whole = runner.windows_tests(tmp_path, "suite")
     # The same selection, the ignores included, so a shard never runs a native suite.
-    assert runner.windows_tests(tmp_path, "suite", "2/3") == [*whole, "--shard=2/3"]
+    assert runner.windows_tests(tmp_path, "suite", "2/3") == [*whole, "--shard=2/3", "--shard-weights=tests/windows-suite-weights.json"]
     for lane in ("checkpoints", "engine", "native", "all"):
         with pytest.raises(ValueError, match="only the suite lane"):
             runner.windows_tests(tmp_path, lane, "1/2")
