@@ -98,6 +98,22 @@ export async function hiddenEdges(locator: Locator): Promise<Edges> {
   });
 }
 
+/** How many pixels at the top of the element are hidden, read down its middle:
+ *  by something painted over it (a pinned bar or column head) or by the window's
+ *  top edge. 0 when its top edge shows. A clip `hiddenEdges` counts is not this:
+ *  a pinned head is no clipping box, it only paints on top. */
+export async function coveredTop(locator: Locator): Promise<number> {
+  return locator.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    for (let y = Math.ceil(box.top); y < box.bottom; y += 1) {
+      const hit = y >= 0 ? document.elementFromPoint(x, y) : null;
+      if (hit && el.contains(hit)) return Math.max(0, Math.round(y - box.top));
+    }
+    return Math.round(box.height);
+  });
+}
+
 /** Fails, naming the sides, unless the whole element can be seen. */
 export async function expectFullyVisible(locator: Locator, what: string) {
   await expect(locator).toBeVisible();

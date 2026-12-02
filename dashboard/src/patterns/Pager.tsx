@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 import { Button } from "../ui";
 import "./Pager.css";
 import { sharedPagerLabel, sharedPagerPage } from "../copy/gen/shared";
@@ -22,12 +22,20 @@ let chosenPage: number | null = null;
 
 /** The page numbers, the current one marked as the chosen tab is. Nothing
  *  when everything fits on one page. Offset state (including reconciliation
- *  after a count shrinks) stays with its query. */
-export function Pager({ total, pageSize, offset, onOffsetChange }: {
+ *  after a count shrinks) stays with its query.
+ *
+ *  `scrollContainer` is the scroll of a screen whose content is the paged
+ *  list: a chosen page brings it back to its top, so the page starts at its
+ *  first row under the pinned toolbar and column head. Left where it was, the
+ *  scroll is clipped to the shorter skeleton the screen shows while the page
+ *  loads, and the new page opens part way down with its first row under the
+ *  head. A list paged inside a longer screen passes none. */
+export function Pager({ total, pageSize, offset, onOffsetChange, scrollContainer }: {
   total: number;
   pageSize: number;
   offset: number;
   onOffsetChange: (offset: number) => void;
+  scrollContainer?: RefObject<HTMLElement | null>;
 }) {
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const page = Math.min(pages, Math.floor(offset / pageSize) + 1);
@@ -69,6 +77,7 @@ export function Pager({ total, pageSize, offset, onOffsetChange }: {
                   aria-label={sharedPagerPage({ page: slot })}
                   onClick={() => {
                     chosenPage = slot;
+                    scrollContainer?.current?.scrollTo?.({ top: 0, behavior: "instant" });
                     onOffsetChange((slot - 1) * pageSize);
                   }}
                 >
