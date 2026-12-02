@@ -41,7 +41,7 @@ cffi==2.1.0
     #   curl-cffi
 charset-normalizer==3.4.9
     # via requests
-click==8.4.2
+click==8.5.1
     # via
     #   import-linter
     #   uvicorn
@@ -173,7 +173,7 @@ psycopg2-binary==2.9.13
     # via -r requirements.txt
 py-serializable==2.1.0
     # via cyclonedx-python-lib
-pycparser==3.0
+pycparser==3.12
     # via cffi
 pydantic==2.13.4
     # via
@@ -272,7 +272,7 @@ typing-extensions==4.16.0
     #   sqlalchemy
     #   starlette
     #   typing-inspection
-typing-inspection==0.4.2
+typing-inspection==0.4.5
     # via
     #   fastapi
     #   pydantic
