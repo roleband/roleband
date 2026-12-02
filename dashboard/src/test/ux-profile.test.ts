@@ -5,7 +5,7 @@ import { uxProfile } from "../../tests/ux/runProfile";
 describe("browser execution profiles", () => {
   it("runs a local built app with strict collection and the local worker default", () => {
     const profile = uxProfile({ ROLEBAND_UX_MODE: "build", ROLEBAND_UX_PORT: "5187" });
-    expect(profile.command).toBe("npm run build && npm run preview -- --host 127.0.0.1 --port 5187 --strictPort");
+    expect(profile.command).toBe("npm run build && npm run preview -- --host 127.0.0.1 --port 5187 --strictPort --bypass-lock");
     expect(profile.baseURL).toBe("http://127.0.0.1:5187");
     expect(profile.forbidOnly).toBe(true);
     expect(profile.workers).toBeUndefined();
@@ -13,7 +13,7 @@ describe("browser execution profiles", () => {
 
   it("previews a prepared build without rebuilding it", () => {
     const profile = uxProfile({ ROLEBAND_UX_MODE: "preview", ROLEBAND_UX_OUTPUT_DIR: "/tmp/isolated-results" });
-    expect(profile.command).toBe("npm run preview -- --host 127.0.0.1 --port 5173 --strictPort");
+    expect(profile.command).toBe("npm run preview -- --host 127.0.0.1 --port 5173 --strictPort --bypass-lock");
     expect(profile.forbidOnly).toBe(true);
     expect(profile.outputDir).toBe("/tmp/isolated-results");
   });
@@ -37,6 +37,16 @@ describe("browser execution profiles", () => {
     expect(uxProfile({ ROLEBAND_UX_MODE: mode }).apiTarget).toBe("http://127.0.0.1:9");
     expect(uxProfile({ ROLEBAND_UX_MODE: mode, VITE_API_TARGET: "http://127.0.0.1:8011" }).apiTarget)
       .toBe("http://127.0.0.1:8011");
+  });
+
+  it.each(["build", "preview"])("starts the %s mode's preview past Vite's process lock, so a killed run's lock cannot refuse the next", (mode) => {
+    const servers = uxProfile({ ROLEBAND_UX_MODE: mode }).command.split("&&").filter((step) => /npm run (dev|preview)/.test(step));
+    expect(servers).toHaveLength(1);
+    expect(servers[0]).toMatch(/npm run preview -- .*--bypass-lock/);
+  });
+
+  it("keeps Vite's process lock on a dev server, which writes the shared optimized-deps cache", () => {
+    expect(uxProfile({ ROLEBAND_UX_MODE: "dev" }).command).not.toContain("--bypass-lock");
   });
 
   it("refuses an unknown serving mode", () => {
