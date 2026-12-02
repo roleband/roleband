@@ -100,6 +100,8 @@ class ApiService:
         self._resume_at = 0.0
         self._probed_at = 0.0
         self._failures = 0
+        self._last_probe = "none yet"
+        self._last_probe_at: float | None = None
 
     @property
     def url(self) -> str:
@@ -164,19 +166,36 @@ class ApiService:
             self._listener.close()
             self._listener = None
 
-    async def _healthy(self) -> bool:
-        if self.authenticated:
-            try:
-                status, _ = await asyncio.to_thread(lambda: Client(self.data_dir).request("GET", "/api/health"))
-                return status == 200
-            except (OSError, ValueError, http.client.HTTPException):
-                return False
+    async def _healthy(self, now: float) -> bool:
+        self._last_probe_at = now
         try:
-            async with httpx.AsyncClient(timeout=3.0, trust_env=False) as client:
-                response = await client.get(self.url)
-        except httpx.HTTPError:
+            if self.authenticated:
+                status, _ = await asyncio.to_thread(lambda: Client(self.data_dir).request("GET", "/api/health"))
+            else:
+                async with httpx.AsyncClient(timeout=3.0, trust_env=False) as client:
+                    status = (await client.get(self.url)).status_code
+        except (OSError, ValueError, http.client.HTTPException, httpx.HTTPError) as error:
+            # The client's errors name what failed, never a key or a token, so the text can be logged.
+            self._last_probe = f"{type(error).__name__}: {error}"[:200]
             return False
-        return response.status_code == 200
+        self._last_probe = f"status {status}"
+        return status == 200
+
+    def readiness(self, now: float) -> str:
+        """Where the API stands, on one line: its state, how long since its start, its process, the
+        socket hand-over and the last health probe's answer. `now` is on the clock `tend` is given."""
+        parts = [self.state + (f" ({self.reason})" if self.reason else "")]
+        if self.state != STOPPED:
+            parts.append(f"{now - self._started_at:.1f} s after its last start")
+        if self.process is not None:
+            code = self.process.poll()
+            parts.append(f"pid {self.process.pid} " + ("running" if code is None else f"exited {code}"))
+        if self.shares_listener:
+            parts.append(f"socket handed to pid {self._handed_to}" if self._handed_to is not None
+                         else "socket not asked for yet")
+        ago = "" if self._last_probe_at is None else f", {now - self._last_probe_at:.1f} s ago"
+        parts.append(f"last probe: {self._last_probe}{ago}")
+        return "; ".join(parts)
 
     async def _end(self, now: float, reason: str) -> None:
         """Stop the process (if it still runs) and wait out the backoff."""
@@ -199,22 +218,23 @@ class ApiService:
             await self._end(now, EXITED)
             return
         if self.state == STARTING:
-            if await self._healthy():
+            if await self._healthy(now):
                 self._backoff = 1.0
                 self._set(RUNNING)
             elif now - self._started_at > self.start_grace:
-                logger.error("api not healthy %.0f s after its start; restarting", self.start_grace)
+                logger.error("api not healthy %.0f s after its start; restarting: %s",
+                             self.start_grace, self.readiness(now))
                 await self._end(now, UNHEALTHY)
             return
         if now - self._probed_at < self.probe_every:
             return
         self._probed_at = now
-        if await self._healthy():
+        if await self._healthy(now):
             self._failures = 0
             return
         self._failures += 1
         if self._failures >= self.failures_to_restart:
-            logger.error("api stopped answering its health check; restarting")
+            logger.error("api stopped answering its health check; restarting: %s", self.readiness(now))
             await self._end(now, UNHEALTHY)
 
     async def stop(self, grace_seconds: float = 30.0) -> None:
