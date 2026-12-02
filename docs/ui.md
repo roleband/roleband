@@ -774,6 +774,11 @@ What a screen adds:
   cancels `mousedown` so a drag starting there selects nothing; a focusable
   drag surface focuses itself in its own handler.
 
+A selection dragged out of a role's notes reaches the text's nearest edge, as in
+a native text field: above the page its start, below it its end, beside a line
+that line's near end (`notesDragEdge.ts`). The editor makes drag selections
+itself and drops a pointer outside the page, so the notes answer for it.
+
 Must stay selectable: job titles, descriptions, requirement prose, company
 names, locations, requisition ids, apply URLs, every pay figure, dates, error
 text, diagnostics, field values and explanatory note sentences. A heading over
