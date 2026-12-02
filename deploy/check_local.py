@@ -359,7 +359,7 @@ def windows_tests(backend: Path, lane: str, part: str | None = None) -> list[str
 
 
 #: A Windows test still running after this many seconds prints every thread's stack into the step log
-#: and runs on, so a wait that stalls names where it waits. It sits well above the slowest passing test.
+#: and runs on, so a wait that stalls names where it waits.
 STALL_DUMP_SECONDS = 120
 
 
