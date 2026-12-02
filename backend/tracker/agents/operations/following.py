@@ -45,6 +45,7 @@ from tracker.company_store import (
     CompanyError,
     ensure_builtins,
     get_tracked_companies,
+    set_scan_on_schedule,
 )
 from tracker.db.models import TrackedCompany
 from tracker.workflows.company_follow import Applied, apply_selection
@@ -216,7 +217,10 @@ async def find(session: AsyncSession, params: CompanyFindInput) -> CompanyFindRe
     seen = {hit.slug for _, hit in named} | hidden
     listed, listed_total = search_directory(params.query, limit=params.limit + len(seen))
     others: list[tuple[int, FoundCompany]] = [
-        (_directory_rank(needle, company.display, company.board_token), _found(company.slug, company.display, None))
+        (
+            _directory_rank(needle, company.display, company.board_token),
+            _found(company.slug, company.display, tracked.get(company.slug)),
+        )
         for company in listed if company.slug not in seen
     ]
     groups: tuple[list[tuple[int, FoundCompany]], ...] = (named, others)
@@ -244,11 +248,12 @@ class CompanyFollowInput(Shape):
             "approval_required answer, sent back exactly, and only after the person said yes to it."
         ),
     )
-    scan_on_schedule: bool = Field(
-        default=True,
+    scan_on_schedule: bool | None = Field(
+        default=None,
         description=(
             "Only for a company read at the person's direction: true scans it on the regular schedule, "
-            "false only when the person asks."
+            "false only when the person asks. Left out, a first follow scans on schedule and a later "
+            "one keeps the choice made before."
         ),
     )
 
@@ -376,6 +381,14 @@ async def follow(session: AsyncSession, params: CompanyFollowInput, outcome: Fol
             details={"field": "company", "reason": "not_followable"},
         )
     needs = _needs(slug, row)
+    directed = company_direction(slug, row) is not None
+    if params.scan_on_schedule is False and not directed:
+        raise OperationError(
+            "invalid_input",
+            "This company is scanned on the regular schedule once followed; only a company read at "
+            "the person's direction can be scanned only when they ask.",
+            details={"field": "scan_on_schedule", "reason": "scanned_on_schedule"},
+        )
     agreements: list[_Agreed] = []
     if needs.any:
         expected = agreement_text(display, walled=needs.walled, directed=needs.directed)
@@ -402,7 +415,8 @@ async def follow(session: AsyncSession, params: CompanyFollowInput, outcome: Fol
                 details={"field": "agreement", "agreement": expected},
             )
         agreements.append(_Agreed(
-            slug, expected, AGREEMENT_LOCALE, params.scan_on_schedule if needs.directed else True,
+            slug, expected, AGREEMENT_LOCALE,
+            params.scan_on_schedule is not False if needs.directed else True,
         ))
     was_followed = bool(row is not None and row.enabled)
     try:
@@ -413,13 +427,19 @@ async def follow(session: AsyncSession, params: CompanyFollowInput, outcome: Fol
             details={"field": "company", "reason": str(error)},
         ) from None
     followed = applied.tracked[slug]
+    rescheduled = False
+    # An agreement just recorded carries the choice; an older one keeps its
+    # own unless the call names a new one.
+    if directed and not agreements and params.scan_on_schedule is not None:
+        rescheduled = followed.scan_on_schedule != params.scan_on_schedule
+        followed = await set_scan_on_schedule(session, slug, params.scan_on_schedule)
     outcome.applied = applied
     outcome.agreed = bool(agreements)
     outcome.result = CompanyFollowResult(
         slug=slug,
         name=followed.display,
         followed=True,
-        changed=not was_followed,
+        changed=not was_followed or rescheduled,
         agreement=agreements[0].text if agreements else None,
         readable=followed.status == "active" and bool(followed.adapter),
     )
@@ -451,9 +471,13 @@ class FollowActivity:
     def entry(self, before: object, result: BaseModel) -> Changed:
         if isinstance(result, CompanyFollowResult):
             return Changed(
-                Said("company.followed", f"Followed {result.name}", {"company": result.slug}),
+                Said(
+                    "company.followed", f"Followed {result.name}", {"company": result.slug, "name": result.name},
+                ),
                 (FieldChange("agreement", None, result.agreement),) if result.agreement is not None else (),
             )
         if isinstance(result, CompanyUnfollowResult):
-            return Changed(Said("company.unfollowed", f"Unfollowed {result.name}", {"company": result.slug}))
+            return Changed(Said(
+                "company.unfollowed", f"Unfollowed {result.name}", {"company": result.slug, "name": result.name},
+            ))
         raise TypeError(f"a follow answers a follow result, not {type(result).__name__}")

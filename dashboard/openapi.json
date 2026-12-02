@@ -45369,10 +45369,16 @@
           "x-text": "record"
          },
          "scan_on_schedule": {
-          "default": true,
-          "description": "Only for a company read at the person's direction: true scans it on the regular schedule, false only when the person asks.",
-          "title": "Scan On Schedule",
-          "type": "boolean"
+          "anyOf": [
+           {
+            "type": "boolean"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "Only for a company read at the person's direction: true scans it on the regular schedule, false only when the person asks. Left out, a first follow scans on schedule and a later one keeps the choice made before.",
+          "title": "Scan On Schedule"
          }
         },
         "required": [],

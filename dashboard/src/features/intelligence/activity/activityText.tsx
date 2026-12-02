@@ -195,11 +195,13 @@ export function entryText(entry: ActivityEntry, { plain = false }: { plain?: boo
   if (recipe && topic === "recipe.drafted") {
     return <Msg of={activityDraftedRecipe} elems={{ recipe: <Content text={recipe} /> }} />;
   }
-  if (company && topic === "company.followed") {
-    return <Msg of={activityFollowedCompany} elems={{ company: <Content text={companyName(company)} /> }} />;
-  }
-  if (company && topic === "company.unfollowed") {
-    return <Msg of={activityUnfollowedCompany} elems={{ company: <Content text={companyName(company)} /> }} />;
+  if (company && (topic === "company.followed" || topic === "company.unfollowed")) {
+    // A company followed after the screen loaded its names is not among
+    // them yet; the entry carries the name it had when it was written.
+    const known = companyName(company);
+    const name = known === company ? (text(subject.name) ?? company) : known;
+    const of = topic === "company.followed" ? activityFollowedCompany : activityUnfollowedCompany;
+    return <Msg of={of} elems={{ company: <Content text={name} /> }} />;
   }
   if (topic === "duplicates.decided" && typeof subject.decided === "number" && typeof subject.left === "number") {
     const { decided, left } = subject;

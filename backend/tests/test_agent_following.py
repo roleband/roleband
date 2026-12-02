@@ -187,6 +187,18 @@ async def test_find_says_a_company_it_cannot_read_is_not_followable(engine, api_
     assert tesla["followable"] is False
 
 
+async def test_find_says_a_company_found_by_its_board_is_followed(engine, api_client):
+    """Fin is on Intercom's board: "intercom" finds it by the board alone,
+    and the answer still says the person follows it."""
+    response, body = await _find(api_client, "intercom")
+    fin = next(company for company in _data(response, body)["companies"] if company["slug"] == "fin")
+    assert fin["followed"] is False
+    _data(*await _follow(api_client, "fin"))
+    response, body = await _find(api_client, "intercom")
+    fin = next(company for company in _data(response, body)["companies"] if company["slug"] == "fin")
+    assert (fin["followed"], fin["needs_agreement"]) == (True, False)
+
+
 async def test_find_refuses_a_one_letter_query(engine, api_client):
     response, body = await _find(api_client, "g")
     _refused(response, body, "invalid_input")
@@ -215,7 +227,9 @@ async def test_a_follow_starts_collecting_as_the_screens_does(engine, api_client
     assert engine["role_discovery"] == [[PLAIN]]
 
     [first, again] = await _changes(db_session, COMPANIES_FOLLOW.id)
-    assert first.subject == {"topic": "company.followed", "company": PLAIN}
+    # The name rides along: a screen that loaded its company names before
+    # this follow does not know it yet.
+    assert first.subject == {"topic": "company.followed", "company": PLAIN, "name": "SpaceX"}
     assert first.action_group == "controlling_collection"
     assert again.subject == first.subject
 
@@ -286,6 +300,30 @@ async def test_a_directed_company_keeps_the_persons_scan_choice(engine, api_clie
     row = await _row(db_session, DIRECTED)
     assert row is not None and row.enabled
     assert (row.consent_text, row.scan_on_schedule) == (text, False)
+
+    # Agreed already: a later follow changes the choice only when it names one.
+    response, body = await _follow(api_client, DIRECTED)
+    assert _data(response, body)["changed"] is False
+    row = await _row(db_session, DIRECTED)
+    assert row is not None and row.scan_on_schedule is False
+
+    response, body = await _follow(api_client, DIRECTED, scan_on_schedule=True)
+    data = _data(response, body)
+    assert (data["changed"], data["agreement"]) == (True, None)
+    row = await _row(db_session, DIRECTED)
+    assert row is not None and (row.scan_on_schedule, row.consent_text) == (True, text)
+
+    response, body = await _follow(api_client, DIRECTED, scan_on_schedule=True)
+    assert _data(response, body)["changed"] is False
+
+
+async def test_only_a_directed_company_can_skip_the_schedule(engine, api_client, db_session):
+    before = await _roster(db_session)
+    text = agreement_text("Google DeepMind", walled=True, directed=False)
+    response, body = await _follow(api_client, WALLED, agreement=text, scan_on_schedule=False)
+    error = _refused(response, body, "invalid_input")
+    assert error["details"] == {"field": "scan_on_schedule", "reason": "scanned_on_schedule"}
+    assert await _roster(db_session) == before
 
 
 async def test_a_company_no_one_can_follow_is_not_found(engine, api_client, db_session):

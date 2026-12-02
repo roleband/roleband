@@ -255,6 +255,22 @@ describe("ActivityScreen: the inspector", () => {
     expect(row).toHaveTextContent("Its careers site limits automated collection.");
   });
 
+  it("names a company the screen did not know of yet by the name the entry carries, not its slug", async () => {
+    // Followed after the screen loaded its company names: they hold no name for it.
+    expect(companyName("veterinary-practice-partners")).toBe("veterinary-practice-partners");
+    vi.mocked(api.agentActivityEntry).mockResolvedValue(entry({
+      id: 79, occurred_at: ago(5), operation: "companies.unfollow", kind: "change",
+      summary: "engine words, not the screen's",
+      subject: { topic: "company.unfollowed", company: "veterinary-practice-partners", name: "Veterinary Practice Partners" },
+      changes: [],
+    }));
+    renderScreen("/settings/intelligence/activity?entry=79");
+
+    await waitFor(() => expect(within(inspector()).getByRole("heading", { level: 2 }))
+      .toHaveTextContent(msg("activity-unfollowed-company", { company: "Veterinary Practice Partners" })));
+    expect(inspector()).not.toHaveTextContent("veterinary-practice-partners");
+  });
+
   it("says so when a link names an entry the log does not hold, and shows no other", async () => {
     vi.mocked(api.agentActivityEntry).mockRejectedValue(new ApiError("gone", 404, "activity-entry-not-found"));
     renderScreen("/settings/intelligence/activity?entry=999");

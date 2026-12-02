@@ -18912,10 +18912,9 @@ export interface operations {
                     agreement?: string | null;
                     /**
                      * Scan On Schedule
-                     * @description Only for a company read at the person's direction: true scans it on the regular schedule, false only when the person asks.
-                     * @default true
+                     * @description Only for a company read at the person's direction: true scans it on the regular schedule, false only when the person asks. Left out, a first follow scans on schedule and a later one keeps the choice made before.
                      */
-                    scan_on_schedule?: boolean;
+                    scan_on_schedule?: boolean | null;
                 };
             };
         };
