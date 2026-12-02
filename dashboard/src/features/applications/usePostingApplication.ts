@@ -4,6 +4,7 @@ import { useJobWorkspace } from "../../context/JobWorkspace";
 import { useSaveCommand } from "../../context/useSaveCommand";
 import type { StageSlug } from "../../copy/vocabulary";
 import { useAsyncResource, useRefetchOn, type AsyncResource } from "../../hooks/useAsyncResource";
+import { holdRead } from "../../hooks/useRoleSaves";
 import { useToast } from "../../ui";
 import {
   applicationsMoveUndo,
@@ -127,6 +128,9 @@ export function usePostingApplication(
           throw error;
         }),
     [jobId, wanted],
+    // A read answered while a newer write to the role is in flight may list
+    // what that write changes as it was: the role's last write reads again.
+    { hold: () => jobId != null && holdRead(jobId) },
   );
   const { mutate, refresh } = detail;
   const reread = useCallback(() => refresh({ preserveData: true }), [refresh]);

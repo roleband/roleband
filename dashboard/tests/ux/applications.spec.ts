@@ -1115,14 +1115,6 @@ test("a ticked next step fills its tick and fades while the steps under it close
   const movable = ".app-ws-step-list > li, .app-ws-step-add, .app-ws-done-toggle";
 
   // Two ticks a person makes in a row: the second while the first still plays.
-  // The role's read after the first write waits for the second: a read
-  // answered between the two brings the second step back for a moment, a
-  // race of the reads this test is not about.
-  let holdReads = true;
-  await mockGet(page, "/api/applications/202", async (route) => {
-    if (holdReads) await expect.poll(() => stepWrites.length).toBeGreaterThanOrEqual(2);
-    return route.fallback();
-  });
   const firstTick = await centreOf(tickOf(page, "Email the recruiter"));
   const secondTick = await centreOf(tickOf(page, "Send the portfolio"));
   await page.evaluate(() => {
@@ -1154,7 +1146,6 @@ test("a ticked next step fills its tick and fades while the steps under it close
   const fold = cover.locator(".app-ws-done-toggle");
   await expect(fold).toHaveText(msg("applications-ws-next-done-fold", { count: 2 }));
   await expect(tickOf(page, "Book the reference call")).toBeFocused();
-  holdReads = false;
 
   // Opened again, a done step leaves the done list and takes its place among the open ones.
   await fold.click();
@@ -1167,6 +1158,105 @@ test("a ticked next step fills its tick and fades while the steps under it close
   foldsClean(await foldSeen(page), "a step opened again");
   await expect(fold).toHaveText(msg("applications-ws-next-done-fold", { count: 1 }));
   await expect.poll(() => stepWrites.at(-1)).toEqual({ 2022: { done: false } });
+});
+
+/** Forces a role's read to race the next write to it: the first read of
+ *  `readPath` from now on (the one that follows the first tick's write) waits
+ *  until the write of `secondStep` is in the air, and that write waits until
+ *  the read has been answered and the page has drawn it. */
+async function raceReadWithWrite(page: Page, readPath: string, secondStep: number) {
+  const race = { readHeld: false, writeSent: false, readAnswered: false };
+  page.on("requestfinished", (request) => {
+    if (race.readHeld && request.method() === "GET" && new URL(request.url()).pathname === readPath) race.readAnswered = true;
+  });
+  await mockGet(page, readPath, async (route) => {
+    if (!race.readHeld) {
+      race.readHeld = true;
+      await expect.poll(() => race.writeSent, { timeout: 15_000 }).toBe(true);
+    }
+    return route.fallback();
+  });
+  await mockApi(page, "PATCH", `/api/jobs/*/pursuit/steps/${secondStep}`, async (route) => {
+    race.writeSent = true;
+    await expect.poll(() => race.readAnswered, { timeout: 15_000 }).toBe(true);
+    await frames(page, 6);
+    return route.fallback();
+  });
+  return race;
+}
+
+/** Records the texts of `selector` on every change to the page from now on,
+ *  leaving out the fading copies a finished row plays out as. */
+async function watchTexts(page: Page, selector: string) {
+  await page.evaluate((selector) => {
+    const seen: string[][] = [];
+    (window as unknown as { textsSeen: string[][] }).textsSeen = seen;
+    const read = () => seen.push(Array.from(document.querySelectorAll(selector))
+      .filter((one) => !one.closest("[data-ghost]"))
+      .map((one) => one.textContent ?? ""));
+    read();
+    new MutationObserver(read).observe(document.body, { childList: true, subtree: true, characterData: true });
+  }, selector);
+}
+
+/** Whether `text` showed again after it first left the texts `watchTexts` saw. */
+async function cameBack(page: Page, text: string) {
+  const seen = await page.evaluate(() => (window as unknown as { textsSeen: string[][] }).textsSeen);
+  const shows = (texts: string[]) => texts.some((one) => one.includes(text));
+  expect(shows(seen[0]), `${text} shows when the watch starts`).toBe(true);
+  const left = seen.findIndex((texts) => !shows(texts));
+  expect(left, `${text} leaves`).toBeGreaterThan(0);
+  return seen.slice(left).some(shows);
+}
+
+test("a step ticked while the role's read after the first tick is out stays gone when that read is answered before its write lands", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "phones are not supported");
+  const { stepWrites } = await installPipeline(page, [cards[0], twoSteps(), cards[2]]);
+  await page.goto("/company/stripe/job/202?tab=workspace");
+  const cover = posting(page);
+  const list = ".app-ws-steps > .app-ws-step-list .app-ws-step-words";
+  const open = cover.locator(list);
+  await expect(open).toHaveText(["Email the recruiter", "Send the portfolio", "Book the reference call"]);
+  const race = await raceReadWithWrite(page, "/api/applications/202", 2022);
+  await watchTexts(page, list);
+
+  await tickOf(page, "Email the recruiter").click();
+  await expect.poll(() => race.readHeld, "the role is read again once the first write lands").toBe(true);
+  await tickOf(page, "Send the portfolio").click();
+  await expect.poll(() => stepWrites).toEqual([{ 2021: { done: true } }, { 2022: { done: true } }]);
+  expect(race.readAnswered, "the read was answered while the second write was in flight").toBe(true);
+  await expect(open).toHaveText(["Book the reference call"]);
+  await expect(cover.locator(".app-ws-done-toggle")).toHaveText(msg("applications-ws-next-done-fold", { count: 2 }));
+  expect(await cameBack(page, "Send the portfolio"), "the read answered under the second write never brings its step back").toBe(false);
+});
+
+test("a row ticked in Up next while the board's read after the first tick is out stays gone when that read is answered before its write lands", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "phones are not supported");
+  const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
+  const { stepWrites } = await installPipeline(page, [
+    { ...cards[1], steps: [
+      stepFixture({ id: 2021, text: "Email the recruiter", due: tomorrow }),
+      stepFixture({ id: 2022, text: "Send the portfolio", due: tomorrow }),
+      stepFixture({ id: 2023, text: "Book the reference call", due: tomorrow }),
+    ] },
+    cards[2],
+  ]);
+  await page.goto("/pipeline/up-next");
+  const list = ".app-upnext-item[data-kind='step']";
+  const rows = page.locator(list);
+  await expect(rows).toHaveCount(3);
+  const race = await raceReadWithWrite(page, "/api/applications", 2022);
+  await watchTexts(page, list);
+  const tick = (step: string) => page.getByRole("button", { name: msg("applications-upnext-done-label", { step }) });
+
+  await tick("Email the recruiter").click();
+  await expect.poll(() => race.readHeld, "the board is read again once the first write lands").toBe(true);
+  await tick("Send the portfolio").click();
+  await expect.poll(() => stepWrites).toEqual([{ 2021: { done: true } }, { 2022: { done: true } }]);
+  expect(race.readAnswered, "the read was answered while the second write was in flight").toBe(true);
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Book the reference call");
+  expect(await cameBack(page, "Send the portfolio"), "the read answered under the second write never brings its row back").toBe(false);
 });
 
 test("under reduced motion a ticked step is a cut: nothing plays, and the steps and the focus end where they do with motion", async ({ page }, testInfo) => {

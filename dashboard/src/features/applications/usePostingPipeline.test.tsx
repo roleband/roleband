@@ -62,6 +62,12 @@ vi.mock("./NotesEditor", () => ({
   },
 }));
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => { resolve = res; });
+  return { promise, resolve };
+}
+
 const TITLE = "Staff Product Manager, API";
 const DAY = 86_400_000;
 const daysAgo = (days: number) => new Date(Date.now() - days * DAY).toISOString();
@@ -516,6 +522,64 @@ describe("a role's two tabs", () => {
     expect(row(msg("applications-posting-next-step")), "said once, in the main column").toBeUndefined();
     expect(row(msg("applications-posting-due"))).toBeUndefined();
     expect(within(main()).getByText("Email the recruiter")).toBeInTheDocument();
+  });
+
+  it("keeps a second ticked step gone while the role's read that followed the first is answered before it lands", async () => {
+    const steps = [
+      { id: 21, text: "Email the recruiter" },
+      { id: 22, text: "Send the portfolio" },
+      { id: 23, text: "Book the reference call" },
+    ].map((one) => ({ ...one, kind: null, due: null, created_at: daysAgo(2), done_at: null }));
+    detail = applicationDetailFixture({
+      application: applicationCardFixture({ pursuit_id: 10, stage: "applied", stage_since: daysAgo(3), steps }),
+    });
+    // The server ticks a step when its write is answered, and a read is
+    // answered with what the server holds at that moment.
+    const tick = (stepId: number) => {
+      const current = detail!;
+      const step = current.application.steps.find((one) => one.id === stepId)!;
+      detail = {
+        ...current,
+        application: { ...current.application, steps: current.application.steps.filter((one) => one.id !== stepId) },
+        done_steps: [{ ...step, done_at: daysAgo(0) }, ...current.done_steps],
+      };
+    };
+    const secondWrite = deferred<void>();
+    vi.mocked(api.updateStep).mockImplementation(async (_jobId, stepId) => {
+      if (stepId === 22) await secondWrite.promise;
+      tick(stepId);
+      return { step: steps.find((one) => one.id === stepId)! } as Awaited<ReturnType<typeof api.updateStep>>;
+    });
+    const read = deferred<void>();
+    renderPosting(posting({ is_favorite: true, pursuit: pursuit("applied") }), "workspace");
+    const openRows = () => Array.from(
+      document.querySelectorAll(".app-ws-step-list:not(.app-ws-done *) > li:not([data-ghost]) .app-ws-step-words"),
+      (words) => words.textContent,
+    );
+    await waitFor(() => expect(openRows()).toEqual(["Email the recruiter", "Send the portfolio", "Book the reference call"]));
+    const reads = vi.mocked(api.application).mock.calls.length;
+    vi.mocked(api.application).mockImplementationOnce(async () => {
+      await read.promise;
+      return structuredClone(detail!);
+    });
+
+    const tickOf = (step: string) => within(main()).getByRole("button", { name: msg("applications-upnext-done-label", { step }) });
+    await userEvent.click(tickOf("Email the recruiter"));
+    // The first write landed and was announced: the role is read again, and
+    // that read is still in the air when the second step is ticked.
+    await waitFor(() => expect(api.application).toHaveBeenCalledTimes(reads + 1));
+    await userEvent.click(tickOf("Send the portfolio"));
+    expect(openRows()).toEqual(["Book the reference call"]);
+    await waitFor(() => expect(api.updateStep).toHaveBeenCalledTimes(2));
+
+    // Answered before the second write lands, the read still lists that step.
+    await act(async () => read.resolve());
+    expect(openRows(), "a read answered under a newer write never brings its step back").toEqual(["Book the reference call"]);
+
+    await act(async () => secondWrite.resolve());
+    await waitFor(() => expect(api.application).toHaveBeenCalledTimes(reads + 2));
+    await waitFor(() => expect(within(main()).getByText(msg("applications-ws-next-done-fold", { count: 2 }))).toBeInTheDocument());
+    expect(openRows()).toEqual(["Book the reference call"]);
   });
 
   it("opens the stage menu on M and the interview form on I, but not while typing", async () => {
