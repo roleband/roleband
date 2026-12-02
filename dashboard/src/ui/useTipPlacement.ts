@@ -2,7 +2,7 @@ import { type RefObject, useLayoutEffect } from "react";
 import { placeLeft, placeTop } from "./place";
 
 /** Space between the trigger and the tip. Abbr.css bridges it. */
-export const GAP = 7;
+const GAP = 7;
 const MARGIN = 8;
 /** The tip stylesheets' width cap, repeated where a hung tip narrows it to its host. */
 const MAX_WIDTH = "320px, calc(100vw / var(--page-zoom, 1) - 40px)";
