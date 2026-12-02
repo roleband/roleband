@@ -1667,3 +1667,68 @@ def test_a_provenance_check_skipped_by_an_earlier_failure_is_reported():
         "check the bundled Python runs only if every check before it passed, or without its install",
         "check the embedded Postgres runs only if every check before it passed, or without its install",
     ]
+
+
+#: What a provenance check step makes of each exit code of its checker: the step's own exit
+#: code and the one annotation it writes. 0 to 3 are the checkers' verdicts; 70 is a crashed
+#: checker (`scripts/freshness.py`); the rest stand for anything else, such as a killed one.
+PROVENANCE_EXITS = {
+    0: (0, "notice"), 1: (0, "warning"), 2: (1, "error"), 3: (0, "notice"),
+    70: (1, "error"), 4: (1, "error"), 127: (1, "error"), 137: (1, "error"),
+}
+
+
+def provenance_step_gaps(step: dict, scratch: Path) -> list[str]:
+    """How a provenance check step misreads its checker. Each exit code is replayed through
+    the step's own script, in the runner's default `bash -e`, with `python` standing in for
+    the checker: it prints a report line, an error line on stderr, and exits with the code."""
+    gaps = []
+    for code, (step_exit, level) in PROVENANCE_EXITS.items():
+        summary = scratch / f"summary-{code}"
+        summary.write_text("")
+        checker = f'python() {{ echo "report"; echo "Traceback: from the checker" >&2; return {code}; }}\n'
+        done = subprocess.run(["bash", "-e", "-c", checker + step["run"]], cwd=scratch,
+                              env={"PATH": os.environ["PATH"], "GITHUB_STEP_SUMMARY": str(summary)},
+                              capture_output=True, text=True, timeout=30, check=False)
+        levels = re.findall(r"^::(notice|warning|error)::", done.stdout, re.MULTILINE)
+        if (done.returncode, levels) != (step_exit, [level]):
+            gaps.append(f"{step['name']}: exit {code} ends the step {done.returncode} with {levels}")
+        elif "Traceback: from the checker" not in summary.read_text():
+            gaps.append(f"{step['name']}: exit {code} leaves the checker's stderr out of the summary")
+    return gaps
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a workflow step's shell runs on Linux runners")
+def test_each_provenance_check_step_reads_every_exit_code(tmp_path):
+    job = yaml.safe_load((WORKFLOWS / "vendored-provenance.yml").read_text())["jobs"]["check"]
+    steps = [step for step in job["steps"] if str(step.get("name", "")).startswith("check ")]
+    assert len(steps) == 3
+    assert [gap for step in steps for gap in provenance_step_gaps(step, tmp_path)] == []
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a workflow step's shell runs on Linux runners")
+def test_a_provenance_step_that_misreads_its_checker_is_reported(tmp_path):
+    """The control for the test above: no default branch, and stderr left out of the summary."""
+    step = {"name": "check x", "run": (
+        "set +e\n"
+        "python -m scripts.x | tee x.txt\n"
+        "code=${PIPESTATUS[0]}\n"
+        'cat x.txt >> "$GITHUB_STEP_SUMMARY"\n'
+        "case $code in\n"
+        '  0) echo "::notice::current" ;;\n'
+        '  1) echo "::warning::behind" ;;\n'
+        '  2) echo "::error::broken"; exit 1 ;;\n'
+        '  3) echo "::notice::unknown" ;;\n'
+        "esac\n"
+        "exit 0\n"
+    )}
+    assert provenance_step_gaps(step, tmp_path) == [
+        "check x: exit 0 leaves the checker's stderr out of the summary",
+        "check x: exit 1 leaves the checker's stderr out of the summary",
+        "check x: exit 2 leaves the checker's stderr out of the summary",
+        "check x: exit 3 leaves the checker's stderr out of the summary",
+        "check x: exit 70 ends the step 0 with []",
+        "check x: exit 4 ends the step 0 with []",
+        "check x: exit 127 ends the step 0 with []",
+        "check x: exit 137 ends the step 0 with []",
+    ]

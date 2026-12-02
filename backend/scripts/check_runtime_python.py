@@ -13,6 +13,7 @@ The verdict logic is tested offline against a copy of the release list
     1  BEHIND: move the pin to the python-build-standalone build of the newest release
     2  PIN BROKEN: a pin's archive URLs name another build than its own fields
     3  UNKNOWN: python.org could not be read; no verdict about the pins
+   70  CRASHED: the check itself failed; its traceback is on stderr (`scripts.freshness`)
 
 Usage (from `backend/`):
 
@@ -24,7 +25,6 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import sys
 import time
 import urllib.parse
 from collections.abc import Callable, Iterable, Mapping
@@ -34,6 +34,7 @@ from typing import Any
 import httpx
 
 from scripts import upstream_http
+from scripts.freshness import exit_with
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RUNTIME_PINS = ("launcher/macos/runtime.json", "launcher/windows/runtime.json")
@@ -140,4 +141,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    exit_with(main)

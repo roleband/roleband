@@ -232,6 +232,7 @@ files = [
     "packaged.py",
     "scripts/check_embedded_postgres.py",
     "scripts/check_runtime_python.py",
+    "scripts/freshness.py",
     "scripts/upstream_http.py",
     "scripts/install_pg_contrib.py",
     "scripts/package_pg_contrib.py",
