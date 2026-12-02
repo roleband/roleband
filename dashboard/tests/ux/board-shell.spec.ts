@@ -308,7 +308,7 @@ test("a page chosen at the foot of the list opens at its first row, in full unde
   // skeleton and the page opens part way down, its first row under the head.
   // A short window, so the skeleton overflows it as it does a laptop's.
   await page.setViewportSize({ width: 1600, height: 600 });
-  await page.route("/api/jobs?**", async (route) => {
+  await mockGet(page, "/api/jobs?**", async (route) => {
     const offset = Number(new URL(route.request().url()).searchParams.get("offset") ?? 0);
     if (offset > 0) await new Promise((resolve) => setTimeout(resolve, 400));
     return route.fulfill({
