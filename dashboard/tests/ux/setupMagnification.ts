@@ -402,18 +402,41 @@ export function magnificationTests({ browser, magnifies }: Engine) {
 
   test.describe("on a high-density screen", () => {
     test.use({ deviceScaleFactor: 2 });
-    // One backing pixel per screen pixel: the page's density times its zoom.
+    /* One backing pixel per screen pixel, the page's density times its zoom,
+       and the planet drawn at that density. Both are read: magnifying a
+       window of a fixed size shrinks the canvas's page size by the factor
+       the zoom grows, so a backing store left at its first size can still
+       have the right number of pixels while the planet is drawn into it at
+       the old scale.
+       The planet takes the new zoom up two frames after it changes, so the
+       reading waits in the page for a number of frames, not of seconds: on a
+       loaded machine its own drawing stretches every frame, and with them
+       each round trip a poll would make. */
+    const SHARP_WITHIN_FRAMES = 8;
     const sharpAt = async (page: Page, factor: number, when: string) => {
       const zoom = await settledZoom(page);
       expect(zoom, when).toBeCloseTo(factor, 3);
-      const off = () => page.locator("canvas.welcome-globe").evaluate((el: HTMLCanvasElement, z) => {
-        if (devicePixelRatio !== 2) return Infinity;
-        return Math.max(Math.abs(el.width - el.clientWidth * 2 * z), Math.abs(el.height - el.clientHeight * 2 * z));
-      }, zoom);
       // The canvas's page size is read in whole pixels, so its backing size is
       // known to half a page pixel at the screen's density, and a pixel more
-      // for the backing store's own rounding.
-      await expect.poll(off, { message: when, timeout: 2_000 }).toBeLessThanOrEqual(zoom + 1);
+      // for the backing store's own rounding. The planet measures its zoom
+      // from that page size too, so its scale is known to a few thousandths.
+      const backingAllowed = zoom + 1;
+      const scaleAllowed = 0.01;
+      const read = await page.locator("canvas.welcome-globe").evaluate((el: HTMLCanvasElement, [z, within, backingLimit, scaleLimit]) =>
+        new Promise<{ backing: number; scale: number }>((done) => {
+          const reading = () => devicePixelRatio !== 2 ? { backing: Infinity, scale: Infinity } : {
+            backing: Math.max(Math.abs(el.width - el.clientWidth * 2 * z), Math.abs(el.height - el.clientHeight * 2 * z)),
+            scale: Math.abs(el.getContext("2d")!.getTransform().a - 2 * z),
+          };
+          const look = (left: number) => {
+            const now = reading();
+            if ((now.backing <= backingLimit && now.scale <= scaleLimit) || left === 0) done(now);
+            else requestAnimationFrame(() => look(left - 1));
+          };
+          look(within);
+        }), [zoom, SHARP_WITHIN_FRAMES, backingAllowed, scaleAllowed] as const);
+      expect(read.backing, `${when}: backing store`).toBeLessThanOrEqual(backingAllowed);
+      expect(read.scale, `${when}: drawing scale`).toBeLessThanOrEqual(scaleAllowed);
     };
     test("the planet is drawn at the screen's own density, magnified", async ({ page }) => {
       await installSetup(page);
@@ -433,7 +456,8 @@ export function magnificationTests({ browser, magnifies }: Engine) {
        face the page has not declared yet has nothing to wait for, so the
        zoom may already be set when the planet is drawn: only the end state
        is the contract. */
-    test("a typeface that arrives late still leaves the planet sharp", async ({ page }) => {
+    /** Opens the welcome with its typeface held, and returns the release. */
+    const openWithLateTypeface = async (page: Page) => {
       await installSetup(page);
       let release = () => {};
       const held = new Promise<void>((done) => { release = done; });
@@ -442,9 +466,63 @@ export function magnificationTests({ browser, magnifies }: Engine) {
       await page.goto("/welcome");
       await expect(page.getByRole("button", { name: "Tune the radar" })).toBeVisible();
       await expect(page.locator("canvas.welcome-globe")).toBeVisible();
-      release();
-      await expect.poll(() => measuredZoom(page)).toBeCloseTo(1.3, 3);
+      // Watched in the page from before the release, a frame at a time: a
+      // poll's round trips are as slow as the planet's frames on a loaded
+      // machine. The bound only turns a typeface that never magnifies into a
+      // reading instead of the test's own timeout.
+      await page.evaluate((frames) => {
+        const zoom = () => {
+          const box = document.createElement("div");
+          box.style.cssText = "position:fixed;left:0;top:0;width:100px;height:1px;visibility:hidden;pointer-events:none";
+          document.body.appendChild(box);
+          const at = box.getBoundingClientRect().width / 100;
+          box.remove();
+          return at;
+        };
+        (window as { magnified?: Promise<void> }).magnified = new Promise<void>((done) => {
+          const look = (left: number) => (zoom() > 1 || left === 0 ? done() : requestAnimationFrame(() => look(left - 1)));
+          look(frames);
+        });
+      }, 600);
+      return async () => {
+        release();
+        await page.evaluate(() => (window as { magnified?: Promise<void> }).magnified);
+        expect(await measuredZoom(page), "magnified once the typeface came").toBeCloseTo(1.3, 3);
+      };
+    };
+    test("a typeface that arrives late still leaves the planet sharp", async ({ page }) => {
+      const arrive = await openWithLateTypeface(page);
+      await arrive();
       await sharpAt(page, 1.3, "magnified once it arrived");
+    });
+    // The control for the check above: a planet that keeps the backing store
+    // and the scale it had before the typeface came is not sharp once setup
+    // magnifies. In WebKit the zoom is already set when the planet is first
+    // drawn (the case above allows it), so nothing changes late there. The
+    // planet stands still here: the check waits out all its frames, and an
+    // animated planet would make each of them as slow as its drawing.
+    test("a planet left as it was before the typeface came is not taken for sharp", async ({ page }) => {
+      test.skip(browser === "webkit", "WebKit magnifies before the held typeface arrives");
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.addInitScript(() => {
+        const held = () => (window as { planetHeld?: boolean }).planetHeld === true;
+        for (const side of ["width", "height"] as const) {
+          const own = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, side)!;
+          Object.defineProperty(HTMLCanvasElement.prototype, side, {
+            ...own,
+            set(this: HTMLCanvasElement, value: number) { if (!held()) own.set!.call(this, value); },
+          });
+        }
+        const setTransform = CanvasRenderingContext2D.prototype.setTransform;
+        CanvasRenderingContext2D.prototype.setTransform = function (this: CanvasRenderingContext2D, ...args: unknown[]) {
+          if (!held()) (setTransform as (...a: unknown[]) => void).apply(this, args);
+        };
+      });
+      const arrive = await openWithLateTypeface(page);
+      expect(await measuredZoom(page), "plain size until the typeface came").toBe(1);
+      await page.evaluate(() => { (window as { planetHeld?: boolean }).planetHeld = true; });
+      await arrive();
+      await expect(sharpAt(page, 1.3, "held as it was")).rejects.toThrow(/held as it was/);
     });
   });
 
