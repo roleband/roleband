@@ -408,3 +408,4 @@ From `backend/`, with the data checkout at `../../roleband-data`:
 trial pin, so a trial never lands. Never edit the pinned copy by hand.
 `tests/test_datasets.py` holds each rule `scripts.check_datasets` claims: the data
 passes and a broken copy fails.
+
