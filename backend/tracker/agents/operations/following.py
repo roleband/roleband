@@ -5,9 +5,20 @@ they follow (`companies.list`): the catalog, the companies already tracked and
 the directory of every other board RoleBand can scan. A company the person hid
 is not found, as in every other read.
 
+Each company found says how its name matched (`match`): its own name, one of
+its aliases or its slug, the start of a name, or only a part of one. Only a
+`name` or `alias` match is the company the person named; a `prefix` or
+`contains` match is a candidate to ask about ("Meta" contains in "Blank
+Metal", which is never Meta). This is also what catches a misheard name.
+
 `companies.follow` and `companies.unfollow` change the roster through the
 screen's own transaction (`workflows.company_follow.apply_selection`), and the
 route asks for the first scans after the commit, as the screen's route does.
+A company RoleBand has no reader for yet is followed and answers
+`needs_source`: no scan starts until a reader exists, and `next_actions` names
+the operations that build one. Following changes what RoleBand scans for the
+whole app, so it is never made in a routine run: a call that names one
+answers `needs_the_person`.
 
 A company whose careers site limits automated collection (walled), or that is
 read only at the person's direction, is followed only with the person's
@@ -23,7 +34,7 @@ nothing is recorded as agreed that the person was not shown.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Annotated
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field
 from pydantic.config import JsonDict
@@ -48,6 +59,7 @@ from tracker.company_store import (
     set_scan_on_schedule,
 )
 from tracker.db.models import TrackedCompany
+from tracker.db.queries.companies import open_counts_by_company
 from tracker.workflows.company_follow import Applied, apply_selection
 
 _IDENTIFIER: JsonDict = {"x-text": "identifier"}
@@ -61,6 +73,21 @@ MAX_LIMIT = 25
 AGREEMENT_LOCALE = "en"
 
 _Slug = Annotated[str, Field(min_length=1, max_length=200)]
+_CODE: JsonDict = {"x-text": "code"}
+
+#: How a company's name matched the words asked for, best first.
+Match = Literal["name", "alias", "prefix", "contains", "board"]
+MATCHES: tuple[Match, ...] = ("name", "alias", "prefix", "contains", "board")
+#: The matches that name the company the person said; the rest are candidates.
+EXACT: frozenset[Match] = frozenset({"name", "alias"})
+
+
+
+def _run_field() -> Any:
+    return Field(
+        default=None, max_length=24,
+        description="The open routine run making this call. A routine run never changes what is followed: it is refused.",
+    )
 
 
 # --- the agreement --------------------------------------------------------- #
@@ -126,6 +153,13 @@ class FoundCompany(Shape):
     #: True when following it first needs the person's agreement, which
     #: `companies.follow` asks for.
     needs_agreement: bool
+    #: How its name matched: `name` (its own name), `alias` (an alias or its
+    #: slug), `prefix` (a name starts with the words), `contains` (a name holds
+    #: them), `board` (only its board address does). Only `name` and `alias`
+    #: name this company; the others are candidates to ask about.
+    match: Match = Field(json_schema_extra=_CODE)
+    #: Open roles the Board lists for it now.
+    open_roles: int = Field(ge=0)
 
 
 class CompanyFindResult(Shape):
@@ -148,7 +182,7 @@ COMPANIES_FIND = OperationDescriptor(
 )
 
 
-def _fold(text: str) -> str:
+def fold(text: str) -> str:
     return "".join(ch for ch in text.casefold() if ch.isalnum())
 
 
@@ -157,8 +191,8 @@ def _match(needle: str, name: str, others: list[str]) -> int | None:
     alias or slug is, 2 a name starts with it, 3 one contains it; None when
     nothing does. "space x" is SpaceX before a company that lists SpaceX as
     an alias."""
-    primary = _fold(name)
-    folded = [primary, *(_fold(other) for other in others)]
+    primary = fold(name)
+    folded = [primary, *(fold(other) for other in others)]
     if primary == needle:
         return 0
     if needle in folded:
@@ -170,20 +204,23 @@ def _match(needle: str, name: str, others: list[str]) -> int | None:
     return None
 
 
-def _directory_rank(needle: str, name: str, board_token: str) -> int:
-    """`_match` for a directory company; one found by its board address alone
-    matches no name, so it comes last."""
-    rank = _match(needle, name, [board_token])
+def _directory_rank(needle: str, name: str) -> int:
+    """`_match` for a directory company, on its name alone. One the directory
+    found by its board address matches no name (`board`), so it comes last: a
+    board address is a job board's, never a name the company goes by."""
+    rank = _match(needle, name, [])
     return 4 if rank is None else rank
 
 
-def _found(slug: str, name: str, row: TrackedCompany | None) -> FoundCompany:
+def _found(slug: str, name: str, row: TrackedCompany | None, rank: int, open_roles: dict[str, int]) -> FoundCompany:
     return FoundCompany(
         slug=slug,
         name=name,
         followed=bool(row is not None and row.enabled),
         followable=connector_state(slug, row) != "parked",
         needs_agreement=_needs(slug, row).any,
+        match=MATCHES[rank],
+        open_roles=open_roles.get(slug, 0),
     )
 
 
@@ -192,11 +229,12 @@ async def find(session: AsyncSession, params: CompanyFindInput) -> CompanyFindRe
     names (the catalog and the tracked rows) before the directory's, followed
     before not, then names A to Z and the directory in its own order, most
     linked first."""
-    needle = _fold(params.query)
+    needle = fold(params.query)
     if len(needle) < 2:
         return CompanyFindResult(total=0, companies=[])
     tracked = {row.slug: row for row in await get_tracked_companies(session)}
     hidden = {slug for slug, row in tracked.items() if not row.visible}
+    counts = await open_counts_by_company(session)
     named: list[tuple[int, FoundCompany]] = []
     for company in COMPANY_DISCOVERY.values():
         if company.slug in hidden:
@@ -205,24 +243,23 @@ async def find(session: AsyncSession, params: CompanyFindInput) -> CompanyFindRe
         name = row.display if row is not None else company.display
         rank = _match(needle, name, [company.display, company.slug, *company.aliases])
         if rank is not None:
-            named.append((rank, _found(company.slug, name, row)))
+            named.append((rank, _found(company.slug, name, row, rank, counts)))
     for slug, row in tracked.items():
         if slug in COMPANY_DISCOVERY or slug in hidden:
             continue
         rank = _match(needle, row.display, [slug])
         if rank is not None:
-            named.append((rank, _found(slug, row.display, row)))
+            named.append((rank, _found(slug, row.display, row, rank, counts)))
     named.sort(key=lambda hit: hit[1].name.casefold())
 
     seen = {hit.slug for _, hit in named} | hidden
     listed, listed_total = search_directory(params.query, limit=params.limit + len(seen))
-    others: list[tuple[int, FoundCompany]] = [
-        (
-            _directory_rank(needle, company.display, company.board_token),
-            _found(company.slug, company.display, tracked.get(company.slug)),
-        )
-        for company in listed if company.slug not in seen
-    ]
+    others: list[tuple[int, FoundCompany]] = []
+    for entry in listed:
+        if entry.slug in seen:
+            continue
+        rank = _directory_rank(needle, entry.display)
+        others.append((rank, _found(entry.slug, entry.display, tracked.get(entry.slug), rank, counts)))
     groups: tuple[list[tuple[int, FoundCompany]], ...] = (named, others)
     ranked: list[tuple[int, int, bool, int, FoundCompany]] = [
         (rank, source, not hit.followed, position, hit)
@@ -256,12 +293,22 @@ class CompanyFollowInput(Shape):
             "one keeps the choice made before."
         ),
     )
+    run: str | None = _run_field()
 
 
 class CompanyFollowResult(Shape):
     slug: str = Field(json_schema_extra=_IDENTIFIER)
     name: str = Field(json_schema_extra=_CONTENT)
     followed: bool
+    #: `followed`: followed now; `already_followed`: it was, and nothing
+    #: changed but a scan choice the call named; `needs_source`: followed, but
+    #: RoleBand has no reader for its careers site yet, so no scan starts.
+    status: Literal["followed", "already_followed", "needs_source"] = Field(json_schema_extra=_CODE)
+    #: When its roles are first read: `now` (a scan is asked as this call
+    #: commits), `on_schedule` (it was already followed and is read with the
+    #: rest), `on_request` (it was already followed and is read only when the
+    #: person asks), `when_readable` (once a reader exists for its site).
+    first_scan: Literal["now", "on_schedule", "on_request", "when_readable"] = Field(json_schema_extra=_CODE)
     #: False when it was already followed.
     changed: bool
     #: The agreement this call recorded, as the person was shown it; null
@@ -270,6 +317,11 @@ class CompanyFollowResult(Shape):
     #: False when RoleBand cannot read the company's careers site yet: it is
     #: followed, and its roles arrive once a reader exists for its site.
     readable: bool
+    #: For `needs_source`: the operations that build a reader for its site.
+    #: Binding a reader to the company is the person's, in the app.
+    next_actions: list[NextAction] = Field(default_factory=list)
+    #: The call that takes this follow back; null when nothing changed.
+    undo: NextAction | None = None
 
 
 COMPANIES_FOLLOW = OperationDescriptor(
@@ -289,6 +341,7 @@ COMPANIES_FOLLOW = OperationDescriptor(
 
 class CompanyUnfollowInput(Shape):
     company: _Slug = Field(description="The company's slug, as companies.find or companies.list returns it.")
+    run: str | None = _run_field()
 
 
 class CompanyUnfollowResult(Shape):
@@ -297,6 +350,9 @@ class CompanyUnfollowResult(Shape):
     followed: bool
     #: False when it was not followed and nothing changed.
     changed: bool
+    #: The call that follows it again; null when nothing changed. Its saved
+    #: roles, pursuits and any agreement are kept, so it needs no second one.
+    undo: NextAction | None = None
 
 
 COMPANIES_UNFOLLOW = OperationDescriptor(
@@ -371,6 +427,8 @@ async def follow(session: AsyncSession, params: CompanyFollowInput, outcome: Fol
     """Follow the company, recording the person's agreement first when it
     needs one. Fills `outcome` for the scans the route asks for after the
     commit. Commits nothing."""
+    if params.run is not None:
+        raise needs_the_person()
     slug = params.company
     tracked, row = await _roster(session, slug)
     display = _display(slug, row)
@@ -427,7 +485,7 @@ async def follow(session: AsyncSession, params: CompanyFollowInput, outcome: Fol
             details={"field": "company", "reason": str(error)},
         ) from None
     followed = applied.tracked[slug]
-    rescheduled = False
+    rescheduled, scheduled_before = False, followed.scan_on_schedule
     # An agreement just recorded carries the choice; an older one keeps its
     # own unless the call names a new one.
     if directed and not agreements and params.scan_on_schedule is not None:
@@ -435,25 +493,64 @@ async def follow(session: AsyncSession, params: CompanyFollowInput, outcome: Fol
         followed = await set_scan_on_schedule(session, slug, params.scan_on_schedule)
     outcome.applied = applied
     outcome.agreed = bool(agreements)
+    readable = followed.status == "active" and bool(followed.adapter)
+    status: Literal["followed", "already_followed", "needs_source"] = (
+        "needs_source" if not readable else "already_followed" if was_followed else "followed"
+    )
     outcome.result = CompanyFollowResult(
         slug=slug,
         name=followed.display,
         followed=True,
+        status=status,
+        first_scan=(
+            "when_readable" if not readable else "now" if not was_followed
+            else "on_request" if directed and not followed.scan_on_schedule else "on_schedule"
+        ),
         changed=not was_followed or rescheduled,
         agreement=agreements[0].text if agreements else None,
-        readable=followed.status == "active" and bool(followed.adapter),
+        readable=readable,
+        next_actions=_build_a_reader(followed) if not readable else [],
+        undo=(
+            NextAction(operation=COMPANIES_UNFOLLOW.id, arguments={"company": slug}) if not was_followed
+            else NextAction(
+                operation=COMPANIES_FOLLOW.id, arguments={"company": slug, "scan_on_schedule": scheduled_before},
+            ) if rescheduled
+            else None
+        ),
     )
     return outcome.result
+
+
+def _build_a_reader(row: TrackedCompany) -> list[NextAction]:
+    """What an assistant can do for a company with no reader: read its careers
+    page, then check and save a reader for it, which the person binds in the
+    app. With no careers address known, reading starts from one the person or
+    a search gives, so `sources.inspect` is not offered without it."""
+    inspect = [NextAction(operation="sources.inspect", arguments={"url": row.careers_url})] if row.careers_url else []
+    return [*inspect, NextAction(operation="recipes.validate"), NextAction(operation="recipes.draft.save")]
+
+
+def needs_the_person() -> OperationError:
+    return OperationError(
+        "needs_the_person",
+        "Following changes what RoleBand scans for the whole app, so a routine run never changes it. "
+        "Ask the person in a chat, and follow or unfollow only after their yes.",
+        details={"field": "run"},
+    )
 
 
 async def unfollow(session: AsyncSession, params: CompanyUnfollowInput) -> CompanyUnfollowResult:
     """Stop following the company. Its row, postings and any agreement are
     kept, so following again restores it. Commits nothing."""
+    if params.run is not None:
+        raise needs_the_person()
     slug = params.company
     tracked, row = await _roster(session, slug)
     applied = await apply_selection(session, tracked, follow=(), unfollow={slug})
+    changed = slug in applied.unfollowed_now
     return CompanyUnfollowResult(
-        slug=slug, name=_display(slug, row), followed=False, changed=slug in applied.unfollowed_now,
+        slug=slug, name=_display(slug, row), followed=False, changed=changed,
+        undo=NextAction(operation=COMPANIES_FOLLOW.id, arguments={"company": slug}) if changed else None,
     )
 
 

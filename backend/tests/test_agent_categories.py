@@ -778,6 +778,8 @@ LEFT_OUT_BY: dict[tuple[str, DataClass], str] = {
         "test_agent_picks_db::test_a_batch_leaves_the_estimate_out_while_market_statistics_are_not_shared",
     ("picks.samples", "market_statistic"):
         "test_agent_picks_db::test_a_batch_leaves_the_estimate_out_while_market_statistics_are_not_shared",
+    ("picks.preflight", "public_posting"):
+        "test_picks_preflight::test_while_postings_are_not_shared_an_issue_names_no_role_and_no_company",
     ("picks.status", "private_pursuit"):
         "test_agent_picks_db::test_status_counts_saves_and_dismissals_only_while_pursuits_are_shared",
     ("pursuits.get", "public_posting"):

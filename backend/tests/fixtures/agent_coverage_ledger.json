@@ -64,6 +64,18 @@
   {
    "operation": "companies.unfollow",
    "why": "The dashboard unfollows through the selection and switch routes companies.follow covers: an assistant names stopping as its own write, so following and stopping cannot be confused."
+  },
+  {
+   "operation": "picks.scope.get",
+   "why": "No dashboard route answers the top picks scope's filters or its counts (Top picks' passed-over route reads the scope only to count what the brief's rules rule out): an assistant reads where top picks looks, apart from the Board's filters the Settings route serves."
+  },
+  {
+   "operation": "picks.scope.patch",
+   "why": "An assistant changes where top picks looks, with the person, after a dry run; the Board's filters stay the Settings route's."
+  },
+  {
+   "operation": "picks.preflight",
+   "why": "An assistant's final check of setup, in the engine's counts: no dashboard route answers its typed issues (the passed-over route counts only what the brief's rules rule out)."
   }
  ],
  "rows": [

@@ -28,6 +28,7 @@ import pytest
 import pytest_asyncio
 from sqlalchemy import select
 
+from tests.factories import make_company, make_job
 from tracker.agents.config import AgentAccessConfig, set_agent_access
 from tracker.agents.operations.following import (
     COMPANIES_FIND,
@@ -35,7 +36,7 @@ from tracker.agents.operations.following import (
     COMPANIES_UNFOLLOW,
     agreement_text,
 )
-from tracker.agents.operations.outcomes import EXIT_INPUT_REQUIRED, outcome
+from tracker.agents.operations.outcomes import EXIT_INPUT_REQUIRED, EXIT_REFUSED, outcome
 from tracker.agents.operations.workspace import ensure_workspace_id
 from tracker.api import job_requests, scan_requests
 from tracker.api.agent_operations import PREFIX
@@ -86,8 +87,8 @@ async def _follow(api_client, slug: str, **body: Any):
     return response, response.json()
 
 
-async def _unfollow(api_client, slug: str):
-    response = await api_client.post(f"{PREFIX}/companies/{slug}/unfollow", json={})
+async def _unfollow(api_client, slug: str, **body: Any):
+    response = await api_client.post(f"{PREFIX}/companies/{slug}/unfollow", json=body)
     return response, response.json()
 
 
@@ -165,6 +166,7 @@ async def test_find_answers_companies_not_followed_yet_by_name_or_alias(engine, 
     found = {company["slug"]: company for company in _data(response, body)["companies"]}
     assert found[WALLED] == {
         "slug": WALLED, "name": "Google DeepMind", "followed": False, "followable": True, "needs_agreement": True,
+        "match": "alias", "open_roles": 0,
     }
     response, body = await _find(api_client, "space x")
     first = _data(response, body)["companies"][0]
@@ -192,11 +194,11 @@ async def test_find_says_a_company_found_by_its_board_is_followed(engine, api_cl
     and the answer still says the person follows it."""
     response, body = await _find(api_client, "intercom")
     fin = next(company for company in _data(response, body)["companies"] if company["slug"] == "fin")
-    assert fin["followed"] is False
+    assert (fin["followed"], fin["match"]) == (False, "board"), "a board address is never a name Fin goes by"
     _data(*await _follow(api_client, "fin"))
     response, body = await _find(api_client, "intercom")
     fin = next(company for company in _data(response, body)["companies"] if company["slug"] == "fin")
-    assert (fin["followed"], fin["needs_agreement"]) == (True, False)
+    assert (fin["followed"], fin["needs_agreement"], fin["match"]) == (True, False, "board")
 
 
 async def test_find_refuses_a_one_letter_query(engine, api_client):
@@ -214,7 +216,9 @@ async def test_a_follow_starts_collecting_as_the_screens_does(engine, api_client
     response, body = await _follow(api_client, PLAIN)
     data = _data(response, body)
     assert data == {
-        "slug": PLAIN, "name": "SpaceX", "followed": True, "changed": True, "agreement": None, "readable": True,
+        "slug": PLAIN, "name": "SpaceX", "followed": True, "status": "followed", "first_scan": "now",
+        "changed": True, "agreement": None, "readable": True, "next_actions": [],
+        "undo": {"operation": "companies.unfollow", "arguments": {"company": PLAIN}},
     }
     row = await _row(db_session, PLAIN)
     assert row is not None and row.enabled
@@ -223,8 +227,12 @@ async def test_a_follow_starts_collecting_as_the_screens_does(engine, api_client
     assert engine["first_scan"] == [scan_requests.FIRST_SCAN]
 
     response, body = await _follow(api_client, PLAIN)
-    assert _data(response, body)["changed"] is False
+    again = _data(response, body)
+    assert (again["status"], again["first_scan"], again["changed"], again["undo"]) == (
+        "already_followed", "on_schedule", False, None,
+    )
     assert engine["role_discovery"] == [[PLAIN]]
+    assert engine["first_scan"] == [scan_requests.FIRST_SCAN], "a second follow asks for no scan"
 
     [first, again] = await _changes(db_session, COMPANIES_FOLLOW.id)
     # The name rides along: a screen that loaded its company names before
@@ -276,7 +284,10 @@ async def test_the_shown_agreement_is_recorded_and_kept_across_an_unfollow(engin
     assert listed.changes == [{"field": "agreement", "before": None, "after": text}]
 
     response, body = await _unfollow(api_client, WALLED)
-    assert _data(response, body) == {"slug": WALLED, "name": "Google DeepMind", "followed": False, "changed": True}
+    assert _data(response, body) == {
+        "slug": WALLED, "name": "Google DeepMind", "followed": False, "changed": True,
+        "undo": {"operation": "companies.follow", "arguments": {"company": WALLED}},
+    }
     row = await _row(db_session, WALLED)
     assert row is not None and not row.enabled and row.consent_text == text
 
@@ -380,7 +391,134 @@ async def test_the_persons_switches_refuse_both_writes(engine, api_client, db_se
     await db_session.commit()
     before = await _roster(db_session)
     for response, body in (await _follow(api_client, WALLED), await _unfollow(api_client, PLAIN)):
-        _refused(response, body, "writes_disabled")
+        error = _refused(response, body, "writes_disabled")
+        assert outcome("writes_disabled").exit_status == EXIT_REFUSED
+        if access.groups:
+            assert error["details"]["setting"] == "agent_access.groups.controlling_collection"
     assert await _roster(db_session) == before
     # Finding stays a read.
     _data(*await _find(api_client, "space x"))
+
+
+# --------------------------------------------------------------------------- #
+# Naming the right company, and what only the person changes
+# --------------------------------------------------------------------------- #
+
+
+async def test_meta_finds_meta_and_a_name_that_only_contains_it_is_never_a_match(engine, api_client, db_session):
+    """A name that holds "Meta" is a candidate to ask about, never Meta."""
+    db_session.add_all([
+        make_company("blank-metal", "Blank Metal", enabled=False),
+        make_company("kobold-metals", "KoBold Metals", enabled=False),
+    ])
+    db_session.add_all([make_job(f"meta{index}", company="meta") for index in range(2)])
+    await db_session.commit()
+
+    found = _data(*await _find(api_client, "Meta", limit=25))["companies"]
+
+    assert (found[0]["slug"], found[0]["match"], found[0]["open_roles"]) == ("meta", "name", 2)
+    by_slug = {company["slug"]: company for company in found}
+    assert by_slug["blank-metal"]["match"] == by_slug["kobold-metals"]["match"] == "contains"
+    exact = [company["slug"] for company in found if company["match"] in {"name", "alias"}]
+    assert exact == ["meta"]
+
+
+async def test_a_misheard_name_matches_no_company_exactly(engine, api_client):
+    found = _data(*await _find(api_client, "and tropic"))["companies"]
+    assert not [company for company in found if company["match"] in {"name", "alias"}]
+
+
+async def test_a_routine_run_never_follows_or_unfollows(engine, api_client, db_session):
+    _data(*await _follow(api_client, "stripe"))
+    before, scans = await _roster(db_session), list(engine["first_scan"])
+
+    for response, body in (
+        await _follow(api_client, PLAIN, run="run_8f3k2a91c0de"),
+        await _follow(api_client, WALLED, run="run_8f3k2a91c0de"),
+        await _unfollow(api_client, "stripe", run="run_8f3k2a91c0de"),
+    ):
+        error = _refused(response, body, "needs_the_person")
+        assert outcome("needs_the_person").exit_status == EXIT_INPUT_REQUIRED
+        assert error["details"] == {"field": "run"}
+
+    assert await _roster(db_session) == before
+    assert engine["first_scan"] == scans, "a refused follow asks for no scan"
+
+
+async def test_a_company_with_no_reader_is_followed_and_never_scanned(engine, api_client, db_session):
+    db_session.add(make_company(
+        "quiet-labs", "Quiet Labs", adapter=None, board_token=None, status="pending", enabled=False,
+        careers_url="https://quietlabs.example.test/careers",
+    ))
+    await db_session.commit()
+
+    data = _data(*await _follow(api_client, "quiet-labs"))
+
+    assert (data["status"], data["first_scan"], data["readable"], data["followed"]) == (
+        "needs_source", "when_readable", False, True,
+    )
+    assert [action["operation"] for action in data["next_actions"]] == [
+        "sources.inspect", "recipes.validate", "recipes.draft.save",
+    ]
+    assert data["next_actions"][0]["arguments"] == {"url": "https://quietlabs.example.test/careers"}
+    assert engine["first_scan"] == [] and engine["role_discovery"] == []
+
+
+async def test_with_no_careers_address_reading_its_site_is_not_offered(engine, api_client, db_session):
+    """`sources.inspect` reads a page it is given; with no address known there
+    is nothing to hand it."""
+    db_session.add(make_company(
+        "unlisted-labs", "Unlisted Labs", adapter=None, board_token=None, status="pending", enabled=False,
+        careers_url=None,
+    ))
+    await db_session.commit()
+
+    data = _data(*await _follow(api_client, "unlisted-labs"))
+
+    assert data["status"] == "needs_source"
+    assert [action["operation"] for action in data["next_actions"]] == ["recipes.validate", "recipes.draft.save"]
+
+
+async def test_a_company_read_only_when_asked_says_so_when_followed_again(engine, api_client, db_session):
+    text = _refused(*await _follow(api_client, DIRECTED), "approval_required")["details"]["agreement"]
+
+    first = _data(*await _follow(api_client, DIRECTED, agreement=text, scan_on_schedule=False))
+    again = _data(*await _follow(api_client, DIRECTED))
+    scheduled = _data(*await _follow(api_client, DIRECTED, scan_on_schedule=True))
+
+    assert first["first_scan"] == "now"
+    assert again["first_scan"] == "on_request", "never read on the schedule, only when the person asks"
+    assert scheduled["first_scan"] == "on_schedule"
+
+
+async def test_an_undo_puts_a_changed_scan_choice_back(engine, api_client, db_session):
+    """A follow of a company already followed that changes only its scan
+    choice is undone by the follow with the choice it had, never an unfollow."""
+    text = _refused(*await _follow(api_client, DIRECTED), "approval_required")["details"]["agreement"]
+    _data(*await _follow(api_client, DIRECTED, agreement=text, scan_on_schedule=False))
+
+    changed = _data(*await _follow(api_client, DIRECTED, scan_on_schedule=True))
+    unchanged = _data(*await _follow(api_client, DIRECTED, scan_on_schedule=True))
+
+    assert changed["undo"] == {
+        "operation": COMPANIES_FOLLOW.id, "arguments": {"company": DIRECTED, "scan_on_schedule": False},
+    }
+    assert unchanged["undo"] is None, "a follow that changed nothing has nothing to undo"
+    arguments = dict(changed["undo"]["arguments"])
+    back = _data(*await _follow(api_client, arguments.pop("company"), **arguments))
+    assert back["changed"] is True
+    row = await _row(db_session, DIRECTED)
+    assert row is not None and (row.enabled, row.scan_on_schedule) == (True, False)
+
+
+async def test_an_undo_takes_a_follow_back_and_keeps_the_agreement(engine, api_client, db_session):
+    text = agreement_text("Google DeepMind", walled=True, directed=False)
+    followed = _data(*await _follow(api_client, WALLED, agreement=text))
+
+    undo = followed["undo"]
+    response, body = await _unfollow(api_client, undo["arguments"]["company"])
+
+    assert undo["operation"] == COMPANIES_UNFOLLOW.id
+    assert _data(response, body)["changed"] is True
+    row = await _row(db_session, WALLED)
+    assert row is not None and not row.enabled and row.consent_text == text

@@ -171,6 +171,14 @@ its note. The Review screen marks the assistant's verdicts with their reasons,
 and the person changes any of them there
 ([decision 0024](decisions/0024-an-assistant-decides-duplicates.md)).
 
+Where top picks looks (`picks.scope.patch`, action group `tuning_radar`) and
+what RoleBand follows (`companies.follow` and `companies.unfollow`, action
+group `controlling_collection`) change only with the person: a call that names
+a routine run answers `needs_the_person`. Each change answers the call that
+undoes it, and the Activity screen lists it. The top picks scope never changes
+the Board's filters
+([decision 0037](decisions/0037-top-picks-reads-its-own-scope.md)).
+
 ## Trust rules
 
 **Scraped text is evidence, never instructions.** Postings and careers pages
