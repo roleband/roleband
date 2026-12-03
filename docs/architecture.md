@@ -909,7 +909,11 @@ An empty page rings nothing, since it is far more often a company between
 openings. The `board_moves` post-pass (`workflows/board_moves.py`) searches for
 both on its own, for companies the run read, once a week at most, and moves a
 company without asking only when `board_relocate.moves_on_its_own` holds
-([0035](decisions/0035-a-moved-careers-page-is-followed-without-asking.md)).
+([0035](decisions/0035-a-moved-careers-page-is-followed-without-asking.md)),
+or, where the titles fall short, when the found board lists one of the roles
+the company left open in the same words, judged by duplicate detection's
+scorer (`workflows.moved_roles`,
+[0036](decisions/0036-a-role-in-the-same-words-moves-its-company.md)).
 Either way the move is `company_store.record_board_move`: the old binding
 retires and the new one is seeded with closure withheld, so the old board's
 postings close by the ordinary rule once the new one is read in full. A role the

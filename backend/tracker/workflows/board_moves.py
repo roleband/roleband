@@ -22,8 +22,11 @@ Which companies are searched (`wants_search`, `due`):
 
 What moves (`board_relocate.moves_on_its_own`): a board the company's own
 careers page names whose roles overlap what RoleBand read there, or a board
-found under its name that repeats most of what the company last listed.
-Anything weaker moves nothing; a gone page keeps its Coverage notice, where the
+found under its name that repeats most of what the company last listed. Where
+the titles fall short, a board either way that lists one of the very roles
+the company left open, judged by duplicate detection's rules
+(`workflows.moved_roles`), moves it too: a small company cannot pass a title
+count. Anything weaker moves nothing; a gone page keeps its Coverage notice, where the
 person can still accept a weaker suggestion.
 
 A move is `company_store.record_board_move`, the write the person's own answer
@@ -62,6 +65,7 @@ from tracker.db.queries.binding_attention import CAUSE_BOARD_MISSING, missing_bu
 from tracker.db.queries.companies import last_listed_titles, last_read_titles
 from tracker.notifications.coverage import coverage_report, generate_coverage_notifications
 from tracker.platform.safe_fetch import public_client
+from tracker.workflows.moved_roles import held_roles, role_matches
 
 logger = logging.getLogger(__name__)
 
@@ -173,6 +177,7 @@ async def _search_one(
     )
     ever_read = await last_read_titles(session, slug)
     last_listed = await last_listed_titles(session, slug)
+    held = await held_roles(session, slug)
     # The search is network: no transaction stays open across it.
     await session.commit()
     found = await find_moved_board(
@@ -184,7 +189,12 @@ async def _search_one(
         return "nothing", None
     board = await read_board_titles(found, http)
     if not moves_on_its_own(found, board=board, last_listed=last_listed, ever_read=ever_read):
-        return "suggested", found
+        matched = await role_matches(slug, found, held) if found.found_by in ("page", "name") else []
+        if not matched:
+            return "suggested", found
+        logger.info("board moves: %s:%s lists %d of the roles %s left open (%s)",
+                    found.adapter, found.board_token, len(matched), slug,
+                    ", ".join(m.title for m in matched[:3]))
     if not await _move(session, company, found, now):
         return "suggested", found
     return "moved", found

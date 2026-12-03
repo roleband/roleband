@@ -394,6 +394,7 @@ files = [
     "tracker/board_resolve.py",
     # Where a company's careers page moved, and what may be suggested
     "tracker/board_relocate.py",
+    "tracker/workflows/moved_roles.py",
     # Data retention, the one bulk delete: what it removes
     "tracker/workflows/retention.py",
     # The scope screens' counts from the posting inventory, and the save preview
