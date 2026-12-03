@@ -34,6 +34,7 @@ from sqlalchemy import Select, func, not_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from tracker.db.ids import among
 from tracker.db.models import Favorite, Job, JobFeedback, PickRun, PickVerdict, Pursuit
 from tracker.picks import queue
 from tracker.picks.brief import BriefBody, item_ids
@@ -247,15 +248,15 @@ async def reactions_of(session: AsyncSession, job_ids: list[int]) -> dict[int, R
         return {}
     found: dict[int, Reaction] = {}
     for job_id, at in (await session.execute(
-        select(Favorite.job_id, Favorite.created_at).where(Favorite.job_id.in_(job_ids))
+        select(Favorite.job_id, Favorite.created_at).where(among(Favorite.job_id, job_ids))
     )).all():
         found[job_id] = Reaction("saved", at)
     for job_id, at in (await session.execute(
-        select(Pursuit.job_id, Pursuit.created_at).where(Pursuit.job_id.in_(job_ids))
+        select(Pursuit.job_id, Pursuit.created_at).where(among(Pursuit.job_id, job_ids))
     )).all():
         found[job_id] = Reaction("pursued", at)
     for row in (await session.scalars(
-        select(JobFeedback).where(JobFeedback.job_id.in_(job_ids), JobFeedback.verdict == "dismissed")
+        select(JobFeedback).where(among(JobFeedback.job_id, job_ids), JobFeedback.verdict == "dismissed")
     )).all():
         found[row.job_id] = Reaction("not_for_me", row.created_at, row.reason, row.reason_text)
     return found
@@ -302,7 +303,7 @@ async def standing_picks_of(session: AsyncSession, job_ids: list[int]) -> dict[i
         return {}
     rows = (await session.scalars(
         select(PickVerdict).where(
-            PickVerdict.job_id.in_(job_ids), PickVerdict.trial.is_(False), PickVerdict.superseded_at.is_(None),
+            among(PickVerdict.job_id, job_ids), PickVerdict.trial.is_(False), PickVerdict.superseded_at.is_(None),
             PickVerdict.verdict == "pick",
         )
     )).all()
@@ -421,7 +422,7 @@ async def reacted_since(session: AsyncSession, since: datetime | None, *, limit:
     judged = (await session.scalars(
         select(PickVerdict)
         .where(
-            PickVerdict.trial.is_(False), PickVerdict.job_id.in_(pending),
+            PickVerdict.trial.is_(False), among(PickVerdict.job_id, pending),
             PickVerdict.verdict.in_(("pick", "near_miss")),
         )
         .order_by(PickVerdict.created_at.desc(), PickVerdict.id.desc())
