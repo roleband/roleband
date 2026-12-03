@@ -51,8 +51,7 @@ from tracker.lineage.score import score_pair
 from tracker.platform.clock import SourceClock
 from tracker.platform.util import html_to_text
 from tracker.schema import RawJob
-from tracker.semantic import provision
-from tracker.semantic.embed import embed_texts
+from tracker.semantic.embed import get_model
 from tracker.semantic.provision import ModelNotReady
 from tracker.source_policy import collection_access, direction_wait
 
@@ -87,6 +86,7 @@ class Role:
     family: str | None
     level_band: str
     embedding: tuple[float, ...] | None = None
+    tier: str | None = None
     job_id: int | None = None
     disclosed_base_min: float | None = None
     disclosed_base_max: float | None = None
@@ -103,15 +103,12 @@ class RoleMatch:
 
 
 async def held_roles(session: AsyncSession, slug: str) -> list[Role]:
-    """The company's open postings that can be compared: with text, and
-    embedded by the model tier that embeds the found board's roles. A posting
-    the embedding pass has not yet re-embedded after a tier switch sits in
-    another vector space, and is no evidence until it has been."""
+    """The company's open postings that can be compared: embedded, with
+    text, each with the model tier that embedded it."""
     rows = (await session.scalars(
         select(Job).where(
             Job.company == slug, Job.status == "open",
             Job.embedding.isnot(None), Job.description_text.isnot(None),
-            Job.embedded_tier == provision.resolve_tier(),
         )
     )).all()
     return [
@@ -119,7 +116,8 @@ async def held_roles(session: AsyncSession, slug: str) -> list[Role]:
             title=job.title, locations=list(job.locations or []),
             location_groups=list(job.location_groups or []), description_text=job.description_text,
             family=job.family, level_band=job.level_band,
-            embedding=None if job.embedding is None else tuple(float(x) for x in job.embedding), job_id=job.id,
+            embedding=None if job.embedding is None else tuple(float(x) for x in job.embedding),
+            tier=job.embedded_tier, job_id=job.id,
             disclosed_base_min=job.disclosed_base_min, disclosed_base_max=job.disclosed_base_max,
             disclosed_currency=job.disclosed_currency, disclosed_pay_period=job.disclosed_pay_period,
         )
@@ -221,9 +219,19 @@ def matches(held: Sequence[Role], listed: Sequence[Role]) -> list[RoleMatch]:
     return sorted(found.values(), key=lambda m: m.job_id)
 
 
+def _encode(texts: list[str]) -> tuple[list[list[float]], str]:
+    """The vectors and the tier of the encoder that produced them, read from
+    that one encoder: the cached encoder keeps its tier until it is reset, so
+    the tier the setting names now may not be the one it encodes with."""
+    model = get_model()
+    return model.encode(texts, kind="document"), model.tier
+
+
 async def role_matches(slug: str, found: MovedBoard, held: Sequence[Role]) -> list[RoleMatch]:
     """The postings the company left open that the found board lists again.
-    Network and model work only: no database session is held across it."""
+    Network and model work only: no database session is held across it. A held
+    posting embedded at another tier than the listed roles sits in another
+    vector space, and is no evidence until the embedding pass re-embeds it."""
     if not held:
         return []
     raws = await read_board_roles(slug, found, lambda raw: _same_title(raw.title, list(raw.locations), held))
@@ -233,11 +241,11 @@ async def role_matches(slug: str, found: MovedBoard, held: Sequence[Role]) -> li
     if not listed:
         return []
     try:
-        vectors = await asyncio.to_thread(
-            embed_texts, [f"{role.title}\n{role.description_text or ''}" for role in listed],
+        vectors, tier = await asyncio.to_thread(
+            _encode, [f"{role.title}\n{role.description_text or ''}" for role in listed],
         )
     except ModelNotReady:
         logger.info("board moves: no embedding model yet; %s is judged by its titles", slug)
         return []
     embedded = [replace(role, embedding=tuple(vector)) for role, vector in zip(listed, vectors, strict=True)]
-    return matches(held, embedded)
+    return matches([role for role in held if role.tier == tier], embedded)

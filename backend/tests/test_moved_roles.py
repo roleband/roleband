@@ -192,9 +192,19 @@ def _ashby_job(raw: RawJob) -> dict:
     }
 
 
-def _new_board(monkeypatch, roles: list[RawJob] | None, *, cosine: float = 0.97, model: bool = True) -> list[str]:
+class _Encoder:
+    def __init__(self, tier: str, cosine: float):
+        self.tier, self.cosine = tier, cosine
+
+    def encode(self, texts: list[str], *, kind: str = "document") -> list[list[float]]:
+        return [list(_unit(self.cosine, get_settings().embedding_dim)) for _ in texts]
+
+
+def _new_board(monkeypatch, roles: list[RawJob] | None, *, cosine: float = 0.97, model: bool = True,
+               encoder_tier: str = ACTIVE_TIER) -> list[str]:
     """Ashby's posting API lists `roles` for the found board (None: it answers
-    500), through the adapter's real read; the model places each role at
+    500), through the adapter's real read; the encoder, loaded at
+    `encoder_tier` while the setting names ACTIVE_TIER, places each role at
     `cosine` to the held one. Returns the addresses the adapter asked."""
     asked: list[str] = []
 
@@ -204,14 +214,14 @@ def _new_board(monkeypatch, roles: list[RawJob] | None, *, cosine: float = 0.97,
             return httpx.Response(500, json={"error": "unavailable"})
         return httpx.Response(200, json={"apiVersion": "1", "jobs": [_ashby_job(r) for r in roles]})
 
-    def embed(texts):
+    def get_model() -> _Encoder:
         if not model:
             raise ModelNotReady("weights not provisioned")
-        return [list(_unit(cosine, get_settings().embedding_dim)) for _ in texts]
+        return _Encoder(encoder_tier, cosine)
 
     monkeypatch.setattr(listing_base, "make_tier_client",
                         lambda *a, **kw: httpx.AsyncClient(transport=httpx.MockTransport(handle)))
-    monkeypatch.setattr(moved_roles, "embed_texts", embed)
+    monkeypatch.setattr(moved_roles, "get_model", get_model)
     monkeypatch.setattr(provision, "resolve_tier", lambda: ACTIVE_TIER)
     return asked
 
@@ -231,16 +241,19 @@ async def test_a_small_company_whose_role_is_on_its_new_board_moves(db_session, 
     assert any("posting-api/job-board/brightfield" in url for url in asked), "the board was read in full"
 
 
-@pytest.mark.parametrize(("roles", "model", "tier"), [
-    ([_raw(text=OTHERS)], True, ACTIVE_TIER),
-    (None, True, ACTIVE_TIER),
-    ([_raw()], False, ACTIVE_TIER),
-    ([_raw()], True, "int8"),
-], ids=["namesake-same-titles-own-words", "board-unreadable", "model-not-ready", "held-at-another-tier"])
+@pytest.mark.parametrize(("roles", "model", "tier", "encoder_tier"), [
+    ([_raw(text=OTHERS)], True, ACTIVE_TIER, ACTIVE_TIER),
+    (None, True, ACTIVE_TIER, ACTIVE_TIER),
+    ([_raw()], False, ACTIVE_TIER, ACTIVE_TIER),
+    ([_raw()], True, "int8", ACTIVE_TIER),
+    ([_raw()], True, ACTIVE_TIER, "int8"),
+], ids=["namesake-same-titles-own-words", "board-unreadable", "model-not-ready", "held-at-another-tier",
+        "encoder-still-at-the-old-tier"])
 @pytest.mark.asyncio
-async def test_without_its_own_role_the_small_company_stays(db_session, monkeypatch, roles, model, tier):
+async def test_without_its_own_role_the_small_company_stays(db_session, monkeypatch, roles, model, tier,
+                                                            encoder_tier):
     await _brightfield(db_session, tier=tier)
-    _new_board(monkeypatch, roles, model=model)
+    _new_board(monkeypatch, roles, model=model, encoder_tier=encoder_tier)
 
     async with _internet({"brightfield": SMALL}) as client:
         summary = await follow_moved_boards(db_session, now=NOW, client=client)
