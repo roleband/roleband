@@ -118,7 +118,8 @@ class MovedBoard:
     adapter: str
     board_token: str
     board_region: str | None
-    #: Roles the board lists now; None when its family cannot be counted here.
+    #: Roles the board lists now; None when it was not counted in full (its
+    #: family cannot be read here, or only part of it was read).
     roles: int | None
     #: Of those, titles RoleBand last read at the company.
     shared: int
@@ -321,7 +322,7 @@ async def _from_page(
         adapter=board.adapter,
         board_token=board.board_token,
         board_region=board.region.value if board.region else None,
-        roles=len(titles) if titles is not None else None,
+        roles=len(titles) if titles is not None and read is not None and read[1] else None,
         shared=shared_titles(known, titles or []),
         found_by=found_by,
         titles=tuple(titles) if titles is not None else None,
@@ -405,10 +406,10 @@ async def find_moved_board(
         if not shared:
             continue
         candidate = MovedBoard(
-            board.adapter, board.board_token, None, len(titles), shared, "name",
+            board.adapter, board.board_token, None, len(titles) if complete else None, shared, "name",
             titles=tuple(titles), complete=complete,
         )
-        if best is None or (candidate.shared, candidate.roles or 0) > (best.shared, best.roles or 0):
+        if best is None or (candidate.shared, len(titles)) > (best.shared, len(best.titles or ())):
             best = candidate
     if best is None:
         logger.info("board relocation: nothing found for %s over %d guesses", slug, len(guesses))

@@ -320,7 +320,8 @@ async def test_a_board_read_only_up_to_the_cap_says_so(monkeypatch):
         )
 
     assert found is not None
-    assert (found.roles, found.complete) == (7, False)
+    assert (found.roles, found.complete) == (None, False), "seven read is not a count of the board"
+    assert found.titles is not None and len(found.titles) == 7
 
 
 @pytest.mark.asyncio
@@ -336,7 +337,8 @@ async def test_a_board_whose_later_page_failed_says_it_was_read_in_part(monkeypa
         )
 
     assert found is not None
-    assert (found.roles, found.complete) == (50, False)
+    assert (found.roles, found.complete) == (None, False), "its first page is not a count of the board"
+    assert found.titles is not None and len(found.titles) == 50
 
 
 @pytest.mark.parametrize("where", ["lever", "smartrecruiters"])
