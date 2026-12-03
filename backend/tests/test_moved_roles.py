@@ -42,6 +42,7 @@ from tracker.config import get_settings
 from tracker.connectors.listing import base as listing_base
 from tracker.enrich.enricher import annotate
 from tracker.lineage.content_diff import signature_jaccard
+from tracker.platform.drift import SchemaDriftDetector
 from tracker.schema import RawJob
 from tracker.semantic import provision
 from tracker.semantic.provision import ModelNotReady
@@ -292,6 +293,7 @@ class _TextlessListing:
 
     def __init__(self, roles: list[RawJob]):
         self.roles, self.read = roles, []
+        self.drift = SchemaDriftDetector("smartrecruiters:brightfield")
 
     async def __aenter__(self):
         return self

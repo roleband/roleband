@@ -123,7 +123,8 @@ async def read_board_roles(
     """The found board's roles `wanted` keeps, each with its text where the
     source can give it, or None when the board may not or cannot be read
     (`board_relocate.read_listing`)."""
-    return await read_listing(slug, found_board(found), wanted, read_text=MAX_HYDRATED)
+    listing = await read_listing(slug, found_board(found), wanted, read_text=MAX_HYDRATED)
+    return None if listing is None else listing.roles
 
 
 def board_role(raw: RawJob) -> Role | None:

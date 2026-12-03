@@ -63,6 +63,7 @@ logger = logging.getLogger(__name__)
 
 __all__ = [
     "AUTO_MOVE_MIN_SHARED",
+    "BoardListing",
     "GUESS_FAMILIES",
     "MAX_ROLES_READ",
     "MovedBoard",
@@ -126,8 +127,8 @@ class MovedBoard:
     found_by: FoundBy
     #: The titles read there; None when its family cannot be read here.
     titles: tuple[str, ...] | None = field(default=None, repr=False)
-    #: False when the read stopped at `MAX_ROLES_READ`: the titles are the
-    #: board's first roles, not all of it.
+    #: False when the titles are some of the board, not all of it
+    #: (`BoardListing.complete`).
     complete: bool = True
 
     def suggestion(self) -> dict[str, object]:
@@ -136,6 +137,17 @@ class MovedBoard:
             "adapter": self.adapter, "board_token": self.board_token, "board_region": self.board_region,
             "roles": self.roles, "shared": self.shared, "found_by": self.found_by,
         }
+
+
+@dataclass(frozen=True)
+class BoardListing:
+    """The roles one read of a board returned."""
+
+    roles: list[RawJob]
+    #: False when the read stopped at `MAX_ROLES_READ`, or the source lost
+    #: part of the listing on the way (a page that failed, rows it could not
+    #: build): the roles are then some of the board, not all of it.
+    complete: bool
 
 
 def token_guesses(slug: str, display: str, board_token: str | None) -> list[str]:
@@ -204,7 +216,7 @@ def shared_titles(known: Iterable[str], found: Iterable[str]) -> int:
 
 async def read_listing(
     slug: str, board: DetectedBoard, wanted: Callable[[RawJob], bool] | None = None, *, read_text: int = 0,
-) -> list[RawJob] | None:
+) -> BoardListing | None:
     """The board's roles (those `wanted` keeps), read the way a scan reads
     them and storing nothing, or None when the board may not or cannot be read.
 
@@ -219,6 +231,7 @@ async def read_listing(
         return None
     clock = SourceClock(stall_seconds=STALL_SECONDS, hard_deadline=time.monotonic() + READ_SECONDS)
     listed: dict[str, RawJob] = {}
+    capped = False
     try:
         adapter = build_adapter(
             slug, board.adapter, board_token=board.board_token,
@@ -229,7 +242,9 @@ async def read_listing(
                 clock.progress()
                 listed.setdefault(raw.dedupe_key(), raw)
                 if len(listed) >= MAX_ROLES_READ:
+                    capped = True
                     break
+            complete = not capped and adapter.drift.listing_complete
             kept = [raw for raw in listed.values() if wanted is None or wanted(raw)]
             if read_text and adapter.detail == "per_posting":
                 textless = [raw for raw in kept if not _has_text(raw)]
@@ -240,7 +255,7 @@ async def read_listing(
         logger.info("board relocation: %s:%s could not be read for %s: %s",
                     board.adapter, board.board_token, slug, exc)
         return None
-    return kept
+    return BoardListing(kept, complete)
 
 
 def _has_text(raw: RawJob) -> bool:
@@ -260,10 +275,10 @@ async def _read_board(
     if probe.read_count is not None or not probe.counts_whole_board:
         if not await board_answers(board, client):
             return None
-        listed = await read_listing(slug, board)
-        if listed is None:
+        listing = await read_listing(slug, board)
+        if listing is None:
             return None
-        return [raw.title for raw in listed], len(listed) < MAX_ROLES_READ
+        return [raw.title for raw in listing.roles], listing.complete
     region = board.region.value if board.region else None
     try:
         answer = await fetch_public(client, probe.url_for(board.board_token, region), max_bytes=PROBE_MAX_BYTES)
@@ -427,8 +442,9 @@ def moves_on_its_own(
     - `name`: a guess. At least `AUTO_MOVE_MIN_SHARED` titles must be on both
       the board and the company's last listing, and they must be half of each:
       a namesake lists a few common titles, a company that moved lists most of
-      the roles it listed before. A board read only up to `MAX_ROLES_READ`
-      cannot show half of itself, so it never moves on a guess.
+      the roles it listed before. A board read only in part (up to
+      `MAX_ROLES_READ`, or with a page lost) cannot show half of itself, so it
+      never moves on a guess.
     - `address`: the person's own answer, never a background one.
     """
     if board is None:

@@ -906,7 +906,9 @@ company's name on Ashby, Greenhouse, Workable, Lever and SmartRecruiters, a
 guess counting only if its roles overlap what RoleBand read there. Where a
 family's probe only proves a board is there (Lever, SmartRecruiters), a board
 that answers is read the way a scan reads it (`board_relocate.read_listing`),
-so every guess is judged on its whole listing. A gone page rings a Coverage notice that
+at most 500 roles. A board read only in part (past that limit, or with a page
+lost) can still be suggested on its titles, but never moves on a guess: its
+first roles cannot show that the company's are half of it. A gone page rings a Coverage notice that
 offers the board found, and the person's answer is `PUT /api/companies/{company}/board`.
 An empty page rings nothing, since it is far more often a company between
 openings. The `board_moves` post-pass (`workflows/board_moves.py`) searches for

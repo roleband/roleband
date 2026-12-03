@@ -237,10 +237,12 @@ def _lever_posting(title: str, n: int) -> dict:
 
 def _network(
     monkeypatch, lever: dict[str, list[str]] | None = None, smartrecruiters: set[str] | None = None,
+    fail_after: int | None = None,
 ) -> tuple[list[str], httpx.AsyncClient]:
     """One internet for the probe and for the adapters' own reads: Lever serves
     the named boards, SmartRecruiters serves its fixture board under the named
     tokens (in any case, as the live host does), everything else is absent.
+    With `fail_after`, Lever answers 500 for a page starting past that many.
     Returns every address asked, and the probe's client on that internet."""
     from tests.test_adapter_smartrecruiters import _board_handler
 
@@ -259,6 +261,8 @@ def _network(
             if url.params.get("limit") == "1":
                 return httpx.Response(200, json=postings[:1])
             skip = int(url.params.get("skip") or 0)
+            if fail_after is not None and skip >= fail_after:
+                return httpx.Response(500, json={"ok": False})
             return httpx.Response(200, json=postings[skip:skip + int(url.params.get("limit") or 50)])
         if url.host == "careers.smartrecruiters.com":
             if url.path.strip("/").split("/")[0].casefold() in smartrecruiters:
@@ -317,6 +321,22 @@ async def test_a_board_read_only_up_to_the_cap_says_so(monkeypatch):
 
     assert found is not None
     assert (found.roles, found.complete) == (7, False)
+
+
+@pytest.mark.asyncio
+async def test_a_board_whose_later_page_failed_says_it_was_read_in_part(monkeypatch):
+    """Lever ends a listing whose next page fails without raising; the roles
+    from the pages before it are some of the board, not all of it."""
+    titles = [*NORTHWIND_SEEN, *(f"Role {n}" for n in range(60))]
+    _, probe = _network(monkeypatch, lever={"northwind": titles}, fail_after=50)
+    async with probe as client:
+        found = await find_moved_board(
+            slug="northwind", display="Northwind", adapter="greenhouse", board_token="northwind",
+            careers_url=None, known=NORTHWIND_SEEN, client=client,
+        )
+
+    assert found is not None
+    assert (found.roles, found.complete) == (50, False)
 
 
 @pytest.mark.parametrize("where", ["lever", "smartrecruiters"])
