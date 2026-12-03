@@ -43,7 +43,7 @@ import math
 import re
 import time
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 import httpx
@@ -51,9 +51,11 @@ import httpx
 from tracker.ats_detect import DetectedBoard, detect_ats
 from tracker.board_resolve import PROBE_MAX_BYTES, board_answers, detect_by_page
 from tracker.connectors import ADAPTER_REGISTRY, build_adapter
+from tracker.connectors.detail.base import sections_to_text
 from tracker.platform.clock import SourceClock
 from tracker.platform.ratelimit import RateLimiterPool
 from tracker.platform.safe_fetch import BlockedDestination, fetch_public
+from tracker.platform.util import html_to_text
 from tracker.schema import BoardRegion, RawJob
 from tracker.source_policy import collection_access, direction_wait
 
@@ -69,7 +71,6 @@ __all__ = [
     "find_moved_board",
     "found_board",
     "moves_on_its_own",
-    "read_board_titles",
     "read_listing",
     "shared_titles",
     "token_guesses",
@@ -123,6 +124,18 @@ class MovedBoard:
     #: `page`: the company's careers page names it. `name`: guessed from the
     #: company's name, and its roles overlap. `address`: the person gave it.
     found_by: FoundBy
+    #: The titles read there; None when its family cannot be read here.
+    titles: tuple[str, ...] | None = field(default=None, repr=False)
+    #: False when the read stopped at `MAX_ROLES_READ`: the titles are the
+    #: board's first roles, not all of it.
+    complete: bool = True
+
+    def suggestion(self) -> dict[str, object]:
+        """What a person is shown: the board and the evidence, not the read."""
+        return {
+            "adapter": self.adapter, "board_token": self.board_token, "board_region": self.board_region,
+            "roles": self.roles, "shared": self.shared, "found_by": self.found_by,
+        }
 
 
 def token_guesses(slug: str, display: str, board_token: str | None) -> list[str]:
@@ -219,7 +232,7 @@ async def read_listing(
                     break
             kept = [raw for raw in listed.values() if wanted is None or wanted(raw)]
             if read_text and adapter.detail == "per_posting":
-                textless = [raw for raw in kept if not (raw.description_html or raw.description_sections)]
+                textless = [raw for raw in kept if not _has_text(raw)]
                 for raw in textless[:read_text]:
                     await adapter.hydrate(raw)
                     clock.progress()
@@ -230,9 +243,17 @@ async def read_listing(
     return kept
 
 
-async def _read_board(board: DetectedBoard, client: httpx.AsyncClient, *, slug: str) -> list[str] | None:
-    """The titles one board lists: its family's probe answer where that is
-    the whole board, else a full read of a board the probe finds there."""
+def _has_text(raw: RawJob) -> bool:
+    """Whether a listed role carries readable text, not only empty markup."""
+    return bool(sections_to_text(raw.description_sections) or html_to_text(raw.description_html))
+
+
+async def _read_board(
+    board: DetectedBoard, client: httpx.AsyncClient, *, slug: str,
+) -> tuple[list[str], bool] | None:
+    """The titles one board lists, and whether they are all of it: its family's
+    probe answer where that is the whole board, else a read of a board the
+    probe finds there, which stops at `MAX_ROLES_READ`."""
     probe = getattr(ADAPTER_REGISTRY.get(board.adapter), "board_probe", None)
     if probe is None or probe.method != "GET" or probe.sitemap is not None:
         return None
@@ -240,7 +261,9 @@ async def _read_board(board: DetectedBoard, client: httpx.AsyncClient, *, slug: 
         if not await board_answers(board, client):
             return None
         listed = await read_listing(slug, board)
-        return None if listed is None else [raw.title for raw in listed]
+        if listed is None:
+            return None
+        return [raw.title for raw in listed], len(listed) < MAX_ROLES_READ
     region = board.region.value if board.region else None
     try:
         answer = await fetch_public(client, probe.url_for(board.board_token, region), max_bytes=PROBE_MAX_BYTES)
@@ -249,9 +272,10 @@ async def _read_board(board: DetectedBoard, client: httpx.AsyncClient, *, slug: 
     if answer.status != 200 or answer.truncated:
         return None
     try:
-        return board_titles(json.loads(answer.text))
+        titles = board_titles(json.loads(answer.text))
     except ValueError:
         return None
+    return None if titles is None else (titles, True)
 
 
 def _probe_delay(family: str) -> float:
@@ -276,7 +300,8 @@ async def _from_page(
         board = await detect_by_page(url, slug=slug, client=client)
     if board is None or (board.adapter, board.board_token) == current:
         return None
-    titles = await _read_board(board, client, slug=slug)
+    read = await _read_board(board, client, slug=slug)
+    titles = read[0] if read is not None else None
     return MovedBoard(
         adapter=board.adapter,
         board_token=board.board_token,
@@ -284,6 +309,8 @@ async def _from_page(
         roles=len(titles) if titles is not None else None,
         shared=shared_titles(known, titles or []),
         found_by=found_by,
+        titles=tuple(titles) if titles is not None else None,
+        complete=read[1] if read is not None else True,
     )
 
 
@@ -343,7 +370,9 @@ async def find_moved_board(
     # so a search never sends a provider a burst while it is being paced.
     pacers = RateLimiterPool()
 
-    async def lane(family: str, boards: list[DetectedBoard]) -> list[tuple[DetectedBoard, list[str] | None]]:
+    async def lane(
+        family: str, boards: list[DetectedBoard],
+    ) -> list[tuple[DetectedBoard, tuple[list[str], bool] | None]]:
         pacer = pacers.get(family, _probe_delay(family))
         read = []
         for board in boards:
@@ -353,13 +382,17 @@ async def find_moved_board(
 
     best: MovedBoard | None = None
     answered = await asyncio.gather(*(lane(family, boards) for family, boards in lanes.items()))
-    for board, titles in (pair for lane_read in answered for pair in lane_read):
-        if not titles:
+    for board, read in (pair for lane_read in answered for pair in lane_read):
+        if read is None or not read[0]:
             continue
+        titles, complete = read
         shared = shared_titles(known, titles)
         if not shared:
             continue
-        candidate = MovedBoard(board.adapter, board.board_token, None, len(titles), shared, "name")
+        candidate = MovedBoard(
+            board.adapter, board.board_token, None, len(titles), shared, "name",
+            titles=tuple(titles), complete=complete,
+        )
         if best is None or (candidate.shared, candidate.roles or 0) > (best.shared, best.roles or 0):
             best = candidate
     if best is None:
@@ -371,12 +404,6 @@ def found_board(found: MovedBoard) -> DetectedBoard:
     """The board a search found, in the shape the readers take."""
     region = BoardRegion(found.board_region) if found.board_region else None
     return DetectedBoard(found.adapter, found.board_token, region)
-
-
-async def read_board_titles(found: MovedBoard, client: httpx.AsyncClient, *, slug: str) -> list[str] | None:
-    """The titles a found board lists now, or None when its family cannot be
-    read here."""
-    return await _read_board(found_board(found), client, slug=slug)
 
 
 def _distinct(titles: Iterable[str]) -> set[str]:
@@ -400,7 +427,8 @@ def moves_on_its_own(
     - `name`: a guess. At least `AUTO_MOVE_MIN_SHARED` titles must be on both
       the board and the company's last listing, and they must be half of each:
       a namesake lists a few common titles, a company that moved lists most of
-      the roles it listed before.
+      the roles it listed before. A board read only up to `MAX_ROLES_READ`
+      cannot show half of itself, so it never moves on a guess.
     - `address`: the person's own answer, never a background one.
     """
     if board is None:
@@ -411,6 +439,8 @@ def moves_on_its_own(
     if found.found_by == "page":
         return shared_titles(ever_read, theirs) > 0
     if found.found_by == "name":
+        if not found.complete:
+            return False
         mine = _distinct(last_listed)
         shared = len(mine & theirs)
         return shared >= AUTO_MOVE_MIN_SHARED and 2 * shared >= len(mine) and 2 * shared >= len(theirs)

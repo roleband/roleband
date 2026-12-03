@@ -25,6 +25,7 @@ What must hold, each a plausible way to get it wrong:
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -111,6 +112,13 @@ def test_the_name_bar_is_five_titles():
     assert not moves_on_its_own(_found("name"), board=four, last_listed=four, ever_read=four), (
         "four titles, all of both sides, are still too few to know the company"
     )
+
+
+def test_a_guessed_board_read_only_in_part_never_moves_on_its_own():
+    """Its first roles cannot show that the company's are half of it."""
+    cut = replace(_found("name"), complete=False)
+    assert moves_on_its_own(_found("name"), board=SEEN, last_listed=SEEN, ever_read=SEEN)
+    assert not moves_on_its_own(cut, board=SEEN, last_listed=SEEN, ever_read=SEEN)
 
 
 # --------------------------------------------------------------------------- #
@@ -270,13 +278,14 @@ async def test_a_page_that_moved_to_lever_is_followed_on_its_whole_board(db_sess
     """Lever's probe names one posting; the move rests on the board read in full."""
     await _hex(db_session)
     await db_session.commit()
-    _, client = _network(monkeypatch, lever={"hex": [*SEEN[:5], "Recruiter"]})
+    asked, client = _network(monkeypatch, lever={"hex": [*SEEN[:5], "Recruiter"]})
 
     async with client:
         summary = await follow_moved_boards(db_session, now=NOW, client=client)
 
     assert summary["moved"] == ["hex-technologies -> lever:hex"]
     assert await _board(db_session, "hex-technologies") == ("lever", "hex")
+    assert asked.count("https://api.lever.co/v0/postings/hex") == 2, "probed once and read once, not again"
 
 
 @pytest.mark.asyncio

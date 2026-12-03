@@ -301,7 +301,8 @@ class _TextlessListing:
 
     async def fetch(self):
         for raw in self.roles:
-            yield replace(raw, description_html=None)
+            # Markup with nothing to read in it is no text either.
+            yield replace(raw, description_html="<div class=\"job-ad\"> </div>")
 
     async def hydrate(self, raw: RawJob) -> None:
         self.read.append(raw.req_id)

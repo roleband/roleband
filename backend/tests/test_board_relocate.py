@@ -305,6 +305,20 @@ async def test_a_company_that_moved_to_smartrecruiters_is_found_by_its_whole_boa
     assert (found.roles, found.shared) == (32, 6), "every group read, not the index's first few"
 
 
+@pytest.mark.asyncio
+async def test_a_board_read_only_up_to_the_cap_says_so(monkeypatch):
+    monkeypatch.setattr(board_relocate, "MAX_ROLES_READ", 7)
+    _, probe = _network(monkeypatch, lever={"northwind": [*NORTHWIND_SEEN, "Office Manager", "Account Executive"]})
+    async with probe as client:
+        found = await find_moved_board(
+            slug="northwind", display="Northwind", adapter="greenhouse", board_token="northwind",
+            careers_url=None, known=NORTHWIND_SEEN, client=client,
+        )
+
+    assert found is not None
+    assert (found.roles, found.complete) == (7, False)
+
+
 @pytest.mark.parametrize("where", ["lever", "smartrecruiters"])
 @pytest.mark.asyncio
 async def test_a_namesake_board_on_these_providers_is_not_suggested(monkeypatch, where):
@@ -338,8 +352,8 @@ async def test_the_walled_smartrecruiters_api_is_never_guessed(monkeypatch):
         )
 
     hosts = {_host(url) for url in asked}
-    assert "careers.smartrecruiters.com" in hosts, "the board route was tried"
-    assert "api.smartrecruiters.com" not in hosts
+    assert {"careers.smartrecruiters.com"} <= hosts, "the board route was tried"
+    assert hosts.isdisjoint({"api.smartrecruiters.com"})
 
 
 # --- check_address ---------------------------------------------------------- #
