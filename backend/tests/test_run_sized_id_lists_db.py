@@ -11,6 +11,7 @@ limit, on a real database: the error is raised by the driver, never by a mock.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import func, insert, select
@@ -18,10 +19,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.operations.duplicates import _yours
 from tracker.content import content_fingerprint, fingerprint_content
-from tracker.db.models import Favorite, Job, Pursuit
+from tracker.db.models import Favorite, Job, JobFeedback, PickRun, PickVerdict, Pursuit
 from tracker.intelligence_runtime.disclosed_comp import owed_ids, settle_stored_bands
 from tracker.lineage.detect import detect_lineage
 from tracker.lineage.twins import detect_twins
+from tracker.picks.verdicts import reacted_since, reactions_of, standing_picks_of
 from tracker.scope.projection import recompute_saved_scope
 from tracker.skills.extract import extract_requirements
 from tracker.workflows.post_passes import pending_roles, reclassify_domains, reclassify_places
@@ -82,6 +84,8 @@ READS: dict[str, Read] = {
     "roles": pending_roles,
     "places": reclassify_places,
     "scope": lambda s, ids: recompute_saved_scope(s, job_ids=ids),
+    "reactions": reactions_of,
+    "standing_picks": standing_picks_of,
 }
 
 
@@ -105,3 +109,50 @@ async def test_duplicates_queue_finds_the_persons_postings_among_more_ids_than_t
 
     assert await _yours(db_session, asked) == {saved, pursued}
 
+
+
+async def test_a_standing_reaction_is_read_among_more_ids_than_the_limit(db_session):
+    """What the person did with each posting an assistant judged, asked of a
+    run-sized list: a save, a pursuit, and a Not for me that stands over both."""
+    ids = await _seed(db_session, RUN_SIZE)
+    saved, pursued, refused, outside = ids[-1], ids[-2], ids[-3], ids[0]
+    db_session.add_all([
+        Favorite(job_id=saved), Favorite(job_id=outside), Favorite(job_id=refused),
+        Pursuit(job_id=pursued),
+        JobFeedback(job_id=refused, verdict="dismissed", reason="pay", reason_text="too low"),
+    ])
+    await db_session.commit()
+    asked = ids[1:]
+    assert len(asked) > 32_767
+
+    reactions = await reactions_of(db_session, asked)
+
+    assert sorted(reactions) == sorted([saved, pursued, refused])
+    assert reactions[saved].kind == "saved"
+    assert reactions[pursued].kind == "pursued"
+    assert (reactions[refused].kind, reactions[refused].reason) == ("not_for_me", "pay")
+    assert outside not in reactions, "a saved posting outside the list stays out"
+
+
+async def test_reactions_to_relay_are_found_among_more_standing_verdicts_than_the_limit(db_session):
+    """`reacted_since` holds every standing verdict's posting, then every one of
+    them the person reacted to. Both lists are the person's whole history, so
+    neither is bounded by the code that builds it."""
+    ids = await _seed(db_session, RUN_SIZE)
+    since = datetime.now(UTC) - timedelta(days=1)
+    db_session.add(PickRun(id="run_long", brief_version=1))
+    await db_session.flush()
+    await db_session.execute(insert(PickVerdict), [
+        {
+            "job_id": job_id, "content_hash": f"h{job_id}", "brief_version": 1, "verdict": "pick",
+            "run_id": "run_long",
+        }
+        for job_id in ids
+    ])
+    await db_session.execute(insert(Favorite), [{"job_id": job_id} for job_id in ids])
+    await db_session.commit()
+
+    reacted = await reacted_since(db_session, since, limit=5)
+
+    assert len(reacted) == 5, "the newest reactions, however many stand"
+    assert {item.reaction.kind for item in reacted if item.reaction} == {"saved"}
