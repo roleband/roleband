@@ -20,7 +20,9 @@ from typing import Any
 
 import pytest
 
+from tests.picks_scope_contract_seed import agent_read, agent_write, ok_data, seed_roles
 from tracker.agents.operations.outcomes import OUTCOMES
+from tracker.agents.operations.picks_preflight import Issue
 from tracker.cli import commands
 from tracker.cli.main import BUNDLE, UsageError, build_parser
 from tracker.db.models import FEEDBACK_REASONS
@@ -468,3 +470,135 @@ def test_no_file_carries_an_em_dash(name):
 
 def test_the_source_is_the_folder_connect_installs():
     assert Path(FOLDER).name == TOP_PICKS_SKILL.name
+
+
+# --------------------------------------------------------------------------- #
+# Setup's final check
+# --------------------------------------------------------------------------- #
+
+
+def _issue_kinds() -> list[str]:
+    union = typing.get_args(Issue)[0]
+    return [kind for model in typing.get_args(union)
+            for kind in typing.get_args(model.model_fields["kind"].annotation)]
+
+
+def test_the_final_check_says_what_to_do_with_every_issue_preflight_raises_and_no_other():
+    """An issue kind the table leaves out is one the assistant meets with no
+    instruction; a kind the engine dropped is one it waits for in vain."""
+    confirm = _section(FILES["setup.md"], "## `confirm`")
+    table = confirm.split("| `kind` |", 1)[1].split("\n\n", 1)[0]
+    rows = [row for row in table.splitlines() if row.startswith("| `")]
+    named = [code for row in rows for code in _ticked(row.split("|")[1])]
+    assert sorted(named) == sorted(_issue_kinds())
+    assert len(named) == len(set(named))
+    # The note is information, never one of the issues to raise.
+    assert "board_differs" not in named and "`board_differs`: information, never an issue" in " ".join(confirm.split())
+
+
+def test_preflight_runs_where_a_filter_can_still_be_fixed_before_calibration_draws_its_cards():
+    setup = FILES["setup.md"]
+    check = "`roleband picks preflight --json`"
+    for step in ("rules", "targets", "confirm"):
+        assert check in _section(setup, f"## `{step}`"), step
+    for step in ("calibration", "trial", "routine"):
+        assert check not in _section(setup, f"## `{step}`"), step
+    assert setup.index(check) < setup.index("## `calibration`")
+
+
+def _scope_changes() -> list[tuple[dict[str, Any], bool]]:
+    """Each `picks scope patch` the setup file shows, in order: the change it
+    sends and whether it is a dry run."""
+    found = []
+    for file, line, piped in _commands():
+        if file == "setup.md" and line.startswith("roleband picks scope patch"):
+            change = _piped(piped) if piped is not None else {}
+            dry = bool(change.pop("dry_run", False)) or "--dry-run" in line.split()
+            found.append((change, dry))
+    return found
+
+
+def test_a_scope_change_is_sent_only_after_the_same_change_as_a_dry_run():
+    changes = _scope_changes()
+    assert any(not dry for _, dry in changes), "setup shows the change it sends after a yes"
+    for index, (change, dry) in enumerate(changes):
+        if not dry:
+            assert (change, True) in changes[:index], change
+    confirm = " ".join(_section(FILES["setup.md"], "## `confirm`").split())
+    assert "On their yes, and only then, send the same change without `dry_run`" in confirm
+
+
+def test_the_progress_line_counts_the_steps_it_lists_in_the_engines_order():
+    presenting = _section(FILES["setup.md"], "## Presenting")
+    rows = re.findall(r"^\| (\d+) \| `([a-z_]+)` \|", presenting, re.MULTILINE)
+    assert [step for _, step in rows] == [step for step in STEPS if step not in ("connect", "done")]
+    assert [int(number) for number, _ in rows] == list(range(1, len(rows) + 1))
+    assert f"_Step [number] of {len(rows)} · [step name]_" in presenting
+
+
+def test_the_chat_templates_carry_placeholders_and_no_figures():
+    """A figure in a template is copied into a person's chat as if it were
+    theirs; every template uses a bracketed placeholder instead."""
+    blocks = re.findall(r"```\n(.*?)```", FILES["setup.md"], re.DOTALL)
+    assert len(blocks) >= 6
+    for block in blocks:
+        assert "[" in block, block
+        assert re.search(r"[$€£¥]\s?\d|\d{3}|\d[kKmM]\b|\d+%", block) is None, block
+
+
+def test_the_two_expectations_come_before_what_they_announce_and_the_goodbye_is_said_once():
+    setup = FILES["setup.md"]
+    assert setup.index("Some are chosen to test where your limits") < setup.index("`roleband picks samples --json`")
+    assert setup.index("The trial results show here in the chat only") < setup.index("roleband picks begin --trial")
+    said = [name for name, text in FILES.items() for _ in re.finditer(r"need this chat again", text)]
+    assert said == ["setup.md"]
+    assert "need this chat again" in _section(setup, "## `done`")
+
+
+def _example(step: str, part: str) -> dict[str, Any]:
+    """The brief part the setup file's example for `step` saves."""
+    section = _section(FILES["setup.md"], f"## `{step}`")
+    for file, line, piped in _commands():
+        if file == "setup.md" and piped is not None and line.startswith("roleband brief patch") and piped in section:
+            data = _piped(piped)
+            if part in data:
+                return {part: data[part]}
+    raise AssertionError(f"`{step}` shows no example that saves {part}")
+
+
+#: The same two answers of a real setup ("senior is fine with a base above a
+#: threshold", "engineering management is fine too") saved only as words.
+_AS_WORDS = {
+    "rules": [{"text": "Senior is fine with a base above AMOUNT"}],
+    "pulls": [{"text": "Engineering management is fine too", "weight": 2}],
+    "targets": {"companies": [], "kinds": [], "avoid": []},
+}
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("no_escape", "scratch_scope")
+@pytest.mark.parametrize("saved", ["as_setup_says", "as_words"])
+async def test_the_forms_setup_saves_let_the_final_check_see_roles_the_filters_hide(api_client, db_session, saved):
+    """Preflight reads what the brief would take only from forms it reads one
+    way. Saved as `setup.md`'s own examples, a level taken on a condition and
+    a kind of role reach the check, which then names the filters hiding them;
+    saved as words, the same answers reach no check and the filters hide those
+    roles unseen."""
+    roles = await seed_roles(api_client, db_session)
+    parts = {**_example("rules", "rules"), **_example("targets", "targets")} if saved == "as_setup_says" else _AS_WORDS
+    body = {"urgency": "open", "baseline": {"title": "Director of Product", "level": "director_plus"}, **parts}
+    ok_data(*await agent_write(api_client, "PATCH", "/brief", {"if_revision": 0, "reason": "Setup.", **body}))
+
+    result = ok_data(*await agent_read(api_client, "/picks/preflight"))
+
+    hidden = {issue["filter"]: issue for issue in result["issues"] if issue["kind"] == "filter_excludes_wanted"}
+    if saved == "as_words":
+        assert hidden == {}
+        return
+    assert sorted(hidden) == ["levels", "roles"]
+    assert (hidden["levels"]["values"], hidden["levels"]["rests_on"]) == (["senior", "staff"], ["r1"])
+    assert (hidden["roles"]["values"], hidden["roles"]["rests_on"]) == (
+        ["management:engineering_management"], ["targets"],
+    )
+    for name, role in (("levels", "senior"), ("roles", "manager")):
+        assert (hidden[name]["affects"], hidden[name]["examples"]) == (1, [roles[role]]), name
