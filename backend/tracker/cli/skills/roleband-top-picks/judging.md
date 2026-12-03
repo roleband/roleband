@@ -35,8 +35,8 @@ Stop at the first step that settles it.
 1. **Real and current?** If `signals` show it long open or reposted, pass
    (`not_real`), unless the company is one of the person's targets.
 2. **A judged hard rule?** Read the text against each rule in
-   `data.brief.rules` whose `check` is null (RoleBand applied the others). One
-   breach is a pass (`hard_rule`).
+   `data.brief.rules` (RoleBand applied the others). One breach is a pass
+   (`hard_rule`).
 3. **Within reach?** Would this person plausibly get an interview? If not, pass
    (`out_of_reach`). Clearly below their level: pass (`below_level`).
 4. **Better than what they have?** Name the pulls and baseline items on which

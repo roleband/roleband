@@ -528,7 +528,8 @@ Show the results:
 
 - At most five picks, each as a role card with its reasons as two to four
   bullets.
-- Two or three near misses, each as one line naming the one thing that failed.
+- Up to three near misses, if there are any, each as one line naming the one
+  thing that failed.
 
 Then ask:
 
