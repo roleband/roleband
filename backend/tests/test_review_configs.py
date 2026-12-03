@@ -1,9 +1,9 @@
-"""The two automated reviewers judge a pull request by the same rules.
+"""The automated reviewers judge a pull request by the same rules.
 
-CodeRabbit reviews every pull request; Greptile reviews one when asked, from a free
-monthly allowance a single automatic run per pull request would spend in days. Each
-reads its own file (`.coderabbit.yaml`, `.greptile/`), so a rule added to one and not
-the other makes the second review blind to it.
+CodeRabbit reviews every pull request; cubic and Greptile review one only when asked,
+from free allowances an automatic run per pull request would spend in days. Each reads
+its own file (`.coderabbit.yaml`, `cubic.yaml`, `.greptile/`), so a rule added to one
+and not the others makes their reviews blind to it.
 """
 
 from __future__ import annotations
@@ -23,6 +23,10 @@ def _coderabbit() -> dict:
 
 def _greptile() -> dict:
     return json.loads((REPO / ".greptile" / "config.json").read_text(encoding="utf-8"))
+
+
+def _cubic() -> dict:
+    return yaml.safe_load((REPO / "cubic.yaml").read_text(encoding="utf-8"))
 
 
 def expand(pattern: str) -> set[str]:
@@ -69,6 +73,109 @@ def unmatched_rules(coderabbit: dict, greptile: dict) -> list[str]:
         for rule in greptile["rules"]
         if (set(rule["scope"]) not in paths if rule.get("scope") else rule.get("id") not in checks)
     ]
+
+
+def _words(text: str) -> str:
+    return " ".join(text.split())
+
+
+def cubic_path_rules(instructions: str) -> dict[str, str]:
+    """The `- `glob`: text` items of cubic's instructions, by glob.
+
+    cubic runs at most five custom agents per repository, and those are the merge
+    checks, so the path rules are items of its free-form instructions.
+    """
+    items = re.split(r"^- `([^`]+)`:", instructions, flags=re.MULTILINE)
+    return {glob: _words(text) for glob, text in zip(items[1::2], items[2::2], strict=True)}
+
+
+def path_rule_drift(coderabbit: dict, cubic: dict) -> list[str]:
+    """Globs whose rule is not word for word the same in both, or is in one only."""
+    ours = cubic_path_rules(cubic["reviews"]["custom_instructions"])
+    theirs = {
+        entry["path"]: _words(entry["instructions"])
+        for entry in coderabbit["reviews"]["path_instructions"]
+    }
+    return sorted(
+        glob for glob in ours.keys() | theirs.keys() if ours.get(glob) != theirs.get(glob)
+    )
+
+
+def check_drift(coderabbit: dict, cubic: dict) -> list[str]:
+    """Merge checks not word for word the same in both, or in one only."""
+    ours = {rule["name"]: _words(rule["description"]) for rule in cubic["reviews"]["custom_rules"]}
+    theirs = {
+        check["name"]: _words(check["instructions"])
+        for check in coderabbit["reviews"]["pre_merge_checks"]["custom_checks"]
+    }
+    return sorted(
+        name for name in ours.keys() | theirs.keys() if ours.get(name) != theirs.get(name)
+    )
+
+
+def test_cubic_has_every_path_rule_word_for_word():
+    assert path_rule_drift(_coderabbit(), _cubic()) == []
+
+
+def test_cubic_has_every_merge_check_word_for_word():
+    assert check_drift(_coderabbit(), _cubic()) == []
+
+
+def test_a_rule_changed_added_or_dropped_on_one_side_is_caught():
+    coderabbit, cubic = _coderabbit(), _cubic()
+    entries = coderabbit["reviews"]["path_instructions"]
+    launcher = next(entry for entry in entries if entry["path"] == "launcher/**")
+    launcher["instructions"] += " Ask for a screenshot."
+    coderabbit["reviews"]["path_instructions"] = [
+        entry for entry in entries if entry["path"] != ".github/workflows/**"
+    ]
+    cubic["reviews"]["custom_instructions"] += "- `sdk/**`: Keep the SDK small.\n"
+    assert path_rule_drift(coderabbit, cubic) == [".github/workflows/**", "launcher/**", "sdk/**"]
+
+    cubic["reviews"]["custom_rules"].pop()
+    cubic["reviews"]["custom_rules"][0]["description"] = "Pass always."
+    assert check_drift(coderabbit, cubic) == [
+        "Not mergeable by rule",
+        "Test that fails without the change",
+    ]
+
+
+def test_cubic_keeps_within_its_agent_and_length_limits():
+    # Agents past the fifth do not run, and each reads only its first 10,000 characters.
+    rules = _cubic()["reviews"]["custom_rules"]
+    assert len(rules) <= 5
+    assert all(len(rule["description"]) < 10_000 and "file_paths" not in rule for rule in rules)
+
+
+def test_cubic_reviews_only_when_asked_and_never_an_ultrareview():
+    reviews = _cubic()["reviews"]
+    assert reviews["enabled"] is False
+    assert reviews["incremental_commits"] is False
+    assert reviews["check_drafts"] is False
+    # An ultrareview spends three reviews' worth, and can be asked for by anyone who
+    # can comment.
+    assert reviews["ultrareview"] == "disabled"
+    assert reviews["auto_ultrareview"] == "disabled"
+
+
+def test_cubic_writes_nothing_to_the_pull_request_but_comments():
+    config = _cubic()
+    assert config["reviews"]["auto_approve"] == "disabled"
+    assert config["reviews"]["auto_approve_behavior"] == "disabled"
+    assert config["pr_descriptions"] == {"generate": False, "cubic_review_link": False}
+    # Unquoted, YAML reads `off` as false, which is not one of cubic's values.
+    assert config["issues"] == {
+        "fix_with_cubic_buttons": False,
+        "pr_comment_fixes": False,
+        "auto_fix": "off",
+    }
+
+
+def test_cubic_skips_the_same_generated_files():
+    skipped = {
+        path[1:] for path in _coderabbit()["reviews"]["path_filters"] if path.startswith("!")
+    }
+    assert set(_cubic()["reviews"]["ignore"]["files"]) == skipped
 
 
 def test_every_path_instruction_has_a_greptile_rule_with_the_same_scope():

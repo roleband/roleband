@@ -39,13 +39,15 @@ that does not fit the project's direction; opening an issue first avoids that.
 
 ### Automated review
 
-Two reviewers read pull requests against [AGENTS.md](AGENTS.md) and the doc that
+Three reviewers read pull requests against [AGENTS.md](AGENTS.md) and the doc that
 owns each subject, by the same rules; `backend/tests/test_review_configs.py` keeps
 their settings in step. CodeRabbit reviews each pull request when it opens; its
-settings, including the pull requests it skips, are in `.coderabbit.yaml`. Greptile
-reviews one only when a maintainer asks with `@greptileai`; its settings are in
-`.greptile/`. Their comments and checks are suggestions; only a maintainer's request
-has to be met.
+settings, including the pull requests it skips, are in `.coderabbit.yaml`. cubic and
+Greptile review one only when a maintainer asks (`@cubic-dev-ai`, `@greptileai`);
+their settings are in `cubic.yaml`, read from `main` only, and `.greptile/`. A pull
+request gets one review: when CodeRabbit's limit is reached, a maintainer asks cubic,
+and asks Greptile only when cubic cannot review. Their comments and checks are
+suggestions; only a maintainer's request has to be met.
 
 - Check each finding against the code before you act on it. Fix the ones that hold,
   and reply with the reason to the ones that do not.

@@ -670,7 +670,9 @@ def test_the_contract_tier_inputs_are_derived_not_assumed():
 
 
 @pytest.mark.parametrize(
-    "path", ["README.md", "docs/testing.md", "docs/images/board-dark.webp", ".coderabbit.yaml", ".greptile/config.json"]
+    "path",
+    ["README.md", "docs/testing.md", "docs/images/board-dark.webp", ".coderabbit.yaml", ".greptile/config.json",
+     "cubic.yaml"],
 )
 def test_a_documentation_change_does_not_regenerate_the_schema(path):
     _, paths = _gate_tier("contract-drift.yml")
