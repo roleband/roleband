@@ -244,17 +244,12 @@ async def test_a_lowest_level_above_every_level_in_scope_is_a_conflict(api_clien
     assert issues[0]["affects"] == 2
 
 
-@pytest.mark.parametrize(("change", "rule"), [
-    # Left only roles that state no level, which a lowest level lets through.
-    ({"remove_levels": ["principal", "director_plus"]},
-     {"text": "Director or above", "check": {"form": "min_level", "level": "director_plus"}}),
-    # Left only roles of unknown work mode, which a work mode rule lets through.
-    ({"remove_work_modes": ["onsite", "hybrid", "remote"]},
-     {"text": "Remote only", "check": {"form": "work_modes", "modes": ["remote"]}}),
-])
-async def test_a_scope_of_values_a_rule_lets_through_is_no_conflict(api_client, roles, change, rule):
-    await _brief(api_client, rules=[rule])
-    ok_data(*await patch_scope(api_client, if_revision=1, **change))
+async def test_a_scope_of_values_a_rule_lets_through_is_no_conflict(api_client, roles):
+    """A work mode rule lets roles of unknown work mode through, so a scope
+    of only those is no conflict. (A scope of unstated levels alone cannot be
+    saved: `picks.scope.patch` refuses it.)"""
+    await _brief(api_client, rules=[{"text": "Remote only", "check": {"form": "work_modes", "modes": ["remote"]}}])
+    ok_data(*await patch_scope(api_client, if_revision=1, remove_work_modes=["onsite", "hybrid", "remote"]))
 
     assert "rule_conflicts_scope" not in _kinds(await _preflight(api_client))
 
@@ -414,6 +409,14 @@ async def test_while_postings_are_not_shared_an_issue_names_no_role_and_no_compa
 # --------------------------------------------------------------------------- #
 
 
+async def test_a_rule_with_a_figure_no_check_holds_leaves_the_check_whole(api_client, roles):
+    await _brief(api_client, rules=[{"text": "Base salary at least $150,000,000"}])
+
+    result = await _preflight(api_client)
+
+    assert "rule_could_be_checked" not in _kinds(result)
+
+
 async def test_a_rule_whose_words_read_one_way_is_offered_a_check(api_client, roles):
     await _brief(api_client, rules=[{"text": "Staff or above"}, {"text": "No on-call"}])
 
@@ -434,6 +437,7 @@ async def test_a_rule_whose_words_read_one_way_is_offered_a_check(api_client, ro
     ("Remote only", {"form": "work_modes", "modes": ["remote"]}),
     ("Fully remote roles only", {"form": "work_modes", "modes": ["remote"]}),
     ("At least $200k total pay per year", {"form": "min_total", "amount": 200_000, "currency": "USD"}),
+    ("No less than $200k base", {"form": "min_base", "amount": 200_000, "currency": "USD"}),
 ])
 async def test_words_that_read_one_way_suggest_their_check(text: str, check: dict) -> None:
     suggested = suggested_check(text)
@@ -454,6 +458,11 @@ async def test_words_that_read_one_way_suggest_their_check(text: str, check: dic
     "Remote only for senior roles",
     "Director or higher, no startups",
     "Senior or above, remote",
+    "Senior or above, no director roles",
+    # A check keeps US dollars; a rule in another currency is read by the judge.
+    "Base salary at least £180k",
+    # Beyond what a checked rule holds.
+    "Base salary at least $150,000,000",
 ])
 async def test_words_that_read_more_than_one_way_suggest_nothing(text: str) -> None:
     assert suggested_check(text) is None

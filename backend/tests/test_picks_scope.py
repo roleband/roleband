@@ -307,6 +307,23 @@ async def test_a_dry_run_answers_what_the_change_answers_and_saves_nothing(api_c
     assert dry["more_open_roles"] == 2
 
 
+async def test_a_dry_run_before_anything_is_stored_answers_the_copy_the_save_stores(api_client, roles):
+    """While the scope follows the Board, a dry run answers the scope as the
+    save would store it: a copy, at the revision the save gives it."""
+    assert (await _scope(api_client))["source"] == "board"
+    change = {"if_revision": 0, "add_levels": ["senior"]}
+
+    dry = ok_data(*await patch_scope(api_client, **change, dry_run=True))
+    still = await _scope(api_client)
+    real = ok_data(*await patch_scope(api_client, **change))
+
+    assert (still["source"], still["revision"]) == ("board", 0), "a dry run stores nothing"
+    for view in (dry["scope"], real["scope"]):
+        assert (view["source"], view["revision"]) == ("copied_from_board", 1)
+        assert view["copied_at"] is not None and view["changed_at"] is not None
+    assert dry["scope"]["filters"] == real["scope"]["filters"]
+
+
 async def test_a_replay_answers_the_first_change_and_changes_nothing_twice(api_client, db_session, roles):
     await _set_up(api_client)
     key = new_key()
@@ -361,10 +378,16 @@ async def test_the_undo_of_opening_every_place_applies(api_client, roles):
 @pytest.mark.parametrize(("role", "details"), [
     ({"track": "all", "families": ["engineering_management"]}, {"field": "add_roles", "reason": "all_takes_no_families"}),
     ({"track": "management", "families": []}, None),
+    # Engineering management is only ever filed under the management track.
+    ({"track": "product_program", "families": ["engineering_management"]}, {
+        "field": "add_roles", "reason": "family_not_in_track",
+        "pairs": [{"track": "product_program", "family": "engineering_management"}],
+    }),
 ])
 async def test_a_role_change_that_names_no_kind_one_way_is_refused(api_client, roles, role, details):
-    """`all` with families, or a track with an empty family list, could be
-    read as every role or as none: both are refused."""
+    """`all` with families, a track with an empty family list, or a family
+    under a track that never holds it could be read as every role or as
+    none: each is refused."""
     await _set_up(api_client)
 
     error = _refused(*await patch_scope(api_client, if_revision=1, add_roles=[role]), "invalid_input", EXIT_INVALID)
@@ -430,6 +453,18 @@ async def test_a_change_that_leaves_a_filter_empty_is_refused(api_client, roles)
     ), "invalid_input", EXIT_INVALID)
 
     assert error["details"] == {"reason": "empty_filter", "filters": ["levels", "places"]}
+    assert (await _scope(api_client))["revision"] == 1
+
+
+async def test_unstated_alone_is_no_level_and_is_refused(api_client, roles):
+    """Roles with no stated level pass beside a stated level; alone they
+    would leave the scope reading no role."""
+    await _set_up(api_client)
+
+    error = _refused(*await patch_scope(api_client, if_revision=1, remove_levels=["principal", "director_plus"]),
+                     "invalid_input", EXIT_INVALID)
+
+    assert error["details"] == {"reason": "empty_filter", "filters": ["levels"]}
     assert (await _scope(api_client))["revision"] == 1
 
 

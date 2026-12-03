@@ -479,6 +479,18 @@ async def test_with_no_careers_address_reading_its_site_is_not_offered(engine, a
     assert [action["operation"] for action in data["next_actions"]] == ["recipes.validate", "recipes.draft.save"]
 
 
+async def test_a_company_read_only_when_asked_says_so_when_followed_again(engine, api_client, db_session):
+    text = _refused(*await _follow(api_client, DIRECTED), "approval_required")["details"]["agreement"]
+
+    first = _data(*await _follow(api_client, DIRECTED, agreement=text, scan_on_schedule=False))
+    again = _data(*await _follow(api_client, DIRECTED))
+    scheduled = _data(*await _follow(api_client, DIRECTED, scan_on_schedule=True))
+
+    assert first["first_scan"] == "now"
+    assert again["first_scan"] == "on_request", "never read on the schedule, only when the person asks"
+    assert scheduled["first_scan"] == "on_schedule"
+
+
 async def test_an_undo_puts_a_changed_scan_choice_back(engine, api_client, db_session):
     """A follow of a company already followed that changes only its scan
     choice is undone by the follow with the choice it had, never an unfollow."""

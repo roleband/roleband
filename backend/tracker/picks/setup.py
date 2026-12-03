@@ -6,8 +6,9 @@ ends with exists (a confirmed reading, a part of the brief, an active brief, a
 finished trial, a finished run), so the answer cannot disagree with the data,
 and any assistant can resume where another stopped.
 
-`calibration` and `trial` need postings. While the Board has none open they
-are deferred: setup goes on past them and they stay named in `deferred`.
+`calibration` and `trial` need postings. While the top picks scope admits no
+open role they are deferred: setup goes on past them and they stay named in
+`deferred`.
 
 `stored` reads the facts for `progress`; `picks.status` and the dashboard's
 `GET /api/picks/state` both read setup through it, so the two cannot disagree.
@@ -60,7 +61,8 @@ class Facts:
     trial_finished: bool
     #: The mode is on and a run of the routine has finished.
     routine_ran: bool
-    #: The Board has open roles to show the person and to try the judge on.
+    #: The top picks scope admits open roles to show the person and to try
+    #: the judge on.
     has_postings: bool
 
 

@@ -52,12 +52,12 @@ from tracker.picks import brief as briefs
 from tracker.picks import queue
 from tracker.picks import scope as store
 from tracker.picks.brief import BriefBody
-from tracker.picks.lock import lock_picks
 from tracker.picks.scope import WORK_MODES, PicksScope
 from tracker.scope.promotion import not_held_stmt
 from tracker.settings_store import get_enabled_locations, get_top_picks_settings
 from tracker.taxonomy.locations import location_names
 from tracker.taxonomy.role_answers import RoleAnswer
+from tracker.taxonomy.role_rows import named_pairs
 from tracker.taxonomy.roles import all_slugs as all_family_slugs
 from tracker.taxonomy.tracks import all_track_slugs
 
@@ -188,7 +188,9 @@ class ScopeChange(Shape):
     before: ScopeCounts
     #: `scope.counts.open_roles` less `before.open_roles`: more is positive.
     more_open_roles: int
-    #: The change that puts the scope back as it was, once this one is saved.
+    #: The change that puts the scope's values back as they were, once this
+    #: one is saved. A scope that followed the Board stays a stored copy: the
+    #: undo restores its values, and the Board's later changes no longer reach it.
     undo: NextAction | None
 
 
@@ -360,6 +362,10 @@ def _roles(
     back."""
     held: dict[str, frozenset[str] | None] = {answer.track: answer.families for answer in answers}
     every_family = frozenset(all_family_slugs())
+    # The pairs the classifier files (`taxonomy/role_rows.py`, held against
+    # `enrich/track.py` by its tests): an added family must be one of its track's.
+    filed = named_pairs()
+    stray: list[tuple[str, str]] = []
     for change in params.remove_roles:
         tracks = vocabulary.resolve(words.track, [change.track], unknown)
         families = (
@@ -393,12 +399,23 @@ def _roles(
             None if change.families is None else frozenset(vocabulary.resolve(words.family, change.families, unknown))
         )
         for track in tracks:
+            stray += [(track, family) for family in sorted(families or ()) if (track, family) not in filed]
             if track in held and held[track] is None:
                 continue
             if families is None:
                 held[track] = None
             else:
                 held[track] = (held.get(track) or frozenset()) | families
+    if stray:
+        raise OperationError(
+            "invalid_input",
+            "Each kind of role is filed under the tracks that hold it, and this change names one under a track "
+            "that never holds it, so it would match no role. Name it under its own track.",
+            details={
+                "field": "add_roles", "reason": "family_not_in_track",
+                "pairs": [{"track": track, "family": family} for track, family in stray],
+            },
+        )
     return tuple(RoleAnswer(track, held[track]) for track in all_track_slugs() if track in held)
 
 
@@ -431,15 +448,18 @@ def changed_scope(current: PicksScope, params: ScopePatchInput, words: Vocabular
     work_modes = None if every or modes >= set(WORK_MODES) else frozenset(modes)
 
     vocabulary.refuse_unknown(unknown)
+    # Unstated passes beside a stated level, never alone: with no level the
+    # gate admits no role, whatever unstated says.
     empty = [
-        name for name, value in (("roles", answers), ("levels", levels or unstated), ("places", places),
+        name for name, value in (("roles", answers), ("levels", levels), ("places", places),
                                  ("work_modes", work_modes is None or work_modes))
         if not value
     ]
     if empty:
         raise OperationError(
             "invalid_input",
-            "This change leaves a filter with no value, so top picks would read no role. Keep at least one value.",
+            "This change leaves a filter with no value, so top picks would read no role. Keep at least one "
+            "value, and for levels at least one stated level.",
             details={"reason": "empty_filter", "filters": empty},
         )
     return replace(
@@ -503,7 +523,7 @@ async def patch(session: AsyncSession, params: ScopePatchInput, *, now: datetime
     if params.run is not None:
         raise needs_the_person()
     now = now or datetime.now(UTC)
-    await lock_picks(session)
+    await store.hold_for_change(session)
     current = await store.read(session)
     if params.if_revision != current.revision:
         raise RevisionConflict(expected=params.if_revision, current=current.revision)
@@ -515,8 +535,9 @@ async def patch(session: AsyncSession, params: ScopePatchInput, *, now: datetime
     if saved:
         after = await store.save(session, after, now)
     elif changed:
-        # Counted as stored, never followed: a stored scope no longer reads the Board.
-        after = replace(after, source="copied_from_board")
+        # As the save would store it: a copy, counted as stored and never as
+        # the Board's, at the revision and times the save would give it.
+        after = store.as_saved(after, now)
     view = await view_of(session, after, body=body, now=now)
     return ScopeChange(
         saved=saved, changed=changed, scope=view, before=before,
@@ -531,6 +552,9 @@ class ScopeActivity:
     values before and after."""
 
     async def before(self, session: AsyncSession) -> ScopeFilters:
+        # The change runs in this transaction: under the same locks it reads
+        # the same scope, so the values listed as before are its base.
+        await store.hold_for_change(session)
         return filters_of(await store.read(session))
 
     def entry(self, before: object, result: BaseModel) -> Changed:

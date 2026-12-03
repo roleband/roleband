@@ -6333,7 +6333,7 @@ export interface components {
              * First Scan
              * @enum {string}
              */
-            first_scan: "now" | "on_schedule" | "when_readable";
+            first_scan: "now" | "on_schedule" | "on_request" | "when_readable";
             /** Followed */
             followed: boolean;
             /** Name */

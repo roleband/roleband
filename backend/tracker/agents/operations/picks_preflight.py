@@ -27,11 +27,12 @@ place set and duplicate stack. Nothing here writes.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
-from pydantic import Field
+from pydantic import Field, ValidationError
 from pydantic.config import JsonDict
 from sqlalchemy import not_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -491,46 +492,60 @@ def _amount(match: re.Match[str]) -> int:
     return int(value * 1000) if thousands else int(value)
 
 
-#: Words that only frame a rule ("at least", "or above", "roles only").
-_FRAME = frozenset({
-    "a", "an", "at", "least", "minimum", "min", "no", "less", "lower", "than", "floor", "of", "or", "and",
-    "more", "up", "above", "over", "higher", "only", "role", "roles", "job", "jobs", "position", "positions",
-})
-#: The words each check's rule may hold. Any other word ("for", "in London",
-#: "no startups", a level beside a figure) narrows the rule or adds to it, so
+#: The words a rule may hold beside the phrase its check reads ("senior or
+#: above", "at least $200k", "remote only"). Any other word ("for", "in
+#: London", "no startups", a second level) narrows the rule or adds to it, so
 #: the check would decide only part of what the rule says.
-_LEVEL_TEXT = _FRAME | {"level", "levels"} | {word.rstrip("+") for word in _LEVEL_WORDS}
-_PAY_TEXT = _FRAME | {
-    "per", "year", "yearly", "annual", "base", "salary", "total", "tc", "comp", "compensation", "package", "ote",
-    "pay", "usd", "k",
-}
-_REMOTE_TEXT = _FRAME | {"remote", "fully"}
+_ANY_REST = frozenset({"a", "an", "of", "only", "role", "roles", "job", "jobs", "position", "positions"})
+_LEVEL_REST = _ANY_REST | {"level", "levels"}
+_BASE_WORDS = frozenset({"base", "salary"})
+_TOTAL_WORDS = frozenset({"total", "tc", "comp", "compensation", "package", "ote"})
+_PAY_REST = _ANY_REST | _BASE_WORDS | _TOTAL_WORDS | {"per", "year", "yearly", "annual", "pay", "usd"}
+
+
+def _rest(text: str, spans: list[tuple[int, int]]) -> set[str]:
+    """The words of `text` outside `spans`."""
+    parts, at = [], 0
+    for start, end in sorted(spans):
+        parts.append(text[at:start])
+        at = max(at, end)
+    parts.append(text[at:])
+    return set(re.findall(r"[a-z]+", " ".join(parts).casefold()))
 
 
 def suggested_check(text: str) -> Check | None:
     """A check for a rule whose words read one way only, or None. A rule
-    with a condition ("if", "unless"), or with a word beyond its check's own,
-    is never one: its words decide only part of the roles it names."""
-    if _CONDITION.search(text):
+    with a condition ("if", "unless"), a word beyond its check's phrase, or a
+    currency the check would not keep is never one: its words decide only
+    part of the roles it names, or decide them in another currency."""
+    if _CONDITION.search(text) or any(unicodedata.category(ch) == "Sc" and ch != "$" for ch in text):
         return None
-    words = set(re.findall(r"[a-z]+", text.casefold()))
-    if _REMOTE_ONLY.search(text):
-        return WorkModes(form="work_modes", modes=["remote"]) if words <= _REMOTE_TEXT else None
+    if (remote := _REMOTE_ONLY.search(text)) is not None:
+        return WorkModes(form="work_modes", modes=["remote"]) if _rest(text, [remote.span()]) <= _ANY_REST else None
     levels = [
-        _LEVEL_WORDS[word.casefold()]
+        (found.span(), _LEVEL_WORDS[word.casefold()])
         for found in _LEVEL.finditer(text) for word in (found.group("a") or found.group("b"),)
         if word.casefold() in _LEVEL_WORDS
     ]
-    amounts = [_amount(found) for found in _MONEY.finditer(text)]
-    if len(set(levels)) == 1 and not amounts:
-        return MinLevel(form="min_level", level=levels[0]) if words <= _LEVEL_TEXT else None
-    if len(amounts) == 1 and amounts[0] >= 10_000 and words <= _PAY_TEXT and _FLOOR.search(text):
-        base, total = bool(words & {"base", "salary"}), bool(words & {"total", "tc", "comp", "compensation", "package", "ote"})
-        if base and not total:
-            return MinBase(form="min_base", amount=amounts[0])
-        if total and not base:
-            return MinTotal(form="min_total", amount=amounts[0])
-    return None
+    money = list(_MONEY.finditer(text))
+    if len({level for _, level in levels}) == 1 and not money:
+        if _rest(text, [span for span, _ in levels]) <= _LEVEL_REST:
+            return MinLevel(form="min_level", level=levels[0][1])
+        return None
+    floors = [found.span() for found in _FLOOR.finditer(text)]
+    if len(money) != 1 or levels or not floors or _amount(money[0]) < 10_000:
+        return None
+    rest = _rest(text, [money[0].span(), *floors])
+    base, total = bool(rest & _BASE_WORDS), bool(rest & _TOTAL_WORDS)
+    if not rest <= _PAY_REST or base == total:
+        return None
+    try:
+        if base:
+            return MinBase(form="min_base", amount=_amount(money[0]))
+        return MinTotal(form="min_total", amount=_amount(money[0]))
+    except ValidationError:
+        # A figure beyond what a checked rule holds.
+        return None
 
 
 async def _suggestions(

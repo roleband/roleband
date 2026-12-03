@@ -5227,6 +5227,7 @@
       "enum": [
        "now",
        "on_schedule",
+       "on_request",
        "when_readable"
       ],
       "title": "First Scan",

@@ -306,8 +306,9 @@ class CompanyFollowResult(Shape):
     status: Literal["followed", "already_followed", "needs_source"] = Field(json_schema_extra=_CODE)
     #: When its roles are first read: `now` (a scan is asked as this call
     #: commits), `on_schedule` (it was already followed and is read with the
-    #: rest), `when_readable` (once a reader exists for its site).
-    first_scan: Literal["now", "on_schedule", "when_readable"] = Field(json_schema_extra=_CODE)
+    #: rest), `on_request` (it was already followed and is read only when the
+    #: person asks), `when_readable` (once a reader exists for its site).
+    first_scan: Literal["now", "on_schedule", "on_request", "when_readable"] = Field(json_schema_extra=_CODE)
     #: False when it was already followed.
     changed: bool
     #: The agreement this call recorded, as the person was shown it; null
@@ -501,7 +502,10 @@ async def follow(session: AsyncSession, params: CompanyFollowInput, outcome: Fol
         name=followed.display,
         followed=True,
         status=status,
-        first_scan="when_readable" if not readable else "on_schedule" if was_followed else "now",
+        first_scan=(
+            "when_readable" if not readable else "now" if not was_followed
+            else "on_request" if directed and not followed.scan_on_schedule else "on_schedule"
+        ),
         changed=not was_followed or rescheduled,
         agreement=agreements[0].text if agreements else None,
         readable=readable,

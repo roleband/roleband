@@ -177,6 +177,15 @@ async def read(session: AsyncSession) -> PicksScope:
     return await _stored(session) or await board_scope(session)
 
 
+async def hold_for_change(session: AsyncSession) -> None:
+    """Take the picks lock, which every writer of the scope holds, then the
+    Board's scope lock, which a Board save takes before it commits. Under
+    both, a scope that follows the Board reads its axes from one save, never
+    half of one, and stays as read until this transaction commits."""
+    await lock_picks(session)
+    await hold_scope_projection(session)
+
+
 async def ensure_copied(session: AsyncSession, now: datetime) -> PicksScope:
     """The stored scope, storing a copy of the Board's first when there is
     none. Takes the picks lock: every writer of the scope holds it."""
@@ -184,21 +193,24 @@ async def ensure_copied(session: AsyncSession, now: datetime) -> PicksScope:
     stored = await _stored(session)
     if stored is not None:
         return stored
-    # A Board save takes this lock before it commits, so the copy reads its
-    # axes from one save, never half of one.
-    await hold_scope_projection(session)
+    await hold_for_change(session)
     copied = replace(await board_scope(session), source="copied_from_board", copied_at=now, revision=1)
     await set_setting_dict(session, SCOPE_KEY, _stored_value(copied))
     return copied
 
 
-async def save(session: AsyncSession, scope: PicksScope, now: datetime) -> PicksScope:
-    """Store `scope` as the next revision. The caller holds the picks lock
-    and read the stored scope under it."""
-    saved = replace(
+def as_saved(scope: PicksScope, now: datetime) -> PicksScope:
+    """`scope` as `save` stores it: a copy, at the next revision."""
+    return replace(
         scope, source="copied_from_board", copied_at=scope.copied_at or now, changed_at=now,
         revision=scope.revision + 1,
     )
+
+
+async def save(session: AsyncSession, scope: PicksScope, now: datetime) -> PicksScope:
+    """Store `scope` as the next revision. The caller holds `hold_for_change`
+    and read the scope under it."""
+    saved = as_saved(scope, now)
     await set_setting_dict(session, SCOPE_KEY, _stored_value(saved))
     return saved
 

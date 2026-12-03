@@ -29,8 +29,10 @@ changes a filter, the assistant also has to say how many roles it hides.
 - **Only the person changes it**, as values added and removed
   (`picks.scope.patch`, action group `tuning_radar`), after a dry run that
   answers the counts. A call that names a routine run answers
-  `needs_the_person`. Each change answers the change that undoes it, and the
-  Activity screen lists the values before and after.
+  `needs_the_person`. Each change answers the change that puts its values
+  back, and the Activity screen lists the values before and after. Undoing a
+  scope's first change restores its values but leaves it a stored copy: it
+  does not follow the Board again.
 - **The engine counts; the assistant presents.** `picks.preflight` compares
   the brief with the scope, the followed companies and the open roles, and
   answers typed issues with exact counts and ready dry-run fixes. A scope that
