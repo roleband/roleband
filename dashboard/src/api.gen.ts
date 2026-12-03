@@ -754,6 +754,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/v1/picks/preflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Picks Preflight Get */
+        get: operations["picks_preflight_get_api_agent_v1_picks_preflight_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agent/v1/picks/runs": {
         parameters: {
             query?: never;
@@ -820,6 +837,24 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/agent/v1/picks/scope": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Picks Scope Get */
+        get: operations["picks_scope_get_api_agent_v1_picks_scope_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Picks Scope Patch */
+        patch: operations["picks_scope_patch_api_agent_v1_picks_scope_patch"];
         trace?: never;
     };
     "/api/agent/v1/picks/status": {
@@ -5374,6 +5409,21 @@ export interface components {
             /** Title */
             title?: string;
         };
+        /**
+         * BoardDiffers
+         * @description Information, never a problem: the scope and the Board differ on
+         *     `filters`, so picks may come from roles the person does not browse, or
+         *     the Board shows roles top picks does not read.
+         */
+        BoardDiffers: {
+            /** Filters */
+            filters: string[];
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "board_differs";
+        };
         /** BoardNextInterview */
         BoardNextInterview: {
             /** All Day */
@@ -6279,14 +6329,27 @@ export interface components {
             agreement: string | null;
             /** Changed */
             changed: boolean;
+            /**
+             * First Scan
+             * @enum {string}
+             */
+            first_scan: "now" | "on_schedule" | "when_readable";
             /** Followed */
             followed: boolean;
             /** Name */
             name: string;
+            /** Next Actions */
+            next_actions?: components["schemas"]["NextAction"][];
             /** Readable */
             readable: boolean;
             /** Slug */
             slug: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "followed" | "already_followed" | "needs_source";
+            undo?: components["schemas"]["NextAction"] | null;
         };
         /**
          * CompanyLevelBase
@@ -6679,6 +6742,26 @@ export interface components {
             name: string;
             /** Slug */
             slug: string;
+            undo?: components["schemas"]["NextAction"] | null;
+        };
+        /**
+         * CompanyUnresolved
+         * @description A name in `targets.companies` (`target_unresolved`) or `targets.avoid`
+         *     (`avoid_unresolved`) that names no company, or several, by its name or an
+         *     alias. `candidates` are the nearest companies, to ask the person about.
+         */
+        CompanyUnresolved: {
+            /** Affects */
+            affects: number;
+            /** Candidates */
+            candidates?: components["schemas"]["FoundCompany"][] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "avoid_unresolved" | "target_unresolved";
+            /** Name */
+            name: string;
         };
         /**
          * CompanyView
@@ -6731,6 +6814,19 @@ export interface components {
             packet: string;
             /** Packet Offset */
             packet_offset: number;
+        };
+        /**
+         * CopiedAlong
+         * @description The Board's other filters, copied with the scope and applied as the
+         *     Board applies them. Not changed through this operation.
+         */
+        CopiedAlong: {
+            /** Domains */
+            domains: string[];
+            /** Excepted Places */
+            excepted_places: string[];
+            /** Excluded Domains */
+            excluded_domains: string[];
         };
         /**
          * CoverageHistory
@@ -8472,6 +8568,27 @@ export interface components {
             /** Workspace Id */
             workspace_id: string | null;
         };
+        /** Envelope[PreflightResult] */
+        Envelope_PreflightResult_: {
+            /**
+             * Contract Version
+             * @default 1.0
+             */
+            contract_version: string;
+            data: components["schemas"]["PreflightResult"] | null;
+            error: components["schemas"]["EnvelopeError"] | null;
+            meta: components["schemas"]["EnvelopeMeta"];
+            /** Ok */
+            ok: boolean;
+            /** Operation */
+            operation: string;
+            /** Request Id */
+            request_id: string;
+            /** Warnings */
+            warnings?: components["schemas"]["EnvelopeNotice"][];
+            /** Workspace Id */
+            workspace_id: string | null;
+        };
         /** Envelope[PricesPage] */
         Envelope_PricesPage_: {
             /**
@@ -8690,6 +8807,48 @@ export interface components {
              */
             contract_version: string;
             data: components["schemas"]["SavedDraft"] | null;
+            error: components["schemas"]["EnvelopeError"] | null;
+            meta: components["schemas"]["EnvelopeMeta"];
+            /** Ok */
+            ok: boolean;
+            /** Operation */
+            operation: string;
+            /** Request Id */
+            request_id: string;
+            /** Warnings */
+            warnings?: components["schemas"]["EnvelopeNotice"][];
+            /** Workspace Id */
+            workspace_id: string | null;
+        };
+        /** Envelope[ScopeChange] */
+        Envelope_ScopeChange_: {
+            /**
+             * Contract Version
+             * @default 1.0
+             */
+            contract_version: string;
+            data: components["schemas"]["ScopeChange"] | null;
+            error: components["schemas"]["EnvelopeError"] | null;
+            meta: components["schemas"]["EnvelopeMeta"];
+            /** Ok */
+            ok: boolean;
+            /** Operation */
+            operation: string;
+            /** Request Id */
+            request_id: string;
+            /** Warnings */
+            warnings?: components["schemas"]["EnvelopeNotice"][];
+            /** Workspace Id */
+            workspace_id: string | null;
+        };
+        /** Envelope[ScopeView] */
+        Envelope_ScopeView_: {
+            /**
+             * Contract Version
+             * @default 1.0
+             */
+            contract_version: string;
+            data: components["schemas"]["ScopeView"] | null;
             error: components["schemas"]["EnvelopeError"] | null;
             meta: components["schemas"]["EnvelopeMeta"];
             /** Ok */
@@ -9180,6 +9339,32 @@ export interface components {
              */
             verdict: "dismissed";
         };
+        /**
+         * FilterExcludesWanted
+         * @description The scope leaves out open roles the brief would accept. `affects` is
+         *     how many more open roles the scope would let through with `values`.
+         */
+        FilterExcludesWanted: {
+            /** Affects */
+            affects: number;
+            /** Examples */
+            examples?: number[] | null;
+            /**
+             * Filter
+             * @enum {string}
+             */
+            filter: "roles" | "levels" | "places" | "work_modes";
+            fix: components["schemas"]["NextAction"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "filter_excludes_wanted";
+            /** Rests On */
+            rests_on: string[];
+            /** Values */
+            values: string[];
+        };
         /** FindBoardPayload */
         FindBoardPayload: {
             /** Careers Url */
@@ -9191,10 +9376,17 @@ export interface components {
             followable: boolean;
             /** Followed */
             followed: boolean;
+            /**
+             * Match
+             * @enum {string}
+             */
+            match: "name" | "alias" | "prefix" | "contains" | "board";
             /** Name */
             name: string;
             /** Needs Agreement */
             needs_agreement: boolean;
+            /** Open Roles */
+            open_roles: number;
             /** Slug */
             slug: string;
         };
@@ -11328,7 +11520,11 @@ export interface components {
             /** Currency */
             currency: string;
         };
-        /** KnownScope */
+        /**
+         * KnownScope
+         * @description Where top picks looks (`picks.scope.get` has it whole): its own scope,
+         *     apart from the Board's filters.
+         */
         KnownScope: {
             /** Levels */
             levels: string[];
@@ -11336,6 +11532,13 @@ export interface components {
             places: string[];
             /** Roles */
             roles: string[];
+            /**
+             * Source
+             * @default board
+             */
+            source: string;
+            /** Work Modes */
+            work_modes?: string[] | null;
         };
         /**
          * LastCheck
@@ -11610,6 +11813,21 @@ export interface components {
             same_as: string | null;
             /** Slug */
             slug: string;
+        };
+        /**
+         * LevelUnstatedDropped
+         * @description The scope leaves out roles that state no level. `affects` is how many
+         *     open roles it leaves out.
+         */
+        LevelUnstatedDropped: {
+            /** Affects */
+            affects: number;
+            fix: components["schemas"]["NextAction"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "level_unstated_dropped";
         };
         /**
          * LineageLinkRejected
@@ -12132,6 +12350,27 @@ export interface components {
             display: string;
             /** Parent */
             parent: string | null;
+        };
+        /**
+         * LowVolume
+         * @description Too few roles for the budget: the open roles now and four weeks of
+         *     arrivals fall short of `needed`. `affects` is the shortfall.
+         */
+        LowVolume: {
+            /** Affects */
+            affects: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "low_volume";
+            /** Needed */
+            needed: number;
+            /** New Per Week */
+            new_per_week: number;
+            /** Open Roles */
+            open_roles: number;
+            removes_most: components["schemas"]["Removal"] | null;
         };
         /**
          * ManualSyncBlock
@@ -14468,6 +14707,21 @@ export interface components {
             /** Verdict */
             verdict: ("possible" | "none") | null;
         };
+        /** PreflightResult */
+        PreflightResult: {
+            /**
+             * Brief
+             * @enum {string}
+             */
+            brief: "draft" | "active" | "none";
+            counts: components["schemas"]["ScopeCounts"];
+            /** Issues */
+            issues: (components["schemas"]["FilterExcludesWanted"] | components["schemas"]["RuleConflictsScope"] | components["schemas"]["TargetNotFollowed"] | components["schemas"]["CompanyUnresolved"] | components["schemas"]["RuleCouldBeChecked"] | components["schemas"]["LowVolume"] | components["schemas"]["LevelUnstatedDropped"])[];
+            /** Notes */
+            notes: components["schemas"]["BoardDiffers"][];
+            /** Scope Revision */
+            scope_revision: number;
+        };
         /** PreparationStatus */
         PreparationStatus: {
             /**
@@ -15469,6 +15723,15 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** Removal */
+        Removal: {
+            /** Filter */
+            filter: ("roles" | "levels" | "places" | "work_modes") | null;
+            /** Roles */
+            roles: number;
+            /** Rule */
+            rule: string | null;
+        };
         /**
          * RepostDeck
          * @description The role listed again over time: every posting of it, oldest first.
@@ -15654,6 +15917,16 @@ export interface components {
             /** Track */
             track: string;
         };
+        /**
+         * RoleChoice
+         * @description One kind of role the scope holds: a track, and the role families of it.
+         */
+        RoleChoice: {
+            /** Families */
+            families: string[] | null;
+            /** Track */
+            track: string;
+        };
         /** RollbackPayload */
         RollbackPayload: {
             /** Reason */
@@ -15713,6 +15986,54 @@ export interface components {
             origin: "none" | "on_device" | "this_mac" | "cloud";
             /** Provider */
             provider: string;
+        };
+        /**
+         * RuleConflictsScope
+         * @description A checked rule and the scope disagree: the rule rules out every role
+         *     the filter lets through. `affects` is the open roles the rule rules out.
+         */
+        RuleConflictsScope: {
+            /** Affects */
+            affects: number;
+            /**
+             * Filter
+             * @enum {string}
+             */
+            filter: "roles" | "levels" | "places" | "work_modes";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "rule_conflicts_scope";
+            /** Rule */
+            rule: string;
+            /** Rule Values */
+            rule_values: string[];
+            /** Scope Values */
+            scope_values: string[];
+        };
+        /**
+         * RuleCouldBeChecked
+         * @description A rule the judge reads whose words fit a check the engine applies.
+         *     `affects` is the open roles the check would rule out before any judge
+         *     reads them. The person decides; the change is a `brief.patch` of the rule.
+         */
+        RuleCouldBeChecked: {
+            /** Affects */
+            affects: number;
+            /** Check */
+            check: {
+                [key: string]: unknown;
+            };
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "rule_could_be_checked";
+            /** Rule */
+            rule: string;
+            /** Text */
+            text: string;
         };
         /** RuleCount */
         RuleCount: {
@@ -16353,6 +16674,34 @@ export interface components {
             /** Unplaced */
             unplaced: number;
         };
+        /** ScopeChange */
+        ScopeChange: {
+            before: components["schemas"]["ScopeCounts"];
+            /** Changed */
+            changed: string[];
+            /** More Open Roles */
+            more_open_roles: number;
+            /** Saved */
+            saved: boolean;
+            scope: components["schemas"]["ScopeView"];
+            undo: components["schemas"]["NextAction"] | null;
+        };
+        /**
+         * ScopeCounts
+         * @description Roles, never picks.
+         */
+        ScopeCounts: {
+            /** Daily Cap */
+            daily_cap: number;
+            /** Expected Per Day */
+            expected_per_day: number;
+            /** Not Collected */
+            not_collected: number;
+            /** Open Roles */
+            open_roles: number;
+            /** Over Daily Cap */
+            over_daily_cap: boolean;
+        };
         /**
          * ScopeDomain
          * @description Named by the client from its catalog by `slug`; no English here.
@@ -16371,6 +16720,17 @@ export interface components {
             selected: boolean;
             /** Slug */
             slug: string;
+        };
+        /** ScopeFilters */
+        ScopeFilters: {
+            /** Levels */
+            levels: string[];
+            /** Places */
+            places: string[];
+            /** Roles */
+            roles: components["schemas"]["RoleChoice"][];
+            /** Work Modes */
+            work_modes: string[] | null;
         };
         /**
          * ScopeLevel
@@ -16587,6 +16947,25 @@ export interface components {
             selected: boolean;
             /** Slug */
             slug: string;
+        };
+        /** ScopeView */
+        ScopeView: {
+            /** Board Differs */
+            board_differs: string[];
+            /** Changed At */
+            changed_at: string | null;
+            copied_along: components["schemas"]["CopiedAlong"];
+            /** Copied At */
+            copied_at: string | null;
+            counts: components["schemas"]["ScopeCounts"];
+            filters: components["schemas"]["ScopeFilters"];
+            /** Revision */
+            revision: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "board" | "copied_from_board";
         };
         /** SearchPage */
         SearchPage: {
@@ -17517,6 +17896,25 @@ export interface components {
             stuck_running: number;
             supervisor?: components["schemas"]["SupervisorView"];
             wider_market?: components["schemas"]["WiderMarketPass"] | null;
+        };
+        /**
+         * TargetNotFollowed
+         * @description A company the brief targets that RoleBand does not scan. `affects` is
+         *     its open roles RoleBand holds.
+         */
+        TargetNotFollowed: {
+            /** Affects */
+            affects: number;
+            /** Company */
+            company: string;
+            fix: components["schemas"]["NextAction"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "target_not_followed";
+            /** Name */
+            name: string;
         };
         /** TextChange */
         TextChange: {
@@ -18911,6 +19309,11 @@ export interface operations {
                      */
                     agreement?: string | null;
                     /**
+                     * Run
+                     * @description The open routine run making this call. A routine run never changes what is followed: it is refused.
+                     */
+                    run?: string | null;
+                    /**
                      * Scan On Schedule
                      * @description Only for a company read at the person's direction: true scans it on the regular schedule, false only when the person asks. Left out, a first follow scans on schedule and a later one keeps the choice made before.
                      */
@@ -18972,7 +19375,13 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": Record<string, never>;
+                "application/json": {
+                    /**
+                     * Run
+                     * @description The open routine run making this call. A routine run never changes what is followed: it is refused.
+                     */
+                    run?: string | null;
+                };
             };
         };
         responses: {
@@ -19811,6 +20220,26 @@ export interface operations {
             };
         };
     };
+    picks_preflight_get_api_agent_v1_picks_preflight_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_PreflightResult_"];
+                };
+            };
+        };
+    };
     picks_begin_api_agent_v1_picks_runs_post: {
         parameters: {
             query?: never;
@@ -19958,6 +20387,131 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_Samples_"];
+                };
+            };
+        };
+    };
+    picks_scope_get_api_agent_v1_picks_scope_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_ScopeView_"];
+                };
+            };
+        };
+    };
+    picks_scope_patch_api_agent_v1_picks_scope_patch: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-RoleBand-Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Add Levels
+                     * @description Level bands to add (vocabulary.list kind level_band; unstated for roles with no stated level), or all.
+                     */
+                    add_levels?: string[];
+                    /**
+                     * Add Places
+                     * @description Places to add (vocabulary.list kind location), or all.
+                     */
+                    add_places?: string[];
+                    /**
+                     * Add Roles
+                     * @description Kinds of role to add.
+                     */
+                    add_roles?: {
+                        /**
+                         * Families
+                         * @description Role families of this track. Left out: the whole track, every family of it.
+                         */
+                        families?: string[] | null;
+                        /**
+                         * Track
+                         * @description A track, as vocabulary.list kind track names it, or all (add only) for every role of every kind.
+                         */
+                        track: string;
+                    }[];
+                    /**
+                     * Add Work Modes
+                     * @description Work modes to add (vocabulary.list kind workplace_type), or all.
+                     */
+                    add_work_modes?: string[];
+                    /**
+                     * Dry Run
+                     * @description Answer the change and its counts, and save nothing.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    /**
+                     * If Revision
+                     * @description The revision of the scope you read (picks.scope.get).
+                     */
+                    if_revision: number;
+                    /**
+                     * Remove Levels
+                     * @description Level bands to remove.
+                     */
+                    remove_levels?: string[];
+                    /**
+                     * Remove Places
+                     * @description Places to remove.
+                     */
+                    remove_places?: string[];
+                    /**
+                     * Remove Roles
+                     * @description Kinds of role to remove.
+                     */
+                    remove_roles?: {
+                        /**
+                         * Families
+                         * @description Role families of this track. Left out: the whole track, every family of it.
+                         */
+                        families?: string[] | null;
+                        /**
+                         * Track
+                         * @description A track, as vocabulary.list kind track names it, or all (add only) for every role of every kind.
+                         */
+                        track: string;
+                    }[];
+                    /**
+                     * Remove Work Modes
+                     * @description Work modes to remove.
+                     */
+                    remove_work_modes?: string[];
+                    /**
+                     * Run
+                     * @description The open routine run making this change. A routine run may not change the scope: it is refused.
+                     */
+                    run?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_ScopeChange_"];
                 };
             };
         };

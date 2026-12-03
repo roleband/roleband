@@ -1357,11 +1357,10 @@ work mode.
 
 **The queue is a query.** Each run takes its own ranked slice
 (`picks/queue.py`). The query starts
-from the Board's own visible set (`apply_job_filters` with the open roles and
-the hidden companies: in scope, at a followed company, not marked Not for me,
-one row per place set), so the judge never reads a posting the Board would
-not show, and narrows it in three steps: the newest posting the Board shows of
-each duplicate stack; no posting whose case is closed, because it or another
+from the open roles in the top picks scope (`apply_job_filters` with the
+scope's gate in place of `jobs.in_scope`: at a followed company, not hidden,
+not marked Not for me, one row per place set), and narrows it in three steps:
+the newest posting the scope admits of each duplicate stack; no posting whose case is closed, because it or another
 posting of its stack or place set has a verdict for its current text
 (`content_hash`) that stands; and no posting a checkable rule rules out. A
 newer brief takes a second look only where its change could turn the answer:
@@ -1376,6 +1375,21 @@ not make the routine look late. A trial, at the end of setup, takes every open
 role the rules leave, judged or not, up to 30, and its verdicts are kept
 apart. `queue.volume` reads the rules against the last 21 days of arrivals,
 for the expected daily volume and the share each rule removes.
+
+**The top picks scope** (`picks/scope.py`, decision
+[0036](decisions/0036-top-picks-reads-its-own-scope.md)) holds the Board's
+axes (roles of each kind, levels, unstated levels, places and their excepted
+places, domains) and its own work modes, in `app_settings`
+(`top_picks_scope`). Until top picks first writes (`brief.patch`,
+`picks.begin`, `picks.scope.patch`) it reads as the Board's, live, through
+`jobs.in_scope`; that first write stores a copy, and from then on the gate is
+`job_scope_expr` over the scope's own values with the learned exclusions. A
+scan keeps as a role only what the Board admits (`workflows/collection.py`),
+so a scope wider than the Board reaches the roles RoleBand holds;
+`not_collected` counts the inventory postings it would admit beside them.
+`picks.scope.patch` changes it by values added and removed, with a dry run and
+the change that undoes it; `picks.preflight` compares it with the brief, the
+followed companies and the open roles, and answers typed issues with counts.
 
 **Runs and verdicts.** `picks.begin` opens a run with its queue (each
 posting's id and content hash) and the active brief's version, and answers

@@ -25,6 +25,8 @@ from tracker.agents.operations import (
     offer,
     opportunities,
     picks,
+    picks_preflight,
+    picks_scope,
     pursuits,
     radar,
     receipts,
@@ -61,6 +63,8 @@ REGISTERED: tuple[OperationDescriptor, ...] = (
     *background.OPERATIONS,
     *brief.OPERATIONS,
     *picks.OPERATIONS,
+    *picks_scope.OPERATIONS,
+    *picks_preflight.OPERATIONS,
 )
 
 

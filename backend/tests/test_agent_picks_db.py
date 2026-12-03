@@ -531,7 +531,9 @@ async def test_a_posting_that_leaves_the_live_queue_is_skipped_and_refused(api_c
                 await session.execute(update(TrackedCompany).where(TrackedCompany.slug == "google").values(visible=False))
             else:
                 metadata = {
-                    "closed": {"status": "closed"}, "scope": {"in_scope": False},
+                    # A level the top picks scope does not hold (the Board's
+                    # `in_scope` is not the feed's: test_picks_scope.py).
+                    "closed": {"status": "closed"}, "scope": {"level_band": "entry"},
                     "hard_rule": {"disclosed_base_min": 150_000, "disclosed_base_max": 190_000},
                 }
                 await session.execute(update(Job).where(Job.id == staff).values(**metadata[change]))
@@ -596,7 +598,8 @@ async def test_a_new_representative_outside_the_run_can_displace_a_queued_member
     async with _fresh(db_session) as session:
         peer = make_job(
             "staff-nyc", title="Staff Product Manager, Pricing", content_hash="h-staff-nyc",
-            first_seen=workspace["now"] - timedelta(days=1), locations=["New York, NY, USA"], location_groups=["nyc"],
+            first_seen=workspace["now"] - timedelta(days=1), locations=["New York, NY, USA"],
+            location_groups=["new_york"],
         )
         session.add(peer)
         await session.flush()

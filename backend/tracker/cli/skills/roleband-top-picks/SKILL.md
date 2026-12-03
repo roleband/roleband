@@ -2,13 +2,14 @@
 name: roleband-top-picks
 description: Set up, run and change RoleBand top picks, the few open roles worth the person's attention, chosen against what they want. Use when the person says "set up my top picks" or "update my top picks" in any language (such as "configura mis destacados" or "设置我的首选"), asks why a role was or was not picked, or when a scheduled task says to run the RoleBand top picks check.
 ---
-<!-- roleband-top-picks skill, version 3. `roleband connect` installed these files and `roleband picks status` keeps unedited ones current; once you edit a file, neither changes it. -->
+<!-- roleband-top-picks skill, version 4. `roleband connect` installed these files and `roleband picks status` keeps unedited ones current; once you edit a file, neither changes it. -->
 
 # RoleBand top picks
 
 RoleBand scans employers and keeps the person's roles on this computer. Top
 picks is a second sieve on that feed: you read the open roles that survive the
-person's filters and hard rules, and decide which few deserve an interruption.
+top picks scope and the person's hard rules, and decide which few deserve an
+interruption.
 You never search the web for roles.
 
 Everything is stored in RoleBand, not in this chat. Any chat can continue from

@@ -104,7 +104,7 @@ def _body(*rules: dict, **parts) -> BriefBody:
 
 async def _kept(session, body: BriefBody) -> set[str]:
     """The Board postings the checkable rules of `body` leave."""
-    stmt = queue.candidates(await queue.board_filters(session), trial=True, active_version=1, now=NOW)
+    stmt = queue.candidates(await queue.feed_filters(session), trial=True, active_version=1, now=NOW)
     return set((await session.scalars(stmt.with_only_columns(Job.req_id).where(not_(ruled_out(body))))).all())
 
 
@@ -235,7 +235,7 @@ async def test_a_rule_of_an_unknown_form_or_level_is_refused():
 
 async def _queue(session, body: BriefBody | None = None, *, trial: bool = False, version: int = 1) -> list[str]:
     stmt = queue.candidates(
-        await queue.board_filters(session), trial=trial, active_version=version, now=NOW,
+        await queue.feed_filters(session), trial=trial, active_version=version, now=NOW,
     )
     return [job.req_id for job in await queue.best_first(session, stmt, body or BriefBody(), limit=50)]
 
@@ -381,7 +381,7 @@ async def test_a_newer_brief_takes_a_second_look_only_where_it_could_change_the_
 async def test_counts_say_what_the_rules_remove_and_what_waits(db_session, board):
     body = _body({"form": "min_level", "level": "staff"}, {"form": "avoid_companies", "companies": ["stripe"]})
     stmt = queue.candidates(
-        await queue.board_filters(db_session), trial=False, active_version=1, now=NOW,
+        await queue.feed_filters(db_session), trial=False, active_version=1, now=NOW,
     )
 
     counted = await queue.counts(db_session, stmt, body, since=ON_SINCE)

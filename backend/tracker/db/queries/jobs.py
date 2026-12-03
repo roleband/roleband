@@ -666,12 +666,15 @@ def structured_conds(
     # Scope visibility mirrors hidden-company behavior: explicit saved/by-ID
     # reads remain resolvable even after a scope change. The New lens reads the
     # current scope like the open board it narrows, so New is always part of Open.
+    # `scope_gate` is a reader's own scope in place of the Board's saved one:
+    # the picks feed reads the top picks scope (`picks/scope.py`).
     if (
         browse_visibility
         and not params.get("ids")
         and not params.get("favorites_only")
     ):
-        conds.append(Job.in_scope.is_(True))
+        gate = params.get("scope_gate")
+        conds.append(Job.in_scope.is_(True) if gate is None else gate)
     # Hidden-company exclusion for browse surfaces. By-ID picks are exempt: an
     # explicit `ids` (Compare, the pipeline's List) or `favorites_only` (saved
     # only) request must still return a saved job whose company was later hidden.

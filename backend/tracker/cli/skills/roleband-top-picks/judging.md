@@ -1,7 +1,7 @@
 # Judging a posting
 
 RoleBand has already removed closed and duplicate postings, everything outside
-the person's filters, and everything a checkable hard rule excludes. What
+the top picks scope, and everything a checkable hard rule excludes. What
 reaches you is worth reading, best fit first. Your job is the judgment code
 cannot make.
 

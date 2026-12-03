@@ -38,6 +38,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.activity import Changed, FieldChange, Said
+from tracker.agents.operations import picks_scope
 from tracker.agents.operations.descriptor import (
     DataClass,
     EngineEffects,
@@ -53,6 +54,7 @@ from tracker.db.queries.companies import display_names
 from tracker.db.queries.jobs import apply_job_filters
 from tracker.picks import background, mode, queue, runs, verdicts
 from tracker.picks import brief as briefs
+from tracker.picks import scope as scope_store
 from tracker.picks import setup as setup_steps
 from tracker.picks.brief import DEFAULT_BUDGET, BriefBody, checkable_rules, judged_rules
 from tracker.picks.lock import lock_picks
@@ -71,13 +73,11 @@ from tracker.schema import UNPLACED_BASIS_VALUES
 from tracker.settings_store import (
     DAILY_CAP_MAX,
     TopPicksSettings,
-    get_enabled_bands,
-    get_enabled_locations,
-    get_enabled_roles,
     get_pay_floor,
     get_persona_profile,
     get_top_picks_settings,
 )
+from tracker.taxonomy.role_answers import projection
 
 _CODE: JsonDict = {"x-text": "code"}
 _CONTENT: JsonDict = {"x-text": "content"}
@@ -123,9 +123,18 @@ class SetupProgress(Shape):
 
 
 class KnownScope(Shape):
+    """Where top picks looks (`picks.scope.get` has it whole): its own scope,
+    apart from the Board's filters."""
+
+    #: Role families, of every kind the scope holds.
     roles: list[str] = Field(json_schema_extra=_CODE)
+    #: Level bands, with `unstated` when a role that states no level passes.
     levels: list[str] = Field(json_schema_extra=_CODE)
     places: list[str] = Field(json_schema_extra=_CODE)
+    #: Null admits every work mode.
+    work_modes: list[str] | None = Field(default=None, json_schema_extra=_CODE)
+    #: `board` while the scope follows the Board's filters, `copied_from_board` once stored.
+    source: str = Field(default="board", json_schema_extra=_CODE)
 
 
 class KnownPay(Shape):
@@ -743,11 +752,14 @@ async def status(session: AsyncSession, *, pursuits: bool, now: datetime | None 
     persona = await get_persona_profile(session) or {}
     floor = await get_pay_floor(session)
     aim = persona.get("intent_statement")
+    looking = picks_scope.filters_of(scope := await scope_store.read(session))
     known = Known(
         scope=KnownScope(
-            roles=sorted(await get_enabled_roles(session)),
-            levels=sorted(await get_enabled_bands(session)),
-            places=sorted(await get_enabled_locations(session)),
+            roles=projection(scope.answers)[1],
+            levels=looking.levels,
+            places=looking.places,
+            work_modes=looking.work_modes,
+            source=scope.source,
         ),
         pay_floor=KnownPay(amount=floor["amount"], currency=floor["currency"]) if floor else None,
         aim=aim if isinstance(aim, str) and aim.strip() else None,
@@ -818,7 +830,7 @@ async def samples(
     reactions to roles that differ teach more than reactions to the best few."""
     now = now or datetime.now(UTC)
     pool = await queue.best_first(
-        session, apply_job_filters(select(Job), await queue.board_filters(session)), BriefBody(), limit=_SAMPLE_POOL,
+        session, apply_job_filters(select(Job), await queue.feed_filters(session)), BriefBody(), limit=_SAMPLE_POOL,
     )
     wanted = min(params.limit, len(pool))
     chosen: list[Job] = []
@@ -898,9 +910,11 @@ async def begin(
     if not params.trial and settings.state != "on":
         raise _mode_refusal("mode_off")
     await runs.close_abandoned(session, now, host=host)
+    # A brief that predates the top picks scope starts it here, from the Board as it stands.
+    await scope_store.ensure_copied(session, now)
     body = briefs.body_of(active)
     stmt = queue.candidates(
-        await queue.board_filters(session), trial=params.trial,
+        await queue.feed_filters(session), trial=params.trial,
         active_version=active.version, now=now,
     )
     counted = await queue.counts(session, stmt, body)

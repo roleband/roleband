@@ -99,7 +99,7 @@ async def stored(session: AsyncSession, *, mode_on: bool) -> Stored:
     }
     active, draft = held.get("active"), held.get("draft")
     reading = await background.newest(session)
-    open_role = await session.scalar(apply_job_filters(select(Job.id), await queue.board_filters(session)).limit(1))
+    open_role = await session.scalar(apply_job_filters(select(Job.id), await queue.feed_filters(session)).limit(1))
     finished = await runs.last_finished(session)
     document = await session.scalar(select(CandidateDocument.id).where(CandidateDocument.removed_at.is_(None)).limit(1))
     facts = Facts(

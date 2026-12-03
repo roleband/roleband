@@ -116,7 +116,7 @@ async def standing(
         waiting = await queue.counts(
             session,
             queue.candidates(
-                await queue.board_filters(session), trial=False, active_version=active.version, now=now,
+                await queue.feed_filters(session), trial=False, active_version=active.version, now=now,
             ),
             briefs.body_of(active), since=settings.enabled_at,
         )

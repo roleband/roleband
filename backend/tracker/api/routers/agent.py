@@ -30,6 +30,8 @@ from tracker.agents.operations import (
     offer,
     opportunities,
     picks,
+    picks_preflight,
+    picks_scope,
     pursuits,
     radar,
     receipts,
@@ -57,6 +59,7 @@ from tracker.agents.operations.meta import (
 )
 from tracker.agents.operations.outcomes import CONTRACT_VERSION
 from tracker.agents.operations.policy import availability, withheld
+from tracker.agents.receipts import RevisionConflict
 from tracker.api.agent_operations import (
     PREFIX,
     AgentRoute,
@@ -1083,6 +1086,56 @@ async def picks_status(
     op: Annotated[OperationContext, Depends(admitted(picks.PICKS_STATUS))],
 ) -> Envelope[Any]:
     return op.ok(await picks.status(op.session, pursuits=op.shares("private_pursuit")))
+
+
+@router.get(
+    f"{PREFIX}/picks/scope",
+    response_model=Envelope[picks_scope.ScopeView],
+    openapi_extra=operation_route(picks_scope.PICKS_SCOPE_GET),
+)
+async def picks_scope_get(
+    op: Annotated[OperationContext, Depends(admitted(picks_scope.PICKS_SCOPE_GET))],
+) -> Envelope[Any]:
+    return op.ok(await picks_scope.get(op.session))
+
+
+@router.patch(
+    f"{PREFIX}/picks/scope",
+    response_model=Envelope[picks_scope.ScopeChange],
+    openapi_extra=operation_route(picks_scope.PICKS_SCOPE_PATCH),
+)
+async def picks_scope_patch(
+    op: Annotated[OperationContext, Depends(admitted(picks_scope.PICKS_SCOPE_PATCH))],
+) -> Envelope[Any]:
+    params = op.input_as(picks_scope.ScopePatchInput)
+    reread = [NextAction(operation=picks_scope.PICKS_SCOPE_GET.id)]
+    if params.dry_run or params.run is not None:
+        # Saves nothing, so it keeps no receipt and lists as a read.
+        try:
+            return op.ok(await picks_scope.patch(op.session, params))
+        except RevisionConflict as conflict:
+            raise OperationError(
+                "revision_conflict",
+                "The top picks scope changed after you read it. Read it again and decide anew.",
+                details={"expected_revision": conflict.expected, "current_revision": conflict.current},
+                next_actions=reread,
+            ) from None
+    return await op.write(
+        lambda: picks_scope.patch(op.session, params),
+        on_revision_conflict=reread,
+        described=picks_scope.ScopeActivity(),
+    )
+
+
+@router.get(
+    f"{PREFIX}/picks/preflight",
+    response_model=Envelope[picks_preflight.PreflightResult],
+    openapi_extra=operation_route(picks_preflight.PICKS_PREFLIGHT),
+)
+async def picks_preflight_get(
+    op: Annotated[OperationContext, Depends(admitted(picks_preflight.PICKS_PREFLIGHT))],
+) -> Envelope[Any]:
+    return op.ok(await picks_preflight.preflight(op.session, postings=op.shares("public_posting")))
 
 
 @router.get(

@@ -19,8 +19,9 @@ so what it may change on its own has to be fixed in advance.
 
 - **The engine decides what code can decide; the assistant judges the rest.**
   The queue of postings to judge is a query, never stored
-  (`tracker/picks/queue.py`): the Board's open, visible roles, one posting per
-  duplicate stack, less those whose current text already has a verdict that
+  (`tracker/picks/queue.py`): the open, visible roles in the top picks scope
+  ([0036](0036-top-picks-reads-its-own-scope.md)), one posting per duplicate
+  stack, less those whose current text already has a verdict that
   stands, less those a checkable hard rule rules out, best fit first. Fit
   orders the work and never cuts it. Roles open before Top picks was turned on
   are read too, a day's limit at a time.
@@ -49,8 +50,8 @@ so what it may change on its own has to be fixed in advance.
 
 ## Consequences
 
-- No posting the Board hides is ever judged, so a pick is never better than
-  the scan behind it. A model reads only what the rules leave.
+- No posting outside the top picks scope is ever judged, so a pick is never
+  better than the scan behind it. A model reads only what the rules leave.
 - Silence is explained: Passed over lists the near misses, the passes by why,
   and how many roles each hard rule ruled out before any reading
   (`GET /api/picks/passed`).

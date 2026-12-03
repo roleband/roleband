@@ -35,6 +35,7 @@ from tracker.agents.receipts import RevisionConflict
 from tracker.db.models import PickBrief
 from tracker.picks import brief as store
 from tracker.picks import runs
+from tracker.picks import scope as picks_scope
 from tracker.picks.brief import ID_PREFIX, PARTS, BriefBody, BriefError, Patch, RevisionMoved
 from tracker.picks.lock import lock_picks
 from tracker.picks.runs import RunError
@@ -251,6 +252,8 @@ def refusal(error: BriefError) -> OperationError:
 async def patch(session: AsyncSession, params: BriefPatchInput, *, host: str | None) -> BriefView:
     # The picks lock before the run's row, in the order `picks.decide` takes them.
     await lock_picks(session)
+    # Setup's first saved answer is where top picks starts reading its own scope.
+    await picks_scope.ensure_copied(session, datetime.now(UTC))
     if params.run is not None:
         try:
             await runs.open_run(session, params.run, datetime.now(UTC))

@@ -1,9 +1,10 @@
 """The queue: the postings worth an assistant's judgment, as one query.
 
-The queue is never stored. It is the Board's own open, visible set
-(`db/queries/jobs.apply_job_filters`: open, in scope, at a followed company,
-not marked Not for me, one row per place set), so a posting the Board would
-not show is never judged, narrowed by what only this mode knows:
+The queue is never stored. It is the open, visible roles the top picks scope
+admits (`feed_filters`, read through `db/queries/jobs.apply_job_filters`: open,
+in the top picks scope, at a followed company, not marked Not for me, one row
+per place set). The scope is the feed's own, apart from the Board's filters
+(`picks/scope.py`). The queue narrows that set by what only this mode knows:
 
 1. one posting per duplicate stack, the newest open one;
 2. no posting whose case is closed: it, or another posting of its stack or
@@ -12,9 +13,9 @@ not show is never judged, narrowed by what only this mode knows:
 3. no posting a checkable hard rule rules out.
 
 A role that was already open when the mode was turned on is in the queue like
-any other, so the first runs read the Board as it stands, a day's limit at a
-time. The rest is ordered by fit, best first. Fit orders the work and never
-cuts it: a low-fit posting is judged later, not dropped.
+any other, so the first runs read the open roles as they stand, a day's limit
+at a time. The rest is ordered by fit, best first. Fit orders the work and
+never cuts it: a low-fit posting is judged later, not dropped.
 
 A newer brief does not reopen every case. It takes a second look at the picks
 the person has not reacted to, at recent near misses, and at recent postings
@@ -36,8 +37,10 @@ from tracker.company_store import off_board_company_slugs
 from tracker.db.models import Favorite, Job, JobFeedback, PickRun, PickVerdict, Pursuit
 from tracker.db.queries.jobs import apply_job_filters, listed_since
 from tracker.lineage.counts import is_new_job_clause, place_set_member_in
+from tracker.picks import scope as picks_scope
 from tracker.picks.brief import BriefBody, Rule, checkable_rules
 from tracker.picks.rules import excludes, ruled_out
+from tracker.picks.scope import PicksScope
 from tracker.platform.local_zone import local_zone
 from tracker.search.fit import fit_expr
 from tracker.semantic.intent import build_intent_vector
@@ -55,9 +58,18 @@ _PEER = aliased(Job)
 _JUDGED = aliased(Job)
 
 
-async def board_filters(session: AsyncSession) -> dict[str, Any]:
-    """The Board's standing view of open roles, as `apply_job_filters` takes it."""
-    return {"status": "open", "hidden": list(await off_board_company_slugs(session))}
+async def feed_filters(session: AsyncSession, scope: PicksScope | None = None) -> dict[str, Any]:
+    """The open roles the feed reads, as `apply_job_filters` takes them: the
+    top picks scope (`scope`, or the one stored) in place of the Board's."""
+    return {"status": "open", **await _scope_filters(session, scope)}
+
+
+async def _scope_filters(session: AsyncSession, scope: PicksScope | None) -> dict[str, Any]:
+    """The feed's standing visibility, open or not: hidden companies and the scope."""
+    return {
+        "hidden": list(await off_board_company_slugs(session)),
+        "scope_gate": await picks_scope.feed_gate(session, scope),
+    }
 
 
 def _reacted(job_id: Any) -> ColumnElement[bool]:
@@ -97,9 +109,9 @@ def closed_cases(active_version: int, now: datetime) -> Select[Any]:
 
 
 def _newer_in_stack(filters: dict[str, Any]) -> ColumnElement[bool]:
-    """Another posting of this one's duplicate stack that the Board shows is
-    newer. A newer posting the Board does not show (marked Not for me, closed)
-    never stands in for one it does."""
+    """Another posting of this one's duplicate stack that the feed admits is
+    newer. A newer posting the feed does not admit (marked Not for me, closed,
+    outside the scope) never stands in for one it does."""
     on_board = apply_job_filters(select(Job.id), filters).correlate(None)
     return exists().where(
         Job.lineage_id.isnot(None),
@@ -133,7 +145,7 @@ async def eligible_in_run(
     session: AsyncSession, run: PickRun, ids: list[int], *, body: BriefBody, now: datetime,
 ) -> Select[Any]:
     """Current queue eligibility for requested postings under the run's brief."""
-    stmt = candidates(await board_filters(session), trial=run.trial, active_version=run.brief_version, now=now)
+    stmt = candidates(await feed_filters(session), trial=run.trial, active_version=run.brief_version, now=now)
     # Explicit by-ID browse filters bypass visibility and place-set collapse.
     return stmt.where(Job.id.in_(ids), not_(ruled_out(body)))
 
@@ -200,13 +212,13 @@ class RuledOut:
 
 
 async def ruled_out_since(session: AsyncSession, body: BriefBody, since: datetime) -> RuledOut:
-    """The roles that arrived on the Board since `since` that the checkable
-    rules of `body` rule out, so no assistant reads them. A role counts on the
-    day it was first seen, whether or not it is still open."""
+    """The roles in the top picks scope that arrived since `since` that the
+    checkable rules of `body` rule out, so no assistant reads them. A role
+    counts on the day it was first seen, whether or not it is still open."""
     rules = checkable_rules(body)
     if not rules:
         return RuledOut(total=0, by_rule=[])
-    filters = {"hidden": list(await off_board_company_slugs(session))}
+    filters = await _scope_filters(session, None)
     arrivals = apply_job_filters(select(Job.id), filters).where(Job.first_seen >= since, is_new_job_clause())
     row = (await session.execute(
         select(
@@ -215,6 +227,19 @@ async def ruled_out_since(session: AsyncSession, body: BriefBody, since: datetim
         ).select_from(Job).where(Job.id.in_(arrivals))
     )).one()
     return RuledOut(total=row[0] or 0, by_rule=[(rule, row[1 + index] or 0) for index, rule in enumerate(rules)])
+
+
+async def kept_since(
+    session: AsyncSession, body: BriefBody, since: datetime, *, scope: PicksScope | None = None,
+) -> int:
+    """The roles in the top picks scope (`scope`, or the one stored) first
+    seen since `since` that no checkable rule of `body` rules out, open or
+    not: what a stretch of arrivals leaves the judge."""
+    filters = await _scope_filters(session, scope)
+    arrivals = apply_job_filters(select(Job.id), filters).where(Job.first_seen >= since, is_new_job_clause())
+    return int(await session.scalar(
+        select(func.count()).select_from(Job).where(Job.id.in_(arrivals), not_(ruled_out(body)))
+    ) or 0)
 
 
 @dataclass(frozen=True)
@@ -234,11 +259,14 @@ class Volume:
     by_rule: list[RuleShare]
 
 
-async def volume(session: AsyncSession, body: BriefBody, *, now: datetime) -> Volume:
-    """The roles that arrived on the Board in the last `VOLUME_DAYS` days,
-    counted per local day under the checkable rules of `body`. A role counts
-    on the day it was first seen, whether or not it is still open."""
-    filters = {"hidden": list(await off_board_company_slugs(session))}
+async def volume(
+    session: AsyncSession, body: BriefBody, *, now: datetime, scope: PicksScope | None = None,
+) -> Volume:
+    """The roles in the top picks scope (`scope`, or the one stored) that
+    arrived in the last `VOLUME_DAYS` days, counted per local day under the
+    checkable rules of `body`. A role counts on the day it was first seen,
+    whether or not it is still open."""
+    filters = await _scope_filters(session, scope)
     since = now - timedelta(days=VOLUME_DAYS)
     arrivals = apply_job_filters(select(Job.id), filters).where(Job.first_seen >= since, is_new_job_clause())
     rules = checkable_rules(body)
