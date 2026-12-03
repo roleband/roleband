@@ -1394,6 +1394,45 @@ async def test_not_for_me_on_a_pick_removes_it_keeps_the_reason_and_can_be_put_b
     assert len(await _verdicts(db_session)) == 2, "removing and putting back never touched a verdict"
 
 
+async def test_a_reaction_stays_in_the_next_run_until_a_run_applies_it(api_client, db_session, workspace):
+    """A pass on a near miss the person reacted to does not swallow the reaction."""
+    staff = workspace["jobs"]["staff"]
+    near = _reason("Comparable base", ", the band matches what you hold.", "baseline")
+    first = await _begin(api_client)
+    assert await _outcomes(api_client, first, [
+        {"job": staff, "verdict": "near_miss", "against_baseline": "comparable", "reasons": [near]},
+    ]) == {staff: None}
+    _data(*await _write(api_client, "POST", "/picks/runs/finish", {"run": first["run"], "outcome": "finished"}))
+    assert (await api_client.put(f"/api/jobs/{staff}/favorite")).status_code == 200
+
+    # The posting is rewritten, so the next run reads it as a new case and passes on it.
+    async with _fresh(db_session) as session:
+        await session.execute(update(Job).where(Job.id == staff).values(content_hash="h-staff-rewritten"))
+        await session.commit()
+    second = await _begin(api_client)
+    assert [(row["job"], row["verdict"], row["reaction"]["kind"]) for row in second["reactions"]] == [
+        (staff, "near_miss", "saved"),
+    ]
+    assert staff in {posting["job"] for posting in second["batch"]}
+    assert await _outcomes(api_client, second, [
+        {"job": staff, "verdict": "pass", "pass_code": "not_better"},
+    ]) == {staff: None}
+    # The brief update failed, so the run stops instead of claiming the reaction was read.
+    _data(*await _write(api_client, "POST", "/picks/runs/finish", {
+        "run": second["run"], "outcome": "stopped", "note": "The brief update failed.",
+    }))
+    assert [(row.verdict, row.superseded_at is None) for row in await _verdicts(db_session)] == [
+        ("near_miss", False), ("pass", True),
+    ]
+
+    third = await _begin(api_client)
+    assert [(row["job"], row["verdict"], row["reaction"]["kind"]) for row in third["reactions"]] == [
+        (staff, "near_miss", "saved"),
+    ], "the reaction is handed over until a run applies it"
+    _data(*await _write(api_client, "POST", "/picks/runs/finish", {"run": third["run"], "outcome": "finished"}))
+    assert (await _begin(api_client))["reactions"] == [], "a finished run closes the reaction window"
+
+
 async def test_passed_over_reads_the_weeks_near_misses_passes_by_why_and_what_the_rules_ruled_out(
     api_client, db_session, workspace,
 ):

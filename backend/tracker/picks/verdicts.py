@@ -395,20 +395,42 @@ async def picks_since(session: AsyncSession, since: datetime) -> list[Listed]:
 
 
 async def reacted_since(session: AsyncSession, since: datetime | None, *, limit: int = 100) -> list[Listed]:
-    """Picks and near misses that stand and that the person reacted to after
-    `since` (ever, when None), newest reaction first."""
-    rows = (await session.execute(
-        select(PickVerdict, Job)
+    """Picks and near misses the person reacted to after `since` (ever, when
+    None), newest reaction first.
+
+    A reaction stays here until a run relays it, so a later verdict on the same
+    posting cannot drop it: a pass supersedes the near miss it followed, and the
+    reaction to that near miss is still the person's answer to being shown it.
+    The posting's judgement must still stand as a whole, which a newer verdict
+    leaves standing and the person's own Remove does not: once they clear their
+    brief, every row is ended at once and nothing of it is relayed.
+    """
+    standing = (await session.execute(
+        select(PickVerdict.job_id, Job)
         .join(Job, Job.id == PickVerdict.job_id)
+        .where(PickVerdict.trial.is_(False), PickVerdict.superseded_at.is_(None))
+    )).all()
+    jobs = {job_id: job for job_id, job in standing}
+    reactions = await reactions_of(session, list(jobs))
+    pending = [
+        job_id for job_id, reaction in reactions.items()
+        if job_id in jobs and (since is None or reaction.at > since)
+    ]
+    if not pending:
+        return []
+    judged = (await session.scalars(
+        select(PickVerdict)
         .where(
-            PickVerdict.trial.is_(False), PickVerdict.superseded_at.is_(None),
+            PickVerdict.trial.is_(False), PickVerdict.job_id.in_(pending),
             PickVerdict.verdict.in_(("pick", "near_miss")),
         )
+        .order_by(PickVerdict.created_at.desc(), PickVerdict.id.desc())
     )).all()
-    reactions = await reactions_of(session, [job.id for _, job in rows])
+    newest: dict[int, PickVerdict] = {}
+    for verdict in judged:
+        newest.setdefault(verdict.job_id, verdict)
     reacted = [
-        Listed(verdict, job, reactions[job.id]) for verdict, job in rows
-        if job.id in reactions and (since is None or reactions[job.id].at > since)
+        Listed(verdict, jobs[job_id], reactions[job_id]) for job_id, verdict in newest.items()
     ]
     reacted.sort(key=lambda item: (item.reaction.at if item.reaction else since, item.job.id), reverse=True)
     return reacted[:limit]
