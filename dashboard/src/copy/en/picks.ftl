@@ -192,12 +192,12 @@ picks-onboard-say = Say this in your assistant
 picks-onboard-works-with = Works with Claude Code and Codex
 # kind=sentence note="Said to the assistant, which runs the command in backticks: keep the command exactly as written, backticks included"
 picks-onboard-sentence = Run `roleband connect --apply`, then set up my top picks.
-# kind=status note="Said to an assistant that is already connected; lower case, as typed in a chat"
-picks-onboard-sentence-connected = set up my top picks
+# kind=status note="Said to an assistant that is already connected; lower case, as typed in a chat. It names the app so a fresh chat knows what it is about: keep RoleBand as written"
+picks-onboard-sentence-connected = set up my top picks in RoleBand
 # kind=status note="Live: no assistant has connected yet"
 picks-onboard-waiting = Waiting for your assistant
 # kind=sentence note="Live: an assistant has connected; $host is its name"
-picks-onboard-connected = { $host } is connected. What it saves shows here.
+picks-onboard-connected = { $host } is connected. Its progress shows here.
 # kind=link note="Shows the command to run in Terminal in place of the sentence"
 picks-onboard-terminal = Or run the command in Terminal
 # kind=sentence note="Under the steps: the time it takes, what the connection allows, and where the person's data goes"
@@ -212,34 +212,30 @@ picks-onboard-in-host = In { $host }
 picks-onboard-back = Back to one sentence
 # kind=sentence note="Under the switch that lets assistant apps connect, shown while it is off"
 picks-onboard-access = Lets your assistant read your { -role(num: "other") } and save picks.
-# kind=heading note="The conversation in the assistant has saved its first answer"
-picks-onboard-under-way = Setup is under way
-# kind=sentence note="$host is the assistant's name"
-picks-onboard-under-way-line = { $host } asks. What it saves shows here.
-# kind=status note="A stage of the setup conversation, by its code; $host is the assistant's name"
-picks-onboard-row = { $step ->
-    [connect] { $host } is connected
-    [background] Your background
-    [situation] Where you stand
-    [bar] What would make you move
-    [rules] Hard rules
-    [tradeoffs] What you would trade
-    [targets] Companies you want, and ones to avoid
-    [calibration] A first look at real { -role(num: "other") }
-    [budget] How often you want to hear
-    [confirm] What you are looking for, said back
-    [trial] A first try on { -role(num: "other") } open today
-   *[routine] Checks set to run each day
+# kind=aria note="Names the line between the two steps, along which the assistant's mark moves as setup goes on"
+picks-onboard-progress = Setup progress
+# kind=status note="Under the steps once an assistant has begun setup and nothing is saved yet; $host is its name. Set apart in ink before picks-onboard-starting"
+picks-onboard-starting-lead = { $host } is starting.
+# kind=status note="$lead is picks-onboard-starting-lead"
+picks-onboard-starting = { $lead } Its first question comes in your chat.
+# kind=status note="Under the steps while the assistant asks and saves the answers; $host is its name. Set apart in ink before picks-onboard-knowing"
+picks-onboard-knowing-lead = { $host } is getting to know you.
+# kind=status note="$lead is picks-onboard-knowing-lead"
+picks-onboard-knowing = { $lead } Answer in your chat.
+# kind=status note="Under the steps while the assistant tries the setup on roles open today; $host is its name. Set apart in ink before picks-onboard-reading"
+picks-onboard-reading-lead = { $host } is reading your { -role(num: "other") }.
+# kind=status note="$lead is picks-onboard-reading-lead"
+picks-onboard-reading = { $lead } Picks arrive here when the check ends.
+# kind=status note="Under a large figure, how many roles the assistant has read so far; $total is how many it was given to read"
+picks-onboard-reading-count = { $total ->
+    [one] of { $total } { -role(num: "one") } read
+   *[other] of { $total } { -role(num: "other") } read
 }
-# kind=status note="Beside the stage the conversation is at, by its code"
-picks-onboard-row-now = { $step ->
-    [trial] Trying it now
-    [routine] Being set up now
-   *[other] Being asked now
+# kind=status note="Under the steps when the assistant has made no call for about ten minutes and setup is unfinished"
+picks-onboard-quiet = Setup is waiting in your chat.
+# kind=status note="Over the sentence that carries setup on, once the chat went quiet; by the code of the assistant that held it: claude-code or codex"
+picks-onboard-carry-on = { $host ->
+    [claude-code] Say this in Claude Code to carry on
+    [codex] Say this in Codex to carry on
+   *[other] Say this in your assistant to carry on
 }
-# kind=status note="Beside a stage that needs roles; setup goes on past it until the first scan finds some"
-picks-onboard-row-waits = Waits for the first scan
-# kind=aria note="A stage whose answer is saved"
-picks-onboard-row-saved = Saved
-# kind=status note="Before the sentence that resumes setup in any conversation with the assistant"
-picks-onboard-resume = Closed the chat? Any chat carries on:

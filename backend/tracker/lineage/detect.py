@@ -15,6 +15,7 @@ import json
 import logging
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Protocol
 
 from sqlalchemy import (
     Text,
@@ -165,6 +166,81 @@ def _location_jaccard(left: list[str] | None, right: list[str] | None) -> float:
     return len(a & b) / len(a | b)
 
 
+class PairPosting(Protocol):
+    """What the scorer reads of either side of a pair: a stored posting, or one
+    read from a board RoleBand does not follow yet (`workflows.moved_roles`)."""
+
+    @property
+    def title(self) -> str: ...
+    @property
+    def locations(self) -> list[str] | None: ...
+    @property
+    def location_groups(self) -> list[str] | None: ...
+    @property
+    def description_text(self) -> str | None: ...
+    @property
+    def disclosed_base_min(self) -> float | None: ...
+    @property
+    def disclosed_base_max(self) -> float | None: ...
+    @property
+    def disclosed_currency(self) -> str | None: ...
+    @property
+    def disclosed_pay_period(self) -> str | None: ...
+
+
+def pair_candidate(
+    new: PairPosting,
+    prior: PairPosting,
+    *,
+    job_id: int,
+    prior_job_id: int,
+    cosine: float,
+    concurrent: bool,
+    gap_days: int | None,
+    prior_lineage_size: int,
+    same_place_set: bool = False,
+    human_said_not_one_opening: bool = False,
+) -> Candidate:
+    """The scorer's view of `new` against an earlier `prior`, past the gates
+    `fetch_candidates` applies in SQL (one company, family, level band, a
+    shared place group or neither placed). One builder, so a pair read here
+    and a pair read from a board not followed yet are judged alike."""
+    new_places, prior_places = new.locations or [], prior.locations or []
+    new_display, prior_display = normalize_title(new.title, new_places), normalize_title(prior.title, prior_places)
+    new_key, prior_key = title_key(new.title, new_places), title_key(prior.title, prior_places)
+    new_grade, prior_grade = title_grade(new.title, new_places), title_grade(prior.title, prior_places)
+    new_groups, prior_groups = set(new.location_groups or []), set(prior.location_groups or [])
+    return Candidate(
+        job_id=job_id,
+        prior_job_id=prior_job_id,
+        cosine=cosine,
+        title_display_equal=bool(new_display) and new_display == prior_display,
+        title_equal=titles_equal(new_key, prior_key),
+        title_jaccard=title_jaccard(new_key, prior_key),
+        title_grade_compatible=new_grade is None or prior_grade is None or new_grade == prior_grade,
+        concurrent=concurrent,
+        gap_days=gap_days,
+        location_overlap=bool(new_groups & prior_groups),
+        both_locations_empty=not new_groups and not prior_groups,
+        location_jaccard=_location_jaccard(new.locations, prior.locations),
+        same_family=True,
+        same_level_band=True,
+        prior_lineage_size=prior_lineage_size,
+        has_descriptions=prior.description_text is not None and bool(new.description_text),
+        word_overlap=signature_jaccard(new.description_text, prior.description_text),
+        same_place_set=same_place_set,
+        human_said_not_one_opening=human_said_not_one_opening,
+        band_relation=band_relation(
+            new.disclosed_base_min, new.disclosed_base_max, new.disclosed_currency,
+            effective_period(new.disclosed_pay_period, new.disclosed_base_min,
+                             new.disclosed_base_max, new.disclosed_currency),
+            prior.disclosed_base_min, prior.disclosed_base_max, prior.disclosed_currency,
+            effective_period(prior.disclosed_pay_period, prior.disclosed_base_min,
+                             prior.disclosed_base_max, prior.disclosed_currency),
+        ),
+    )
+
+
 async def fetch_candidates(
     session: AsyncSession, job: Job, *, k: int, place_sets: PlaceSetReads | None = None
 ) -> list[ScoredCandidate]:
@@ -192,8 +268,7 @@ async def fetch_candidates(
                              WHERE i.job_id = n.id
                                AND (b.status <> 'retired' OR b.retired_at IS NULL
                                     OR b.retired_at > j.first_seen))) AS boards_retired,
-                       n.description_text IS NOT NULL AS has_desc,
-                       n.description_text AS prior_text,
+                       n.description_text,
                        n.disclosed_base_min, n.disclosed_base_max,
                        n.disclosed_currency, n.disclosed_pay_period,
                        1 - (n.embedding <=> j.embedding) AS cosine,
@@ -227,7 +302,6 @@ async def fetch_candidates(
     ).all()
 
     cfg = thresholds_from_settings()
-    job_key = title_key(job.title, job.locations or [])
     job_display_title = normalize_title(job.title, job.locations or [])
     # A set holds open postings, so a member that closes leaves its stored
     # set, and the pair would come back to the queue as a suspected duplicate.
@@ -249,52 +323,20 @@ async def fetch_candidates(
             p.id == job.id for p in elsewhere.get(other, ())
         )
 
-    job_grade = title_grade(job.title, job.locations or [])
-    job_groups = set(job.location_groups or [])
     scored: list[ScoredCandidate] = []
     for r in rows:
-        prior_key = title_key(r.title, r.locations or [])
-        prior_display_title = normalize_title(r.title, r.locations or [])
-        prior_grade = title_grade(r.title, r.locations or [])
-        prior_groups = set(r.location_groups or [])
         ended = _listing_ended(job.first_seen, r.closed_at, r.last_seen, bool(r.boards_retired))
         concurrent = _is_concurrent(job.first_seen, ended)
-        cand = Candidate(
+        cand = pair_candidate(
+            job, r,
             job_id=job.id,
             prior_job_id=r.nid,
             cosine=float(r.cosine),
-            title_display_equal=(
-                bool(job_display_title) and job_display_title == prior_display_title
-            ),
-            title_equal=titles_equal(job_key, prior_key),
-            title_jaccard=title_jaccard(job_key, prior_key),
-            title_grade_compatible=(
-                job_grade is None or prior_grade is None or job_grade == prior_grade
-            ),
             concurrent=concurrent,
             gap_days=_gap_days(job.first_seen, concurrent, ended, r.first_seen),
-            location_overlap=bool(job_groups & prior_groups),
-            both_locations_empty=not job_groups and not prior_groups,
-            location_jaccard=_location_jaccard(job.locations, r.locations),
-            same_family=True,   # gated in SQL
-            same_level_band=True,
             prior_lineage_size=int(r.prior_links) + 1,
-            has_descriptions=bool(r.has_desc) and bool(job.description_text),
-            word_overlap=signature_jaccard(job.description_text, r.prior_text),
             same_place_set=bool(r.same_place_set) or rule_says_one_set(r.nid),
             human_said_not_one_opening=bool(r.human_not_one),
-            band_relation=band_relation(
-                job.disclosed_base_min, job.disclosed_base_max,
-                job.disclosed_currency, effective_period(
-                    job.disclosed_pay_period, job.disclosed_base_min,
-                    job.disclosed_base_max, job.disclosed_currency,
-                ),
-                r.disclosed_base_min, r.disclosed_base_max,
-                r.disclosed_currency, effective_period(
-                    r.disclosed_pay_period, r.disclosed_base_min,
-                    r.disclosed_base_max, r.disclosed_currency,
-                ),
-            ),
         )
         scored.append(
             ScoredCandidate(

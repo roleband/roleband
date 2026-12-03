@@ -60,10 +60,13 @@ not act on, many times a week, while the rarer real move still waited on them.
   rules above are what guard against it; `tests/test_board_moves.py` holds the
   namesake with common titles, the big namesake board and the sister
   company's board as cases that must not move.
-- A company with fewer than five roles moves on its own only when its own
-  careers page names the new board; otherwise it stays where it is.
+- A company with fewer than five roles moves on titles alone only when its
+  own careers page names the new board. Where titles fall short, one of its
+  open roles listed on the found board in the same words moves it
+  ([0036](0036-a-role-in-the-same-words-moves-its-company.md)).
 - Postings an empty page holds stay as last seen until the company lists roles
-  again or moves; closing them after a long empty spell is a separate rule.
+  again or moves. Nothing closes them on time alone: a company that pauses
+  hiring cannot be told from one that stopped.
 
 ## Alternatives considered
 

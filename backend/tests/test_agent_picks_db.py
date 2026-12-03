@@ -1751,6 +1751,58 @@ async def test_the_dot_is_lit_only_by_a_pick_newer_than_the_persons_last_visit(a
     assert (await _state(api_client))["unseen_pick"] is False
 
 
+async def test_the_app_reads_how_far_the_open_run_has_read_and_nothing_once_it_closes(
+    api_client, db_session, workspace,
+):
+    assert (await _state(api_client))["reading"] is None, "no run is open"
+
+    # The run is handed three roles: the brief's base floor rules the fourth out.
+    run = await _begin(api_client, limit=1)
+    assert (await _state(api_client))["reading"] == {"read": 0, "total": 3}, "handed, nothing judged yet"
+
+    first = run["batch"][0]["job"]
+    assert await _outcomes(api_client, run, [_pick(first)]) == {first: None}
+    assert (await _state(api_client))["reading"] == {"read": 1, "total": 3}
+    # A verdict sent again for a role read already is refused and reads nothing more.
+    second = _data(*await _next(api_client, run=run["run"], cursor=1))["batch"][0]["job"]
+    assert await _outcomes(api_client, run, [
+        _pick(first), {"job": second, "verdict": "pass", "pass_code": "not_better"},
+    ]) == {first: "already_judged", second: None}
+    assert (await _state(api_client))["reading"] == {"read": 2, "total": 3}
+
+    _data(*await _write(api_client, "POST", "/picks/runs/finish", {"run": run["run"], "outcome": "finished"}))
+    assert (await _state(api_client))["reading"] is None, "a finished run reads as no run"
+
+    # A run left open past the bound reads as abandoned before any write closes it.
+    left = await _begin(api_client)
+    assert (await _state(api_client))["reading"] == {"read": 0, "total": 1}
+    await db_session.execute(update(PickRun).where(PickRun.id == left["run"]).values(
+        started_at=datetime.now(UTC) - ABANDONED_AFTER - timedelta(minutes=1),
+    ))
+    await db_session.commit()
+    assert (await _state(api_client))["reading"] is None
+
+
+async def test_setup_reads_when_an_assistant_last_called_top_picks_and_no_other_call(api_client, db_session, workspace):
+    assert (await _state(api_client))["setup"]["last_call_at"] is None
+
+    _data(*await _read(api_client, "/radar/summary"))
+    assert (await _state(api_client))["setup"]["last_call_at"] is None, "a call outside Top picks is not setup"
+
+    before = datetime.now(UTC)
+    _data(*await _read(api_client, "/picks/status"))
+    called = datetime.fromisoformat((await _state(api_client))["setup"]["last_call_at"])
+    assert called >= before - timedelta(seconds=1)
+
+    # A call the person's switches refuse still says an assistant is at it.
+    await set_agent_access(db_session, AgentAccessConfig(enabled=False, allow_writes=True))
+    await db_session.commit()
+    refused_at = datetime.now(UTC)
+    _refused(*await _read(api_client, "/picks/status"), "access_disabled")
+    refused = datetime.fromisoformat((await _state(api_client))["setup"]["last_call_at"])
+    assert refused > called and refused >= refused_at - timedelta(seconds=1)
+
+
 async def test_the_settings_card_reads_who_checks_when_it_last_did_and_what_the_person_wants(api_client, workspace):
     await update_top_picks_settings_through(api_client)
     before = await _state(api_client)
@@ -1895,7 +1947,7 @@ async def test_the_app_cannot_switch_on_a_mode_that_was_never_set_up(api_client,
     assert state == {
         "state": "never_set_up", "routine_host": None, "schedule": None, "last_check": None, "brief_summary": None,
         "unseen_pick": False, "health": "off", "waiting": 0, "read_this_week": 0, "passed_this_week": 0,
-        "routine_host_connection": None, "daily_limit": 1000, "daily_limit_max": 5000,
+        "routine_host_connection": None, "daily_limit": 1000, "daily_limit_max": 5000, "reading": None,
     }
     assert (setup["started"], setup["next_step"]) == (False, "background")
 
