@@ -1797,7 +1797,7 @@ async def test_setup_reads_when_an_assistant_last_called_top_picks_and_no_other_
     refused_at = datetime.now(UTC)
     _refused(*await _read(api_client, "/picks/status"), "access_disabled")
     refused = datetime.fromisoformat((await _state(api_client))["setup"]["last_call_at"])
-    assert refused >= max(called, refused_at - timedelta(seconds=1))
+    assert refused > called and refused >= refused_at - timedelta(seconds=1)
 
 
 async def test_the_settings_card_reads_who_checks_when_it_last_did_and_what_the_person_wants(api_client, workspace):

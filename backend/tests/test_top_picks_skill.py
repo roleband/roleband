@@ -393,18 +393,22 @@ def _message(locale: str, file: str, message: str) -> str:
     return found.group(1)
 
 
-@pytest.mark.parametrize("locale", ["en", "es", "zh-Hans"])
-def test_the_sentence_the_app_hands_the_person_carries_a_phrase_the_skill_answers_to(locale):
-    """The app's onboarding gives a connected assistant one sentence; it names
-    the app for a fresh chat, and must still hold the words the skill is
-    described by, or the assistant never loads the skill."""
+@pytest.mark.parametrize(("locale", "picks"), [("en", "my top picks"), ("es", "mis destacados"), ("zh-Hans", "我的首选")])
+def test_the_sentence_the_app_hands_the_person_carries_a_phrase_the_skill_answers_to(locale, picks):
+    """The app gives a connected assistant one sentence for setup (onboarding)
+    and one for changes (the Settings card). Each names the app for a fresh
+    chat and must still hold the words the skill is described by in that
+    language, or the assistant never loads the skill."""
     description = FILES["SKILL.md"].split("description: ", 1)[1].split("\n", 1)[0]
     phrases = re.findall(r'"([^"]+)"', description)
+    assert any(picks in phrase for phrase in phrases), (picks, phrases)
     sentence = _message(locale, "picks.ftl", "picks-onboard-sentence-connected")
     assert "RoleBand" in sentence
     assert any(phrase in sentence for phrase in phrases), (sentence, phrases)
-    update = _message("en", "ai.ftl", "ai-top-picks-card-sentence")
-    assert "RoleBand" in update and "update my top picks" in update
+    update = _message(locale, "ai.ftl", "ai-top-picks-card-sentence")
+    assert "RoleBand" in update and picks in update, update
+    if locale == "en":
+        assert "update my top picks" in update
 
 
 def test_the_routine_reads_the_next_cursor_from_the_answer_that_handed_the_batch():

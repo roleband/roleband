@@ -1304,8 +1304,9 @@ and picture stay, and the steps become the pattern's progress line, as wide as
 the picture, with the assistant's mark on it and one status line under it
 (`features/opportunities/setupProgress.ts` decides which):
 
-- **Starting.** An assistant called a Top picks operation (`setup.last_call_at`)
-  and nothing is saved: the mark at the line's start, the sentence gone.
+- **Starting.** An assistant called a Top picks operation in the last ten
+  minutes (`setup.last_call_at`) and nothing is saved; an older call shows the
+  first screen: the mark at the line's start, the sentence gone.
 - **Getting to know you.** Something is saved and an assistant called in the
   last ten minutes. The saved answers move the mark through the line's first
   three quarters, one equal share per stage the engine names before the trial.

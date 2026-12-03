@@ -213,6 +213,13 @@ test.describe("while setup goes on in the assistant", () => {
     held.access = connected(11);
     await expect(status(page)).toHaveText(msg("picks-onboard-quiet"), { timeout: 10_000 });
     expect(await looping(page)).toEqual([]);
+    // The line glides only while the assistant works; at rest it does not.
+    const glides = () => progressLine(page).evaluate((el) => [".onboard-track-fill", ".onboard-track-run"]
+      .map((part) => getComputedStyle(el.querySelector(part)!).transitionDuration));
+    expect(await glides()).toEqual(["0s", "0s"]);
+    held.access = connected(0);
+    await expect(status(page)).toContainText(msg("picks-onboard-reading-lead", { host: CLAUDE }), { timeout: 10_000 });
+    expect((await glides()).every((duration) => parseFloat(duration) > 0)).toBe(true);
   });
 
   test("under reduced motion nothing loops, and the mark still stands where setup is", async ({ page, browserName }) => {

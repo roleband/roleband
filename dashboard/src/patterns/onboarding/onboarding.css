@@ -227,6 +227,11 @@
   }
 }
 
+.onboard-progress.is-quiet .onboard-track-fill,
+.onboard-progress.is-quiet .onboard-track-run {
+  transition: none;
+}
+
 .onboard-progress.is-quiet .onboard-track-fill {
   background: var(--app-action-line);
   box-shadow: none;
