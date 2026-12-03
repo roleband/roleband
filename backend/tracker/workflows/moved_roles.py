@@ -51,6 +51,7 @@ from tracker.lineage.score import score_pair
 from tracker.platform.clock import SourceClock
 from tracker.platform.util import html_to_text
 from tracker.schema import RawJob
+from tracker.semantic import provision
 from tracker.semantic.embed import embed_texts
 from tracker.semantic.provision import ModelNotReady
 from tracker.source_policy import collection_access, direction_wait
@@ -102,11 +103,15 @@ class RoleMatch:
 
 
 async def held_roles(session: AsyncSession, slug: str) -> list[Role]:
-    """The company's open postings that can be compared: embedded, with text."""
+    """The company's open postings that can be compared: with text, and
+    embedded by the model tier that embeds the found board's roles. A posting
+    the embedding pass has not yet re-embedded after a tier switch sits in
+    another vector space, and is no evidence until it has been."""
     rows = (await session.scalars(
         select(Job).where(
             Job.company == slug, Job.status == "open",
             Job.embedding.isnot(None), Job.description_text.isnot(None),
+            Job.embedded_tier == provision.resolve_tier(),
         )
     )).all()
     return [

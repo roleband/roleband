@@ -42,6 +42,7 @@ from tracker.connectors.listing import base as listing_base
 from tracker.enrich.enricher import annotate
 from tracker.lineage.content_diff import signature_jaccard
 from tracker.schema import RawJob
+from tracker.semantic import provision
 from tracker.semantic.provision import ModelNotReady
 from tracker.workflows import moved_roles
 from tracker.workflows.board_moves import follow_moved_boards
@@ -164,9 +165,12 @@ def test_a_role_with_no_text_is_no_evidence():
 SMALL = [TITLE, "Product Designer, Planning", "Account Executive, DACH"]
 
 
-async def _brightfield(db_session) -> None:
+ACTIVE_TIER = "fp32"
+
+
+async def _brightfield(db_session, *, tier: str = ACTIVE_TIER) -> None:
     """A three-role company whose page has listed nothing for four days, its
-    roles still open as RoleBand last read them."""
+    roles still open as RoleBand last read them, embedded at `tier`."""
     binding_id = await _company(db_session, "brightfield", display="Brightfield", token="brightfield",
                                 titles=SMALL, adapter="workable")
     await _empty_for(db_session, "brightfield", binding_id, days=4)
@@ -176,7 +180,7 @@ async def _brightfield(db_session) -> None:
         "wk-1", company="brightfield", title=TITLE, locations=[PLACE],
         location_groups=list(annotation.location_groups), family=annotation.family,
         level_band=annotation.band.value, description_text=THEIRS, embedding=list(_unit(1.0, dim)),
-        first_seen=NOW - timedelta(days=60), last_seen=NOW - timedelta(days=5),
+        embedded_tier=tier, first_seen=NOW - timedelta(days=60), last_seen=NOW - timedelta(days=5),
     ))
     await db_session.commit()
 
@@ -208,6 +212,7 @@ def _new_board(monkeypatch, roles: list[RawJob] | None, *, cosine: float = 0.97,
     monkeypatch.setattr(listing_base, "make_tier_client",
                         lambda *a, **kw: httpx.AsyncClient(transport=httpx.MockTransport(handle)))
     monkeypatch.setattr(moved_roles, "embed_texts", embed)
+    monkeypatch.setattr(provision, "resolve_tier", lambda: ACTIVE_TIER)
     return asked
 
 
@@ -226,14 +231,15 @@ async def test_a_small_company_whose_role_is_on_its_new_board_moves(db_session, 
     assert any("posting-api/job-board/brightfield" in url for url in asked), "the board was read in full"
 
 
-@pytest.mark.parametrize(("roles", "model"), [
-    ([_raw(text=OTHERS)], True),
-    (None, True),
-    ([_raw()], False),
-], ids=["namesake-same-titles-own-words", "board-unreadable", "model-not-ready"])
+@pytest.mark.parametrize(("roles", "model", "tier"), [
+    ([_raw(text=OTHERS)], True, ACTIVE_TIER),
+    (None, True, ACTIVE_TIER),
+    ([_raw()], False, ACTIVE_TIER),
+    ([_raw()], True, "int8"),
+], ids=["namesake-same-titles-own-words", "board-unreadable", "model-not-ready", "held-at-another-tier"])
 @pytest.mark.asyncio
-async def test_without_its_own_role_the_small_company_stays(db_session, monkeypatch, roles, model):
-    await _brightfield(db_session)
+async def test_without_its_own_role_the_small_company_stays(db_session, monkeypatch, roles, model, tier):
+    await _brightfield(db_session, tier=tier)
     _new_board(monkeypatch, roles, model=model)
 
     async with _internet({"brightfield": SMALL}) as client:
