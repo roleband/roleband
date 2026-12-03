@@ -12,9 +12,21 @@ export interface AssistantMarkProps {
   /** The app's name, which the monogram falls back to if a mark is missing. */
   display: string;
   size?: number;
+  /** In its brand colour, as a mark under the pointer is: the app is at work. */
+  lit?: boolean;
 }
 
-export function AssistantMark({ app, display, size = 20 }: AssistantMarkProps) {
-  if (app === "codex") return <BrandGlyph path={CODEX_MARK.path} hex={CODEX_MARK.hex} size={size} evenOdd />;
-  return <CompanyIcon slug="claude" display={display} size={size} />;
+export function AssistantMark({ app, display, size = 20, lit = false }: AssistantMarkProps) {
+  if (app === "codex") {
+    return (
+      <BrandGlyph
+        path={CODEX_MARK.path}
+        hex={CODEX_MARK.hex}
+        size={size}
+        evenOdd
+        className={`ui-company-icon${lit ? " is-brand" : ""}`}
+      />
+    );
+  }
+  return <CompanyIcon slug="claude" display={display} size={size} brand={lit} />;
 }

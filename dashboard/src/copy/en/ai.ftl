@@ -689,8 +689,8 @@ ai-top-picks-card-pause-failed = Couldn't pause the checks. Try again.
 ai-top-picks-card-brief = What you are looking for
 # kind=sentence note="In place of what the person is looking for while their assistant has saved no summary of it"
 ai-top-picks-card-brief-none = Your assistant hasn't written it down yet.
-# kind=label note="A sentence the person copies and says to their assistant to change what it looks for; lower case, as typed in a chat"
-ai-top-picks-card-sentence = update my top picks
+# kind=status note="A sentence the person copies and says to their assistant to change what it looks for; lower case, as typed in a chat. It names the app so a fresh chat knows what it is about: keep RoleBand as written"
+ai-top-picks-card-sentence = update my top picks in RoleBand
 # kind=heading
 ai-top-picks-card-limit = Roles read a day, at most
 # kind=sentence note="Under the daily limit: reading uses the person's plan with their AI provider"

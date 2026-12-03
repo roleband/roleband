@@ -214,6 +214,16 @@ async def last_calls(session: AsyncSession) -> dict[str, datetime]:
     return {host: at for host, at in rows.all() if host is not None}
 
 
+async def last_call_in(session: AsyncSession, family: str) -> datetime | None:
+    """The most recent call of an operation in `family` (`picks` for every
+    `picks.*`), by any host, refusals included."""
+    return await session.scalar(
+        select(func.max(AgentActivity.occurred_at)).where(
+            AgentActivity.host.is_not(None), AgentActivity.operation.startswith(f"{family}.", autoescape=True),
+        )
+    )
+
+
 # --------------------------------------------------------------------------- #
 # The Activity screen's pages
 # --------------------------------------------------------------------------- #

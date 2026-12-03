@@ -127,9 +127,9 @@ picks-onboard-step-arrive = Los destacados llegan aquí
 picks-onboard-say = Dilo en tu asistente
 picks-onboard-works-with = Funciona con Claude Code y Codex
 picks-onboard-sentence = Ejecuta `roleband connect --apply` y luego configura mis destacados.
-picks-onboard-sentence-connected = configura mis destacados
+picks-onboard-sentence-connected = configura mis destacados en RoleBand
 picks-onboard-waiting = Esperando a tu asistente
-picks-onboard-connected = { $host } está conectado. Lo que guarde aparece aquí.
+picks-onboard-connected = { $host } está conectado. Su progreso aparece aquí.
 picks-onboard-terminal = O ejecuta el comando en Terminal
 picks-onboard-footnote = Unos diez minutos, con el plan que ya tienes. Permite que tu asistente ejecute roleband sin preguntar. Tu CV y los { -role(num: "other") } que lee van al modelo de tu asistente.
 picks-onboard-in-terminal = En Terminal, para
@@ -137,27 +137,21 @@ picks-onboard-terminal-host = Asistente
 picks-onboard-in-host = En { $host }
 picks-onboard-back = Volver a una sola frase
 picks-onboard-access = Permite que tu asistente lea tus { -role(num: "other") } y guarde destacados.
-picks-onboard-under-way = La configuración está en marcha
-picks-onboard-under-way-line = { $host } pregunta. Lo que guarde aparece aquí.
-picks-onboard-row = { $step ->
-    [connect] { $host } está conectado
-    [background] Tu trayectoria
-    [situation] Dónde estás hoy
-    [bar] Qué te haría cambiar
-    [rules] Reglas firmes
-    [tradeoffs] Qué estarías dispuesto a ceder
-    [targets] Empresas que quieres y las que evitas
-    [calibration] Un primer vistazo a { -role(num: "other") } reales
-    [budget] Cada cuánto quieres tener noticias
-    [confirm] Lo que buscas, dicho en voz alta
-    [trial] Una primera prueba con { -role(num: "other") } abiertos hoy
-   *[routine] Revisiones programadas cada día
+picks-onboard-progress = Progreso de la configuración
+picks-onboard-starting-lead = { $host } está empezando.
+picks-onboard-starting = { $lead } Su primera pregunta llega en tu chat.
+picks-onboard-knowing-lead = { $host } te está conociendo.
+picks-onboard-knowing = { $lead } Responde en tu chat.
+picks-onboard-reading-lead = { $host } está leyendo tus { -role(num: "other") }.
+picks-onboard-reading = { $lead } Los destacados llegan aquí cuando termine la revisión.
+picks-onboard-reading-count = { $total ->
+    [one] de { $total } { -role(num: "one") } leído
+    [many] de { $total } de { -role(num: "other") } leídos
+   *[other] de { $total } { -role(num: "other") } leídos
 }
-picks-onboard-row-now = { $step ->
-    [trial] Probándolo ahora
-    [routine] Programándose ahora
-   *[other] Preguntándose ahora
+picks-onboard-quiet = La configuración espera en tu chat.
+picks-onboard-carry-on = { $host ->
+    [claude-code] Dilo en Claude Code para continuar
+    [codex] Dilo en Codex para continuar
+   *[other] Dilo en tu asistente para continuar
 }
-picks-onboard-row-waits = Espera al primer escaneo
-picks-onboard-row-saved = Guardado
-picks-onboard-resume = ¿Cerraste el chat? Cualquier chat lo retoma:

@@ -5,7 +5,7 @@ import type { AgentAccessState, PicksState, Stats } from "../../api";
 import { ToastProvider } from "../../ui";
 import { agentAccessFixture, picksSetupFixture, picksStateFixture } from "../../test/fixtures";
 import { msg } from "../../test/msg";
-import { ONBOARD_POLL_MS, TopPicksOnboarding, setupRows } from "./TopPicksOnboarding";
+import { ONBOARD_POLL_MS, TopPicksOnboarding } from "./TopPicksOnboarding";
 
 const picksState = vi.fn<() => Promise<PicksState>>();
 const agentAccess = vi.fn<() => Promise<AgentAccessState>>();
@@ -58,39 +58,6 @@ function renderOnboarding(picks: PicksState = picksStateFixture(), onPicksChange
 
 /** Lets the first poll's answers land. */
 const settle = () => act(async () => {});
-
-describe("setupRows", () => {
-  it("lists the saved connection, the stage being asked and the one after it, and nothing further", () => {
-    expect(setupRows(picksSetupFixture("background", { started: true }))).toEqual([
-      { id: "connect", state: "saved" },
-      { id: "background", state: "now" },
-      { id: "situation", state: "next" },
-    ]);
-  });
-
-  it("keeps every saved stage, in order, before the one being asked", () => {
-    expect(setupRows(picksSetupFixture("rules")).map((row) => `${row.id}:${row.state}`)).toEqual([
-      "connect:saved", "background:saved", "situation:saved", "bar:saved", "rules:now", "tradeoffs:next",
-    ]);
-  });
-
-  it("names every stage that needs roles as waiting where it falls, before the current stage and after the next", () => {
-    const setup = picksSetupFixture("budget", {
-      saved: ["connect", "background", "situation", "bar", "rules", "tradeoffs", "targets"],
-      deferred: ["calibration", "trial"],
-    });
-    expect(setupRows(setup).map((row) => `${row.id}:${row.state}`)).toEqual([
-      "connect:saved", "background:saved", "situation:saved", "bar:saved", "rules:saved", "tradeoffs:saved",
-      "targets:saved", "calibration:waits", "budget:now", "confirm:next", "trial:waits",
-    ]);
-  });
-
-  it("ends at the last stage, never listing the closing step as a stage", () => {
-    const rows = setupRows(picksSetupFixture("routine"));
-    expect(rows[rows.length - 1]).toEqual({ id: "routine", state: "now" });
-    expect(rows.map((row) => row.id)).not.toContain("done");
-  });
-});
 
 describe("TopPicksOnboarding before the conversation saves anything", () => {
   it("introduces Top picks and gives the one sentence to say, connecting and starting setup", async () => {
@@ -258,66 +225,149 @@ describe("TopPicksOnboarding before the conversation saves anything", () => {
   });
 });
 
-describe("TopPicksOnboarding while setup is under way", () => {
-  const underWay = (next: PicksState["setup"]["next_step"] = "rules") =>
-    picksStateFixture({ setup: picksSetupFixture(next, { started: true }) });
+describe("TopPicksOnboarding while setup goes on in the assistant", () => {
+  const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  /** Setup at `next`, begun, with Claude Code calling `minutes` ago. */
+  const going = (next: PicksState["setup"]["next_step"] = "rules", reading: PicksState["reading"] = null) =>
+    picksStateFixture({ setup: picksSetupFixture(next, { started: true }), reading });
+  const calling = (minutes: number, app: "claude-code" | "codex" = "claude-code") =>
+    agentAccess.mockResolvedValue(access({ [app]: { connection: "connected", last_call_at: minutesAgo(minutes) } }));
+  // The first status on the page: the line under the steps, before any copy field's own.
+  const status = () => screen.getAllByRole("status")[0];
+  const progressLine = () => screen.getByRole("img", { name: msg("picks-onboard-progress") });
+  const at = () => Number(progressLine().style.getPropertyValue("--onboard-at"));
 
-  it("mirrors what the conversation saved, stage by stage, naming the stage it is at", async () => {
-    renderOnboarding(underWay("rules"));
+  it("says the assistant is starting once it calls Top picks, and takes the sentence away", async () => {
+    calling(0);
+    renderOnboarding(picksStateFixture({ setup: picksSetupFixture("background", { started: false, lastCallAt: minutesAgo(0) }) }));
     await settle();
-    expect(screen.getByRole("heading", { level: 2, name: msg("picks-onboard-under-way") })).toBeVisible();
-    const steps = screen.getByRole("list", { name: msg("shared-onboard-steps") });
-    const [saved] = screen.getAllByRole("list").filter((list) => list !== steps);
-    const rows = within(saved!).getAllByRole("listitem");
-    expect(rows.map((row) => row.querySelector("b")?.textContent)).toEqual([
-      msg("picks-onboard-row", { step: "connect", host: "Your assistant" }),
-      msg("picks-onboard-row", { step: "background", host: "Your assistant" }),
-      msg("picks-onboard-row", { step: "situation", host: "Your assistant" }),
-      msg("picks-onboard-row", { step: "bar", host: "Your assistant" }),
-      msg("picks-onboard-row", { step: "rules", host: "Your assistant" }),
-      msg("picks-onboard-row", { step: "tradeoffs", host: "Your assistant" }),
-    ]);
-    const now = rows.find((row) => row.getAttribute("aria-current") === "step");
-    expect(now).toHaveTextContent(msg("picks-onboard-row-now", { step: "rules" }));
-    expect(rows.filter((row) => row.textContent?.includes(msg("picks-onboard-row-saved")))).toHaveLength(4);
+    expect(status()).toHaveTextContent(
+      msg("picks-onboard-starting", { lead: msg("picks-onboard-starting-lead", { host: "Claude Code" }) }),
+    );
+    expect(within(status()).getByText(msg("picks-onboard-starting-lead", { host: "Claude Code" })).tagName).toBe("B");
+    expect(at()).toBe(0);
+    expect(queryCopyField(SENTENCE)).toBeNull();
+    expect(queryCopyField(SHORT)).toBeNull();
+    // The first screen's headline, line, picture and footnote stay.
+    expect(screen.getByRole("heading", { level: 2, name: msg("picks-onboard-headline") })).toBeVisible();
+    expect(screen.getByText(msg("picks-onboard-footnote"))).toBeVisible();
+    expect(screen.getByText("534")).toBeVisible();
   });
 
-  it("offers the switch for the setup's saves while they are refused, above the stages", async () => {
-    agentAccess.mockResolvedValue({ ...access(), allow_writes: false });
-    patchAgentAccess.mockResolvedValue(access());
-    renderOnboarding(underWay("rules"));
+  it("keeps the first screen when an assistant calls for something other than Top picks", async () => {
+    calling(0);
+    renderOnboarding(picksStateFixture({ setup: picksSetupFixture("background", { started: false }) }));
     await settle();
-    const tuning = screen.getByRole("checkbox", { name: msg("ai-access-dialog-tuning-the-radar") });
-    expect(screen.getByRole("heading", { level: 2, name: msg("picks-onboard-under-way") })).toBeVisible();
-    await userEvent.click(tuning);
-    expect(patchAgentAccess).toHaveBeenCalledExactlyOnceWith({ groups: { tuning_radar: "on" } });
-    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(copyField(SHORT)).toBeVisible();
+    expect(screen.queryByRole("img", { name: msg("picks-onboard-progress") })).toBeNull();
+  });
+
+  it("marks step 1 done and draws the way to step 2 as the progress line", async () => {
+    calling(1);
+    renderOnboarding(going("rules"));
+    await settle();
+    const steps = screen.getByRole("list", { name: msg("shared-onboard-steps") });
+    const items = within(steps).getAllByRole("listitem");
+    expect(items.map((item) => item.textContent)).toEqual([msg("picks-onboard-step-say"), `2${msg("picks-onboard-step-arrive")}`]);
+    expect(items[0]).toHaveClass("is-done");
+    expect(items[0].querySelector("svg")).not.toBeNull();
+    expect(within(steps).getByRole("img", { name: msg("picks-onboard-progress") })).toBe(progressLine());
+  });
+
+  it("says the assistant is getting to know the person while it saves, the mark a share along", async () => {
+    calling(9, "codex");
+    renderOnboarding(going("rules"));
+    await settle();
+    expect(status()).toHaveTextContent(
+      msg("picks-onboard-knowing", { lead: msg("picks-onboard-knowing-lead", { host: "Codex" }) }),
+    );
+    expect(at()).toBeCloseTo(0.25);
+    expect(queryCopyField(SHORT)).toBeNull();
+    expect(screen.getByText(msg("picks-onboard-footnote"))).toBeVisible();
+  });
+
+  it("counts the roles read in the run, lights the card and leaves the footnote out", async () => {
+    calling(0);
+    const { container } = renderOnboarding(going("trial", { read: 21, total: 50 }));
+    await settle();
+    expect(status()).toHaveTextContent(
+      msg("picks-onboard-reading", { lead: msg("picks-onboard-reading-lead", { host: "Claude Code" }) }),
+    );
+    expect(screen.getByText("21")).toBeVisible();
+    expect(screen.getByText(msg("picks-onboard-reading-count", { total: 50 }))).toBeVisible();
+    expect(screen.queryByText("534")).toBeNull();
+    expect(screen.queryByText(msg("picks-onboard-footnote"))).toBeNull();
+    // The dots are read in order: those behind the one read now dim, the picks among them lit.
+    const dots = [...container.querySelectorAll(".picks-picture-dots > i")];
+    const now = dots.findIndex((dot) => dot.classList.contains("is-now"));
+    expect(now).toBe(Math.round((21 / 50) * dots.length));
+    expect(dots.slice(0, now).every((dot) => dot.classList.contains("is-read") || dot.classList.contains("is-lit"))).toBe(true);
+    expect(dots.slice(now + 1).every((dot) => dot.className === "")).toBe(true);
+    expect(at()).toBeGreaterThan(0.75);
+    expect(at()).toBeLessThan(1);
+  });
+
+  it("says setup waits in the chat once it went quiet, and gives the sentence for that assistant alone", async () => {
+    calling(11, "codex");
+    renderOnboarding(going("rules"));
+    await settle();
+    expect(status()).toHaveTextContent(msg("picks-onboard-quiet"));
+    expect(screen.getByText(msg("picks-onboard-carry-on", { host: "codex" }))).toBeVisible();
+    expect(copyField(SHORT)).toBeVisible();
+    expect(screen.queryByRole("img", { name: msg("picks-onboard-works-with") })).toBeNull();
+    const label = screen.getByText(msg("picks-onboard-carry-on", { host: "codex" })).parentElement!;
+    expect(label.querySelectorAll(".ui-company-icon")).toHaveLength(1);
+    expect(screen.getByText(msg("picks-onboard-footnote"))).toBeVisible();
+  });
+
+  it("goes quiet on a later read once the chat has made no call for ten minutes", async () => {
+    vi.useFakeTimers();
+    try {
+      calling(9.99);
+      renderOnboarding(going("rules"));
+      await settle();
+      expect(status()).toHaveTextContent(msg("picks-onboard-knowing-lead", { host: "Claude Code" }));
+      await act(async () => {
+        vi.advanceTimersByTime(ONBOARD_POLL_MS);
+      });
+      expect(status()).toHaveTextContent(msg("picks-onboard-quiet"));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("never moves the mark back when a later answer names an earlier stage", async () => {
+    calling(0);
+    const { rerender } = renderOnboarding(going("budget"));
+    await settle();
+    const before = at();
+    rerender(
+      <ToastProvider>
+        <TopPicksOnboarding picks={going("situation")} onPicksChange={vi.fn()} />
+      </ToastProvider>,
+    );
+    expect(at()).toBe(before);
+  });
+
+  it("offers the switch for the setup's saves while they are refused, in every state", async () => {
+    for (const minutes of [0, 30]) {
+      agentAccess.mockResolvedValue({ ...access({ "claude-code": { last_call_at: minutesAgo(minutes) } }), allow_writes: false });
+      patchAgentAccess.mockResolvedValue(access({ "claude-code": { last_call_at: minutesAgo(minutes) } }));
+      const { unmount } = renderOnboarding(going("rules"));
+      await settle();
+      const tuning = screen.getByRole("checkbox", { name: msg("ai-access-dialog-tuning-the-radar") });
+      await userEvent.click(tuning);
+      expect(patchAgentAccess).toHaveBeenLastCalledWith({ groups: { tuning_radar: "on" } });
+      expect(screen.queryByRole("checkbox")).toBeNull();
+      unmount();
+    }
   });
 
   it("shows no switch while setup runs with its saves allowed", async () => {
-    renderOnboarding(underWay("rules"));
+    calling(0);
+    renderOnboarding(going("rules"));
     await settle();
     expect(screen.queryByRole("checkbox")).toBeNull();
-  });
-
-  it("names the assistant holding the conversation: the one that called last", async () => {
-    agentAccess.mockResolvedValue(access({
-      "claude-code": { connection: "connected", last_call_at: "2026-11-26T09:00:00Z" },
-      codex: { connection: "connected", last_call_at: "2026-11-26T10:00:00Z" },
-    }));
-    renderOnboarding(underWay("background"));
-    await settle();
-    expect(screen.getByText(msg("picks-onboard-under-way-line", { host: "Codex" }))).toBeVisible();
-    expect(screen.getByText(msg("picks-onboard-row", { step: "connect", host: "Codex" }))).toBeVisible();
-  });
-
-  it("gives the sentence that carries setup on in any chat, and no longer the first sentence", async () => {
-    renderOnboarding(underWay());
-    await settle();
-    expect(screen.getByText(msg("picks-onboard-resume"))).toBeVisible();
-    expect(copyField(SHORT)).toBeVisible();
-    expect(queryCopyField(SENTENCE)).toBeNull();
-    expect(screen.queryByRole("heading", { name: msg("picks-onboard-headline") })).toBeNull();
   });
 });
 

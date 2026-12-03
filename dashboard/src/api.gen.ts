@@ -13542,6 +13542,8 @@ export interface components {
         PicksSetup: {
             /** Deferred */
             deferred: ("connect" | "background" | "situation" | "bar" | "rules" | "tradeoffs" | "targets" | "calibration" | "budget" | "confirm" | "trial" | "routine" | "done")[];
+            /** Last Call At */
+            last_call_at: string | null;
             /**
              * Next Step
              * @enum {string}
@@ -13584,6 +13586,7 @@ export interface components {
             passed_this_week: number;
             /** Read This Week */
             read_this_week: number;
+            reading: components["schemas"]["RunProgress"] | null;
             /** Routine Host */
             routine_host: string | null;
             /** Routine Host Connection */
@@ -15755,6 +15758,16 @@ export interface components {
         RunListResponse: {
             /** Items */
             items: components["schemas"]["RunRow"][];
+        };
+        /**
+         * RunProgress
+         * @description A run still open: the roles it was handed and how many it has judged.
+         */
+        RunProgress: {
+            /** Read */
+            read: number;
+            /** Total */
+            total: number;
         };
         /**
          * RunRow

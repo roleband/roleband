@@ -1297,10 +1297,30 @@ the setup conversation in it; Terminal is the quiet fallback, the engine's
 command for the chosen assistant and then the sentence's second half. An
 assistant already connected is given only the second half. While anything
 refuses the setup's saves, Settings › AI's own switch for it comes first:
-Allow assistant apps to connect, or else its "Tuning the radar" change. Once the
-conversation has saved anything (`setup.started` in `GET /api/picks/state`),
-the screen lists the stages saved, the one being asked, the next, and any that
-wait for roles. The list takes over once the checks are set up.
+Allow assistant apps to connect, or else its "Tuning the radar" change, in
+every state below. Every detail of setup is in the chat, so the screen only
+shows that it moves and says the chat is where it happens: the headline, line
+and picture stay, and the steps become the pattern's progress line, as wide as
+the picture, with the assistant's mark on it and one status line under it
+(`features/opportunities/setupProgress.ts` decides which):
+
+- **Starting.** An assistant called a Top picks operation in the last ten
+  minutes (`setup.last_call_at`) and nothing is saved; an older call shows the
+  first screen: the mark at the line's start, the sentence gone.
+- **Getting to know you.** Something is saved and an assistant called in the
+  last ten minutes. The saved answers move the mark through the line's first
+  three quarters, one equal share per stage the engine names before the trial.
+- **Reading.** A run is open (`reading` in `GET /api/picks/state`): the figure
+  over the dots counts the roles read of those it was handed, the dots are
+  read in order and the card is lit; the mark moves on toward step 2.
+- **Waiting in the chat.** No call for ten minutes while setup is unfinished:
+  everything stops, the mark rests grey, and the connected sentence returns for
+  that assistant. With nothing saved, a quiet chat is the first screen again.
+
+The mark never moves back, and stops short of step 2: the stage after the
+trial turns the checks on, and the list takes over at that moment. The mark
+pulses, the arrow marches, the dot being read breathes and the mark glides to
+each new place; reduced motion and the quiet state hold all of it still.
 
 ### Dense register
 
@@ -1702,7 +1722,7 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | First-run setup | `routing/setupMode.test.tsx`, `features/scope/walk/Walk.test.tsx`, `features/companies/SetupCompanies.test.tsx`, `welcome.spec.ts` |
 | Top picks offers a pick that arrives while it is open as the list's update, and taking it puts the dot out; the Radar is not offered it | `features/opportunities/picksUpdate.test.tsx` |
 | Top picks' Showing: its picks or the picks marked Not for me, each with both voices and Put it back, counted as a list of its own; Passed over lists only the assistant's passes; the end line names Passed over every week; long words, rings and contrast at 1440 and 2000 | `features/opportunities/topPicksNotForMe.test.tsx`, `features/opportunities/TopPicksScreen.test.tsx`, `top-picks.spec.ts`, `passed-over.spec.ts` |
-| Onboarding: the copy control; Top picks' onboarding follows the setup conversation and gives way to the list | `ui/CopyField.test.tsx`, `features/opportunities/TopPicksOnboarding.test.tsx`, `top-picks-onboarding.spec.ts` |
+| Onboarding: the copy control; Top picks' onboarding follows the setup conversation and gives way to the list | `ui/CopyField.test.tsx`, `features/opportunities/setupProgress.test.ts`, `features/opportunities/TopPicksOnboarding.test.tsx`, `top-picks-onboarding.spec.ts` |
 | First-run setup magnification: the factor, window units, placed pop-ups, the planet's pointer | `features/scope/setupZoom.test.ts`, `features/scope/welcome/globeDrag.test.ts`, `setup-magnification.spec.ts`, `setup-magnification-webkit.spec.ts`, `setup-magnification-unhinted.spec.ts` |
 | The board during and after the first scan | `board-first-scan.spec.ts` |
 | A moved card, a finished step or a folded list moves by transform, opacity and box-shadow only, from where it was drawn to where it rests under any zoom, leaves nothing moved, and never makes a second tick wait; a second press of a fold lands at once; under reduced motion it is a cut to the same end and the same focus | `features/applications/motionPlay.test.ts`, `boardTravel.test.ts`, `rowMotion.test.ts`, `applications.spec.ts` |
