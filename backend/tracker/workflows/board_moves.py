@@ -188,7 +188,13 @@ async def _search_one(
     if found is None:
         return "nothing", None
     if not moves_on_its_own(found, board=found.titles, last_listed=last_listed, ever_read=ever_read):
-        matched = await role_matches(slug, found, held) if found.found_by in ("page", "name") else []
+        # A board another guess matched exactly (`rivalled`) is not the
+        # company's on any evidence read there: the roles it lists again would
+        # be the other board's just as well, so it is not read either.
+        matched = (
+            await role_matches(slug, found, held)
+            if found.found_by in ("page", "name") and not found.rivalled else []
+        )
         if not matched:
             return "suggested", found
         logger.info("board moves: %s:%s lists %d of the roles %s left open (%s)",

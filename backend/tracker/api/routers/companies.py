@@ -463,6 +463,10 @@ async def find_company_board(slug: str, payload: FindBoardPayload, session: Sess
             found = await find_moved_board(
                 slug=slug, display=row.display or slug, adapter=row.adapter,
                 board_token=row.board_token, careers_url=row.careers_url, known=known, client=client,
+                # The person asked this question and is waiting on it, so a
+                # board on a user-directed source is asked; following the
+                # company there still needs their agreement.
+                person_asked=True,
             )
     return {"candidate": found.suggestion() if found is not None else None}
 

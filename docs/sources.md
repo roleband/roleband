@@ -68,7 +68,11 @@ stored like a consent, with the source's own fingerprint (`directed:`), which
 unlocks no wall and no fetch tier. A company left to be read on request, or
 followed before the dialog asked, is read when the user starts a scan; the
 scheduler, the directory sweep and role discovery never read one that has no
-agreement. One rule decides all of it (`source_policy.direction_wait`).
+agreement. Neither does the search for a board a company moved to: asking a
+board whether it is there is a listing request on the provider's own route, so
+it goes only where the person asked the question and is waiting on the answer
+(`source_policy.may_ask_board`). One rule decides all of it
+(`source_policy.direction_wait`).
 
 Only a walled source may record a fetch tier other than the default client,
 and RoleBand uses that tier only for a company whose user consented. The tiers

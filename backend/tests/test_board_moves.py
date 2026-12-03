@@ -32,7 +32,7 @@ import httpx
 import pytest
 from sqlalchemy import select, update
 
-from tests.test_board_relocate import _network
+from tests.test_board_relocate import WORKDAY_PAGE, _network
 from tracker import board_relocate
 from tracker.board_relocate import AUTO_MOVE_MIN_SHARED, MovedBoard, moves_on_its_own
 from tracker.company_store import ConsentRequired
@@ -434,6 +434,52 @@ async def test_a_source_that_needs_the_persons_agreement_is_not_moved_to(db_sess
 
     monkeypatch.setattr(board_moves, "require_consent_to_follow", refuse)
     async with _internet({"hex": SEEN}) as client:
+        summary = await follow_moved_boards(db_session, now=NOW, client=client)
+
+    assert summary["moved"] == [] and summary["suggested"] == ["hex-technologies"]
+    assert await _board(db_session, "hex-technologies") == ("greenhouse", "hextechnologies")
+    assert await _bindings(db_session, "hex-technologies") == [("greenhouse", "stable", "authoritative")]
+
+
+@pytest.mark.asyncio
+async def test_a_source_read_at_its_users_direction_is_never_asked_for_a_listing(db_session):
+    """Withholding the move is not enough: the pass runs on a timer, and
+    asking a Workday tenant whether a board is there already sends that
+    employer's site a listing request its user never agreed to. Reviewco's
+    stored careers page is on such a tenant. The page itself is the company's
+    own address and is still read; the board route behind it is not.
+    """
+    binding_id = await _company(db_session, "reviewco", display="Reviewco", token="reviewco",
+                                titles=SEEN, careers_url=WORKDAY_PAGE)
+    await _empty_for(db_session, "reviewco", binding_id, days=4)
+    await db_session.commit()
+
+    asked: list[str] = []
+    async with _internet({}, asked) as client:
+        summary = await follow_moved_boards(db_session, now=NOW, client=client)
+
+    assert summary["moved"] == []
+    assert await _board(db_session, "reviewco") == ("greenhouse", "reviewco")
+    assert not any("/wday/cxs/" in url for url in asked), (
+        f"a board its user has not chosen was asked for its listing: {asked}"
+    )
+    assert WORKDAY_PAGE in asked, "the company's own careers page is still read"
+
+
+@pytest.mark.asyncio
+async def test_two_boards_equally_like_the_company_move_nothing(db_session):
+    """Two live Ashby boards repeat everything Hex listed and add one role of
+    their own. Whichever guess is tried first would move the company, and the
+    other has exactly as good a claim: the pass suggests one and writes
+    nothing, and it does not read either board for the roles Hex left open.
+    """
+    binding_id = await _company(db_session, "hex-technologies", display="Hex Technologies",
+                                token="hextechnologies", titles=SEEN)
+    await _empty_for(db_session, "hex-technologies", binding_id, days=4)
+    await db_session.commit()
+
+    async with _internet({"hex": [*SEEN, "Account Executive"],
+                          "hextechnologies-inc": [*SEEN, "Office Manager"]}) as client:
         summary = await follow_moved_boards(db_session, now=NOW, client=client)
 
     assert summary["moved"] == [] and summary["suggested"] == ["hex-technologies"]

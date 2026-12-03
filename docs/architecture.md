@@ -906,10 +906,16 @@ company's name on Ashby, Greenhouse, Workable, Lever and SmartRecruiters, a
 guess counting only if its roles overlap what RoleBand read there. Where a
 family's probe only proves a board is there (Lever, SmartRecruiters), a board
 that answers is read the way a scan reads it (`board_relocate.read_listing`),
-at most 500 roles. A board read only in part (past that limit, or with a page
-lost) can still be suggested on its titles, but its titles never move it on a
-guess: its first roles cannot show that the company's are half of it. A role
-it lists in the same words can still move it, as below. A gone page rings a
+at most 500 roles. A board read only in part (past that limit, cut by the
+adapter's own page ceiling, or with a page lost) can still be suggested on its
+titles, but its titles never move it on a guess: the part read cannot show that
+the company's roles are half of the board, and a shorter listing only flatters
+that share. Neither does a guess that another guess matched exactly: which of
+two equally alike boards wins is the order they happened to be tried in, so one
+is suggested and nothing moves. A role the board lists in the same words can
+still move it, as below. Every address the search asks is a provider's own
+board route, so `source_policy.may_ask_board` decides it: a search nobody
+started never reaches a source read at its user's direction. A gone page rings a
 Coverage notice that offers the board found, and the person's answer is `PUT /api/companies/{company}/board`.
 An empty page rings nothing, since it is far more often a company between
 openings. The `board_moves` post-pass (`workflows/board_moves.py`) searches for
