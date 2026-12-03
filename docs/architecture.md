@@ -912,7 +912,12 @@ company without asking only when `board_relocate.moves_on_its_own` holds
 ([0035](decisions/0035-a-moved-careers-page-is-followed-without-asking.md)).
 Either way the move is `company_store.record_board_move`: the old binding
 retires and the new one is seeded with closure withheld, so the old board's
-postings close by the ordinary rule once the new one is read in full.
+postings close by the ordinary rule once the new one is read in full. A role the
+new board lists again appears while its old posting is still open; the lineage
+detector reads a posting no board has listed since its own board retired as gone
+from its last sighting (`lineage.detect._listing_ended`), so the pair is a
+repost that links on its own and the role keeps its history, not a duplicate
+waiting for review.
 
 ### Table ownership
 

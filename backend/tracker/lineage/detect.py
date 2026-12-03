@@ -55,7 +55,7 @@ from tracker.platform.locks import advisory_xact_lock
 
 logger = logging.getLogger(__name__)
 
-DETECTOR_VERSION = "lineage/v4"
+DETECTOR_VERSION = "lineage/v5"
 
 # The effective-link predicate, in one place. A link counts toward a lineage when
 # the machine auto-linked it and a human hasn't rejected it, OR a human confirmed it.
@@ -127,6 +127,23 @@ def _is_concurrent(job_first_seen, prior_closed_at) -> bool:
     return prior_closed_at is None or prior_closed_at >= job_first_seen
 
 
+def _listing_ended(job_first_seen, prior_closed_at, prior_last_seen, unlisted_since_retired: bool):
+    """When the prior stopped being listed, as far as the posting at
+    `job_first_seen` can tell: its `closed_at`, or, for a prior no board has
+    listed since its own board retired, the last time it was seen.
+
+    A company that moves its careers page keeps the old board's postings open
+    until the new board has been read in full without them
+    (`company_store.record_board_move`), so a role the new board lists again
+    appears while its old posting is still open. Nothing lists that posting
+    any more: by `closed_at` alone the pair would be two live listings, a
+    duplicate that waits for a person, and the role would lose its history.
+    """
+    if unlisted_since_retired and (prior_closed_at is None or prior_closed_at >= job_first_seen):
+        return prior_last_seen
+    return prior_closed_at
+
+
 def _gap_days(job_first_seen, concurrent, prior_closed_at, prior_first_seen) -> int | None:
     # Duplicate: measure from the prior's first_seen (how long after the original it
     # appeared). Repost: measure from the prior's closed_at (how long it was gone).
@@ -163,6 +180,18 @@ async def fetch_candidates(
                 f"""
                 SELECT n.id AS nid, n.status, n.title, n.locations, n.location_groups,
                        n.first_seen, n.last_seen, n.closed_at,
+                       -- Every board that listed the prior retired before
+                       -- this posting appeared, and nothing has seen it since
+                       -- (`_listing_ended`). A prior with no record of its
+                       -- board is judged by `closed_at` alone.
+                       (n.last_seen < j.first_seen
+                        AND EXISTS (SELECT 1 FROM job_source_identities i WHERE i.job_id = n.id)
+                        AND NOT EXISTS (
+                            SELECT 1 FROM job_source_identities i
+                              JOIN source_bindings b ON b.id = i.binding_id
+                             WHERE i.job_id = n.id
+                               AND (b.status <> 'retired' OR b.retired_at IS NULL
+                                    OR b.retired_at > j.first_seen))) AS unlisted_since_retired,
                        n.description_text IS NOT NULL AS has_desc,
                        n.description_text AS prior_text,
                        n.disclosed_base_min, n.disclosed_base_max,
@@ -228,7 +257,8 @@ async def fetch_candidates(
         prior_display_title = normalize_title(r.title, r.locations or [])
         prior_grade = title_grade(r.title, r.locations or [])
         prior_groups = set(r.location_groups or [])
-        concurrent = _is_concurrent(job.first_seen, r.closed_at)
+        ended = _listing_ended(job.first_seen, r.closed_at, r.last_seen, bool(r.unlisted_since_retired))
+        concurrent = _is_concurrent(job.first_seen, ended)
         cand = Candidate(
             job_id=job.id,
             prior_job_id=r.nid,
@@ -242,7 +272,7 @@ async def fetch_candidates(
                 job_grade is None or prior_grade is None or job_grade == prior_grade
             ),
             concurrent=concurrent,
-            gap_days=_gap_days(job.first_seen, concurrent, r.closed_at, r.first_seen),
+            gap_days=_gap_days(job.first_seen, concurrent, ended, r.first_seen),
             location_overlap=bool(job_groups & prior_groups),
             both_locations_empty=not job_groups and not prior_groups,
             location_jaccard=_location_jaccard(job.locations, r.locations),

@@ -49,7 +49,9 @@ not act on, many times a week, while the rarer real move still waited on them.
   the company's roles appear from the new board at the next scan (the person's
   own answer starts a scan at once; the pass leaves it to the schedule), the
   old board's postings close by the ordinary rule once the new one is read in
-  full, and a role listed again is linked to its old posting as a repost.
+  full, and a role listed again is linked to its old posting as a repost,
+  which keeps the role's history: the detector reads an old posting no board
+  has listed since the move as gone, though it is still open then.
 - A scan sends a few paced requests per searched company to Ashby, Greenhouse
   and Workable, and to a company's careers page when one is stored. A scan of
   one company searches at most that company.
