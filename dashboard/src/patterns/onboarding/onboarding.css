@@ -116,3 +116,167 @@
   line-height: 1.5;
   color: var(--app-text-faint);
 }
+
+/* The steps as a line of progress: as wide as the picture (a screen names its
+   width in `--onboard-picture-width`), the done steps checked, and between
+   them and the next one a hairline the mark travels along. The mark and the
+   lit part of the line move by transform only, and glide to each new place. */
+.onboard-progress {
+  width: 100%;
+  display: grid;
+  gap: var(--app-space-3);
+  justify-items: center;
+}
+
+.onboard-steps.is-progress {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--onboard-picture-width, 100%);
+  flex-wrap: nowrap;
+}
+
+.onboard-steps.is-progress > li {
+  white-space: nowrap;
+}
+
+.onboard-steps.is-progress > li + li::before {
+  content: none;
+}
+
+.onboard-steps.is-progress > li.onboard-track {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 72px;
+  height: 24px;
+  display: block;
+}
+
+/* The whole way from step 1 to step 2, under the fill and the mark. It
+   outranks the rule above that drops the separators between steps, and sets
+   aside the separator's own width and margin. */
+.onboard-steps.is-progress > li.onboard-track::before {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 0.5px) 0 auto;
+  width: auto;
+  height: 1px;
+  margin: 0;
+  background: var(--app-border-strong);
+}
+
+.onboard-track-fill,
+.onboard-track-run {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  transition: transform var(--app-duration-slow) var(--app-ease-travel);
+}
+
+/* Lit up to the mark's centre, brightening toward it. */
+.onboard-track-fill {
+  top: calc(50% - 1px);
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--app-action) 20%, transparent), var(--app-action));
+  box-shadow: 0 0 8px var(--app-action-glow);
+  transform-origin: left;
+  transform: scaleX(var(--onboard-at, 0));
+}
+
+.onboard-track-run {
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+  transform: translateX(calc(var(--onboard-at, 0) * 100%));
+}
+
+.onboard-track-mark {
+  position: absolute;
+  left: -14px;
+  top: -2px;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--app-action);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--app-action) 5%, var(--app-canvas));
+  box-shadow: 0 0 14px var(--app-action-glow);
+}
+
+/* A ring that leaves the mark again and again while the work goes on. */
+.onboard-track-mark::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border: 1px solid var(--app-action);
+  border-radius: 50%;
+  animation: onboard-track-pulse 1.8s ease-out infinite;
+}
+
+@keyframes onboard-track-pulse {
+  from {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+
+  to {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+.onboard-progress.is-quiet .onboard-track-fill {
+  background: var(--app-action-line);
+  box-shadow: none;
+}
+
+.onboard-progress.is-quiet .onboard-track-mark {
+  border-color: var(--app-border-strong);
+  background: color-mix(in srgb, var(--app-text) 3%, var(--app-canvas));
+  box-shadow: none;
+}
+
+.onboard-progress.is-quiet .onboard-track-mark::after {
+  content: none;
+}
+
+.onboard-status {
+  margin: 0;
+  font-size: var(--app-type-body);
+  line-height: 1.5;
+  color: var(--app-text-muted);
+  text-align: center;
+}
+
+.onboard-status b {
+  font-weight: var(--app-weight-ui);
+  color: var(--app-text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onboard-track-fill,
+  .onboard-track-run {
+    transition: none;
+  }
+
+  .onboard-track-mark::after {
+    animation: none;
+    content: none;
+  }
+}
+
+/* Contrast themes repaint backgrounds and drop shadows: the line and the mark
+   keep their shape in system colours. */
+@media (forced-colors: active) {
+  .onboard-track::before,
+  .onboard-track-fill {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  .onboard-track-mark {
+    border-color: CanvasText;
+  }
+}

@@ -9,6 +9,7 @@ from fastapi import APIRouter
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents import receipts
+from tracker.agents.activity import last_call_in
 from tracker.api.deps import SessionDep
 from tracker.api.errors import ErrorCode, api_error
 from tracker.api.schemas.picks import (
@@ -23,6 +24,7 @@ from tracker.api.schemas.picks import (
     PicksSetupStep,
     PicksStateResponse,
     RuleCount,
+    RunProgress,
 )
 from tracker.notifications import reconcile_picks_stalled
 from tracker.picks import brief as briefs
@@ -84,6 +86,7 @@ async def _state(session: AsyncSession) -> PicksStateResponse:
     )
     stored = await setup.stored(session, mode_on=settings.state == "on")
     progress = setup.progress(stored.facts)
+    reading = await runs.open_progress(session, now)
     return PicksStateResponse(
         state=settings.state,  # type: ignore[arg-type]
         routine_host=host, schedule=settings.schedule,
@@ -104,7 +107,9 @@ async def _state(session: AsyncSession) -> PicksStateResponse:
             started=stored.started, next_step=progress.next_step,
             steps=[PicksSetupStep(id=step.id, done=step.done) for step in progress.steps],
             deferred=list(progress.deferred),
+            last_call_at=await last_call_in(session, "picks"),
         ),
+        reading=RunProgress(read=reading[0], total=reading[1]) if reading is not None else None,
     )
 
 

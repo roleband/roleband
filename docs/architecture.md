@@ -1455,7 +1455,9 @@ whether a pick arrived since the person last opened Top picks (`unseen_pick`,
 which `POST /api/picks/opened` resets), the routine assistant's connection
 as its own files state it, and how far the setup conversation has come
 (`setup`: the stages saved, the next one and those that wait for roles, read
-through the same reader as the assistant's `picks.status`). `GET /api/picks/passed` lists the last seven days'
+through the same reader as the assistant's `picks.status`, and when an assistant
+last called a `picks.*` operation), and the run open now as it reads (`reading`:
+the roles it was handed and how many it has judged, null with no run open). `GET /api/picks/passed` lists the last seven days'
 near misses, passes by code and what the rules ruled out before any reading.
 The picks marked Not for me are `GET /api/jobs?top_picks=true&dismissed_only=true&status=`,
 newest mark first: `status` defaults to `open`, and the empty value keeps the

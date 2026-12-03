@@ -82,8 +82,17 @@ describe("TopPicksScreen", () => {
 
   it("follows the setup conversation in the onboarding as it saves", async () => {
     picksState.mockResolvedValue(picksStateFixture({ setup: picksSetupFixture("situation") }));
+    agentAccess.mockResolvedValue({
+      ...agentAccessFixture,
+      apps: agentAccessFixture.apps.map((app) => (
+        app.app === "codex" ? { ...app, last_call_at: new Date(Date.now() - 60_000).toISOString() } : app
+      )),
+    });
     renderScreen();
-    expect(await screen.findByRole("heading", { level: 2, name: msg("picks-onboard-under-way") })).toBeVisible();
+    expect(await onboardingHeadline()).toBeVisible();
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      msg("picks-onboard-knowing", { lead: msg("picks-onboard-knowing-lead", { host: "Codex" }) }),
+    );
   });
 
   it("says the read failed in place of the body", async () => {

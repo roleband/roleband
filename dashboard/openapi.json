@@ -29258,6 +29258,18 @@
       "type": "array",
       "x-text": "code"
      },
+     "last_call_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Call At"
+     },
      "next_step": {
       "enum": [
        "connect",
@@ -29294,7 +29306,8 @@
      "started",
      "next_step",
      "steps",
-     "deferred"
+     "deferred",
+     "last_call_at"
     ],
     "title": "PicksSetup",
     "type": "object"
@@ -29388,6 +29401,16 @@
       "title": "Read This Week",
       "type": "integer"
      },
+     "reading": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RunProgress"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "routine_host": {
       "anyOf": [
        {
@@ -29466,7 +29489,8 @@
      "routine_host_connection",
      "daily_limit",
      "daily_limit_max",
-     "setup"
+     "setup",
+     "reading"
     ],
     "title": "PicksStateResponse",
     "type": "object"
@@ -36317,6 +36341,26 @@
      "items"
     ],
     "title": "RunListResponse",
+    "type": "object"
+   },
+   "RunProgress": {
+    "additionalProperties": false,
+    "description": "A run still open: the roles it was handed and how many it has judged.",
+    "properties": {
+     "read": {
+      "title": "Read",
+      "type": "integer"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "read",
+     "total"
+    ],
+    "title": "RunProgress",
     "type": "object"
    },
    "RunRow": {

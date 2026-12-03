@@ -1,7 +1,8 @@
 /* Top picks before setup: the Onboarding pattern. Step 1 is one sentence the
-   person says in their assistant, in a control that copies it; the screen
-   mirrors what the setup conversation saves, read again while it is open, and
-   gives way to the list once the checks are set up. */
+   person says in their assistant, in a control that copies it. While setup
+   goes on in the assistant the steps become a line of progress with the
+   assistant's mark on it and one status line, read again while the screen is
+   open; it gives way to the list once the checks are set up. */
 
 import type { Page } from "@playwright/test";
 import type { AgentAccessState, PicksState } from "../../src/api";
@@ -16,13 +17,32 @@ const copyField = (page: Page, text: string) =>
   page.getByRole("button", { name: msg("shared-copy-text", { text }) });
 const onboarding = (page: Page) => page.locator("section.onboard");
 
-const connected = (): AgentAccessState => ({
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
+/** Access on, Claude Code connected and last calling `minutes` ago. */
+const connected = (minutes = 0): AgentAccessState => ({
   ...agentAccessFixture,
   enabled: true,
   allow_writes: true,
   apps: agentAccessFixture.apps.map((app) =>
-    app.app === "claude-code" ? { ...app, connection: "connected", last_call_at: new Date().toISOString() } : app),
+    app.app === "claude-code" ? { ...app, connection: "connected", last_call_at: minutesAgo(minutes) } : app),
 });
+
+/** Setup begun and at `next`. */
+const going = (next: PicksState["setup"]["next_step"], reading: PicksState["reading"] = null) =>
+  picksStateFixture({ setup: picksSetupFixture(next, { started: true }), reading });
+/** Nothing saved, and an assistant's Top picks call just now. */
+const starting = () => picksStateFixture({ setup: picksSetupFixture("background", { started: false, lastCallAt: minutesAgo(0) }) });
+const CLAUDE = msg("picks-host", { host: "claude-code" });
+const SHORT = msg("picks-onboard-sentence-connected");
+const status = (page: Page) => onboarding(page).locator(".onboard-status");
+const progressLine = (page: Page) => page.getByRole("img", { name: msg("picks-onboard-progress") });
+/** The share along the line the mark is drawn at. */
+const markAt = (page: Page) => progressLine(page).evaluate((el) => Number((el as HTMLElement).style.getPropertyValue("--onboard-at")));
+/** Animations that never end, running anywhere in the onboarding. */
+const looping = (page: Page) => onboarding(page).evaluate((el) => el.getAnimations({ subtree: true })
+  .filter((animation) => animation.playState === "running" && animation.effect?.getTiming().iterations === Infinity)
+  .map((animation) => (animation as CSSAnimation).animationName));
 
 /** The Radar's and Top picks' routes, with the picks state and assistant
  *  access served from what the spec holds, so it can change them mid-visit. */
@@ -129,26 +149,80 @@ test.describe("before the setup conversation saves anything", () => {
   });
 });
 
-test.describe("while the conversation saves", () => {
-  test("each saved stage shows without a reload, and the list takes over once the checks are set up", async ({ page }) => {
-    const held = await installOnboarding(page, { picks: picksStateFixture(), access: connected() });
+test.describe("while setup goes on in the assistant", () => {
+  test("each state follows the assistant without a reload, and the list takes over once the checks are set up", async ({ page }) => {
+    const held = await installOnboarding(page, { picks: picksStateFixture(), access: connected(30) });
     await page.goto("/top-picks");
-    await expect(page.getByRole("heading", { level: 2, name: msg("picks-onboard-headline") })).toBeVisible();
+    await expect(copyField(page, SHORT)).toBeVisible();
 
-    held.picks = picksStateFixture({ setup: picksSetupFixture("situation") });
-    const host = msg("picks-host", { host: "claude-code" });
-    await expect(page.getByRole("heading", { level: 2, name: msg("picks-onboard-under-way") })).toBeVisible({ timeout: 10_000 });
-    const now = page.locator('.picks-setup-row[aria-current="step"]');
-    await expect(now).toContainText(msg("picks-onboard-row", { step: "situation", host }));
-    await expect(now).toContainText(msg("picks-onboard-row-now", { step: "situation" }));
+    held.picks = starting();
+    held.access = connected(0);
+    await expect(status(page)).toHaveText(
+      msg("picks-onboard-starting", { lead: msg("picks-onboard-starting-lead", { host: CLAUDE }) }), { timeout: 10_000 },
+    );
+    await expect(copyField(page, SHORT), "the sentence is said: its field goes").toHaveCount(0);
+    expect(await markAt(page)).toBe(0);
 
-    held.picks = picksStateFixture({ setup: picksSetupFixture("rules") });
-    await expect(now).toContainText(msg("picks-onboard-row", { step: "rules", host }), { timeout: 10_000 });
-    await expect(page.locator(".picks-setup-row.is-saved")).toHaveCount(4);
+    held.picks = going("situation");
+    await expect(status(page)).toHaveText(
+      msg("picks-onboard-knowing", { lead: msg("picks-onboard-knowing-lead", { host: CLAUDE }) }), { timeout: 10_000 },
+    );
+    const early = await markAt(page);
+    expect(early).toBeGreaterThan(0);
+
+    held.picks = going("rules");
+    await expect.poll(() => markAt(page), { timeout: 10_000 }).toBeGreaterThan(early);
+
+    held.picks = going("trial", { read: 21, total: 50 });
+    await expect(status(page)).toHaveText(
+      msg("picks-onboard-reading", { lead: msg("picks-onboard-reading-lead", { host: CLAUDE }) }), { timeout: 10_000 },
+    );
+    await expect(page.getByText(msg("picks-onboard-reading-count", { total: 50 }))).toBeVisible();
+    await expect(onboarding(page).locator(".picks-picture-figure")).toHaveText("21");
+    await expect(page.getByText(msg("picks-onboard-footnote"))).toHaveCount(0);
+
+    held.access = connected(11);
+    await expect(status(page)).toHaveText(msg("picks-onboard-quiet"), { timeout: 10_000 });
+    await expect(page.getByText(msg("picks-onboard-carry-on", { host: "claude-code" }))).toBeVisible();
+    await expect(copyField(page, SHORT)).toBeVisible();
 
     held.picks = healthyState({ setup: picksSetupFixture("done") });
     await expect(page.locator(".job-row").first()).toBeVisible({ timeout: 10_000 });
     await expect(onboarding(page)).toHaveCount(0);
+  });
+
+  test("once the chat went quiet, the sentence that carries setup on copies whole", async ({ page, context, browserName }) => {
+    test.skip(browserName !== "chromium", "clipboard permissions are granted in Chromium only");
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await installOnboarding(page, { picks: going("rules"), access: connected(30) });
+    await page.goto("/top-picks");
+    const field = copyField(page, SHORT);
+    await field.click();
+    await expect(field).toContainText(msg("shared-copied"));
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("set up my top picks in RoleBand");
+  });
+
+  test("the mark pulses and the arrow marches while the assistant works, and everything stops once it is quiet", async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "animations on pseudo-elements are listed in Chromium");
+    const held = await installOnboarding(page, { picks: going("trial", { read: 21, total: 50 }), access: connected(0) });
+    await page.goto("/top-picks");
+    await expect(status(page)).toContainText(msg("picks-onboard-reading-lead", { host: CLAUDE }));
+    await expect.poll(() => looping(page)).toEqual(
+      expect.arrayContaining(["onboard-track-pulse", "picks-arrow-march", "picks-dot-read"]),
+    );
+    held.access = connected(11);
+    await expect(status(page)).toHaveText(msg("picks-onboard-quiet"), { timeout: 10_000 });
+    expect(await looping(page)).toEqual([]);
+  });
+
+  test("under reduced motion nothing loops, and the mark still stands where setup is", async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "animations on pseudo-elements are listed in Chromium");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await installOnboarding(page, { picks: going("trial", { read: 21, total: 50 }), access: connected(0) });
+    await page.goto("/top-picks");
+    await expect(status(page)).toContainText(msg("picks-onboard-reading-lead", { host: CLAUDE }));
+    expect(await looping(page)).toEqual([]);
+    expect(await markAt(page)).toBeGreaterThan(0.75);
   });
 });
 
@@ -197,21 +271,86 @@ test.describe("layout", () => {
     });
   }
 
-  test("under way, a long run of stages keeps each row on its line and its state beside it", async ({ page, isMobile }) => {
-    test.skip(isMobile, "desktop screens only");
-    await page.setViewportSize({ width: 1440, height: 1000 });
-    const setup = picksSetupFixture("budget", {
-      saved: ["connect", "background", "situation", "bar", "rules", "tradeoffs", "targets"],
-      deferred: ["calibration", "trial"],
+  for (const width of [1440, 2000]) {
+    for (const [what, picks, minutes] of [
+      ["starting", starting(), 0],
+      ["reading", going("trial", { read: 21, total: 50 }), 0],
+      ["quiet", going("rules"), 30],
+    ] as const) {
+      test(`at ${width}, ${what}: the progress line is flush with the picture, its status centred under it`, async ({ page, isMobile }) => {
+        test.skip(isMobile, "desktop screens only");
+        await page.setViewportSize({ width, height: 1000 });
+        await installOnboarding(page, { picks, access: connected(minutes) });
+        await page.goto("/top-picks");
+        const section = onboarding(page);
+        await expect(progressLine(page)).toBeVisible();
+        const box = async (selector: string) => (await section.locator(selector).first().boundingBox())!;
+        const [row, field, card, line, said] = await Promise.all(
+          [".onboard-steps", ".picks-picture-field", ".picks-picture-card", ".onboard-track", ".onboard-status"].map(box),
+        );
+        expect(Math.abs(row.x - field.x), "left edges").toBeLessThanOrEqual(1);
+        expect(Math.abs(row.x + row.width - (card.x + card.width)), "right edges").toBeLessThanOrEqual(1);
+        // The line stretches between the two steps.
+        expect(line.width).toBeGreaterThan(row.width / 2);
+        // The unlit track runs the whole way from step 1's label to step 2's
+        // circle, and the lit part stops at the mark's centre.
+        const track = await progressLine(page).evaluate((el) => {
+          const rule = getComputedStyle(el, "::before");
+          const own = el.getBoundingClientRect();
+          const left = own.left + parseFloat(rule.left);
+          return {
+            content: rule.content, height: parseFloat(rule.height), color: rule.backgroundColor,
+            start: left, end: left + parseFloat(rule.width),
+            label: el.previousElementSibling!.getBoundingClientRect().right,
+            circle: el.nextElementSibling!.querySelector(".onboard-step-mark")!.getBoundingClientRect().left,
+            fill: el.querySelector(".onboard-track-fill")!.getBoundingClientRect().right,
+            mark: (({ left: l, width: w }) => l + w / 2)(el.querySelector(".onboard-track-mark")!.getBoundingClientRect()),
+          };
+        });
+        expect(track.content, "track drawn").not.toBe("none");
+        expect(track.height).toBe(1);
+        expect(track.color).not.toBe("rgba(0, 0, 0, 0)");
+        const gap = parseFloat(await section.locator(".onboard-steps").evaluate((el) => getComputedStyle(el).columnGap));
+        expect(track.start - track.label, "track starts after step 1's label").toBeGreaterThanOrEqual(-0.5);
+        expect(track.start - track.label, "track starts at step 1's label").toBeLessThanOrEqual(gap + 0.5);
+        expect(track.circle - track.end, "track ends before step 2's circle").toBeGreaterThanOrEqual(-0.5);
+        expect(track.circle - track.end, "track ends at step 2's circle").toBeLessThanOrEqual(gap + 0.5);
+        expect(Math.abs(track.fill - track.mark), "fill ends at the mark").toBeLessThanOrEqual(1);
+        expect(Math.abs(said.x + said.width / 2 - (row.x + row.width / 2)), "status centred").toBeLessThanOrEqual(2);
+        expect(overlapping(await laidOut(section, ".onboard-headline, .onboard-line, .picks-picture, .onboard-progress, .onboard-action, .onboard-footnote"))).toEqual([]);
+        expect(overlapping(await laidOut(section, ".onboard-steps.is-progress > li"))).toEqual([]);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      });
+    }
+  }
+
+  for (const [language, app] of [["es", "codex"], ["zh-Hans", "claude-code"], ["es", "other"]] as const) {
+    test(`in ${language}, with ${app} at work and then quiet, the steps keep one line and every line its column`, async ({ page, isMobile }) => {
+      test.skip(isMobile, "desktop screens only");
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      await mockGet(page, "/api/settings/locale", (route) => route.fulfill({ json: { language, region: null } }));
+      const calling = (minutes: number): AgentAccessState => ({
+        ...agentAccessFixture, enabled: true, allow_writes: false,
+        apps: agentAccessFixture.apps.map((one) => (one.app === app ? { ...one, last_call_at: minutesAgo(minutes) } : one)),
+      });
+      const held = await installOnboarding(page, { picks: going("trial", { read: 4, total: 30 }), access: calling(0) });
+      await page.goto("/top-picks");
+      await expect(page.locator("html")).toHaveAttribute("lang", language);
+      const section = onboarding(page);
+      for (const minutes of [0, 30]) {
+        held.access = calling(minutes);
+        await expect(section.locator(".onboard-progress.is-quiet")).toHaveCount(minutes ? 1 : 0, { timeout: 10_000 });
+        const column = (await section.boundingBox())!;
+        const steps = await laidOut(section, ".onboard-steps.is-progress > li");
+        expect(new Set(steps.map((step) => Math.round((step.top + step.bottom) / 2))).size, "one line").toBe(1);
+        expect(overlapping(steps)).toEqual([]);
+        for (const box of await laidOut(section, ".onboard-steps, .onboard-status, .ui-copy-field, .picks-onboard-say, .picks-onboard-access, .onboard-footnote")) {
+          expect(box.left, box.what).toBeGreaterThanOrEqual(column.x - 0.5);
+          expect(box.right, box.what).toBeLessThanOrEqual(column.x + column.width + 0.5);
+        }
+      }
     });
-    await installOnboarding(page, { picks: picksStateFixture({ setup }), access: connected() });
-    await page.goto("/top-picks");
-    const rows = page.locator(".picks-setup-row");
-    await expect(rows).toHaveCount(11);
-    await expect(page.locator(".picks-setup-row.is-waits")).toHaveCount(2);
-    await expect(page.locator(".picks-setup-row.is-waits").first()).toContainText(msg("picks-onboard-row-waits"));
-    expect(overlapping(await laidOut(page.locator(".picks-setup-rows"), ".picks-setup-row > *"))).toEqual([]);
-  });
+  }
 
   test("in a contrast theme the picture keeps its dots, its pick and its bars", async ({ page, isMobile }) => {
     test.skip(isMobile, "desktop screens only");
