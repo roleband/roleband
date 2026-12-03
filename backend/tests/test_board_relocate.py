@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from urllib.parse import urlsplit
 
 import httpx
 import pytest
@@ -221,6 +222,10 @@ ROLAND_BERGER_SEEN = [
 ]
 
 
+def _host(url: str) -> str | None:
+    return urlsplit(url).hostname
+
+
 def _lever_posting(title: str, n: int) -> dict:
     return {
         "id": f"posting-{n}", "text": title, "createdAt": 1784569799619,
@@ -318,7 +323,7 @@ async def test_a_namesake_board_on_these_providers_is_not_suggested(monkeypatch,
 
     assert found is None
     host = "api.lever.co" if where == "lever" else "careers.smartrecruiters.com"
-    assert sum(host in url for url in asked) > 1, "the board was read past its probe, and refused on the evidence"
+    assert sum(_host(url) == host for url in asked) > 1, "the board was read past its probe, and refused on the evidence"
 
 
 @pytest.mark.asyncio
@@ -332,8 +337,9 @@ async def test_the_walled_smartrecruiters_api_is_never_guessed(monkeypatch):
             careers_url=None, known=NORTHWIND_SEEN, client=client,
         )
 
-    assert any("careers.smartrecruiters.com" in url for url in asked), "the board route was tried"
-    assert not any("api.smartrecruiters.com" in url for url in asked)
+    hosts = {_host(url) for url in asked}
+    assert "careers.smartrecruiters.com" in hosts, "the board route was tried"
+    assert "api.smartrecruiters.com" not in hosts
 
 
 # --- check_address ---------------------------------------------------------- #
