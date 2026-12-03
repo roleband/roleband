@@ -62,7 +62,7 @@ jobs:
             backend/scripts/check_source_review.py
             deploy/build_dashboard.sh
             dashboard/csp-policy.json
-        run: python3 launcher/macos/Tools/ci_changes.py
+        run: exit 1
 
   build:
     needs: changes
