@@ -906,11 +906,20 @@ company's name on Ashby, Greenhouse, Workable, Lever and SmartRecruiters, a
 guess counting only if its roles overlap what RoleBand read there. Where a
 family's probe only proves a board is there (Lever, SmartRecruiters), a board
 that answers is read the way a scan reads it (`board_relocate.read_listing`),
-at most 500 roles. A board read only in part (past that limit, or with a page
-lost) can still be suggested on its titles, but its titles never move it on a
-guess: its first roles cannot show that the company's are half of it. A role
-it lists in the same words can still move it, as below. A gone page rings a
-Coverage notice that offers the board found, and the person's answer is `PUT /api/companies/{company}/board`.
+at most 500 roles. A board read only in part (past that limit, cut by the
+adapter's own page ceiling, or with a page lost) can still be suggested on its
+titles, but its titles never move it on a guess: the part read cannot show that
+the company's roles are half of the board, and a shorter listing only flatters
+that share. A role that board lists in the same words can still move it, as
+below. A guess that another guess matched exactly moves the company no way at
+all, by titles or by a role's words: which of two equally alike boards wins is
+the order they happened to be tried in, so one is suggested and the answer
+stays the person's. The company's own careers page is fetched whoever asked,
+since reading it is how a move is found at all; each provider's board route is
+a listing request, so `source_policy.may_ask_board` decides that read: a search
+nobody started never asks a source read at its user's direction whether a board
+is there. A gone page rings a Coverage notice that offers the board found, and
+the person's answer is `PUT /api/companies/{company}/board`.
 An empty page rings nothing, since it is far more often a company between
 openings. The `board_moves` post-pass (`workflows/board_moves.py`) searches for
 both on its own, for companies the run read, once a week at most, and moves a

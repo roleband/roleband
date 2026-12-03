@@ -25,7 +25,13 @@ quiet failure: it would pass every gate a scan has. So a guess
 must SHOW it is the same company: its roles must overlap the titles RoleBand
 last read at the company (`shared_titles`). A guessed name can be a stale
 board of the same name listing a role or two, while the company's real board
-lists the roles RoleBand read before the move.
+lists the roles RoleBand read before the move. Where two guesses show exactly
+as much, neither has shown it: the winner would be the order the guesses were
+tried in, so the pass suggests one and moves nothing.
+
+Every address asked here is a provider's own board route, which is a listing
+request: `source_policy.may_ask_board` decides it, so a search nobody started
+never reaches a source read only at its user's direction.
 
 Nothing here writes. It suggests; the person confirms, and the API re-verifies
 the board before `company_store.record_board_move` writes the move. A
@@ -43,7 +49,7 @@ import math
 import re
 import time
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
 import httpx
@@ -57,7 +63,7 @@ from tracker.platform.ratelimit import RateLimiterPool
 from tracker.platform.safe_fetch import BlockedDestination, fetch_public
 from tracker.platform.util import html_to_text
 from tracker.schema import BoardRegion, RawJob
-from tracker.source_policy import collection_access, direction_wait
+from tracker.source_policy import may_ask_board
 
 logger = logging.getLogger(__name__)
 
@@ -131,6 +137,10 @@ class MovedBoard:
     #: False when the titles are some of the board, not all of it
     #: (`BoardListing.complete`).
     complete: bool = True
+    #: True when another guessed board was exactly as like the company. No
+    #: guess then moves it on its own: the two claims are equal, and which one
+    #: this is was decided by the order the guesses were tried in.
+    rivalled: bool = False
 
     def suggestion(self) -> dict[str, object]:
         """What a person is shown: the board and the evidence, not the read."""
@@ -227,8 +237,10 @@ async def read_listing(
     the listing gives a kept role no text and the source has a page per
     posting, up to `read_text` of them are read there.
     """
-    access = collection_access(board.adapter, company=slug)
-    if access.denied or access.walled or direction_wait(board.adapter, slug, None) is not None:
+    # The one rule, asked as a pass nobody started: a board read here is
+    # evidence for a move the company's user has not agreed to yet, so a
+    # source read only at their direction is left to them (`may_ask_board`).
+    if not may_ask_board(board.adapter, slug, person_asked=False):
         return None
     clock = SourceClock(stall_seconds=STALL_SECONDS, hard_deadline=time.monotonic() + READ_SECONDS)
     listed: dict[str, RawJob] = {}
@@ -245,7 +257,20 @@ async def read_listing(
                 if len(listed) >= MAX_ROLES_READ:
                     capped = True
                     break
-            complete = not capped and adapter.drift.listing_complete
+            # The same three bounds a scan is judged by
+            # (`workflows/collection_types.judge_listing`): our own ceiling,
+            # the adapter's own page ceiling, and what the adapter says it
+            # lost. An adapter that stops at its ceiling leaves the listing
+            # valid on purpose, so only `truncated` reports that bound, and a
+            # part of a board must never pass for the whole: the move rule
+            # asks what share of the board it recognises, which a short
+            # listing flatters. `getattr` because adapters are duck-typed here
+            # (test fakes, recipe bridges), as `judge_listing` reads it.
+            complete = (
+                not capped
+                and not bool(getattr(adapter, "truncated", False))
+                and adapter.drift.listing_complete
+            )
             kept = [raw for raw in listed.values() if wanted is None or wanted(raw)]
             if read_text and adapter.detail == "per_posting":
                 textless = [raw for raw in kept if not _has_text(raw)]
@@ -299,21 +324,26 @@ def _probe_delay(family: str) -> float:
     return ADAPTER_REGISTRY[family].pacing_delay()
 
 
-def _allowed(adapter: str, slug: str) -> bool:
-    return not collection_access(adapter, company=slug).denied
-
-
 async def _from_page(
     url: str, *, slug: str, current: tuple[str | None, str | None], known: list[str],
-    client: httpx.AsyncClient, found_by: FoundBy,
+    client: httpx.AsyncClient, found_by: FoundBy, person_asked: bool,
 ) -> MovedBoard | None:
     """The verified board a URL names (its address or its page), unless it is
-    the board the company already reads."""
+    the board the company already reads.
+
+    The page at `url` is the company's own address, stored as its careers
+    page, and reading it is how a move off a source is found at all: it is
+    fetched whoever asked. What `may_ask_board` governs is the provider's own
+    board route, the listing surface a verification request lands on.
+    """
     board = detect_ats(url)
-    if board is not None and not (_allowed(board.adapter, slug) and await board_answers(board, client)):
+    if board is not None and not (
+        may_ask_board(board.adapter, slug, person_asked=person_asked)
+        and await board_answers(board, client)
+    ):
         board = None
     if board is None:
-        board = await detect_by_page(url, slug=slug, client=client)
+        board = await detect_by_page(url, slug=slug, client=client, person_asked=person_asked)
     if board is None or (board.adapter, board.board_token) == current:
         return None
     read = await _read_board(board, client, slug=slug)
@@ -338,10 +368,12 @@ async def check_address(
 
     The person's word is the identity here, as when they add a company by its
     careers page: no title overlap is required, only a board that
-    answers and that policy lets RoleBand read.
+    answers and that policy lets RoleBand read. They are waiting on the
+    answer, so a board on a user-directed source is asked.
     """
     return await _from_page(
         url, slug=slug, current=(adapter, board_token), known=known, client=client, found_by="address",
+        person_asked=True,
     )
 
 
@@ -354,17 +386,24 @@ async def find_moved_board(
     careers_url: str | None,
     known: list[str],
     client: httpx.AsyncClient,
+    person_asked: bool = False,
 ) -> MovedBoard | None:
     """Where the company's careers page went, or None if RoleBand cannot tell.
 
     `known` is every title RoleBand last read at the company; with none, a
     guessed board cannot show it is the company's, so only the company's own
     page can answer.
+
+    `person_asked` is True where the person started this search and is waiting
+    on it; it decides whether a board on a user-directed source may be asked
+    at all (`may_ask_board`). It is False by default, so the background pass
+    leaves such a board alone until its user chooses it.
     """
     current = (adapter, board_token)
     if careers_url:
         found = await _from_page(
             careers_url, slug=slug, current=current, known=known, client=client, found_by="page",
+            person_asked=person_asked,
         )
         if found is not None:
             return found
@@ -378,7 +417,7 @@ async def find_moved_board(
             if (family, token) != current
         ]
         for family in GUESS_FAMILIES
-        if family in ADAPTER_REGISTRY and _allowed(family, slug)
+        if family in ADAPTER_REGISTRY and may_ask_board(family, slug, person_asked=person_asked)
     }
     guesses = [board for boards in lanes.values() for board in boards]
     # One lane per family, side by side: within a lane the guesses go one at a
@@ -397,6 +436,8 @@ async def find_moved_board(
         return read
 
     best: MovedBoard | None = None
+    best_rank: tuple[int, int] = (0, 0)
+    rivalled = False
     answered = await asyncio.gather(*(lane(family, boards) for family, boards in lanes.items()))
     for board, read in (pair for lane_read in answered for pair in lane_read):
         if read is None or not read[0]:
@@ -409,10 +450,21 @@ async def find_moved_board(
             board.adapter, board.board_token, None, len(titles) if complete else None, shared, "name",
             titles=tuple(titles), complete=complete,
         )
-        if best is None or (candidate.shared, len(titles)) > (best.shared, len(best.titles or ())):
-            best = candidate
+        rank = (shared, len(titles))
+        # Which guess wins is the order the families and tokens happen to be
+        # tried in, so two boards this alike are not one answer: whichever came
+        # first, the other is as good a claim on the company.
+        if best is None or rank > best_rank:
+            best, best_rank, rivalled = candidate, rank, False
+        elif rank == best_rank:
+            rivalled = True
     if best is None:
         logger.info("board relocation: nothing found for %s over %d guesses", slug, len(guesses))
+        return None
+    if rivalled:
+        logger.info("board relocation: %s:%s is one of two boards equally like %s; left for the person",
+                    best.adapter, best.board_token, slug)
+        return replace(best, rivalled=True)
     return best
 
 
@@ -444,8 +496,11 @@ def moves_on_its_own(
       the board and the company's last listing, and they must be half of each:
       a namesake lists a few common titles, a company that moved lists most of
       the roles it listed before. A board read only in part (up to
-      `MAX_ROLES_READ`, or with a page lost) cannot show half of itself, so it
-      never moves on a guess.
+      `MAX_ROLES_READ`, the adapter's own page ceiling, or with a page lost)
+      cannot show half of itself, so it never moves on a guess. Neither does a
+      guess another guess matched exactly (`rivalled`): two equal claims are
+      no answer, and the share of the board each shows says nothing about
+      which of them is the company's.
     - `address`: the person's own answer, never a background one.
     """
     if board is None:
@@ -456,7 +511,7 @@ def moves_on_its_own(
     if found.found_by == "page":
         return shared_titles(ever_read, theirs) > 0
     if found.found_by == "name":
-        if not found.complete:
+        if not found.complete or found.rivalled:
             return False
         mine = _distinct(last_listed)
         shared = len(mine & theirs)

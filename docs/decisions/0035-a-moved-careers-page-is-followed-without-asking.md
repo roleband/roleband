@@ -34,13 +34,22 @@ not act on, many times a week, while the rarer real move still waited on them.
     lists a few common titles; a large company's history holds them all.
 
   A board whose family cannot be read here, or that lists nothing, never moves
-  on its own. Anything weaker moves nothing; a gone page keeps its notice and
-  the suggestion in it.
+  on its own. The title rule of a name guess needs the whole board: a board
+  read only in part cannot show that the company's roles are half of it, so its
+  titles move nothing, though a role in the same words still can
+  ([0036](0036-a-role-in-the-same-words-moves-its-company.md)). A guess that
+  another guess matched exactly moves the company no way at all, titles and
+  same-words role alike: two equal claims are no answer, and which of them the
+  search returns is the order the guesses were tried in. Anything weaker moves
+  nothing; a gone page keeps its notice and the suggestion in it.
 - The move is the write the person's own answer makes
   (`company_store.record_board_move`): the old binding retires and the new one
   closes nothing until a complete read validates it. The pass does not move a
   company onto a source that needs the person's agreement, nor one whose board
-  changed while it was searched.
+  changed while it was searched. It does not ASK such a source either: a board
+  route answers with a company's listing, so a pass nobody started leaves a
+  source read at its user's direction alone until they choose it
+  (`source_policy.may_ask_board`).
 - `board_moves_enabled` switches the pass off.
 
 ## Consequences
