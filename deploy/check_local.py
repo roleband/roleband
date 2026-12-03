@@ -332,16 +332,21 @@ def shard(value: str) -> str:
     return f"{int(index)}/{int(total)}"
 
 
+#: Seconds each file of the Windows suite lane takes there, relative to `backend/`, which places
+#: its shards' files; `scripts.windows_suite_weights` writes it from the reports of CI runs.
+WINDOWS_SUITE_WEIGHTS = "tests/windows-suite-weights.json"
+
+
 def windows_tests(backend: Path, lane: str, part: str | None = None) -> list[str]:
     """The pytest selection of a Windows lane: the native suites split in two, and `suite` runs everything else.
 
-    `part` (`INDEX/TOTAL`) cuts the suite lane by test file, as backend.yml cuts the
-    Linux suite; the TOTAL parts together run the lane's whole selection.
+    `part` (`INDEX/TOTAL`) cuts the suite lane by test file into parts of about equal time on
+    Windows (`WINDOWS_SUITE_WEIGHTS`); the TOTAL parts together run the lane's whole selection.
     """
     if part is not None:
         if lane != "suite":
             raise ValueError("only the suite lane is split into shards")
-        return [*windows_tests(backend, lane), f"--shard={part}"]
+        return [*windows_tests(backend, lane), f"--shard={part}", f"--shard-weights={WINDOWS_SUITE_WEIGHTS}"]
     if lane == "all":
         return ["tests"]
     tests = backend / "tests"

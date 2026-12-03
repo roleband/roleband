@@ -237,6 +237,7 @@ files = [
     "scripts/install_pg_contrib.py",
     "scripts/package_pg_contrib.py",
     "scripts/windows_checkpoint.py",
+    "scripts/windows_suite_weights.py",
     "scripts/windows_recovery.py",
     "scripts/windows_restore.py",
     # Vocabulary and domain contracts
