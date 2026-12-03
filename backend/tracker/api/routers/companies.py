@@ -6,7 +6,6 @@ the tracked-company routes, the company-profile routes and the company card.
 
 from __future__ import annotations
 
-from dataclasses import asdict
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Query
@@ -465,7 +464,7 @@ async def find_company_board(slug: str, payload: FindBoardPayload, session: Sess
                 slug=slug, display=row.display or slug, adapter=row.adapter,
                 board_token=row.board_token, careers_url=row.careers_url, known=known, client=client,
             )
-    return {"candidate": asdict(found) if found is not None else None}
+    return {"candidate": found.suggestion() if found is not None else None}
 
 
 @router.put("/api/companies/{slug}/board", response_model=TrackedCompanyRow)

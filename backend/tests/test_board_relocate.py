@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from urllib.parse import urlsplit
 
 import httpx
 import pytest
@@ -23,6 +24,9 @@ from tracker.board_relocate import (
     token_guesses,
 )
 from tracker.config import get_settings
+from tracker.connectors.listing import base as listing_base
+from tracker.connectors.listing.lever import LeverAdapter
+from tracker.connectors.listing.smartrecruiters import SmartRecruitersAdapter
 
 ASHBY = "https://api.ashbyhq.com/posting-api/job-board/"
 GREENHOUSE = "https://boards-api.greenhouse.io/v1/boards/"
@@ -196,6 +200,182 @@ async def test_guesses_reach_each_provider_one_at_a_time_on_its_pace(monkeypatch
         assert min(gaps) >= pace * 0.5, (host, gaps)
     first = sorted(times[0] for times in starts.values())
     assert first[-1] - first[0] < pace, "the providers are read side by side, not one after another"
+
+
+# --- families whose probe proves only that a board is there ------------------ #
+#
+# Lever's probe asks for one posting and SmartRecruiters' counts its first
+# groups, so neither says what the board lists. A board either probe finds is
+# read the way a scan reads it, and judged on its whole listing like any other.
+
+LEVER = "https://api.lever.co/v0/postings/"
+NORTHWIND_SEEN = [
+    "Staff Data Engineer, Ingestion", "Head of Growth Marketing", "Senior Product Designer, Mobile",
+    "Customer Success Lead, EMEA", "Platform Security Engineer", "Technical Writer, APIs",
+]
+#: Titles on Roland Berger's SmartRecruiters fixture board (32 roles over its
+#: index, group and more pages). Only the last two are on the index page, too
+#: few to say whose board it is: the rest are read on the pages after it.
+ROLAND_BERGER_SEEN = [
+    "Campus Recruiter", "Junior Consultant (all genders)", "Senior Consultant - Automotive",
+    "Senior Consultant / Project Manager - Energy", "Experienced Consultant AI & Data", "Project Manager",
+]
+
+
+def _host(url: str) -> str | None:
+    return urlsplit(url).hostname
+
+
+def _lever_posting(title: str, n: int) -> dict:
+    return {
+        "id": f"posting-{n}", "text": title, "createdAt": 1784569799619,
+        "hostedUrl": f"https://jobs.lever.co/northwind/posting-{n}",
+        "categories": {"location": "London", "team": "Engineering"},
+        "description": f"<p>{title}</p>",
+    }
+
+
+def _network(
+    monkeypatch, lever: dict[str, list[str]] | None = None, smartrecruiters: set[str] | None = None,
+    fail_after: int | None = None,
+) -> tuple[list[str], httpx.AsyncClient]:
+    """One internet for the probe and for the adapters' own reads: Lever serves
+    the named boards, SmartRecruiters serves its fixture board under the named
+    tokens (in any case, as the live host does), everything else is absent.
+    With `fail_after`, Lever answers 500 for a page starting past that many.
+    Returns every address asked, and the probe's client on that internet."""
+    from tests.test_adapter_smartrecruiters import _board_handler
+
+    lever, smartrecruiters = lever or {}, smartrecruiters or {}
+    sr_board = _board_handler()
+    asked: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        url = request.url
+        asked.append(str(url).split("?")[0])
+        if url.host == "api.lever.co" and url.path.startswith("/v0/postings/"):
+            titles = lever.get(url.path.rsplit("/", 1)[-1])
+            if titles is None:
+                return httpx.Response(404, json={"ok": False, "error": "Document not found"})
+            postings = [_lever_posting(title, n) for n, title in enumerate(titles)]
+            if url.params.get("limit") == "1":
+                return httpx.Response(200, json=postings[:1])
+            skip = int(url.params.get("skip") or 0)
+            if fail_after is not None and skip >= fail_after:
+                return httpx.Response(500, json={"ok": False})
+            return httpx.Response(200, json=postings[skip:skip + int(url.params.get("limit") or 50)])
+        if url.host == "careers.smartrecruiters.com":
+            if url.path.strip("/").split("/")[0].casefold() in smartrecruiters:
+                return sr_board(request)
+            return httpx.Response(302, headers={"Location": "https://jobs.smartrecruiters.com/"})
+        if url.host == "jobs.smartrecruiters.com" and url.path.strip("/"):
+            return sr_board(request)
+        return httpx.Response(404, json={"error": "not found"})
+
+    transport = httpx.MockTransport(handle)
+    monkeypatch.setattr(listing_base, "make_tier_client", lambda *a, **kw: httpx.AsyncClient(
+        transport=transport, follow_redirects=True, headers=kw.get("headers")))
+    for cls in (LeverAdapter, SmartRecruitersAdapter):
+        monkeypatch.setattr(cls, "min_delay", 0.0)
+    return asked, httpx.AsyncClient(transport=transport)
+
+
+@pytest.mark.asyncio
+async def test_a_company_that_moved_to_lever_is_found_by_its_whole_board(monkeypatch):
+    asked, probe = _network(monkeypatch, lever={"northwind": [*NORTHWIND_SEEN, "Office Manager", "Account Executive"]})
+    async with probe as client:
+        found = await find_moved_board(
+            slug="northwind", display="Northwind", adapter="greenhouse", board_token="northwind",
+            careers_url=None, known=NORTHWIND_SEEN, client=client,
+        )
+
+    assert found is not None
+    assert (found.adapter, found.board_token, found.found_by) == ("lever", "northwind", "name")
+    assert (found.roles, found.shared) == (8, 6), "judged on the whole board, not the probe's one posting"
+    assert f"{LEVER}northwind" in asked
+
+
+@pytest.mark.asyncio
+async def test_a_company_that_moved_to_smartrecruiters_is_found_by_its_whole_board(monkeypatch):
+    _, probe = _network(monkeypatch, smartrecruiters={"rolandberger"})
+    async with probe as client:
+        found = await find_moved_board(
+            slug="roland-berger", display="Roland Berger", adapter="greenhouse", board_token="rolandberger",
+            careers_url=None, known=ROLAND_BERGER_SEEN, client=client,
+        )
+
+    assert found is not None
+    assert (found.adapter, found.board_token, found.found_by) == ("smartrecruiters", "rolandberger", "name")
+    assert (found.roles, found.shared) == (32, 6), "every group read, not the index's first few"
+
+
+@pytest.mark.asyncio
+async def test_a_board_read_only_up_to_the_cap_says_so(monkeypatch):
+    monkeypatch.setattr(board_relocate, "MAX_ROLES_READ", 7)
+    _, probe = _network(monkeypatch, lever={"northwind": [*NORTHWIND_SEEN, "Office Manager", "Account Executive"]})
+    async with probe as client:
+        found = await find_moved_board(
+            slug="northwind", display="Northwind", adapter="greenhouse", board_token="northwind",
+            careers_url=None, known=NORTHWIND_SEEN, client=client,
+        )
+
+    assert found is not None
+    assert (found.roles, found.complete) == (None, False), "seven read is not a count of the board"
+    assert found.titles is not None and len(found.titles) == 7
+
+
+@pytest.mark.asyncio
+async def test_a_board_whose_later_page_failed_says_it_was_read_in_part(monkeypatch):
+    """Lever ends a listing whose next page fails without raising; the roles
+    from the pages before it are some of the board, not all of it."""
+    titles = [*NORTHWIND_SEEN, *(f"Role {n}" for n in range(60))]
+    _, probe = _network(monkeypatch, lever={"northwind": titles}, fail_after=50)
+    async with probe as client:
+        found = await find_moved_board(
+            slug="northwind", display="Northwind", adapter="greenhouse", board_token="northwind",
+            careers_url=None, known=NORTHWIND_SEEN, client=client,
+        )
+
+    assert found is not None
+    assert (found.roles, found.complete) == (None, False), "its first page is not a count of the board"
+    assert found.titles is not None and len(found.titles) == 50
+
+
+@pytest.mark.parametrize("where", ["lever", "smartrecruiters"])
+@pytest.mark.asyncio
+async def test_a_namesake_board_on_these_providers_is_not_suggested(monkeypatch, where):
+    """A live board of the same name, read in full, with another company's roles."""
+    asked, probe = _network(
+        monkeypatch,
+        lever={"northwind": ["Barista", "Shift Lead", "Store Manager", "Staff Data Engineer, Ingestion"]}
+        if where == "lever" else None,
+        smartrecruiters={"northwind"} if where == "smartrecruiters" else None,
+    )
+    async with probe as client:
+        found = await find_moved_board(
+            slug="northwind", display="Northwind", adapter="greenhouse", board_token="northwind",
+            careers_url=None, known=NORTHWIND_SEEN, client=client,
+        )
+
+    assert found is None
+    host = "api.lever.co" if where == "lever" else "careers.smartrecruiters.com"
+    assert sum(_host(url) == host for url in asked) > 1, "the board was read past its probe, and refused on the evidence"
+
+
+@pytest.mark.asyncio
+async def test_the_walled_smartrecruiters_api_is_never_guessed(monkeypatch):
+    """Its robots file turns away every agent but one; RoleBand reads it only
+    for a company whose user agreed, never on a guess."""
+    asked, probe = _network(monkeypatch)
+    async with probe as client:
+        await find_moved_board(
+            slug="northwind", display="Northwind", adapter="greenhouse", board_token="northwind",
+            careers_url=None, known=NORTHWIND_SEEN, client=client,
+        )
+
+    hosts = {_host(url) for url in asked}
+    assert {"careers.smartrecruiters.com"} <= hosts, "the board route was tried"
+    assert hosts.isdisjoint({"api.smartrecruiters.com"})
 
 
 # --- check_address ---------------------------------------------------------- #

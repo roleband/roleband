@@ -52,7 +52,7 @@ import httpx
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tracker.board_relocate import MovedBoard, find_moved_board, moves_on_its_own, read_board_titles
+from tracker.board_relocate import MovedBoard, find_moved_board, moves_on_its_own
 from tracker.company_store import (
     CompanyError,
     is_builtin,
@@ -187,8 +187,7 @@ async def _search_one(
     )
     if found is None:
         return "nothing", None
-    board = await read_board_titles(found, http)
-    if not moves_on_its_own(found, board=board, last_listed=last_listed, ever_read=ever_read):
+    if not moves_on_its_own(found, board=found.titles, last_listed=last_listed, ever_read=ever_read):
         matched = await role_matches(slug, found, held) if found.found_by in ("page", "name") else []
         if not matched:
             return "suggested", found

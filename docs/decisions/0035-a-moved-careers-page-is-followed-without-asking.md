@@ -53,8 +53,10 @@ not act on, many times a week, while the rarer real move still waited on them.
   repost: the detector reads an old posting no board has listed since the
   move as gone, though it is still open then. The pair links on its own when
   it passes the ordinary scoring rules, which keeps the role's history.
-- A scan sends a few paced requests per searched company to Ashby, Greenhouse
-  and Workable, and to a company's careers page when one is stored. A scan of
+- A search probes each name guess on every family keyed by a name, one at a
+  time on each family's scan pace, and reads a board that answers in full up
+  to a limit; which families, and how a board read in part is treated, are in
+  [architecture](../architecture.md#changing-a-companys-source). A scan of
   one company searches at most that company.
 - A wrong quiet move would show another company's roles under this one. The
   rules above are what guard against it; `tests/test_board_moves.py` holds the

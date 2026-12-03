@@ -36,11 +36,13 @@ from tests.test_board_moves import (
     _searched,
     unpaced,  # noqa: F401 - autouse: name guesses are not paced in tests
 )
+from tracker import board_relocate
 from tracker.board_relocate import MovedBoard
 from tracker.config import get_settings
 from tracker.connectors.listing import base as listing_base
 from tracker.enrich.enricher import annotate
 from tracker.lineage.content_diff import signature_jaccard
+from tracker.platform.drift import SchemaDriftDetector
 from tracker.schema import RawJob
 from tracker.semantic import provision
 from tracker.semantic.provision import ModelNotReady
@@ -291,6 +293,7 @@ class _TextlessListing:
 
     def __init__(self, roles: list[RawJob]):
         self.roles, self.read = roles, []
+        self.drift = SchemaDriftDetector("smartrecruiters:brightfield")
 
     async def __aenter__(self):
         return self
@@ -300,7 +303,8 @@ class _TextlessListing:
 
     async def fetch(self):
         for raw in self.roles:
-            yield replace(raw, description_html=None)
+            # Markup with nothing to read in it is no text either.
+            yield replace(raw, description_html="<div class=\"job-ad\"> </div>")
 
     async def hydrate(self, raw: RawJob) -> None:
         self.read.append(raw.req_id)
@@ -314,7 +318,7 @@ async def test_a_role_its_listing_gives_no_text_is_read_on_its_own_page(monkeypa
         _raw(req=f"sr-{n}") for n in range(1, moved_roles.MAX_HYDRATED + 6)
     ]
     source = _TextlessListing(roles)
-    monkeypatch.setattr(moved_roles, "build_adapter", lambda *a, **kw: source)
+    monkeypatch.setattr(board_relocate, "build_adapter", lambda *a, **kw: source)
     found = MovedBoard("smartrecruiters", "brightfield", None, None, 0, "name")
 
     kept = await moved_roles.read_board_roles("brightfield", found, _wanted)
