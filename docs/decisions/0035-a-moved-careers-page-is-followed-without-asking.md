@@ -53,8 +53,12 @@ not act on, many times a week, while the rarer real move still waited on them.
   repost: the detector reads an old posting no board has listed since the
   move as gone, though it is still open then. The pair links on its own when
   it passes the ordinary scoring rules, which keeps the role's history.
-- A scan sends a few paced requests per searched company to Ashby, Greenhouse
-  and Workable, and to a company's careers page when one is stored. A scan of
+- A scan sends a few paced requests per searched company to Ashby, Greenhouse,
+  Workable, Lever and SmartRecruiters, and to a company's careers page when
+  one is stored. A board that answers on Lever or SmartRecruiters, whose
+  probes do not list a whole board, is then read as a scan reads it, at most
+  500 roles (`board_relocate.read_listing`). SmartRecruiters' API route is
+  walled and is never guessed. A scan of
   one company searches at most that company.
 - A wrong quiet move would show another company's roles under this one. The
   rules above are what guard against it; `tests/test_board_moves.py` holds the

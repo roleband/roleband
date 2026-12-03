@@ -10,10 +10,15 @@ Where it looks, in order:
 1. **The company's own careers page**, when one is stored. The page is the
    company's word, so a verified board behind it needs no other evidence
    (`board_resolve.detect_by_page`, the pasted-URL path).
-2. **The same name on the families keyed by a name**: Ashby, Greenhouse and
-   Workable, whose board address is a token like `hex` or `hightouch-inc`.
-   Lever is left out because its probe reads one posting (`limit=1`), too
-   few to say whose board it is.
+2. **The same name on the families keyed by a name**: Ashby, Greenhouse,
+   Workable, Lever and SmartRecruiters, whose board address is a token like
+   `hex` or `hightouch-inc` (SmartRecruiters reads it in any case). Where a
+   family's probe lists the whole board, the probe's answer is the board's
+   titles. Where it proves only that the board is there (Lever asks for one
+   posting, SmartRecruiters counts its first groups), a board that answers is
+   then read the way a scan reads it (`read_listing`), at most
+   `MAX_ROLES_READ` roles, so a guess on any family is judged on the same
+   evidence.
 
 A guessed board is somebody's live board, and a wrong-but-live board is the
 quiet failure: it would pass every gate a scan has. So a guess
@@ -36,7 +41,8 @@ import json
 import logging
 import math
 import re
-from collections.abc import Iterable
+import time
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Literal
 
@@ -44,30 +50,43 @@ import httpx
 
 from tracker.ats_detect import DetectedBoard, detect_ats
 from tracker.board_resolve import PROBE_MAX_BYTES, board_answers, detect_by_page
-from tracker.connectors import ADAPTER_REGISTRY
+from tracker.connectors import ADAPTER_REGISTRY, build_adapter
+from tracker.platform.clock import SourceClock
 from tracker.platform.ratelimit import RateLimiterPool
 from tracker.platform.safe_fetch import BlockedDestination, fetch_public
-from tracker.schema import BoardRegion
-from tracker.source_policy import collection_access
+from tracker.schema import BoardRegion, RawJob
+from tracker.source_policy import collection_access, direction_wait
 
 logger = logging.getLogger(__name__)
 
 __all__ = [
     "AUTO_MOVE_MIN_SHARED",
     "GUESS_FAMILIES",
+    "MAX_ROLES_READ",
     "MovedBoard",
     "board_titles",
     "check_address",
     "find_moved_board",
+    "found_board",
     "moves_on_its_own",
     "read_board_titles",
+    "read_listing",
     "shared_titles",
     "token_guesses",
 ]
 
-#: Families whose board address is a name-like token and whose probe returns
-#: the whole board as JSON, so a guess can be read and compared.
-GUESS_FAMILIES: tuple[str, ...] = ("ashby", "greenhouse", "workable")
+#: Families whose board address is a name-like token, so a company's name
+#: can be tried on them and the board found read and compared.
+GUESS_FAMILIES: tuple[str, ...] = ("ashby", "greenhouse", "workable", "lever", "smartrecruiters")
+
+#: Roles read from one board whose family's probe does not list it whole: a
+#: moved company's roles are on it whole, and a board larger than this is no
+#: small company's.
+MAX_ROLES_READ = 500
+
+#: Seconds one such read may take, and may go without progress.
+READ_SECONDS = 90.0
+STALL_SECONDS = 30.0
 
 #: Words a company name carries that its board address often drops:
 #: "Hex Technologies" is Ashby `hex`.
@@ -170,11 +189,58 @@ def shared_titles(known: Iterable[str], found: Iterable[str]) -> int:
     return shared
 
 
-async def _read_board(board: DetectedBoard, client: httpx.AsyncClient) -> list[str] | None:
-    """The titles one board lists, read on its family's own probe route."""
-    probe = getattr(ADAPTER_REGISTRY.get(board.adapter), "board_probe", None)
-    if probe is None or probe.method != "GET" or probe.read_count is not None or probe.sitemap is not None:
+async def read_listing(
+    slug: str, board: DetectedBoard, wanted: Callable[[RawJob], bool] | None = None, *, read_text: int = 0,
+) -> list[RawJob] | None:
+    """The board's roles (those `wanted` keeps), read the way a scan reads
+    them and storing nothing, or None when the board may not or cannot be read.
+
+    Not read: a source policy refuses or walls, or one read only at its
+    user's direction (a move onto it needs their agreement, and reading it
+    unasked would already be the automatic work they did not agree to). Where
+    the listing gives a kept role no text and the source has a page per
+    posting, up to `read_text` of them are read there.
+    """
+    access = collection_access(board.adapter, company=slug)
+    if access.denied or access.walled or direction_wait(board.adapter, slug, None) is not None:
         return None
+    clock = SourceClock(stall_seconds=STALL_SECONDS, hard_deadline=time.monotonic() + READ_SECONDS)
+    listed: dict[str, RawJob] = {}
+    try:
+        adapter = build_adapter(
+            slug, board.adapter, board_token=board.board_token,
+            board_region=board.region.value if board.region else None, deadline=clock,
+        )
+        async with adapter:
+            async for raw in adapter.fetch():
+                clock.progress()
+                listed.setdefault(raw.dedupe_key(), raw)
+                if len(listed) >= MAX_ROLES_READ:
+                    break
+            kept = [raw for raw in listed.values() if wanted is None or wanted(raw)]
+            if read_text and adapter.detail == "per_posting":
+                textless = [raw for raw in kept if not (raw.description_html or raw.description_sections)]
+                for raw in textless[:read_text]:
+                    await adapter.hydrate(raw)
+                    clock.progress()
+    except Exception as exc:  # noqa: BLE001 - an unreadable board is no evidence, never a failed search
+        logger.info("board relocation: %s:%s could not be read for %s: %s",
+                    board.adapter, board.board_token, slug, exc)
+        return None
+    return kept
+
+
+async def _read_board(board: DetectedBoard, client: httpx.AsyncClient, *, slug: str) -> list[str] | None:
+    """The titles one board lists: its family's probe answer where that is
+    the whole board, else a full read of a board the probe finds there."""
+    probe = getattr(ADAPTER_REGISTRY.get(board.adapter), "board_probe", None)
+    if probe is None or probe.method != "GET" or probe.sitemap is not None:
+        return None
+    if probe.read_count is not None or not probe.counts_whole_board:
+        if not await board_answers(board, client):
+            return None
+        listed = await read_listing(slug, board)
+        return None if listed is None else [raw.title for raw in listed]
     region = board.region.value if board.region else None
     try:
         answer = await fetch_public(client, probe.url_for(board.board_token, region), max_bytes=PROBE_MAX_BYTES)
@@ -210,7 +276,7 @@ async def _from_page(
         board = await detect_by_page(url, slug=slug, client=client)
     if board is None or (board.adapter, board.board_token) == current:
         return None
-    titles = await _read_board(board, client)
+    titles = await _read_board(board, client, slug=slug)
     return MovedBoard(
         adapter=board.adapter,
         board_token=board.board_token,
@@ -282,7 +348,7 @@ async def find_moved_board(
         read = []
         for board in boards:
             await pacer.wait()
-            read.append((board, await _read_board(board, client)))
+            read.append((board, await _read_board(board, client, slug=slug)))
         return read
 
     best: MovedBoard | None = None
@@ -301,11 +367,16 @@ async def find_moved_board(
     return best
 
 
-async def read_board_titles(found: MovedBoard, client: httpx.AsyncClient) -> list[str] | None:
+def found_board(found: MovedBoard) -> DetectedBoard:
+    """The board a search found, in the shape the readers take."""
+    region = BoardRegion(found.board_region) if found.board_region else None
+    return DetectedBoard(found.adapter, found.board_token, region)
+
+
+async def read_board_titles(found: MovedBoard, client: httpx.AsyncClient, *, slug: str) -> list[str] | None:
     """The titles a found board lists now, or None when its family cannot be
     read here."""
-    region = BoardRegion(found.board_region) if found.board_region else None
-    return await _read_board(DetectedBoard(found.adapter, found.board_token, region), client)
+    return await _read_board(found_board(found), client, slug=slug)
 
 
 def _distinct(titles: Iterable[str]) -> set[str]:

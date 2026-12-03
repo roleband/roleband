@@ -36,6 +36,7 @@ from tests.test_board_moves import (
     _searched,
     unpaced,  # noqa: F401 - autouse: name guesses are not paced in tests
 )
+from tracker import board_relocate
 from tracker.board_relocate import MovedBoard
 from tracker.config import get_settings
 from tracker.connectors.listing import base as listing_base
@@ -314,7 +315,7 @@ async def test_a_role_its_listing_gives_no_text_is_read_on_its_own_page(monkeypa
         _raw(req=f"sr-{n}") for n in range(1, moved_roles.MAX_HYDRATED + 6)
     ]
     source = _TextlessListing(roles)
-    monkeypatch.setattr(moved_roles, "build_adapter", lambda *a, **kw: source)
+    monkeypatch.setattr(board_relocate, "build_adapter", lambda *a, **kw: source)
     found = MovedBoard("smartrecruiters", "brightfield", None, None, 0, "name")
 
     kept = await moved_roles.read_board_roles("brightfield", found, _wanted)

@@ -187,7 +187,7 @@ async def _search_one(
     )
     if found is None:
         return "nothing", None
-    board = await read_board_titles(found, http)
+    board = await read_board_titles(found, http, slug=slug)
     if not moves_on_its_own(found, board=board, last_listed=last_listed, ever_read=ever_read):
         matched = await role_matches(slug, found, held) if found.found_by in ("page", "name") else []
         if not matched:

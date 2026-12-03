@@ -33,27 +33,23 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tracker.board_relocate import MovedBoard
-from tracker.connectors import build_adapter
+from tracker.board_relocate import MovedBoard, found_board, read_listing
 from tracker.connectors.detail.base import sections_to_text
 from tracker.db.models import Job
 from tracker.enrich.enricher import annotate
 from tracker.lineage.detect import pair_candidate, thresholds_from_settings
 from tracker.lineage.normalize import title_key, titles_equal
 from tracker.lineage.score import score_pair
-from tracker.platform.clock import SourceClock
 from tracker.platform.util import html_to_text
 from tracker.schema import RawJob
 from tracker.semantic.embed import get_model
 from tracker.semantic.provision import ModelNotReady
-from tracker.source_policy import collection_access, direction_wait
 
 logger = logging.getLogger(__name__)
 
@@ -61,17 +57,9 @@ logger = logging.getLogger(__name__)
 #: continues.
 MIN_WORD_OVERLAP = 0.5
 
-#: Roles read from a found board, at most: a moved company's roles are on it
-#: whole, and a board larger than this is no small company's.
-MAX_ROLES_READ = 500
-
 #: Same-title roles read one by one, at most, from a source whose listing
 #: carries no text.
 MAX_HYDRATED = 25
-
-#: Seconds one board read may take, and may go without progress.
-READ_SECONDS = 90.0
-STALL_SECONDS = 30.0
 
 
 @dataclass(frozen=True)
@@ -132,35 +120,10 @@ def _text(raw: RawJob) -> str | None:
 async def read_board_roles(
     slug: str, found: MovedBoard, wanted: Callable[[RawJob], bool],
 ) -> list[RawJob] | None:
-    """The found board's roles `wanted` keeps, read the way a scan reads them,
-    or None when the board may not or cannot be read. A role its listing gives
-    no text is read on its own page where the source has one."""
-    access = collection_access(found.adapter, company=slug)
-    if access.denied or access.walled or direction_wait(found.adapter, slug, None) is not None:
-        return None
-    now = time.monotonic()
-    clock = SourceClock(stall_seconds=STALL_SECONDS, hard_deadline=now + READ_SECONDS)
-    listed: dict[str, RawJob] = {}
-    try:
-        adapter = build_adapter(
-            slug, found.adapter, board_token=found.board_token, board_region=found.board_region, deadline=clock,
-        )
-        async with adapter:
-            async for raw in adapter.fetch():
-                clock.progress()
-                listed.setdefault(raw.dedupe_key(), raw)
-                if len(listed) >= MAX_ROLES_READ:
-                    break
-            kept = [raw for raw in listed.values() if wanted(raw)]
-            if adapter.detail == "per_posting":
-                for raw in [raw for raw in kept if not _text(raw)][:MAX_HYDRATED]:
-                    await adapter.hydrate(raw)
-                    clock.progress()
-    except Exception as exc:  # noqa: BLE001 - an unreadable board is no evidence, never a failed search
-        logger.info("board moves: %s:%s could not be read for %s: %s",
-                    found.adapter, found.board_token, slug, exc)
-        return None
-    return kept
+    """The found board's roles `wanted` keeps, each with its text where the
+    source can give it, or None when the board may not or cannot be read
+    (`board_relocate.read_listing`)."""
+    return await read_listing(slug, found_board(found), wanted, read_text=MAX_HYDRATED)
 
 
 def board_role(raw: RawJob) -> Role | None:

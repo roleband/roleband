@@ -902,8 +902,11 @@ without a comparison still refuses an adapter-collected company.
 A company that moves its roles to another job board leaves its page gone from
 its address (`board_missing`) or listing nothing. `board_relocate.find_moved_board`
 looks for the new board: the board the company's careers page names, then the
-company's name on Ashby, Greenhouse and Workable, a guess counting only if its
-roles overlap what RoleBand read there. A gone page rings a Coverage notice that
+company's name on Ashby, Greenhouse, Workable, Lever and SmartRecruiters, a
+guess counting only if its roles overlap what RoleBand read there. Where a
+family's probe only proves a board is there (Lever, SmartRecruiters), a board
+that answers is read the way a scan reads it (`board_relocate.read_listing`),
+so every guess is judged on its whole listing. A gone page rings a Coverage notice that
 offers the board found, and the person's answer is `PUT /api/companies/{company}/board`.
 An empty page rings nothing, since it is far more often a company between
 openings. The `board_moves` post-pass (`workflows/board_moves.py`) searches for
