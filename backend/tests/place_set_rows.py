@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 from tracker.config import get_settings
 from tracker.db.models import Job, JobLineageLink
+from tracker.lineage.detect import DETECTOR_VERSION
 from tracker.schema import dedupe_key_for
 
 NOW = datetime.now(UTC)
@@ -75,7 +76,7 @@ def pending_duplicate(newer: Job, earlier: Job, **over) -> JobLineageLink:
         score=1.0,
         confidence="suspected",
         status="pending",
-        detector_version="lineage/v4",
+        detector_version=DETECTOR_VERSION,
         evidence={"reasons": ["prior still open (duplicate listing)"]},
     )
     fields.update(over)
