@@ -2,14 +2,15 @@
 
 ## Context
 
-Top picks judged only the roles the Board shows ([0028](0028-an-assistant-chooses-the-top-picks.md)),
-so the Board's filters decided what the assistant ever read. The two answer
-different questions. The Board is what the person browses, and people keep it
-narrow. Top picks is a search net for the few roles worth an interruption, and
-during setup the person often says they would take roles the Board hides: a
-lower level above some pay, another kind of role, another city. The assistant
-could see the filters but not change them or say how many roles each hid, and
-changing the Board to widen the net would change what the person browses.
+The Board and top picks answer different questions. The Board is what the
+person browses, and people keep it narrow. Top picks is a search net for the
+few roles worth an interruption, chosen by the person's assistant
+([0028](0028-an-assistant-chooses-the-top-picks.md)), and during setup the
+person often says they would take roles the Board hides: a lower level above
+some pay, another kind of role, another city. One set of filters cannot serve
+both: widening it for the assistant widens what the person browses, and
+keeping it narrow hides those roles from the assistant. Before the person
+changes a filter, the assistant also has to say how many roles it hides.
 
 ## Decision
 
@@ -42,9 +43,13 @@ changing the Board to widen the net would change what the person browses.
 - A scan keeps as a role only what the Board's scope admits; the rest stays in
   the posting inventory. A scope wider than the Board therefore reaches only
   the roles RoleBand holds, and `not_collected` counts the inventory postings
-  it would admit beside them. Collecting for both scopes is the next change.
-- Counts within the Board equal `opportunities.search` with the same filters;
-  counts beyond it have no Board search to equal.
+  it would admit beside them. Reaching those needs scans that keep a posting
+  either scope admits.
+- Within the Board, counts equal `opportunities.search` with the same filters
+  when the brief has no checked rule and no open role shares a duplicate stack
+  or a closed case: the counts leave out what checked rules rule out, count a
+  stack once and skip a closed case, and the search does none of these. Counts
+  beyond the Board have no Board search to equal.
 - `backend/tests/test_picks_scope.py` holds the copy, the independence both
   ways, the dry run, the refusals and the undo;
   `backend/tests/test_picks_preflight.py` holds the issues and their counts.

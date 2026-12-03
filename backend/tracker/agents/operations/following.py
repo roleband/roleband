@@ -204,10 +204,11 @@ def _match(needle: str, name: str, others: list[str]) -> int | None:
     return None
 
 
-def _directory_rank(needle: str, name: str, board_token: str) -> int:
-    """`_match` for a directory company; one found by its board address alone
-    matches no name, so it comes last."""
-    rank = _match(needle, name, [board_token])
+def _directory_rank(needle: str, name: str) -> int:
+    """`_match` for a directory company, on its name alone. One the directory
+    found by its board address matches no name (`board`), so it comes last: a
+    board address is a job board's, never a name the company goes by."""
+    rank = _match(needle, name, [])
     return 4 if rank is None else rank
 
 
@@ -257,7 +258,7 @@ async def find(session: AsyncSession, params: CompanyFindInput) -> CompanyFindRe
     for entry in listed:
         if entry.slug in seen:
             continue
-        rank = _directory_rank(needle, entry.display, entry.board_token)
+        rank = _directory_rank(needle, entry.display)
         others.append((rank, _found(entry.slug, entry.display, tracked.get(entry.slug), rank, counts)))
     groups: tuple[list[tuple[int, FoundCompany]], ...] = (named, others)
     ranked: list[tuple[int, int, bool, int, FoundCompany]] = [
@@ -483,7 +484,7 @@ async def follow(session: AsyncSession, params: CompanyFollowInput, outcome: Fol
             details={"field": "company", "reason": str(error)},
         ) from None
     followed = applied.tracked[slug]
-    rescheduled = False
+    rescheduled, scheduled_before = False, followed.scan_on_schedule
     # An agreement just recorded carries the choice; an older one keeps its
     # own unless the call names a new one.
     if directed and not agreements and params.scan_on_schedule is not None:
@@ -505,20 +506,24 @@ async def follow(session: AsyncSession, params: CompanyFollowInput, outcome: Fol
         agreement=agreements[0].text if agreements else None,
         readable=readable,
         next_actions=_build_a_reader(followed) if not readable else [],
-        undo=None if was_followed else NextAction(operation=COMPANIES_UNFOLLOW.id, arguments={"company": slug}),
+        undo=(
+            NextAction(operation=COMPANIES_UNFOLLOW.id, arguments={"company": slug}) if not was_followed
+            else NextAction(
+                operation=COMPANIES_FOLLOW.id, arguments={"company": slug, "scan_on_schedule": scheduled_before},
+            ) if rescheduled
+            else None
+        ),
     )
     return outcome.result
 
 
 def _build_a_reader(row: TrackedCompany) -> list[NextAction]:
     """What an assistant can do for a company with no reader: read its careers
-    page, then check and save a reader for it, which the person binds in the app."""
-    inspect = {"url": row.careers_url} if row.careers_url else {}
-    return [
-        NextAction(operation="sources.inspect", arguments=inspect),
-        NextAction(operation="recipes.validate"),
-        NextAction(operation="recipes.draft.save"),
-    ]
+    page, then check and save a reader for it, which the person binds in the
+    app. With no careers address known, reading starts from one the person or
+    a search gives, so `sources.inspect` is not offered without it."""
+    inspect = [NextAction(operation="sources.inspect", arguments={"url": row.careers_url})] if row.careers_url else []
+    return [*inspect, NextAction(operation="recipes.validate"), NextAction(operation="recipes.draft.save")]
 
 
 def needs_the_person() -> OperationError:

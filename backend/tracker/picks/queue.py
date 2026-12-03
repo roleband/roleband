@@ -68,7 +68,7 @@ async def _scope_filters(session: AsyncSession, scope: PicksScope | None) -> dic
     """The feed's standing visibility, open or not: hidden companies and the scope."""
     return {
         "hidden": list(await off_board_company_slugs(session)),
-        "scope_gate": await picks_scope.feed_gate(session, scope),
+        "scope_gate": await picks_scope.row_gate(session, scope),
     }
 
 

@@ -140,12 +140,15 @@ class RoleChange(Shape):
         description="A track, as vocabulary.list kind track names it, or all (add only) for every role of every kind.",
     )
     families: list[str] | None = Field(
-        default=None, max_length=40,
-        description="Role families of this track. Left out: the whole track, every family of it.",
+        default=None, min_length=1, max_length=40,
+        description="Role families of this track. Left out: the whole track, every family of it. Not with all.",
     )
 
 
 _Values = list[str]
+#: The most places one change names: every place of the taxonomy and the
+#: tracked cities, so the undo of opening places to `all` fits in one change.
+PLACES_MAX = 1_000
 
 
 class ScopePatchInput(Shape):
@@ -158,9 +161,10 @@ class ScopePatchInput(Shape):
     )
     remove_levels: _Values = Field(default_factory=list, max_length=20, description="Level bands to remove.")
     add_places: _Values = Field(
-        default_factory=list, max_length=50, description="Places to add (vocabulary.list kind location), or all.",
+        default_factory=list, max_length=PLACES_MAX,
+        description="Places to add (vocabulary.list kind location), or all.",
     )
-    remove_places: _Values = Field(default_factory=list, max_length=50, description="Places to remove.")
+    remove_places: _Values = Field(default_factory=list, max_length=PLACES_MAX, description="Places to remove.")
     add_work_modes: _Values = Field(
         default_factory=list, max_length=5,
         description="Work modes to add (vocabulary.list kind workplace_type), or all.",
@@ -375,6 +379,13 @@ def _roles(
                 del held[track]
     for change in params.add_roles:
         if vocabulary.normalize(change.track) == ALL:
+            if change.families is not None:
+                raise OperationError(
+                    "invalid_input",
+                    "Track all adds every role of every kind, so it takes no families. Name a track to add "
+                    "families of it.",
+                    details={"field": "add_roles", "reason": "all_takes_no_families"},
+                )
             held = dict.fromkeys(all_track_slugs())
             continue
         tracks = vocabulary.resolve(words.track, [change.track], unknown)

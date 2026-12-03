@@ -825,7 +825,7 @@ def _last_run(run: PickRun, now: datetime) -> LastRun:
 async def samples(
     session: AsyncSession, params: SamplesInput, *, withheld: Collection[DataClass], now: datetime | None = None,
 ) -> Samples:
-    """Postings spread evenly across the Board's open roles in fit order, the
+    """Postings spread evenly across the top picks scope's open roles in fit order, the
     best first and the weakest last, one per company where that is possible:
     reactions to roles that differ teach more than reactions to the best few."""
     now = now or datetime.now(UTC)

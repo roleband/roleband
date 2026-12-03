@@ -194,11 +194,11 @@ async def test_find_says_a_company_found_by_its_board_is_followed(engine, api_cl
     and the answer still says the person follows it."""
     response, body = await _find(api_client, "intercom")
     fin = next(company for company in _data(response, body)["companies"] if company["slug"] == "fin")
-    assert fin["followed"] is False
+    assert (fin["followed"], fin["match"]) == (False, "board"), "a board address is never a name Fin goes by"
     _data(*await _follow(api_client, "fin"))
     response, body = await _find(api_client, "intercom")
     fin = next(company for company in _data(response, body)["companies"] if company["slug"] == "fin")
-    assert (fin["followed"], fin["needs_agreement"]) == (True, False)
+    assert (fin["followed"], fin["needs_agreement"], fin["match"]) == (True, False, "board")
 
 
 async def test_find_refuses_a_one_letter_query(engine, api_client):
@@ -462,6 +462,41 @@ async def test_a_company_with_no_reader_is_followed_and_never_scanned(engine, ap
     ]
     assert data["next_actions"][0]["arguments"] == {"url": "https://quietlabs.example.test/careers"}
     assert engine["first_scan"] == [] and engine["role_discovery"] == []
+
+
+async def test_with_no_careers_address_reading_its_site_is_not_offered(engine, api_client, db_session):
+    """`sources.inspect` reads a page it is given; with no address known there
+    is nothing to hand it."""
+    db_session.add(make_company(
+        "unlisted-labs", "Unlisted Labs", adapter=None, board_token=None, status="pending", enabled=False,
+        careers_url=None,
+    ))
+    await db_session.commit()
+
+    data = _data(*await _follow(api_client, "unlisted-labs"))
+
+    assert data["status"] == "needs_source"
+    assert [action["operation"] for action in data["next_actions"]] == ["recipes.validate", "recipes.draft.save"]
+
+
+async def test_an_undo_puts_a_changed_scan_choice_back(engine, api_client, db_session):
+    """A follow of a company already followed that changes only its scan
+    choice is undone by the follow with the choice it had, never an unfollow."""
+    text = _refused(*await _follow(api_client, DIRECTED), "approval_required")["details"]["agreement"]
+    _data(*await _follow(api_client, DIRECTED, agreement=text, scan_on_schedule=False))
+
+    changed = _data(*await _follow(api_client, DIRECTED, scan_on_schedule=True))
+    unchanged = _data(*await _follow(api_client, DIRECTED, scan_on_schedule=True))
+
+    assert changed["undo"] == {
+        "operation": COMPANIES_FOLLOW.id, "arguments": {"company": DIRECTED, "scan_on_schedule": False},
+    }
+    assert unchanged["undo"] is None, "a follow that changed nothing has nothing to undo"
+    arguments = dict(changed["undo"]["arguments"])
+    back = _data(*await _follow(api_client, arguments.pop("company"), **arguments))
+    assert back["changed"] is True
+    row = await _row(db_session, DIRECTED)
+    assert row is not None and (row.enabled, row.scan_on_schedule) == (True, False)
 
 
 async def test_an_undo_takes_a_follow_back_and_keeps_the_agreement(engine, api_client, db_session):

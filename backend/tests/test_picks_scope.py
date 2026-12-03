@@ -13,20 +13,30 @@ and program management, Silicon Valley. Held here:
 * refusals: an unknown value (exit 2), a stale revision (exit 6), changes off
   (exit 4), a routine run (exit 7), a filter left empty; each changes nothing;
 * a replay answers the first change and changes nothing twice, and the undo
-  it answers puts the scope back;
+  it answers puts the scope back, opening every place included;
+* a role listed once per place is one role in the feed: the scope picks which
+  member shows it, never the Board;
 * the inventory postings only a wider scope admits are counted, never read.
 """
 
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from typing import Any
 
 import pytest
 import pytest_asyncio
 from sqlalchemy import func, select
 
-from tests.factories import make_company, make_job
+from tests.factories import make_job
+from tests.picks_scope_contract_seed import (
+    BOARD,
+    agent_read,
+    agent_write,
+    new_key,
+    ok_data,
+    patch_scope,
+    seed_roles,
+)
 from tracker.agents.config import AgentAccessConfig, set_agent_access
 from tracker.agents.operations.outcomes import (
     EXIT_CONFLICT,
@@ -35,10 +45,8 @@ from tracker.agents.operations.outcomes import (
     EXIT_REFUSED,
     outcome,
 )
-from tracker.agents.operations.workspace import ensure_workspace_id
-from tracker.api.agent_operations import IDEMPOTENCY_KEY_HEADER, PREFIX
 from tracker.db.inventory_store import write_inventory
-from tracker.db.models import AgentActivity, Job, ScrapeRun
+from tracker.db.models import AgentActivity, Job, JobPlaceSet, JobPlaceSetMember, ScrapeRun
 from tracker.db.queries.jobs import board_count_stmt
 from tracker.enrich.enricher import annotate
 from tracker.enrich.inventory import inventory_row
@@ -46,17 +54,6 @@ from tracker.picks import scope as picks_scope
 from tracker.schema import RawJob
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("no_escape")]
-
-HOST = {"X-RoleBand-Host": "claude-code"}
-_keys = iter(range(10_000))
-
-#: The Board of the setup run: what the person browses.
-BOARD = {
-    "enabled_role_groups": ["product_management", "program_management"],
-    "enabled_role_tracks": ["product_program"],
-    "enabled_seniority_bands": ["principal", "director_plus"],
-    "enabled_location_groups": ["silicon_valley"],
-}
 
 BRIEF = {
     "urgency": "open",
@@ -68,27 +65,6 @@ BRIEF = {
 }
 
 
-def _key() -> str:
-    return f"idk_scope_{next(_keys):06d}"
-
-
-async def _read(api_client, path: str, **params: Any):
-    response = await api_client.get(f"{PREFIX}{path}", params=params, headers=HOST)
-    return response, response.json()
-
-
-async def _write(api_client, method: str, path: str, body: dict[str, Any], *, key: str | None = None):
-    response = await api_client.request(
-        method, f"{PREFIX}{path}", json=body, headers={IDEMPOTENCY_KEY_HEADER: key or _key(), **HOST},
-    )
-    return response, response.json()
-
-
-def _data(response, body: dict) -> dict:
-    assert response.status_code == 200 and body["ok"] is True, body
-    return body["data"]
-
-
 def _refused(response, body: dict, code: str, exit_status: int) -> dict:
     assert body["ok"] is False and body["data"] is None, body
     assert body["error"]["code"] == code, body["error"]
@@ -98,17 +74,13 @@ def _refused(response, body: dict, code: str, exit_status: int) -> dict:
 
 
 async def _scope(api_client) -> dict:
-    return _data(*await _read(api_client, "/picks/scope"))
-
-
-async def _patch(api_client, *, key: str | None = None, **body: Any):
-    return await _write(api_client, "PATCH", "/picks/scope", body, key=key)
+    return ok_data(*await agent_read(api_client, "/picks/scope"))
 
 
 async def _trial(api_client) -> set[int]:
     """The roles a trial run is handed: every open role the feed holds."""
-    started = _data(*await _write(api_client, "POST", "/picks/runs", {"trial": True, "limit": 50}))
-    _data(*await _write(api_client, "POST", "/picks/runs/finish", {"run": started["run"], "outcome": "finished"}))
+    started = ok_data(*await agent_write(api_client, "POST", "/picks/runs", {"trial": True, "limit": 50}))
+    ok_data(*await agent_write(api_client, "POST", "/picks/runs/finish", {"run": started["run"], "outcome": "finished"}))
     return {posting["job"] for posting in started["batch"]}
 
 
@@ -135,51 +107,9 @@ async def roles(api_client, db_session, scratch_scope) -> dict[str, int]:
     return await seed_roles(api_client, db_session)
 
 
-async def seed_roles(api_client, db_session) -> dict[str, int]:
-    """Open roles at two followed companies, and the Board of the setup run
-    saved through the Settings screen's route, which projects each role's
-    `in_scope` as the Board does."""
-    await set_agent_access(db_session, AgentAccessConfig(enabled=True, allow_writes=True))
-    await ensure_workspace_id(db_session)
-    now = datetime.now(UTC)
-    seen = now - timedelta(hours=5)
-    db_session.add_all([make_company("google", "Google"), make_company("stripe", "Stripe")])
-    rows = {
-        "director": make_job("director", title="Director of Product, Ads", level_band="director_plus"),
-        "principal": make_job("principal", company="stripe", title="Principal Product Manager", level_band="principal"),
-        "unstated": make_job(
-            "unstated", company="stripe", title="Product Manager, Risk", level_band="mid", level_basis="none",
-        ),
-        "remote": make_job(
-            "remote", title="Director of Product, Cloud", level_band="director_plus", workplace_type="remote",
-        ),
-        # The roles the person said they would take, which the Board hides.
-        "senior": make_job("senior", title="Senior Product Manager, Pricing", level_band="senior"),
-        "manager": make_job(
-            "manager", company="stripe", title="Director of Engineering, Payments", level_band="director_plus",
-            family="engineering_management", track="management",
-        ),
-        "new_york": make_job(
-            "new_york", title="Director of Product, Maps", level_band="director_plus",
-            locations=["New York, NY, USA"], location_groups=["new_york"],
-        ),
-    }
-    for job in rows.values():
-        job.first_seen, job.last_seen = seen, now
-    db_session.add_all(rows.values())
-    await db_session.commit()
-    saved = await api_client.put("/api/settings", json=BOARD)
-    assert saved.status_code == 200, saved.text
-    jobs = {name: job.id for name, job in rows.items()}
-    db_session.expire_all()
-    on_board = set((await db_session.scalars(select(Job.id).where(Job.in_scope.is_(True)))).all())
-    assert on_board == {jobs[name] for name in ("director", "principal", "unstated", "remote")}
-    return jobs
-
-
 async def _set_up(api_client) -> None:
     """Setup's answers, saved through `brief.patch`, the brief made active."""
-    _data(*await _write(api_client, "PATCH", "/brief", {
+    ok_data(*await agent_write(api_client, "PATCH", "/brief", {
         "if_revision": 0, "reason": "Setup.", "summary": "Open to a move.", "activate": True, **BRIEF,
     }))
 
@@ -234,7 +164,7 @@ async def test_widening_the_scope_reaches_roles_the_board_hides_and_leaves_the_b
     await _set_up(api_client)
     board_before = await _board(api_client, db_session)
 
-    change = _data(*await _patch(
+    change = ok_data(*await patch_scope(
         api_client, if_revision=1, add_levels=["senior"], add_places=["New York"],
         add_roles=[{"track": "management", "families": ["engineering_management"]}],
     ))
@@ -248,7 +178,7 @@ async def test_widening_the_scope_reaches_roles_the_board_hides_and_leaves_the_b
     assert change["more_open_roles"] == 3
     assert set(change["scope"]["board_differs"]) == {"roles", "levels", "places"}
 
-    status = _data(*await _read(api_client, "/picks/status"))
+    status = ok_data(*await agent_read(api_client, "/picks/status"))
     assert status["known"]["scope"]["levels"] == ["senior", "principal", "director_plus", "unstated"]
     assert status["known"]["scope"]["places"] == ["new_york", "silicon_valley"]
     assert "engineering_management" in status["known"]["scope"]["roles"]
@@ -278,7 +208,7 @@ async def test_unstated_levels_pass_until_the_person_leaves_them_out(api_client,
     await _set_up(api_client)
     assert roles["unstated"] in await _trial(api_client)
 
-    change = _data(*await _patch(api_client, if_revision=1, remove_levels=["unstated"]))
+    change = ok_data(*await patch_scope(api_client, if_revision=1, remove_levels=["unstated"]))
 
     assert change["changed"] == ["levels"] and change["more_open_roles"] == -1
     assert roles["unstated"] not in await _trial(api_client)
@@ -287,14 +217,68 @@ async def test_unstated_levels_pass_until_the_person_leaves_them_out(api_client,
 async def test_all_opens_a_filter_and_a_work_mode_narrows_it(api_client, roles):
     await _set_up(api_client)
 
-    narrowed = _data(*await _patch(api_client, if_revision=1, remove_work_modes=["remote"]))
+    narrowed = ok_data(*await patch_scope(api_client, if_revision=1, remove_work_modes=["remote"]))
     assert narrowed["scope"]["filters"]["work_modes"] == ["onsite", "hybrid", "unknown"]
     assert roles["remote"] not in await _trial(api_client)
 
-    opened = _data(*await _patch(api_client, if_revision=2, add_work_modes=["all"], add_places=["all"]))
+    opened = ok_data(*await patch_scope(api_client, if_revision=2, add_work_modes=["all"], add_places=["all"]))
     assert opened["scope"]["filters"]["work_modes"] is None
     assert set(opened["scope"]["filters"]["places"]) == picks_scope.every_place()
     assert {roles["remote"], roles["new_york"]} <= await _trial(api_client)
+
+
+async def _place_set(db_session, slug: str, places: dict[str, tuple[str, str]]) -> dict[str, int]:
+    """One director role Google lists once per place, the first place listed
+    first, its members joined to one place set as the rebuild joins them."""
+    now = datetime.now(UTC)
+    jobs = {}
+    for index, (name, (location, group)) in enumerate(places.items()):
+        job = make_job(
+            f"{slug}-{name}", title=f"Director of Product, {slug.title()}", level_band="director_plus",
+            locations=[location], location_groups=[group],
+        )
+        job.first_seen, job.last_seen = now - timedelta(hours=10 - index), now
+        jobs[name] = job
+    db_session.add_all(jobs.values())
+    await db_session.flush()
+    place_set = JobPlaceSet(
+        company="google", title=f"director of product, {slug}", text_hash=slug.ljust(32, "0")[:32],
+        size=len(jobs), places=[location for location, _group in places.values()], rule_version="t1",
+    )
+    db_session.add(place_set)
+    await db_session.flush()
+    db_session.add_all([JobPlaceSetMember(job_id=job.id, set_id=place_set.id, status="auto") for job in jobs.values()])
+    await db_session.commit()
+    return {name: job.id for name, job in jobs.items()}
+
+
+async def test_a_role_listed_once_per_place_is_one_role_and_the_scope_picks_its_member(
+    api_client, db_session, roles,
+):
+    """The Board's flags never decide which member of a place set the feed
+    shows: two members the scope admits are one role, and a member only the
+    scope admits shows the role when the first member is out of it."""
+    maps = await _place_set(db_session, "maps", {
+        "valley": ("Mountain View, CA, USA", "silicon_valley"), "new_york": ("New York, NY, USA", "new_york"),
+    })
+    cloud = await _place_set(db_session, "cloud", {
+        "austin": ("Austin, TX, USA", "austin"), "seattle": ("Seattle, WA, USA", "pacific_northwest"),
+    })
+    saved = await api_client.put("/api/settings", json=BOARD)
+    assert saved.status_code == 200, saved.text
+    db_session.expire_all()
+    flags = dict((await db_session.execute(select(Job.id, Job.in_scope))).all())
+    assert (flags[maps["valley"]], flags[maps["new_york"]]) == (True, False), "the Board holds the valley only"
+    assert (flags[cloud["austin"]], flags[cloud["seattle"]]) == (False, False)
+    await _set_up(api_client)
+    before = await _trial(api_client)
+    assert maps["valley"] in before and not {maps["new_york"], cloud["austin"], cloud["seattle"]} & before
+
+    ok_data(*await patch_scope(api_client, if_revision=1, add_places=["new_york", "pacific_northwest"]))
+    after = await _trial(api_client)
+
+    assert maps["valley"] in after and maps["new_york"] not in after, "both members in scope: one role, its first"
+    assert cloud["seattle"] in after and cloud["austin"] not in after, "the first member out of scope: the next shows"
 
 
 # --------------------------------------------------------------------------- #
@@ -306,14 +290,14 @@ async def test_a_dry_run_answers_what_the_change_answers_and_saves_nothing(api_c
     await _set_up(api_client)
     change = {"if_revision": 1, "add_levels": ["senior"], "add_places": ["new_york"]}
 
-    dry = _data(*await _patch(api_client, **change, dry_run=True))
+    dry = ok_data(*await patch_scope(api_client, **change, dry_run=True))
 
     assert dry["saved"] is False and dry["undo"] is None
     unchanged = await _scope(api_client)
     assert unchanged["revision"] == 1 and unchanged["filters"]["levels"] == ["principal", "director_plus", "unstated"]
     assert await _changes(db_session) == 0, "a dry run is not listed as a change"
 
-    real = _data(*await _patch(api_client, **change))
+    real = ok_data(*await patch_scope(api_client, **change))
 
     assert real["saved"] is True
     for part in ("changed", "before", "more_open_roles"):
@@ -325,12 +309,12 @@ async def test_a_dry_run_answers_what_the_change_answers_and_saves_nothing(api_c
 
 async def test_a_replay_answers_the_first_change_and_changes_nothing_twice(api_client, db_session, roles):
     await _set_up(api_client)
-    key = _key()
+    key = new_key()
 
-    first_response = await _patch(api_client, key=key, if_revision=1, add_levels=["senior"])
-    again_response = await _patch(api_client, key=key, if_revision=1, add_levels=["senior"])
+    first_response = await patch_scope(api_client, key=key, if_revision=1, add_levels=["senior"])
+    again_response = await patch_scope(api_client, key=key, if_revision=1, add_levels=["senior"])
 
-    first, again = _data(*first_response), _data(*again_response)
+    first, again = ok_data(*first_response), ok_data(*again_response)
     assert (first_response[1]["meta"]["replayed"], again_response[1]["meta"]["replayed"]) == (False, True)
     assert again == first
     assert (await _scope(api_client))["revision"] == 2
@@ -340,7 +324,7 @@ async def test_a_replay_answers_the_first_change_and_changes_nothing_twice(api_c
 async def test_the_undo_a_change_answers_puts_the_scope_back(api_client, roles):
     await _set_up(api_client)
     before = await _scope(api_client)
-    change = _data(*await _patch(
+    change = ok_data(*await patch_scope(
         api_client, if_revision=1, add_levels=["staff"], remove_levels=["unstated"], add_places=["New York"],
         remove_roles=[{"track": "product_program", "families": ["program_management"]}],
         add_roles=[{"track": "management"}], remove_work_modes=["remote"],
@@ -348,10 +332,25 @@ async def test_the_undo_a_change_answers_puts_the_scope_back(api_client, roles):
     undo = change["undo"]
     assert undo["operation"] == "picks.scope.patch" and undo["arguments"]["if_revision"] == 2
 
-    back = _data(*await _patch(api_client, **undo["arguments"]))
+    back = ok_data(*await patch_scope(api_client, **undo["arguments"]))
 
     assert back["scope"]["filters"] == before["filters"]
     assert back["scope"]["counts"]["open_roles"] == before["counts"]["open_roles"]
+
+
+async def test_the_undo_of_opening_every_place_applies(api_client, roles):
+    """Opening places to `all` adds every place; its undo names each one and
+    still fits in one change."""
+    await _set_up(api_client)
+    before = await _scope(api_client)
+
+    opened = ok_data(*await patch_scope(api_client, if_revision=1, add_places=["all"]))
+    undo = opened["undo"]["arguments"]
+    assert set(undo["remove_places"]) == picks_scope.every_place() - {"silicon_valley"}
+
+    back = ok_data(*await patch_scope(api_client, **undo))
+
+    assert back["scope"]["filters"] == before["filters"]
 
 
 # --------------------------------------------------------------------------- #
@@ -359,10 +358,26 @@ async def test_the_undo_a_change_answers_puts_the_scope_back(api_client, roles):
 # --------------------------------------------------------------------------- #
 
 
+@pytest.mark.parametrize(("role", "details"), [
+    ({"track": "all", "families": ["engineering_management"]}, {"field": "add_roles", "reason": "all_takes_no_families"}),
+    ({"track": "management", "families": []}, None),
+])
+async def test_a_role_change_that_names_no_kind_one_way_is_refused(api_client, roles, role, details):
+    """`all` with families, or a track with an empty family list, could be
+    read as every role or as none: both are refused."""
+    await _set_up(api_client)
+
+    error = _refused(*await patch_scope(api_client, if_revision=1, add_roles=[role]), "invalid_input", EXIT_INVALID)
+
+    if details is not None:
+        assert error["details"] == details
+    assert (await _scope(api_client))["revision"] == 1
+
+
 async def test_a_level_no_vocabulary_names_is_refused_with_the_lookup(api_client, roles):
     await _set_up(api_client)
 
-    error = _refused(*await _patch(api_client, if_revision=1, add_levels=["vice president"], add_places=["Mars"]),
+    error = _refused(*await patch_scope(api_client, if_revision=1, add_levels=["vice president"], add_places=["Mars"]),
                      "invalid_input", EXIT_INVALID)
 
     assert {item["filter"] for item in error["details"]["unknown"]} == {"level_band", "location"}
@@ -372,10 +387,10 @@ async def test_a_level_no_vocabulary_names_is_refused_with_the_lookup(api_client
 
 async def test_a_change_on_a_stale_revision_is_refused(api_client, roles):
     await _set_up(api_client)
-    _data(*await _patch(api_client, if_revision=1, add_levels=["senior"]))
+    ok_data(*await patch_scope(api_client, if_revision=1, add_levels=["senior"]))
 
-    error = _refused(*await _patch(api_client, if_revision=1, add_levels=["staff"]), "revision_conflict", EXIT_CONFLICT)
-    dry = _refused(*await _patch(api_client, if_revision=1, add_levels=["staff"], dry_run=True),
+    error = _refused(*await patch_scope(api_client, if_revision=1, add_levels=["staff"]), "revision_conflict", EXIT_CONFLICT)
+    dry = _refused(*await patch_scope(api_client, if_revision=1, add_levels=["staff"], dry_run=True),
                    "revision_conflict", EXIT_CONFLICT)
 
     assert error["details"] == dry["details"] == {"expected_revision": 1, "current_revision": 2}
@@ -387,7 +402,7 @@ async def test_with_changes_off_a_change_is_refused_and_nothing_moves(api_client
     await set_agent_access(db_session, AgentAccessConfig(enabled=True, allow_writes=False))
     await db_session.commit()
 
-    _refused(*await _patch(api_client, if_revision=1, add_levels=["senior"]), "writes_disabled", EXIT_REFUSED)
+    _refused(*await patch_scope(api_client, if_revision=1, add_levels=["senior"]), "writes_disabled", EXIT_REFUSED)
 
     scope = await _scope(api_client)
     assert scope["revision"] == 1 and "senior" not in scope["filters"]["levels"]
@@ -397,7 +412,7 @@ async def test_a_routine_run_never_changes_the_scope(api_client, db_session, rol
     await _set_up(api_client)
 
     for dry_run in (False, True):
-        error = _refused(*await _patch(
+        error = _refused(*await patch_scope(
             api_client, if_revision=1, add_levels=["senior"], run="run_8f3k2a91c0de", dry_run=dry_run,
         ), "needs_the_person", EXIT_INPUT_REQUIRED)
         assert error["details"] == {"field": "run"}
@@ -409,7 +424,7 @@ async def test_a_routine_run_never_changes_the_scope(api_client, db_session, rol
 async def test_a_change_that_leaves_a_filter_empty_is_refused(api_client, roles):
     await _set_up(api_client)
 
-    error = _refused(*await _patch(
+    error = _refused(*await patch_scope(
         api_client, if_revision=1, remove_levels=["principal", "director_plus", "unstated"],
         remove_places=["silicon_valley"],
     ), "invalid_input", EXIT_INVALID)
@@ -443,8 +458,8 @@ async def test_postings_only_a_wider_scope_admits_are_counted_as_not_collected(a
     await db_session.commit()
     assert (await _scope(api_client))["counts"]["not_collected"] == 0
 
-    narrow = _data(*await _patch(api_client, if_revision=1, add_places=["pacific_northwest"]))
-    wide = _data(*await _patch(api_client, if_revision=2, add_levels=["senior"]))
+    narrow = ok_data(*await patch_scope(api_client, if_revision=1, add_places=["pacific_northwest"]))
+    wide = ok_data(*await patch_scope(api_client, if_revision=2, add_levels=["senior"]))
 
     assert narrow["scope"]["counts"]["not_collected"] == 1, "the director role in Seattle"
     assert wide["scope"]["counts"]["not_collected"] == 2

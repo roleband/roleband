@@ -26,7 +26,9 @@ _PEER_MEMBER = aliased(JobPlaceSetMember)
 _PEER = aliased(Job)
 
 
-def place_set_later(*, eligible: Callable[[Any], list] | None = None) -> Select:
+def place_set_later(
+    *, eligible: Callable[[Any], list] | None = None, scope: Callable[[Any], Any] | None = None,
+) -> Select:
     """Ids of the postings another member of their place set comes before.
 
     A place set is one role, so every count and the Board show it
@@ -36,6 +38,10 @@ def place_set_later(*, eligible: Callable[[Any], list] | None = None) -> Select:
     never is. The peer must share status and scope because the
     rebuild only runs between scans: a member that just closed, or one at a
     place out of scope, never hides the open, in-scope row the person can see.
+
+    `scope(peer)` is the reader's own scope in place of the Board's
+    `in_scope`, for a reader with a scope of its own (the top picks feed):
+    the peer must then share that scope's answer, not the Board's.
 
     `eligible(peer)` returns the conditions a peer must meet to represent the
     set: the request's posting-level filters, built by the same function that
@@ -52,6 +58,9 @@ def place_set_later(*, eligible: Callable[[Any], list] | None = None) -> Select:
     with its peers lets the planner, on statistics that undercount the
     tables, pair every open posting with every other.
     """
+    admitted = (
+        func.coalesce(scope(_PEER), false()) if scope is not None else _PEER.in_scope
+    ).label("in_scope")
     passes = (
         func.coalesce(and_(true(), *eligible(_PEER)), false()) if eligible is not None else true()
     ).label("passes")
@@ -59,7 +68,7 @@ def place_set_later(*, eligible: Callable[[Any], list] | None = None) -> Select:
     # turning this lookup into a join that may scan every posting, so the rule
     # reads the members' postings and no others, however long the history.
     peer = (
-        select(_PEER.id, _PEER.first_seen, _PEER.status, _PEER.in_scope, passes)
+        select(_PEER.id, _PEER.first_seen, _PEER.status, admitted, passes)
         .where(_PEER.id == _PEER_MEMBER.job_id)
         .offset(0)
         .lateral("place_set_peer")
@@ -87,10 +96,12 @@ def place_set_later(*, eligible: Callable[[Any], list] | None = None) -> Select:
     )
 
 
-def place_set_outranked(*, eligible: Callable[[Any], list] | None = None):
+def place_set_outranked(
+    *, eligible: Callable[[Any], list] | None = None, scope: Callable[[Any], Any] | None = None,
+):
     """ORM clause: another member of this posting's place set comes first
     (`place_set_later`)."""
-    return Job.id.in_(place_set_later(eligible=eligible))
+    return Job.id.in_(place_set_later(eligible=eligible, scope=scope))
 
 
 def place_set_member_in(job_ids):

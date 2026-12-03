@@ -54,6 +54,7 @@ from tracker.picks import brief as briefs
 from tracker.picks import queue
 from tracker.picks import scope as store
 from tracker.picks.brief import (
+    DEFAULT_BUDGET,
     BriefBody,
     Check,
     MinBase,
@@ -128,8 +129,12 @@ class TargetNotFollowed(_Issue):
     #: The name as the brief gives it.
     name: str = Field(json_schema_extra=_CONTENT)
     company: str = Field(json_schema_extra=_CODE)
+    #: False when RoleBand cannot read the company's careers site at all, so
+    #: following it is refused.
+    followable: bool
     #: Ask first: following changes what RoleBand scans for the whole app.
-    fix: NextAction
+    #: Null when the company is not followable.
+    fix: NextAction | None
 
 
 class CompanyUnresolved(_Issue):
@@ -164,8 +169,9 @@ class Removal(Shape):
 
 
 class LowVolume(_Issue):
-    """Too few roles for the budget: the open roles now and four weeks of
-    arrivals fall short of `needed`. `affects` is the shortfall."""
+    """Too few roles for the budget (the brief's, else the default): the open
+    roles now and four weeks of arrivals fall short of `needed`. `affects` is
+    the shortfall. Not raised before setup writes a brief."""
 
     kind: Literal["low_volume"] = Field(json_schema_extra=_CODE)
     open_roles: int = Field(ge=0)
@@ -436,21 +442,25 @@ async def _filter_issues(
 
 
 def _conflicts(scope: PicksScope, body: BriefBody, counted: queue.QueueCounts) -> list[RuleConflictsScope]:
+    """Rules that rule out every stated value the scope admits. A checked rule
+    lets a role that states no level, or an unknown work mode, through to the
+    judge, so a scope that admits only those never conflicts."""
     issues: list[RuleConflictsScope] = []
     every = counted.waiting + counted.ruled_out_by_rules
     for rule in briefs.checkable_rules(body):
         check, removes = rule.check, counted.by_rule.get(str(rule.id), 0)
         if isinstance(check, MinLevel):
-            if not any(LEVEL_BAND_ORDER[band] >= LEVEL_BAND_ORDER[check.level] for band in scope.levels):
+            if scope.levels and not any(LEVEL_BAND_ORDER[band] >= LEVEL_BAND_ORDER[check.level] for band in scope.levels):
                 issues.append(RuleConflictsScope(
                     kind="rule_conflicts_scope", affects=removes, rule=str(rule.id), filter="levels",
                     rule_values=[check.level], scope_values=scope_ops.filters_of(scope).levels,
                 ))
         elif isinstance(check, WorkModes):
-            if scope.work_modes is not None and not set(check.modes) & scope.work_modes:
+            stated = None if scope.work_modes is None else scope.work_modes - {"unknown"}
+            if stated and not set(check.modes) & stated:
                 issues.append(RuleConflictsScope(
                     kind="rule_conflicts_scope", affects=removes, rule=str(rule.id), filter="work_modes",
-                    rule_values=list(check.modes), scope_values=sorted(scope.work_modes),
+                    rule_values=list(check.modes), scope_values=sorted(scope.work_modes or ()),
                 ))
         elif isinstance(check, Places) and removes and removes == every:
             # Places nest (a metro inside a country), so only the roles tell
@@ -464,8 +474,6 @@ def _conflicts(scope: PicksScope, body: BriefBody, counted: queue.QueueCounts) -
 
 _MONEY = re.compile(r"(?:\$|usd\s?)\s?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s?(k)?\b|\b(\d{2,3}(?:\.\d+)?)\s?k\b", re.I)
 _FLOOR = re.compile(r"\b(?:at least|minimum|min|no less than|floor|or more|and up|or above|above|over)\b|\+|>=?", re.I)
-_BASE = re.compile(r"\b(?:base|salary)\b", re.I)
-_TOTAL = re.compile(r"\b(?:total|tc|comp|compensation|package|ote)\b", re.I)
 _CONDITION = re.compile(r"\b(?:if|unless|when|except|depending|but)\b", re.I)
 _LEVEL_WORDS = {"intern": "intern", "entry": "entry", "junior": "entry", "mid": "mid", "senior": "senior",
                 "staff": "staff", "principal": "principal", "director": "director_plus", "director+": "director_plus"}
@@ -473,7 +481,6 @@ _LEVEL = re.compile(
     r"\b(?:at least|minimum|min|no lower than)\s+(?P<a>director\+?|[a-z]+)\b"
     r"|\b(?P<b>director\+?|[a-z]+)(?:\s*\+|\s+(?:or|and)\s+(?:above|up|higher|more senior))", re.I,
 )
-_ANY_LEVEL = re.compile(r"\b(?:" + "|".join(sorted(_LEVEL_WORDS, key=len, reverse=True)).replace("+", r"\+") + r"|vp|head)\b", re.I)
 _REMOTE_ONLY = re.compile(r"\b(?:remote[- ]only|only remote|fully remote|100% remote)\b", re.I)
 
 
@@ -484,14 +491,31 @@ def _amount(match: re.Match[str]) -> int:
     return int(value * 1000) if thousands else int(value)
 
 
+#: Words that only frame a rule ("at least", "or above", "roles only").
+_FRAME = frozenset({
+    "a", "an", "at", "least", "minimum", "min", "no", "less", "lower", "than", "floor", "of", "or", "and",
+    "more", "up", "above", "over", "higher", "only", "role", "roles", "job", "jobs", "position", "positions",
+})
+#: The words each check's rule may hold. Any other word ("for", "in London",
+#: "no startups", a level beside a figure) narrows the rule or adds to it, so
+#: the check would decide only part of what the rule says.
+_LEVEL_TEXT = _FRAME | {"level", "levels"} | {word.rstrip("+") for word in _LEVEL_WORDS}
+_PAY_TEXT = _FRAME | {
+    "per", "year", "yearly", "annual", "base", "salary", "total", "tc", "comp", "compensation", "package", "ote",
+    "pay", "usd", "k",
+}
+_REMOTE_TEXT = _FRAME | {"remote", "fully"}
+
+
 def suggested_check(text: str) -> Check | None:
-    """A check for a rule whose words read one way only, or None. A rule with
-    a condition ("if", "unless") is never one: its words decide only part of
-    the roles it names."""
+    """A check for a rule whose words read one way only, or None. A rule
+    with a condition ("if", "unless"), or with a word beyond its check's own,
+    is never one: its words decide only part of the roles it names."""
     if _CONDITION.search(text):
         return None
+    words = set(re.findall(r"[a-z]+", text.casefold()))
     if _REMOTE_ONLY.search(text):
-        return WorkModes(form="work_modes", modes=["remote"])
+        return WorkModes(form="work_modes", modes=["remote"]) if words <= _REMOTE_TEXT else None
     levels = [
         _LEVEL_WORDS[word.casefold()]
         for found in _LEVEL.finditer(text) for word in (found.group("a") or found.group("b"),)
@@ -499,10 +523,9 @@ def suggested_check(text: str) -> Check | None:
     ]
     amounts = [_amount(found) for found in _MONEY.finditer(text)]
     if len(set(levels)) == 1 and not amounts:
-        return MinLevel(form="min_level", level=levels[0])
-    # A level beside a figure ("senior above $300k") is a rule about part of the roles.
-    if len(amounts) == 1 and amounts[0] >= 10_000 and not _ANY_LEVEL.search(text) and _FLOOR.search(text):
-        base, total = bool(_BASE.search(text)), bool(_TOTAL.search(text))
+        return MinLevel(form="min_level", level=levels[0]) if words <= _LEVEL_TEXT else None
+    if len(amounts) == 1 and amounts[0] >= 10_000 and words <= _PAY_TEXT and _FLOOR.search(text):
+        base, total = bool(words & {"base", "salary"}), bool(words & {"total", "tc", "comp", "compensation", "package", "ote"})
         if base and not total:
             return MinBase(form="min_base", amount=amounts[0])
         if total and not base:
@@ -555,9 +578,10 @@ async def _company_issues(
             issues.append(CompanyUnresolved(kind="target_unresolved", affects=0, name=name, candidates=candidates if postings else None,
             ))
         elif not company.followed:
+            follow = NextAction(operation=following.COMPANIES_FOLLOW.id, arguments={"company": company.slug})
             issues.append(TargetNotFollowed(
                 kind="target_not_followed", affects=company.open_roles, name=name, company=company.slug,
-                fix=NextAction(operation=following.COMPANIES_FOLLOW.id, arguments={"company": company.slug}),
+                followable=company.followable, fix=follow if company.followable else None,
             ))
     for name in body.targets.avoid:
         company, candidates = await _resolved(session, name)
@@ -572,13 +596,11 @@ async def _company_issues(
 
 async def _low_volume(
     session: AsyncSession, scope: PicksScope, body: BriefBody, counted: queue.QueueCounts, now: datetime,
+    *, budget: int,
 ) -> LowVolume | None:
-    if body.budget is None:
-        return None
-    since = now - timedelta(weeks=ARRIVAL_WEEKS)
-    new_per_week = round(await queue.kept_since(session, body, since, scope=scope) / ARRIVAL_WEEKS)
-    needed = body.budget * ROLES_PER_PICK
-    supply = counted.waiting + new_per_week * ARRIVAL_WEEKS
+    arrived = await queue.kept_since(session, body, now - timedelta(weeks=ARRIVAL_WEEKS), scope=scope)
+    needed = budget * ROLES_PER_PICK
+    supply = counted.waiting + arrived
     if supply >= needed:
         return None
     opened: dict[Filter, PicksScope] = {
@@ -587,9 +609,17 @@ async def _low_volume(
         "places": replace(scope, places=store.every_place()),
         "work_modes": replace(scope, work_modes=None),
     }
-    removals = [
-        Removal(filter=None, rule=rule, roles=roles) for rule, roles in counted.by_rule.items() if roles
-    ]
+    removals: list[Removal] = []
+    for rule in briefs.checkable_rules(body):
+        if not counted.by_rule.get(str(rule.id)):
+            continue
+        # A role two rules rule out counts under both in `by_rule`; only a
+        # recount without the rule says what dropping it adds.
+        rest = [other for other in body.rules or [] if other.id != rule.id]
+        without = body.model_copy(update={"rules": rest})
+        more = (await scope_ops.queue_counts(session, scope, without, now)).waiting - counted.waiting
+        if more > 0:
+            removals.append(Removal(filter=None, rule=str(rule.id), roles=more))
     for name, wider in opened.items():
         if wider.filters() == scope.filters():
             continue
@@ -597,7 +627,8 @@ async def _low_volume(
         if more > 0:
             removals.append(Removal(filter=name, rule=None, roles=more))
     return LowVolume(
-        kind="low_volume", affects=needed - supply, open_roles=counted.waiting, new_per_week=new_per_week,
+        kind="low_volume", affects=needed - supply, open_roles=counted.waiting,
+        new_per_week=round(arrived / ARRIVAL_WEEKS),
         needed=needed, removes_most=max(removals, key=lambda removal: removal.roles, default=None),
     )
 
@@ -635,7 +666,11 @@ async def preflight(session: AsyncSession, *, postings: bool = True, now: dateti
     issues += _conflicts(scope, body, counted)
     if (unstated := await _unstated_dropped(session, scope, body, base, now)) is not None:
         issues.append(unstated)
-    if (low := await _low_volume(session, scope, body, counted, now)) is not None:
+    # Before setup writes a brief there is no budget to fall short of; a brief
+    # that names none asks for the default, as picks does.
+    if row is not None and (
+        low := await _low_volume(session, scope, body, counted, now, budget=body.budget or DEFAULT_BUDGET)
+    ) is not None:
         issues.append(low)
     issues += await _company_issues(session, body, postings=postings)
     issues += await _suggestions(session, scope, body, now)

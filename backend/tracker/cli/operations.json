@@ -20243,7 +20243,7 @@
      },
      "LowVolume": {
       "additionalProperties": false,
-      "description": "Too few roles for the budget: the open roles now and four weeks of\narrivals fall short of `needed`. `affects` is the shortfall.",
+      "description": "Too few roles for the budget (the brief's, else the default): the open\nroles now and four weeks of arrivals fall short of `needed`. `affects` is\nthe shortfall. Not raised before setup writes a brief.",
       "properties": {
        "affects": {
         "minimum": 0,
@@ -20514,7 +20514,18 @@
         "x-text": "code"
        },
        "fix": {
-        "$ref": "#/$defs/NextAction"
+        "anyOf": [
+         {
+          "$ref": "#/$defs/NextAction"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "followable": {
+        "title": "Followable",
+        "type": "boolean"
        },
        "kind": {
         "const": "target_not_followed",
@@ -20533,6 +20544,7 @@
        "kind",
        "name",
        "company",
+       "followable",
        "fix"
       ],
       "title": "TargetNotFollowed",
@@ -21293,6 +21305,7 @@
            "type": "string"
           },
           "maxItems": 40,
+          "minItems": 1,
           "type": "array"
          },
          {
@@ -21300,7 +21313,7 @@
          }
         ],
         "default": null,
-        "description": "Role families of this track. Left out: the whole track, every family of it.",
+        "description": "Role families of this track. Left out: the whole track, every family of it. Not with all.",
         "title": "Families"
        },
        "track": {
@@ -21334,7 +21347,7 @@
       "items": {
        "type": "string"
       },
-      "maxItems": 50,
+      "maxItems": 1000,
       "title": "Add Places",
       "type": "array"
      },
@@ -21382,7 +21395,7 @@
       "items": {
        "type": "string"
       },
-      "maxItems": 50,
+      "maxItems": 1000,
       "title": "Remove Places",
       "type": "array"
      },

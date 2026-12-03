@@ -1,7 +1,7 @@
 """`picks.preflight` answers the final check with the engine's own numbers.
 
 Driven over the real agent routes on a scratch database, on the roles and the
-Board of `test_picks_scope.py` (the filters of a real setup run: director+ and
+Board of `picks_scope_contract_seed.py` (the filters of a real setup run: director+ and
 principal, product and program management, Silicon Valley). Held here:
 
 * the run's brief (senior is fine, engineering management too, open to moving)
@@ -26,15 +26,22 @@ import pytest
 import pytest_asyncio
 
 from tests.factories import make_company, make_job
-from tests.test_picks_scope import _data, _patch, _read, _write, seed_roles
+from tests.picks_scope_contract_seed import (
+    HOST,
+    agent_read,
+    agent_write,
+    ok_data,
+    patch_scope,
+    seed_roles,
+)
 from tracker.agents.config import AgentAccessConfig, set_agent_access
-from tracker.agents.operations.picks_preflight import suggested_check
+from tracker.agents.operations.picks_preflight import ROLES_PER_PICK, suggested_check
 from tracker.api.agent_operations import PREFIX
+from tracker.picks.brief import DEFAULT_BUDGET
 from tracker.settings_store import set_pay_floor
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("no_escape")]
 
-HOST = {"X-RoleBand-Host": "claude-code"}
 
 
 @pytest_asyncio.fixture
@@ -43,21 +50,28 @@ async def roles(api_client, db_session, scratch_scope) -> dict[str, int]:
 
 
 async def _preflight(api_client) -> dict:
-    return _data(*await _read(api_client, "/picks/preflight"))
+    return ok_data(*await agent_read(api_client, "/picks/preflight"))
 
 
 async def _brief(api_client, **parts: Any) -> None:
     """Setup's answers so far, saved through `brief.patch` as the draft."""
-    _data(*await _write(api_client, "PATCH", "/brief", {"if_revision": 0, "reason": "Setup.", **parts}))
+    ok_data(*await agent_write(api_client, "PATCH", "/brief", {"if_revision": 0, "reason": "Setup.", **parts}))
 
 
 async def _search(api_client, **params: Any) -> int:
     response = await api_client.get(f"{PREFIX}/opportunities", params={"limit": 100, **params}, headers=HOST)
-    return int(_data(response, response.json())["total"])
+    return int(ok_data(response, response.json())["total"])
 
 
 def _kinds(result: dict) -> list[str]:
     return [issue["kind"] for issue in result["issues"]]
+
+
+def _besides_volume(result: dict) -> list[dict]:
+    """The issues other than `low_volume`. The seed holds a handful of roles,
+    fewer than a brief with no budget asks for, so a test of another issue
+    sets the volume aside."""
+    return [issue for issue in result["issues"] if issue["kind"] != "low_volume"]
 
 
 def _filter_issues(result: dict) -> dict[str, dict]:
@@ -164,7 +178,7 @@ async def test_before_setup_writes_a_brief_the_check_reads_the_board_and_finds_n
 async def test_a_scope_apart_from_the_board_is_a_note_and_never_an_issue(api_client, db_session, roles):
     await _more_roles(db_session, 6)
     await _brief(api_client, **_agreeing_brief(roles))
-    _data(*await _patch(api_client, if_revision=1, add_levels=["senior"]))
+    ok_data(*await patch_scope(api_client, if_revision=1, add_levels=["senior"]))
 
     result = await _preflight(api_client)
 
@@ -181,7 +195,7 @@ async def test_within_the_board_every_count_equals_opportunities_search(api_clie
     await _brief(api_client, rules=[
         {"text": "Principal or above", "check": {"form": "min_level", "level": "principal"}},
     ])
-    _data(*await _patch(api_client, if_revision=1, remove_levels=["principal"]))
+    ok_data(*await patch_scope(api_client, if_revision=1, remove_levels=["principal"]))
 
     result = await _preflight(api_client)
 
@@ -196,11 +210,11 @@ async def test_a_fix_counts_what_its_issue_counted_and_once_made_the_issue_is_go
     await _brief(api_client, **_run_brief(roles))
     issue = _filter_issues(await _preflight(api_client))["roles"]
 
-    dry = _data(*await _patch(api_client, **issue["fix"]["arguments"]))
+    dry = ok_data(*await patch_scope(api_client, **issue["fix"]["arguments"]))
     assert (dry["saved"], dry["more_open_roles"]) == (False, issue["affects"])
 
     made = {key: value for key, value in issue["fix"]["arguments"].items() if key != "dry_run"}
-    assert _data(*await _patch(api_client, **made))["saved"] is True
+    assert ok_data(*await patch_scope(api_client, **made))["saved"] is True
     after = await _preflight(api_client)
     assert sorted(_filter_issues(after)) == ["levels", "places"]
     assert after["notes"] == [{"kind": "board_differs", "filters": ["roles"]}]
@@ -215,7 +229,7 @@ async def test_a_lowest_level_above_every_level_in_scope_is_a_conflict(api_clien
     await _brief(api_client, rules=[
         {"text": "Director or above", "check": {"form": "min_level", "level": "director_plus"}},
     ])
-    _data(*await _patch(api_client, if_revision=1, remove_levels=["director_plus"]))
+    ok_data(*await patch_scope(api_client, if_revision=1, remove_levels=["director_plus"]))
 
     result = await _preflight(api_client)
 
@@ -225,17 +239,48 @@ async def test_a_lowest_level_above_every_level_in_scope_is_a_conflict(api_clien
         "rule_values": ["director_plus"], "scope_values": ["principal", "unstated"],
     }
     # Ranked by the roles each concerns: the two director roles first, then the principal one.
-    assert _kinds(result) == ["filter_excludes_wanted", "rule_conflicts_scope"]
-    assert result["issues"][0]["affects"] == 2
+    issues = _besides_volume(result)
+    assert [issue["kind"] for issue in issues] == ["filter_excludes_wanted", "rule_conflicts_scope"]
+    assert issues[0]["affects"] == 2
+
+
+@pytest.mark.parametrize(("change", "rule"), [
+    # Left only roles that state no level, which a lowest level lets through.
+    ({"remove_levels": ["principal", "director_plus"]},
+     {"text": "Director or above", "check": {"form": "min_level", "level": "director_plus"}}),
+    # Left only roles of unknown work mode, which a work mode rule lets through.
+    ({"remove_work_modes": ["onsite", "hybrid", "remote"]},
+     {"text": "Remote only", "check": {"form": "work_modes", "modes": ["remote"]}}),
+])
+async def test_a_scope_of_values_a_rule_lets_through_is_no_conflict(api_client, roles, change, rule):
+    await _brief(api_client, rules=[rule])
+    ok_data(*await patch_scope(api_client, if_revision=1, **change))
+
+    assert "rule_conflicts_scope" not in _kinds(await _preflight(api_client))
+
+
+async def test_a_work_mode_rule_no_stated_mode_in_scope_meets_is_a_conflict(api_client, roles):
+    await _brief(api_client, rules=[{"text": "Remote only", "check": {"form": "work_modes", "modes": ["remote"]}}])
+    ok_data(*await patch_scope(api_client, if_revision=1, remove_work_modes=["hybrid", "remote"]))
+
+    conflict = next(
+        issue for issue in (await _preflight(api_client))["issues"] if issue["kind"] == "rule_conflicts_scope"
+    )
+
+    # The three onsite roles in scope; the remote one is out of it.
+    assert conflict == {
+        "kind": "rule_conflicts_scope", "affects": 3, "rule": "r1", "filter": "work_modes",
+        "rule_values": ["remote"], "scope_values": ["onsite", "unknown"],
+    }
 
 
 async def test_a_scope_that_leaves_out_unstated_levels_says_how_many(api_client, roles):
     await _brief(api_client, urgency="open")
-    _data(*await _patch(api_client, if_revision=1, remove_levels=["unstated"]))
+    ok_data(*await patch_scope(api_client, if_revision=1, remove_levels=["unstated"]))
 
     result = await _preflight(api_client)
 
-    assert result["issues"] == [{
+    assert _besides_volume(result) == [{
         "kind": "level_unstated_dropped", "affects": 1,
         "fix": {"operation": "picks.scope.patch",
                 "arguments": {"if_revision": 2, "add_levels": ["unstated"], "dry_run": True}},
@@ -260,6 +305,47 @@ async def test_too_few_roles_for_the_budget_names_what_removes_the_most(api_clie
     assert low["removes_most"] == {"filter": "levels", "rule": None, "roles": 3}
 
 
+async def test_a_brief_with_no_budget_is_held_to_the_default_and_no_brief_to_none(api_client, roles):
+    assert "low_volume" not in _kinds(await _preflight(api_client)), "no brief, no budget to fall short of"
+
+    await _brief(api_client, urgency="open")
+    low = next(issue for issue in (await _preflight(api_client))["issues"] if issue["kind"] == "low_volume")
+
+    assert low["needed"] == DEFAULT_BUDGET * ROLES_PER_PICK
+    assert low["affects"] == low["needed"] - (4 + 4)
+
+
+async def test_the_supply_counts_each_role_that_arrived_and_rounds_only_the_rate(api_client, db_session, roles):
+    """Six roles in four weeks is one and a half a week: the supply counts six,
+    and only the rate shown is rounded."""
+    await _more_roles(db_session, 2)
+    await _brief(api_client, budget=31)
+
+    low = next(issue for issue in (await _preflight(api_client))["issues"] if issue["kind"] == "low_volume")
+
+    assert (low["open_roles"], low["new_per_week"]) == (6, 2)
+    assert low["affects"] == 310 - (6 + 6)
+
+
+_DIRECTOR = {"form": "min_level", "level": "director_plus"}
+
+
+@pytest.mark.parametrize(("rules", "removes_most"), [
+    # Alone, dropping the rule lets the principal role in.
+    ([{"text": "Director or above", "check": _DIRECTOR}], {"filter": None, "rule": "r1", "roles": 1}),
+    # Two rules that rule out the same role each count it, yet dropping
+    # either adds no role: a filter removes the most.
+    ([{"text": "Director or above", "check": _DIRECTOR}, {"text": "Director-level roles only", "check": _DIRECTOR}],
+     {"filter": "roles", "rule": None, "roles": 1}),
+])
+async def test_a_rule_names_only_the_roles_dropping_it_would_add(api_client, roles, rules, removes_most):
+    await _brief(api_client, budget=31, rules=rules)
+
+    low = next(issue for issue in (await _preflight(api_client))["issues"] if issue["kind"] == "low_volume")
+
+    assert low["removes_most"] == removes_most
+
+
 # --------------------------------------------------------------------------- #
 # Companies
 # --------------------------------------------------------------------------- #
@@ -270,11 +356,12 @@ async def test_companies_the_brief_names_resolve_or_are_raised(api_client, db_se
         "companies": ["Google", "Fin", "and tropic"], "kinds": [], "avoid": ["Meta", "Metta Platfroms"],
     })
 
-    issues = {(issue["kind"], issue["name"]): issue for issue in (await _preflight(api_client))["issues"]}
+    issues = {(issue["kind"], issue["name"]): issue for issue in _besides_volume(await _preflight(api_client))}
 
     assert set(issues) == {
         ("target_not_followed", "Fin"), ("target_unresolved", "and tropic"), ("avoid_unresolved", "Metta Platfroms"),
     }
+    assert issues[("target_not_followed", "Fin")]["followable"] is True
     assert issues[("target_not_followed", "Fin")]["fix"] == {
         "operation": "companies.follow", "arguments": {"company": "fin"},
     }
@@ -284,8 +371,18 @@ async def test_companies_the_brief_names_resolve_or_are_raised(api_client, db_se
     # Once followed, a target is no issue.
     db_session.add(make_company("fin", "Fin"))
     await db_session.commit()
-    kinds = {(issue["kind"], issue["name"]) for issue in (await _preflight(api_client))["issues"]}
+    kinds = {(issue["kind"], issue["name"]) for issue in _besides_volume(await _preflight(api_client))}
     assert ("target_not_followed", "Fin") not in kinds
+
+
+async def test_a_target_whose_site_cannot_be_read_is_raised_with_no_follow_offered(api_client, roles):
+    """Following a company whose careers site RoleBand cannot read is refused,
+    so the issue offers no follow."""
+    await _brief(api_client, targets={"companies": ["Tesla"], "kinds": [], "avoid": []})
+
+    issue = next(issue for issue in (await _preflight(api_client))["issues"] if issue["kind"] == "target_not_followed")
+
+    assert (issue["company"], issue["followable"], issue["fix"]) == ("tesla", False, None)
 
 
 async def test_while_postings_are_not_shared_an_issue_names_no_role_and_no_company(api_client, db_session, roles):
@@ -335,8 +432,10 @@ async def test_a_rule_whose_words_read_one_way_is_offered_a_check(api_client, ro
     ("Staff+", {"form": "min_level", "level": "staff"}),
     ("Minimum principal level", {"form": "min_level", "level": "principal"}),
     ("Remote only", {"form": "work_modes", "modes": ["remote"]}),
+    ("Fully remote roles only", {"form": "work_modes", "modes": ["remote"]}),
+    ("At least $200k total pay per year", {"form": "min_total", "amount": 200_000, "currency": "USD"}),
 ])
-def test_words_that_read_one_way_suggest_their_check(text: str, check: dict) -> None:
+async def test_words_that_read_one_way_suggest_their_check(text: str, check: dict) -> None:
     suggested = suggested_check(text)
     assert suggested is not None and suggested.model_dump() == check
 
@@ -351,6 +450,10 @@ def test_words_that_read_one_way_suggest_their_check(text: str, check: dict) -> 
     "Not below senior unless the pay is $400k total",
     "Remote is fine if the team is in one time zone",
     "Mid-size companies or above",
+    # A check would decide only part of what the rule says.
+    "Remote only for senior roles",
+    "Director or higher, no startups",
+    "Senior or above, remote",
 ])
-def test_words_that_read_more_than_one_way_suggest_nothing(text: str) -> None:
+async def test_words_that_read_more_than_one_way_suggest_nothing(text: str) -> None:
     assert suggested_check(text) is None

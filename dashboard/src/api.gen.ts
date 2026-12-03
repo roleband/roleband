@@ -12353,8 +12353,9 @@ export interface components {
         };
         /**
          * LowVolume
-         * @description Too few roles for the budget: the open roles now and four weeks of
-         *     arrivals fall short of `needed`. `affects` is the shortfall.
+         * @description Too few roles for the budget (the brief's, else the default): the open
+         *     roles now and four weeks of arrivals fall short of `needed`. `affects` is
+         *     the shortfall. Not raised before setup writes a brief.
          */
         LowVolume: {
             /** Affects */
@@ -17907,7 +17908,9 @@ export interface components {
             affects: number;
             /** Company */
             company: string;
-            fix: components["schemas"]["NextAction"];
+            fix: components["schemas"]["NextAction"] | null;
+            /** Followable */
+            followable: boolean;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -20440,7 +20443,7 @@ export interface operations {
                     add_roles?: {
                         /**
                          * Families
-                         * @description Role families of this track. Left out: the whole track, every family of it.
+                         * @description Role families of this track. Left out: the whole track, every family of it. Not with all.
                          */
                         families?: string[] | null;
                         /**
@@ -20482,7 +20485,7 @@ export interface operations {
                     remove_roles?: {
                         /**
                          * Families
-                         * @description Role families of this track. Left out: the whole track, every family of it.
+                         * @description Role families of this track. Left out: the whole track, every family of it. Not with all.
                          */
                         families?: string[] | null;
                         /**

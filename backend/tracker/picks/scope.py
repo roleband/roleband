@@ -30,6 +30,7 @@ Nothing here commits: the caller owns the transaction.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Literal
@@ -39,6 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.db.models import AppSetting, Job
 from tracker.db.queries.scope import job_scope_expr, load_scope_exclusions
+from tracker.db.repo import hold_scope_projection
 from tracker.levels import all_band_slugs
 from tracker.picks.lock import lock_picks
 from tracker.schema import WorkplaceType
@@ -182,6 +184,9 @@ async def ensure_copied(session: AsyncSession, now: datetime) -> PicksScope:
     stored = await _stored(session)
     if stored is not None:
         return stored
+    # A Board save takes this lock before it commits, so the copy reads its
+    # axes from one save, never half of one.
+    await hold_scope_projection(session)
     copied = replace(await board_scope(session), source="copied_from_board", copied_at=now, revision=1)
     await set_setting_dict(session, SCOPE_KEY, _stored_value(copied))
     return copied
@@ -228,6 +233,19 @@ def gate(
     if scope.work_modes is not None:
         expr = and_(expr, func.coalesce(model.workplace_type, WorkplaceType.UNKNOWN.value).in_(sorted(scope.work_modes)))
     return expr
+
+
+async def row_gate(
+    session: AsyncSession, scope: PicksScope | None = None,
+) -> Callable[[Any], ColumnElement[bool]] | None:
+    """The gate of `scope` (or of the scope the feed reads now) as a function
+    of the row it asks, a posting or a peer of its place set; None while the
+    scope follows the Board, whose own `jobs.in_scope` is then the gate."""
+    scope = scope if scope is not None else await read(session)
+    if scope.source == "board":
+        return None
+    exclusions = await load_scope_exclusions(session)
+    return lambda entity: gate(scope, exclusions, entity)
 
 
 async def feed_gate(session: AsyncSession, scope: PicksScope | None = None, model: Any = Job) -> ColumnElement[bool]:
