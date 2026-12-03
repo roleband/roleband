@@ -9,10 +9,11 @@ links on its own: the role's age and history would wait for a person. What
 the detector must see instead is that nothing has listed the old posting
 since its board retired, so the new one is a repost.
 
-Each negative control is a plausible over-reach: the old posting still read
-by the live board, the new posting listed before the move, an old posting
-seen after the move, and one with no record of the board that listed it are
-all left as they were judged before.
+Each negative control is a plausible over-reach, and each holds one guard of
+the rule: the old posting still read by the live board, a new posting that
+appeared before the old board retired, an old posting the new board read too,
+an old posting seen after the new one appeared, and one with no record of the
+board that listed it are all left as they were judged before.
 """
 
 from __future__ import annotations
@@ -117,8 +118,10 @@ async def test_a_posting_the_live_board_still_lists_is_a_duplicate(db_session):
 
 async def test_a_posting_listed_before_the_move_is_a_duplicate(db_session):
     old_board = await _company(db_session)
+    # Unseen since before the new posting appeared, but its board retired
+    # after: when the new one appeared, the old one was still listed.
     old = await _posting(db_session, "wk-1", old_board,
-                         first_seen=NOW - timedelta(days=40), last_seen=MOVED_AT - timedelta(days=2))
+                         first_seen=NOW - timedelta(days=40), last_seen=MOVED_AT - timedelta(days=4))
     new = await _posting(db_session, "wk-2", old_board,
                          first_seen=MOVED_AT - timedelta(days=3), last_seen=MOVED_AT - timedelta(days=2))
     await _move(db_session)
@@ -133,10 +136,12 @@ async def test_an_old_posting_the_new_board_also_lists_is_a_duplicate(db_session
     old = await _posting(db_session, "wk-1", old_board,
                          first_seen=NOW - timedelta(days=40), last_seen=MOVED_AT - timedelta(days=2))
     new_board = await _move(db_session)
-    # The new board lists the old posting too: two live listings at once.
+    # The live new board read the old posting too, before the new one
+    # appeared: it is that board's listing, not one a retired board left.
+    read_on_new_board = MOVED_AT + timedelta(hours=12)
     await record_source_identity(db_session, binding_id=new_board.id, job_id=old.id,
-                                 source_key=old.dedupe_key, now=NOW)
-    old.last_seen = NOW
+                                 source_key=old.dedupe_key, now=read_on_new_board)
+    old.last_seen = read_on_new_board
     new = await _posting(db_session, "as-1", new_board,
                          first_seen=MOVED_AT + timedelta(days=1), last_seen=NOW)
 
@@ -152,6 +157,21 @@ async def test_a_posting_with_no_record_of_its_board_is_judged_as_before(db_sess
     new_board = await _move(db_session)
     new = await _posting(db_session, "as-1", new_board,
                          first_seen=MOVED_AT + timedelta(days=1), last_seen=NOW)
+
+    link = await _link(db_session, old, new)
+
+    assert (link.relation, link.confidence) == ("duplicate", "suspected")
+
+
+async def test_an_old_posting_seen_after_the_new_one_appeared_is_a_duplicate(db_session):
+    old_board = await _company(db_session)
+    old = await _posting(db_session, "wk-1", old_board,
+                         first_seen=NOW - timedelta(days=40), last_seen=MOVED_AT - timedelta(days=2))
+    new_board = await _move(db_session)
+    new = await _posting(db_session, "as-1", new_board,
+                         first_seen=MOVED_AT + timedelta(days=1), last_seen=NOW)
+    # A read that records no board saw the old posting after the new one appeared.
+    old.last_seen = NOW
 
     link = await _link(db_session, old, new)
 

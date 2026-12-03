@@ -127,10 +127,12 @@ def _is_concurrent(job_first_seen, prior_closed_at) -> bool:
     return prior_closed_at is None or prior_closed_at >= job_first_seen
 
 
-def _listing_ended(job_first_seen, prior_closed_at, prior_last_seen, unlisted_since_retired: bool):
+def _listing_ended(job_first_seen, prior_closed_at, prior_last_seen, boards_retired: bool):
     """When the prior stopped being listed, as far as the posting at
-    `job_first_seen` can tell: its `closed_at`, or, for a prior no board has
-    listed since its own board retired, the last time it was seen.
+    `job_first_seen` can tell: its `closed_at`, or, for a prior whose every
+    board retired before that posting appeared (`boards_retired`), the last
+    time it was seen. A prior seen after the posting appeared overlaps it
+    either way.
 
     A company that moves its careers page keeps the old board's postings open
     until the new board has been read in full without them
@@ -139,7 +141,7 @@ def _listing_ended(job_first_seen, prior_closed_at, prior_last_seen, unlisted_si
     any more: by `closed_at` alone the pair would be two live listings, a
     duplicate that waits for a person, and the role would lose its history.
     """
-    if unlisted_since_retired and (prior_closed_at is None or prior_closed_at >= job_first_seen):
+    if boards_retired and (prior_closed_at is None or prior_closed_at >= job_first_seen):
         return prior_last_seen
     return prior_closed_at
 
@@ -181,17 +183,15 @@ async def fetch_candidates(
                 SELECT n.id AS nid, n.status, n.title, n.locations, n.location_groups,
                        n.first_seen, n.last_seen, n.closed_at,
                        -- Every board that listed the prior retired before
-                       -- this posting appeared, and nothing has seen it since
-                       -- (`_listing_ended`). A prior with no record of its
-                       -- board is judged by `closed_at` alone.
-                       (n.last_seen < j.first_seen
-                        AND EXISTS (SELECT 1 FROM job_source_identities i WHERE i.job_id = n.id)
+                       -- this posting appeared (`_listing_ended`). A prior with
+                       -- no record of its board is judged by `closed_at` alone.
+                       (EXISTS (SELECT 1 FROM job_source_identities i WHERE i.job_id = n.id)
                         AND NOT EXISTS (
                             SELECT 1 FROM job_source_identities i
                               JOIN source_bindings b ON b.id = i.binding_id
                              WHERE i.job_id = n.id
                                AND (b.status <> 'retired' OR b.retired_at IS NULL
-                                    OR b.retired_at > j.first_seen))) AS unlisted_since_retired,
+                                    OR b.retired_at > j.first_seen))) AS boards_retired,
                        n.description_text IS NOT NULL AS has_desc,
                        n.description_text AS prior_text,
                        n.disclosed_base_min, n.disclosed_base_max,
@@ -257,7 +257,7 @@ async def fetch_candidates(
         prior_display_title = normalize_title(r.title, r.locations or [])
         prior_grade = title_grade(r.title, r.locations or [])
         prior_groups = set(r.location_groups or [])
-        ended = _listing_ended(job.first_seen, r.closed_at, r.last_seen, bool(r.unlisted_since_retired))
+        ended = _listing_ended(job.first_seen, r.closed_at, r.last_seen, bool(r.boards_retired))
         concurrent = _is_concurrent(job.first_seen, ended)
         cand = Candidate(
             job_id=job.id,
