@@ -26,7 +26,6 @@ jobs:
         with:
           python-version-file: .python-version
       - run: python backend/scripts/check_project_name.py
-      - run: for f in $(ls); do echo "$f"; done
 
   comment-hygiene:
     runs-on: ubuntu-24.04
