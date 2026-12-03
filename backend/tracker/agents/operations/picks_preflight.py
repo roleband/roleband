@@ -483,6 +483,10 @@ _LEVEL = re.compile(
     r"|\b(?P<b>director\+?|[a-z]+)(?:\s*\+|\s+(?:or|and)\s+(?:above|up|higher|more senior))", re.I,
 )
 _REMOTE_ONLY = re.compile(r"\b(?:remote[- ]only|only remote|fully remote|100% remote)\b", re.I)
+#: A dollar sign with a country's letters against it (A$, C$, NZ$): another
+#: currency's dollar. Without this, "A$" would read as the article "a" beside
+#: a US dollar figure.
+_PREFIXED_DOLLAR = re.compile(r"[^\W\d_]\$")
 
 
 def _amount(match: re.Match[str]) -> int:
@@ -518,7 +522,11 @@ def suggested_check(text: str) -> Check | None:
     with a condition ("if", "unless"), a word beyond its check's phrase, or a
     currency the check would not keep is never one: its words decide only
     part of the roles it names, or decide them in another currency."""
-    if _CONDITION.search(text) or any(unicodedata.category(ch) == "Sc" and ch != "$" for ch in text):
+    if (
+        _CONDITION.search(text)
+        or _PREFIXED_DOLLAR.search(text)
+        or any(unicodedata.category(ch) == "Sc" and ch != "$" for ch in text)
+    ):
         return None
     if (remote := _REMOTE_ONLY.search(text)) is not None:
         return WorkModes(form="work_modes", modes=["remote"]) if _rest(text, [remote.span()]) <= _ANY_REST else None

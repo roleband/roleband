@@ -438,6 +438,8 @@ async def test_a_rule_whose_words_read_one_way_is_offered_a_check(api_client, ro
     ("Fully remote roles only", {"form": "work_modes", "modes": ["remote"]}),
     ("At least $200k total pay per year", {"form": "min_total", "amount": 200_000, "currency": "USD"}),
     ("No less than $200k base", {"form": "min_base", "amount": 200_000, "currency": "USD"}),
+    # The article "a" is not a currency prefix.
+    ("A base salary of at least $180k", {"form": "min_base", "amount": 180_000, "currency": "USD"}),
 ])
 async def test_words_that_read_one_way_suggest_their_check(text: str, check: dict) -> None:
     suggested = suggested_check(text)
@@ -461,6 +463,8 @@ async def test_words_that_read_one_way_suggest_their_check(text: str, check: dic
     "Senior or above, no director roles",
     # A check keeps US dollars; a rule in another currency is read by the judge.
     "Base salary at least £180k",
+    "Base salary at least A$180k",
+    "Total comp of at least NZ$250k",
     # Beyond what a checked rule holds.
     "Base salary at least $150,000,000",
 ])

@@ -6,6 +6,8 @@ and program management, Silicon Valley. Held here:
 
 * before top picks writes anything, its scope is the Board's and follows it;
   setup's first saved answer stores a copy, and from then on the two are apart;
+* a change while the scope follows the Board waits for a Board save in flight,
+  so it copies the Board the save leaves;
 * widening the scope reaches roles the Board hides, and the Board (its saved
   filters, each role's `in_scope`, its count) is exactly as before;
 * narrowing the Board never narrows the feed once the copy is stored;
@@ -13,7 +15,8 @@ and program management, Silicon Valley. Held here:
 * refusals: an unknown value (exit 2), a stale revision (exit 6), changes off
   (exit 4), a routine run (exit 7), a filter left empty; each changes nothing;
 * a replay answers the first change and changes nothing twice, and the undo
-  it answers puts the scope back, opening every place included;
+  it answers puts the scope back, opening every place and narrowing a whole
+  track included;
 * a role listed once per place is one role in the feed: the scope picks which
   member shows it, never the Board;
 * the inventory postings only a wider scope admits are counted, never read.
@@ -21,12 +24,15 @@ and program management, Silicon Valley. Held here:
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 
 import pytest
 import pytest_asyncio
 from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from tests.barriers import until_waiting
 from tests.factories import make_job
 from tests.picks_scope_contract_seed import (
     BOARD,
@@ -52,6 +58,9 @@ from tracker.enrich.enricher import annotate
 from tracker.enrich.inventory import inventory_row
 from tracker.picks import scope as picks_scope
 from tracker.schema import RawJob
+from tracker.scope.projection import recompute_saved_scope
+from tracker.settings_store import set_enabled_locations
+from tracker.taxonomy.role_rows import named_pairs
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("no_escape")]
 
@@ -186,6 +195,32 @@ async def test_widening_the_scope_reaches_roles_the_board_hides_and_leaves_the_b
 
     assert await _trial(api_client) == set(roles.values()), "the next run reads the widened scope"
     assert await _board(api_client, db_session) == board_before, "the Board's filters, flags and count stay"
+
+
+async def test_a_change_while_the_scope_follows_the_board_waits_for_a_board_save_in_flight(
+    api_client, db_session, roles,
+):
+    """A Board save holds the scope projection from its re-projection to its
+    commit. A change to a scope that still follows the Board waits for that
+    commit, so the copy it stores and the "before" its Activity entry lists
+    are the Board the save leaves, never the one it replaces."""
+    factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
+    async with factory() as board_save:
+        await set_enabled_locations(board_save, ["silicon_valley", "new_york"])
+        await recompute_saved_scope(board_save)
+        change = asyncio.create_task(patch_scope(api_client, if_revision=0, add_places=["austin"]))
+        await until_waiting(db_session.bind, change)
+        assert not change.done(), "the scope was read under a Board save's open transaction"
+        await board_save.commit()
+        changed = ok_data(*await asyncio.wait_for(change, timeout=10))
+
+    assert set(changed["scope"]["filters"]["places"]) == {"silicon_valley", "new_york", "austin"}
+    db_session.expire_all()
+    listed = await db_session.scalar(select(AgentActivity.changes).where(
+        AgentActivity.operation == "picks.scope.patch", AgentActivity.kind == "change",
+    ))
+    places = next(field for field in listed if field["field"] == "scope.places")
+    assert set(places["before"]) == {"silicon_valley", "new_york"}
 
 
 async def test_once_copied_narrowing_the_board_does_not_narrow_the_feed(api_client, db_session, roles):
@@ -368,6 +403,27 @@ async def test_the_undo_of_opening_every_place_applies(api_client, roles):
     back = ok_data(*await patch_scope(api_client, **undo))
 
     assert back["scope"]["filters"] == before["filters"]
+
+
+async def test_narrowing_a_whole_track_keeps_its_own_kinds_and_a_later_undo_applies(api_client, roles):
+    """Removing one kind from a whole track keeps the kinds that track holds,
+    never one filed under another track, so undoing a later removal of the
+    track adds back only pairs a change may add."""
+    await _set_up(api_client)
+    ok_data(*await patch_scope(api_client, if_revision=1, add_roles=[{"track": "management"}]))
+    narrowed = ok_data(*await patch_scope(
+        api_client, if_revision=2, remove_roles=[{"track": "management", "families": ["engineering_management"]}],
+    ))
+    held = next(role for role in narrowed["scope"]["filters"]["roles"] if role["track"] == "management")
+    assert set(held["families"]) == {
+        family for track, family in named_pairs() if track == "management"
+    } - {"engineering_management"}
+    assert "product_management" not in held["families"]
+
+    dropped = ok_data(*await patch_scope(api_client, if_revision=3, remove_roles=[{"track": "management"}]))
+    back = ok_data(*await patch_scope(api_client, **dropped["undo"]["arguments"]))
+
+    assert back["scope"]["filters"] == narrowed["scope"]["filters"]
 
 
 # --------------------------------------------------------------------------- #

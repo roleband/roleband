@@ -361,9 +361,9 @@ def _roles(
     change can replace a track's families by removing the track and adding it
     back."""
     held: dict[str, frozenset[str] | None] = {answer.track: answer.families for answer in answers}
-    every_family = frozenset(all_family_slugs())
     # The pairs the classifier files (`taxonomy/role_rows.py`, held against
-    # `enrich/track.py` by its tests): an added family must be one of its track's.
+    # `enrich/track.py` by its tests): an added family must be one of its
+    # track's, and a whole track narrowed by a removal keeps only its own.
     filed = named_pairs()
     stray: list[tuple[str, str]] = []
     for change in params.remove_roles:
@@ -378,7 +378,8 @@ def _roles(
                 del held[track]
                 continue
             current = held[track]
-            kept = (current if current is not None else every_family) - families
+            whole = frozenset(family for filed_track, family in filed if filed_track == track)
+            kept = (current if current is not None else whole) - families
             if kept:
                 held[track] = kept
             else:
