@@ -933,9 +933,17 @@ def matrix_jobs_skipped_whole(data: dict) -> list[str]:
     )
 
 
+#: The matrix jobs a change may skip whole. Skipped whole, a matrix job reports one check
+#: under its bare name in place of one per entry, so only a job whose entries no required
+#: check names may skip: the `windows` check stands for every Windows lane, while the
+#: ruleset names `ux (1)` to `ux (4)` beside `dashboard`, so the ux shards start and skip
+#: their steps instead.
+SKIPPED_WHOLE = {"windows.yml": ["checks"]}
+
+
 @pytest.mark.parametrize("name", GATES)
-def test_no_matrix_job_is_skipped_whole(name):
-    assert matrix_jobs_skipped_whole(yaml.safe_load((WORKFLOWS / name).read_text())) == []
+def test_only_a_matrix_no_required_check_names_by_entry_is_skipped_whole(name):
+    assert matrix_jobs_skipped_whole(yaml.safe_load((WORKFLOWS / name).read_text())) == SKIPPED_WHOLE.get(name, [])
 
 
 def test_a_matrix_job_skipped_whole_is_reported():
@@ -946,6 +954,38 @@ def test_a_matrix_job_skipped_whole_is_reported():
         "lint": {"if": "needs.changes.outputs.dashboard == 'true'"},
     }}
     assert matrix_jobs_skipped_whole(data) == ["ux"]
+
+
+def skipped_whole_name_gaps(data: dict, required: str) -> list[str]:
+    """How the one check a matrix job skipped whole reports would read badly or pass for another.
+
+    Its name is taken as written: an expression in it is shown unexpanded, and a name equal to
+    the required check would let the skipped job report under the check that stands for it.
+    """
+    gaps = []
+    for job_id in matrix_jobs_skipped_whole(data):
+        name = str(data["jobs"][job_id].get("name", job_id))
+        if "${{" in name:
+            gaps.append(f"{job_id}: skipped whole, it reports as {name}")
+        if name == required:
+            gaps.append(f"{job_id}: skipped whole, it reports as the required {required} check")
+    return gaps
+
+
+@pytest.mark.parametrize("name", sorted(SKIPPED_WHOLE))
+def test_a_matrix_job_skipped_whole_reports_under_a_plain_name_of_its_own(name):
+    data = yaml.safe_load((WORKFLOWS / name).read_text())
+    assert skipped_whole_name_gaps(data, REQUIRED_CHECKS[name]) == []
+
+
+def test_a_skipped_matrix_job_with_a_template_or_the_required_name_is_reported():
+    """The control for the test above."""
+    data = _windows()
+    checks = data["jobs"]["checks"]
+    checks["name"] = "windows (${{ matrix.lane }})"
+    assert skipped_whole_name_gaps(data, "windows") == ["checks: skipped whole, it reports as windows (${{ matrix.lane }})"]
+    checks["name"] = "windows"
+    assert skipped_whole_name_gaps(data, "windows") == ["checks: skipped whole, it reports as the required windows check"]
 
 
 @pytest.mark.parametrize("name", TIERED)
@@ -1203,9 +1243,11 @@ def aggregate_gaps(data: dict, name: str) -> list[str]:
                                        ("skipped", "", " after a failed decision")):
             if passes({job_id: outcome}, decision):
                 gaps.append(f"passes when {job_id} was {outcome}{why}")
-        # A part with a decision of its own may be skipped when the change did not need it.
-        if job_id in reads and reads[job_id].replace("RESULT_", "NEEDED_", 1) in decisions \
-                and not passes({job_id: "skipped"}, "false"):
+        # A part with a decision of its own, or one its `if:` skips by the decision, may be
+        # skipped when the change did not need it.
+        decided = reads.get(job_id, "").replace("RESULT_", "NEEDED_", 1) in decisions \
+            or "needs.changes.outputs" in str(jobs[job_id].get("if", ""))
+        if job_id in reads and decided and not passes({job_id: "skipped"}, "false"):
             gaps.append(f"fails when {job_id} was skipped and the change did not need it")
     return gaps
 
@@ -1275,7 +1317,14 @@ def test_a_required_check_whose_step_lets_a_part_through_is_reported():
         "passes when checks was skipped after a failed decision",
     ]
     step["run"] = "raise SystemExit(1)"
-    assert aggregate_gaps(data, "windows") == ["fails when every part passed"]
+    assert aggregate_gaps(data, "windows") == [
+        "fails when every part passed",
+        "fails when checks was skipped and the change did not need it",
+    ]
+    # A part the decision skips whole, read without its decision, fails every change that skips it.
+    data = _windows()
+    del data["jobs"]["result"]["steps"][0]["env"]["NEEDED_checks"]
+    assert aggregate_gaps(data, "windows") == ["fails when checks was skipped and the change did not need it"]
     # A decision-skipped part whose decision read as 'true' must not pass skipped either.
     mac = yaml.safe_load((WORKFLOWS / "mac-launcher.yml").read_text())
     mac_step = mac["jobs"]["result"]["steps"][0]
