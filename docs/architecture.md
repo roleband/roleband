@@ -1381,7 +1381,7 @@ apart. `queue.volume` reads the rules against the last 21 days of arrivals,
 for the expected daily volume and the share each rule removes.
 
 **The top picks scope** (`picks/scope.py`, decision
-[0036](decisions/0036-top-picks-reads-its-own-scope.md)) holds the Board's
+[0037](decisions/0037-top-picks-reads-its-own-scope.md)) holds the Board's
 axes (roles of each kind, levels, unstated levels, places and their excepted
 places, domains) and its own work modes, in `app_settings`
 (`top_picks_scope`). Until top picks first writes (`brief.patch`,

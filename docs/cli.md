@@ -177,7 +177,7 @@ group `controlling_collection`) change only with the person: a call that names
 a routine run answers `needs_the_person`. Each change answers the call that
 undoes it, and the Activity screen lists it. The top picks scope never changes
 the Board's filters
-([decision 0036](decisions/0036-top-picks-reads-its-own-scope.md)).
+([decision 0037](decisions/0037-top-picks-reads-its-own-scope.md)).
 
 ## Trust rules
 

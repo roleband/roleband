@@ -1,4 +1,4 @@
-# 0036: Top picks reads its own scope, apart from the Board's filters
+# 0037: Top picks reads its own scope, apart from the Board's filters
 
 ## Context
 

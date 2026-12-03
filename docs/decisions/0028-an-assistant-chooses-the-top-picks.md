@@ -20,7 +20,7 @@ so what it may change on its own has to be fixed in advance.
 - **The engine decides what code can decide; the assistant judges the rest.**
   The queue of postings to judge is a query, never stored
   (`tracker/picks/queue.py`): the open, visible roles in the top picks scope
-  ([0036](0036-top-picks-reads-its-own-scope.md)), one posting per duplicate
+  ([0037](0037-top-picks-reads-its-own-scope.md)), one posting per duplicate
   stack, less those whose current text already has a verdict that
   stands, less those a checkable hard rule rules out, best fit first. Fit
   orders the work and never cuts it. Roles open before Top picks was turned on
