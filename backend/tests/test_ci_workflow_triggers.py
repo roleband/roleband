@@ -937,10 +937,9 @@ def matrix_jobs_skipped_whole(data: dict) -> list[str]:
 
 #: The matrix jobs a change may skip whole. Skipped whole, a matrix job reports one check
 #: under its bare name in place of one per entry, so only a job whose entries no required
-#: check names may skip: the `windows` check stands for every Windows lane, while the
-#: ruleset names `ux (1)` to `ux (4)` beside `dashboard`, so the ux shards start and skip
-#: their steps instead.
-SKIPPED_WHOLE = {"windows.yml": ["checks"]}
+#: check names may skip: `windows` stands for every Windows lane and `dashboard` for every
+#: `ux` shard (REQUIRED_CHECKS).
+SKIPPED_WHOLE = {"dashboard.yml": ["ux"], "windows.yml": ["checks"]}
 
 
 @pytest.mark.parametrize("name", GATES)

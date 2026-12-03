@@ -549,7 +549,7 @@ misjudged.
 | Workflow | Runs on | Steps |
 |---|---|---|
 | `backend.yml` | Every push and PR; a PR that changes no backend input runs only the tests that read past `backend/`, and one that changes only documentation only those that read it | Dependency audit of the locked graph; the MiniLM model for the embedding golden test; Postgres 16 with pgvector; install the prebuilt `pg_trgm`; ruff; mypy; import-linter; pytest with `ROLEBAND_REQUIRE_INTEGRATION=1`, split by test file across two shards; the required `backend` check passes when both shards do |
-| `dashboard.yml` | Every push and PR; a PR that changes no dashboard input skips its checks | Dependency audit of production packages; lint; knip; build; the checks that both native apps' exported copy is current; Vitest; Playwright on both projects against the built app, split across four shards by whole spec file and recorded time (`ROLEBAND_UX_SHARD`); each shard runs in the Playwright image of the locked `@playwright/test` version, the one `--docker-browsers` uses, so nothing is installed over it; the image is pinned by digest, so a Playwright upgrade moves its tag and digest in the same change; the required `dashboard` check passes only when `dashboard (checks)` and every `ux` shard did |
+| `dashboard.yml` | Every push and PR; a PR that changes no dashboard input skips its checks and starts no browser shard | Dependency audit of production packages; lint; knip; build; the checks that both native apps' exported copy is current; Vitest; Playwright on both projects against the built app, split across four shards by whole spec file and recorded time (`ROLEBAND_UX_SHARD`); each shard runs in the Playwright image of the locked `@playwright/test` version, the one `--docker-browsers` uses, so nothing is installed over it; the image is pinned by digest, so a Playwright upgrade moves its tag and digest in the same change; the required `dashboard` check passes only when `dashboard (checks)` and every `ux` shard did, or when the change has no dashboard input and they were skipped |
 | `contract-drift.yml` | Every push and PR; a PR that changes no schema input skips it | Regenerates `openapi.json` and `api.gen.ts` (`regenerate`), fails on any diff; the required `regen-diff` check passes only when that job did, or was skipped because the change cannot touch the schema |
 | `hygiene.yml` | Every push and PR | `backend/scripts/check_project_name.py`, `backend/scripts/check_comment_hygiene.py`; actionlint on every workflow, with shellcheck on its `run:` steps, from its image pinned by digest; the required `hygiene` check passes only when all three did |
 | `mac-launcher.yml` | Every push and PR, weekly, and each release; its jobs run only when needed | A Linux `changes` job picks the tiers. Native tier (macOS): Swift tests, installer and release tests, install guide in Chromium and WebKit, source app build, transport test. Bundle tier (macOS, never on a PR): the dashboard and the standalone app with its engine, launched read-only, packaged as a candidate for local signing; the required `mac-launcher` check passes only when each tier did, or was skipped because the change did not need it |
@@ -627,10 +627,10 @@ each test opens, and a test that opened documentation without the mark fails.
 `contract-drift`'s `regenerate` watches the schema exporter's whole import closure, the
 files that closure names, the locks and the two generated files, so a pull request that
 cannot change the schema skips it. A dashboard pull request outside the dashboard's paths
-skips the `dashboard (checks)` job, and each `ux` shard starts and skips its steps, since a
-matrix job skipped whole reports a single `ux` check in place of `ux (1)` to `ux (4)`, which
-the ruleset names. No required check names a Windows lane, so a pull request outside the
-Windows paths skips the whole matrix, which reports one `windows lane` check.
+skips the `dashboard (checks)` job and the whole `ux` matrix, which then reports one `ux`
+check in place of `ux (1)` to `ux (4)` and pulls no browser image. A pull request outside
+the Windows paths skips the whole Windows matrix, which reports one `windows lane` check.
+No required check names a shard or a lane, so a matrix may be skipped whole.
 When the `changes` job fails, each of these workflows runs in full.
 CodeQL's Swift scan is a tier of the same kind that a push may skip too
 (`SKIP_EVENTS`), since no required check waits on it, and it scans when its
