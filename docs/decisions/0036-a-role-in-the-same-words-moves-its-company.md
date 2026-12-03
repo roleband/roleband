@@ -38,7 +38,12 @@ writes its own.
   relisted roles then link to their old postings as reposts.
 - Postings from different companies with the same title share far less than
   half their words, so a namesake, a sister company with its own text, or a
-  recruiter's rewrite does not move a company. A company that rewrote every
+  recruiter's rewrite does not move a company. Text two companies both paste
+  is the exception: a recruiter's or a group's shared posting under a matching
+  name, title, level and city, read where the company's own careers page does
+  not name the board, moves it to the other's board: the wrong quiet move of
+  [0035](0035-a-moved-careers-page-is-followed-without-asking.md), which the
+  person corrects by typing the company's address. A company that rewrote every
   role on its new board does not move on this evidence either; the person can
   still accept the suggestion where one is shown.
 - Pay is not compared: the found board's stated bands are not read into the

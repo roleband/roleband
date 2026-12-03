@@ -21,9 +21,12 @@ A role matches only when:
 
 One such role is evidence enough for the move. The read stores nothing, its
 pay is not compared (no stated band from the new board takes part), and a
-board that cannot be read, a source policy that refuses it, or an embedding
-model not provisioned yet answer no roles: the move then rests on its titles
-as before.
+board that cannot be read, a source policy that refuses it, a source read only
+at its user's direction (which a move onto it needs their agreement for
+anyway), or an embedding model not provisioned yet answer no roles: the move
+then rests on its titles as before. A source whose listing carries no text
+(`detail = "per_posting"`) has its same-title roles read one by one, at most
+`MAX_HYDRATED` of them.
 """
 
 from __future__ import annotations
@@ -31,7 +34,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 
 from sqlalchemy import select
@@ -50,6 +53,7 @@ from tracker.platform.util import html_to_text
 from tracker.schema import RawJob
 from tracker.semantic.embed import embed_texts
 from tracker.semantic.provision import ModelNotReady
+from tracker.source_policy import collection_access, direction_wait
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +64,10 @@ MIN_WORD_OVERLAP = 0.5
 #: Roles read from a found board, at most: a moved company's roles are on it
 #: whole, and a board larger than this is no small company's.
 MAX_ROLES_READ = 500
+
+#: Same-title roles read one by one, at most, from a source whose listing
+#: carries no text.
+MAX_HYDRATED = 25
 
 #: Seconds one board read may take, and may go without progress.
 READ_SECONDS = 90.0
@@ -114,13 +122,22 @@ async def held_roles(session: AsyncSession, slug: str) -> list[Role]:
     ]
 
 
-async def read_board_roles(slug: str, found: MovedBoard) -> list[RawJob] | None:
-    """The roles the found board lists, read the way a scan reads it, or None
-    when it cannot be read. Read under the company's slug, which carries no
-    agreement to a source that needs one: such a source refuses the read."""
+def _text(raw: RawJob) -> str | None:
+    return sections_to_text(raw.description_sections) or html_to_text(raw.description_html)
+
+
+async def read_board_roles(
+    slug: str, found: MovedBoard, wanted: Callable[[RawJob], bool],
+) -> list[RawJob] | None:
+    """The found board's roles `wanted` keeps, read the way a scan reads them,
+    or None when the board may not or cannot be read. A role its listing gives
+    no text is read on its own page where the source has one."""
+    access = collection_access(found.adapter, company=slug)
+    if access.denied or access.walled or direction_wait(found.adapter, slug, None) is not None:
+        return None
     now = time.monotonic()
     clock = SourceClock(stall_seconds=STALL_SECONDS, hard_deadline=now + READ_SECONDS)
-    roles: dict[str, RawJob] = {}
+    listed: dict[str, RawJob] = {}
     try:
         adapter = build_adapter(
             slug, found.adapter, board_token=found.board_token, board_region=found.board_region, deadline=clock,
@@ -128,20 +145,25 @@ async def read_board_roles(slug: str, found: MovedBoard) -> list[RawJob] | None:
         async with adapter:
             async for raw in adapter.fetch():
                 clock.progress()
-                roles.setdefault(raw.dedupe_key(), raw)
-                if len(roles) >= MAX_ROLES_READ:
+                listed.setdefault(raw.dedupe_key(), raw)
+                if len(listed) >= MAX_ROLES_READ:
                     break
+            kept = [raw for raw in listed.values() if wanted(raw)]
+            if adapter.detail == "per_posting":
+                for raw in [raw for raw in kept if not _text(raw)][:MAX_HYDRATED]:
+                    await adapter.hydrate(raw)
+                    clock.progress()
     except Exception as exc:  # noqa: BLE001 - an unreadable board is no evidence, never a failed search
         logger.info("board moves: %s:%s could not be read for %s: %s",
                     found.adapter, found.board_token, slug, exc)
         return None
-    return list(roles.values())
+    return kept
 
 
 def board_role(raw: RawJob) -> Role | None:
     """A role read from the found board, classified as a stored posting is;
     None when it carries no text to compare."""
-    text = sections_to_text(raw.description_sections) or html_to_text(raw.description_html)
+    text = _text(raw)
     if not text:
         return None
     annotation = annotate(raw)
@@ -151,8 +173,8 @@ def board_role(raw: RawJob) -> Role | None:
     )
 
 
-def _same_title(role: Role, held: Sequence[Role]) -> bool:
-    key = title_key(role.title, role.locations)
+def _same_title(title: str, places: list[str], held: Sequence[Role]) -> bool:
+    key = title_key(title, places)
     return any(titles_equal(key, title_key(h.title, h.locations)) for h in held)
 
 
@@ -199,10 +221,10 @@ async def role_matches(slug: str, found: MovedBoard, held: Sequence[Role]) -> li
     Network and model work only: no database session is held across it."""
     if not held:
         return []
-    raws = await read_board_roles(slug, found)
+    raws = await read_board_roles(slug, found, lambda raw: _same_title(raw.title, list(raw.locations), held))
     if not raws:
         return []
-    listed = [role for raw in raws if (role := board_role(raw)) is not None and _same_title(role, held)]
+    listed = [role for raw in raws if (role := board_role(raw)) is not None]
     if not listed:
         return []
     try:

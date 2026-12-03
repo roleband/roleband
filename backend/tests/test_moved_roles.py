@@ -22,6 +22,7 @@ import math
 from dataclasses import replace
 from datetime import timedelta
 
+import httpx
 import pytest
 
 from tests.factories import make_job
@@ -35,7 +36,9 @@ from tests.test_board_moves import (
     _searched,
     unpaced,  # noqa: F401 - autouse: name guesses are not paced in tests
 )
+from tracker.board_relocate import MovedBoard
 from tracker.config import get_settings
+from tracker.connectors.listing import base as listing_base
 from tracker.enrich.enricher import annotate
 from tracker.lineage.content_diff import signature_jaccard
 from tracker.schema import RawJob
@@ -178,25 +181,40 @@ async def _brightfield(db_session) -> None:
     await db_session.commit()
 
 
-def _new_board(monkeypatch, roles: list[RawJob] | None, *, cosine: float = 0.97, model: bool = True) -> None:
-    """The found board lists `roles` (None: it cannot be read); the model
-    places each at `cosine` to the held role."""
-    async def read(slug, found):
-        return roles
+def _ashby_job(raw: RawJob) -> dict:
+    return {
+        "id": raw.req_id, "title": raw.title, "location": raw.locations[0], "isListed": True,
+        "jobUrl": raw.url, "descriptionHtml": raw.description_html,
+    }
+
+
+def _new_board(monkeypatch, roles: list[RawJob] | None, *, cosine: float = 0.97, model: bool = True) -> list[str]:
+    """Ashby's posting API lists `roles` for the found board (None: it answers
+    500), through the adapter's real read; the model places each role at
+    `cosine` to the held one. Returns the addresses the adapter asked."""
+    asked: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        asked.append(str(request.url))
+        if roles is None:
+            return httpx.Response(500, json={"error": "unavailable"})
+        return httpx.Response(200, json={"apiVersion": "1", "jobs": [_ashby_job(r) for r in roles]})
 
     def embed(texts):
         if not model:
             raise ModelNotReady("weights not provisioned")
         return [list(_unit(cosine, get_settings().embedding_dim)) for _ in texts]
 
-    monkeypatch.setattr(moved_roles, "read_board_roles", read)
+    monkeypatch.setattr(listing_base, "make_tier_client",
+                        lambda *a, **kw: httpx.AsyncClient(transport=httpx.MockTransport(handle)))
     monkeypatch.setattr(moved_roles, "embed_texts", embed)
+    return asked
 
 
 @pytest.mark.asyncio
 async def test_a_small_company_whose_role_is_on_its_new_board_moves(db_session, monkeypatch):
     await _brightfield(db_session)
-    _new_board(monkeypatch, [_raw(), _raw(title="Office Manager", text=OTHERS, req="as-2")])
+    asked = _new_board(monkeypatch, [_raw(), _raw(title="Office Manager", text=OTHERS, req="as-2")])
 
     # Under its name on Ashby: its three titles, too few to move by count.
     async with _internet({"brightfield": SMALL}) as client:
@@ -205,6 +223,7 @@ async def test_a_small_company_whose_role_is_on_its_new_board_moves(db_session, 
     assert summary["moved"] == ["brightfield -> ashby:brightfield"]
     assert await _board(db_session, "brightfield") == ("ashby", "brightfield")
     assert await _searched(db_session) == {}
+    assert any("posting-api/job-board/brightfield" in url for url in asked), "the board was read in full"
 
 
 @pytest.mark.parametrize(("roles", "model"), [
@@ -222,3 +241,68 @@ async def test_without_its_own_role_the_small_company_stays(db_session, monkeypa
 
     assert summary["moved"] == [] and summary["suggested"] == ["brightfield"]
     assert await _board(db_session, "brightfield") == ("workable", "brightfield")
+
+
+# --------------------------------------------------------------------------- #
+# 4. Reading the found board
+# --------------------------------------------------------------------------- #
+
+def _wanted(raw: RawJob) -> bool:
+    return raw.title == TITLE
+
+
+@pytest.mark.asyncio
+async def test_a_source_read_only_at_its_users_direction_is_not_read(monkeypatch):
+    """A move onto it needs the person's agreement; reading it unasked first
+    would already be the automatic work they did not agree to."""
+    asked: list[str] = []
+    monkeypatch.setattr(listing_base, "make_tier_client", lambda *a, **kw: httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda r: asked.append(str(r.url)) or httpx.Response(500))))
+    found = MovedBoard("workday", "brightfield.wd3.myworkdayjobs.com|External", None, None, 0, "page")
+
+    assert await moved_roles.read_board_roles("brightfield", found, _wanted) is None
+    assert asked == []
+
+
+class _TextlessListing:
+    """A source whose listing carries titles only, its text on each posting's
+    own page, as SmartRecruiters' board or Workday's."""
+
+    detail = "per_posting"
+
+    def __init__(self, roles: list[RawJob]):
+        self.roles, self.read = roles, []
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return None
+
+    async def fetch(self):
+        for raw in self.roles:
+            yield replace(raw, description_html=None)
+
+    async def hydrate(self, raw: RawJob) -> None:
+        self.read.append(raw.req_id)
+        raw.description_html = next(r.description_html for r in self.roles if r.req_id == raw.req_id)
+
+
+@pytest.mark.asyncio
+async def test_a_role_its_listing_gives_no_text_is_read_on_its_own_page(monkeypatch):
+    """Only the roles kept cost a request each, and no more than the cap."""
+    roles = [_raw(title="Office Manager", text=OTHERS, req="sr-0")] + [
+        _raw(req=f"sr-{n}") for n in range(1, moved_roles.MAX_HYDRATED + 6)
+    ]
+    source = _TextlessListing(roles)
+    monkeypatch.setattr(moved_roles, "build_adapter", lambda *a, **kw: source)
+    found = MovedBoard("smartrecruiters", "brightfield", None, None, 0, "name")
+
+    kept = await moved_roles.read_board_roles("brightfield", found, _wanted)
+
+    assert len(kept) == len(roles) - 1, "every role with the title is kept"
+    assert "sr-0" not in source.read, "a role not kept is never read on its own page"
+    assert len(source.read) == moved_roles.MAX_HYDRATED
+    read = [raw for raw in kept if raw.req_id in source.read]
+    assert all(signature_jaccard(board_role(raw).description_text, THEIRS) > 0.95 for raw in read)
+    assert all(board_role(raw) is None for raw in kept if raw.req_id not in source.read)
