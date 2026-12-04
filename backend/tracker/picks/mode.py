@@ -83,18 +83,22 @@ async def remove(session: AsyncSession, now: datetime, *, directory: Path | None
     await runs.forget_notes(session)
     await runs.close_open(session, now, note="Top picks was removed.")
     readings, documents = await background.remove_all(session, directory=directory)
-    floor = max((await get_top_picks_settings(session)).brief_revision_floor, await briefs.highest_revision(session))
+    before = await get_top_picks_settings(session)
+    floor = max(before.brief_revision_floor, await briefs.highest_revision(session))
     removed = Removed(
         briefs=await briefs.remove_all(session), readings=readings, documents=documents,
         verdicts=await verdicts.forget_reasons(session, now),
     )
     # The stored scope is the places and levels the person named during setup.
     # It goes with the brief, so the next setup copies the Board as it stands
-    # then (`docs/decisions/0037-top-picks-reads-its-own-scope.md`).
-    await picks_scope.forget(session)
+    # then (`docs/decisions/0037-top-picks-reads-its-own-scope.md`). Its
+    # revision stays as a floor, as the brief's does: a change read before
+    # this Remove then names no scope the next setup stores.
+    scope_floor = max(before.scope_revision_floor, await picks_scope.forget(session))
     await update_top_picks_settings(
         session, state="never_set_up", enabled_at=None, routine_host=None, schedule=None,
         daily_cap=DAILY_CAP_DEFAULT, last_opened_at=None, brief_revision_floor=floor,
+        scope_revision_floor=scope_floor,
     )
     return removed
 

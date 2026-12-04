@@ -28,7 +28,9 @@ changes a filter, the assistant also has to say how many roles it hides.
   anyone the day the scope appears, and from then on the two are independent.
   Removing the setup (`DELETE /api/picks/setup`) drops that copy with the
   brief: the scope follows the Board again, and a setup after it copies the
-  Board as it stands then, which is what a first copy means.
+  Board as it stands then, which is what a first copy means. The dropped
+  revision stays as a floor, so a revision a caller read never comes to name
+  another scope.
 - **Shared, not copied:** followed and hidden companies, Not for me, and the
   learned per-company exclusions. The scope narrows within what RoleBand scans.
   The Board's pay floor is the Board's alone; pay belongs to the brief's rules.

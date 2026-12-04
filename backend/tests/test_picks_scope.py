@@ -366,8 +366,30 @@ async def test_removing_top_picks_takes_the_scope_and_what_repeats_it(api_client
     await _set_up(api_client)
 
     fresh = await _scope(api_client)
-    assert (fresh["source"], fresh["revision"]) == ("copied_from_board", 1)
+    assert fresh["source"] == "copied_from_board" and fresh["revision"] == 3, "past the dropped revision"
     assert fresh["filters"]["places"] == ["new_york"], "a setup after the removal copies the Board it finds"
+
+
+async def test_a_change_read_before_a_removal_names_no_scope_a_later_setup_stores(api_client, roles):
+    """A revision a caller read must never come to name another scope. The copy
+    a setup after a removal stores takes a revision past the one the dropped
+    scope held, so the change the person approved against the scope before the
+    removal is refused, not applied to a scope they never saw."""
+    await _set_up(api_client)
+    ok_data(*await patch_scope(api_client, if_revision=1, add_places=["new_york"]))
+    assert (await _scope(api_client))["revision"] == 2
+
+    assert (await api_client.delete("/api/picks/setup")).status_code == 200
+    await _set_up(api_client)
+
+    fresh = await _scope(api_client)
+    assert fresh["revision"] == 3, "the copy starts past the revision the dropped scope held"
+    refused = _refused(*await patch_scope(api_client, if_revision=2, add_levels=["senior"]),
+                       "revision_conflict", EXIT_CONFLICT)
+    dry = _refused(*await patch_scope(api_client, if_revision=2, add_levels=["senior"], dry_run=True),
+                   "revision_conflict", EXIT_CONFLICT)
+    assert refused["details"] == dry["details"] == {"expected_revision": 2, "current_revision": 3}
+    assert "senior" not in (await _scope(api_client))["filters"]["levels"]
 
 
 async def test_unstated_levels_pass_until_the_person_leaves_them_out(api_client, roles):

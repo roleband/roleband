@@ -999,6 +999,9 @@ class TopPicksSettings:
     #: The highest revision a removed brief held. A brief written after Remove
     #: takes revisions past it, so a change read before Remove names no row.
     brief_revision_floor: int = 0
+    #: The revision the scope held when Remove dropped it. The copy a later
+    #: setup stores takes a revision past it, for the same reason.
+    scope_revision_floor: int = 0
 
 
 def _top_picks_from(value: object) -> TopPicksSettings:
@@ -1010,6 +1013,7 @@ def _top_picks_from(value: object) -> TopPicksSettings:
     routine = value.get("routine") if isinstance(value.get("routine"), dict) else {}
     cap = value.get("daily_cap")
     floor = value.get("brief_revision_floor")
+    scope_floor = value.get("scope_revision_floor")
     host, schedule = routine.get("host"), routine.get("schedule")
     return TopPicksSettings(
         state=state if state in TOP_PICKS_STATES else "never_set_up",
@@ -1020,6 +1024,10 @@ def _top_picks_from(value: object) -> TopPicksSettings:
         else DAILY_CAP_DEFAULT,
         last_opened_at=_when(value.get("last_opened_at")),
         brief_revision_floor=floor if isinstance(floor, int) and not isinstance(floor, bool) and floor > 0 else 0,
+        scope_revision_floor=(
+            scope_floor if isinstance(scope_floor, int) and not isinstance(scope_floor, bool) and scope_floor > 0
+            else 0
+        ),
     )
 
 
@@ -1051,6 +1059,7 @@ async def update_top_picks_settings(session: AsyncSession, **changes: Any) -> To
         "daily_cap": settings.daily_cap,
         "last_opened_at": settings.last_opened_at.isoformat() if settings.last_opened_at else None,
         "brief_revision_floor": settings.brief_revision_floor,
+        "scope_revision_floor": settings.scope_revision_floor,
     })
     return settings
 

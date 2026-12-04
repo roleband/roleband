@@ -1343,7 +1343,8 @@ this account only, never parsed and never returned by any route
 The mode is the `top_picks` row of `app_settings` (`settings_store.py`): its
 state (`never_set_up`, `on` or `off`), when it was last turned on, the
 assistant that runs the check and when, the daily limit, when the person last
-opened Top picks, and the highest brief revision a removed brief held. Every
+opened Top picks, and the revisions a removed brief and a dropped scope held,
+which the next of each starts past. Every
 write of the picks tables holds one advisory lock (`picks/lock.py`) from
 before its first read until its commit, so a version number, the one active
 brief and a run's queue are each decided by one writer; a write that also
@@ -1468,7 +1469,9 @@ document row and every version of the brief; clears the reasons and notes of
 past verdicts and runs, ending the verdicts that stand, since a reason quotes
 the person's own facts; closes a run still open as abandoned; drops the stored
 copy of the top picks scope, so the scope follows the Board again and a setup
-after it copies the Board as it stands then; deletes the receipts and the
+after it copies the Board as it stands then, keeping the dropped revision as a
+floor, as it does the brief's, so a change stated against the scope before a
+Remove is refused rather than applied to that copy; deletes the receipts and the
 Activity rows of the writes that saved something about the person, the
 background, its documents, the brief and the scope (`receipts.forget` and
 `activity.forget`, the one place each is deleted, so neither `command_receipts`

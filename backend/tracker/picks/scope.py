@@ -46,7 +46,7 @@ from tracker.levels import all_band_slugs
 from tracker.picks.lock import lock_picks
 from tracker.schema import WorkplaceType
 from tracker.scope.projection import saved_scope
-from tracker.settings_store import delete_setting, set_setting_dict
+from tracker.settings_store import delete_setting, get_top_picks_settings, set_setting_dict
 from tracker.taxonomy import slug_history
 from tracker.taxonomy.locations import all_location_group_slugs, canonical_location_slugs
 from tracker.taxonomy.role_answers import RoleAnswer, dump_answers, parse_answers
@@ -187,6 +187,19 @@ async def hold_for_change(session: AsyncSession) -> None:
     await hold_scope_projection(session)
 
 
+async def next_revision(session: AsyncSession) -> int:
+    """The revision the next stored scope takes: one past every revision a
+    scope has held, the floor a dropped one left included.
+
+    A revision a caller read must never come to name another scope. Remove
+    drops the stored copy and keeps its revision as a floor, so a change
+    stated against the scope before a Remove is refused rather than applied
+    to the copy a later setup makes."""
+    floor = (await get_top_picks_settings(session)).scope_revision_floor
+    stored = await _stored(session)
+    return max(floor, stored.revision if stored is not None else 0) + 1
+
+
 async def ensure_copied(session: AsyncSession, now: datetime) -> PicksScope:
     """The stored scope, storing a copy of the Board's first when there is
     none. Takes the picks lock: every writer of the scope holds it."""
@@ -195,35 +208,42 @@ async def ensure_copied(session: AsyncSession, now: datetime) -> PicksScope:
     if stored is not None:
         return stored
     await hold_for_change(session)
-    copied = replace(await board_scope(session), source="copied_from_board", copied_at=now, revision=1)
+    copied = replace(
+        await board_scope(session), source="copied_from_board", copied_at=now,
+        revision=await next_revision(session),
+    )
     await set_setting_dict(session, SCOPE_KEY, _stored_value(copied))
     return copied
 
 
-async def forget(session: AsyncSession) -> None:
-    """Drop the stored copy, so the scope follows the Board again.
+async def forget(session: AsyncSession) -> int:
+    """Drop the stored copy, so the scope follows the Board again, and say
+    which revision it held, 0 with none.
 
     The person's removal of top picks takes this with the brief: the copy holds
     the places and levels they named during setup, and a setup after it starts
-    from the Board as it stands then, which is what a first copy means. Takes
-    the picks lock, as every writer of the scope does.
+    from the Board as it stands then, which is what a first copy means. The
+    caller keeps the revision as a floor (`next_revision`). Takes the picks
+    lock, as every writer of the scope does.
     """
     await lock_picks(session)
+    stored = await _stored(session)
     await delete_setting(session, SCOPE_KEY)
+    return stored.revision if stored is not None else 0
 
 
-def as_saved(scope: PicksScope, now: datetime) -> PicksScope:
-    """`scope` as `save` stores it: a copy, at the next revision."""
+async def as_saved(session: AsyncSession, scope: PicksScope, now: datetime) -> PicksScope:
+    """`scope` as `save` stores it: a copy, at the revision the save gives it."""
     return replace(
         scope, source="copied_from_board", copied_at=scope.copied_at or now, changed_at=now,
-        revision=scope.revision + 1,
+        revision=await next_revision(session),
     )
 
 
 async def save(session: AsyncSession, scope: PicksScope, now: datetime) -> PicksScope:
     """Store `scope` as the next revision. The caller holds `hold_for_change`
     and read the scope under it."""
-    saved = as_saved(scope, now)
+    saved = await as_saved(session, scope, now)
     await set_setting_dict(session, SCOPE_KEY, _stored_value(saved))
     return saved
 
