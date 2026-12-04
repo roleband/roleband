@@ -1343,7 +1343,8 @@ this account only, never parsed and never returned by any route
 The mode is the `top_picks` row of `app_settings` (`settings_store.py`): its
 state (`never_set_up`, `on` or `off`), when it was last turned on, the
 assistant that runs the check and when, the daily limit, when the person last
-opened Top picks, and the highest brief revision a removed brief held. Every
+opened Top picks, and the revisions a removed brief and a dropped scope held,
+which the next of each starts past. Every
 write of the picks tables holds one advisory lock (`picks/lock.py`) from
 before its first read until its commit, so a version number, the one active
 brief and a run's queue are each decided by one writer; a write that also
@@ -1466,11 +1467,18 @@ uses `PUT /api/picks/mode`.
 lock it deletes every file in the `documents` directory, every reading and
 document row and every version of the brief; clears the reasons and notes of
 past verdicts and runs, ending the verdicts that stand, since a reason quotes
-the person's own facts; closes a run still open as abandoned; deletes the
-receipts of the writes whose answers carry the background or the brief
-(`receipts.forget`, the one place a receipt is deleted, so `command_receipts`
-is `operational`); and returns the mode to never set up. Saved roles, Not for
-me marks, postings, runs and verdict rows stay. Files go before rows. A Remove
+the person's own facts; closes a run still open as abandoned; drops the stored
+copy of the top picks scope, so the scope follows the Board again and a setup
+after it copies the Board as it stands then, keeping the dropped revision as a
+floor, as it does the brief's, so a change stated against the scope before a
+Remove is refused rather than applied to that copy; deletes the receipts and the
+Activity rows of the writes that saved something about the person, the
+background, its documents, the brief and the scope (`receipts.forget` and
+`activity.forget`, the one place each is deleted, so neither `command_receipts`
+nor `agent_activity` is append only), since a receipt repeats the whole answer
+and a change's row lists the values it wrote; and returns the mode to never set
+up. Saved roles, Not for me marks, postings, runs and verdict rows stay, as do
+the Activity rows of every other operation. Files go before rows. A Remove
 that fails after deleting the files leaves no CV on disk, only rows naming
 files that are gone; one that fails while deleting them leaves the file it
 could not delete and those it had not reached. Either way every row stays,
@@ -1657,7 +1665,10 @@ instead of its data, so nothing is read unlisted. A refusal
 way, best effort, since it read nothing. An entry stores codes and facts
 (`subject.topic` and its fields) that the dashboard words, and an English
 `summary` for a topic it does not know; it lists the data categories the
-answer could draw on, never the data itself.
+answer could draw on, never the data itself. No row is ever changed. Removing
+the top picks setup deletes the rows of the writes that saved the person's own
+facts, with their receipts, so the screen does not outlive what it describes;
+every other row stays.
 The client reads its bundled index, `backend/tracker/cli/operations.json`
 (`scripts.export_agent_operations`), for help and offline answers.
 Every other command is generated from that index (`backend/tracker/cli/commands.py`),

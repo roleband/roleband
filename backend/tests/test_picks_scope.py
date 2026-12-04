@@ -55,7 +55,15 @@ from tracker.agents.operations.outcomes import (
     outcome,
 )
 from tracker.db.inventory_store import write_inventory
-from tracker.db.models import AgentActivity, Job, JobPlaceSet, JobPlaceSetMember, ScrapeRun
+from tracker.db.models import (
+    AgentActivity,
+    AppSetting,
+    CommandReceipt,
+    Job,
+    JobPlaceSet,
+    JobPlaceSetMember,
+    ScrapeRun,
+)
 from tracker.db.queries.jobs import board_count_stmt
 from tracker.enrich.enricher import annotate
 from tracker.enrich.inventory import inventory_row
@@ -316,6 +324,72 @@ async def test_a_pick_the_scope_no_longer_admits_leaves_the_list(api_client, db_
     ok_data(*await patch_scope(api_client, if_revision=2, remove_levels=["senior"]))
 
     assert roles["senior"] not in await _list(api_client, top_picks=True)
+
+
+async def test_removing_top_picks_takes_the_scope_and_what_repeats_it(api_client, db_session, roles):
+    """The scope is the places and levels the person named during setup. When
+    they remove top picks it goes, and so do the receipt and the Activity row
+    of the change that saved it: a setup after that starts from the Board as it
+    stands then, not from what they said the last time."""
+    await _set_up(api_client)
+    ok_data(*await patch_scope(api_client, if_revision=1, add_places=["new_york"]))
+    db_session.expire_all()
+    stored = await db_session.get(AppSetting, picks_scope.SCOPE_KEY)
+    assert stored is not None and "new_york" in str(stored.value)
+    held = (await db_session.scalars(select(CommandReceipt))).all()
+    logged = (await db_session.scalars(select(AgentActivity).where(
+        AgentActivity.operation == "picks.scope.patch", AgentActivity.kind == "change",
+    ))).all()
+    # Before the removal both repeat the place, so their absence after it means something.
+    assert "new_york" in str([row.result for row in held if row.operation == "picks.scope.patch"])
+    assert "new_york" in str([row.changes for row in logged])
+    # The Board the setup copied is not the Board now.
+    assert (await api_client.put("/api/settings", json={
+        **BOARD, "enabled_location_groups": ["new_york"],
+    })).status_code == 200
+
+    assert (await api_client.delete("/api/picks/setup")).status_code == 200
+
+    db_session.expire_all()
+    assert await db_session.get(AppSetting, picks_scope.SCOPE_KEY) is None, "nothing of the scope is stored"
+    left = (await db_session.scalars(select(CommandReceipt))).all()
+    rows = (await db_session.scalars(select(AgentActivity).where(
+        AgentActivity.operation == "picks.scope.patch",
+    ))).all()
+    assert "picks.scope.patch" not in {row.operation for row in left}
+    assert rows == [], "nor on the screen that lists what was changed"
+
+    gone = await _scope(api_client)
+    assert (gone["source"], gone["revision"]) == ("board", 0)
+    assert gone["filters"]["places"] == ["new_york"], "it follows the Board again, as it stands now"
+
+    await _set_up(api_client)
+
+    fresh = await _scope(api_client)
+    assert fresh["source"] == "copied_from_board" and fresh["revision"] == 3, "past the dropped revision"
+    assert fresh["filters"]["places"] == ["new_york"], "a setup after the removal copies the Board it finds"
+
+
+async def test_a_change_read_before_a_removal_names_no_scope_a_later_setup_stores(api_client, roles):
+    """A revision a caller read must never come to name another scope. The copy
+    a setup after a removal stores takes a revision past the one the dropped
+    scope held, so the change the person approved against the scope before the
+    removal is refused, not applied to a scope they never saw."""
+    await _set_up(api_client)
+    ok_data(*await patch_scope(api_client, if_revision=1, add_places=["new_york"]))
+    assert (await _scope(api_client))["revision"] == 2
+
+    assert (await api_client.delete("/api/picks/setup")).status_code == 200
+    await _set_up(api_client)
+
+    fresh = await _scope(api_client)
+    assert fresh["revision"] == 3, "the copy starts past the revision the dropped scope held"
+    refused = _refused(*await patch_scope(api_client, if_revision=2, add_levels=["senior"]),
+                       "revision_conflict", EXIT_CONFLICT)
+    dry = _refused(*await patch_scope(api_client, if_revision=2, add_levels=["senior"], dry_run=True),
+                   "revision_conflict", EXIT_CONFLICT)
+    assert refused["details"] == dry["details"] == {"expected_revision": 2, "current_revision": 3}
+    assert "senior" not in (await _scope(api_client))["filters"]["levels"]
 
 
 async def test_unstated_levels_pass_until_the_person_leaves_them_out(api_client, roles):

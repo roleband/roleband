@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from fastapi import APIRouter
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tracker.agents import receipts
+from tracker.agents import activity, receipts
 from tracker.agents.activity import last_call_in
 from tracker.api.deps import SessionDep
 from tracker.api.errors import ErrorCode, api_error
@@ -34,10 +34,12 @@ from tracker.settings_store import DAILY_CAP_MAX, get_top_picks_settings
 
 router = APIRouter(tags=["picks"])
 
-#: The assistant writes whose answers carry the person's background or brief:
-#: Remove deletes their receipts with what they saved.
+#: The writes that saved something about the person. Their receipts repeat
+#: their whole answer and their Activity rows list the values they wrote, so
+#: both go when the person removes what the writes saved.
 PERSONAL_WRITES = frozenset({
     "background.set", "background.add_document", "brief.patch", "picks.begin", "picks.finish",
+    "picks.scope.patch",
 })
 
 
@@ -147,12 +149,16 @@ async def picks_opened(session: SessionDep) -> PicksStateResponse:
 @router.delete("/api/picks/setup", response_model=PicksRemovedResponse)
 async def remove_picks_setup(session: SessionDep) -> PicksRemovedResponse:
     """Delete the stored CV, every reading of it and the brief, clear what past
-    verdicts say and the receipts that repeat any of it, and return the mode to never set up. Saved roles, Not for me
+    verdicts say, drop the scope top picks read, and with them everything that
+    repeats any of it: the receipts of those writes and their rows on the
+    Activity screen. The mode returns to never set up. Saved roles, Not for me
     marks and the Board stay."""
     removed = await mode.remove(session, datetime.now(UTC))
     await reconcile_picks_stalled(session)
-    # The receipts of the writes that saved these hold them too.
+    # The receipts of the writes that saved these hold them too, and so do
+    # their rows on the Activity screen.
     await receipts.forget(session, PERSONAL_WRITES)
+    await activity.forget(session, PERSONAL_WRITES)
     await session.commit()
     return PicksRemovedResponse(
         briefs=removed.briefs, readings=removed.readings, documents=removed.documents, verdicts=removed.verdicts,

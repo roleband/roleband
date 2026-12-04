@@ -538,7 +538,7 @@ async def patch(session: AsyncSession, params: ScopePatchInput, *, now: datetime
     elif changed:
         # As the save would store it: a copy, counted as stored and never as
         # the Board's, at the revision and times the save would give it.
-        after = store.as_saved(after, now)
+        after = await store.as_saved(session, after, now)
     view = await view_of(session, after, body=body, now=now)
     return ScopeChange(
         saved=saved, changed=changed, scope=view, before=before,

@@ -26,6 +26,7 @@ from tracker.agents.operations import picks as picks_operations
 from tracker.agents.operations.outcomes import outcome
 from tracker.agents.operations.workspace import ensure_workspace_id
 from tracker.api.agent_operations import IDEMPOTENCY_KEY_HEADER, MAX_BODY_BYTES, PREFIX
+from tracker.api.routers.picks import PERSONAL_WRITES
 from tracker.db.models import (
     AgentActivity,
     CandidateDocument,
@@ -2110,13 +2111,14 @@ async def test_remove_deletes_the_cv_the_reading_and_the_brief_and_nothing_else(
     assert {row.operation for row in receipts} == {"picks.decide"}, "other receipts stay"
     assert finished.note is None and finished.outcome == "finished"
     assert not any(word in str([row.result for row in receipts]) for word in ("210", "Senior Product Manager", "Dana"))
-    # Activity is kept, and never held the file's name, which can be the person's own.
+    # The Activity rows of those same writes list what they wrote, so they go
+    # too; the rows of every other operation stay, and nothing that is left
+    # holds the file's name, which can be the person's own.
     async with _fresh(db_session) as session:
-        logged = (await session.scalars(
-            select(AgentActivity).where(AgentActivity.operation == "background.add_document")
-        )).all()
-    assert [row.subject for row in logged] == [{"topic": "background.document_added", "document": added["document"]["id"]}]
-    assert "Dana" not in str([(row.subject, row.changes) for row in logged])
+        logged = (await session.scalars(select(AgentActivity))).all()
+    assert not {row.operation for row in logged} & PERSONAL_WRITES, "the writes that saved her facts leave no row"
+    assert "picks.decide" in {row.operation for row in logged}, "the rows of other operations stay"
+    assert "Dana" not in str([(row.subject, row.changes, row.summary) for row in logged])
     assert _data(*await _read(api_client, "/picks"))["picks"] == [], "a pick with nothing left to say is no pick"
     assert (await _radar(api_client, top_picks=True, dismissed_only=True, status=""))["total"] == 0
     assert (left_open.outcome, left_open.note) == ("abandoned", "Top picks was removed.")

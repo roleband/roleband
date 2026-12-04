@@ -660,10 +660,12 @@ TABLE_OWNERS: dict[str, TableOwnership] = {
     ),
     # One row per agent read, change or refusal, for the Activity screen. A
     # change's row is written in the write's own transaction; nothing updates
-    # a row once written.
+    # a row once written. Not `append_only`, because removing top picks deletes
+    # the rows of the writes that saved the person's own facts, so the screen
+    # does not outlive what it describes (`api/routers/picks.py`).
     "agent_activity": TableOwnership(
         claim="user",
-        lifecycle="append_only",
+        lifecycle="authored",
         writers=("tracker/agents/activity.py",),
         readers=("tracker/agents/activity.py",),
     ),
