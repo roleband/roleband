@@ -10,6 +10,9 @@ and program management, Silicon Valley. Held here:
   so it copies the Board the save leaves;
 * widening the scope reaches roles the Board hides, and the Board (its saved
   filters, each role's `in_scope`, its count) is exactly as before;
+* a pick made out there is listed where the person reads their picks, with its
+  filter options, while the Board's own list still hides the role; narrowing
+  the scope again takes it off that list;
 * narrowing the Board never narrows the feed once the copy is stored;
 * a dry run answers what the change answers and saves nothing;
 * refusals: an unknown value (exit 2), a stale revision (exit 6), changes off
@@ -59,7 +62,7 @@ from tracker.enrich.inventory import inventory_row
 from tracker.picks import scope as picks_scope
 from tracker.schema import RawJob
 from tracker.scope.projection import recompute_saved_scope
-from tracker.settings_store import set_enabled_locations
+from tracker.settings_store import set_enabled_locations, update_top_picks_settings
 from tracker.taxonomy.role_rows import named_pairs
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("no_escape")]
@@ -237,6 +240,82 @@ async def test_once_copied_narrowing_the_board_does_not_narrow_the_feed(api_clie
     assert after["counts"]["open_roles"] == before["counts"]["open_roles"] == 4
     assert after["board_differs"] == ["levels"]
     assert roles["principal"] in await _trial(api_client)
+
+
+async def _picked(api_client, db_session, job: int) -> None:
+    """One pick on `job`, through the run the engine opens and the verdicts
+    route, so the pick stands exactly as a routine's would."""
+    await update_top_picks_settings(db_session, state="on", enabled_at=datetime.now(UTC) - timedelta(days=3))
+    await db_session.commit()
+    run = ok_data(*await agent_write(api_client, "POST", "/picks/runs", {"limit": 50}))
+    assert job in {posting["job"] for posting in run["batch"]}, "the feed handed the role out"
+    ok_data(*await agent_write(api_client, "POST", "/picks/verdicts", {
+        "run": run["run"], "brief_version": run["brief"]["version"],
+        "verdicts": [{
+            "job": job, "verdict": "pick", "against_baseline": "better",
+            "reasons": [
+                {"opening": "Owns pricing", "rest": " end to end.", "brief_item": "p1"},
+                {"opening": "Senior level", "rest": ", the level you hold today.", "brief_item": "baseline"},
+            ],
+        }],
+    }))
+    ok_data(*await agent_write(api_client, "POST", "/picks/runs/finish", {
+        "run": run["run"], "outcome": "finished",
+    }))
+
+
+async def _list(api_client, **params) -> set[int]:
+    response = await api_client.get("/api/jobs", params={"status": "open", **params})
+    assert response.status_code == 200, response.text
+    return {row["id"] for row in response.json()["items"]}
+
+
+async def test_the_list_shows_a_pick_the_boards_filters_hide(api_client, db_session, roles):
+    """The scope reaches a role the Board hides, so a pick lands on one. The
+    person has to be able to see it: the Top picks list reads the scope that
+    chose it, and the Board's own list is untouched."""
+    await _set_up(api_client)
+    ok_data(*await patch_scope(api_client, if_revision=1, add_levels=["senior"]))
+    db_session.expire_all()
+    senior = roles["senior"]
+    assert await db_session.scalar(select(Job.in_scope).where(Job.id == senior)) is False
+
+    await _picked(api_client, db_session, senior)
+
+    assert senior in await _list(api_client, top_picks=True), "the pick is listed where the person reads picks"
+    assert senior not in await _list(api_client), "the Board still hides the role itself"
+    facets = (await api_client.get("/api/facets", params={"top_picks": True})).json()
+    assert "google" in facets["companies"], "and the list's own filters offer it"
+
+
+async def test_a_pick_at_a_place_the_board_leaves_out_is_offered_as_a_filter(api_client, db_session, roles):
+    """The list's filter column and its counts are one scope. A pick at a place
+    only the scope admits counts under its place, so the column has to carry
+    that place: a count with no option narrows nothing."""
+    await _set_up(api_client)
+    ok_data(*await patch_scope(api_client, if_revision=1, add_places=["new_york"]))
+    await _picked(api_client, db_session, roles["new_york"])
+
+    facets = (await api_client.get("/api/facets", params={"top_picks": True})).json()
+
+    assert facets["counts"]["location_group"].get("new_york") == 1
+    assert "new_york" in facets["location_groups"], "counted under a place the column offers"
+    board = (await api_client.get("/api/facets")).json()
+    assert "new_york" not in board["location_groups"], "the Board's own column is untouched"
+
+
+async def test_a_pick_the_scope_no_longer_admits_leaves_the_list(api_client, db_session, roles):
+    """The list is the scope's, which is not the same as listing every pick
+    ever made: a role the person's own narrowing puts outside the net goes,
+    as a role the Board drops goes from the Board."""
+    await _set_up(api_client)
+    ok_data(*await patch_scope(api_client, if_revision=1, add_levels=["senior"]))
+    await _picked(api_client, db_session, roles["senior"])
+    assert roles["senior"] in await _list(api_client, top_picks=True)
+
+    ok_data(*await patch_scope(api_client, if_revision=2, remove_levels=["senior"]))
+
+    assert roles["senior"] not in await _list(api_client, top_picks=True)
 
 
 async def test_unstated_levels_pass_until_the_person_leaves_them_out(api_client, roles):

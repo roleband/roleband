@@ -16,9 +16,12 @@ changes a filter, the assistant also has to say how many roles it hides.
 
 - **Top picks has its own scope** (`tracker/picks/scope.py`): roles of each
   kind, levels, whether a role with no stated level passes, places and their
-  excepted places, domains, and work modes. The feed, the trial, the samples and
-  the volume read it; the Board's filters never narrow it, and changing it never
-  changes the Board.
+  excepted places, domains, and work modes. The feed, the trial, the samples,
+  the volume and the Top picks list the person reads (with its facets) read it;
+  the Board's filters never narrow it, and changing it never changes the Board.
+  A pick is made in the scope's net, so the list that shows the picks reads
+  that net: the Board's filters cannot hide a pick from the person it was
+  chosen for.
 - **It starts as the Board's.** Until top picks first writes (`brief.patch`,
   `picks.begin`, `picks.scope.patch`) the scope reads as the Board's, live. That
   write stores a copy of the Board's scope as it stands, so nothing changes for
@@ -53,7 +56,8 @@ changes a filter, the assistant also has to say how many roles it hides.
   stack once and skip a closed case, and the search does none of these. Counts
   beyond the Board have no Board search to equal.
 - `backend/tests/test_picks_scope.py` holds the copy, the independence both
-  ways, the dry run, the refusals and the undo;
+  ways, the pick the Board's filters would hide, the dry run, the refusals and
+  the undo;
   `backend/tests/test_picks_preflight.py` holds the issues and their counts.
 
 ## Alternatives considered
