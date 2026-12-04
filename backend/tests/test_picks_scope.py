@@ -288,6 +288,22 @@ async def test_the_list_shows_a_pick_the_boards_filters_hide(api_client, db_sess
     assert "google" in facets["companies"], "and the list's own filters offer it"
 
 
+async def test_a_pick_at_a_place_the_board_leaves_out_is_offered_as_a_filter(api_client, db_session, roles):
+    """The list's filter column and its counts are one scope. A pick at a place
+    only the scope admits counts under its place, so the column has to carry
+    that place: a count with no option narrows nothing."""
+    await _set_up(api_client)
+    ok_data(*await patch_scope(api_client, if_revision=1, add_places=["new_york"]))
+    await _picked(api_client, db_session, roles["new_york"])
+
+    facets = (await api_client.get("/api/facets", params={"top_picks": True})).json()
+
+    assert facets["counts"]["location_group"].get("new_york") == 1
+    assert "new_york" in facets["location_groups"], "counted under a place the column offers"
+    board = (await api_client.get("/api/facets")).json()
+    assert "new_york" not in board["location_groups"], "the Board's own column is untouched"
+
+
 async def test_a_pick_the_scope_no_longer_admits_leaves_the_list(api_client, db_session, roles):
     """The list is the scope's, which is not the same as listing every pick
     ever made: a role the person's own narrowing puts outside the net goes,

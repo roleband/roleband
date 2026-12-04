@@ -729,8 +729,13 @@ async def facets(
         domain_counts[UNCLASSIFIED_KEY] = unclassified
 
     # Location options follow the saved Settings scope, so the board filter and
-    # the tracked-locations axis stay one concept.
-    enabled_locations = await get_enabled_locations(session)
+    # the tracked-locations axis stay one concept. Top picks offers the places
+    # of the scope its own counts are over, or a place it picked a role at
+    # would count under an option the column does not carry.
+    enabled_locations = (
+        set((await picks_scope.read(session)).places) if top_picks
+        else await get_enabled_locations(session)
+    )
 
     off_board = set(hidden)
     by_company = await grouped(Job.company)
