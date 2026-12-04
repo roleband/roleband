@@ -141,11 +141,15 @@ describe("TopPicksOnboarding before the conversation saves anything", () => {
     expect(screen.getByText(msg("picks-onboard-waiting"))).toHaveAttribute("role", "status");
   });
 
-  it("claims no connection from a host's own files while assistant apps may not connect", async () => {
+  it("takes the sentence from a host's files while assistant apps may not connect, and claims no connection", async () => {
     agentAccess.mockResolvedValue(access({ "claude-code": { connection: "connected" } }, false));
     renderOnboarding();
     await settle();
     expect(screen.getByRole("checkbox", { name: msg("ai-assistants-card-allow-assistant-apps-to-connect") })).not.toBeChecked();
+    // The files are in order either way, so the command is not asked for again.
+    expect(copyField(SHORT)).toBeVisible();
+    expect(queryCopyField(SENTENCE)).toBeNull();
+    expect(screen.queryByRole("button", { name: msg("picks-onboard-terminal") })).toBeNull();
     const live = screen.getByText(msg("picks-onboard-waiting"));
     expect(live).toBeVisible();
     expect(live).not.toHaveClass("is-connected");

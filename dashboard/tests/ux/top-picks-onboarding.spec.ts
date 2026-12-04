@@ -123,10 +123,14 @@ test.describe("before the setup conversation saves anything", () => {
     await expect(page.getByText(msg("picks-onboard-waiting"))).toBeVisible();
   });
 
-  test("an installed assistant is not called connected while assistant apps may not connect", async ({ page }) => {
+  test("an installed assistant keeps the short sentence and is still not called connected while assistant apps may not connect", async ({ page }) => {
     await installOnboarding(page, { picks: picksStateFixture(), access: { ...connected(), enabled: false, allow_writes: false } });
     await page.goto("/top-picks");
     await expect(page.getByRole("checkbox", { name: msg("ai-assistants-card-allow-assistant-apps-to-connect") })).not.toBeChecked();
+    // The files are in order either way, so the command is not asked for again.
+    await expect(copyField(page, SHORT)).toBeVisible();
+    await expect(copyField(page, SENTENCE)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: msg("picks-onboard-terminal") })).toHaveCount(0);
     const live = onboarding(page).locator("p.picks-onboard-live");
     await expect(live).toHaveText(msg("picks-onboard-waiting"));
     await expect(live).not.toHaveClass(/is-connected/);
