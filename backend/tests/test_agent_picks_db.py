@@ -328,6 +328,26 @@ async def test_paging_needs_write_access_and_get_cannot_hand_out_a_batch(api_cli
 # --------------------------------------------------------------------------- #
 
 
+async def test_decide_answers_with_the_ceiling_as_it_stands_once_its_own_picks_are_in(api_client, workspace):
+    """A run of several batches judges against the count `decide` hands back,
+    not the one `begin` gave: the second batch would otherwise read a ceiling
+    the first has already spent, and measure against a stale weakest pick."""
+    jobs = workspace["jobs"]
+    run = await _begin(api_client)
+    assert run["budget"]["picks_this_period"] == 0, "nothing picked yet this period"
+
+    first = _data(*await _decide(api_client, run, [_pick(jobs["staff"])]))
+    second = _data(*await _decide(api_client, run, [_pick(jobs["principal"])], key="a-second-batch"))
+
+    assert first["budget"]["picks_this_period"] == 1, "its own pick counts"
+    assert second["budget"]["picks_this_period"] == 2
+    assert second["budget"]["count"] == run["budget"]["count"], "the ceiling itself is unchanged"
+    # The count alone. This operation's receipt outlives Remove, so an answer
+    # that carried the picks would leave the person's own words behind in it.
+    assert "picks" not in second["budget"]
+    assert "210,000" not in str(second), "nothing here quotes the person"
+
+
 async def test_a_pick_with_one_reason_is_refused_and_the_rest_of_the_batch_is_saved(api_client, db_session, workspace):
     jobs = workspace["jobs"]
     run = await _begin(api_client)

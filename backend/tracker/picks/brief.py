@@ -232,7 +232,11 @@ def period_start(budget: Budget, now: datetime) -> datetime:
     Local, not UTC, because a person asking for ten a day means their day. A
     week starts on Monday."""
     local = now.astimezone(local_zone())
-    midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
+    # fold=0 names the first of a repeated local time. `replace` keeps the fold
+    # it is given, and where summer time ends at midnight that hour runs twice,
+    # so the second one would put the boundary an hour late and drop the picks
+    # made in the first.
+    midnight = local.replace(hour=0, minute=0, second=0, microsecond=0, fold=0)
     if budget.per == "day":
         return midnight.astimezone(UTC)
     if budget.per == "week":

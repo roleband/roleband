@@ -514,6 +514,20 @@ async def test_the_period_a_ceiling_counts_over_starts_in_the_persons_own_day(pe
     assert start <= friday_just_after_midnight
 
 
+async def test_the_day_starts_at_the_first_midnight_where_the_clocks_turn_it_back(monkeypatch):
+    """Where summer time ends at midnight, that hour runs twice. The day starts
+    at the first of them, so a pick made inside the repeated hour still counts
+    against the ceiling; the second would cut the window an hour late and lose
+    every pick made before it."""
+    monkeypatch.setenv("TZ", "Atlantic/Azores")
+    inside_the_repeated_hour = datetime(2026, 10, 25, 1, 30, tzinfo=UTC)
+
+    start = briefs.period_start(briefs.Budget(count=1, per="day"), inside_the_repeated_hour)
+
+    assert start == datetime(2026, 10, 25, 0, 0, tzinfo=UTC)
+    assert start < datetime(2026, 10, 25, 0, 30, tzinfo=UTC), "a pick in the first midnight hour is inside the day"
+
+
 async def test_a_ceiling_is_refused_above_what_anyone_would_read():
     with pytest.raises(ValidationError):
         briefs.Budget(count=101, per="day")

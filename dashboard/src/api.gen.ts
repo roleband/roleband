@@ -5571,6 +5571,25 @@ export interface components {
             /** Url */
             url: string;
         };
+        /**
+         * Budget
+         * @description The ceiling a run keeps to, and how much of this period it holds.
+         *
+         *     The person sets the rate and its period: ten a day for someone between
+         *     roles, one a month for someone who is barely looking. `picks_this_period`
+         *     counts the picks since the period began, so a day's ceiling is spent on
+         *     that day alone.
+         */
+        Budget: {
+            /** Count */
+            count: number;
+            /** Per */
+            per: string;
+            /** Per Month */
+            per_month: number;
+            /** Picks This Period */
+            picks_this_period: number;
+        };
         /** CalendarInterview */
         CalendarInterview: {
             /** All Day */
@@ -6887,6 +6906,7 @@ export interface components {
         };
         /** DecideResult */
         DecideResult: {
+            budget: components["schemas"]["Budget"];
             /** Picks */
             picks: number;
             /** Refused */

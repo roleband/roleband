@@ -792,7 +792,7 @@ Nothing else about folders, models, keys or scheduled tasks reaches them.
 | A CV and a LinkedIn export | Take both; the newer fact wins; ask when they disagree on something that matters |
 | Will not share pay | Skip it, use the pay floor if there is one, add no pay rule |
 | "Just the highest pay at the biggest names" | Respect it; ask once for hard rules; build the brief as stated |
-| Wants many roles | Set the ceiling they ask for, up to ten a day; nothing rations it. Where their rules leave fewer than that, say so as a fact. The Radar shows every role that passes their filters, picks or not |
+| Wants many roles | Set the ceiling they ask for, up to 100 in one period; nothing rations it. Where their rules leave fewer than that, say so as a fact. The Radar shows every role that passes their filters, picks or not |
 | "Only if extraordinary" | A low ceiling, a few a month; record that a role must beat the current one on at least two things that matter |
 | Answers that conflict | Raise it right after the answer that causes it, as "Ask when unsure" says |
 | Asks you to apply or write to a recruiter | Not part of this |

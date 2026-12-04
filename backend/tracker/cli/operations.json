@@ -19010,6 +19010,37 @@
    "operation": "picks.decide",
    "output_schema": {
     "$defs": {
+     "Budget": {
+      "additionalProperties": false,
+      "description": "The ceiling a run keeps to, and how much of this period it holds.\n\nThe person sets the rate and its period: ten a day for someone between\nroles, one a month for someone who is barely looking. `picks_this_period`\ncounts the picks since the period began, so a day's ceiling is spent on\nthat day alone.",
+      "properties": {
+       "count": {
+        "title": "Count",
+        "type": "integer"
+       },
+       "per": {
+        "title": "Per",
+        "type": "string",
+        "x-text": "code"
+       },
+       "per_month": {
+        "title": "Per Month",
+        "type": "integer"
+       },
+       "picks_this_period": {
+        "title": "Picks This Period",
+        "type": "integer"
+       }
+      },
+      "required": [
+       "count",
+       "per",
+       "picks_this_period",
+       "per_month"
+      ],
+      "title": "Budget",
+      "type": "object"
+     },
      "VerdictItem": {
       "additionalProperties": false,
       "properties": {
@@ -19061,6 +19092,9 @@
     },
     "additionalProperties": false,
     "properties": {
+     "budget": {
+      "$ref": "#/$defs/Budget"
+     },
      "picks": {
       "minimum": 0,
       "title": "Picks",
@@ -19094,7 +19128,8 @@
      "saved",
      "refused",
      "picks",
-     "results"
+     "results",
+     "budget"
     ],
     "title": "DecideResult",
     "type": "object"

@@ -462,6 +462,12 @@ class DecideResult(Shape):
     refused: int = Field(ge=0)
     picks: int = Field(ge=0)
     results: list[VerdictItem]
+    #: The ceiling and the count once these verdicts are in. The next batch
+    #: judges against this, not against the count `begin` gave: a run with
+    #: several batches would otherwise read a number it has already spent.
+    #: The count alone, never the picks themselves: this operation's receipt
+    #: outlives Remove, so nothing here may quote the person.
+    budget: Budget
 
 
 class FinishInput(Shape):
@@ -1120,11 +1126,17 @@ async def decide(session: AsyncSession, params: DecideInput, *, now: datetime | 
         ],
         body=body, active_version=active.version if active is not None else -1, now=now,
     )
+    # Read after the verdicts are saved, so the answer counts them.
+    budget = body.budget or DEFAULT_BUDGET
+    period = await verdicts.picks_since(session, briefs.period_start(budget, now))
     return DecideResult(
         run=run.id,
         saved=sum(item.saved for item in saved),
         refused=sum(not item.saved for item in saved),
         picks=sum(item.saved and item.verdict == "pick" for item in saved),
+        budget=Budget(
+            count=budget.count, per=budget.per, picks_this_period=len(period), per_month=budget.per_month,
+        ),
         results=[
             VerdictItem(
                 job=item.job, verdict=item.verdict, outcome="saved" if item.saved else "refused",

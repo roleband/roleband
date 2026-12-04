@@ -39,6 +39,17 @@ Stop at the first step that settles it.
    `data.budget.picks_this_period` has reached `data.budget.count` does the
    ceiling bite: then a role is a pick only if it is clearly stronger than the
    weakest of `data.budget.picks`, and otherwise a near miss.
+
+   **Count your own picks as you make them.** The budget `picks begin` gave is
+   the state before this run, and the batch in your hands has spent none of it
+   yet. Every pick you decide counts towards the ceiling for the postings after
+   it, in this batch and in every later one, and joins the picks they are
+   measured against: the set to compare with is `data.budget.picks` from
+   `picks begin` plus the picks you have made since. `picks decide` answers
+   with `data.budget` as it stands once its verdicts are in, so take the count
+   from the newest answer rather than from `picks begin`, and a run of several
+   batches never judges against a number it has already spent. That answer
+   carries the count alone, since your own picks are already in your hands.
 7. **The second look.** Before any pick:
    `roleband opportunities get ID --view detail --json`,
    `roleband opportunities history ID --json`, and
