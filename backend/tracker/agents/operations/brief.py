@@ -118,7 +118,11 @@ class BriefPatchInput(Shape):
     examples: list[dict[str, Any]] | None = Field(
         default=None, description="Postings they reacted to: job, reaction (wanted, unwanted, close), reason.",
     )
-    budget: int | None = Field(default=None, description="Picks a month.")
+    budget: dict[str, Any] | int | None = Field(
+        default=None,
+        description="How many picks the person wants and over what stretch: count, and per (day, week or month). "
+        "A plain number is read as picks a month, as briefs held it before periods.",
+    )
     gaps: list[str] | None = Field(default=None, description="What is not known.")
     calibrated: bool | None = None
     proposed_rules: list[dict[str, Any]] | None = Field(

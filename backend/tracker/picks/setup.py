@@ -10,6 +10,12 @@ and any assistant can resume where another stopped.
 open role they are deferred: setup goes on past them and they stay named in
 `deferred`.
 
+`calibration` is the one stage the person may decline: the trial judges the
+same roles for real, so cards shown beforehand are an offer, not a stage
+everyone walks through. Declining saves `examples` empty, which is what ends
+the stage, so a decline is told apart from never having been asked and nobody
+is asked twice.
+
 `stored` reads the facts for `progress`; `picks.status` and the dashboard's
 `GET /api/picks/state` both read setup through it, so the two cannot disagree.
 """
@@ -131,8 +137,6 @@ def progress(facts: Facts) -> Progress:
         if step == "background":
             return facts.background_confirmed
         if step in BRIEF_STEPS:
-            if step == "calibration":
-                return bool(facts.body.examples)
             return all(part in saved for part in BRIEF_STEPS[step])
         if step == "confirm":
             return facts.has_active_brief

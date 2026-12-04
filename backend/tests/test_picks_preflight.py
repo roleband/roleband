@@ -289,7 +289,7 @@ async def test_too_few_roles_for_the_budget_names_what_removes_the_most(api_clie
         job.first_seen, job.last_seen, job.in_scope = now - timedelta(hours=5), now, False
         db_session.add(job)
     await db_session.commit()
-    await _brief(api_client, budget=31)
+    await _brief(api_client, budget={"count": 31, "per": "month"})
 
     low = next(issue for issue in (await _preflight(api_client))["issues"] if issue["kind"] == "low_volume")
 
@@ -300,13 +300,31 @@ async def test_too_few_roles_for_the_budget_names_what_removes_the_most(api_clie
     assert low["removes_most"] == {"filter": "levels", "rule": None, "roles": 3}
 
 
+@pytest.mark.parametrize(("budget", "needed"), [
+    ({"count": 10, "per": "day"}, 300 * ROLES_PER_PICK),
+    ({"count": 10, "per": "week"}, 43 * ROLES_PER_PICK),
+    ({"count": 10, "per": "month"}, 10 * ROLES_PER_PICK),
+])
+async def test_the_supply_a_ceiling_needs_is_its_rate_over_a_month_not_its_bare_count(
+    api_client, roles, budget, needed,
+):
+    """Ten a day and ten a month ask for the same count and a different supply.
+    The supply counted is four weeks of arrivals, so the rate has to be read
+    over a month before the two are compared."""
+    await _brief(api_client, budget=budget)
+
+    low = next(issue for issue in (await _preflight(api_client))["issues"] if issue["kind"] == "low_volume")
+
+    assert low["needed"] == needed
+
+
 async def test_a_brief_with_no_budget_is_held_to_the_default_and_no_brief_to_none(api_client, roles):
     assert "low_volume" not in _kinds(await _preflight(api_client)), "no brief, no budget to fall short of"
 
     await _brief(api_client, urgency="open")
     low = next(issue for issue in (await _preflight(api_client))["issues"] if issue["kind"] == "low_volume")
 
-    assert low["needed"] == DEFAULT_BUDGET * ROLES_PER_PICK
+    assert low["needed"] == DEFAULT_BUDGET.per_month * ROLES_PER_PICK
     assert low["affects"] == low["needed"] - (4 + 4)
 
 
@@ -314,7 +332,7 @@ async def test_the_supply_counts_each_role_that_arrived_and_rounds_only_the_rate
     """Six roles in four weeks is one and a half a week: the supply counts six,
     and only the rate shown is rounded."""
     await _more_roles(db_session, 2)
-    await _brief(api_client, budget=31)
+    await _brief(api_client, budget={"count": 31, "per": "month"})
 
     low = next(issue for issue in (await _preflight(api_client))["issues"] if issue["kind"] == "low_volume")
 
@@ -334,7 +352,7 @@ _DIRECTOR = {"form": "min_level", "level": "director_plus"}
      {"filter": "roles", "rule": None, "roles": 1}),
 ])
 async def test_a_rule_names_only_the_roles_dropping_it_would_add(api_client, roles, rules, removes_most):
-    await _brief(api_client, budget=31, rules=rules)
+    await _brief(api_client, budget={"count": 31, "per": "month"}, rules=rules)
 
     low = next(issue for issue in (await _preflight(api_client))["issues"] if issue["kind"] == "low_volume")
 

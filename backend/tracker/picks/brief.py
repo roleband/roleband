@@ -20,19 +20,27 @@ Nothing here commits: the caller owns the transaction.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from math import ceil
 from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.db.models import PickBrief, PickRun
 from tracker.picks.lock import lock_picks
+from tracker.platform.local_zone import local_zone
 from tracker.schema import LEVEL_BAND_ORDER, WorkplaceType
 from tracker.settings_store import get_top_picks_settings
 
 Urgency = Literal["not_looking", "open", "active", "between_roles"]
 MadeBy = Literal["person", "routine"]
+#: The stretch of time a budget's count is spent over.
+Period = Literal["day", "week", "month"]
+PERIOD_DAYS: dict[Period, int] = {"day": 1, "week": 7, "month": 30}
+#: The days a month's budget is counted over, for a rate given in another period.
+DAYS_PER_MONTH = 30
 #: The work modes a posting can state; `unknown` is the absence of one.
 WORK_MODES = tuple(mode.value for mode in WorkplaceType if mode is not WorkplaceType.UNKNOWN)
 
@@ -191,6 +199,47 @@ class Example(_Part):
     reason: Line
 
 
+class Budget(_Part):
+    """How many picks the person wants, and over what stretch of time.
+
+    A ceiling the person sets, not a quota to fill: a role that clears the bar
+    is a pick until the ceiling is reached, and past it only a role stronger
+    than the weakest of the period takes a place. Someone between roles can ask
+    for ten a day; someone who is not looking can ask for one a month. The
+    period is what they said, so a day's ceiling is a day's and a burst of
+    picks cannot spend the rest of the month.
+    """
+
+    count: int = Field(gt=0, le=100, description="Picks in one period.")
+    per: Period = "month"
+
+    @property
+    def per_month(self) -> int:
+        """The same rate over a month, for counting supply. Rounded up, so a
+        rate never asks for less than it means."""
+        return ceil(self.count * DAYS_PER_MONTH / PERIOD_DAYS[self.per])
+
+
+def _budget(value: Any) -> Any:
+    """A plain number is picks a month, as briefs stored it before periods."""
+    return {"count": value, "per": "month"} if isinstance(value, int) and not isinstance(value, bool) else value
+
+
+def period_start(budget: Budget, now: datetime) -> datetime:
+    """The start of the period `now` falls in, in the person's own day: the
+    picks since then are the ones the ceiling counts.
+
+    Local, not UTC, because a person asking for ten a day means their day. A
+    week starts on Monday."""
+    local = now.astimezone(local_zone())
+    midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
+    if budget.per == "day":
+        return midnight.astimezone(UTC)
+    if budget.per == "week":
+        return (midnight - timedelta(days=midnight.weekday())).astimezone(UTC)
+    return midnight.replace(day=1).astimezone(UTC)
+
+
 class BriefBody(_Part):
     """Every part of a brief. A part absent from a stored body was never saved."""
 
@@ -202,15 +251,19 @@ class BriefBody(_Part):
     targets: Targets | None = None
     direction: Direction | None = None
     examples: list[Example] | None = Field(default=None, max_length=60)
-    budget: int | None = Field(default=None, ge=1, le=31, description="Picks a month.")
+    budget: Annotated[Budget, BeforeValidator(_budget)] | None = Field(
+        default=None, description="How many picks the person wants, and over what period."
+    )
     gaps: list[Line] | None = Field(default=None, max_length=20)
     calibrated: bool | None = None
     proposed_rules: list[ProposedRule] | None = Field(default=None, max_length=20)
 
 
 PARTS: tuple[str, ...] = tuple(BriefBody.model_fields)
-#: The budget a brief with none saved is judged against.
-DEFAULT_BUDGET = 3
+#: The budget a brief with none saved is judged against. It is what the person
+#: has not chosen yet, so it is small; the setup conversation offers a rate
+#: that follows how actively they are looking.
+DEFAULT_BUDGET = Budget(count=3, per="month")
 
 
 class BriefError(Exception):

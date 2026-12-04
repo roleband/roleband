@@ -32,9 +32,13 @@ Stop at the first step that settles it.
 
    A role that is `weaker` than the baseline is never a pick.
 
-6. **Within the budget?** If `data.budget.picks_this_month` has reached
-   `data.budget.per_month`, it is a pick only if it is clearly stronger than
-   the weakest of `data.budget.picks`. Otherwise a near miss.
+6. **Within the ceiling?** The person set how many picks they want and over
+   what stretch: `data.budget.count` every `data.budget.per` (`day`, `week` or
+   `month`). It is a ceiling, not a quota. Never lower the bar to reach it, and
+   never hold a role back while there is room. Only when
+   `data.budget.picks_this_period` has reached `data.budget.count` does the
+   ceiling bite: then a role is a pick only if it is clearly stronger than the
+   weakest of `data.budget.picks`, and otherwise a near miss.
 7. **The second look.** Before any pick:
    `roleband opportunities get ID --view detail --json`,
    `roleband opportunities history ID --json`, and

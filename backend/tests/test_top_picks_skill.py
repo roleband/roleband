@@ -362,10 +362,13 @@ def test_the_example_reason_fits_the_engines_form():
 
 
 def test_the_daily_limit_and_the_trial_are_the_engines():
-    setup = FILES["setup.md"]
+    """The numbers the files state are the engine's. Read over the line breaks:
+    a sentence that says the right number is right however it is wrapped."""
+    setup = " ".join(FILES["setup.md"].split())
+    skill = " ".join(FILES["SKILL.md"].split())
     assert f"You read at most {DAILY_CAP_DEFAULT:,} roles a day" in setup
     assert f"from 1 to {DAILY_CAP_MAX:,}" in setup
-    assert f"{DAILY_CAP_DEFAULT:,} a day unless they\nchanged it" in FILES["SKILL.md"]
+    assert f"{DAILY_CAP_DEFAULT:,} a day unless they changed it" in skill
     assert f"It hands up to {TRIAL_CAP} open roles" in setup
 
 
@@ -475,6 +478,47 @@ def test_no_file_carries_an_em_dash(name):
     assert "—" not in FILES[name]
 
 
+#: Phrases "### The voice" forbids: consultant and form language that reads as
+#: a framework being applied to the person rather than someone talking to them.
+_NOT_THE_VOICE = (
+    "what would have to be true", "walk me through", "on a scale of", "let's unpack",
+    "to better understand", "which best describes", "thanks for sharing",
+    "a step down", "sideways", "how far would you", "how far are you",
+)
+
+
+def test_no_question_falls_back_into_consultant_or_form_language():
+    """The voice rule names the phrases it forbids; this is the control that
+    none of them is in use. The rule's own list is where they are allowed to
+    appear, so it is excluded."""
+    for name, text in FILES.items():
+        body = text.replace(_section(text, "### The voice"), "") if "### The voice" in text else text
+        for phrase in _NOT_THE_VOICE:
+            assert phrase not in body.lower(), (name, phrase)
+
+
+_WORKED_OUT_NOT_ASKED = (
+    "which is closest to you right now",
+    "are you trying to change direction",
+    "how actively are you looking",
+)
+
+
+def test_the_facts_the_assistant_works_out_are_never_put_as_a_question():
+    """How actively they are looking, and whether they are changing direction,
+    are read off what the person says. Asking them to place themselves hands
+    back the work they are paying for, and nobody knows which label they are."""
+    for name, text in FILES.items():
+        for phrase in _WORKED_OUT_NOT_ASKED:
+            assert phrase not in text.lower(), (name, phrase)
+
+
+def test_setup_states_that_each_of_those_facts_is_derived_rather_than_merely_leaving_it_out():
+    setup = " ".join(FILES["setup.md"].split())
+    assert "You work it out; you never ask for it" in setup, "urgency"
+    assert "never ask them whether they are changing direction" in setup, "direction"
+
+
 def test_the_source_is_the_folder_connect_installs():
     assert Path(FOLDER).name == TOP_PICKS_SKILL.name
 
@@ -535,12 +579,21 @@ def test_a_scope_change_is_sent_only_after_the_same_change_as_a_dry_run():
     assert "On their yes, and only then, send the same change without `dry_run`" in confirm
 
 
-def test_the_progress_line_counts_the_steps_it_lists_in_the_engines_order():
-    presenting = _section(FILES["setup.md"], "## Presenting")
-    rows = re.findall(r"^\| (\d+) \| `([a-z_]+)` \|", presenting, re.MULTILINE)
-    assert [step for _, step in rows] == [step for step in STEPS if step not in ("connect", "done")]
-    assert [int(number) for number, _ in rows] == list(range(1, len(rows) + 1))
-    assert f"_Step [number] of {len(rows)} · [step name]_" in presenting
+@pytest.mark.parametrize("name", sorted(FILES))
+def test_no_file_gives_the_person_a_step_counter(name):
+    """The steps are how the assistant keeps its place, not a form's progress
+    bar. The file used to open every step with `_Step [number] of 11_` and
+    carry a numbered table of all of them, so these are the two forms a
+    counter comes back as."""
+    text = FILES[name]
+    assert re.search(r"^_Step .*_$", text, re.MULTILINE) is None, "a progress line template"
+    assert re.search(r"^\| \d+ \| `[a-z_]+` \|", text, re.MULTILINE) is None, "a numbered table of the steps"
+
+
+def test_setup_forbids_the_counter_rather_than_merely_leaving_it_out():
+    """A rule nobody wrote down comes back at the next edit: the absence above
+    has to be a rule the assistant reads, not an accident."""
+    assert "### No step counter" in FILES["setup.md"]
 
 
 def test_the_chat_templates_carry_placeholders_and_no_figures():
