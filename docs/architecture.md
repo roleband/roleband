@@ -1486,13 +1486,20 @@ leaves the pick rows, which name only the posting; the stall row goes with the
 mode. While the mode is on the daily digest is not written. The kinds and their
 words are in [copy.md](copy.md).
 
-**What the app reads.** `GET /api/jobs?top_picks=true` is the Radar's own list
-with one condition more: the role is a pick that stands and no current hard
-rule rules it out. Every filter, the search, each sort and the paging work as
-on the Radar; Newest orders by when the pick was made, and each row carries
+**What the app reads.** `GET /api/jobs?top_picks=true` is the Radar's list
+over the top picks scope, with one condition more: the role is a pick that
+stands and no current hard rule rules it out. The scope is the one the judge
+read (`picks/scope.row_gate` in place of `jobs.in_scope`, asked of the row and
+of the peers that may represent its place set), so a pick the person's wider
+net reached is listed where they read their picks, whatever the Board's filters
+hide; a role their own narrowing of the scope puts outside it goes, as a role
+the Board drops goes from the Board. Followed companies, hidden companies and
+Not for me stay shared. Every filter, the search, each sort and the paging work
+as on the Radar; Newest orders by when the pick was made, and each row carries
 `pick_reasons` and `picked_at`. Radar and Top picks send their Showing mode
 to `GET /api/facets` with the same `status` and `dismissed_only` values as the
-list. Top picks offers only what that list contains. The unqualified facets
+list, and the picks facets read the same scope as the list they describe. Top
+picks offers only what that list contains. The unqualified facets
 route counts open roles across the visible market. `GET /api/picks/state` answers the mode, its health,
 what waits, the week's reads and passes, the last check, the daily limit,
 whether a pick arrived since the person last opened Top picks (`unseen_pick`,

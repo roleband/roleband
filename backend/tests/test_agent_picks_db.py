@@ -2376,7 +2376,9 @@ async def test_picks_marked_not_for_me_list_with_the_assistants_reasons_and_the_
     assert "dismiss_reason" not in put_back[0], "a pick that stands carries no reason for removing it"
 
 
-async def test_a_role_the_radar_would_not_show_is_never_listed_as_a_pick(api_client, db_session, workspace):
+async def test_a_role_top_picks_should_not_show_is_never_listed_as_a_pick(api_client, db_session, workspace):
+    """Not for me, a hidden company, a role outside the scope top picks reads,
+    and a closed posting: each leaves the list, as it leaves the Radar."""
     jobs = workspace["jobs"]
     await _judged(api_client, workspace)
 
@@ -2398,9 +2400,18 @@ async def test_a_role_the_radar_would_not_show_is_never_listed_as_a_pick(api_cli
     assert await listed() == {jobs["staff"]}, "a hidden company's role is no pick to show"
     async with _fresh(db_session) as session:
         await session.execute(update(TrackedCompany).where(TrackedCompany.slug == "stripe").values(visible=True))
+        await session.commit()
+    # The scope the list reads is top picks' own, so the Board's projection
+    # alone no longer decides: a pick the person's own net still admits stays
+    # listed where they read their picks
+    # (`docs/decisions/0037-top-picks-reads-its-own-scope.md`).
+    async with _fresh(db_session) as session:
         await session.execute(update(Job).where(Job.id == jobs["staff"]).values(in_scope=False))
         await session.commit()
-    assert await listed() == {jobs["principal"]}, "nor one outside the saved scope"
+    assert await listed() == {jobs["staff"], jobs["principal"]}, "the Board's own flag does not decide here"
+    _data(*await _write(api_client, "PATCH", "/picks/scope", {"if_revision": 1, "remove_levels": ["staff"]}))
+    assert await listed() == {jobs["principal"]}, "a role the top picks scope leaves out is no pick to show"
+    _data(*await _write(api_client, "PATCH", "/picks/scope", {"if_revision": 2, "add_levels": ["staff"]}))
     async with _fresh(db_session) as session:
         await session.execute(update(Job).where(Job.id == jobs["staff"]).values(in_scope=True))
         await session.execute(update(Job).where(Job.id == jobs["principal"]).values(status="closed"))

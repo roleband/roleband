@@ -2,7 +2,8 @@
 
 The Board's scope decides what the person browses (`jobs.in_scope`); this
 scope decides which of the roles RoleBand holds the picks feed reads
-(`queue.feed_filters`). Changing one never changes the other.
+(`queue.feed_filters`), and which of the picks the Top picks list shows
+(`api/routers/jobs.py`). Changing one never changes the other.
 
 Until top picks first writes anything, the scope reads as the Board's, live
 (`source` `board`). The first write that reads or sets it (`brief.patch`,
