@@ -55,7 +55,15 @@ from tracker.agents.operations.outcomes import (
     outcome,
 )
 from tracker.db.inventory_store import write_inventory
-from tracker.db.models import AgentActivity, Job, JobPlaceSet, JobPlaceSetMember, ScrapeRun
+from tracker.db.models import (
+    AgentActivity,
+    AppSetting,
+    CommandReceipt,
+    Job,
+    JobPlaceSet,
+    JobPlaceSetMember,
+    ScrapeRun,
+)
 from tracker.db.queries.jobs import board_count_stmt
 from tracker.enrich.enricher import annotate
 from tracker.enrich.inventory import inventory_row
@@ -316,6 +324,50 @@ async def test_a_pick_the_scope_no_longer_admits_leaves_the_list(api_client, db_
     ok_data(*await patch_scope(api_client, if_revision=2, remove_levels=["senior"]))
 
     assert roles["senior"] not in await _list(api_client, top_picks=True)
+
+
+async def test_removing_top_picks_takes_the_scope_and_what_repeats_it(api_client, db_session, roles):
+    """The scope is the places and levels the person named during setup. When
+    they remove top picks it goes, and so do the receipt and the Activity row
+    of the change that saved it: a setup after that starts from the Board as it
+    stands then, not from what they said the last time."""
+    await _set_up(api_client)
+    ok_data(*await patch_scope(api_client, if_revision=1, add_places=["new_york"]))
+    db_session.expire_all()
+    stored = await db_session.get(AppSetting, picks_scope.SCOPE_KEY)
+    assert stored is not None and "new_york" in str(stored.value)
+    held = (await db_session.scalars(select(CommandReceipt))).all()
+    logged = (await db_session.scalars(select(AgentActivity).where(
+        AgentActivity.operation == "picks.scope.patch", AgentActivity.kind == "change",
+    ))).all()
+    # Before the removal both repeat the place, so their absence after it means something.
+    assert "new_york" in str([row.result for row in held if row.operation == "picks.scope.patch"])
+    assert "new_york" in str([row.changes for row in logged])
+    # The Board the setup copied is not the Board now.
+    assert (await api_client.put("/api/settings", json={
+        **BOARD, "enabled_location_groups": ["new_york"],
+    })).status_code == 200
+
+    assert (await api_client.delete("/api/picks/setup")).status_code == 200
+
+    db_session.expire_all()
+    assert await db_session.get(AppSetting, picks_scope.SCOPE_KEY) is None, "nothing of the scope is stored"
+    left = (await db_session.scalars(select(CommandReceipt))).all()
+    rows = (await db_session.scalars(select(AgentActivity).where(
+        AgentActivity.operation == "picks.scope.patch",
+    ))).all()
+    assert "picks.scope.patch" not in {row.operation for row in left}
+    assert rows == [], "nor on the screen that lists what was changed"
+
+    gone = await _scope(api_client)
+    assert (gone["source"], gone["revision"]) == ("board", 0)
+    assert gone["filters"]["places"] == ["new_york"], "it follows the Board again, as it stands now"
+
+    await _set_up(api_client)
+
+    fresh = await _scope(api_client)
+    assert (fresh["source"], fresh["revision"]) == ("copied_from_board", 1)
+    assert fresh["filters"]["places"] == ["new_york"], "a setup after the removal copies the Board it finds"
 
 
 async def test_unstated_levels_pass_until_the_person_leaves_them_out(api_client, roles):

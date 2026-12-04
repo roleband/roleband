@@ -28,13 +28,13 @@ from __future__ import annotations
 import base64
 import binascii
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.operations.descriptor import DataClass, OperationDescriptor
@@ -202,6 +202,24 @@ def refused_entry(operation: str, code: str, category: str | None, *, group: str
         (category,) if category in CATEGORY_NAMES else (), refusal=code,
         action_group=group if group in GROUP_NAMES else None,
     )
+
+
+async def forget(session: AsyncSession, operations: Collection[str]) -> int:
+    """Delete the Activity rows of `operations` and say how many went.
+
+    A change's row lists the values it wrote, before and after, so the rows of
+    the writes that saved something about the person hold it too. When the
+    person removes what those writes saved, these rows go with it: the screen
+    is their record of what an assistant did with their own facts, and keeping
+    the facts after they asked for them to go would make it the one place that
+    still holds them.
+    """
+    if not operations:
+        return 0
+    removed = await session.execute(
+        delete(AgentActivity).where(AgentActivity.operation.in_(list(operations)))
+    )
+    return removed.rowcount or 0
 
 
 async def last_calls(session: AsyncSession) -> dict[str, datetime]:

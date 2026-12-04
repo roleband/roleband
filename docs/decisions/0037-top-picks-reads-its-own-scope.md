@@ -26,6 +26,9 @@ changes a filter, the assistant also has to say how many roles it hides.
   `picks.begin`, `picks.scope.patch`) the scope reads as the Board's, live. That
   write stores a copy of the Board's scope as it stands, so nothing changes for
   anyone the day the scope appears, and from then on the two are independent.
+  Removing the setup (`DELETE /api/picks/setup`) drops that copy with the
+  brief: the scope follows the Board again, and a setup after it copies the
+  Board as it stands then, which is what a first copy means.
 - **Shared, not copied:** followed and hidden companies, Not for me, and the
   learned per-company exclusions. The scope narrows within what RoleBand scans.
   The Board's pay floor is the Board's alone; pay belongs to the brief's rules.
@@ -56,8 +59,8 @@ changes a filter, the assistant also has to say how many roles it hides.
   stack once and skip a closed case, and the search does none of these. Counts
   beyond the Board have no Board search to equal.
 - `backend/tests/test_picks_scope.py` holds the copy, the independence both
-  ways, the pick the Board's filters would hide, the dry run, the refusals and
-  the undo;
+  ways, the pick the Board's filters would hide, the dry run, the refusals, the
+  undo and what a removal takes;
   `backend/tests/test_picks_preflight.py` holds the issues and their counts.
 
 ## Alternatives considered

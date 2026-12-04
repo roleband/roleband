@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tracker.db.models import PickBrief, PickRun
 from tracker.picks import background, queue, runs, verdicts
 from tracker.picks import brief as briefs
+from tracker.picks import scope as picks_scope
 from tracker.picks.health import Health, health
 from tracker.picks.lock import lock_picks
 from tracker.settings_store import (
@@ -87,6 +88,10 @@ async def remove(session: AsyncSession, now: datetime, *, directory: Path | None
         briefs=await briefs.remove_all(session), readings=readings, documents=documents,
         verdicts=await verdicts.forget_reasons(session, now),
     )
+    # The stored scope is the places and levels the person named during setup.
+    # It goes with the brief, so the next setup copies the Board as it stands
+    # then (`docs/decisions/0037-top-picks-reads-its-own-scope.md`).
+    await picks_scope.forget(session)
     await update_top_picks_settings(
         session, state="never_set_up", enabled_at=None, routine_host=None, schedule=None,
         daily_cap=DAILY_CAP_DEFAULT, last_opened_at=None, brief_revision_floor=floor,

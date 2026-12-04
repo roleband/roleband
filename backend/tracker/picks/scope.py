@@ -46,7 +46,7 @@ from tracker.levels import all_band_slugs
 from tracker.picks.lock import lock_picks
 from tracker.schema import WorkplaceType
 from tracker.scope.projection import saved_scope
-from tracker.settings_store import set_setting_dict
+from tracker.settings_store import delete_setting, set_setting_dict
 from tracker.taxonomy import slug_history
 from tracker.taxonomy.locations import all_location_group_slugs, canonical_location_slugs
 from tracker.taxonomy.role_answers import RoleAnswer, dump_answers, parse_answers
@@ -198,6 +198,18 @@ async def ensure_copied(session: AsyncSession, now: datetime) -> PicksScope:
     copied = replace(await board_scope(session), source="copied_from_board", copied_at=now, revision=1)
     await set_setting_dict(session, SCOPE_KEY, _stored_value(copied))
     return copied
+
+
+async def forget(session: AsyncSession) -> None:
+    """Drop the stored copy, so the scope follows the Board again.
+
+    The person's removal of top picks takes this with the brief: the copy holds
+    the places and levels they named during setup, and a setup after it starts
+    from the Board as it stands then, which is what a first copy means. Takes
+    the picks lock, as every writer of the scope does.
+    """
+    await lock_picks(session)
+    await delete_setting(session, SCOPE_KEY)
 
 
 def as_saved(scope: PicksScope, now: datetime) -> PicksScope:
