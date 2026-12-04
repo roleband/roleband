@@ -194,10 +194,8 @@ picks-onboard-works-with = Works with Claude Code and Codex
 picks-onboard-sentence = Run `roleband connect --apply`, then set up my top picks.
 # kind=status note="Said to an assistant that is already connected; lower case, as typed in a chat. It names the app so a fresh chat knows what it is about: keep RoleBand as written"
 picks-onboard-sentence-connected = set up my top picks in RoleBand
-# kind=status note="Live: no assistant has connected yet"
+# kind=status note="Live: setup has not begun in an assistant yet"
 picks-onboard-waiting = Waiting for your assistant
-# kind=sentence note="Live: an assistant has connected; $host is its name"
-picks-onboard-connected = { $host } is connected. Its progress shows here.
 # kind=link note="Shows the command to run in Terminal in place of the sentence"
 picks-onboard-terminal = Or run the command in Terminal
 # kind=sentence note="Under the steps: the time it takes, what the connection allows, and where the person's data goes"

@@ -129,7 +129,6 @@ picks-onboard-works-with = Funciona con Claude Code y Codex
 picks-onboard-sentence = Ejecuta `roleband connect --apply` y luego configura mis destacados.
 picks-onboard-sentence-connected = configura mis destacados en RoleBand
 picks-onboard-waiting = Esperando a tu asistente
-picks-onboard-connected = { $host } está conectado. Su progreso aparece aquí.
 picks-onboard-terminal = O ejecuta el comando en Terminal
 picks-onboard-footnote = Unos diez minutos, con el plan que ya tienes. Permite que tu asistente ejecute roleband sin preguntar. Tu CV y los { -role(num: "other") } que lee van al modelo de tu asistente.
 picks-onboard-in-terminal = En Terminal, para

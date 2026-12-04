@@ -129,15 +129,30 @@ describe("TopPicksOnboarding before the conversation saves anything", () => {
     );
   });
 
-  it("asks a connected assistant only for setup, and says it is connected", async () => {
+  it("asks a connected assistant only for setup, and keeps waiting on it to begin", async () => {
     agentAccess.mockResolvedValue(access({ "claude-code": { connection: "connected" } }));
     renderOnboarding();
     await settle();
     expect(copyField(SHORT)).toBeVisible();
     expect(queryCopyField(SENTENCE)).toBeNull();
-    expect(screen.getByText(msg("picks-onboard-connected", { host: "Claude Code" }))).toBeVisible();
-    expect(screen.queryByText(msg("picks-onboard-waiting"))).toBeNull();
     expect(screen.queryByRole("button", { name: msg("picks-onboard-terminal") })).toBeNull();
+    // Setup has still said nothing, so the foot waits: a host's files say it
+    // is installed, never that it is at work here.
+    expect(screen.getByText(msg("picks-onboard-waiting"))).toHaveAttribute("role", "status");
+  });
+
+  it("takes the sentence from a host's files while assistant apps may not connect, and claims no connection", async () => {
+    agentAccess.mockResolvedValue(access({ "claude-code": { connection: "connected" } }, false));
+    renderOnboarding();
+    await settle();
+    expect(screen.getByRole("checkbox", { name: msg("ai-assistants-card-allow-assistant-apps-to-connect") })).not.toBeChecked();
+    // The files are in order either way, so the command is not asked for again.
+    expect(copyField(SHORT)).toBeVisible();
+    expect(queryCopyField(SENTENCE)).toBeNull();
+    expect(screen.queryByRole("button", { name: msg("picks-onboard-terminal") })).toBeNull();
+    const live = screen.getByText(msg("picks-onboard-waiting"));
+    expect(live).toBeVisible();
+    expect(live).not.toHaveClass("is-connected");
   });
 
   it("keeps the whole sentence for an assistant whose connection needs the command again", async () => {

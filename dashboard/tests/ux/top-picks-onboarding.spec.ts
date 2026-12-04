@@ -118,8 +118,22 @@ test.describe("before the setup conversation saves anything", () => {
     const short = msg("picks-onboard-sentence-connected");
     await expect(copyField(page, short)).toBeVisible({ timeout: 10_000 });
     await expect(copyField(page, SENTENCE)).toHaveCount(0);
-    await expect(page.getByText(msg("picks-onboard-connected", { host: msg("picks-host", { host: "claude-code" }) }))).toBeVisible();
     await expect(page.getByRole("button", { name: msg("picks-onboard-terminal") })).toHaveCount(0);
+    // An installed host has still begun nothing: the foot waits either way.
+    await expect(page.getByText(msg("picks-onboard-waiting"))).toBeVisible();
+  });
+
+  test("an installed assistant keeps the short sentence and is still not called connected while assistant apps may not connect", async ({ page }) => {
+    await installOnboarding(page, { picks: picksStateFixture(), access: { ...connected(), enabled: false, allow_writes: false } });
+    await page.goto("/top-picks");
+    await expect(page.getByRole("checkbox", { name: msg("ai-assistants-card-allow-assistant-apps-to-connect") })).not.toBeChecked();
+    // The files are in order either way, so the command is not asked for again.
+    await expect(copyField(page, SHORT)).toBeVisible();
+    await expect(copyField(page, SENTENCE)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: msg("picks-onboard-terminal") })).toHaveCount(0);
+    const live = onboarding(page).locator("p.picks-onboard-live");
+    await expect(live).toHaveText(msg("picks-onboard-waiting"));
+    await expect(live).not.toHaveClass(/is-connected/);
   });
 
   test("with assistant apps off, its switch comes first and turns them on with writes", async ({ page }) => {
