@@ -170,15 +170,19 @@ class Removal(Shape):
 
 
 class LowVolume(_Issue):
-    """Too few roles for the budget (the brief's, else the default): the open
-    roles now and four weeks of arrivals fall short of `needed`. `affects` is
-    the shortfall. Not raised before setup writes a brief."""
+    """Fewer roles than the ceiling the person set could fill: the open roles
+    now and four weeks of arrivals fall short of `needed`. `affects` is the
+    shortfall. Not raised before setup writes a brief.
+
+    It is not a fault and not a reason to lower the bar. A ceiling is what the
+    person will read at most, so falling short of it only means most periods
+    hold fewer picks than that. Say what their bar leaves and let them decide."""
 
     kind: Literal["low_volume"] = Field(json_schema_extra=_CODE)
     open_roles: int = Field(ge=0)
     #: Roles a week the scope and the checked rules leave over recent arrivals.
     new_per_week: int = Field(ge=0)
-    #: Roles a month the budget needs read: the budget times `ROLES_PER_PICK`.
+    #: Roles a month the ceiling would need read: its monthly rate times `ROLES_PER_PICK`.
     needed: int = Field(ge=0)
     #: The filter or rule that removes the most open roles, when one does.
     removes_most: Removal | None
@@ -619,10 +623,10 @@ async def _company_issues(
 
 async def _low_volume(
     session: AsyncSession, scope: PicksScope, body: BriefBody, counted: queue.QueueCounts, now: datetime,
-    *, budget: int,
+    *, budget: briefs.Budget,
 ) -> LowVolume | None:
     arrived = await queue.kept_since(session, body, now - timedelta(weeks=ARRIVAL_WEEKS), scope=scope)
-    needed = budget * ROLES_PER_PICK
+    needed = budget.per_month * ROLES_PER_PICK
     supply = counted.waiting + arrived
     if supply >= needed:
         return None

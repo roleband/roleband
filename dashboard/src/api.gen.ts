@@ -5571,6 +5571,25 @@ export interface components {
             /** Url */
             url: string;
         };
+        /**
+         * Budget
+         * @description The ceiling a run keeps to, and how much of this period it holds.
+         *
+         *     The person sets the rate and its period: ten a day for someone between
+         *     roles, one a month for someone who is barely looking. `picks_this_period`
+         *     counts the picks since the period began, so a day's ceiling is spent on
+         *     that day alone.
+         */
+        Budget: {
+            /** Count */
+            count: number;
+            /** Per */
+            per: string;
+            /** Per Month */
+            per_month: number;
+            /** Picks This Period */
+            picks_this_period: number;
+        };
         /** CalendarInterview */
         CalendarInterview: {
             /** All Day */
@@ -6887,6 +6906,7 @@ export interface components {
         };
         /** DecideResult */
         DecideResult: {
+            budget: components["schemas"]["Budget"];
             /** Picks */
             picks: number;
             /** Refused */
@@ -12355,9 +12375,13 @@ export interface components {
         };
         /**
          * LowVolume
-         * @description Too few roles for the budget (the brief's, else the default): the open
-         *     roles now and four weeks of arrivals fall short of `needed`. `affects` is
-         *     the shortfall. Not raised before setup writes a brief.
+         * @description Fewer roles than the ceiling the person set could fill: the open roles
+         *     now and four weeks of arrivals fall short of `needed`. `affects` is the
+         *     shortfall. Not raised before setup writes a brief.
+         *
+         *     It is not a fault and not a reason to lower the bar. A ceiling is what the
+         *     person will read at most, so falling short of it only means most periods
+         *     hold fewer picks than that. Say what their bar leaves and let them decide.
          */
         LowVolume: {
             /** Affects */
@@ -16058,12 +16082,16 @@ export interface components {
         };
         /** RunBudget */
         RunBudget: {
+            /** Count */
+            count: number;
+            /** Per */
+            per: string;
             /** Per Month */
             per_month: number;
             /** Picks */
             picks: components["schemas"]["PickRow"][];
-            /** Picks This Month */
-            picks_this_month: number;
+            /** Picks This Period */
+            picks_this_period: number;
         };
         /** RunCounts */
         RunCounts: {
@@ -17549,12 +17577,18 @@ export interface components {
         };
         /** StatusBudget */
         StatusBudget: {
-            /** Draft Per Month */
-            draft_per_month?: number | null;
+            /** Count */
+            count: number;
+            /** Draft Count */
+            draft_count?: number | null;
+            /** Draft Per */
+            draft_per?: string | null;
+            /** Per */
+            per: string;
             /** Per Month */
             per_month: number;
-            /** Picks This Month */
-            picks_this_month: number;
+            /** Picks This Period */
+            picks_this_period: number;
         };
         /** StatusResult */
         StatusResult: {
@@ -19005,9 +19039,11 @@ export interface operations {
                     } | null;
                     /**
                      * Budget
-                     * @description Picks a month.
+                     * @description How many picks the person wants and over what stretch: count, and per (day, week or month). A plain number is read as picks a month, as briefs held it before periods.
                      */
-                    budget?: number | null;
+                    budget?: {
+                        [key: string]: unknown;
+                    } | number | null;
                     /** Calibrated */
                     calibrated?: boolean | null;
                     /**

@@ -257,7 +257,8 @@ async def test_a_run_hands_out_the_roles_worth_judging_and_its_verdicts_are_read
     # The judge reads the rules only reading can check; the engine already applied the floor.
     assert run["brief"]["rules"] == [{"id": "r1", "text": "No on-call", "judged": True}]
     assert run["brief"]["rules_applied_by_engine"] == ["r2"]
-    assert run["budget"]["per_month"] == 3 and run["budget"]["picks_this_month"] == 0
+    assert run["budget"]["count"] == 3 and run["budget"]["per"] == "month"
+    assert run["budget"]["per_month"] == 3 and run["budget"]["picks_this_period"] == 0
 
     decided = _data(*await _decide(api_client, run, [
         _pick(jobs["staff"]),
@@ -294,7 +295,7 @@ async def test_a_run_hands_out_the_roles_worth_judging_and_its_verdicts_are_read
     # Every case is closed, so the next run is handed nothing.
     again = await _begin(api_client)
     assert again["batch"] == [] and again["counts"]["waiting"] == 0
-    assert again["budget"]["picks_this_month"] == 1 and again["budget"]["picks"][0]["job"] == jobs["staff"]
+    assert again["budget"]["picks_this_period"] == 1 and again["budget"]["picks"][0]["job"] == jobs["staff"]
 
 
 async def test_a_run_larger_than_a_batch_is_read_on_with_next(api_client, workspace):
@@ -325,6 +326,26 @@ async def test_paging_needs_write_access_and_get_cannot_hand_out_a_batch(api_cli
 # --------------------------------------------------------------------------- #
 # What a verdict must be
 # --------------------------------------------------------------------------- #
+
+
+async def test_decide_answers_with_the_ceiling_as_it_stands_once_its_own_picks_are_in(api_client, workspace):
+    """A run of several batches judges against the count `decide` hands back,
+    not the one `begin` gave: the second batch would otherwise read a ceiling
+    the first has already spent, and measure against a stale weakest pick."""
+    jobs = workspace["jobs"]
+    run = await _begin(api_client)
+    assert run["budget"]["picks_this_period"] == 0, "nothing picked yet this period"
+
+    first = _data(*await _decide(api_client, run, [_pick(jobs["staff"])]))
+    second = _data(*await _decide(api_client, run, [_pick(jobs["principal"])], key="a-second-batch"))
+
+    assert first["budget"]["picks_this_period"] == 1, "its own pick counts"
+    assert second["budget"]["picks_this_period"] == 2
+    assert second["budget"]["count"] == run["budget"]["count"], "the ceiling itself is unchanged"
+    # The count alone. This operation's receipt outlives Remove, so an answer
+    # that carried the picks would leave the person's own words behind in it.
+    assert "picks" not in second["budget"]
+    assert "210,000" not in str(second), "nothing here quotes the person"
 
 
 async def test_a_pick_with_one_reason_is_refused_and_the_rest_of_the_batch_is_saved(api_client, db_session, workspace):
@@ -820,14 +841,15 @@ async def test_a_change_to_the_active_brief_beside_a_draft_is_listed_as_a_change
 
 async def test_the_status_budget_is_the_one_runs_keep_to_with_a_drafts_beside_it(api_client, workspace):
     _data(*await _write(api_client, "PATCH", "/brief", {
-        "if_revision": 0, "target": "draft", "reason": "A wider net.", "budget": 8,
+        "if_revision": 0, "target": "draft", "reason": "A wider net.", "budget": {"count": 8, "per": "week"},
     }))
 
     status = _data(*await _read(api_client, "/picks/status"))
     run = await _begin(api_client)
 
-    assert status["budget"]["per_month"] == run["budget"]["per_month"] == 3, "the active brief governs the run"
-    assert status["budget"]["draft_per_month"] == 8
+    assert status["budget"]["count"] == run["budget"]["count"] == 3, "the active brief governs the run"
+    assert status["budget"]["per"] == run["budget"]["per"] == "month"
+    assert (status["budget"]["draft_count"], status["budget"]["draft_per"]) == (8, "week")
 
 
 async def _listed(db_session, operation: str) -> AgentActivity:
@@ -932,10 +954,32 @@ async def test_the_suggested_check_times_are_the_half_hours_just_after_scans_mos
         db_session.add(ScrapeRun(started_at=at - timedelta(minutes=20), finished_at=at, status="ok"))
     await db_session.commit()
 
-    times = await picks_operations._suggested_check_times(db_session, datetime(2026, 11, 25, 12, tzinfo=UTC))
+    monthly = await picks_operations._suggested_check_times(
+        db_session, datetime(2026, 11, 25, 12, tzinfo=UTC), budget=briefs.Budget(count=3, per="month"),
+    )
+    daily = await picks_operations._suggested_check_times(
+        db_session, datetime(2026, 11, 25, 12, tzinfo=UTC), budget=briefs.Budget(count=10, per="day"),
+    )
 
     # A scan that ends at 09:00:30 is not done by 09:00.
-    assert times == ["09:30", "13:30"]
+    assert monthly == ["09:30", "13:30"], "a few picks a month are collected twice a day"
+    assert daily == ["00:00", "09:30", "13:30"], "ten a day are collected after every scan of the day"
+
+
+async def test_before_any_scan_has_finished_the_suggested_times_are_spread_over_the_day(db_session):
+    """A fresh install has no scan to read, and the first checks are the ones
+    that matter most: the times still have to be as many as the period asks
+    for, and in clock order, because a scheduled task is created from them."""
+    monthly = await picks_operations._suggested_check_times(
+        db_session, datetime.now(UTC), budget=briefs.Budget(count=3, per="month"),
+    )
+    daily = await picks_operations._suggested_check_times(
+        db_session, datetime.now(UTC), budget=briefs.Budget(count=10, per="day"),
+    )
+
+    assert monthly == ["09:30", "17:30"]
+    assert daily == ["09:30", "13:30", "17:30", "21:30"]
+    assert len(daily) > len(monthly), "a day's ceiling is collected more often than a month's"
 
 
 async def test_beginning_a_run_closes_the_same_assistants_open_run_as_abandoned(api_client, db_session, workspace):
@@ -1314,7 +1358,8 @@ async def test_setup_reads_the_active_brief_and_the_draft_in_one_statement(db_se
 
     reads = [statement for statement in seen if "FROM pick_brief " in statement or "FROM pick_brief\n" in statement]
     assert len(reads) == 1, reads
-    assert got.facts.has_active_brief and got.facts.body.budget == 5, "the draft is the brief being set up"
+    assert got.facts.has_active_brief, "the draft is the brief being set up"
+    assert got.facts.body.budget == briefs.Budget(count=5, per="month")
     assert got.started
 
 
@@ -1325,7 +1370,10 @@ async def test_status_says_what_the_app_already_knows_and_what_waits(api_client,
     status = _data(*await _read(api_client, "/picks/status"))
 
     assert status["routine"]["waiting"] == 3 and status["routine"]["health"] == "never_ran"
-    assert status["budget"] == {"per_month": 3, "picks_this_month": 0, "draft_per_month": None}
+    assert status["budget"] == {
+        "count": 3, "per": "month", "picks_this_period": 0, "per_month": 3,
+        "draft_count": None, "draft_per": None,
+    }
     assert status["known"]["has_background"] is True and status["known"]["background_confirmed"] is True
     assert (status["known"]["saved"], status["known"]["not_for_me"]) == (1, 0)
     # Four roles arrived on one day; the floor rules out the one under it.
@@ -1549,7 +1597,9 @@ async def test_a_revision_read_from_a_replaced_brief_never_applies_to_its_replac
     stale = _refused(*await _write(api_client, "PATCH", "/brief", {"if_revision": 1, "reason": "Budget.", "budget": 4}),
                      "revision_conflict")
     assert stale["details"] == {"expected_revision": 1, "current_revision": first["revision"]}
-    assert _data(*await _read(api_client, "/brief"))["body"]["budget"] == 5, "the stale change did not land"
+    assert _data(*await _read(api_client, "/brief"))["body"]["budget"] == {"count": 5, "per": "month"}, (
+        "the stale change did not land"
+    )
 
     # A draft made active takes no revision the brief has held either.
     draft = _data(*await _write(api_client, "PATCH", "/brief", {
@@ -1575,7 +1625,7 @@ async def test_a_revision_read_from_a_replaced_brief_never_applies_to_its_replac
     # Stated against what it read, a change lands.
     assert _data(*await _write(api_client, "PATCH", "/brief", {
         "if_revision": made["revision"], "target": "active", "reason": "Budget.", "budget": 4,
-    }))["body"]["budget"] == 4
+    }))["body"]["budget"] == {"count": 4, "per": "month"}
 
 
 async def test_a_brief_patch_is_checked_against_the_briefs_schema_and_the_revision_it_read(api_client, workspace):

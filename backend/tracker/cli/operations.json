@@ -1887,6 +1887,10 @@
      "budget": {
       "anyOf": [
        {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
         "type": "integer"
        },
        {
@@ -1894,7 +1898,7 @@
        }
       ],
       "default": null,
-      "description": "Picks a month.",
+      "description": "How many picks the person wants and over what stretch: count, and per (day, week or month). A plain number is read as picks a month, as briefs held it before periods.",
       "title": "Budget"
      },
      "calibrated": {
@@ -18555,6 +18559,15 @@
      "RunBudget": {
       "additionalProperties": false,
       "properties": {
+       "count": {
+        "title": "Count",
+        "type": "integer"
+       },
+       "per": {
+        "title": "Per",
+        "type": "string",
+        "x-text": "code"
+       },
        "per_month": {
         "title": "Per Month",
         "type": "integer"
@@ -18566,14 +18579,16 @@
         "title": "Picks",
         "type": "array"
        },
-       "picks_this_month": {
-        "title": "Picks This Month",
+       "picks_this_period": {
+        "title": "Picks This Period",
         "type": "integer"
        }
       },
       "required": [
+       "count",
+       "per",
+       "picks_this_period",
        "per_month",
-       "picks_this_month",
        "picks"
       ],
       "title": "RunBudget",
@@ -18995,6 +19010,37 @@
    "operation": "picks.decide",
    "output_schema": {
     "$defs": {
+     "Budget": {
+      "additionalProperties": false,
+      "description": "The ceiling a run keeps to, and how much of this period it holds.\n\nThe person sets the rate and its period: ten a day for someone between\nroles, one a month for someone who is barely looking. `picks_this_period`\ncounts the picks since the period began, so a day's ceiling is spent on\nthat day alone.",
+      "properties": {
+       "count": {
+        "title": "Count",
+        "type": "integer"
+       },
+       "per": {
+        "title": "Per",
+        "type": "string",
+        "x-text": "code"
+       },
+       "per_month": {
+        "title": "Per Month",
+        "type": "integer"
+       },
+       "picks_this_period": {
+        "title": "Picks This Period",
+        "type": "integer"
+       }
+      },
+      "required": [
+       "count",
+       "per",
+       "picks_this_period",
+       "per_month"
+      ],
+      "title": "Budget",
+      "type": "object"
+     },
      "VerdictItem": {
       "additionalProperties": false,
       "properties": {
@@ -19046,6 +19092,9 @@
     },
     "additionalProperties": false,
     "properties": {
+     "budget": {
+      "$ref": "#/$defs/Budget"
+     },
      "picks": {
       "minimum": 0,
       "title": "Picks",
@@ -19079,7 +19128,8 @@
      "saved",
      "refused",
      "picks",
-     "results"
+     "results",
+     "budget"
     ],
     "title": "DecideResult",
     "type": "object"
@@ -20244,7 +20294,7 @@
      },
      "LowVolume": {
       "additionalProperties": false,
-      "description": "Too few roles for the budget (the brief's, else the default): the open\nroles now and four weeks of arrivals fall short of `needed`. `affects` is\nthe shortfall. Not raised before setup writes a brief.",
+      "description": "Fewer roles than the ceiling the person set could fill: the open roles\nnow and four weeks of arrivals fall short of `needed`. `affects` is the\nshortfall. Not raised before setup writes a brief.\n\nIt is not a fault and not a reason to lower the bar. A ceiling is what the\nperson will read at most, so falling short of it only means most periods\nhold fewer picks than that. Say what their bar leaves and let them decide.",
       "properties": {
        "affects": {
         "minimum": 0,
@@ -22225,7 +22275,11 @@
      "StatusBudget": {
       "additionalProperties": false,
       "properties": {
-       "draft_per_month": {
+       "count": {
+        "title": "Count",
+        "type": "integer"
+       },
+       "draft_count": {
         "anyOf": [
          {
           "type": "integer"
@@ -22235,20 +22289,40 @@
          }
         ],
         "default": null,
-        "title": "Draft Per Month"
+        "title": "Draft Count"
+       },
+       "draft_per": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Draft Per",
+        "x-text": "code"
+       },
+       "per": {
+        "title": "Per",
+        "type": "string",
+        "x-text": "code"
        },
        "per_month": {
         "title": "Per Month",
         "type": "integer"
        },
-       "picks_this_month": {
-        "title": "Picks This Month",
+       "picks_this_period": {
+        "title": "Picks This Period",
         "type": "integer"
        }
       },
       "required": [
-       "per_month",
-       "picks_this_month"
+       "count",
+       "per",
+       "picks_this_period",
+       "per_month"
       ],
       "title": "StatusBudget",
       "type": "object"
