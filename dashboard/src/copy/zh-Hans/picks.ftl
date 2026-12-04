@@ -113,7 +113,6 @@ picks-onboard-works-with = 适用于 Claude Code 和 Codex
 picks-onboard-sentence = 运行 `roleband connect --apply`，然后设置我的首选。
 picks-onboard-sentence-connected = 在 RoleBand 中设置我的首选
 picks-onboard-waiting = 正在等待你的助手
-picks-onboard-connected = { $host } 已连接。它的进度会显示在这里。
 picks-onboard-terminal = 或在终端中运行命令
 picks-onboard-footnote = 大约十分钟，使用你现有的套餐。它让你的助手无需询问即可运行 roleband。你的简历和它阅读的{ -role }会发送给你助手所用的模型。
 picks-onboard-in-terminal = 在终端中，针对

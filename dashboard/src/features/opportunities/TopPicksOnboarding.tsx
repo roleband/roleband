@@ -5,7 +5,6 @@ import {
   picksOnboardAccess,
   picksOnboardBack,
   picksOnboardCarryOn,
-  picksOnboardConnected,
   picksOnboardCount,
   picksOnboardFootnote,
   picksOnboardHeadline,
@@ -56,7 +55,9 @@ type Host = AgentAccessState["connect"][number]["host"];
 
 const HOSTS: readonly Host[] = ["claude-code", "codex"];
 
-/** The assistant with an app connected, in the order Settings lists them. */
+/** The assistant whose own files say it is connected, in the order Settings
+ *  lists them. The files are all it reads: a host stays installed while
+ *  assistant apps may not connect, so this is no answer to whether one can. */
 function connectedHost(access: AgentAccessState | null): Host | null {
   return HOSTS.find((host) => access?.apps.some((app) => app.app === host && app.connection === "connected")) ?? null;
 }
@@ -194,7 +195,7 @@ function SetupStatus({ view, host }: { view: Exclude<SetupView, { state: "first"
 }
 
 /** Step 1's action: the sentence to say, or the command for Terminal, and
- *  under it whether an assistant has connected. */
+ *  under it that setup waits in the assistant. */
 function Invitation({ access, onAccess }: {
   access: AgentAccessState | null;
   onAccess: (next: AgentAccessState) => void;
@@ -221,9 +222,9 @@ function Invitation({ access, onAccess }: {
         </>
       )}
       <div className="picks-onboard-foot">
-        <p className={`picks-onboard-live${connected ? " is-connected" : ""}`} role="status">
+        <p className="picks-onboard-live" role="status">
           <i aria-hidden="true" />
-          {connected ? picksOnboardConnected({ host: picksHost({ host: connected }) }) : picksOnboardWaiting()}
+          {picksOnboardWaiting()}
         </p>
         {!connected && !terminal && (
           <Button variant="link" onClick={() => setTerminal(true)}>{picksOnboardTerminal()}</Button>

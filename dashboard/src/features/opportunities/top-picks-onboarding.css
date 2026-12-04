@@ -313,10 +313,6 @@
   border-radius: 50%;
 }
 
-.picks-onboard-live.is-connected > i {
-  background: var(--app-action);
-}
-
 /* Assistant apps may not connect yet: its switch comes first. */
 .picks-onboard-access {
   display: flex;
