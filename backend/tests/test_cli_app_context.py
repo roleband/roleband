@@ -166,7 +166,7 @@ def test_a_link_at_a_staging_name_is_never_followed(home, tmp_path):
     assert victim.read_text(encoding="utf-8") == "kept"
     assert not path.is_symlink()
     assert contexts.resolve(None).port == 8010
-    assert sorted(p.name for p in path.parent.iterdir() if not p.is_symlink()) == [path.name]
+    assert sorted(p.name for p in path.parent.iterdir() if not p.is_symlink()) == [path.name, path.name + ".lock"]
 
 
 def test_a_linked_context_file_is_left_alone(home, tmp_path):

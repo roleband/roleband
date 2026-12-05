@@ -85,7 +85,7 @@ class Engine:
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.server.daemon_threads = True
-        self.context = Context(name="dev", host="127.0.0.1", port=self.server.server_address[1])
+        self.context = Context(name="dev", host="127.0.0.1", port=self.server.server_address[1], workspace_id=WORKSPACE)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         return self
 
@@ -110,6 +110,7 @@ def test_a_write_without_a_key_gets_one_and_returns_it():
     assert re.fullmatch(r"idk_[0-9a-f]{32}", sent.key or "")
     assert envelope["meta"]["idempotency_key"] == sent.key
     assert sent.body == {"if_revision": 1, "notes": "x"}
+    assert sent.path == PATH + "?_roleband_workspace=" + WORKSPACE
 
 
 def test_two_invocations_make_two_keys_and_a_given_key_is_used_as_is():
@@ -126,6 +127,7 @@ def test_a_lost_reply_is_resent_under_the_same_key():
         envelope = _send(engine)
     assert [seen.key for seen in engine.seen] == [engine.seen[0].key] * 2
     assert envelope["ok"] is True and envelope["meta"]["idempotency_key"] == engine.seen[0].key
+    assert [seen.path for seen in engine.seen] == [PATH + "?_roleband_workspace=" + WORKSPACE] * 2
 
 
 def test_a_timed_out_write_names_its_key_operation_and_workspace():
@@ -147,6 +149,15 @@ def test_a_key_that_is_not_a_plain_token_is_refused_before_sending():
     with Engine([]) as engine:
         with pytest.raises(ClientError) as raised:
             _send(engine, key="has spaces in it")
+    assert raised.value.code == "invalid_arguments"
+    assert engine.seen == []
+
+
+def test_reusing_a_key_requires_the_original_workspace_before_sending():
+    with Engine([]) as engine:
+        engine.context = Context("dev", "127.0.0.1", engine.context.port)
+        with pytest.raises(ClientError, match="expected-workspace") as raised:
+            _send(engine, key="idk_original")
     assert raised.value.code == "invalid_arguments"
     assert engine.seen == []
 

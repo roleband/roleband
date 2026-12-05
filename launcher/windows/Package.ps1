@@ -52,6 +52,7 @@ if ($release) {
     $namespaces = New-Object Xml.XmlNamespaceManager $packageManifest.NameTable
     $namespaces.AddNamespace('m', 'http://schemas.microsoft.com/appx/manifest/foundation/windows10')
     $namespaces.AddNamespace('uap', 'http://schemas.microsoft.com/appx/manifest/uap/windows10')
+    $namespaces.AddNamespace('uap5', 'http://schemas.microsoft.com/appx/manifest/uap/windows10/5')
     $namespaces.AddNamespace('virtualization', 'http://schemas.microsoft.com/appx/manifest/virtualization/windows10')
     $packageManifest.Package.Identity.Name = [string]$release.package_name
     $packageManifest.Package.Identity.Publisher = [string]$release.publisher
@@ -61,6 +62,7 @@ if ($release) {
     $visual = $packageManifest.SelectSingleNode('//uap:VisualElements', $namespaces)
     $visual.DisplayName = 'RoleBand'
     $visual.Description = 'RoleBand'
+    $packageManifest.SelectSingleNode('//m:Application[@Id="Command"]//uap5:ExecutionAlias', $namespaces).Alias = 'roleband.exe'
     $packageManifest.Save($manifestPath)
 }
 if ($PackageVersion) {

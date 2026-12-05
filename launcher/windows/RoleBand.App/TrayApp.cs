@@ -64,6 +64,7 @@ internal sealed class TrayApp
     private CancellationTokenSource? downloading;
     private bool updateChoosing, settingsLoginError;
     private string? settingsError;
+    private string? shownPortConflict;
     private DateTimeOffset nextAutomaticCheck = DateTimeOffset.MinValue;
 
     // The update window: the person's switch and Laters, a release an automatic check found that waits to be shown, and
@@ -255,6 +256,12 @@ internal sealed class TrayApp
         RenderFlyout();
         RenderSetup();
         RenderSettings();
+        var conflict = snapshot.Port is { Conflict: true } blocked ? $"{blocked.Marker}:{blocked.Blocked}" : null;
+        if (conflict != shownPortConflict)
+        {
+            shownPortConflict = conflict;
+            if (conflict is not null) OpenSettings();
+        }
         if (radarWhenReady && setup.Complete && Companion.WhenSettled(snapshot) is { } settled)
         {
             radarWhenReady = false;
@@ -359,6 +366,20 @@ internal sealed class TrayApp
             var window = new SettingsWindow(copy, AboutPanel.Version(configuration?.Version ?? "", Native.PackageVersion()), history,
                                             licence is not null && File.Exists(licence));
             window.Restart += async () => await StartAsync();
+            window.PortSelected += async port =>
+            {
+                try
+                {
+                    if (engine is null) throw new IOException("The engine is not available.");
+                    window.ShowPortError(null);
+                    await engine.ChoosePortAsync(port);
+                }
+                catch (Exception error) when (error is IOException or InvalidOperationException)
+                {
+                    Debug.WriteLine(error);
+                    window.ShowPortError(copy.Format("panel-port-failed", ("port", port.ToString(copy.Culture))));
+                }
+            };
             window.Undo += async () => await UndoUpdateAsync();
             window.OpenLogs += () => OpenFolder(statePath is null ? null : Path.Combine(statePath, "logs"));
             window.OpenHistory += () => OpenFolder(statePath);

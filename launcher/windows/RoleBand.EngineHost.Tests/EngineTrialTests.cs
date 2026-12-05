@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Net;
+using System.Net.Sockets;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace RoleBand.EngineHost.Tests;
@@ -62,6 +64,8 @@ public sealed class EngineTrialTests
             await Task.Delay(100);
         }
         Assert.AreEqual(EngineState.Ready, session.Snapshot.State, ReadLog(state));
+        var firstPort = session.Snapshot.Port?.Candidate ?? throw new AssertFailedException("The engine did not adopt its browser port.");
+        Assert.AreEqual(firstPort, SelectedPort(state));
         await using (var second = new EngineSession(configuration))
         {
             await second.StartAsync();
@@ -82,7 +86,30 @@ public sealed class EngineTrialTests
         Assert.IsTrue(File.Exists(Path.Combine(state, "db", "PG_VERSION")));
         Assert.IsFalse(File.Exists(Path.Combine(state, "launcher", "http-engine.json")));
         Assert.IsFalse(File.Exists(Path.Combine(state, "launcher", "owned-engine.json")));
+        using var occupied = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { ExclusiveAddressUse = true };
+        occupied.Bind(new IPEndPoint(IPAddress.Loopback, firstPort));
         await session.StartAsync();
+        deadline.Restart();
+        while (session.Snapshot.Port is not { Conflict: true } && deadline.Elapsed < TimeSpan.FromSeconds(120))
+        {
+            Assert.AreNotEqual(EngineState.Attention, session.Snapshot.State, session.Snapshot.Diagnostic);
+            await Task.Delay(100);
+        }
+        Assert.AreEqual(firstPort, session.Snapshot.Port?.Blocked, ReadLog(state));
+        Assert.AreEqual(EngineState.Preparing, session.Snapshot.State);
+        Assert.AreEqual(firstPort, SelectedPort(state), "A conflict preserves the saved choice.");
+        var suggested = session.Snapshot.Port?.Suggested ?? throw new AssertFailedException("No replacement offered.");
+        using (var raced = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { ExclusiveAddressUse = true })
+        {
+            raced.Bind(new IPEndPoint(IPAddress.Loopback, suggested));
+            await session.ChoosePortAsync(suggested);
+            deadline.Restart();
+            while (session.Snapshot.Port?.Blocked != suggested && deadline.Elapsed < TimeSpan.FromSeconds(15)) await Task.Delay(100);
+            Assert.AreEqual(suggested, session.Snapshot.Port?.Blocked, "The suggested port is rechecked when chosen.");
+            Assert.AreEqual(firstPort, SelectedPort(state));
+        }
+        var replacement = session.Snapshot.Port?.Suggested ?? throw new AssertFailedException("No next replacement offered.");
+        await session.ChoosePortAsync(replacement);
         deadline.Restart();
         while (session.Snapshot.State != EngineState.Ready && deadline.Elapsed < TimeSpan.FromSeconds(120))
         {
@@ -90,6 +117,8 @@ public sealed class EngineTrialTests
             await Task.Delay(100);
         }
         Assert.AreEqual(EngineState.Ready, session.Snapshot.State, ReadLog(state));
+        Assert.AreEqual(replacement, SelectedPort(state));
+        Assert.AreEqual(replacement, session.Snapshot.Port?.Candidate);
         using var resumed = new EngineClient(state);
         using var retained = await resumed.RequestAsync(HttpMethod.Get, "/api/jobs?limit=20");
         Assert.AreEqual(total, retained.RootElement.GetProperty("total").GetInt32());
@@ -108,9 +137,22 @@ public sealed class EngineTrialTests
         }
         Assert.AreEqual(EngineState.Ready, session.Snapshot.State, ReadLog(state));
         Assert.AreNotEqual(previous, session.Snapshot.ProcessId);
+        Assert.AreEqual(replacement, session.Snapshot.Port?.Candidate, "A recovered engine keeps its last accepted port.");
         using var recovered = new EngineClient(state);
         using var afterCrash = await recovered.RequestAsync(HttpMethod.Get, "/api/jobs?limit=20");
         Assert.AreEqual(total, afterCrash.RootElement.GetProperty("total").GetInt32());
+        await session.StopAsync();
+        using var temporary = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { ExclusiveAddressUse = true };
+        temporary.Bind(new IPEndPoint(IPAddress.Loopback, replacement));
+        await session.StartAsync();
+        deadline.Restart();
+        while (session.Snapshot.Port is not { Conflict: true } && deadline.Elapsed < TimeSpan.FromSeconds(120)) await Task.Delay(100);
+        Assert.AreEqual(replacement, session.Snapshot.Port?.Blocked, ReadLog(state));
+        temporary.Close();
+        deadline.Restart();
+        while (session.Snapshot.State != EngineState.Ready && deadline.Elapsed < TimeSpan.FromSeconds(30)) await Task.Delay(100);
+        Assert.AreEqual(EngineState.Ready, session.Snapshot.State, ReadLog(state));
+        Assert.AreEqual(replacement, session.Snapshot.Port?.Candidate, "Releasing the saved port resumes without another choice.");
     }
 
     /// <summary>The Scan tab against the engine itself: its status reply, a pause and resume through the
@@ -148,5 +190,11 @@ public sealed class EngineTrialTests
     {
         var path = Path.Combine(state, "logs", "desktop.log");
         return File.Exists(path) ? File.ReadAllText(path) : "No desktop log was written.";
+    }
+
+    private static int SelectedPort(string state)
+    {
+        using var document = JsonDocument.Parse(PrivateStorage.Read(Path.Combine(state, "launcher", "browser-port.json")));
+        return document.RootElement.GetProperty("selected").GetInt32();
     }
 }

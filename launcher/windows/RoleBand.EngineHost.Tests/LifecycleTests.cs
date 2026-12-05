@@ -115,6 +115,18 @@ public sealed class LifecycleTests
                 return answer
 
             prepare.health = flaky
+        if mode == "port-conflict":
+            real = prepare.health
+
+            def conflict(**arguments):
+                answer = real(**arguments)
+                answer["preparation"]["service"] = "starting"
+                answer["browser_port"] = {"format": 1, "marker": marker, "workspace_id": "ws_" + "b" * 32,
+                    "selected": 8010, "attempt_id": None, "candidate": None, "phase": None,
+                    "blocked": 8010, "suggested": 8011, "ready": False}
+                return answer
+
+            prepare.health = conflict
         for _ in range(behaviour["noise"]):
             print("x" * 100, flush=True)
         note("started")
@@ -196,6 +208,22 @@ public sealed class LifecycleTests
             if (watch.Elapsed > limit) Assert.Fail($"Timed out waiting for {what}.");
             await Task.Delay(50);
         }
+    }
+
+    [TestMethod]
+    public async Task APortConflictCanWaitBeyondThePreparationDeadlineWithoutRestarting()
+    {
+        var fixture = new StandIn("port-conflict");
+        await using var session = new EngineSession(fixture.Configuration, Quick with { PreparationDeadline = TimeSpan.FromMilliseconds(500) });
+        await session.StartAsync();
+        await Until(() => session.Snapshot.Port is { Conflict: true }, TimeSpan.FromSeconds(15), "port conflict");
+        var pid = session.Snapshot.ProcessId;
+        await Task.Delay(2500);
+        Assert.AreEqual(EngineState.Preparing, session.Snapshot.State);
+        Assert.AreEqual(pid, session.Snapshot.ProcessId);
+        Assert.AreEqual(1, fixture.Events().Count(line => line == "started"));
+        await session.StopAsync();
+        Assert.AreEqual(EngineState.Stopped, session.Snapshot.State);
     }
 
     [TestMethod]

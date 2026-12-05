@@ -50,8 +50,8 @@ How the operations and the command are built is in
    `invalid_arguments`. The answer's `host_detected` says which way the host
    was found.
 3. Restart the host and ask the agent to run `roleband capabilities`. It asks
-   the engine, so it needs a context: the Mac app writes one, and anywhere else
-   create the context file below first.
+   the engine, so it needs a context: the installed app writes one; a source
+   checkout needs the context file below first.
 
 The command reaches an engine only through a named context, read from
 `ROLEBAND_CLI_CONFIG`, else `roleband/cli.json` under `XDG_CONFIG_HOME`
@@ -60,12 +60,41 @@ context answers `context_required`. Each time the Mac app starts its engine it
 writes the `app` context there with the engine's address, and makes it current
 when the file names none. Other contexts, the person's choice of current one and
 a `workspace_id` pinned to `app` are kept; a file the command could not read, or
-a link, is left alone. Anywhere else, such as a source checkout or Windows,
+a link, is left alone. The Windows release publishes `app` after claiming its
+state, using private discovery rather than a copied port. Source and synthetic
+trial engines do not publish that entry. In a source checkout,
 create the file by hand:
 
 ```json
 {"format": 1, "current": "app", "contexts": {"app": {"url": "http://127.0.0.1:8010"}}}
 ```
+
+A Windows app context uses format 2, which also accepts format 1 URL entries:
+
+```json
+{"format": 2, "current": "app", "contexts": {"app": {"state_dir": "C:\\Users\\Alice\\AppData\\Local\\RoleBand\\data"}}}
+```
+
+`state_dir` is the absolute retained state directory. Each request checks its
+private discovery record, connects directly to numeric loopback, signs the exact
+request and verifies the response proof before interpreting data. Ports and keys
+are never copied into the context file. No missing or unsafe discovery falls back
+to another context. A read may retry once when discovery changed, within its
+original deadline. Older clients reject format 2; retain a matching client when
+upgrading the app. Context writers serialize their read/merge/replace transaction
+and preserve pins, other entries and the selected current context.
+
+Before a write, the client establishes the expected workspace and includes
+`_roleband_workspace=ws_...` in the signed request target. The engine checks it
+before dispatch or receipt lookup, including natural-key operations. Signed
+writes require it; unsigned legacy integrations may omit it. An older engine
+rejects the unfamiliar query field instead of performing the write.
+`--expected-workspace WORKSPACE` pins one invocation and cannot override a
+different context pin. When retrying an uncertain keyed write, keep both its
+`meta.idempotency_key` and its expected workspace (`meta.expected_workspace` on
+an engine answer, or `error.details.workspace_id` on a transport failure). Supply
+the original key and `--expected-workspace`, or use the original pinned context.
+The client refuses a caller-supplied key without either workspace binding.
 
 The Mac app writes the `roleband` command to `~/.local/bin` each time it starts
 its engine. That folder must be on `PATH`, since the host runs the command by
@@ -74,6 +103,27 @@ so when it is not, with the line to add to the shell profile
 (`export PATH="$HOME/.local/bin:$PATH"`). From a source checkout, `.venv/bin/python -m tracker.cli` in
 `backend/` runs the same client. The engine must be running: a command that
 cannot reach it fails with exit status 3, never with a stale answer.
+
+The Windows package declares `roleband.exe` as an App Execution Alias. It runs in
+PowerShell or Command Prompt using the package's own Python; no system Python or
+shell profile is needed. Each invocation preserves the caller directory,
+environment selectors and input/output streams and returns the CLI's exit code.
+Concurrent commands stay independent. Ctrl+C ends a waiting command with exit
+status 130; work already accepted by the engine continues.
+The alias can be enabled or selected in Windows Settings under App execution
+aliases; `connect` reports the command that
+`PATH` resolves without executing it or replacing someone else's command file.
+Applying host settings does not verify the engine connection: run `roleband status
+--json` to check the selected context and workspace.
+
+Trial packages declare `roleband-trial.exe`. Their default context file is
+`cli.json` within that trial's retained state, so they do not fall back to the
+production context. Configure an explicit discovery context for the synthetic
+engine there, or select a file with `ROLEBAND_CLI_CONFIG`. A nonempty explicit
+selector is preserved, including a relative path resolved in the caller's
+directory. Installed alias, package-context and update acceptance are release
+gates; an unpackaged console test does not establish them.
+Trial clients do not configure assistant hosts or refresh their installed skills.
 
 **The skills.** `connect` installs each folder under
 `backend/tracker/cli/skills/` into the host's own skills folder

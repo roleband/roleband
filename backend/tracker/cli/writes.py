@@ -53,6 +53,16 @@ def send_write(
             "An idempotency key is a token of 8 to 128 letters, digits and _.:-, starting with a letter or digit.",
         )
     key = idempotency_key or new_idempotency_key()
+    try:
+        transport.encode_body(body)
+        if idempotency_key is not None and context.workspace_id is None:
+            raise ClientError("invalid_arguments", "Reusing a key requires a pinned context or --expected-workspace.")
+        context = transport.pin_workspace(context, deadline=deadline, request_id=request_id, user_agent=user_agent)
+    except ClientError as error:
+        error.idempotency_key = key
+        error.details.update({"operation": operation, "idempotency_key": key, "workspace_id": context.workspace_id})
+        raise
+    path = transport.workspace_target(path, context)
     attempt = 1
     while True:
         try:
@@ -79,6 +89,13 @@ def send_write(
             attempt += 1
             continue
         meta = envelope["meta"]
-        if meta.get("idempotency_key") is None:
-            meta["idempotency_key"] = key
+        meta["idempotency_key"] = key
+        meta["expected_workspace"] = context.workspace_id
+        if envelope["ok"] and envelope.get("workspace_id") != context.workspace_id:
+            mismatch = ClientError("workspace_mismatch", "The write was answered by another workspace.",
+                                details={"expected": context.workspace_id, "answered": envelope.get("workspace_id"),
+                                         "idempotency_key": key, "operation": operation,
+                                         "workspace_id": context.workspace_id})
+            mismatch.idempotency_key = key
+            raise mismatch
         return envelope

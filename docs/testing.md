@@ -27,6 +27,38 @@ shown, and report any check you skipped with its reason.
 | A workflow (`.github/workflows/`) | From the root: `docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667`, the image CI runs (1.7.12), with its shellcheck; from `backend/`: `.venv/bin/python -m pytest tests/test_ci_workflow_*.py` |
 | User-facing text | `npm run copy:check`, and `npm run test:unit`, which fails while a translation is stale (see [copy.md](copy.md)) |
 
+`CommandTests` exercise the Windows console executable against a process boundary
+probe: argument boundaries, Unicode, separate streams, caller directory and
+selectors, independent concurrent commands, exit status, Ctrl+C, broken pipes,
+absent input and cleanup of descendants when its caller ends.
+The Windows CLI console regression also interrupts real Python subprocesses
+while HTTP headers or body bytes are withheld and checks a prompt exit with the
+interrupted JSON envelope. The process probe alone does not exercise Python's
+network wait. Package tool tests execute the manifest transformation and validate
+both channel aliases with the Windows SDK. Runtime package identity and alias
+activation need a registered synthetic package and ordinary terminals; development
+registration can exercise these without signing. Signed MSIX acceptance separately
+checks installed-file permissions, publisher trust and the release lifecycle.
+
+Local TLS identity tests exercise offline key renewal, expiry and clock refusal,
+fresh verified OpenSSL handshakes and negative DNS/IP/purpose certificates. Windows
+storage tests use real private ACLs, exclusive leases, rename denial and publisher
+termination around the atomic commit. Storage exhaustion is fault-injected; these
+tests do not fill the disk, enroll OS trust, or enable the new browser origin.
+
+`test_windows_ports.py` checks real exclusive IPv4/IPv6 ownership, saved-choice
+recovery, invalid and stale acceptance, workspace mismatch and private record
+refusals. `test_windows_http_engine.py` restarts the actual API on borrowed dual
+listeners and checks IPv6 requests and continued reservation. Native
+`BrowserPortTests` check proof parsing and localized conflict controls;
+`EngineTrialTests` occupy a saved port, race its suggestion, select another and
+crash/recover the source engine without losing its accepted choice. Native Settings
+also needs a real-window check of the suggestion, manual input, invalid and
+browser-blocked values, keyboard focus and recovery after the conflict clears.
+
+The source-engine tests read the native interpreter from `pyvenv.cfg`; create the
+virtual environment directly with the base Python.
+
 The Windows native host runs from the root with `dotnet test
 launcher/windows/RoleBand.EngineHost.Tests`, on the .NET SDK that `global.json` names
 exactly: each SDK patch brings its own native-compiler packages, which Setup's lock file

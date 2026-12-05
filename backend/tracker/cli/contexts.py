@@ -14,7 +14,7 @@ no `ROLEBAND_PGDATA`, and a missing context is an error, never a fallback.
 A context may pin `workspace_id`; a reply from any other workspace is then
 refused, so a context cannot silently reach a different store.
 
-The Mac app writes the `app` context each time it starts its own engine, and makes
+The installed app writes the `app` context each time it starts its own engine, and makes
 it current when the file names none (`tracker/platform/cli_context.py`).
 """
 
@@ -44,9 +44,12 @@ class Context:
     host: str
     port: int
     workspace_id: str | None = None
+    state_dir: Path | None = None
 
     @property
     def url(self) -> str:
+        if self.state_dir is not None:
+            return f"discovery:{self.state_dir}"
         return f"http://{self.host}:{self.port}"
 
 
@@ -75,12 +78,22 @@ def _read(path: Path) -> dict[str, object]:
         document = json.loads(text, object_pairs_hook=no_duplicates)
     except ValueError as error:
         raise _invalid(path, f"it is not JSON ({error}).") from None
-    if not isinstance(document, dict) or not set(document) <= FILE_KEYS or document.get("format") != 1:
-        raise _invalid(path, "it needs format 1 and only the keys format, current and contexts.")
+    if not isinstance(document, dict) or not set(document) <= FILE_KEYS or document.get("format") not in (1, 2):
+        raise _invalid(path, "it needs format 1 or 2 and only the keys format, current and contexts.")
     return document
 
 
-def _parse(path: Path, name: str, entry: object) -> Context:
+def _parse(path: Path, name: str, entry: object, version: int = 1) -> Context:
+    if version == 2 and isinstance(entry, dict) and "state_dir" in entry:
+        if set(entry) - {"state_dir", "workspace_id"} or not isinstance(entry["state_dir"], str):
+            raise _invalid(path, f"context {name!r} needs only a state_dir and optional workspace_id.")
+        state = Path(entry["state_dir"])
+        if not state.is_absolute():
+            raise _invalid(path, "state_dir must be an absolute path.")
+        workspace = entry.get("workspace_id")
+        if workspace is not None and (not isinstance(workspace, str) or not WORKSPACE.fullmatch(workspace)):
+            raise _invalid(path, "workspace_id is malformed.")
+        return Context(name, LOOPBACK, 0, workspace, state)
     if not isinstance(entry, dict) or not set(entry) <= ENTRY_KEYS or not isinstance(entry.get("url"), str):
         raise _invalid(path, f"context {name!r} needs a url and may name a workspace_id.", context=name)
     try:
@@ -122,4 +135,4 @@ def resolve(requested: str | None) -> Context:
             f"No context is named {name!r}.",
             details={"path": str(path), "context": name, "contexts": names},
         )
-    return _parse(path, name, contexts[name])
+    return _parse(path, name, contexts[name], 2 if document.get("format") == 2 else 1)

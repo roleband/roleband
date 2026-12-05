@@ -30,10 +30,13 @@ public sealed partial class SettingsWindow : Window
     // active, for a problem shown before it was.
     private string? renderedProblem;
     private Control? focusOnActivate;
+    private BrowserPortState? port;
+    private bool focusPortAfterReady;
 
     public event Action? Restart, Undo, OpenLogs, OpenHistory, CheckUpdates, UpdateNow, CancelUpdate, OpenStartupApps, OpenLicences;
     public event Action<bool>? AutomaticChanged, LoginChanged, WindowChanged;
     public event Action<BrowserRoute>? Open;
+    public event Action<int>? PortSelected;
 
     internal SettingsWindow(NativeCopy copy, string version, string history, bool licences)
     {
@@ -55,6 +58,19 @@ public sealed partial class SettingsWindow : Window
         };
 
         Heading.Text = copy["settings"];
+        PortField.Header = copy["panel-port-field"];
+        AutomationProperties.SetName(PortField, copy["panel-port-field"]);
+        PortSave.Content = copy["panel-port-save"];
+        PortField.TextChanged += (_, _) => { if (!rendering) ShowPortError(null); };
+        PortSuggestion.Click += (_, _) => { if (port?.Suggested is { } suggested) PortSelected?.Invoke(suggested); };
+        PortSave.Click += (_, _) =>
+        {
+            if (!int.TryParse(PortField.Text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var choice)
+                || choice < 1024 || choice > 65535) ShowPortError(copy["panel-port-invalid"]);
+            else if (!BrowserPort.Usable(choice)) ShowPortError(copy.Format("panel-port-blocked", ("port", choice.ToString(copy.Culture))));
+            else if (choice == port?.Blocked) ShowPortError(copy.Format("panel-port-busy", ("port", choice.ToString(copy.Culture))));
+            else { ShowPortError(null); PortSelected?.Invoke(choice); }
+        };
         RestartButton.Content = copy["engine-restart"];
         UndoButton.Content = copy["update-undo"];
         ProblemLogsButton.Content = copy["windows-open-logs"];
@@ -113,6 +129,26 @@ public sealed partial class SettingsWindow : Window
         try
         {
             var problem = state.Problem;
+            var oldPort = port;
+            var portFocused = Content.XamlRoot is { } portRoot
+                && FocusManager.GetFocusedElement(portRoot) is Control focus
+                && (focus == PortSuggestion || focus == PortField || focus == PortSave);
+            port = problem?.Port;
+            PortControls.Visibility = port is null ? Visibility.Collapsed : Visibility.Visible;
+            PortSuggestion.Visibility = port?.Suggested is null ? Visibility.Collapsed : Visibility.Visible;
+            PortSuggestion.Content = port?.Suggested is { } suggested ? copy.Format("port-use", ("port", suggested.ToString(copy.Culture))) : "";
+            if (oldPort?.Marker != port?.Marker || oldPort?.Blocked != port?.Blocked)
+            {
+                PortField.Text = port?.Suggested?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
+                ShowPortError(null);
+            }
+            if (oldPort is not null && port is null && portFocused) focusPortAfterReady = true;
+            if (focusPortAfterReady && state.CanOpenRadar)
+            {
+                focusPortAfterReady = false;
+                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+                    () => { if (!AllSettingsCard.Focus(FocusState.Programmatic)) focusOnActivate = AllSettingsCard; });
+            }
             var wasOpen = ProblemBar.IsOpen;
             // A press that hides its own button would leave focus to walk the buttons as each one hides, read aloud one
             // by one: in the banner it rests on the banner, which says what the press started; in the updates card, on
@@ -140,7 +176,7 @@ public sealed partial class SettingsWindow : Window
             NewerButton.Visibility = problem?.Newer is null ? Visibility.Collapsed : Visibility.Visible;
             NewerButton.Content = problem?.Newer is { } newer ? copy.Format("windows-update-to", ("version", newer)) : "";
             ProblemLogsButton.Visibility = problem?.Busy == true ? Visibility.Collapsed : Visibility.Visible;
-            var shown = problem is null ? null : $"{problem.TitleKey}|{problem.BodyKey}|{problem.Version}";
+            var shown = problem is null ? null : $"{problem.TitleKey}|{problem.BodyKey}|{problem.Version}|{port?.Blocked}|{port?.Suggested}";
             if (shown != renderedProblem)
             {
                 renderedProblem = shown;
@@ -150,7 +186,8 @@ public sealed partial class SettingsWindow : Window
                 if (wasOpen && problem is not null) Native.Announce(ProblemBar);
                 // A failure moves focus to the press that fixes it; a notice of work under way does not take it.
                 Control? fix = problem is { Notice: false }
-                    ? problem.Undo ? UndoButton : problem.Newer is not null ? NewerButton : problem.Restart ? RestartButton : null
+                    ? problem.Port is not null ? problem.Port.Suggested is not null ? PortSuggestion : PortField
+                        : problem.Undo ? UndoButton : problem.Newer is not null ? NewerButton : problem.Restart ? RestartButton : null
                     : null;
                 if (fix is not null)
                     DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
@@ -208,5 +245,12 @@ public sealed partial class SettingsWindow : Window
             if (error) Native.Announce(ErrorText);
         }
         finally { rendering = false; }
+    }
+
+    internal void ShowPortError(string? message)
+    {
+        PortError.Text = message ?? "";
+        PortError.Visibility = message is null ? Visibility.Collapsed : Visibility.Visible;
+        if (message is not null) Native.Announce(PortError);
     }
 }

@@ -9,10 +9,13 @@ as the engine's own address.
 from __future__ import annotations
 
 import argparse
+import base64
+import json
 import os
 import socket
 import sys
 import time
+from contextlib import ExitStack
 from pathlib import Path
 
 import uvicorn
@@ -25,6 +28,7 @@ SHARED_ENV = "ROLEBAND_HTTP_SHARED_LISTENER"
 HANDOFF_SECONDS = 30.0
 #: WSAPROTOCOL_INFOW, which `socket.share` produces, is well under this.
 _HANDOFF_LIMIT = 4096
+_PAIR_PREFIX = b"RoleBand sockets 1\n"
 
 
 def exclusive_socket(host: str, port: int) -> socket.socket:
@@ -61,8 +65,39 @@ def hand_over(listener: socket.socket, data: Path, pid: int) -> None:
     request_path(data, pid).unlink(missing_ok=True)
 
 
+def hand_over_all(listeners: tuple[socket.socket, ...], data: Path, pid: int) -> None:
+    if sys.platform != "win32":
+        raise OSError("socket handover requires Windows")
+    if len(listeners) == 1:
+        hand_over(listeners[0], data, pid)
+        return
+    from tracker.platform.windows_fs import publish
+
+    _check_pair(listeners, listeners[0].getsockname()[1])
+    payload = [base64.b64encode(listener.share(pid)).decode("ascii") for listener in listeners]
+    publish(handoff_path(data, pid), _PAIR_PREFIX + json.dumps(payload).encode("ascii"))
+    request_path(data, pid).unlink(missing_ok=True)
+
+
+def _check_pair(listeners: tuple[socket.socket, ...], port: int) -> None:
+    if (len(listeners) != 2 or listeners[0].family != socket.AF_INET or listeners[1].family != socket.AF_INET6
+            or listeners[0].getsockname() != ("127.0.0.1", port)
+            or listeners[1].getsockname() != ("::1", port, 0, 0)
+            or listeners[1].getsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY) != 1):
+        raise ValueError("The handed-over sockets are not the engine's two loopbacks")
+
+
 def _received(data: Path, host: str, port: int) -> socket.socket:
     """The supervisor's socket, once it has been handed to this process."""
+    listeners = _received_all(data, host, port)
+    if len(listeners) != 1:
+        for listener in listeners:
+            listener.close()
+        raise ValueError("Expected one engine socket")
+    return listeners[0]
+
+
+def _received_all(data: Path, host: str, port: int) -> tuple[socket.socket, ...]:
     if sys.platform != "win32":
         raise OSError("socket handover requires Windows")
     from tracker.platform.windows_fs import publish, read_private
@@ -74,17 +109,32 @@ def _received(data: Path, host: str, port: int) -> socket.socket:
         if time.monotonic() > deadline:
             raise TimeoutError("the supervisor did not hand over the engine's socket")
         time.sleep(0.05)
-    payload = read_private(path, _HANDOFF_LIMIT)
+    payload = read_private(path, _HANDOFF_LIMIT * 4)
     path.unlink()
-    listener = socket.fromshare(payload)
-    try:
-        if listener.getsockname() != (host, port):
+    with ExitStack() as cleanup:
+        blobs = [payload]
+        paired = payload.startswith(_PAIR_PREFIX)
+        if paired:
+            encoded = json.loads(payload[len(_PAIR_PREFIX):])
+            if not isinstance(encoded, list) or len(encoded) != 2 or any(not isinstance(item, str) for item in encoded):
+                raise ValueError("Invalid engine socket handover")
+            blobs = [base64.b64decode(item, validate=True) for item in encoded]
+        listeners = []
+        for blob in blobs:
+            listener = socket.fromshare(blob)
+            cleanup.callback(listener.close)
+            listeners.append(listener)
+        received = tuple(listeners)
+        if paired:
+            if host != "127.0.0.1":
+                raise ValueError("The engine requires direct loopback")
+            _check_pair(received, port)
+        elif received[0].getsockname() != (host, port):
             raise ValueError("the handed-over socket is not the engine's address")
-        _release_completion_port(listener)
-    except BaseException:
-        listener.close()
-        raise
-    return listener
+        for listener in received:
+            _release_completion_port(listener)
+        cleanup.pop_all()
+        return received
 
 
 def _release_completion_port(listener: socket.socket) -> None:
@@ -140,10 +190,16 @@ def main() -> None:
     if args.host != settings.api_host or args.port != settings.api_port:
         parser.error("HTTP endpoint must match the engine configuration")
     shared = sys.platform == "win32" and os.environ.get(SHARED_ENV) == "1"
-    listener = _received(DATA_DIR, args.host, args.port) if shared else exclusive_socket(args.host, args.port)
-    with listener:
+    listeners = _received_all(DATA_DIR, args.host, args.port) if shared else (exclusive_socket(args.host, args.port),)
+    with ExitStack() as cleanup:
+        for listener in listeners:
+            cleanup.callback(listener.close)
+        from tracker.platform.browser_port import SESSION_ENV
+
+        if os.environ.get(SESSION_ENV):
+            _check_pair(listeners, args.port)
         os.environ["ROLEBAND_HTTP_EXCLUSIVE"] = "1"
-        uvicorn.Server(server_config(args.host, args.port)).run(sockets=[listener])
+        uvicorn.Server(server_config(args.host, args.port)).run(sockets=list(listeners))
 
 
 if __name__ == "__main__":

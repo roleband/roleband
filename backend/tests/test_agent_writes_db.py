@@ -156,6 +156,30 @@ def _fresh(db_session) -> AsyncSession:
     return async_sessionmaker(db_session.bind, expire_on_commit=False)()
 
 
+@pytest.mark.asyncio
+async def test_another_workspace_cannot_mutate_or_replay_a_receipt(client, db_session, job_id):
+    from tracker.agents.operations.workspace import get_workspace_id
+
+    workspace = await get_workspace_id(db_session)
+    path = f"{PREFIX}/testing/pursuits/{job_id}"
+    body = {"if_revision": 0, "notes": "intended workspace only"}
+    headers = {IDEMPOTENCY_KEY_HEADER: KEY}
+    before = await _state(db_session, job_id)
+    wrong = {"_roleband_workspace": "ws_" + "f" * 32}
+    refused = await client.patch(path, params=wrong, json=body, headers=headers)
+    assert refused.json()["error"]["code"] == "workspace_mismatch"
+    assert await _state(db_session, job_id) == before
+    accepted = await client.patch(path, params={"_roleband_workspace": workspace}, json=body, headers=headers)
+    assert accepted.json()["ok"]
+    committed = await _state(db_session, job_id)
+    committed_receipts = [(row.id, row.input_hash, row.result) for row in committed.pop("receipts")]
+    refused = await client.patch(path, params=wrong, json=body, headers=headers)
+    assert refused.json()["error"]["code"] == "workspace_mismatch"
+    after = await _state(db_session, job_id)
+    assert [(row.id, row.input_hash, row.result) for row in after.pop("receipts")] == committed_receipts
+    assert after == committed
+
+
 async def _agent_patch(client: AsyncClient, job_id: int, body: dict[str, Any], *, key: str | None = KEY):
     headers = {} if key is None else {IDEMPOTENCY_KEY_HEADER: key}
     return await client.patch(f"{PREFIX}/testing/pursuits/{job_id}", json=body, headers=headers)
