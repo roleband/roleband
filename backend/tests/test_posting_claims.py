@@ -151,6 +151,7 @@ async def _check(session, job: Job) -> PostingCheck:
         (1, 30, False),
         (2, 1, False),    # two answers of one stretch are not two sweeps
         (2, 5, False),
+        (2, 5.9, False),  # a pass a few minutes short of the gap waits for the next
         (2, 6, True),     # two sweeps six hours apart settle
         (3, 12, True),
     ],
@@ -586,3 +587,112 @@ def test_the_two_closure_bases_are_the_only_ones():
     assert {basis.value for basis in ClosureBasis} == {
         "absent_from_complete_listing", "provider_stated_not_listed",
     }
+
+
+# --------------------------------------------------------------------------- #
+# Review: what the first version got wrong
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.asyncio
+async def test_a_company_is_read_once_however_its_postings_settle_across_passes(db_session, board):
+    db_session.add(_company("figma"))
+    await db_session.flush()
+    await _authoritative(db_session, "figma")
+    first, second = _job("figma", "a", "1001"), _job("figma", "b", "1002")
+    await _tracked(db_session, first, second)
+    # The first posting was escalated an hour ago; the second settles only now.
+    db_session.add_all([
+        _earlier_gone(first, hours=7, escalated_at=_now() - timedelta(hours=1), next_due_at=_now() + timedelta(days=1)),
+        _earlier_gone(second, hours=7),
+    ])
+    await db_session.commit()
+    board.gone = {"1002"}
+
+    counts = await sweep_postings(db_session, limit=10, now=_now())
+    assert counts["escalated"] == 0, "the company's own window is open, whichever posting asked"
+    assert await _schedule(db_session, "figma") is None
+
+
+@pytest.mark.asyncio
+async def test_a_binding_withheld_from_closing_still_has_its_listing_asked_to_reopen(db_session, board):
+    db_session.add(_company("figma"))
+    await db_session.flush()
+    db_session.add(SourceBinding(
+        company_slug="figma", connector_kind="adapter", connector_id="greenhouse",
+        status="stable", closure_capability="none", created_at=_now(),
+    ))
+    job = _job("figma", "wrongly-closed", "1001", status="closed", closed_at=_now() - timedelta(days=2))
+    await _tracked(db_session, job)
+
+    counts = await sweep_postings(db_session, limit=10, now=_now())
+    assert counts["escalated"] == 1, "a listing reopens without the authority to close"
+    assert (await _schedule(db_session, "figma")).manual_requested_at is not None
+
+
+@pytest.mark.asyncio
+async def test_a_claim_settles_on_the_row_as_it_is_now_not_the_answer_the_sweep_took(db_session, board, monkeypatch):
+    from tracker.workflows import posting_checks
+
+    db_session.add(_company("opentable", enabled=False))
+    job = _job("opentable", "gone", "2001")
+    await _tracked(db_session, job)
+    db_session.add(_earlier_gone(job, hours=7))
+    await db_session.commit()
+    board.gone = {"2001"}
+
+    real = posting_checks.conclude_claims
+
+    async def after_another_sweep_saw_it_listed(session, answered, settings, *, now):
+        row = await session.get(PostingCheck, job.id)
+        row.liveness, row.gone_streak, row.gone_since = "listed", 0, None
+        await session.commit()
+        return await real(session, answered, settings, now=now)
+
+    monkeypatch.setattr(posting_checks, "conclude_claims", after_another_sweep_saw_it_listed)
+    counts = await sweep_postings(db_session, limit=10, now=_now())
+    assert counts["settled_closed"] == 0
+    assert (await _refreshed(db_session, job)).status == "open"
+
+
+@pytest.mark.asyncio
+async def test_an_old_claim_lapses_even_when_every_answer_since_failed(db_session, board):
+    db_session.add(_company("opentable", enabled=False))
+    job = _job("opentable", "stuck", "2001")
+    await _tracked(db_session, job)
+    db_session.add(_earlier_gone(job, hours=15 * 24, streak=40))
+    await db_session.commit()
+    board.down = True
+
+    counts = await sweep_postings(db_session, limit=10, now=_now())
+    assert (counts["unknown"], counts["lapsed"]) == (1, 1)
+    assert (await _check(db_session, job)).settled_as == SETTLED_LAPSED
+    assert await due_postings(db_session, limit=10, now=_now() + timedelta(days=1)) == []
+
+
+@pytest.mark.asyncio
+async def test_a_listing_that_reopens_a_posting_ends_the_ladder_of_its_last_closing(db_session):
+    from tests.factories import make_enriched
+    from tracker.db.models import ScrapeRun
+    from tracker.db.repo import upsert_job
+
+    enriched = make_enriched()
+    job = make_job(
+        enriched.raw.req_id, company=enriched.raw.company, dedupe_key=f"{enriched.raw.company}:{enriched.raw.req_id}",
+        status="closed", closed_at=_now(), closure_basis="provider_stated_not_listed",
+    )
+    db_session.add(job)
+    await db_session.flush()
+    db_session.add(_earlier_gone(job, hours=30, streak=2, escalated_at=_now(), settled_at=_now(), settled_as=SETTLED_CLOSED))
+    run = ScrapeRun(started_at=_now(), status="running")
+    db_session.add(run)
+    await db_session.commit()
+
+    reopened, _ = await upsert_job(db_session, run, enriched, {job.dedupe_key: job})
+    await db_session.commit()
+
+    assert reopened.status == "open"
+    row = await _check(db_session, job)
+    assert (row.settled_at, row.settled_as, row.escalated_at, row.gone_streak) == (None, None, None, 0), (
+        "a closing that follows must be asked about from a clean ladder"
+    )

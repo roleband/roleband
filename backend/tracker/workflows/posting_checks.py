@@ -60,7 +60,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import Enum
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.config import Settings, get_settings
@@ -419,14 +419,12 @@ def is_settled(
     least `posting_check_settle_hours` apart, which is longer than a provider's
     bad few hours: a posting is asked once per sweep, so a streak of two is two
     sweeps, and the gap is what keeps two sweeps run close together from being
-    one stretch of one outage. The comparison gives back the sweep's start
-    slack, because a pass that began a few minutes early is still the next pass
-    (`_PASS_START_SLACK`).
+    one stretch of one outage. A pass that began a few minutes short of the
+    gap waits for the next one.
     """
     if streak < 2 or first_gone_at is None:
         return False
-    gap = timedelta(hours=settings.posting_check_settle_hours) - _PASS_START_SLACK
-    return last_gone_at - first_gone_at >= gap
+    return last_gone_at - first_gone_at >= timedelta(hours=settings.posting_check_settle_hours)
 
 
 def burst_providers(answers: Iterable[tuple[str, bool]]) -> frozenset[str]:
@@ -498,6 +496,19 @@ async def route_claim(session: AsyncSession, job: Job, *, on_roster: bool) -> Ro
     return Route.ESCALATE if scope.may_close and job.id in scope.closable_job_ids else Route.CLOSE
 
 
+async def listing_reads(session: AsyncSession, job: Job, *, on_roster: bool) -> bool:
+    """Whether a listing read of the company can reopen this posting.
+
+    Reopening needs only a listing that sees the posting, not the authority to
+    close by absence, so a stable binding withheld from closing still counts.
+    A company outside the roster and a binding being reconciled are not read.
+    """
+    if not on_roster:
+        return False
+    binding = await get_active_binding(session, job.company)
+    return binding is None or binding.status == "stable"
+
+
 @dataclass
 class Answered:
     """One posting's answer as the pass wrote it, with the streak it left."""
@@ -506,6 +517,18 @@ class Answered:
     answer: PostingAnswer
     streak: int
     first_gone_at: datetime | None
+
+
+async def _may_ask_again(session: AsyncSession, company: str, now: datetime, window: timedelta) -> bool:
+    """Whether the company's listing may be asked for again: not while any of
+    its postings was escalated inside the window, so a board is read once per
+    closing window however its postings settle across passes."""
+    latest = await session.scalar(
+        select(func.max(PostingCheck.escalated_at))
+        .join(Job, Job.id == PostingCheck.job_id)
+        .where(Job.company == company)
+    )
+    return latest is None or now - latest >= window
 
 
 def _settle(row: PostingCheck, how: str, at: datetime) -> None:
@@ -526,10 +549,9 @@ async def conclude_claims(
     that no listing answered is left alone. Nothing here runs for an answer
     the pass withheld or did not get.
     """
-    counts = {"settled_closed": 0, "agreed": 0, "lapsed": 0, "held": 0, "escalated": 0}
+    counts = {"settled_closed": 0, "agreed": 0, "held": 0, "escalated": 0}
     wanting: dict[str, list[int]] = defaultdict(list)
     re_ask = timedelta(hours=settings.closure_second_miss_min_hours)
-    horizon = timedelta(days=settings.posting_check_horizon_days)
     for entry in answered:
         job_id = entry.item.job_id
         job = await session.get(Job, job_id, with_for_update=True, populate_existing=True)
@@ -541,26 +563,23 @@ async def conclude_claims(
             if gone:
                 _settle(row, SETTLED_AGREED, now)
                 counts["agreed"] += 1
-            elif await route_claim(session, job, on_roster=entry.item.on_roster) is Route.ESCALATE:
-                if row.escalated_at is None or now - row.escalated_at >= re_ask:
+            elif await listing_reads(session, job, on_roster=entry.item.on_roster):
+                if await _may_ask_again(session, job.company, now, re_ask):
                     wanting[job.company].append(job_id)
             await session.commit()
             continue
-        first = entry.first_gone_at
-        if job.status != "open" or not gone or first is None:
-            continue
-        if now - first >= horizon:
-            _settle(row, SETTLED_LAPSED, now)
-            counts["lapsed"] += 1
-            await session.commit()
+        # Decided from the locked row, not the snapshot the sweep took: another
+        # sweep may have recorded a later answer since.
+        first = row.gone_since
+        if job.status != "open" or not gone or first is None or row.liveness != PostingLiveness.GONE.value:
             continue
         if not is_settled(
-            streak=entry.streak, first_gone_at=first, last_gone_at=entry.answer.observed_at, settings=settings
+            streak=row.gone_streak, first_gone_at=first, last_gone_at=entry.answer.observed_at, settings=settings
         ):
             continue
         route = await route_claim(session, job, on_roster=entry.item.on_roster)
         if route is Route.ESCALATE:
-            if row.escalated_at is None or now - row.escalated_at >= re_ask:
+            if await _may_ask_again(session, job.company, now, re_ask):
                 wanting[job.company].append(job_id)
         elif route is Route.HOLD or (job.last_seen is not None and job.last_seen > first):
             # A listing saw the posting after the provider first said it was
@@ -574,7 +593,7 @@ async def conclude_claims(
                 evidence=entry.answer.evidence,
                 first_gone_at=first,
                 last_gone_at=entry.answer.observed_at,
-                answers=entry.streak,
+                answers=row.gone_streak,
             )
             event = await close_provider_stated(session, job, claim)
             if event is not None:
@@ -728,10 +747,21 @@ async def sweep_postings(
             row.settled_at = row.settled_as = row.escalated_at = None
             row.gone_streak, row.gone_since = 0, None
         apply_answer(row, answer, settings, pass_began=began, withheld=withheld)
+        lapsed = (
+            item.status == "open"
+            and row.gone_since is not None
+            and began - row.gone_since >= timedelta(days=settings.posting_check_horizon_days)
+        )
+        if lapsed:
+            # A claim no listing answered for two weeks is left alone, whatever
+            # the latest answer was: the horizon is about the claim's age, and
+            # a failed ask is not evidence either way.
+            _settle(row, SETTLED_LAPSED, began)
+            counts["lapsed"] += 1
         # Read before the commit expires the row.
         standing = Answered(item, answer, row.gone_streak, row.gone_since)
         await session.commit()
-        if not withheld and answer.liveness is not PostingLiveness.UNKNOWN:
+        if not lapsed and not withheld and answer.liveness is not PostingLiveness.UNKNOWN:
             answered.append(standing)
     counts.update(await conclude_claims(session, answered, settings, now=began))
     logger.info("posting checks: %s", counts)

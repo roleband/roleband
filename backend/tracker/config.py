@@ -333,8 +333,7 @@ class Settings(BaseSettings):
     #: A claim is settled only by gone answers from two different sweeps at
     #: least this far apart: longer than a provider's bad few hours, and the
     #: sweep's own cadence, so two answers of one bad stretch are never two
-    #: passes. The comparison leaves the sweep's start slack, so a pass that
-    #: began a little early still counts as the next one.
+    #: passes. A pass that begins a few minutes short of it waits for the next.
     posting_check_settle_hours: float = Field(default=6.0, ge=1.0, le=72.0)
     #: A posting stops being asked about this long after the closing that
     #: ended it (the roster's or the sweep's) or after a claim began that no

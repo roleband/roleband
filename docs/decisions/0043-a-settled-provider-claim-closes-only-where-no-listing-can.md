@@ -4,8 +4,8 @@
 
 A posting's closing reaches a person through one authority: a complete listing
 that does not list it twice, at least `closure_second_miss_min_hours` apart
-(`close_missing` behind `scan_may_close`). That is twenty to forty-eight hours
-after the employer took the role down, and it never happens for a posting at a
+(`close_missing` behind `scan_may_close`). That is, at the default, at least twenty hours after the
+employer took the role down, and it never happens for a posting at a
 company the person no longer follows, because nothing reads that company at all.
 
 The posting sweep asks each tracked posting's own provider whether it still has
@@ -69,8 +69,8 @@ taking a role down.
 ## Consequences
 
 - A role the person tracks at a company they no longer follow can be closed at
-  all, and one at a followed company is closed hours after the provider says so
-  rather than at the next two complete listings, by the same authority as today.
+  all. One at a followed company gets its listing read sooner, once the provider
+  has said so twice, and the same authority as today closes it.
 - `jobs.status` has two writers, and only the second is new. Its scope is the
   postings the first cannot reach, and its basis is recorded on the posting and on
   the event, so a later reader can tell which authority said so.

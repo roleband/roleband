@@ -36,6 +36,7 @@ from tracker.db.models import (
     JobLifecycleEvent,
     JobObservation,
     JobSourceIdentity,
+    PostingCheck,
     PostingInventory,
     ScrapeRun,
     ScrapeSourceRun,
@@ -493,15 +494,17 @@ async def upsert_job(
         # `notifications.classify_event` reads this key and ignores the other.
         # Kept in `changes` regardless of tracking so the lifecycle history
         # stays complete; the notification layer owns the gate.
-        reopened = job.status == "closed"
         posted_before = job.posted_at
         if e.raw.source_facts is not None:
             # `existing` was loaded when the writer started on this company and
             # outlives its commits, while a posting-page read may have written
             # the form, pay tiers or a failure since. The merge below writes the
             # whole field, so it merges into the row as it is now, locked until
-            # this write commits.
-            await session.refresh(job, attribute_names=["source_facts"], with_for_update=True)
+            # this write commits. The status is read under the same lock: the
+            # posting sweep can close a posting the listing never held, and a
+            # listing that sees it must reopen what is closed now.
+            await session.refresh(job, attribute_names=["source_facts", "status"], with_for_update=True)
+        reopened = job.status == "closed"
         band = _apply_fields(job, e, keep_comp=_deferred(e))
         if band is not None and band.moved and band.had_band:
             changes["disclosed_base"] = band.event_detail()
@@ -536,6 +539,14 @@ async def upsert_job(
             job.closure_run_id = None
             job.repost_count += 1
             _add_event(session, run, job, "reopened", {})
+            # The posting sweep's ladder for the closure that ended is over: its
+            # next closing starts a new one, and must not be left out of the
+            # queue by a settlement that belongs to the last.
+            await session.execute(
+                update(PostingCheck)
+                .where(PostingCheck.job_id == job.id)
+                .values(settled_at=None, settled_as=None, escalated_at=None, gone_streak=0, gone_since=None)
+            )
         if changes:
             _add_event(session, run, job, "changed", changes)
 

@@ -55,6 +55,7 @@ class FakeSession:
 
     def __init__(self) -> None:
         self.added: list[object] = []
+        self.statements: list[object] = []
         self._next_id = 1
 
     def add(self, obj: object) -> None:
@@ -68,6 +69,10 @@ class FakeSession:
 
     async def refresh(self, obj, attribute_names=None, with_for_update=None) -> None:
         """The in-memory row is the stored one: nothing newer to read."""
+
+    async def execute(self, statement) -> None:
+        """The statements a writer sends beside the rows: recorded, not run."""
+        self.statements.append(statement)
 
     def of_type(self, cls):
         return [o for o in self.added if isinstance(o, cls)]
