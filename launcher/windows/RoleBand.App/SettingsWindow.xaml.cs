@@ -18,7 +18,8 @@ internal sealed record SettingsState(
     bool CanOpenRadar,
     bool Choosing,
     string? Error,
-    bool ShowsWindow);
+    bool ShowsWindow,
+    PortCard? Port = null);
 
 /// <summary>The Settings window: resizable, opened from the flyout's gear, the menu, or Details. Closing it
 /// never quits. It draws <see cref="SettingsState"/> and reports presses.</summary>
@@ -36,7 +37,10 @@ public sealed partial class SettingsWindow : Window
     public event Action? Restart, Undo, OpenLogs, OpenHistory, CheckUpdates, UpdateNow, CancelUpdate, OpenStartupApps, OpenLicences;
     public event Action<bool>? AutomaticChanged, LoginChanged, WindowChanged;
     public event Action<BrowserRoute>? Open;
-    public event Action<int>? PortSelected;
+    public event Action<int>? PortSelected, PortMoveRequested;
+    // The port card's editor is open; and the caption last shown, so a move that lands is read aloud once.
+    private bool editingPort;
+    private string? shownPortCaption, placedText;
 
     internal SettingsWindow(NativeCopy copy, string version, string history, bool licences)
     {
@@ -70,6 +74,38 @@ public sealed partial class SettingsWindow : Window
             else if (!BrowserPort.Usable(choice)) ShowPortError(copy.Format("panel-port-blocked", ("port", choice.ToString(copy.Culture))));
             else if (choice == port?.Blocked) ShowPortError(copy.Format("panel-port-busy", ("port", choice.ToString(copy.Culture))));
             else { ShowPortError(null); PortSelected?.Invoke(choice); }
+        };
+        PortTitle.Text = copy["panel-port"];
+        PortChange.Content = copy["panel-port-change"];
+        MoveField.Header = copy["panel-port-field"];
+        AutomationProperties.SetName(MoveField, copy["panel-port-field"]);
+        MoveNote.Text = copy["panel-port-note"];
+        MoveSave.Content = copy["panel-port-save"];
+        MoveCancel.Content = copy["panel-port-cancel"];
+        PortDefault.Content = copy.Format("panel-port-default", ("port", BrowserPort.Preferred.ToString(copy.Culture)));
+        // TextChanged arrives after the change that raised it, so the text this window placed is what tells its own change
+        // from the person's: only theirs clears the error.
+        MoveField.TextChanged += (_, _) =>
+        {
+            if (MoveField.Text == placedText) return;
+            placedText = null;
+            ShowMoveError(null);
+        };
+        PortChange.Click += (_, _) => EditPort(true, "");
+        MoveCancel.Click += (_, _) => EditPort(false, null);
+        MoveSave.Click += (_, _) =>
+        {
+            if (!int.TryParse(MoveField.Text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var choice)
+                || choice < 1024 || choice > 65535) ShowMoveError(copy["panel-port-invalid"]);
+            else if (!BrowserPort.Usable(choice)) ShowMoveError(copy.Format("panel-port-blocked", ("port", choice.ToString(copy.Culture))));
+            // The port it already opens at is no move: the editor just closes.
+            else if (choice == shownPort) EditPort(false, null);
+            else { ShowMoveError(null); PortMoveRequested?.Invoke(choice); }
+        };
+        PortDefault.Click += (_, _) =>
+        {
+            EditPort(true, BrowserPort.Preferred.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            PortMoveRequested?.Invoke(BrowserPort.Preferred);
         };
         RestartButton.Content = copy["engine-restart"];
         UndoButton.Content = copy["update-undo"];
@@ -232,7 +268,8 @@ public sealed partial class SettingsWindow : Window
             WindowSwitch.IsOn = state.ShowsWindow;
 
             var login = state.Login;
-            OnPcLabel.Visibility = login.Visible ? Visibility.Visible : Visibility.Collapsed;
+            OnPcLabel.Visibility = login.Visible || state.Port is not null ? Visibility.Visible : Visibility.Collapsed;
+            RenderPort(state.Port);
             LoginCard.Visibility = login.Visible ? Visibility.Visible : Visibility.Collapsed;
             LoginSwitch.IsOn = login.On;
             LoginSwitch.IsEnabled = login.Enabled;
@@ -247,6 +284,79 @@ public sealed partial class SettingsWindow : Window
             if (error) Native.Announce(ErrorText);
         }
         finally { rendering = false; }
+    }
+
+    private int? shownPort;
+    private bool offersPreferred;
+
+    private void RenderPort(PortCard? card)
+    {
+        PortSection.Visibility = card is null ? Visibility.Collapsed : Visibility.Visible;
+        offersPreferred = card?.OffersPreferred ?? false;
+        if (card is null)
+        {
+            if (editingPort) EditPort(false, null);
+            shownPort = null;
+            return;
+        }
+        var caption = copy.Format("windows-port-caption", ("port", card.Port.ToString(copy.Culture)));
+        PortCaption.Text = caption;
+        // The caption changes when a move lands; it is read once then, not every time the window draws.
+        if (shownPortCaption is not null && shownPortCaption != caption) Native.Announce(PortCaption);
+        shownPortCaption = caption;
+        shownPort = card.Port;
+        PortBusy.IsActive = card.Moving;
+        PortBusy.Visibility = card.Moving ? Visibility.Visible : Visibility.Collapsed;
+        PortChange.IsEnabled = card.CanChange;
+        PortChange.Visibility = editingPort ? Visibility.Collapsed : Visibility.Visible;
+        PortDefault.Visibility = offersPreferred && !editingPort ? Visibility.Visible : Visibility.Collapsed;
+        MoveField.IsEnabled = MoveSave.IsEnabled = !card.Moving;
+    }
+
+    /// <summary>Opens the port editor with <paramref name="text"/> in its field, or closes it and returns focus to Change.</summary>
+    private void EditPort(bool open, string? text)
+    {
+        var inside = Content.XamlRoot is { } root && FocusManager.GetFocusedElement(root) is Control focus
+            && (focus == MoveField || focus == MoveSave || focus == MoveCancel || focus == PortDefault);
+        editingPort = open;
+        PortEditor.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        PortChange.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+        // A ready engine may not redraw the card for a long while, so closing the editor restores the link itself.
+        PortDefault.Visibility = offersPreferred && !open ? Visibility.Visible : Visibility.Collapsed;
+        if (text is not null) MoveField.Text = placedText = text;
+        ShowMoveError(null);
+        if (open) MoveField.Focus(FocusState.Programmatic);
+        else if (inside) PortChange.Focus(FocusState.Programmatic);
+    }
+
+    /// <summary>The engine's answer to the move this window asked for.</summary>
+    internal void ShowMoveOutcome(PortMoveOutcome outcome, int port, int? suggested)
+    {
+        var shown = port.ToString(copy.Culture);
+        switch (outcome)
+        {
+            case PortMoveOutcome.Moved:
+                EditPort(false, null);
+                break;
+            case PortMoveOutcome.Busy:
+                if (!editingPort) EditPort(true, null);
+                // A free port found after it waits in the field, so Use this port takes it.
+                if (suggested is { } free) MoveField.Text = placedText = free.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                ShowMoveError(copy.Format("panel-port-busy", ("port", shown)));
+                MoveField.Focus(FocusState.Programmatic);
+                break;
+            case PortMoveOutcome.Failed:
+                if (!editingPort) EditPort(true, null);
+                ShowMoveError(copy.Format("panel-port-failed", ("port", shown)));
+                break;
+        }
+    }
+
+    private void ShowMoveError(string? message)
+    {
+        MoveError.Text = message ?? "";
+        MoveError.Visibility = message is null ? Visibility.Collapsed : Visibility.Visible;
+        if (message is not null) Native.Announce(MoveError);
     }
 
     internal void ShowPortError(string? message)

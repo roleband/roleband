@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import http.client
 import logging
+import os
 import socket
 import subprocess
 import sys
@@ -77,6 +78,7 @@ class ApiService:
         self.authenticated = required() or (env is not None and (
             env.get("ROLEBAND_LOCAL_AUTH") == "1" or (sys.platform == "win32" and env.get("ROLEBAND_PACKAGED") == "1")
         ))
+        self.python = python
         self.command = list(command) if command is not None else uvicorn_command(python, host, port, authenticated=self.authenticated)
         self.env = env
         self.log = data_dir / "logs" / "api.log"
@@ -93,6 +95,9 @@ class ApiService:
         if listeners and not self.shares_listener:
             raise ValueError("Borrowed listeners require the authenticated Windows API")
         self._borrowed = listeners
+        self._moving: tuple[int, tuple[socket.socket, ...]] | None = None
+        #: Set when the API asks for a look sooner than its supervisor would take one.
+        self.asked = asyncio.Event()
         self._handoff: asyncio.Task[None] | None = None
         self._handed_to: int | None = None
         self.state = STOPPED
@@ -211,8 +216,26 @@ class ApiService:
         self._backoff = min(self._backoff * 2, self.max_backoff)
         self._set(WAITING, reason)
 
+    def move(self, port: int, listeners: tuple[socket.socket, ...]) -> None:
+        """Serve `port` on `listeners` from the next look, which stops the API process and starts one there.
+
+        The caller keeps the sockets it handed over before and lets them go itself. Moving back to the
+        address the API serves before the next look cancels the move.
+        """
+        if not self.shares_listener or not self._borrowed or not listeners:
+            raise ValueError("Only an API on borrowed listeners can move")
+        self._moving = None if (port, listeners) == (self.port, self._borrowed) else (port, listeners)
+        self.asked.set()
+
     async def tend(self, now: float) -> None:
         """One look: start, probe, or restart, as the API's state asks."""
+        self.asked.clear()
+        if self._moving is not None:
+            (self.port, self._borrowed), self._moving = self._moving, None
+            await self.stop()
+            self.command = uvicorn_command(self.python, self.host, self.port, authenticated=self.authenticated)
+            self.env = {**(self.env if self.env is not None else os.environ), "ROLEBAND_API_PORT": str(self.port)}
+            self._backoff, self._resume_at = 1.0, now
         if self.process is None:
             if now >= self._resume_at:
                 self._start(now)

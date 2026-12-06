@@ -65,6 +65,9 @@ internal sealed class TrayApp
     private bool updateChoosing, settingsLoginError;
     private string? settingsError;
     private string? shownPortConflict;
+    // The port move asked from Settings that the engine has not answered yet.
+    private PortMove? portMove;
+    private bool askingMove;
     private DateTimeOffset nextAutomaticCheck = DateTimeOffset.MinValue;
 
     // The update window: the person's switch and Laters, a release an automatic check found that waits to be shown, and
@@ -253,9 +256,18 @@ internal sealed class TrayApp
             scanStatus = null;
             failures = 0;
         }
+        (int Port, PortMoveOutcome Outcome, int? Suggested)? answered = null;
+        if (portMove is { } asked && PortSetting.Outcome(snapshot, asked, Seconds(), out var suggested) is var outcome
+            && outcome != PortMoveOutcome.Waiting)
+        {
+            portMove = null;
+            answered = (asked.Port, outcome, suggested);
+        }
         RenderFlyout();
         RenderSetup();
         RenderSettings();
+        // After the card is drawn without the move, so the controls the answer focuses are enabled again.
+        if (answered is { } done) settings?.ShowMoveOutcome(done.Outcome, done.Port, done.Suggested);
         var conflict = snapshot.Port is { Conflict: true } blocked ? $"{blocked.Marker}:{blocked.Blocked}" : null;
         if (conflict != shownPortConflict)
         {
@@ -382,6 +394,25 @@ internal sealed class TrayApp
                         window.ShowPortError(copy.Format("panel-port-failed", ("port", port.ToString(copy.Culture))));
                 }
             };
+            window.PortMoveRequested += async port =>
+            {
+                // The card stays enabled until the move is handed over; a press meanwhile is the same request again.
+                if (askingMove || portMove is not null) return;
+                askingMove = true;
+                try
+                {
+                    if (engine?.Snapshot.Port?.Marker is not { } marker) throw new IOException("The engine serves no port.");
+                    var request = await engine.MovePortAsync(port);
+                    portMove = new PortMove(marker, request, port, Seconds());
+                    RenderSettings();
+                }
+                catch (Exception error) when (error is IOException or InvalidOperationException)
+                {
+                    Debug.WriteLine(error);
+                    if (settings == window) window.ShowMoveOutcome(PortMoveOutcome.Failed, port, null);
+                }
+                finally { askingMove = false; }
+            };
             window.Undo += async () => await UndoUpdateAsync();
             window.OpenLogs += () => OpenFolder(statePath is null ? null : Path.Combine(statePath, "logs"));
             window.OpenHistory += () => OpenFolder(statePath);
@@ -428,8 +459,12 @@ internal sealed class TrayApp
             snapshot is not null && TrayModel.For(snapshot).CanOpenRadar,
             updateChoosing,
             settingsError is null ? null : copy[settingsError],
-            windowRecord.Shows));
+            windowRecord.Shows,
+            snapshot is null ? null : PortSetting.Card(snapshot, portMove)));
     }
+
+    // The clock the engine session's move grace runs on, so both give up on a move at the same moment.
+    private static double Seconds() => EngineSession.AwakeSeconds();
 
     private async Task SetLoginAsync(bool enabled)
     {

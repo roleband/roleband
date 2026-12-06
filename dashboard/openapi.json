@@ -2876,6 +2876,48 @@
     "title": "BrowserExchange",
     "type": "object"
    },
+   "BrowserPortRefusal": {
+    "additionalProperties": false,
+    "properties": {
+     "port": {
+      "title": "Port",
+      "type": "integer"
+     },
+     "reason": {
+      "enum": [
+       "busy",
+       "failed"
+      ],
+      "title": "Reason",
+      "type": "string",
+      "x-text": "code"
+     },
+     "request": {
+      "title": "Request",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "suggested": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Suggested"
+     }
+    },
+    "required": [
+     "request",
+     "port",
+     "suggested",
+     "reason"
+    ],
+    "title": "BrowserPortRefusal",
+    "type": "object"
+   },
    "BrowserPortStatus": {
     "additionalProperties": false,
     "properties": {
@@ -2945,6 +2987,16 @@
       "title": "Ready",
       "type": "boolean"
      },
+     "refused": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/BrowserPortRefusal"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "selected": {
       "anyOf": [
        {
@@ -2983,7 +3035,8 @@
      "phase",
      "blocked",
      "suggested",
-     "ready"
+     "ready",
+     "refused"
     ],
     "title": "BrowserPortStatus",
     "type": "object"

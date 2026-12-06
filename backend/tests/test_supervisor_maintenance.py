@@ -15,6 +15,7 @@ import signal
 import subprocess
 import time
 from datetime import UTC, datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -96,8 +97,12 @@ async def _ring(db_session, job: str) -> None:
 def _kill_watched(dispatcher: Dispatcher) -> None:
     for watched in dispatcher.watched.values():
         try:
-            REAL_KILLPG(watched.launched.pgid, signal.SIGKILL)
-        except (ProcessLookupError, PermissionError):
+            if REAL_KILLPG is not None:
+                REAL_KILLPG(watched.launched.pgid, signal.SIGKILL)
+            else:
+                # Windows has no process groups to signal; SIGTERM there is TerminateProcess.
+                os.kill(watched.launched.pid, signal.SIGTERM)
+        except OSError:
             pass
 
 
@@ -367,3 +372,67 @@ async def test_stop_jobs_never_stops_runs_while_another_supervisor_holds_the_dat
         await singleton.release(held)
     requests = list(await db_session.scalars(select(JobRequest)))
     assert requests == []
+
+
+class _AskingApi:
+    """An API that asks its supervisor for a look, as one moving to another port does; only a look answers it."""
+
+    def __init__(self, data_dir):
+        self.asked = asyncio.Event()
+        self.state = "running"
+        self.log = data_dir / "api.log"
+        self.looks = 0
+
+    def status(self) -> job_store.Status:
+        return job_store.Status(key="api", job="api", state=self.state, since=datetime.now(UTC))
+
+    async def tend(self, now: float) -> None:
+        self.looks += 1
+        self.asked.clear()
+
+    async def stop(self, grace_seconds: float = 30.0) -> None:
+        pass
+
+    def close(self) -> None:
+        pass
+
+
+def _linger(release: Path) -> JobSpec:
+    """A job that drains until `release` exists, so the observation below never races its end; a minute bounds it if
+    the test dies before releasing it."""
+    wait = ("import os, sys, time\nend = time.monotonic() + 60\n"
+            "while not os.path.exists(sys.argv[1]) and time.monotonic() < end: time.sleep(0.05)")
+    return JobSpec("linger", ("{python}", "-c", wait, str(release)), OnRequest(), power=Power.NONE, uses_database=False)
+
+
+async def test_an_api_asking_for_a_look_does_not_hurry_a_draining_supervisor(db_session, tmp_path):
+    await _ring(db_session, "linger")
+    stop = asyncio.Event()
+    release = tmp_path / "release"
+    dispatcher = _dispatcher(db_session, tmp_path, jobs=(_linger(release),))
+    api = _AskingApi(tmp_path)
+    beats: list[float] = []
+    service = asyncio.create_task(serve(
+        dispatcher, db_session.bind, stop, idle_seconds=0.2, busy_seconds=0.2, pause_poll_seconds=0.2,
+        api=api, beat=lambda: beats.append(time.monotonic()),
+    ))
+    try:
+        await _eventually(lambda: bool(dispatcher.watched))
+        maintenance.request(tmp_path, by="test", drain=True)
+        await _eventually(lambda: maintenance.answered(tmp_path, alive=pid_alive) is not None)
+        looks = api.looks
+        api.asked.set()
+        began = len(beats)
+        await asyncio.sleep(1.0)
+        assert not _paused(tmp_path), "the job still drains"
+        assert api.looks == looks, "a draining supervisor does not tend its API"
+        # A wait the unanswered request ended at once would turn this second into a busy loop.
+        assert len(beats) - began < 25, f"{len(beats) - began} looks in one second"
+        release.touch()
+        await _eventually(lambda: _paused(tmp_path))
+    finally:
+        release.touch()
+        maintenance.lift(tmp_path)
+        stop.set()
+        await service
+        _kill_watched(dispatcher)

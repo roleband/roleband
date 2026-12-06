@@ -492,6 +492,7 @@ launcher-windows-tray-hint = El radar del área de notificación muestra cada es
 launcher-windows-later-help = La preparación continúa.
     Puedes retomar el resto aquí desde el área de notificación.
 launcher-windows-on-pc = En este PC
+launcher-windows-port-caption = Radar se abre en el puerto { $port }.
 launcher-windows-updates-unavailable = Esta copia no se actualiza sola
 launcher-windows-roles-so-far = { $count } puestos encontrados hasta ahora
 launcher-windows-reading = Leyendo { $companies }

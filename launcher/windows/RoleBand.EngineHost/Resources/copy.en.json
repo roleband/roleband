@@ -286,6 +286,7 @@
   "windows-tray-hint": "The radar in the notification area shows each scan as it runs and opens your Radar any time.",
   "windows-later-help": "Getting ready carries on.\nThe rest picks up here from the notification area.",
   "windows-on-pc": "On this PC",
+  "windows-port-caption": "Radar opens on port {port}.",
   "windows-updates-unavailable": "This copy doesn't update itself",
   "windows-roles-so-far": "{count} roles found so far",
   "windows-reading": "Reading {companies}",

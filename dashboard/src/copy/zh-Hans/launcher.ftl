@@ -492,6 +492,7 @@ launcher-windows-tray-hint = 通知区域中的雷达会显示正在进行的扫
 launcher-windows-later-help = 准备工作会继续。
     你可以从通知区域返回此处完成剩余设置。
 launcher-windows-on-pc = 此电脑
+launcher-windows-port-caption = 雷达在端口 { $port } 打开。
 launcher-windows-updates-unavailable = 此副本不会自动更新
 launcher-windows-roles-so-far = 目前已找到 { $count } 个职位
 launcher-windows-reading = 正在读取 { $companies }

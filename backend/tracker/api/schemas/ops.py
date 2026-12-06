@@ -301,6 +301,13 @@ class PreparationStatus(Built):
     format: Literal[1]
 
 
+class BrowserPortRefusal(Built):
+    request: str = Field(json_schema_extra=text("identifier"))
+    port: int
+    suggested: int | None
+    reason: Literal["busy", "failed"] = Field(json_schema_extra=text("code"))
+
+
 class BrowserPortStatus(Built):
     format: Literal[1]
     marker: str = Field(json_schema_extra=text("identifier"))
@@ -312,6 +319,7 @@ class BrowserPortStatus(Built):
     blocked: int | None
     suggested: int | None
     ready: bool
+    refused: BrowserPortRefusal | None
 
 
 class LauncherHealthResponse(Built):
