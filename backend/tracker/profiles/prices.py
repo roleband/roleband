@@ -577,6 +577,8 @@ def _engine(session: AsyncSession) -> AsyncEngine:
     """The engine behind a session, for the lock's own connection: a session
     lock taken on the session's connection would go back to the pool with it."""
     bind = session.bind
+    if bind is None:
+        raise RuntimeError("the prices lock needs a session bound to an engine")
     return bind if isinstance(bind, AsyncEngine) else bind.engine
 
 

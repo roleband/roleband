@@ -20,10 +20,10 @@ import hashlib
 import secrets
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import delete, func, select
+from sqlalchemy import CursorResult, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.db.models import CandidateBackground, CandidateDocument
@@ -195,4 +195,4 @@ async def remove_all(session: AsyncSession, *, directory: Path | None = None) ->
                 entry.unlink(missing_ok=True)
     readings = await session.execute(delete(CandidateBackground))
     documents = await session.execute(delete(CandidateDocument))
-    return readings.rowcount or 0, documents.rowcount or 0
+    return cast(CursorResult[Any], readings).rowcount or 0, cast(CursorResult[Any], documents).rowcount or 0

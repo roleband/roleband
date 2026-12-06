@@ -18,6 +18,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from sqlalchemy import and_, case, func, select, text, union_all, update
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
@@ -828,7 +829,7 @@ async def refresh_listed_rungs(session: AsyncSession) -> list[int]:
     ).subquery("listed_reads")
     newest = (
         select(reads.c.job_id, reads.c.raw_level, reads.c.last_seen_at)
-        .distinct(reads.c.job_id)
+        .ext(distinct_on(reads.c.job_id))
         .order_by(reads.c.job_id, reads.c.last_seen_at.desc(), reads.c.read_id.desc())
         .subquery("newest_read")
     )

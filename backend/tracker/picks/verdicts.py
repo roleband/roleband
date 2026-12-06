@@ -28,9 +28,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
-from sqlalchemy import Select, func, not_, select, update
+from sqlalchemy import CursorResult, Select, func, not_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -460,4 +460,4 @@ async def forget_reasons(session: AsyncSession, now: datetime) -> int:
             reasons=[], note=None, superseded_at=func.coalesce(PickVerdict.superseded_at, now),
         )
     )
-    return cleared.rowcount or 0
+    return cast(CursorResult[Any], cleared).rowcount or 0

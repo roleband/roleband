@@ -312,7 +312,7 @@ async def _wanted(session: AsyncSession, body: BriefBody, examples: list[Job]) -
             select(Job.track, Job.family).where(Job.status == "open", Job.family.in_(list(kinds))).distinct()
         )).all()
         for track, family in rows:
-            if track:
+            if track and family is not None:
                 wanted.add_role(track, family, kinds[family])
 
     for job in examples:
