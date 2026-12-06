@@ -565,7 +565,10 @@ async def _local_run(monkeypatch, cli: CliSetup, tmp_path: Path, calls: list[tup
 
 
 def _patch_engine(bodies: list[tuple[str, str, dict]]):
-    """An engine that accepts any write and keeps what it was sent."""
+    """An engine that accepts any write and keeps what it was sent. A write
+    first reads `status` for the workspace it binds to, which is not kept."""
+    workspace = "ws_" + "0" * 32
+
     async def app(scope, receive, send):
         if scope["type"] != "http":
             return
@@ -574,10 +577,13 @@ def _patch_engine(bodies: list[tuple[str, str, dict]]):
             message = await receive()
             body, more = body + message.get("body", b""), message.get("more_body", False)
         headers = {key.decode().lower(): value.decode() for key, value in scope["headers"]}
-        bodies.append((scope["method"], scope["path"], json.loads(body or b"{}")))
+        status = scope["path"].endswith("/status")
+        if not status:
+            bodies.append((scope["method"], scope["path"], json.loads(body or b"{}")))
         reply = json.dumps({"contract_version": "1.0", "request_id": headers.get(bench.REQUEST_ID_HEADER.lower()),
-                            "workspace_id": None, "operation": "pursuits.patch", "ok": True,
-                            "data": {"revision": 4}, "meta": {}, "warnings": [], "error": None}).encode()
+                            "workspace_id": workspace, "operation": "status" if status else "pursuits.patch",
+                            "ok": True, "data": {} if status else {"revision": 4}, "meta": {}, "warnings": [],
+                            "error": None}).encode()
         await send({"type": "http.response.start", "status": 200, "headers": [
             (b"content-type", b"application/json"), (b"content-length", str(len(reply)).encode())]})
         await send({"type": "http.response.body", "body": reply})

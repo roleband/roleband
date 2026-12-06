@@ -333,12 +333,9 @@ applications-stage-star = { $stage }: cambiar la etapa
 
 applications-change-failed = No se pudo guardar ese cambio en { $title }. Inténtalo de nuevo.
 
-applications-crossing-closed = { $days ->
-    [0] La oferta cerró el mismo día que enviaste tu candidatura.
-    [one] La oferta cerró { $days } día después de enviar tu candidatura.
-    [many] La oferta cerró { $days } de días después de enviar tu candidatura.
-   *[other] La oferta cerró { $days } días después de enviar tu candidatura.
-}
+applications-posting-closed = La oferta cerró { $ago }.
+
+applications-posting-closed-undated = La oferta está cerrada.
 
 applications-crossing-reopened = { $days ->
     [0] La oferta se republicó el mismo día que enviaste tu candidatura.

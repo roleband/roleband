@@ -58,6 +58,7 @@ from tracker.company_store import ensure_builtins, ensure_catalog_connectors
 from tracker.config import get_settings
 from tracker.db.session import get_session_factory
 from tracker.platform import preparation
+from tracker.platform.browser_port import SESSION_ENV as PORT_SESSION_ENV
 from tracker.platform.local_http import SESSION_ENV, Authority, origin, required
 from tracker.platform.paths import DASHBOARD_DIST, DATA_DIR, PACING_DIR, PACKAGED
 from tracker.platform.ratelimit import enable_shared_pacing
@@ -96,9 +97,9 @@ async def _engine_lifespan(app: FastAPI) -> AsyncIterator[None]:
     warm = None
     if settings.search_semantic_enabled and settings.search_warm_model_on_startup:
         warm = asyncio.create_task(warm_model())
-    elif PACKAGED:
+    elif PACKAGED or os.environ.get(PORT_SESSION_ENV):
         preparation.update(DATA_DIR, model="unused", downloaded_bytes=0, total_bytes=0, reason=None)
-    if PACKAGED:
+    if PACKAGED or os.environ.get(PORT_SESSION_ENV):
         preparation.update(DATA_DIR, database="ready", service="ready")
     # Usage sharing: the request path only tallies; this writes the tally out
     # every minute, and only while the user shares (docs/architecture.md).

@@ -81,6 +81,7 @@ def _env(home: Home, **extra: str) -> dict[str, str]:
         **_system_env(),
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
         "HOME": str(home.root),
+        "USERPROFILE": str(home.root),
         "XDG_CONFIG_HOME": str(home.root / ".config"),
         "PYTHONPATH": str(BACKEND),
         "ROLEBAND_CLI_CONFIG": str(home.config),

@@ -317,10 +317,9 @@ applications-stage-star = { $stage }：更改阶段
 
 applications-change-failed = 无法保存对 { $title } 的更改。请重试。
 
-applications-crossing-closed = { $days ->
-        [0] 这条招聘信息在你申请当天关闭。
-       *[other] 这条招聘信息在你申请 { $days } 天后关闭。
-    }
+applications-posting-closed = 这条招聘信息已于{ $ago }关闭。
+
+applications-posting-closed-undated = 这条招聘信息已关闭。
 
 applications-crossing-reopened = { $days ->
         [0] 这条招聘信息在你申请当天重新发布。

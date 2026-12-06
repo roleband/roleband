@@ -4975,6 +4975,8 @@ export interface components {
             comment_count: number;
             /** Company */
             company: string;
+            /** Company Unfollowed */
+            company_unfollowed: boolean;
             /** Ended At Stage */
             ended_at_stage: ("saved" | "researching" | "networking" | "applied" | "interviewing" | "offer" | "accepted" | "declined" | "withdrawn" | "rejected" | "role_closed") | null;
             /** Job Id */
@@ -5376,6 +5378,8 @@ export interface components {
             comment_count: number;
             /** Company */
             company?: string;
+            /** Company Unfollowed */
+            company_unfollowed?: boolean;
             /** Ended At Stage */
             ended_at_stage: ("saved" | "researching" | "networking" | "applied" | "interviewing" | "offer" | "accepted" | "declined" | "withdrawn" | "rejected" | "role_closed") | null;
             /** Job Id */
@@ -5554,6 +5558,32 @@ export interface components {
         BrowserExchange: {
             /** Ticket */
             ticket: string;
+        };
+        /** BrowserPortStatus */
+        BrowserPortStatus: {
+            /** Attempt Id */
+            attempt_id: string | null;
+            /** Blocked */
+            blocked: number | null;
+            /** Candidate */
+            candidate: number | null;
+            /**
+             * Format
+             * @constant
+             */
+            format: 1;
+            /** Marker */
+            marker: string;
+            /** Phase */
+            phase: ("bound" | "published" | "committed" | "acknowledged") | null;
+            /** Ready */
+            ready: boolean;
+            /** Selected */
+            selected: number | null;
+            /** Suggested */
+            suggested: number | null;
+            /** Workspace Id */
+            workspace_id: string;
         };
         /** BrowserSession */
         BrowserSession: {
@@ -11606,6 +11636,7 @@ export interface components {
         };
         /** LauncherHealthResponse */
         LauncherHealthResponse: {
+            browser_port?: components["schemas"]["BrowserPortStatus"] | null;
             launcher: components["schemas"]["LauncherIdentity"];
             preparation: components["schemas"]["PreparationStatus"] | null;
             /**

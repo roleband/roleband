@@ -62,7 +62,7 @@ fastapi==0.136.3
     # via -r requirements.txt
 fasteners==0.20
     # via pixeltable-pgserver
-filelock==4.2.8
+filelock==4.3.3
     # via
     #   cachecontrol
     #   huggingface-hub

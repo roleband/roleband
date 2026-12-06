@@ -250,7 +250,7 @@ async def test_pursuits_kept_from_assistants_close_the_board_and_the_calendar(wo
 
 async def test_a_board_card_leaves_its_posting_out_when_postings_are_not_shared(workspace, api_client):
     shared, _ = await _every_page(api_client, "/applications", "applications", tier="full")
-    posting = {"company", "title", "level_band", "posting_status"}
+    posting = {"company", "title", "level_band", "posting_status", "company_unfollowed"}
     assert shared and all(posting <= card.keys() for card in shared)
     await _keep_back(workspace, public_posting="not_shared")
 

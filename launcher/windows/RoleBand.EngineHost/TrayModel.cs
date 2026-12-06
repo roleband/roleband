@@ -8,7 +8,8 @@ public sealed record TrayState(string StatusKey, bool CanOpenRadar, bool Busy);
 
 public static class TrayModel
 {
-    public static TrayState For(EngineSnapshot snapshot) => snapshot.State switch
+    public static TrayState For(EngineSnapshot snapshot) => snapshot.Port is { Conflict: true } && snapshot.State == EngineState.Preparing
+        ? new("host-attention", false, false) : snapshot.State switch
     {
         EngineState.Starting => new("host-starting", false, true),
         EngineState.Preparing => new("first-busy", false, true),

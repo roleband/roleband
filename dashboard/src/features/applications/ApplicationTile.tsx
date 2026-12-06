@@ -17,6 +17,8 @@ import {
   applicationsMenuLabel,
   applicationsMenuRemove,
 } from "../../copy/gen/applications";
+import { jobsUnfollowedBadge } from "../../copy/gen/jobs";
+import { cardNoticeKind } from "./postingNotice";
 import { cardDay } from "./dayWords";
 import { dueText } from "./DueBadge";
 import { useRoleLink } from "./roleLink";
@@ -113,7 +115,11 @@ export function ApplicationTile({ card, now, onMove, onRemove, drag, dragged, ma
   const role = useRoleLink();
   const company = companyName(card.company);
   const ending = endingName(card);
-  const closed = card.posting_status === "closed";
+  const closed = cardNoticeKind(card) === "closed";
+  // A role at a company the person stopped following reads as listed only
+  // because nothing has checked it since; the card says so where it would
+  // otherwise say nothing.
+  const unscanned = cardNoticeKind(card) === "unscanned";
   const level = priorityOf(card);
 
   /* A drag surface (src/ui/dragSurface.ts): a drag that starts on the card
@@ -160,7 +166,8 @@ export function ApplicationTile({ card, now, onMove, onRemove, drag, dragged, ma
         <div className="app-tile-lead">
           <span className="app-tile-facts">
             {leadOf(card, now)}
-            {closed && <Badge tone="warning" variant="tint" size="sm">{applicationsCardPostingClosed()}</Badge>}
+            {closed && <Badge tone="danger" variant="tint" size="sm">{applicationsCardPostingClosed()}</Badge>}
+            {unscanned && <Badge tone="neutral" variant="soft" shape="tag">{jobsUnfollowedBadge()}</Badge>}
           </span>
           {level !== "none" && (
             <span className="app-tile-priority">
@@ -170,7 +177,10 @@ export function ApplicationTile({ card, now, onMove, onRemove, drag, dragged, ma
         </div>
       )}
       {!isMoving(card) && closed && (
-        <Badge tone="warning" variant="tint" size="sm">{applicationsCardPostingClosed()}</Badge>
+        <Badge tone="danger" variant="tint" size="sm">{applicationsCardPostingClosed()}</Badge>
+      )}
+      {!isMoving(card) && unscanned && (
+        <Badge tone="neutral" variant="soft" shape="tag">{jobsUnfollowedBadge()}</Badge>
       )}
     </div>
     {/* Beside the card, not in it: the menu is portalled, and React would

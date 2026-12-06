@@ -1,0 +1,79 @@
+# 0040: Windows local TLS identity snapshots
+
+## Context
+
+A stable browser hostname needs a server identity that outlives the engine and
+renews offline without an application update. A certificate and its private key
+written separately can disagree after interruption. Replacing a missing issuer
+silently would also lose the connection to the person's existing browser trust.
+
+## Decision
+
+The identity library is separate from application startup and certificate-store
+enrollment. It changes neither the current HTTP transport nor its random browser
+origin. A caller supplies an explicit absolute private directory and either
+`roleband.localhost` or `roleband-trial-<32-hex>.localhost`. Native integration must
+derive that choice from the package's validated release/trial identity.
+
+An identity uses a separate RSA-2048/SHA-256 issuer and server key. The issuer is
+valid for 1825 days, has CA path length zero, server-authentication-only EKU and
+critical name constraints permitting its DNS name, excluding child names and
+excluding every IPv4/IPv6 address. Leaves contain exactly that DNS SAN, server-only
+EKU and no CA capability. They last at most 90 days and never outlive their issuer.
+Issuance backdates validity by five minutes. Renewal starts with 30 days left and
+uses a fresh server key beneath the same issuer. An expired leaf can renew after
+inactivity; an issuer with 30 days left, a clock before the identity, and missing,
+damaged or incompatible material require explicit repair.
+
+One bounded, versioned JSON snapshot contains both certificates and both keys,
+bound to the hostname and Windows account SID. Private directory/file ACLs allow
+only the account and SYSTEM, as for the existing retained credentials. Keys are
+PKCS8 PEM protected by those ACLs, not encrypted by the application; this does not
+protect an unencrypted whole-profile copy or a compromised account. Reparse
+points and loose/foreign permissions are refused without read-time repair.
+
+An exclusive sidecar lease serializes cooperating writers. The existing private,
+flushed atomic publisher commits all material together. Readers open only the
+committed name; they never adopt an orphan staging file. A process killed during
+publication leaves either a complete old snapshot or a complete new one. A
+failure after rename can have committed, so the next attempt rereads the snapshot.
+Uncommitted private staging files may remain after process death.
+
+TLS contexts load a committed leaf/key snapshot through a unique private PEM file,
+which is removed after OpenSSL loads it. Existing contexts retain their snapshot;
+creating a fresh context reads the latest committed identity. This does not revoke
+existing TLS sessions or rotate a live server's context automatically.
+
+## Consequences
+
+First creation is explicit and refuses any existing record, including corruption.
+Read, renewal and context loading never create a new issuer or modify OS trust.
+Native setup/repair must check the exact issuer fingerprint in the interactive
+account's trust store, obtain deliberate enrollment/repair consent, and track
+owned trust separately. Ordinary package uninstall may retain that trust.
+
+The child-name exclusion uses leading-dot DNS constraint behavior supported by
+the tested OpenSSL, Windows and Chromium verifiers. It is not portable to every
+validator: cryptography's optional Rust verifier rejects that syntax. Issuance
+uses cryptography; the app's Python TLS transport uses OpenSSL. A new validator
+requires explicit interoperability acceptance; constraints must not be weakened
+to make it accept. The IP exclusions and complete lifecycle profile also need
+installed-browser and signed-package acceptance before production activation.
+
+Tests cover offline renewal across a year, inactivity, expiry and clock refusal,
+actual fresh TLS handshakes, broad/child/IP/purpose rejection, account and hostname
+binding, concurrent-writer refusal, storage failure, real Windows rename denial
+and process termination on either side of publication. Power loss, actual full
+disk, two standard accounts, trust repair and live native/engine integration remain
+separate acceptance checks.
+
+## Alternatives considered
+
+Directly trusting each self-signed leaf requires another trust-store change for
+every new server key. An unconstrained parent issuer can bypass its constrained
+intermediate. Neither provides the retained, restricted issuer boundary.
+
+Independent certificate/key files need a separate generation-pointer transaction.
+A single private snapshot keeps renewal atomic without selecting partially
+written generations. A native non-exportable signing key would require a signing
+bridge, and Python's TLS stack still needs access to a usable server private key.

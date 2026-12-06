@@ -103,7 +103,7 @@ def test_a_file_with_contexts_but_none_current_makes_the_app_current(home):
 
 @pytest.mark.parametrize("text", [
     "{not json",
-    json.dumps({"format": 2, "contexts": {}}),
+    json.dumps({"format": 3, "contexts": {}}),
     json.dumps({"format": 1, "contexts": [], "current": "dev"}),
     json.dumps({"format": 1, "contexts": {}, "notes": "mine"}),
     json.dumps(["format", 1]),
@@ -166,7 +166,7 @@ def test_a_link_at_a_staging_name_is_never_followed(home, tmp_path):
     assert victim.read_text(encoding="utf-8") == "kept"
     assert not path.is_symlink()
     assert contexts.resolve(None).port == 8010
-    assert sorted(p.name for p in path.parent.iterdir() if not p.is_symlink()) == [path.name]
+    assert sorted(p.name for p in path.parent.iterdir() if not p.is_symlink()) == [path.name, path.name + ".lock"]
 
 
 def test_a_linked_context_file_is_left_alone(home, tmp_path):

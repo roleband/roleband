@@ -390,6 +390,7 @@ export function applicationCardFixture(overrides: Partial<ApplicationCard> = {})
     title: "Staff Product Manager, API",
     level_band: "staff",
     posting_status: "open",
+    company_unfollowed: false,
     next_action: steps[0]?.text ?? null,
     next_action_due: steps[0]?.due ?? null,
     next_interview: null,

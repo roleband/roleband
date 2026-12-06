@@ -35,6 +35,7 @@ from tracker.db.models import (
     PursuitInterview,
     PursuitStep,
 )
+from tracker.db.queries.jobs import unfollowed_among
 
 #: An interview with no outcome stays the next one until this long after it
 #: began, so a round that ran this morning still asks how it went.
@@ -204,6 +205,10 @@ async def board(session: AsyncSession, *, now: datetime, job_id: int | None = No
 
     rows = (await session.execute(stmt)).all()
     steps = await steps_of(session, [row.Pursuit.id for row in rows if row.Pursuit is not None])
+    # The board holds roles at companies the person has since stopped
+    # following, whose postings nothing checks any more: read in one query,
+    # by the rule the job rows read it by.
+    unfollowed = await unfollowed_among(session, {row.Job.company for row in rows})
     cards = []
     for row in rows:
         job: Job = row.Job
@@ -228,6 +233,7 @@ async def board(session: AsyncSession, *, now: datetime, job_id: int | None = No
             "title": job.title,
             "level_band": job.level_band,
             "posting_status": job.status,
+            "company_unfollowed": job.company in unfollowed,
             "next_action": pursuit.next_action if pursuit is not None else None,
             "next_action_due": pursuit.next_action_due if pursuit is not None else None,
             "steps": steps[pursuit.id] if pursuit is not None else [],

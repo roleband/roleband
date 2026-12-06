@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -18,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
 from tracker import __version__
+from tracker.agents.operations.workspace import get_workspace_id
 from tracker.api import job_requests, scan_requests
 from tracker.api.deps import SessionDep
 from tracker.api.errors import ErrorCode, api_error
@@ -59,11 +61,13 @@ from tracker.db.queries.binding_attention import (
 )
 from tracker.db.queries.jobs import run_new_roles_stmt
 from tracker.db.queries.runs import committed_per_source, committed_per_source_expr
+from tracker.db.session import get_session_factory
 from tracker.health import REFRESHED_STATUSES, RunScope, freshness, is_run_active
 from tracker.notifications import classify_coverage, generate_sync_result_notification
 from tracker.notifications.coverage import coverage_report
 from tracker.notifications.coverage import rings as coverage_rings
 from tracker.platform import preparation
+from tracker.platform.browser_port import SESSION_ENV, decorate_health
 from tracker.platform.launcher import installation_identity
 from tracker.platform.paths import DATA_DIR, PACKAGED, REPO_ROOT
 from tracker.platform.power import read_power
@@ -175,7 +179,12 @@ async def launcher_health(request: Request) -> dict:
     authority = getattr(request.app.state, "local_authority", None)
     if authority is not None:
         identity["api_origin"] = authority.endpoint
-    return preparation.payload(DATA_DIR, identity, packaged=PACKAGED)
+    body = preparation.payload(DATA_DIR, identity, packaged=PACKAGED or bool(os.environ.get(SESSION_ENV)))
+    workspace_id = None
+    if os.environ.get(SESSION_ENV):
+        async with get_session_factory()() as session:
+            workspace_id = await get_workspace_id(session)
+    return decorate_health(body, DATA_DIR, settings.api_port, workspace_id)
 
 
 def _schedule_zone(tz: str | None) -> ZoneInfo:
