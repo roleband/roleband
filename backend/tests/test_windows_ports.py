@@ -216,22 +216,48 @@ def test_loopback_connections_belong_to_the_supervisor_before_api_handover(tmp_p
                 assert client.recv(5) == b"owned"
 
 
-def test_foreign_edit_and_workspace_mismatch_are_preserved(tmp_path):
+def test_a_foreign_edit_is_refused_and_preserved(tmp_path):
     from tracker.platform.windows_fs import publish, read_private
     from tracker.platform.windows_ports import PortSession, record_path
 
     with PortSession(tmp_path, MARKER, WORKSPACE) as session:
         session.begin(preferred=free_port())
-        payload = read_private(record_path(tmp_path), 8192)
         publish(record_path(tmp_path), b"corrupt")
         with pytest.raises(PortError, match="changed"):
             session.published(proof(session))
         assert read_private(record_path(tmp_path), 8192) == b"corrupt"
-    publish(record_path(tmp_path), payload)
-    with pytest.raises(PortError, match="workspace"):
-        with PortSession(tmp_path, MARKER, "ws_" + "c" * 32):
-            pass
-    assert read_private(record_path(tmp_path), 8192) == payload
+
+
+def test_another_workspaces_saved_port_is_kept_aside_and_this_workspace_starts_fresh(tmp_path):
+    from tracker.platform.windows_fs import read_private
+    from tracker.platform.windows_ports import (
+        PortSession,
+        foreign_record_path,
+        read_record,
+        record_path,
+    )
+
+    with PortSession(tmp_path, MARKER, WORKSPACE) as previous:
+        theirs = previous.begin(preferred=free_port())
+        previous.published(proof(previous))
+        previous.commit(proof(previous))
+    payload = read_private(record_path(tmp_path), 8192)
+    restored = "ws_" + "c" * 32
+    with PortSession(tmp_path, MARKER, restored) as session:
+        assert session.selected is None
+        assert read_private(foreign_record_path(tmp_path, WORKSPACE), 8192) == payload
+        assert read_private(record_path(tmp_path), 8192) == payload, "nothing is replaced before a port is bound"
+        # A first use searches from the preferred port, as it would with no record at all.
+        with socket.socket() as foreign:
+            foreign.bind(("127.0.0.1", theirs))
+            ours = session.begin(preferred=theirs)
+        assert ours != theirs
+        live = ReadyProof(MARKER, session.active_id, ours, restored)
+        session.published(live)
+        session.commit(live)
+    record = read_record(tmp_path)
+    assert (record["workspace_id"], record["selected"]) == (restored, ours)
+    assert read_private(foreign_record_path(tmp_path, WORKSPACE), 8192) == payload
 
 
 @pytest.mark.parametrize("port", [True, 0, 80, 1023, 65536, *sorted(BLOCKED)])
@@ -303,7 +329,96 @@ def test_failed_commit_recovers_from_the_complete_published_snapshot(tmp_path, m
 
         with monkeypatch.context() as fault:
             fault.setattr(windows_ports, "publish", interrupted)
-            with pytest.raises(OSError):
+            if after_rename:
+                # The snapshot landed, so the session keeps going from it.
                 moving.commit(proof(moving))
+            else:
+                with pytest.raises(OSError):
+                    moving.commit(proof(moving))
+        assert moving.phase == ("committed" if after_rename else "published")
+        assert moving.selected == (replacement if after_rename else original)
+        if after_rename:
+            moving.acknowledge(proof(moving))
+            assert moving.phase == "acknowledged"
     with windows_ports.PortSession(tmp_path, "c" * 32, WORKSPACE) as resumed:
         assert resumed.begin() == (replacement if after_rename else original)
+
+
+def test_a_failed_publication_is_retried_by_the_same_session(tmp_path, monkeypatch):
+    from tracker.platform import windows_ports
+
+    with windows_ports.PortSession(tmp_path, MARKER, WORKSPACE) as session:
+        port = session.begin(preferred=free_port())
+        with monkeypatch.context() as fault:
+            fault.setattr(windows_ports, "publish", lambda *_: (_ for _ in ()).throw(PermissionError(13, "held")))
+            with pytest.raises(PermissionError):
+                session.published(proof(session))
+        session.published(proof(session))
+        session.commit(proof(session))
+        assert windows_ports.read_record(tmp_path)["selected"] == port
+
+
+def test_adoption_survives_a_failed_record_write_and_commits_on_the_next_acceptance(tmp_path, monkeypatch):
+    import asyncio
+
+    from tracker.platform import windows_ports
+    from tracker.supervisor import ports
+
+    async def exercise():
+        with windows_ports.PortSession(tmp_path, MARKER, WORKSPACE) as session:
+            port = session.begin(preferred=free_port())
+            monkeypatch.setattr(ports, "_ready", lambda live: proof(live))
+            publish, failures = windows_ports.publish, []
+
+            def flaky(path, content):
+                # Every phase's first write is refused, as a scanner holding the file would.
+                phase = json.loads(content)["attempt"]["phase"]
+                if phase not in failures:
+                    failures.append(phase)
+                    raise PermissionError(13, "synthetic sharing violation")
+                publish(path, content)
+
+            monkeypatch.setattr(windows_ports, "publish", flaky)
+            commands, stop = asyncio.Queue(), asyncio.Event()
+            task = asyncio.create_task(ports.adopt_port(session, commands, stop))
+
+            async def until(phase):
+                for _ in range(200):
+                    if task.done():
+                        task.result()
+                        pytest.fail("adoption ended while the engine runs")
+                    if session.phase == phase:
+                        return
+                    await asyncio.sleep(0.02)
+                pytest.fail(f"never reached {phase}")
+
+            await until("published")
+            accept = {"command": "accept-port", "marker": MARKER, "workspace_id": WORKSPACE,
+                      "attempt_id": session.active_id, "candidate": port, "ready": True}
+            await commands.put(accept)
+            await commands.put(accept)
+            await until("committed")
+            await commands.put({**accept, "command": "acknowledge-port"})
+            await commands.put({**accept, "command": "acknowledge-port"})
+            await until("acknowledged")
+            stop.set()
+            await asyncio.wait_for(task, 2)
+            assert failures == ["published", "committed", "acknowledged"]
+            assert windows_ports.read_record(tmp_path)["selected"] == port
+
+    asyncio.run(exercise())
+
+
+def test_preparation_health_answers_before_this_sessions_first_adoption_write(tmp_path, monkeypatch):
+    from tracker.platform.browser_port import SESSION_ENV
+    from tracker.platform.windows_ports import PortSession
+    from tracker.supervisor import prepare
+
+    monkeypatch.setattr(prepare, "DATA_DIR", tmp_path)
+    monkeypatch.setenv(SESSION_ENV, "c" * 32)
+    assert "browser_port" not in prepare.health(port=free_port())
+    with PortSession(tmp_path, MARKER, WORKSPACE) as previous:
+        previous.begin(preferred=free_port())
+    assert "browser_port" not in prepare.health(port=free_port())
+    monkeypatch.setenv(SESSION_ENV, MARKER)
+    assert prepare.health(port=free_port())["browser_port"]["marker"] == MARKER

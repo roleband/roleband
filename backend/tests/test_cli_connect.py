@@ -656,16 +656,21 @@ def test_the_shipped_skill_says_any_answer_names_its_continuation_and_exit_9_is_
     assert "input and output schemas" not in text
 
 
+#: Stands in for the skill's `WORKSPACE`, which an agent fills from `status`.
+SAMPLE_WORKSPACE = "ws_" + "0" * 32
+
+
 def _skill_commands() -> list[str]:
     """Every whole `roleband ...` command line the skill shows, piped input
-    dropped, leaving out those with a placeholder (ID, OPERATION) or `...`,
-    and the mention of `roleband connect`, which the person runs, not the agent."""
+    dropped and `WORKSPACE` filled in, leaving out those with another placeholder
+    (ID, OPERATION) or `...`, and the mention of `roleband connect`, which the
+    person runs, not the agent."""
     import re
 
     lines = []
     for text in SHIPPED_SKILL.read_text().splitlines():
         for span in re.findall(r"`([^`]+)`", text):
-            line = span.split("| ", 1)[-1]
+            line = span.split("| ", 1)[-1].replace("WORKSPACE", SAMPLE_WORKSPACE)
             words = line.split()
             if (len(words) > 1 and words[0] == "roleband" and words[1] != "connect" and "..." not in line
                     and not any(w.isupper() and w.isalpha() for w in words)):
@@ -679,7 +684,7 @@ def test_every_command_the_skill_shows_is_one_the_client_takes():
     import io
 
     from tracker.cli import commands
-    from tracker.cli.main import build_parser
+    from tracker.cli.main import _merge_globals, build_parser
 
     shown = _skill_commands()
     assert any(line.startswith("roleband pursuits patch") for line in shown), shown
@@ -687,6 +692,10 @@ def test_every_command_the_skill_shows_is_one_the_client_takes():
     for line in shown:
         args = parser.parse_args(line.split()[1:])
         generated = getattr(args, "generated", None)
+        if generated is not None and generated.keyed:
+            # A keyed write keeps the workspace it read across retries.
+            _merge_globals(args)
+            assert args.expected_workspace == SAMPLE_WORKSPACE, line
         if generated is not None and generated.operation == "pursuits.patch":
             sent = commands.payload(generated, args, stdin=io.StringIO('{"next_action_due": null}'))
             assert sent == {"next_action_due": None, "if_revision": 12, "opportunity_id": 4821}

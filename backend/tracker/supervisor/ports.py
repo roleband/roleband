@@ -46,14 +46,15 @@ def _ready(session: PortSession) -> ReadyProof:
 
 
 async def adopt_port(session: PortSession, commands: asyncio.Queue[dict[str, Any]], stop: asyncio.Event) -> None:
+    """Advance the adoption until stopped. A failed step is retried on a later
+    poll or acceptance: this task shares the engine's task group, so an error
+    escaping it would stop the engine."""
     while not stop.is_set():
         if session.phase == "bound":
             try:
-                proof = await asyncio.to_thread(_ready, session)
+                session.published(await asyncio.to_thread(_ready, session))
             except (OSError, ValueError, http.client.HTTPException):
-                pass
-            else:
-                session.published(proof)
+                logger.debug("The candidate port is not yet proven ready", exc_info=True)
         try:
             command = await asyncio.wait_for(commands.get(), 0.25)
         except TimeoutError:
@@ -72,5 +73,5 @@ async def adopt_port(session: PortSession, commands: asyncio.Queue[dict[str, Any
                 session.commit(proof)
             else:
                 session.acknowledge(proof)
-        except PortError:
-            logger.warning("The port acceptance could not be verified", exc_info=True)
+        except (OSError, PortError):
+            logger.warning("The port acceptance could not be recorded", exc_info=True)

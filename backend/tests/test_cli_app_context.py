@@ -103,7 +103,7 @@ def test_a_file_with_contexts_but_none_current_makes_the_app_current(home):
 
 @pytest.mark.parametrize("text", [
     "{not json",
-    json.dumps({"format": 2, "contexts": {}}),
+    json.dumps({"format": 3, "contexts": {}}),
     json.dumps({"format": 1, "contexts": [], "current": "dev"}),
     json.dumps({"format": 1, "contexts": {}, "notes": "mine"}),
     json.dumps(["format", 1]),

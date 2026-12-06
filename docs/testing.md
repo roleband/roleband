@@ -47,7 +47,8 @@ termination around the atomic commit. Storage exhaustion is fault-injected; thes
 tests do not fill the disk, enroll OS trust, or enable the new browser origin.
 
 `test_windows_ports.py` checks real exclusive IPv4/IPv6 ownership, saved-choice
-recovery, invalid and stale acceptance, workspace mismatch and private record
+recovery, invalid and stale acceptance, another workspace's saved port set aside,
+a failed record write retried without stopping the engine, and private record
 refusals. `test_windows_http_engine.py` restarts the actual API on borrowed dual
 listeners and checks IPv6 requests and continued reservation. Native
 `BrowserPortTests` check proof parsing and localized conflict controls;

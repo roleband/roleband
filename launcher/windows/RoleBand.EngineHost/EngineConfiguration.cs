@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using System.Net;
-using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
@@ -214,12 +212,5 @@ public sealed record EngineConfiguration(string Resources, string State, string 
         if (Development) start.ArgumentList.Add("--source");
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         return start;
-    }
-
-    public static int AvailablePort()
-    {
-        using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-        socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
-        return ((IPEndPoint)socket.LocalEndPoint!).Port;
     }
 }

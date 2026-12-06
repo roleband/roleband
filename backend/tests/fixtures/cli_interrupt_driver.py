@@ -22,6 +22,13 @@ kernel.FreeConsole()
 if not kernel.AllocConsole():
     raise ctypes.WinError(ctypes.get_last_error())
 user.ShowWindow(kernel.GetConsoleWindow(), 0)
+# A process started in a new process group, as CI runners start their steps, ignores
+# Ctrl+C, and its children inherit that. The CLI must get Ctrl+C as a person's
+# console delivers it, so ordinary handling is restored before it starts.
+restore = ctypes.WinDLL("kernel32", use_last_error=True).SetConsoleCtrlHandler
+restore.argtypes = [ctypes.c_void_p, wintypes.BOOL]
+if not restore(None, False):
+    raise ctypes.WinError(ctypes.get_last_error())
 handler = handler_type(lambda _: True)
 if not kernel.SetConsoleCtrlHandler(handler, True):
     raise ctypes.WinError(ctypes.get_last_error())

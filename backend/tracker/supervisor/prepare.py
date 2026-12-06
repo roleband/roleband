@@ -18,7 +18,7 @@ from tracker.agents.operations.envelope import OperationError, failure, request_
 from tracker.agents.operations.outcomes import outcome
 from tracker.config import get_settings
 from tracker.platform import cli_context, command_shim, preparation
-from tracker.platform.browser_port import decorate_health
+from tracker.platform.browser_port import PortError, decorate_health
 from tracker.platform.embedded_db import claim_cluster
 from tracker.platform.launcher import installation_identity
 from tracker.platform.local_http import (
@@ -45,7 +45,13 @@ def health(*, port: int | None = None, endpoint: str | None = None) -> dict[str,
     )
     if endpoint:
         identity["api_origin"] = endpoint
-    return decorate_health(preparation.payload(DATA_DIR, identity), DATA_DIR, port or settings.api_port)
+    body = preparation.payload(DATA_DIR, identity)
+    try:
+        return decorate_health(body, DATA_DIR, port or settings.api_port)
+    except PortError:
+        # Until the session's first adoption write, the record is absent or the
+        # previous engine's; the responder still reports its own preparation.
+        return body
 
 
 class PreparationServer:

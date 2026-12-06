@@ -84,6 +84,10 @@ def record_path(data: Path) -> Path:
     return data / "launcher" / "browser-port.json"
 
 
+def foreign_record_path(data: Path, workspace_id: str) -> Path:
+    return data / "launcher" / f"browser-port.{workspace_id}.json"
+
+
 def _unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     if len({key for key, _ in pairs}) != len(pairs):
         raise PortError("Repeated port record field")
@@ -145,7 +149,11 @@ class PortSession:
             self.raw = self._raw()
             self.record = validate(self.raw) if self.raw is not None else None
             if self.record and self.record["workspace_id"] != self.workspace_id:
-                raise PortError("The saved port belongs to another workspace")
+                # Another workspace's choice is not this one's: it is kept beside the
+                # record and this workspace starts as though nothing were saved.
+                assert self.raw is not None
+                publish(foreign_record_path(self.data, self.record["workspace_id"]), self.raw)
+                self.record = None
             self.open = True
             return self
         except BaseException:
@@ -178,7 +186,13 @@ class PortSession:
             raise PortError("The port record changed outside this adoption")
         raw = json.dumps(record, sort_keys=True, separators=(",", ":")).encode()
         validate(raw)
-        publish(self.path, raw)
+        try:
+            publish(self.path, raw)
+        except OSError:
+            # The rename is the commit boundary: a failure after it has still
+            # published this snapshot, and the next write compares against it.
+            if self._raw() != raw:
+                raise
         self.raw, self.record = raw, record
 
     def begin(self, *, preferred: int = PREFERRED, requested: int | None = None) -> int:

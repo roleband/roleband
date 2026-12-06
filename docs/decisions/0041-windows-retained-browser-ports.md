@@ -53,9 +53,13 @@ understand port adoption.
 A restart trusts only the committed selection, never an unfinished candidate.
 A crash after commit retains the choice even if the native acknowledgement was
 lost. The publisher's rename is the commit boundary; an error after rename may
-have committed, so recovery rereads the complete snapshot. A corrupt, foreign,
-future-version or workspace-mismatched record is refused and preserved. A byte
-lease serializes writers, and an unexpected record change is a refusal.
+have committed, so recovery rereads the complete snapshot. A corrupt, foreign or
+future-version record is refused and preserved. A record saved for another
+workspace, as after restoring or recreating the database, is not a refusal: it
+is kept beside the record under that workspace's name and this workspace starts
+as though it had no saved port, so the engine is never stuck on a choice that
+belongs to other data. A byte lease serializes writers, and an unexpected record
+change is a refusal.
 
 ## Consequences
 

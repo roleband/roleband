@@ -64,6 +64,9 @@ internal static class Program
         FreeConsole();
         if (!AllocConsole()) return 96;
         ShowWindow(GetConsoleWindow(), 0);
+        // A process started in a new process group, as CI runners start their steps, ignores Ctrl+C, and its children
+        // inherit that. The command must get Ctrl+C as a person's console delivers it, so ordinary handling is restored.
+        if (!SetConsoleCtrlHandler(null, false)) return 93;
         Handler handled = _ => true;
         if (!SetConsoleCtrlHandler(handled, true)) return 97;
         var start = new ProcessStartInfo(executable) { UseShellExecute = false };
@@ -96,7 +99,7 @@ internal static class Program
     [DllImport("user32.dll")]
     static extern bool ShowWindow(nint window, int command);
     [DllImport("kernel32.dll")]
-    static extern bool SetConsoleCtrlHandler(Handler handler, bool add);
+    static extern bool SetConsoleCtrlHandler(Handler? handler, bool add);
     [DllImport("kernel32.dll")]
     static extern bool GenerateConsoleCtrlEvent(uint control, uint group);
     [DllImport("kernel32.dll")]
