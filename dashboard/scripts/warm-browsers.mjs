@@ -1,5 +1,7 @@
 // Opens a first page in each browser playwright.config.ts uses, with that
-// project's device, and prints how long each step took.
+// project's device, and prints how long each step took. Named on the command
+// line (`warm-browsers.mjs chromium`), only those: the workbench sweep runs one
+// browser, and warming the other would cost it the time this exists to save.
 //
 // On a fresh CI runner the first page a browser opens can take tens of seconds
 // (WebKit worst), and the suite would otherwise bill that to whichever test
@@ -7,10 +9,15 @@
 // machine's one-time cost outside any test and leaves the number in the log.
 import { chromium, devices, webkit } from "@playwright/test";
 
-const browsers = [
+const all = [
   ["chromium", chromium, devices["Desktop Chrome"]],
   ["webkit", webkit, devices["iPhone 14"]],
 ];
+
+const asked = process.argv.slice(2);
+const unknown = asked.filter((name) => !all.some(([known]) => known === name));
+if (unknown.length) throw new Error(`no such browser: ${unknown.join(", ")}`);
+const browsers = asked.length ? all.filter(([name]) => asked.includes(name)) : all;
 
 for (const [name, type, device] of browsers) {
   const started = Date.now();

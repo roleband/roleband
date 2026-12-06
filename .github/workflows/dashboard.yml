@@ -201,13 +201,74 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The check the ruleset requires, standing for `checks` and every `ux` shard. `always()`:
+  # The workbench, built and swept. `build-storybook` is the only check that the
+  # static build still builds: the render gate in `src/test/stories.test.tsx`
+  # renders every story in jsdom, which a build fault (a bad import, a docs page
+  # that throws) does not reach. The sweep then runs the app's own axe scanner
+  # over every story in both themes, one primitive at a time, which is where a
+  # contrast or a name fault is cheapest to fix (tests/workbench/a11y.spec.ts).
+  #
+  # Its own job, not a step in `checks`, because it needs a browser, and not a
+  # fifth `ux` shard, because it serves a different build and would otherwise be
+  # built in all four of them. It runs in the same pinned Playwright image as
+  # the shards, so a Playwright upgrade moves both tags in one change
+  # (backend/tests/test_ci_workflow_triggers.py holds both to the lock).
+  workbench:
+    needs: changes
+    # Runs when `changes` fails too.
+    if: ${{ !cancelled() && needs.changes.outputs.dashboard != 'false' }}
+    runs-on: ubuntu-24.04
+    # Above the caps of the steps below together, so a stalled step is cut short
+    # by the step that owns it and this is only the backstop.
+    timeout-minutes: 25
+    container:
+      # The tag and digest the `ux` shards use, for the same reason.
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+      # Chromium keeps shared memory in /dev/shm, which Docker sizes at 64MB.
+      options: --shm-size=2g
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          # .nvmrc (24), the file setup.sh reads too. 24 not 22: npm 10 (bundled
+          # with node 22) and npm 11 (local dev, and what Dependabot writes locks
+          # with) disagree about nested optional deps, so a lock written by one
+          # is rejected by the other.
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - run: npm ci
+      # One browser: the workbench is a contributor's tool on desktop screens.
+      - name: warm the browser
+        timeout-minutes: 3
+        run: node scripts/warm-browsers.mjs chromium
+      - name: build the workbench
+        timeout-minutes: 6
+        run: npm run build-storybook
+      - name: axe over every story, both themes
+        timeout-minutes: 12
+        run: npm run test:workbench
+      - name: upload workbench timings and outcomes
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: workbench-results
+          path: dashboard/test-results/workbench/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The check the ruleset requires, standing for `checks`, `workbench` and every `ux` shard. `always()`:
   # a skipped job counts as passed for a required check, so this job runs and fails when
-  # the run is cancelled. `checks` and `ux` may be skipped only when the change needs no
+  # the run is cancelled. `checks`, `ux` and `workbench` may be skipped only when the change needs no
   # dashboard job (NEEDED_<part> is 'false'). The step is windows.yml's.
   result:
     name: dashboard
-    needs: [changes, checks, ux]
+    needs: [changes, checks, ux, workbench]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -218,6 +279,8 @@ jobs:
           NEEDED_checks: ${{ needs.changes.outputs.dashboard }}
           RESULT_ux: ${{ needs.ux.result }}
           NEEDED_ux: ${{ needs.changes.outputs.dashboard }}
+          RESULT_workbench: ${{ needs.workbench.result }}
+          NEEDED_workbench: ${{ needs.changes.outputs.dashboard }}
         run: |
           import os
           results = {k.removeprefix("RESULT_"): v for k, v in os.environ.items() if k.startswith("RESULT_")}

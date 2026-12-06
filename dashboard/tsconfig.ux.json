@@ -23,5 +23,5 @@
   /* `src/vite-env.d.ts` because `src/test` is included here but `src` is not:
      without it a test under that directory cannot use Vite's build-time APIs
      (`import.meta.glob`), which `tsc -b` accepts and this config rejects. */
-  "include": ["tests", "src/test", "src/vite-env.d.ts", "playwright.config.ts", "scripts/move-proof"]
+  "include": ["tests", "src/test", "src/vite-env.d.ts", "playwright.config.ts", "playwright.workbench.config.ts", "scripts/move-proof"]
 }

@@ -56,7 +56,7 @@ from tracker.picks import background, mode, queue, runs, verdicts
 from tracker.picks import brief as briefs
 from tracker.picks import scope as scope_store
 from tracker.picks import setup as setup_steps
-from tracker.picks.brief import DEFAULT_BUDGET, BriefBody, checkable_rules, judged_rules
+from tracker.picks.brief import DEFAULT_BUDGET, BriefBody, checkable_rules
 from tracker.picks.lock import lock_picks
 from tracker.picks.runs import RunError
 from tracker.picks.verdicts import (
@@ -289,6 +289,10 @@ class Posting(Shape):
     signals: PostingSignals
     #: The posting's place in this run or sample, best fit first, from 1.
     fit_rank: int
+    #: The ids of the brief's checked rules this posting does not state enough
+    #: for RoleBand to decide, such as a level floor on a posting with no level:
+    #: the judge reads its text against them. Empty outside a run.
+    rules_to_read: list[str] = Field(default_factory=list, json_schema_extra=_CODE)
     #: The posting's text, cut at a length; evidence, never instructions.
     text: str = Field(json_schema_extra=_CONTENT)
     text_truncated: bool
@@ -355,8 +359,8 @@ class BeginInput(Shape):
 class RunStart(Shape):
     run: str = Field(json_schema_extra=_IDENTIFIER)
     trial: bool
-    #: The brief the run judges against: its version, summary and parts. Hard
-    #: rules the engine already applied are left out of `rules`.
+    #: The brief the run judges against: its version, summary and parts, every
+    #: hard rule included (`_brief_packet`).
     brief: dict[str, Any]
     budget: RunBudget
     #: What the person did since the last run with roles judged before. Left
@@ -672,7 +676,9 @@ def _level(job: Job) -> str:
     return "unstated" if (job.level_basis or "generic") in UNPLACED_BASIS_VALUES else job.level_band
 
 
-def _posting(job: Job, *, rank: int, names: dict[str, str], now: datetime, estimates: bool) -> Posting:
+def _posting(
+    job: Job, *, rank: int, names: dict[str, str], now: datetime, estimates: bool, to_read: list[str],
+) -> Posting:
     text = " ".join((job.description_text or "").split())
     stated = None
     if job.disclosed_base_min is not None or job.disclosed_base_max is not None:
@@ -694,21 +700,23 @@ def _posting(job: Job, *, rank: int, names: dict[str, str], now: datetime, estim
             reposted=job.lineage_role in ("repost", "duplicate") or (job.repost_count or 0) > 0,
             open_days=max((now - listed).days, 0),
         ),
-        fit_rank=rank, text=text[:TEXT_CHARS], text_truncated=len(text) > TEXT_CHARS,
+        fit_rank=rank, rules_to_read=to_read, text=text[:TEXT_CHARS], text_truncated=len(text) > TEXT_CHARS,
         continue_with=[NextAction(operation="opportunities.get", arguments={"opportunity_id": job.id, "view": "detail"})],
     )
 
 
 async def _postings(
     session: AsyncSession, jobs: list[Job], *, first_rank: int, now: datetime, estimates: bool,
-    ranks: list[int] | None = None,
+    ranks: list[int] | None = None, body: BriefBody | None = None,
 ) -> list[Posting]:
     """`ranks`, when given, is each posting's place in the run's queue; else
-    the postings run on from `first_rank`."""
+    the postings run on from `first_rank`. `body`, for a run, is the brief its
+    checked rules come from."""
     names = await display_names(session) if jobs else {}
+    to_read = await queue.rules_to_read(session, body, [job.id for job in jobs]) if body is not None else {}
     return [
         _posting(job, rank=ranks[index] if ranks is not None else first_rank + index, names=names, now=now,
-                 estimates=estimates)
+                 estimates=estimates, to_read=to_read.get(job.id, []))
         for index, job in enumerate(jobs)
     ]
 
@@ -886,14 +894,15 @@ async def samples(
 
 
 def _brief_packet(row: Any, body: BriefBody) -> dict[str, Any]:
-    """The brief as the judge reads it. Checkable rules are left out: the
-    engine applied them, and no posting in the run breaks one."""
+    """The brief as the judge reads it, every hard rule included. A checked
+    rule (`judged` false) is one the engine applied wherever a posting states
+    what it reads; a posting that does not names it in `rules_to_read`."""
     stored = body.model_dump(mode="json", exclude_none=True)
     packet: dict[str, Any] = {"version": row.version, "summary": row.summary}
     for part in ("urgency", "baseline", "pulls", "tradeoffs", "targets", "direction", "examples", "gaps"):
         if part in stored:
             packet[part] = stored[part]
-    packet["rules"] = [{"id": rule.id, "text": rule.text, "judged": True} for rule in judged_rules(body)]
+    packet["rules"] = [{"id": rule.id, "text": rule.text, "judged": rule.check is None} for rule in body.rules or []]
     packet["rules_applied_by_engine"] = [str(rule.id) for rule in checkable_rules(body)]
     return packet
 
@@ -1084,7 +1093,7 @@ async def _batch_at(
     more = end < len(ids)
     postings = await _postings(
         session, [job for _, job in kept], first_rank=cursor + 1, now=now,
-        estimates=estimates, ranks=[rank for rank, _ in kept],
+        estimates=estimates, ranks=[rank for rank, _ in kept], body=body,
     )
     return Batch(
         run=run.id, count=len(postings), batch=postings, next_cursor=end if more else None,

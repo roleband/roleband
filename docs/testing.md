@@ -21,6 +21,7 @@ shown, and report any check you skipped with its reason.
 | Listing or detail connector | The backend checks including `tests/contracts/`; the new fixture (scrubbed with `scripts.scrub_fixtures`) and harness entry; a `SOURCE_REVIEWS` row; `.venv/bin/python -m scripts.smoke_adapters <company> 5` |
 | Pipeline, persistence or post-pass | The backend checks (including `tests/test_pipeline_lifecycle.py` and `tests/test_post_passes.py`); `.venv/bin/python -m tracker.daily --max-list 150 --no-hydrate -v` |
 | Dashboard component or logic (`dashboard/`) | `npm run lint`, `npm run knip`, `npm run test:unit`, `npm run build` |
+| A primitive, a story or the workbench (`dashboard/src/ui/`, `dashboard/.storybook/`, any `*.stories.tsx`) | The dashboard checks plus `npm run build-storybook` and `npm run test:workbench`, which runs axe over every story in both themes. Chromium only, so it runs on macOS as it is |
 | Dashboard route or UX | The dashboard checks plus `npm run test:ux`; `ROLEBAND_UX_MODE=build npm run test:ux` before pushing (on macOS, `deploy/check_local.py ux --docker-browsers`); a run of a new spec on its own |
 | UI that reads a changed API | Start the API (`.venv/bin/uvicorn tracker.api.app:app --port 8010 --no-proxy-headers`) and `npm run dev`, load the changed route on `http://localhost:5173`, and check the browser console and network |
 | A dataset file (in a `roleband-data` checkout) | From `backend/`: `.venv/bin/python -m scripts.check_datasets --root ../../roleband-data`; then `scripts.data pin --try ../../roleband-data` and the backend checks; `scripts.data pin` once the data is pushed ([development.md](development.md#7-change-a-dataset)) |
@@ -300,6 +301,7 @@ name or docstring, then write the smallest test that fails when it breaks.
 | Backend static | `backend/pyproject.toml` | `ruff`, `lint-imports`, `mypy` (full lines in the gate below) | Lint, layer contracts, types for `[tool.mypy] files` |
 | Dashboard unit | `dashboard/src/**/*.test.{ts,tsx}` | `npm run test:unit` | Vitest + Testing Library (jsdom); also typechecks `tests/ux/` |
 | Dashboard UX | `dashboard/tests/ux/` | `npm run test:ux` | Playwright on desktop Chromium and iPhone 14 (WebKit) |
+| Dashboard workbench | `dashboard/tests/workbench/` | `npm run test:workbench` | Playwright on desktop Chromium over the built workbench; `npm run build-storybook` writes what it reads |
 | Dashboard lint, build | `dashboard/` | `npm run lint`, `npm run build` | Import rules, TypeScript, bundle size |
 | Dashboard dead code | `dashboard/knip.jsonc` | `npm run knip` | Unused files, packages and exports; an export only its own file uses loses `export` |
 
@@ -434,9 +436,11 @@ the `db_session` fixture from `backend/tests/conftest.py`:
   suite never starts the app's database.
 - The schema is built from the SQLAlchemy models with the `vector` and
   `pg_trgm` extensions. Before each test every table is emptied and every
-  sequence its columns own is restarted: the tables holding committed rows are
-  truncated, and all of them are while another session on the scratch database
-  is inside a transaction. The database is dropped at session end. Tests never touch your `roleband`
+  sequence its columns own is restarted. The tables holding committed rows are
+  emptied with one `DELETE` statement, which creates no files; a table past
+  1 MiB, dead rows and indexes included, is truncated instead, and every table
+  is truncated while another session on the scratch database is inside a
+  transaction. The database is dropped at session end. Tests never touch your `roleband`
   database.
 - `api_client` drives the real FastAPI routes on the scratch database, a fresh
   session per request, so commit your seed rows.
@@ -597,7 +601,7 @@ misjudged.
 | Workflow | Runs on | Steps |
 |---|---|---|
 | `backend.yml` | Every push and PR; a PR that changes no backend input runs only the tests that read past `backend/`, and one that changes only documentation only those that read it | Dependency audit of the locked graph; the MiniLM model for the embedding golden test; Postgres 16 with pgvector; install the prebuilt `pg_trgm`; ruff; mypy; import-linter; pytest with `ROLEBAND_REQUIRE_INTEGRATION=1`, split by test file across two shards; the required `backend` check passes when both shards do |
-| `dashboard.yml` | Every push and PR; a PR that changes no dashboard input skips its checks and starts no browser shard | Dependency audit of production packages; lint; knip; build; the checks that both native apps' exported copy is current; Vitest; Playwright on both projects against the built app, split across four shards by whole spec file and recorded time (`ROLEBAND_UX_SHARD`); each shard runs in the Playwright image of the locked `@playwright/test` version, the one `--docker-browsers` uses, so nothing is installed over it; the image is pinned by digest, so a Playwright upgrade moves its tag and digest in the same change; the required `dashboard` check passes only when `dashboard (checks)` and every `ux` shard did, or when the change has no dashboard input and they were skipped |
+| `dashboard.yml` | Every push and PR; a PR that changes no dashboard input skips its checks and starts no browser shard or workbench sweep | Dependency audit of production packages; lint; knip; build; the checks that both native apps' exported copy is current; Vitest; Playwright on both projects against the built app, split across four shards by whole spec file and recorded time (`ROLEBAND_UX_SHARD`); each shard runs in the Playwright image of the locked `@playwright/test` version, the one `--docker-browsers` uses, so nothing is installed over it; the image is pinned by digest, so a Playwright upgrade moves its tag and digest in the same change; a `workbench` job that builds the workbench, the only check that its static build still builds, and runs axe over every story in both themes in the same image; the required `dashboard` check passes only when `dashboard (checks)`, `workbench` and every `ux` shard did, or when the change has no dashboard input and they were skipped |
 | `contract-drift.yml` | Every push and PR; a PR that changes no schema input skips it | Regenerates `openapi.json` and `api.gen.ts` (`regenerate`), fails on any diff; the required `regen-diff` check passes only when that job did, or was skipped because the change cannot touch the schema |
 | `hygiene.yml` | Every push and PR | `backend/scripts/check_project_name.py`, `backend/scripts/check_comment_hygiene.py`; actionlint on every workflow, with shellcheck on its `run:` steps, from its image pinned by digest; the required `hygiene` check passes only when all three did |
 | `mac-launcher.yml` | Every push and PR, weekly, and each release; its jobs run only when needed | A Linux `changes` job picks the tiers. Native tier (macOS): Swift tests, installer and release tests, install guide in Chromium and WebKit, source app build, transport test. Bundle tier (macOS, never on a PR): the dashboard and the standalone app with its engine, launched read-only, packaged as a candidate for local signing; the required `mac-launcher` check passes only when each tier did, or was skipped because the change did not need it |
@@ -675,7 +679,7 @@ each test opens, and a test that opened documentation without the mark fails.
 `contract-drift`'s `regenerate` watches the schema exporter's whole import closure, the
 files that closure names, the locks and the two generated files, so a pull request that
 cannot change the schema skips it. A dashboard pull request outside the dashboard's paths
-skips the `dashboard (checks)` job and the whole `ux` matrix, which then reports one `ux`
+skips the `dashboard (checks)` and `workbench` jobs and the whole `ux` matrix, which then reports one `ux`
 check in place of `ux (1)` to `ux (4)` and pulls no browser image. A pull request outside
 the Windows paths skips the whole Windows matrix, which reports one `windows lane` check.
 No required check names a shard or a lane, so a matrix may be skipped whole.

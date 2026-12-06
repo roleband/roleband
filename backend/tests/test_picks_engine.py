@@ -220,6 +220,64 @@ async def test_an_avoided_company_is_ruled_out_and_two_rules_remove_their_union(
     assert kept == {"staff", "before_on"}
 
 
+async def _left_to_judge(session, board: dict[str, Job], body: BriefBody) -> dict[str, list[str]]:
+    """The Board postings the checkable rules of `body` keep, each with the
+    rules it does not state enough to decide (`queue.rules_to_read`)."""
+    stmt = queue.candidates(await queue.feed_filters(session), trial=True, active_version=1, now=NOW)
+    kept = list((await session.scalars(stmt.with_only_columns(Job.id).where(not_(ruled_out(body))))).all())
+    names = {job.id: key for key, job in board.items()}
+    return {names[job_id]: ids for job_id, ids in (await queue.rules_to_read(session, body, kept)).items()}
+
+
+@pytest.mark.parametrize(("check", "left"), [
+    # A base band, or a total band for a total floor, decides it; no band, or the other basis, does not.
+    ({"form": "min_base", "amount": 250_000}, {"nopay", "total", "unplaced", "before_on"}),
+    ({"form": "min_total", "amount": 250_000}, {"staff", "principal", "senior", "nopay", "unplaced", "before_on"}),
+    # `unplaced` carries `mid` only as a sort default.
+    ({"form": "min_level", "level": "principal"}, {"unplaced"}),
+    ({"form": "work_modes", "modes": ["remote", "hybrid"]}, {"total"}),
+    ({"form": "avoid_companies", "companies": ["stripe"]}, set()),
+])
+async def test_a_checked_rule_names_the_postings_it_keeps_only_for_want_of_what_it_reads(
+    db_session, board, check, left,
+):
+    body = _body(check)
+
+    found = await _left_to_judge(db_session, board, body)
+
+    assert set(found) == left
+    assert all(ids == ["r1"] for ids in found.values())
+    assert set(found) <= await _kept(db_session, body), "a posting a rule rules out never reaches the judge"
+
+
+async def test_a_places_rule_leaves_a_posting_with_no_place_or_elsewhere_with_no_work_mode(db_session, board):
+    board["nopay"].workplace_type = "unknown"
+    # Remote, and naming no place.
+    board["senior"].workplace_type, board["senior"].location_groups = "remote", []
+    await db_session.commit()
+    here = {"form": "places", "places": ["silicon_valley"]}
+
+    strict = await _left_to_judge(db_session, board, _body(here))
+    with_remote = await _left_to_judge(db_session, board, _body({**here, "remote_ok": True}))
+
+    assert "total" in strict and "total" in with_remote, "it names no place"
+    assert "nopay" not in strict, "remote not accepted: New York rules it out"
+    assert "nopay" in with_remote, "placed elsewhere, and it may be remote"
+    assert "principal" not in with_remote, "it states it is remote"
+    assert "senior" in strict, "it names no place, and remote is not accepted"
+    assert "senior" not in with_remote, "it states it is remote, which is accepted wherever it is"
+
+
+async def test_a_posting_names_every_checked_rule_it_leaves_open_in_the_briefs_order(db_session, board):
+    body = _body({"form": "min_level", "level": "senior"}, {"form": "min_base", "amount": 200_000})
+
+    found = await _left_to_judge(db_session, board, body)
+
+    assert found["unplaced"] == ["r1", "r2"], "no placed level and no stated pay"
+    assert found["nopay"] == ["r2"]
+    assert "principal" not in found, "it states a level and a base band that clear both"
+
+
 async def test_a_rule_of_an_unknown_form_or_level_is_refused():
     with pytest.raises(ValidationError):
         _body({"form": "max_commute", "minutes": 30})
