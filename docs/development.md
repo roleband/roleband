@@ -185,6 +185,41 @@ are captures of a real install, retaken by hand. Every image there must be refer
 by Markdown and stay under 300 KB (`backend/tests/test_docs_closed_set.py`); history
 keeps every replaced copy, so regenerate only when the picture changes.
 
+### The component workbench
+
+`npm run storybook` in `dashboard/` opens Storybook on <http://localhost:6006>:
+one primitive at a time, in the states a running screen cannot easily be put
+into. `npm run build-storybook` writes a static copy to
+`dashboard/storybook-static/`, which is not committed.
+
+Three switches in its toolbar are the reason to open it rather than the app:
+
+- **Theme** writes the app's own `data-theme`, so a value that reads right in
+  dark and wrong in light is two clicks apart instead of two reloads.
+- **Language** activates a locale through the app's own copy runtime. Besides
+  the real ones, `Pseudo (accented)` is every message at its longest, which is
+  what shows whether a control survives translation, and
+  `Pseudo (message keys)` replaces each message with the id it came from, which
+  answers "where does this word live?" without a search.
+- **Viewport** holds the widths the shell changes its mind at, named for the
+  decision rather than for a device.
+
+`Foundations / Tokens` lists every `:root` token of `design/tokens.css` with the
+value the live document resolves it to. The names are read from the sheet and
+the values from the document, so the page cannot drift from either.
+
+A story lives beside its component, like its test: `Button.stories.tsx` next to
+`Button.tsx`. It is a place to LOOK at a component, not a place a contract
+lives. Behaviour stays in `*.test.tsx`, the look stays in the component's sheet
+under the ratchets in `src/design/`, and a story that paints its own colours or
+spacing is outside what either can see. Story text is read by whoever builds the
+component, never by a person using the app, so it stays out of the copy catalog
+and reaches no translator (`scripts/copy/extract.mjs`).
+
+Storybook itself runs nothing in CI. `src/test/stories.test.tsx` does, inside
+`npm run test:unit`: it renders every story under the real preview, and it
+fails when a primitive the tier exports has no stories beside it.
+
 ## 6. Four recipes
 
 Each names the minimum files, the seam you extend (never a second one), a

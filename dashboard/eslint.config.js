@@ -7,6 +7,7 @@
 import importX from 'eslint-plugin-import-x'
 import jsxA11yX from 'eslint-plugin-jsx-a11y-x'
 import reactHooks from 'eslint-plugin-react-hooks'
+import storybook from 'eslint-plugin-storybook'
 import tsParser from '@typescript-eslint/parser'
 
 const zones = [
@@ -284,4 +285,9 @@ export default [
     files: ['src/ui/Content.tsx'],
     rules: { 'no-restricted-syntax': 'off' },
   },
+  /* The workbench's own rules, which bind `*.stories.tsx` only. What they
+     catch is a story that is silently ABSENT: a meta that is not the default
+     export, or a story the file never exports, both of which leave the
+     component looking fine and missing from Storybook. */
+  ...storybook.configs['flat/recommended'],
 ]

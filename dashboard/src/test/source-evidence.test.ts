@@ -184,6 +184,11 @@ const CHARTER: Record<string, FactClass> = {
   // that package.json "sideEffects" names it, or the production build drops
   // it, and no render in the dev server can show that.
   "test/side-effects.test.ts": "ownership",
+  // WHICH primitives the tier exports, and whether each has a workbench entry
+  // beside it: a fact about the shape of the directory, which nothing rendered
+  // shows. The same file RENDERS every story for the other half of its claim,
+  // which is the hybrid this charter argues for.
+  "test/stories.test.tsx": "ownership",
   // WHICH SHEET may declare a property. shell.css owns the global element
   // layer, so it owns what may be selected; the behaviour that rule produces
   // is a Playwright spec (tests/ux/selection.spec.ts), because a source scan

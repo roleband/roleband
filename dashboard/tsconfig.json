@@ -24,5 +24,9 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src"]
+  /* `.storybook` holds the workbench's config, which imports both the app's
+     sheets and Storybook's own types. It is checked here rather than left to
+     `storybook build`, which reports a broken preview as a runtime failure in
+     a browser. */
+  "include": ["src", ".storybook"]
 }

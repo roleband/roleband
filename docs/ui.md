@@ -496,6 +496,13 @@ loading or skeleton state, a button or a clickable `div`. If no primitive fits,
 extend the primitive (a new variant with its full state set) rather than
 writing a screen-local version.
 
+To see what a primitive already does before extending it, open the component
+workbench: `npm run storybook` in `dashboard/`
+([development.md](development.md#the-component-workbench)). Every component this
+tier exports has a `*.stories.tsx` beside it, holding the states worth looking
+at side by side; `src/test/stories.test.tsx` fails when one does not, so a new
+primitive arrives with its entry in the catalogue rather than after it.
+
 | Job | Use |
 |---|---|
 | Any button | `Button` (see [Controls](#controls)) |
