@@ -230,11 +230,15 @@ class ScanTarget(TypedDict):
 
 
 async def get_active_targets(session: AsyncSession) -> dict[str, ScanTarget]:
-    """Scrapeable DB companies as pipeline targets: only active + enabled rows."""
+    """Scrapeable DB companies as pipeline targets: only active + enabled rows.
+
+    In slug order. A run starts the companies it has no measured cost for in
+    this order (`collection.collector_lanes`), so it must not be the table's
+    physical order, which moves whenever a row is updated."""
     rows = await session.scalars(
-        select(TrackedCompany).where(
-            TrackedCompany.status == "active", TrackedCompany.enabled.is_(True)
-        )
+        select(TrackedCompany)
+        .where(TrackedCompany.status == "active", TrackedCompany.enabled.is_(True))
+        .order_by(TrackedCompany.slug)
     )
     return {
         r.slug: {
