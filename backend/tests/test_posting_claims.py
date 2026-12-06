@@ -696,3 +696,35 @@ async def test_a_listing_that_reopens_a_posting_ends_the_ladder_of_its_last_clos
     assert (row.settled_at, row.settled_as, row.escalated_at, row.gone_streak) == (None, None, None, 0), (
         "a closing that follows must be asked about from a clean ladder"
     )
+
+
+@pytest.mark.asyncio
+async def test_a_sighting_without_source_facts_still_reopens_a_posting_the_sweep_closed_meanwhile(db_session):
+    from tests.factories import make_enriched
+    from tracker.db.models import ScrapeRun
+    from tracker.db.repo import upsert_job
+
+    enriched = make_enriched()
+    enriched.raw.source_facts = None
+    job = make_job(
+        enriched.raw.req_id, company=enriched.raw.company, dedupe_key=f"{enriched.raw.company}:{enriched.raw.req_id}",
+    )
+    db_session.add(job)
+    run = ScrapeRun(started_at=_now(), status="running")
+    db_session.add(run)
+    await db_session.commit()
+
+    # The scan loaded the company while the posting was open; the sweep closes
+    # it before the scan's write reaches it.
+    from sqlalchemy import update
+
+    await db_session.execute(
+        update(Job).where(Job.id == job.id).values(status="closed", closed_at=_now()).execution_options(synchronize_session=False)
+    )
+    await db_session.commit()
+    assert job.status == "open", "the scan's copy is stale"
+
+    reopened, _ = await upsert_job(db_session, run, enriched, {job.dedupe_key: job})
+    assert reopened.status == "open" and reopened.closed_at is None
+    events = (await db_session.scalars(select(JobLifecycleEvent).where(JobLifecycleEvent.job_id == job.id))).all()
+    assert "reopened" in {event.event_type for event in events}

@@ -495,15 +495,18 @@ async def upsert_job(
         # Kept in `changes` regardless of tracking so the lifecycle history
         # stays complete; the notification layer owns the gate.
         posted_before = job.posted_at
+        # `existing` was loaded when the writer started on this company and
+        # outlives its commits. The status is read again under the row lock,
+        # whatever the sighting carries: the posting sweep can close a posting
+        # the listing never held, and a listing that sees it must reopen what is
+        # closed now, not what was closed when the company was loaded.
+        locked = ["status"]
         if e.raw.source_facts is not None:
-            # `existing` was loaded when the writer started on this company and
-            # outlives its commits, while a posting-page read may have written
-            # the form, pay tiers or a failure since. The merge below writes the
-            # whole field, so it merges into the row as it is now, locked until
-            # this write commits. The status is read under the same lock: the
-            # posting sweep can close a posting the listing never held, and a
-            # listing that sees it must reopen what is closed now.
-            await session.refresh(job, attribute_names=["source_facts", "status"], with_for_update=True)
+            # A posting-page read may also have written the form, pay tiers or
+            # a failure since, and the merge below writes the whole field, so it
+            # merges into the row as it is now.
+            locked.append("source_facts")
+        await session.refresh(job, attribute_names=locked, with_for_update=True)
         reopened = job.status == "closed"
         band = _apply_fields(job, e, keep_comp=_deferred(e))
         if band is not None and band.moved and band.had_band:
