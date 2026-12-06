@@ -529,6 +529,12 @@ async def _read_next(at: datetime) -> set[str]:
     return {item.company_slug for item in (await scheduler.plan_tick(at)).work}
 
 
+async def _drained_next(at: datetime) -> set[str]:
+    """The companies the tick at `at` reads in its first-scan drain, ahead of any planned run."""
+    tick = await scheduler.plan_tick(at)
+    return {item.company_slug for item in tick.work} if tick.plan_kind == schedule_plan.MANUAL else set()
+
+
 async def test_now_means_a_read_starts_for_a_company_followed_again_after_its_reads(
     engine, api_client, db_session, scratch_scope,
 ):
@@ -581,13 +587,19 @@ async def test_now_means_a_read_starts_for_a_company_whose_source_is_cooling_dow
     assert data["first_scan"] == "on_schedule"
 
 
+@pytest.mark.parametrize(("read_ago", "read_now"), [
+    (timedelta(0), False),
+    (timedelta(hours=23), False),
+    (timedelta(hours=25), True),
+])
 async def test_now_means_a_read_starts_for_a_company_whose_schedule_follows_its_last_read(
-    engine, api_client, db_session, scratch_scope,
+    engine, api_client, db_session, scratch_scope, read_ago, read_now,
 ):
     """A binding read before that has no schedule row yet is given one whose
-    deadline follows that read, so it is not in the first-scan drain."""
+    deadline is that read plus a day's cadence: within the day it is read with
+    the rest, past it the first-scan drain takes it at once."""
     _data(*await _follow(api_client, PLAIN))
-    at = datetime.now(UTC)
+    at = datetime.now(UTC) - read_ago
     await _read_everyone(scratch_scope, at)
     _data(*await _unfollow(api_client, PLAIN))
     async with scratch_scope() as session:
@@ -597,8 +609,8 @@ async def test_now_means_a_read_starts_for_a_company_whose_schedule_follows_its_
 
     again = _data(*await _follow(api_client, PLAIN))
 
-    assert PLAIN not in await _read_next(at + timedelta(minutes=6))
-    assert again["first_scan"] == "on_schedule"
+    assert (PLAIN in await _drained_next(datetime.now(UTC))) is read_now
+    assert again["first_scan"] == ("now" if read_now else "on_schedule")
 
 
 async def test_an_undo_puts_a_changed_scan_choice_back(engine, api_client, db_session):

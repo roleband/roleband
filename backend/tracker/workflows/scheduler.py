@@ -957,14 +957,17 @@ async def in_first_scan_drain(session, slug: str, now: datetime) -> bool:
     """Whether the next tick's first-scan drain takes the company, as `_plan`
     builds it: its binding is due and has never been scanned. A company with no
     binding yet gets one that is; one with no schedule row yet gets a row whose
-    deadline follows its last full read (`_ensure_state`), so it is due only
-    when it has none. Provider pressure is `reads_wait`'s question."""
+    deadline follows its last full read (`_ensure_state`), so it is due when it
+    has none or when that read is a full cadence old. Provider pressure is
+    `reads_wait`'s question."""
     binding = await get_active_binding(session, slug)
     if binding is None:
         return True
     state = await session.scalar(select(SyncScheduleState).where(SyncScheduleState.binding_id == binding.id))
     if state is None:
-        return binding.id not in await _last_full_reads(session, [binding.id])
+        last_read = (await _last_full_reads(session, [binding.id])).get(binding.id)
+        cadence = timedelta(seconds=get_settings().sync_reconcile_cadence_seconds)
+        return last_read is None or last_read + cadence <= now
     return state.last_outcome is None and state.next_reconcile_at <= now
 
 
