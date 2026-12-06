@@ -1,4 +1,4 @@
-# 0038: A tracked posting is asked about directly, and the answer closes nothing
+# 0044: A tracked posting is asked about directly, and the answer closes nothing
 
 ## Context
 

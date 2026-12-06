@@ -156,6 +156,30 @@ def stray_instructions(paths: list[str]) -> list[str]:
     )
 
 
+#: Numbers two records already share. Every citation of one of these reads a number
+#: that names two documents, so each pair is resolved by renumbering the later record
+#: and fixing what cites it. The list only shrinks: a number not here fails below.
+_SHARED_NUMBERS = frozenset({
+    "0001", "0002", "0003", "0004", "0005", "0006", "0019", "0038",
+})
+
+
+def repeated_decision_numbers(names: list[str]) -> list[str]:
+    """Decision numbers that more than one record carries, with their files.
+
+    A record is cited by its number alone, in prose and in other records, so two
+    records sharing one number make every citation of it ambiguous. Parallel
+    branches each take what looks like the next free number, and neither sees the
+    other until both have landed, so nothing but this check catches it.
+    """
+    seen: dict[str, list[str]] = {}
+    for name in names:
+        number = name.split("-", 1)[0]
+        seen.setdefault(number, []).append(name)
+    return [f"{number}: {', '.join(sorted(files))}"
+            for number, files in sorted(seen.items()) if len(files) > 1]
+
+
 def log_references(files: dict[str, str]) -> list[str]:
     return [f"{path}:{n}" for path, text in sorted(files.items())
             for n, line in enumerate(text.splitlines(), 1) if _LOG_REF.search(line)]
@@ -232,6 +256,22 @@ def test_root_markdown_is_the_listed_set():
 
 def test_no_agent_tooling_or_nested_instruction_files_ship():
     assert stray_instructions(_tracked()) == []
+
+
+def test_no_new_decision_number_is_shared():
+    names = sorted(p.name for p in (ROOT / "docs" / "decisions").glob("*.md"))
+    hits = [h for h in repeated_decision_numbers(names) if h.split(":")[0] not in _SHARED_NUMBERS]
+    assert hits == [], (
+        "these decision numbers are carried by more than one record; renumber the "
+        "later one to the next free number and fix what cites it:\n" + "\n".join(hits)
+    )
+
+
+def test_a_repeated_decision_number_is_named_and_a_free_one_is_not():
+    assert repeated_decision_numbers(
+        ["0038-cli-discovery.md", "0038-a-tracked-posting.md", "0039-windows.md"]
+    ) == ["0038: 0038-a-tracked-posting.md, 0038-cli-discovery.md"]
+    assert repeated_decision_numbers(["0038-one.md", "0039-two.md"]) == []
 
 
 def test_nothing_cites_a_decision_log_entry():
