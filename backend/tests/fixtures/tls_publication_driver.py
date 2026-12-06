@@ -1,5 +1,6 @@
 """Pause at an actual rename boundary so the parent can terminate this publisher."""
 
+import os
 import sys
 import time
 from datetime import UTC, datetime
@@ -19,7 +20,14 @@ def pause(source, destination):
     identity = Identity.from_material(host, json.loads(windows_fs.read_private(source, 32768))["material"])
     if boundary == "after":
         original(source, destination)
-    Path(ready).write_text(identity.issuer_fingerprint, encoding="ascii")
+    # The parent waits for this path to appear and then kills this process and
+    # reads it, so the path must appear with its content: writing in place
+    # creates an empty file first, and a kill inside that window leaves the
+    # parent reading nothing.
+    marker = Path(ready)
+    pending = marker.with_name(marker.name + ".part")
+    pending.write_text(identity.issuer_fingerprint, encoding="ascii")
+    os.replace(pending, marker)
     while True:
         time.sleep(0.1)
 
