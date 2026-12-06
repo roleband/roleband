@@ -125,6 +125,16 @@ def _reembed(exit_code: int | None, raw: Any) -> dict[str, Any]:
     return _result(RAN, embedded=raw.get("embedded"))
 
 
+def _posting_checks(exit_code: int | None, raw: Any) -> dict[str, Any]:
+    """`sweep_postings`' counts. A pass with nothing due asked nothing, which
+    is the usual state once the tracked set has been worked through."""
+    if exit_code != 0 or not isinstance(raw, Mapping):
+        return _result(FAILED)
+    if not raw.get("asked") and not raw.get("unanswered"):
+        return _result(NOTHING_DUE, "none_due")
+    return _result(RAN, asked=raw.get("asked"), gone=raw.get("gone"))
+
+
 def _prices(exit_code: int | None, raw: Any) -> dict[str, Any]:
     """`run_refresh`'s summary. `next_at` travels with the result: it is the
     job's own deadline (`AtDeadline`), read back from its last run."""
@@ -191,6 +201,7 @@ ADAPTERS: dict[str, Callable[[int | None, Any], dict[str, Any]]] = {
     "role_discovery": _role_discovery,
     "reembed": _reembed,
     "prices": _prices,
+    "posting_checks": _posting_checks,
     "reestimate": _reestimate,
     "preflight": _preflight,
 }

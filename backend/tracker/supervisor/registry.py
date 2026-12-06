@@ -124,6 +124,21 @@ JOBS: tuple[JobSpec, ...] = (
         network=True,
     ),
     JobSpec(
+        "posting_checks",
+        ("{python}", "-m", "tracker.supervisor.entries", "posting_checks"),
+        Every(6 * HOUR),
+        # Nothing the person does starts a read: no `OnRequest`. `Every` counts
+        # from the last start, so a slot that passed while the machine slept
+        # runs once on waking rather than being caught up several times over,
+        # and `Power.AWAKE` keeps it out of a maintenance wake, where an answer
+        # would be dated to a moment nobody was watching.
+        power=Power.AWAKE,
+        gated=True,
+        timeout_seconds=30 * MINUTE,
+        caffeinate=True,
+        network=True,
+    ),
+    JobSpec(
         "health",
         ("{python}", "-m", "tracker.supervisor.entries", "health"),
         Every(5 * MINUTE),

@@ -10,7 +10,7 @@ to keep memory flat.
 from __future__ import annotations
 
 import tempfile
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
 from math import isfinite
@@ -24,10 +24,14 @@ from tracker.platform.http import stream_with_retry
 from tracker.platform.util import clean_location, parse_datetime
 from tracker.schema import (
     AccessSurface,
+    CheckEvidence,
+    CheckRequest,
     CompComponent,
     CompensationFacts,
     CompTier,
     EmploymentType,
+    PostingAnswer,
+    PostingLiveness,
     RawJob,
     RetrievalState,
     SourceJobFacts,
@@ -130,6 +134,83 @@ class AshbyAdapter(BaseAdapter):
                 self.drift.board_empty("jobs array present with no listed postings")
             else:
                 self.drift.invalidate_listing("missing 'jobs' array in payload")
+
+    async def check_postings(self, postings: Sequence[CheckRequest]) -> dict[int, PostingAnswer]:
+        """One board read answers for every posting of this company.
+
+        Ashby publishes a board, not a route per posting, so the ask is the
+        feed and the answer is membership of it. `isListed: false` is a
+        posting the board does not show but a direct link still reaches, so it
+        counts as there: the sweep asks whether the employer still has the
+        posting, not whether the board advertises it.
+
+        A feed that does not answer 200, or that carries no `jobs` array,
+        answers nothing: an empty or broken body would otherwise read as every
+        posting of the board being gone at once.
+        """
+        if not postings:
+            return {}
+        board = self._board_name()
+        url = f"https://api.ashbyhq.com/posting-api/job-board/{board}"
+        with tempfile.NamedTemporaryFile(suffix=".json") as tmp:
+            async with stream_with_retry(
+                self.client,
+                "GET",
+                url,
+                retry=self._retry_policy(),
+                limiter=self._limiter,
+                breaker=self._breaker,
+                deadline=self._deadline,
+                log_name=self.name,
+            ) as resp:
+                if resp.status_code != 200:
+                    self.drift.note("non-200 job board on check", status=resp.status_code)
+                    return {}
+                async for chunk in resp.aiter_bytes():
+                    tmp.write(chunk)
+                    if isinstance(self._deadline, SourceClock):
+                        self._deadline.progress()
+            tmp.flush()
+            tmp.seek(0)
+            # The array first, and on its own: `jobs.item` matches an `item`
+            # KEY under a `jobs` object too, so reading the items first would
+            # let `{"jobs": {"item": ...}}` answer as a board. A body with no
+            # array under `jobs` is one we did not understand, and says nothing
+            # about any posting; the array present and empty is evidence, as
+            # `fetch` reads it.
+            if not any(isinstance(jobs, list) for jobs in ijson.items(tmp, "jobs")):
+                self.drift.note("no 'jobs' array on check")
+                return {}
+            tmp.seek(0)
+            served: set[str] = set()
+            unreadable = 0
+            for posting in ijson.items(tmp, "jobs.item"):
+                ident = _identity(posting)
+                if ident:
+                    served.add(ident)
+                else:
+                    unreadable += 1
+            if unreadable:
+                # A row we could not read could be any posting, so absence from
+                # what we did read is not evidence. What we found is still
+                # there, so presence still answers.
+                self.drift.note("board rows unreadable on check", count=unreadable)
+        at = datetime.now(UTC)
+        answers: dict[int, PostingAnswer] = {}
+        for posting in postings:
+            if posting.posting_id in served:
+                answers[posting.job_id] = PostingAnswer(
+                    liveness=PostingLiveness.LISTED,
+                    evidence=CheckEvidence.LISTED_IN_FEED,
+                    observed_at=at,
+                )
+            elif not unreadable:
+                answers[posting.job_id] = PostingAnswer(
+                    liveness=PostingLiveness.GONE,
+                    evidence=CheckEvidence.ABSENT_FROM_FEED,
+                    observed_at=at,
+                )
+        return answers
 
     def _to_rawjob(self, posting: dict) -> RawJob | None:
         if posting.get("isListed") is False:
@@ -242,6 +323,19 @@ class _Address(TypedDict):
     country: str | None
     region: str | None
     locality: str | None
+
+
+def _identity(posting: object) -> str:
+    """One board row's posting id, or "" for a row we could not read. Only a
+    string or a number is an id: `str()` of a nested object would make a
+    non-empty value out of a row whose id we do not understand, and absence
+    from the board would then be read against a posting that may be in it."""
+    if not isinstance(posting, dict):
+        return ""
+    ident = posting.get("id")
+    if isinstance(ident, bool) or not isinstance(ident, str | int | float | Decimal):
+        return ""
+    return str(ident).strip()
 
 
 def _address(address: object) -> _Address:

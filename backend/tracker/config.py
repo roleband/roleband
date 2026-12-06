@@ -216,6 +216,12 @@ class Settings(BaseSettings):
     directory_sweep_run_seconds: int = Field(default=10_800, ge=10, le=86_400)
     sync_discovery_cadence_seconds: int = Field(default=21_600, ge=3600)
     sync_reconcile_cadence_seconds: int = Field(default=86_400, ge=21_600)
+    #: How often the tracked postings a person follows are asked about, one by
+    #: one, at the providers that answer per posting. Four times inside the
+    #: reconcile cadence above, which is the number it exists to beat: the
+    #: roster reads a company's whole listing once a day, and a closing needs
+    #: two complete listings `closure_second_miss_min_hours` apart.
+    posting_check_cadence_seconds: int = Field(default=21_600, ge=3600)
     #: SCHEDULING freshness: a binding whose last authoritative (closure-capable)
     #: read is older than this is owed one. Not display staleness: see
     #: `coverage_stale_after_days`, which is what a person is told.
@@ -314,6 +320,16 @@ class Settings(BaseSettings):
     #: so a posting gone since the scan is not asked on every open and a
     #: transient failure is still retried the same day.
     posting_page_retry_hours: float = Field(default=6.0, gt=0)
+    #: Postings asked about per sweep. One paced request each at the per-posting
+    #: providers, one for a whole board at Ashby. A person's tracked set is tens
+    #: of postings, so this bounds a pass well above it and still refuses to
+    #: walk a set that has grown unexpectedly in one go.
+    posting_checks_per_run: int = 60
+    #: After an ask we got no answer to, that posting is not asked again until
+    #: this long has passed, multiplied by the consecutive failures (capped at
+    #: the cadence above). Shorter than the cadence, so one bad minute costs a
+    #: posting one slot rather than a whole cycle.
+    posting_check_retry_hours: float = Field(default=1.0, gt=0)
     #: Keep every posting a sync reads in `posting_inventory`. Off:
     #: nothing is captured or written, retention removes nothing (its window
     #: is measured against touches capture makes), and nothing else changes.

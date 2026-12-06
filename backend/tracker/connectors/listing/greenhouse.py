@@ -20,7 +20,7 @@ and pay (`read_posting_page`).
 from __future__ import annotations
 
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from datetime import UTC, datetime
 from urllib.parse import quote
 
@@ -33,9 +33,13 @@ from tracker.platform.util import clean_location, parse_datetime
 from tracker.schema import (
     AccessSurface,
     ApplicationFormFacts,
+    CheckEvidence,
+    CheckRequest,
     CompComponent,
     CompensationFacts,
     CompTier,
+    PostingAnswer,
+    PostingLiveness,
     PostingPage,
     RawJob,
     RetrievalState,
@@ -53,6 +57,23 @@ _TENANTS = TenantMap(BOARD_TOKENS)
 #: answers `{"name": ...}`, an identity claim the other public board families
 #: do not make, so a 200 from the wrong tenant is detectable here.
 _BOARD_ROOT = "https://boards-api.greenhouse.io/v1/boards/{token}"
+
+
+def _body(resp: object) -> object:
+    """One answer's JSON, or None when it cannot be read. A body we cannot
+    decode is one posting's bad answer: raising here would lose the answers
+    already gathered in the batch and the asks after it."""
+    try:
+        return resp.json()  # type: ignore[attr-defined]
+    except Exception:  # noqa: BLE001 - any undecodable body is the same answer
+        return None
+
+
+def _is_posting(payload: object, posting_id: str) -> bool:
+    """Is this body the posting we asked for? A proxy's 200, or a board that
+    answers some other posting, must not read as this one still being there.
+    The id is a JSON number; `posting_id` holds it as text, as `fetch` does."""
+    return isinstance(payload, dict) and str(payload.get("id") or "") == posting_id
 
 
 def _posting_url(token: str, posting_id: str) -> str:
@@ -248,6 +269,35 @@ class GreenhouseAdapter(BaseAdapter):
 
     def _board_token(self) -> str:
         return _TENANTS.resolve(self.company, self.board_token)
+
+    async def check_postings(self, postings: Sequence[CheckRequest]) -> dict[int, PostingAnswer]:
+        """Ask the board about each posting, one paced request each.
+
+        The posting route answers 404 for a posting the board no longer serves,
+        while the board's HTML page for the same posting answers 200, so the
+        route is the only one of the two that can say a posting is gone.
+        """
+        answers: dict[int, PostingAnswer] = {}
+        token = self._board_token()
+        for posting in postings:
+            resp = await self.context.fetch(
+                FetchRequest(url=_posting_url(token, posting.posting_id), source_key=self.company)
+            )
+            at = datetime.now(UTC)
+            if resp.status in (404, 410):
+                answers[posting.job_id] = PostingAnswer(
+                    liveness=PostingLiveness.GONE, evidence=CheckEvidence.API_GONE, observed_at=at
+                )
+            elif resp.status == 200 and _is_posting(_body(resp), posting.posting_id):
+                answers[posting.job_id] = PostingAnswer(
+                    liveness=PostingLiveness.LISTED,
+                    evidence=CheckEvidence.API_SERVED,
+                    observed_at=at,
+                )
+            else:
+                # A 429, a 5xx or anything else is about us, not the employer.
+                answers[posting.job_id] = PostingAnswer.unknown(at)
+        return answers
 
     async def read_posting_page(self, posting_id: str) -> PostingPage | None:
         """One paced request for the posting's form and structured pay."""

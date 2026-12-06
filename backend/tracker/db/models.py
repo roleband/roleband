@@ -839,6 +839,55 @@ class ProviderPressureState(Base):
 # --------------------------------------------------------------------------- #
 
 
+class PostingCheck(Base):
+    """What asking one posting's own provider about it came to, per posting.
+
+    The sweep's whole state, and the only thing it writes. A row here says
+    nothing about the posting's status: `jobs.status` has one writer
+    (`close_missing`, behind a complete listing), and a GONE answer recorded
+    here does not touch it. The streak is kept because one answer is not
+    evidence: a provider's bad few hours must not read as an employer taking a
+    role down, so what a later closing would rest on is two answers from two
+    passes, with `gone_since` saying when the first of them arrived.
+
+    `failures` counts consecutive answers we did not get, which paces the next
+    ask; any answer at all clears it. `next_due_at` is the pass's own queue
+    order, so a posting asked about recently is not asked again in the next
+    pass.
+    """
+
+    __tablename__ = "posting_check"
+
+    job_id: Mapped[int] = mapped_column(
+        ForeignKey("jobs.id", ondelete="CASCADE"), primary_key=True
+    )
+    #: The adapter that answered, as `source_facts.provider` names it. Kept on
+    #: the row so the pass's measurement reads per provider without rejoining
+    #: the company, and so an answer stays attributable after a rebinding.
+    provider: Mapped[str] = mapped_column(String(64), index=True)
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    #: `PostingLiveness`, and the `CheckEvidence` behind it.
+    liveness: Mapped[str] = mapped_column(String(16))
+    evidence: Mapped[str] = mapped_column(String(32))
+    gone_streak: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    #: When the current streak of GONE answers began, NULL while the last
+    #: answer was not GONE. A later closing cites this, not `checked_at`.
+    gone_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    failures: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    next_due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+    __table_args__ = (
+        CheckConstraint(
+            "liveness IN ('listed', 'gone', 'unknown')", name="ck_posting_check_liveness"
+        ),
+        CheckConstraint("gone_streak >= 0", name="ck_posting_check_gone_streak"),
+        CheckConstraint("failures >= 0", name="ck_posting_check_failures"),
+        CheckConstraint(
+            "(gone_since IS NULL) = (gone_streak = 0)", name="ck_posting_check_gone_since"
+        ),
+    )
+
+
 class JobLifecycleEvent(Base):
     """Discrete lifecycle transitions: opened / closed / reopened / changed."""
 

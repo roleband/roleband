@@ -1,7 +1,7 @@
 {
  "_why": "The schema as the models declare it, frozen so a change to a column, index, constraint or default cannot land without showing up in a reviewer's diff. `alembic check` already answers 'do the models and the migrations agree?', but only against a live cluster and only in a CI log; this fixture answers 'did the models change at all?' with no database, in the pull request itself. The two claims are independent: a model edit WITH a matching migration keeps `check` green and still belongs in review, which is what this catches. Regenerate deliberately, in the same change as the migration: `.venv/bin/python -m scripts.freeze_schema_metadata`.",
  "embedding_dim": 768,
- "table_count": 85,
+ "table_count": 86,
  "classes": {
   "AgentActivity": "agent_activity",
   "AiTaskLog": "ai_task_log",
@@ -60,6 +60,7 @@
   "PluginRun": "plugin_run",
   "PluginRunEnd": "plugin_run_ends",
   "PluginState": "plugin_state",
+  "PostingCheck": "posting_check",
   "PostingInventory": "posting_inventory",
   "PriceFeedRequest": "price_feed_requests",
   "ProfileClaim": "profile_claims",
@@ -1822,6 +1823,39 @@
    "python_onupdate": {
     "updated_at": "now()"
    },
+   "comment": null,
+   "column_comments": {}
+  },
+  "posting_check": {
+   "create": [
+    "CREATE TABLE posting_check (",
+    "    job_id INTEGER NOT NULL,",
+    "    provider VARCHAR(64) NOT NULL,",
+    "    checked_at TIMESTAMP WITH TIME ZONE NOT NULL,",
+    "    liveness VARCHAR(16) NOT NULL,",
+    "    evidence VARCHAR(32) NOT NULL,",
+    "    gone_streak INTEGER DEFAULT 0 NOT NULL,",
+    "    gone_since TIMESTAMP WITH TIME ZONE,",
+    "    failures INTEGER DEFAULT 0 NOT NULL,",
+    "    next_due_at TIMESTAMP WITH TIME ZONE NOT NULL,",
+    "    PRIMARY KEY (job_id),",
+    "    CONSTRAINT ck_posting_check_liveness CHECK (liveness IN ('listed', 'gone', 'unknown')),",
+    "    CONSTRAINT ck_posting_check_gone_streak CHECK (gone_streak >= 0),",
+    "    CONSTRAINT ck_posting_check_failures CHECK (failures >= 0),",
+    "    CONSTRAINT ck_posting_check_gone_since CHECK ((gone_since IS NULL) = (gone_streak = 0)),",
+    "    FOREIGN KEY(job_id) REFERENCES jobs (id) ON DELETE CASCADE",
+    ")"
+   ],
+   "indexes": [
+    "CREATE INDEX ix_posting_check_checked_at ON posting_check (checked_at)",
+    "CREATE INDEX ix_posting_check_next_due_at ON posting_check (next_due_at)",
+    "CREATE INDEX ix_posting_check_provider ON posting_check (provider)"
+   ],
+   "python_defaults": {
+    "failures": "0",
+    "gone_streak": "0"
+   },
+   "python_onupdate": {},
    "comment": null,
    "column_comments": {}
   },

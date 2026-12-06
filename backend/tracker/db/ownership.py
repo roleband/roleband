@@ -630,6 +630,18 @@ TABLE_OWNERS: dict[str, TableOwnership] = {
         # The Stock prices card's last run.
         readers=("tracker/workflows/schedule_status.py", "tracker/analytics/demand.py", "tracker/profiles/prices.py"),
     ),
+    # One row per tracked posting, the sweep's whole state: what its own
+    # provider last answered about it and when to ask again. No authority over
+    # `jobs.status`; re-askable, since every row is one answer about a posting
+    # still in the queue.
+    "posting_check": TableOwnership(
+        claim="infra",
+        lifecycle="operational",
+        writers=("tracker/workflows/posting_checks.py",),
+        # The sweep selects the due rows and loads each one it writes; the
+        # script reads them against the roster's verdict.
+        readers=("tracker/workflows/posting_checks.py", "scripts/check_posting_checks.py"),
+    ),
     "directory_checks": TableOwnership(
         claim="infra",
         lifecycle="operational",

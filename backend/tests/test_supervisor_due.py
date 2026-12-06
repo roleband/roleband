@@ -154,12 +154,18 @@ def test_a_failing_preflight_holds_no_ungated_job(name):
 
 def test_the_jobs_gated_by_preflight_are_the_ones_that_collect_or_derive():
     gated = {entry.name for entry in JOBS if entry.gated}
-    assert gated == {"scan", "directory", "plugin_run", "role_discovery", "reembed", "reestimate"}
+    assert gated == {
+        "scan", "directory", "plugin_run", "role_discovery", "reembed", "reestimate",
+        "posting_checks",
+    }
 
 
 def test_the_jobs_a_rehearsal_dry_runs_are_the_ones_that_reach_a_third_party():
     network = {entry.name for entry in JOBS if entry.network}
-    assert network == {"scan", "directory", "usage_send", "plugin_run", "role_discovery", "reembed", "prices"}
+    assert network == {
+        "scan", "directory", "usage_send", "plugin_run", "role_discovery", "reembed", "prices",
+        "posting_checks",
+    }
 
 
 def test_code_ahead_of_the_schema_holds_every_job_that_touches_the_database():
