@@ -13,13 +13,17 @@ import { defineMain } from "@storybook/react-vite/node";
  * what those tests can see.
  */
 
-/* Two plugins from `vite.config.ts` are about the APP's build and dev server,
- * and the workbench is neither. `roleband-startup-report` measures the shell's
- * startup graph and fails on anything but one entry chunk, which a Storybook
- * preview never has; `roleband-loopback-api` guards the dev server's `/api`
- * proxy, and no story reaches the API. The copy catalog plugin stays: a story
- * renders the same messages a screen does. */
-const APP_ONLY_PLUGINS = ["roleband-startup-report", "roleband-loopback-api"];
+/* `roleband-startup-report` measures the shell's startup graph and fails on
+ * anything but one entry chunk, which a Storybook preview never has, so the
+ * workbench is built without it.
+ *
+ * Every other plugin stays. `roleband-loopback-api` refuses a request for
+ * `/api` whose peer is not this computer before the proxy can forward it;
+ * Storybook answers no `/api` of its own, and keeping the guard is what makes
+ * that true whatever it does with the `server.proxy` it inherits from here. The
+ * copy catalog plugin stays because a story renders the messages a screen does.
+ */
+const APP_ONLY_PLUGINS = ["roleband-startup-report"];
 
 export default defineMain({
   // Beside the component, like its test: `Button.stories.tsx` next to `Button.tsx`.

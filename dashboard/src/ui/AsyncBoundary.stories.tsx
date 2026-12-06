@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { AsyncBoundary } from "./AsyncBoundary";
 import { Card, CardRow } from "./Card";
+import { RowSkeleton } from "./RowSkeleton";
 
 /* The four answers a screen gives about data it asked for: still coming,
  * failed, arrived empty, arrived. A screen renders one component and this
@@ -77,14 +78,14 @@ export const RefreshFailed: Story = {
   },
 };
 
-/** A skeleton in place of the spinner line, for a list whose shape is known. */
+/** A skeleton in place of the spinner line, for a list whose shape is known:
+ *  `RowSkeleton` is the shape the boundary's slot is built for. */
 export const WithSkeleton: Story = {
   args: {
     resource: resource({ loading: true }),
     skeleton: (
       <Card title="Saved roles">
-        <CardRow title="…" />
-        <CardRow title="…" />
+        <RowSkeleton rows={3} cells={2} />
       </Card>
     ),
   },

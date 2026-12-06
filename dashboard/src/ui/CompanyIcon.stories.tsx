@@ -6,7 +6,7 @@ import { CompanyIcon } from "./CompanyIcon";
  * companies get. */
 
 const WITH_MARK = ["apple", "google", "stripe", "figma", "anthropic"];
-const WITHOUT_MARK = ["Acme Robotics", "Northwind", "Zebra Lane", "Üstra"];
+const WITHOUT_MARK = ["Acme Robotics", "Northwind", "Üstra Werke", "Яндекс", "日立"];
 
 const meta = {
   title: "Primitives/CompanyIcon",

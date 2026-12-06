@@ -35,10 +35,17 @@ export const Described: Story = {
   args: { description: "A scan reads every company you follow." },
 };
 
-/** An option longer than the control, which must not widen the row it sits in. */
+/** An option longer than the control, which must not widen the row it sits in:
+ *  the row is here, narrow, with something after the select to be pushed. */
 export const LongOption: Story = {
   args: {
     value: "long",
     options: [{ value: "long", label: "Every day at a time the machine is usually awake" }],
   },
+  render: (args) => (
+    <div style={{ display: "flex", alignItems: "center", gap: "var(--app-space-3)", width: "320px", border: "1px dashed var(--app-border)", padding: "var(--app-space-3)" }}>
+      <Select {...args} />
+      <span style={{ color: "var(--app-text-muted)", whiteSpace: "nowrap" }}>after it</span>
+    </div>
+  ),
 };

@@ -14,7 +14,7 @@ const SIZES: ButtonSize[] = ["sm", "md", "lg"];
 const row = { display: "flex", alignItems: "center", gap: "var(--app-space-3)", flexWrap: "wrap" } as const;
 
 /** The icon variant is icon-only and requires a label from its caller. */
-const labelFor = (variant: ButtonVariant) => (variant === "icon" ? "Start sync" : undefined);
+const labelFor = (variant: ButtonVariant | undefined) => (variant === "icon" ? "Start sync" : undefined);
 
 const meta = {
   title: "Primitives/Button",
@@ -32,8 +32,16 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-/** One button with every prop on a control: the entry for trying a combination. */
-export const Playground: Story = {};
+/** One button with every prop on a control: the entry for trying a combination.
+ *  `icon` fixes the button to a square and takes its name from `aria-label`, so
+ *  choosing it swaps the text for a glyph instead of overflowing the square. */
+export const Playground: Story = {
+  render: ({ children, ...args }) => (
+    <Button {...args} aria-label={labelFor(args.variant)}>
+      {args.variant === "icon" ? "↻" : children}
+    </Button>
+  ),
+};
 
 /** Variants rank by intent, which is only legible side by side. */
 export const Variants: Story = {

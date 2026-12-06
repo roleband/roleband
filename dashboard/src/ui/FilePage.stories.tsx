@@ -25,7 +25,7 @@ export const Marks: Story = {
       <FilePage {...args} />
       <FilePage {...args} mark="ready" />
       <FilePage {...args} mark="sent" />
-      <FilePage {...args} mark="ready" corner={{ label: "Replace the CV", onPress: () => {} }} />
+      <FilePage {...args} mark="ready" corner={{ label: "Download the CV", onPress: () => {} }} />
     </div>
   ),
 };

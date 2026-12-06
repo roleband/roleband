@@ -45,8 +45,9 @@ export const FromTheStart: Story = { render: () => <Live /> };
 /** Lined up with its end edge, which is what a right-hand control wants. */
 export const FromTheEnd: Story = { render: () => <Live align="end" /> };
 
-/** Opened by hover: it takes no focus and catches no clicks, so the opener
- *  owns closing it. */
+/** Opened by hover, and by pressing the opener, so a keyboard reaches it too.
+ *  The card itself takes no focus and catches no clicks: the opener owns both
+ *  opening and closing. */
 function OnHover() {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [open, setOpen] = useState(false);
@@ -61,7 +62,7 @@ function OnHover() {
         timer.current = window.setTimeout(() => setOpen(false), 120);
       }}
     >
-      <Button ref={setAnchor}>Hover me</Button>
+      <Button ref={setAnchor} onClick={() => setOpen(true)}>Hover me</Button>
       <Popover
         isOpen={open}
         onClose={() => setOpen(false)}

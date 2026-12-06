@@ -37,6 +37,7 @@ export const WordsInARow: Story = { render: () => <Live look="words" band="row" 
 /** A group start sets a run of tabs apart with a thin rule. */
 export const Grouped: Story = {
   args: {
+    value: "who",
     tabs: [
       { id: "who", label: "Who you are" },
       { id: "what", label: "What you want" },

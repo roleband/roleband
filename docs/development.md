@@ -201,8 +201,9 @@ Three switches in its toolbar are the reason to open it rather than the app:
   what shows whether a control survives translation, and
   `Pseudo (message keys)` replaces each message with the id it came from, which
   answers "where does this word live?" without a search.
-- **Viewport** holds the widths the shell changes its mind at, named for the
-  decision rather than for a device.
+- **Viewport** holds a wide view, the three widths the shell changes its mind
+  at, and the width a card takes its inset at, each named for what happens
+  there rather than for a device.
 
 `Foundations / Tokens` lists every `:root` token of `design/tokens.css` with the
 value the live document resolves it to. The names are read from the sheet and

@@ -104,9 +104,13 @@ function Foundations() {
   const weights = NAMES.filter((n) => /weight/.test(n));
   const space = NAMES.filter((n) => n.startsWith("--app-space-"));
   const radius = NAMES.filter((n) => n.startsWith("--app-radius"));
-  const control = NAMES.filter((n) => n.startsWith("--app-control"));
+  /* Control heights and the horizontal insets that go with them are different
+     measures: drawing a `-pad` as a height would state a size the token does
+     not carry. */
+  const control = NAMES.filter((n) => /^--app-control-[a-z]+$/.test(n));
+  const controlPads = NAMES.filter((n) => /^--app-control-[a-z]+-pad$/.test(n));
   const motion = NAMES.filter((n) => /duration|ease/.test(n));
-  const classified = new Set([...colours, ...type, ...weights, ...space, ...radius, ...control, ...motion]);
+  const classified = new Set([...colours, ...type, ...weights, ...space, ...radius, ...control, ...controlPads, ...motion]);
   const rest = NAMES.filter((n) => !classified.has(n));
 
   return (
@@ -152,6 +156,23 @@ function Foundations() {
                 border: "1px solid var(--app-border-strong)",
               }}
             />
+          )}
+        />
+      </Section>
+      <Section title="Control insets">
+        <Rows
+          tokens={controlPads}
+          render={(token) => (
+            <span
+              style={{
+                display: "inline-block",
+                paddingInline: `var(${token})`,
+                background: "var(--app-surface-raised)",
+                border: "1px solid var(--app-border-strong)",
+              }}
+            >
+              <span style={{ display: "block", width: "1px", height: "var(--app-control-sm)", background: "var(--app-brand)" }} />
+            </span>
           )}
         />
       </Section>

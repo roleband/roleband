@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Overlay } from "./Overlay";
+import { BEHIND_COVER, Overlay } from "./Overlay";
 import { Button } from "./Button";
 
 /* The floating-surface contract every other overlay is built on: focus trap,
@@ -13,7 +13,7 @@ const meta = {
   title: "Primitives/Overlay",
   component: Overlay,
   tags: ["autodocs"],
-  args: { isOpen: true, onClose: () => {}, label: "An overlay", children: null },
+  args: { isOpen: true, onClose: () => {}, label: "An overlay", children: null, modal: true, scrim: true, layer: "dialog" },
 } satisfies Meta<typeof Overlay>;
 
 export default meta;
@@ -28,17 +28,31 @@ const panel = (
   </div>
 );
 
-function Live({ modal, scrim, layer }: { modal?: boolean; scrim?: boolean; layer?: "dialog" | "cover" }) {
+/* The opener stands in for the page: a modal cover inerts every element marked
+   `BEHIND_COVER`, so without the mark the story would show a cover over a
+   background that is still reachable by Tab and still in the accessibility
+   tree. The mark costs the other layers nothing, which only `cover` reads. */
+function Live({ modal, scrim, layer, label = "An overlay" }: { modal?: boolean; scrim?: boolean; layer?: "dialog" | "cover"; label?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant="primary" onClick={() => setOpen(true)}>Open</Button>
-      <Overlay isOpen={open} onClose={() => setOpen(false)} label="An overlay" modal={modal} scrim={scrim} layer={layer}>
+      <div {...{ [BEHIND_COVER]: "" }}>
+        <Button variant="primary" onClick={() => setOpen(true)}>Open</Button>
+      </div>
+      <Overlay isOpen={open} onClose={() => setOpen(false)} label={label} modal={modal} scrim={scrim} layer={layer}>
         {panel}
       </Overlay>
     </>
   );
 }
+
+/* Every story below opens its own overlay, so the args on the Docs page would
+   have nothing to act on; `Playground` is the one that reads them. */
+
+/** Every prop on a control, for trying a combination. */
+export const Playground: Story = {
+  render: (args) => <Live modal={args.modal} scrim={args.scrim} layer={args.layer} label={args.label} />,
+};
 
 /** Modal with a scrim: the page behind is inert and does not scroll. */
 export const Modal: Story = { render: () => <Live modal scrim /> };

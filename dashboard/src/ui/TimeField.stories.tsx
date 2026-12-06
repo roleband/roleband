@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { TimeField, clockText } from "./TimeField";
 
 /* A time of day, typed or picked. The minute is minutes after midnight, and
- * the list is the quarter hours plus whatever the person already has. */
+ * the list is every half hour plus whatever the person already has. */
 
 const meta = {
   title: "Primitives/TimeField",

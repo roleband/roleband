@@ -12,11 +12,17 @@ import { Switch } from "./Switch";
  * viewport presets in the toolbar cross that width.
  */
 
+/* Past `FacetGroup`'s search threshold, so `Searchable` reaches the state it is
+   named for; the short facets below stay short on purpose. */
 const COMPANIES: FacetEntry[] = [
   { slug: "northwind", display: "Northwind", count: 42 },
   { slug: "acme", display: "Acme Robotics", count: 18 },
   { slug: "zebra", display: "Zebra Lane", count: 7 },
   { slug: "ustra", display: "Üstra Werke", count: 3 },
+  { slug: "meridian", display: "Meridian Freight", count: 3 },
+  { slug: "halcyon", display: "Halcyon Data", count: 2 },
+  { slug: "pelagic", display: "Pelagic Systems", count: 2 },
+  { slug: "tanden", display: "Tanden Mobility", count: 1 },
   { slug: "long", display: "A company whose registered name runs past the rail", count: 1 },
 ];
 

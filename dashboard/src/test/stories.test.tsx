@@ -74,17 +74,41 @@ describe("the primitive tier has a workbench entry for every component", () => {
     return byModule;
   }
 
-  const modulesWithComponents = [...valueExports()]
-    .filter(([, names]) => names.some((n) => /^[A-Z]/.test(n)))
-    .map(([module]) => module)
-    .sort();
+  /** A component, not a constant: `CountBadge` and `FilePage`, never
+   *  `SEARCH_DEBOUNCE_MS` or `RAIL_QUERY`, which have nothing to look at. */
+  const isComponent = (name: string) => /^[A-Z][A-Za-z0-9]*$/.test(name) && name !== name.toUpperCase();
+
+  const components = [...valueExports()]
+    .map(([module, names]) => [module, names.filter(isComponent)] as const)
+    .filter(([, names]) => names.length > 0)
+    .sort(([a], [b]) => a.localeCompare(b));
 
   it("can see the barrel's modules at all", () => {
-    expect(modulesWithComponents.length).toBeGreaterThan(25);
+    expect(components.length).toBeGreaterThan(25);
   });
 
   it("names a module with no stories beside it", () => {
-    const missing = modulesWithComponents.filter((module) => !existsSync(join(UI, `${module}.stories.tsx`)));
+    const missing = components
+      .map(([module]) => module)
+      .filter((module) => !existsSync(join(UI, `${module}.stories.tsx`)));
     expect(missing, `no ${missing.join(".stories.tsx, ")}.stories.tsx — every primitive the tier exports gets one`).toEqual([]);
+  });
+
+  /* A module's story file is not enough: `Card` exports Card, CardMessage and
+   * CardRow, and `FilePage` exports FileDrop too, so a component added to a
+   * module that already has stories would otherwise need none of its own. The
+   * name has to appear in the file; which story shows it is the author's call,
+   * since several of these are args-only entries with no JSX. */
+  it("names a component its module's stories never mention", () => {
+    const unmentioned: string[] = [];
+    for (const [module, names] of components) {
+      const file = join(UI, `${module}.stories.tsx`);
+      if (!existsSync(file)) continue;
+      const source = readFileSync(file, "utf8");
+      for (const name of names) {
+        if (!new RegExp(`\\b${name}\\b`).test(source)) unmentioned.push(`${module}.stories.tsx: ${name}`);
+      }
+    }
+    expect(unmentioned, `${unmentioned.join("; ")} — every component the tier exports is shown where its module's stories are`).toEqual([]);
   });
 });
