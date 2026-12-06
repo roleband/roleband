@@ -135,11 +135,14 @@ export function useAsyncResource<T>(
     seed?: { value: unknown },
   ): Promise<void> => {
     const mine = ++generation.current;
+    // A seeded read shows data too, so every rule about what may undo it is
+    // this one's as well.
+    const preserve = preserveData || seed !== undefined;
     const paintedAt = paints.current;
     // Asked as the read begins, not only when it answers: a write in flight
     // now may land before the answer comes, and then nothing holds reads any
     // more. Asking marks the read owed, so the run's end sets off another.
-    const heldAtStart = preserveData && (holdRef.current?.() ?? false);
+    const heldAtStart = preserve && (holdRef.current?.() ?? false);
     const since = writesSettled();
     inFlight.current?.abort();
     const controller = new AbortController();
@@ -149,7 +152,6 @@ export function useAsyncResource<T>(
     // so it covers a request that was already in flight when the newer one began.
     const isCurrent = () => mounted.current && generation.current === mine && keyForWrites.current === key;
 
-    const preserve = preserveData || seed !== undefined;
     setState((prev) =>
       seed
         ? seeded<T>(key, seed)
@@ -169,6 +171,7 @@ export function useAsyncResource<T>(
     return settled.then(
       (data) => {
         if (!isCurrent()) return;
+        // A write at either end of the read, or a paint while it was out.
         if (preserve && (heldAtStart || holdRef.current?.() || paints.current !== paintedAt)) {
           setState((prev) => ({ ...prev, refreshing: false }));
           return;
