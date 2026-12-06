@@ -99,7 +99,7 @@ test("the place line shows the posting's places and no area tags", async ({ page
   const meta = detail(page).locator(".job-meta");
   await expect(meta.getByText("Mountain View, CA", { exact: true })).toBeVisible();
   await expect(meta.getByText("Redmond, WA", { exact: true })).toBeVisible();
-  for (const area of ["Silicon Valley", "Pacific Northwest", "United States", "North America"]) {
+  for (const area of ["Bay Area", "Pacific Northwest", "United States", "North America"]) {
     await expect(detail(page).locator(".jd-hero").getByText(area, { exact: true })).toHaveCount(0);
   }
   await expect(meta.locator(".ui-badge")).toHaveCount(0);
@@ -1827,6 +1827,76 @@ test("the style bar waits for the mouse's release, so a selection dragged upward
   const words = (await page.evaluate(() => getSelection()!.getRangeAt(0).getBoundingClientRect().toJSON())) as DOMRect;
   const box = (await bar.boundingBox())!;
   expect(box.y + box.height, "above the words, not over them").toBeLessThanOrEqual(words.y + 1);
+});
+
+/* The editor makes a drag selection itself, from where the pointer is over
+   the text. A pointer that leaves the page on the way, as a drag to select
+   everything does, takes the selection to the text's nearest edge, as in a
+   native text field: above or past the start, the start; below or past the
+   end, the end; beside a line, that line's near end. */
+test("a selection dragged out of the notes reaches the text's nearest edge and drops none of it", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones are not supported");
+  await mockApi(page, "PUT", "/api/jobs/303/pursuit", (route) => route.fulfill({
+    json: { pursuit: { ...appliedPursuit, job_id: 303, notes: route.request().postDataJSON().notes } },
+  }));
+  const { panel } = await openWorkspace(page);
+  const notes = panel.getByRole("textbox", { name: msg("applications-notes-label") });
+  const bar = page.getByRole("toolbar", { name: msg("applications-notes-bar") });
+  const lines = [
+    "First line of the notes, where a drag to select everything ends",
+    "Second line, in between",
+    "Third line of the notes, where the drag begins",
+  ];
+  await notes.click();
+  await page.keyboard.type(lines.join("\n"));
+
+  /** Where a line's words start and end, from the text itself. */
+  const ends = (line: number) => notes.locator("p").nth(line).evaluate((p) => {
+    const words = document.createRange();
+    words.selectNodeContents(p);
+    const box = words.getBoundingClientRect();
+    return { start: { x: box.left + 1, y: box.top + box.height / 2 }, end: { x: box.right - 1, y: box.top + box.height / 2 } };
+  });
+  const selected = () => page.evaluate(() => getSelection()!.toString().replace(/\s+/g, " ").trim());
+  type Point = { x: number; y: number };
+  // A press inside a selection would carry its words away instead, so each
+  // drag starts from a caret, placed by a click well clear of the press that
+  // follows: a second press near the first would select by words.
+  const drag = async (caret: Point, from: Point, to: Point) => {
+    await page.mouse.click(caret.x, caret.y);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 16 });
+    await page.mouse.up();
+  };
+  const box = (await notes.boundingBox())!;
+
+  // From the end of the last line out past the page's top left corner: all of it.
+  await drag((await ends(0)).end, (await ends(2)).end, { x: box.x - 40, y: box.y - 40 });
+  expect(await selected()).toBe(lines.join(" "));
+  // The bar comes up over the selection, and styles every word of it.
+  await expect(bar).toBeVisible();
+  await bar.getByRole("button", { name: msg("applications-notes-style-bold") }).click();
+  await expect(notes.locator("strong")).toHaveText(lines);
+
+  // From the start out past the bottom right corner: all of it.
+  await drag((await ends(2)).end, (await ends(0)).start, { x: box.x + box.width + 40, y: box.y + box.height + 40 });
+  expect(await selected()).toBe(lines.join(" "));
+
+  // Out to the left, level with the middle line: to that line's start, no further.
+  await drag((await ends(0)).end, (await ends(1)).end, { x: box.x - 40, y: (await ends(1)).end.y });
+  expect(await selected()).toBe(lines[1]);
+
+  // A press on the block's grip still moves the block, after a drag in its text.
+  const names = () => panel.locator("[data-section] .app-ws-label").allTextContents();
+  const NOTES = msg("applications-notes-title");
+  const ACTIVITY = msg("applications-feed-title");
+  expect((await names()).slice(0, 2)).toEqual([NOTES, ACTIVITY]);
+  const activity = panel.getByRole("region", { name: ACTIVITY });
+  const activityBox = (await activity.boundingBox())!;
+  await panel.getByRole("button", { name: msg("applications-ws-move", { section: NOTES }) })
+    .dragTo(activity, { targetPosition: { x: 40, y: activityBox.height - 12 } });
+  await expect.poll(async () => (await names()).slice(0, 2)).toEqual([ACTIVITY, NOTES]);
 });
 
 test("selected words show a bar over them that styles and links them, and ⌘K elsewhere is still the palette", async ({ page, isMobile }) => {

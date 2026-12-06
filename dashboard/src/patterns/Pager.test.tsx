@@ -160,6 +160,29 @@ describe("Pager", () => {
     expect(document.activeElement).toBe(elsewhere);
   });
 
+  it("brings the screen's scroll to its top when the person chooses a page, and only then", async () => {
+    const screenScroll = document.createElement("main");
+    const scrolledTo: (number | undefined)[] = [];
+    screenScroll.scrollTo = ((options: ScrollToOptions) => { scrolledTo.push(options.top); }) as typeof screenScroll.scrollTo;
+    function Screen() {
+      const [offset, setOffset] = useState(0);
+      return <Pager total={24 * 50} pageSize={50} offset={offset} onOffsetChange={setOffset} scrollContainer={{ current: screenScroll }} />;
+    }
+    const user = userEvent.setup();
+    const { unmount } = render(<Screen />);
+    await user.click(screen.getByRole("button", { name: msg("shared-pager-page", { page: 4 }) }));
+    expect(scrolledTo).toEqual([0]);
+    // The current page's mark is no button: pressing it changes nothing.
+    await user.click(within(pages()).getByText("4"));
+    expect(scrolledTo).toEqual([0]);
+    unmount();
+
+    // A list paged inside a longer screen passes no scroll, and nothing moves.
+    render(<Paged />);
+    await user.click(screen.getByRole("button", { name: msg("shared-pager-page", { page: 2 }) }));
+    expect(scrolledTo).toEqual([0]);
+  });
+
   it("takes no focus when the offset moves for another reason", () => {
     const { rerender } = render(<Pager total={24 * 50} pageSize={50} offset={0} onOffsetChange={vi.fn()} />);
     rerender(<Pager total={24 * 50} pageSize={50} offset={150} onOffsetChange={vi.fn()} />);

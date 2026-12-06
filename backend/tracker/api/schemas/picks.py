@@ -86,6 +86,16 @@ class PicksSetup(Built):
     steps: list[PicksSetupStep]
     #: Stages waiting for the first scan to find roles.
     deferred: list[Step] = Field(json_schema_extra=text("code"))
+    #: When an assistant last called a Top picks operation (`picks.*`), as
+    #: setup does first; refusals count. Null when none ever has.
+    last_call_at: datetime | None
+
+
+class RunProgress(Built):
+    """A run still open: the roles it was handed and how many it has judged."""
+
+    read: int
+    total: int
 
 
 class PicksStateResponse(Built):
@@ -120,6 +130,8 @@ class PicksStateResponse(Built):
     daily_limit: int
     daily_limit_max: int
     setup: PicksSetup
+    #: The run open now, as it reads; null when no run is open.
+    reading: RunProgress | None
 
 
 class PicksModeInput(BaseModel):

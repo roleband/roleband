@@ -20,7 +20,17 @@ import { useWriteQueue } from "./useWriteQueue";
  * newer write for the role was asked for since, and then to what the server
  * last confirmed. The ledger holding that lives only while a role has writes
  * outstanding: once they settle, the next write starts from what the screen
- * shows, which a reload has made the server's truth. */
+ * shows, which a reload has made the server's truth.
+ *
+ * What the rest of the app is told waits for the same ledger. A write that
+ * lands while a newer one for the role is still in flight announces nothing
+ * yet: every reader of the role would read it again at once, and that read can
+ * be answered before the newer write lands, so the role would come back
+ * without the newer change for a moment. The announcement comes once, when the
+ * role's last write settles, if one of them landed or a reader dropped an
+ * answer in the meantime (`holdRead`). A read already in the air when a newer
+ * write is asked for is the reader's to drop: `holdRead` says the role is
+ * still being written. */
 
 interface Ledger {
   /** The saved state the server holds as far as this app knows. */
@@ -28,6 +38,11 @@ interface Ledger {
   /** The sequence number of the newest write asked for. */
   latest: number;
   outstanding: number;
+  /** A write of this run landed, or a reader dropped an answer during it: the
+   *  run's end tells every reader of the role. */
+  owed: boolean;
+  /** How the run's end tells them: the latest one a write of the run gave. */
+  announce?: (saved: boolean) => void;
 }
 
 const LEDGERS = new Map<number, Ledger>();
@@ -43,6 +58,16 @@ export function resetRoleSaves() {
  *  of the newest write rejects, after the star is repainted. */
 export type SaveOutcome = "saved" | "superseded";
 
+/** Whether a read of the role (any role, with no id) should drop its answer:
+ *  true while one of its writes is in flight, so the answer may predate it and
+ *  would undo what the screen painted. The run's end then announces, and the
+ *  reader reads again. */
+export function holdRead(jobId?: number): boolean {
+  const held = jobId === undefined ? [...LEDGERS.values()] : [LEDGERS.get(jobId)].filter((one) => one !== undefined);
+  for (const ledger of held) ledger.owed = true;
+  return held.length > 0;
+}
+
 export interface RoleSave<T> {
   jobId: number;
   /** Whether the screen shows the role saved before this write. */
@@ -53,29 +78,36 @@ export interface RoleSave<T> {
    *  state if this write fails while it is still the newest. */
   show: (saved: boolean) => void;
   send: () => Promise<T>;
+  /** Tells every reader of the role, with the saved state the server holds,
+   *  once the role's writes have all settled (see the head of this file). */
+  announce?: (saved: boolean) => void;
 }
 
 export function useRoleSaves() {
   const { keyed } = useWriteQueue("role-saves");
 
   return useCallback(
-    <T>({ jobId, was, next, show, send }: RoleSave<T>): Promise<SaveOutcome> => {
+    <T>({ jobId, was, next, show, send, announce }: RoleSave<T>): Promise<SaveOutcome> => {
       let ledger = LEDGERS.get(jobId);
       if (!ledger) {
-        ledger = { confirmed: was, latest: 0, outstanding: 0 };
+        ledger = { confirmed: was, latest: 0, outstanding: 0, owed: false };
         LEDGERS.set(jobId, ledger);
       }
       const entry = ledger;
       const own = ++entry.latest;
       entry.outstanding += 1;
+      if (announce) entry.announce = announce;
       show(next);
       const settle = () => {
         entry.outstanding -= 1;
-        if (entry.outstanding === 0 && LEDGERS.get(jobId) === entry) LEDGERS.delete(jobId);
+        if (entry.outstanding > 0) return;
+        if (LEDGERS.get(jobId) === entry) LEDGERS.delete(jobId);
+        if (entry.owed) entry.announce?.(entry.confirmed);
       };
       return keyed(String(jobId), send).then(
         (): SaveOutcome => {
           entry.confirmed = next;
+          entry.owed = true;
           settle();
           return "saved";
         },

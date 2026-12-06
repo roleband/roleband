@@ -1,6 +1,6 @@
 import { CSSProperties, ReactNode, RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useEscapeLayer } from "../ui/escapeLayer";
-import { BEHIND_COVER, BESIDE_COVER, Overlay } from "../ui/Overlay";
+import { BEHIND_COVER, BESIDE_COVER, Overlay, showsFocusRing } from "../ui/Overlay";
 import "./cover.css";
 
 /* The Cover (docs/ui.md "Cover"): a full-viewport surface for
@@ -27,15 +27,19 @@ import "./cover.css";
  * pointer and its place in the tab order, and Escape still goes back. Back
  * hands focus to the page's link to what the cover showed last (the card it
  * was opened from, or the one a link on the posting swapped in), which wears
- * `data-returned` for a moment so the eye finds where it was. Found by its
- * address, because a card pressed with a pointer never held focus.
+ * `data-returned` for a moment so the eye finds where it was, unless it shows
+ * the focus ring, which says as much. Found by its address, because a card
+ * pressed with a pointer never held focus.
  *
  * `data-design-system="app"` stays on the cover in BOTH shells: the rules in
  * design/surfaces.css and design/dataviz.css are gated on it, so a shell that
  * drops it silently unstyles the panels inside. */
 
-/** How long the link back wears `data-returned` once the cover is gone. */
-const RETURNED_MS = 2400;
+/** How long the link back wears `data-returned` once the cover is gone: the
+ *  mark's hold and fade (`app-returned` in features/applications). */
+const RETURNED_MS = 1200;
+/** The pending end of each link's mark. */
+const returnedTimers = new WeakMap<Element, number>();
 
 /** Where the rail ends, so a cover beside it starts there. A rail laid along
  *  the bottom of a narrow window is not beside anything: the cover takes the
@@ -54,10 +58,17 @@ function railEdge(): number {
  *  widens or narrows. */
 function useBesideRail(on: boolean): CSSProperties | undefined {
   const [left, setLeft] = useState(0);
-  // The address the cover shows, kept current as a link on the posting swaps another in.
+  // The address the cover shows, kept current as a link on the posting swaps
+  // another in, and the one it showed before. A render as the cover leaves can
+  // already see the page's own address, which is never the way back: every
+  // link on the page points there, the skip link first.
   const shown = useRef(window.location.pathname);
+  const before = useRef<string | null>(null);
   useEffect(() => {
-    shown.current = window.location.pathname;
+    const path = window.location.pathname;
+    if (path === shown.current) return;
+    before.current = shown.current;
+    shown.current = path;
   });
 
   useLayoutEffect(() => {
@@ -84,7 +95,7 @@ function useBesideRail(on: boolean): CSSProperties | undefined {
     return () => {
       behind.forEach((element) => element.removeAttribute("inert"));
       document.body.style.overflow = overflow;
-      const path = shown.current;
+      const path = shown.current === window.location.pathname && before.current != null ? before.current : shown.current;
       // After the Overlay has handed focus back to whatever held it at open.
       window.setTimeout(() => {
         const link = Array.from(document.querySelectorAll<HTMLAnchorElement>("a[href]")).find(
@@ -92,8 +103,17 @@ function useBesideRail(on: boolean): CSSProperties | undefined {
         );
         if (!link) return;
         link.focus();
+        // A return by the keyboard lights the link's focus ring, which says
+        // where the person is already; a mark around it would be a second
+        // ring. Only a return by pointer, which lights no ring, is marked.
+        // A mark from an earlier return still on it goes, or starts over.
+        window.clearTimeout(returnedTimers.get(link));
+        if (showsFocusRing(link)) {
+          link.removeAttribute("data-returned");
+          return;
+        }
         link.setAttribute("data-returned", "");
-        window.setTimeout(() => link.removeAttribute("data-returned"), RETURNED_MS);
+        returnedTimers.set(link, window.setTimeout(() => link.removeAttribute("data-returned"), RETURNED_MS));
       }, 0);
     };
   }, [on]);

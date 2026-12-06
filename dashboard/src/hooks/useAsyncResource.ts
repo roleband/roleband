@@ -47,14 +47,22 @@ export interface AsyncResource<T> {
  * it as a preserve-data refresh. Its dependencies are plain data, since they are
  * part of the name; a function among them keeps nothing. `retry` never paints a
  * kept answer: it is the reload from scratch.
+ *
+ * `hold` guards what the screen painted ahead of a write still in flight: an
+ * answer to a preserve-data read that arrives while it returns true is dropped
+ * and the painted data stays, since the read may have been answered before the
+ * write landed. Whoever holds owes the read again once the write settles. A
+ * load with nothing on screen takes its answer whatever `hold` says.
  */
 export function useAsyncResource<T>(
   request: (signal: AbortSignal) => Promise<T>,
   dependencies: DependencyList,
-  options?: { keep?: string },
+  options?: { keep?: string; hold?: () => boolean },
 ): AsyncResource<T> {
   const requestRef = useRef(request);
   requestRef.current = request;
+  const holdRef = useRef(options?.hold);
+  holdRef.current = options?.hold;
   const [attempt, setAttempt] = useState(0);
   const keyRef = useRef<{
     dependencies: DependencyList;
@@ -148,6 +156,10 @@ export function useAsyncResource<T>(
     return settled.then(
       (data) => {
         if (!isCurrent()) return;
+        if (preserve && holdRef.current?.()) {
+          setState((prev) => ({ ...prev, refreshing: false }));
+          return;
+        }
         if (keptAs !== null) keepAnswer(keptAs, data, since);
         setState({ requestKey: key, data, error: null, loading: false, refreshing: false, refreshError: null });
       },

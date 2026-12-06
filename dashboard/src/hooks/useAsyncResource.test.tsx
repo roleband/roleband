@@ -128,6 +128,31 @@ describe("useAsyncResource — latest request wins across every start", () => {
     expect(result.current.refreshing).toBe(false);
   });
 
+  it("a held preserve-data answer is dropped and the painted data stays; a free one is taken", async () => {
+    let held = false;
+    const load = vi.fn().mockResolvedValueOnce("rows").mockResolvedValueOnce("stale rows").mockResolvedValueOnce("fresh rows");
+    const { result } = renderHook(() => useAsyncResource(load, [], { hold: () => held }));
+    await waitFor(() => expect(result.current.data).toBe("rows"));
+    act(() => result.current.mutate(() => "painted rows"));
+
+    held = true;
+    await act(async () => { await result.current.refresh({ preserveData: true }); });
+    expect(result.current.data).toBe("painted rows");
+    expect(result.current.refreshing).toBe(false);
+
+    held = false;
+    await act(async () => { await result.current.refresh({ preserveData: true }); });
+    expect(result.current.data).toBe("fresh rows");
+  });
+
+  it("a load with nothing on screen takes its answer whatever the hold says", async () => {
+    const load = vi.fn().mockResolvedValueOnce("rows").mockResolvedValueOnce("reloaded");
+    const { result } = renderHook(() => useAsyncResource(load, [], { hold: () => true }));
+    await waitFor(() => expect(result.current.data).toBe("rows"));
+    await act(async () => { await result.current.refresh(); });
+    expect(result.current.data).toBe("reloaded");
+  });
+
   it("a failed background refresh reports itself without blanking good data", async () => {
     const load = vi.fn().mockResolvedValueOnce("rows").mockRejectedValueOnce(new Error("offline"));
     const { result } = renderHook(() => useAsyncResource(load, []));

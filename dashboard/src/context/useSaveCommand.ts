@@ -16,9 +16,13 @@ import { useMissionActions } from "./MissionState";
  * (`outcome: "saved"`) makes two things stale: the header's counts
  * (`refreshStats`) and every reader of the saved state (`savedChanged`, which
  * bumps the version the lists re-read on and names the role for screens that
- * patch it in place). A superseded write announces nothing: the newer write
- * decides, and announces itself when it lands. A failed one rejects, after
- * `useRoleSaves` has repainted the star, and announces nothing either.
+ * patch it in place). Both are told once the role's last write has settled,
+ * with what the server then holds: a write that lands behind which a newer
+ * one waits is told with it, so no reader reads the role between the two. A
+ * superseded write announces nothing of its own: the newer write decides. A
+ * failed one rejects, after `useRoleSaves` has repainted the star, and
+ * announces nothing either, unless a write before it landed or a reader
+ * dropped an answer while it was in flight.
  *
  * Three states stay apart: what the screen shows now (`show`, optimistic),
  * what the server confirmed (the ledger in `useRoleSaves`) and what the rest
@@ -39,13 +43,13 @@ export function useSaveCommand() {
 
   return useCallback(
     <T>(write: RoleSave<T>): Promise<SaveResult> =>
-      saveRole(write).then((outcome) => {
-        if (outcome === "saved") {
+      saveRole({
+        ...write,
+        announce: (saved) => {
           refreshStats();
-          savedChanged({ jobId: write.jobId, saved: write.next });
-        }
-        return { jobId: write.jobId, saved: write.next, outcome };
-      }),
+          savedChanged({ jobId: write.jobId, saved });
+        },
+      }).then((outcome) => ({ jobId: write.jobId, saved: write.next, outcome })),
     [saveRole, refreshStats, savedChanged],
   );
 }

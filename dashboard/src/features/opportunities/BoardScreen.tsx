@@ -218,7 +218,7 @@ export function BoardScreen(props: CompanyLens) {
             </>
           )}
           <Pager total={pageableTotal} pageSize={filters.limit} offset={filters.offset}
-            onOffsetChange={(offset) => update({ offset })} />
+            onOffsetChange={(offset) => update({ offset })} scrollContainer={rootRef} />
           {/* The end of a list that ends: not a lens, not a typed search's
               sections, not a ranking cut at its ceiling (that says so itself). */}
           {!inLens && mode === "open" && !isDirect && !list!.ranking_truncated

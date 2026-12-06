@@ -20,21 +20,24 @@ const entry = (id: string) => MENU.find((one) => one.id === id)!;
 const ids = (entries: MenuEntry[]) => entries.map((one) => one.id);
 
 describe("which entries the side bar lists", () => {
-  it("lists a new install's menu: everything but Duplicates and Notifications", () => {
+  it("lists a new install's menu: the daily work and the foot, no research or upkeep", () => {
     const menu = listedMenu({});
-    expect(ids(menu.top)).toEqual(["radar", "top-picks", "pipeline", "insights", "companies"]);
+    expect(ids(menu.top)).toEqual(["radar", "top-picks", "pipeline"]);
     expect(ids(menu.foot)).toEqual(["profile", "settings", "theme"]);
   });
 
   it("follows an entry's default until the person answers, then the answer", () => {
     expect(listed(entry("duplicates"), {})).toBe(false);
     expect(listed(entry("duplicates"), { "sidebar.duplicates": true })).toBe(true);
+    expect(listed(entry("insights"), {})).toBe(false);
+    expect(listed(entry("companies"), {})).toBe(false);
+    expect(listed(entry("insights"), { "sidebar.insights": true })).toBe(true);
     expect(listed(entry("radar"), { "sidebar.radar": false })).toBe(false);
   });
 
   it("keeps the answers saved before the menu was the person's to arrange", () => {
-    const menu = listedMenu({ "sidebar.insights": false, "sidebar.companies": false, "sidebar.duplicates": true });
-    expect(ids(menu.top)).toEqual(["radar", "top-picks", "pipeline", "duplicates"]);
+    const menu = listedMenu({ "sidebar.insights": true, "sidebar.companies": true, "sidebar.duplicates": true });
+    expect(ids(menu.top)).toEqual(["radar", "top-picks", "pipeline", "insights", "companies", "duplicates"]);
   });
 
   it("keeps the default when what is stored is not true or false", () => {
@@ -67,7 +70,7 @@ describe("the order of the side bar", () => {
       top: ["insights", "radar", "settings", "top-picks", "pipeline", "companies", "duplicates", "notifications"],
       foot: ["theme", "profile"],
     };
-    const menu = listedMenu({ "sidebar.order": order });
+    const menu = listedMenu({ "sidebar.order": order, "sidebar.insights": true, "sidebar.companies": true });
     expect(ids(menu.top)).toEqual(["insights", "radar", "settings", "top-picks", "pipeline", "companies"]);
     expect(ids(menu.foot)).toEqual(["theme", "profile"]);
   });

@@ -181,6 +181,14 @@ def _prepare(state):
                           timeout=600)
 
 
+def _prepared(state, why):
+    """Prepare `state`, which must succeed: a failure says `why` and ends with prepare's own output,
+    which names the step it failed in."""
+    result = _prepare(state)
+    assert result.returncode == 0, f"{why}\nstderr:\n{result.stderr[-3000:]}\nstdout:\n{result.stdout[-1000:]}"
+    return result
+
+
 @pytest.fixture
 def retained(tmp_path):
     """An app-owned state at the previous schema head holding a saved role, stopped."""
@@ -254,9 +262,9 @@ class TestPreparation:
         assert not (retained / "recovery" / "pre-migration.json").exists()
 
     def test_a_current_schema_takes_no_checkpoint(self, retained):
-        assert _prepare(retained).returncode == 0
+        _prepared(retained, "a current schema prepares")
         first = _checkpoints(retained)
-        assert _prepare(retained).returncode == 0
+        _prepared(retained, "a current schema prepares again")
         assert _checkpoints(retained) == first
 
 

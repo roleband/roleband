@@ -2,12 +2,14 @@ import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useJobActions } from "./JobWorkspace";
 import { useMissionActions } from "./MissionState";
+import { holdRead } from "../hooks/useRoleSaves";
 import { useSaveCommand } from "./useSaveCommand";
 
 /* The save command's obligation: a write the server
- * confirmed refreshes the counts and is announced; a superseded or failed one
- * announces nothing. The write ordering underneath is the real
- * `useRoleSaves`; only the two announcements are watched. */
+ * confirmed refreshes the counts and is announced, once the role's writes have
+ * all settled; a superseded or failed one announces nothing of its own. The
+ * write ordering underneath is the real `useRoleSaves`; only the two
+ * announcements are watched. */
 
 vi.mock("./JobWorkspace", () => ({ useJobActions: vi.fn() }));
 vi.mock("./MissionState", () => ({ useMissionActions: vi.fn() }));
@@ -65,6 +67,62 @@ describe("useSaveCommand", () => {
     expect(shown).toEqual([true, false]);
     expect(refreshStats).toHaveBeenCalledTimes(1);
     expect(savedChanged).toHaveBeenCalledExactlyOnceWith({ jobId: 7, saved: false });
+  });
+
+  it("announces a write that lands under a newer one for the role only with that one, once", async () => {
+    const { result } = renderHook(() => useSaveCommand());
+    const first = deferred<unknown>();
+    const second = deferred<unknown>();
+    act(() => {
+      void result.current({ jobId: 7, was: false, next: true, show: () => {}, send: () => first.promise });
+      void result.current({ jobId: 7, was: true, next: false, show: () => {}, send: () => second.promise });
+    });
+    await act(async () => first.resolve(null));
+    // Announced now, every reader would read the role while the second write
+    // is in flight, and could be answered from before it.
+    expect(savedChanged).not.toHaveBeenCalled();
+    expect(refreshStats).not.toHaveBeenCalled();
+
+    await act(async () => second.resolve(null));
+    expect(refreshStats).toHaveBeenCalledTimes(1);
+    expect(savedChanged).toHaveBeenCalledExactlyOnceWith({ jobId: 7, saved: false });
+  });
+
+  it("announces what the server holds when the newest write fails after an older one landed", async () => {
+    const { result } = renderHook(() => useSaveCommand());
+    const first = deferred<unknown>();
+    const second = deferred<unknown>();
+    let unsave!: Promise<unknown>;
+    act(() => {
+      void result.current({ jobId: 7, was: false, next: true, show: () => {}, send: () => first.promise });
+      unsave = result.current({ jobId: 7, was: true, next: false, show: () => {}, send: () => second.promise });
+    });
+    await act(async () => first.resolve(null));
+    await act(async () => {
+      second.reject(new Error("offline"));
+      await expect(unsave).rejects.toThrow("offline");
+    });
+    expect(savedChanged).toHaveBeenCalledExactlyOnceWith({ jobId: 7, saved: true });
+  });
+
+  it("holds a role's reads while its writes are in flight, and owes them an announcement even when every write fails", async () => {
+    const { result } = renderHook(() => useSaveCommand());
+    const write = deferred<unknown>();
+    let failed!: Promise<unknown>;
+    expect(holdRead(9), "no write, nothing held").toBe(false);
+    act(() => {
+      failed = result.current({ jobId: 9, was: false, next: true, show: () => {}, send: () => write.promise });
+    });
+    expect(holdRead(4), "another role's read is not held").toBe(false);
+    expect(holdRead(9)).toBe(true);
+    expect(holdRead(), "a read of every role is held").toBe(true);
+    await act(async () => {
+      write.reject(new Error("offline"));
+      await expect(failed).rejects.toThrow("offline");
+    });
+    // The read dropped while the write was in flight is read again.
+    expect(savedChanged).toHaveBeenCalledExactlyOnceWith({ jobId: 9, saved: false });
+    expect(holdRead(9)).toBe(false);
   });
 
   it("rejects a failed newest write and announces nothing", async () => {

@@ -3,8 +3,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { specSeconds } from "../../scripts/ux-shard-weights.mjs";
-import { recordedWeights, shardTestMatch, splitSpecs, testFiles, uxShard } from "../../tests/ux/shards";
+import { reportGaps, specSeconds } from "../../scripts/ux-shard-weights.mjs";
+import { recordedWeights, shardTestMatch, specWeights, splitSpecs, testFiles, uxShard } from "../../tests/ux/shards";
 
 const testDir = join(__dirname, "..", "..", "tests", "ux");
 const specs = testFiles(testDir);
@@ -82,11 +82,11 @@ describe("browser shards", () => {
     }
   });
 
-  it("splits the recorded suite into four shards within a tenth of their mean", () => {
-    // A spec heavier than a quarter of the suite cannot balance: split it.
-    const weights = recordedWeights(testDir);
-    const recorded = specs.filter((file) => file in weights);
-    const times = splitSpecs(recorded, weights, 4).map((files) => time(files, weights));
+  it("splits the suite into four shards within a tenth of their mean", () => {
+    // A spec heavier than a quarter of the suite cannot balance: split it. Every spec
+    // in the tree counts, an unrecorded one at the median, as the runners split them.
+    const weights = specWeights(specs, recordedWeights(testDir));
+    const times = splitSpecs(specs, weights, 4).map((files) => time(files, weights));
     const mean = times.reduce((a, b) => a + b, 0) / 4;
     expect(Math.max(...times)).toBeLessThan(1.1 * mean);
   });
@@ -109,6 +109,39 @@ describe("browser shards", () => {
       [spec("zoom")]: 12,
       [spec("zoom-webkit")]: 6,
     });
+  });
+
+  // One run's reports, one per shard and project, as the CI artifacts hold them.
+  const projects = [{ name: "chromium" }, { name: "mobile" }];
+  const shardReport = (project: string, files: string[]) => ({
+    config: { projects },
+    suites: files.map((file) => ({ file, specs: [{ id: `${file}#1`, tests: [{ projectName: project, results: [{ duration: 1000 }] }] }] })),
+  });
+
+  it("takes the reports of every shard and project of one run as whole", () => {
+    const spec = (name: string) => `${name}.spec.ts`;
+    const run = [shardReport("chromium", [spec("a")]), shardReport("mobile", [spec("a")]), shardReport("chromium", [spec("b")]), shardReport("mobile", [spec("b")])];
+    expect(reportGaps(run, [spec("a"), spec("b")])).toEqual({ untimed: [], repeated: [] });
+  });
+
+  it("refuses reports that leave out a shard's project or a whole project", () => {
+    const spec = (name: string) => `${name}.spec.ts`;
+    const files = [spec("a"), spec("b")];
+    const noMobileB = [shardReport("chromium", [spec("a")]), shardReport("mobile", [spec("a")]), shardReport("chromium", [spec("b")])];
+    expect(reportGaps(noMobileB, files).untimed).toEqual([`${spec("b")} (mobile)`]);
+    const mobileOnly = [shardReport("mobile", [spec("a")]), shardReport("mobile", [spec("b")])];
+    expect(reportGaps(mobileOnly, files).untimed).toEqual([`${spec("a")} (chromium)`, `${spec("b")} (chromium)`]);
+    // A spec added since the run has no time in any project.
+    const run = [shardReport("chromium", [spec("a")]), shardReport("mobile", [spec("a")])];
+    expect(reportGaps(run, [spec("a"), spec("new")]).untimed).toEqual([`${spec("new")} (chromium)`, `${spec("new")} (mobile)`]);
+  });
+
+  it("refuses the reports of two runs, or one report given twice", () => {
+    const spec = (name: string) => `${name}.spec.ts`;
+    const run = () => [shardReport("chromium", [spec("a"), spec("b")]), shardReport("mobile", [spec("a"), spec("b")])];
+    expect(reportGaps([...run(), ...run()], [spec("a"), spec("b")]).repeated).toEqual([spec("a"), spec("b")]);
+    const twice = shardReport("mobile", [spec("b")]);
+    expect(reportGaps([shardReport("chromium", [spec("a"), spec("b")]), shardReport("mobile", [spec("a")]), twice, twice], [spec("a"), spec("b")]).repeated).toEqual([spec("b")]);
   });
 
   it("records time only under spec files, never under a helper no shard runs", () => {

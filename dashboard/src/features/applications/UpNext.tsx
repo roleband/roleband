@@ -33,6 +33,7 @@ import { dayKey } from "./monthGrid";
 import { OutcomeAsk } from "./OutcomeAsk";
 import { PipelineRowContext } from "./pipelineRow";
 import { PipelineToolbar } from "./PipelineToolbar";
+import { useRowMotion } from "./rowMotion";
 import { UpNextMonth } from "./UpNextMonth";
 import { useViewFilter } from "./useViewFilter";
 import { stepWords } from "./stepWords";
@@ -105,6 +106,7 @@ function ItemRow({ item, now, match, picked, actions }: {
       className="app-upnext-item"
       data-kind={item.kind}
       data-job-id={card.job_id}
+      data-step-id={item.kind === "step" ? item.step.id : undefined}
       data-match={match == null ? undefined : String(match)}
       data-picked={picked || undefined}
     >
@@ -202,6 +204,14 @@ export function UpNext({ resource, now, actions }: {
   const pickDay = (day: Date, { scroll }: { scroll: boolean }) =>
     setPicked((was) => ({ day: dayKey(day), scrolls: was.scrolls + (scroll ? 1 : 0) }));
   const focusAfter = useFocusAfter();
+  // A ticked step finishes in its place and the days under it close up
+  // (rowMotion.ts); a day it alone fills goes with it.
+  const ghosts = useRef<HTMLDivElement>(null);
+  const rows = useRowMotion({
+    scope: () => agendaRef.current,
+    layer: () => ghosts.current,
+    movable: (scope) => [...scope.querySelectorAll<HTMLElement>(".app-upnext-day-name, .app-upnext-item")],
+  });
   // A tick or an outcome takes its row away: the keyboard goes on to the row
   // after, else the one before, read while the row is still drawn, and only
   // once the row has gone, so a write that keeps it leaves focus where it is.
@@ -209,21 +219,30 @@ export function UpNext({ resource, now, actions }: {
     // A tick is pressed in its row. An outcome is chosen in the menu its
     // row's question opens, which stands outside the row: that row is found
     // by the role it belongs to.
+    // The rows listed, less the copies of finished ones still fading out in
+    // the layer beside them: those are inert and never take focus.
+    const live = (selector: string) => [...(agendaRef.current?.querySelectorAll<HTMLElement>(selector) ?? [])]
+      .filter((row) => !row.closest(".app-row-ghosts"));
     const handOn = (row = document.activeElement?.closest(".app-upnext-item")) => {
-      const next = beside(row, agendaRef.current?.querySelectorAll(".app-upnext-item") ?? [], "button, a[href]");
+      const next = beside(row, live(".app-upnext-item"), "button, a[href]");
       if (row && next) focusAfter(() => (row.isConnected ? null : next));
     };
     return {
       onFinishStep: (card, step) => {
         handOn();
+        const listed = () => live(`.app-upnext-item[data-step-id="${step.id}"]`)[0] ?? null;
+        const row = listed();
+        const day = row?.closest<HTMLElement>(".app-upnext-day");
+        const alone = day != null && day.querySelectorAll(".app-upnext-item").length < 2;
+        if (row) rows.finish(alone ? day : row, listed);
         actions.onFinishStep(card, step);
       },
       onSetOutcome: (card, interview, outcome) => {
-        handOn(agendaRef.current?.querySelector(`.app-upnext-item[data-kind="outcome"][data-job-id="${card.job_id}"]`));
+        handOn(live(`.app-upnext-item[data-kind="outcome"][data-job-id="${card.job_id}"]`)[0]);
         actions.onSetOutcome(card, interview, outcome);
       },
     };
-  }, [actions, focusAfter]);
+  }, [actions, focusAfter, rows]);
 
   return (
     <>
@@ -236,7 +255,10 @@ export function UpNext({ resource, now, actions }: {
       >
         {(board) => (
           <div className="app-upnext-split" ref={split}>
-            <div className="app-upnext-list" ref={agendaRef}>{agenda()}</div>
+            <div className="app-upnext-list" ref={agendaRef}>
+              {agenda()}
+              <div ref={ghosts} className="app-row-ghosts" aria-hidden="true" />
+            </div>
             <UpNextMonth
               cards={board.applications}
               now={now}

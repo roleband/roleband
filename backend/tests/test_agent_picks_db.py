@@ -26,6 +26,7 @@ from tracker.agents.operations import picks as picks_operations
 from tracker.agents.operations.outcomes import outcome
 from tracker.agents.operations.workspace import ensure_workspace_id
 from tracker.api.agent_operations import IDEMPOTENCY_KEY_HEADER, MAX_BODY_BYTES, PREFIX
+from tracker.api.routers.picks import PERSONAL_WRITES
 from tracker.db.models import (
     AgentActivity,
     CandidateDocument,
@@ -256,7 +257,8 @@ async def test_a_run_hands_out_the_roles_worth_judging_and_its_verdicts_are_read
     # The judge reads the rules only reading can check; the engine already applied the floor.
     assert run["brief"]["rules"] == [{"id": "r1", "text": "No on-call", "judged": True}]
     assert run["brief"]["rules_applied_by_engine"] == ["r2"]
-    assert run["budget"]["per_month"] == 3 and run["budget"]["picks_this_month"] == 0
+    assert run["budget"]["count"] == 3 and run["budget"]["per"] == "month"
+    assert run["budget"]["per_month"] == 3 and run["budget"]["picks_this_period"] == 0
 
     decided = _data(*await _decide(api_client, run, [
         _pick(jobs["staff"]),
@@ -293,7 +295,7 @@ async def test_a_run_hands_out_the_roles_worth_judging_and_its_verdicts_are_read
     # Every case is closed, so the next run is handed nothing.
     again = await _begin(api_client)
     assert again["batch"] == [] and again["counts"]["waiting"] == 0
-    assert again["budget"]["picks_this_month"] == 1 and again["budget"]["picks"][0]["job"] == jobs["staff"]
+    assert again["budget"]["picks_this_period"] == 1 and again["budget"]["picks"][0]["job"] == jobs["staff"]
 
 
 async def test_a_run_larger_than_a_batch_is_read_on_with_next(api_client, workspace):
@@ -324,6 +326,26 @@ async def test_paging_needs_write_access_and_get_cannot_hand_out_a_batch(api_cli
 # --------------------------------------------------------------------------- #
 # What a verdict must be
 # --------------------------------------------------------------------------- #
+
+
+async def test_decide_answers_with_the_ceiling_as_it_stands_once_its_own_picks_are_in(api_client, workspace):
+    """A run of several batches judges against the count `decide` hands back,
+    not the one `begin` gave: the second batch would otherwise read a ceiling
+    the first has already spent, and measure against a stale weakest pick."""
+    jobs = workspace["jobs"]
+    run = await _begin(api_client)
+    assert run["budget"]["picks_this_period"] == 0, "nothing picked yet this period"
+
+    first = _data(*await _decide(api_client, run, [_pick(jobs["staff"])]))
+    second = _data(*await _decide(api_client, run, [_pick(jobs["principal"])], key="a-second-batch"))
+
+    assert first["budget"]["picks_this_period"] == 1, "its own pick counts"
+    assert second["budget"]["picks_this_period"] == 2
+    assert second["budget"]["count"] == run["budget"]["count"], "the ceiling itself is unchanged"
+    # The count alone. This operation's receipt outlives Remove, so an answer
+    # that carried the picks would leave the person's own words behind in it.
+    assert "picks" not in second["budget"]
+    assert "210,000" not in str(second), "nothing here quotes the person"
 
 
 async def test_a_pick_with_one_reason_is_refused_and_the_rest_of_the_batch_is_saved(api_client, db_session, workspace):
@@ -531,7 +553,9 @@ async def test_a_posting_that_leaves_the_live_queue_is_skipped_and_refused(api_c
                 await session.execute(update(TrackedCompany).where(TrackedCompany.slug == "google").values(visible=False))
             else:
                 metadata = {
-                    "closed": {"status": "closed"}, "scope": {"in_scope": False},
+                    # A level the top picks scope does not hold (the Board's
+                    # `in_scope` is not the feed's: test_picks_scope.py).
+                    "closed": {"status": "closed"}, "scope": {"level_band": "entry"},
                     "hard_rule": {"disclosed_base_min": 150_000, "disclosed_base_max": 190_000},
                 }
                 await session.execute(update(Job).where(Job.id == staff).values(**metadata[change]))
@@ -596,7 +620,8 @@ async def test_a_new_representative_outside_the_run_can_displace_a_queued_member
     async with _fresh(db_session) as session:
         peer = make_job(
             "staff-nyc", title="Staff Product Manager, Pricing", content_hash="h-staff-nyc",
-            first_seen=workspace["now"] - timedelta(days=1), locations=["New York, NY, USA"], location_groups=["nyc"],
+            first_seen=workspace["now"] - timedelta(days=1), locations=["New York, NY, USA"],
+            location_groups=["new_york"],
         )
         session.add(peer)
         await session.flush()
@@ -657,6 +682,59 @@ async def test_a_brief_changed_during_a_run_refuses_its_verdicts(api_client, db_
     _refused(*await _write(api_client, "POST", "/picks/verdicts", {
         "run": run["run"], "brief_version": 2, "verdicts": [_pick(jobs["staff"])],
     }), "invalid_input")
+
+
+async def test_a_stale_run_cannot_hand_out_more_postings_or_use_the_remaining_daily_slot(
+    api_client, db_session, workspace, picks_clock,
+):
+    picks_clock["now"] = datetime.now(UTC)
+    await update_top_picks_settings(db_session, daily_cap=2)
+    await db_session.commit()
+    key = _key()
+    run = _data(*await _write(api_client, "POST", "/picks/runs", {"limit": 1}, key=key))
+    assert run["count"] == 1 and run["next_cursor"] == 1
+    changed = _data(*await _write(api_client, "PATCH", "/brief", {
+        "if_revision": 1, "target": "active", "run": run["run"],
+        "reason": "They saved a role with broad ownership.",
+        "pulls": [{"text": "Owns a whole product", "weight": 3}],
+    }))
+    assert changed["version"] != run["brief"]["version"]
+
+    for answer in (
+        await _next(api_client, run=run["run"], cursor=run["next_cursor"]),
+        await _next(api_client, run=run["run"], cursor=0, limit=1),
+        await _write(api_client, "POST", "/picks/runs", {"limit": 1}, key=key),
+    ):
+        assert _refused(*answer, "invalid_input")["details"]["reason"] == "brief_changed"
+    assert set(await _deliveries(db_session)) == {(run["run"], run["batch"][0]["job"])}
+
+    stopped = _data(*await _write(api_client, "POST", "/picks/runs/finish", {
+        "run": run["run"], "outcome": "stopped", "note": "The active brief changed.",
+    }))
+    assert (stopped["outcome"], stopped["judged"]) == ("stopped", 0)
+    replacement = await _begin(api_client)
+    assert replacement["brief"]["version"] == changed["version"]
+    assert replacement["count"] == 1
+    handed = replacement["batch"][0]["job"]
+    assert await _outcomes(api_client, replacement, [
+        {"job": handed, "verdict": "pass", "pass_code": "not_better"},
+    ]) == {handed: None}
+
+
+async def test_paging_rechecks_the_brief_after_waiting_for_the_picks_lock(api_client, db_session, workspace):
+    run = await _begin(api_client, limit=1)
+    assert run["next_cursor"] == 1
+    async with _fresh(db_session) as holder:
+        await lock_picks(holder)
+        task = asyncio.create_task(_next(api_client, run=run["run"], cursor=run["next_cursor"]))
+        await until_waiting(db_session.bind, task)
+        await briefs.patch(holder, Patch(
+            parts={"pulls": [{"text": "Owns payments"}]}, reason="They want to stay in payments.",
+            if_revision=1, target="active",
+        ))
+        await holder.commit()
+    assert _refused(*await task, "invalid_input")["details"]["reason"] == "brief_changed"
+    assert len(await _deliveries(db_session)) == 1
 
 
 async def test_a_closed_or_unknown_run_takes_no_verdict(api_client, db_session, workspace):
@@ -763,14 +841,15 @@ async def test_a_change_to_the_active_brief_beside_a_draft_is_listed_as_a_change
 
 async def test_the_status_budget_is_the_one_runs_keep_to_with_a_drafts_beside_it(api_client, workspace):
     _data(*await _write(api_client, "PATCH", "/brief", {
-        "if_revision": 0, "target": "draft", "reason": "A wider net.", "budget": 8,
+        "if_revision": 0, "target": "draft", "reason": "A wider net.", "budget": {"count": 8, "per": "week"},
     }))
 
     status = _data(*await _read(api_client, "/picks/status"))
     run = await _begin(api_client)
 
-    assert status["budget"]["per_month"] == run["budget"]["per_month"] == 3, "the active brief governs the run"
-    assert status["budget"]["draft_per_month"] == 8
+    assert status["budget"]["count"] == run["budget"]["count"] == 3, "the active brief governs the run"
+    assert status["budget"]["per"] == run["budget"]["per"] == "month"
+    assert (status["budget"]["draft_count"], status["budget"]["draft_per"]) == (8, "week")
 
 
 async def _listed(db_session, operation: str) -> AgentActivity:
@@ -875,10 +954,32 @@ async def test_the_suggested_check_times_are_the_half_hours_just_after_scans_mos
         db_session.add(ScrapeRun(started_at=at - timedelta(minutes=20), finished_at=at, status="ok"))
     await db_session.commit()
 
-    times = await picks_operations._suggested_check_times(db_session, datetime(2026, 11, 25, 12, tzinfo=UTC))
+    monthly = await picks_operations._suggested_check_times(
+        db_session, datetime(2026, 11, 25, 12, tzinfo=UTC), budget=briefs.Budget(count=3, per="month"),
+    )
+    daily = await picks_operations._suggested_check_times(
+        db_session, datetime(2026, 11, 25, 12, tzinfo=UTC), budget=briefs.Budget(count=10, per="day"),
+    )
 
     # A scan that ends at 09:00:30 is not done by 09:00.
-    assert times == ["09:30", "13:30"]
+    assert monthly == ["09:30", "13:30"], "a few picks a month are collected twice a day"
+    assert daily == ["00:00", "09:30", "13:30"], "ten a day are collected after every scan of the day"
+
+
+async def test_before_any_scan_has_finished_the_suggested_times_are_spread_over_the_day(db_session):
+    """A fresh install has no scan to read, and the first checks are the ones
+    that matter most: the times still have to be as many as the period asks
+    for, and in clock order, because a scheduled task is created from them."""
+    monthly = await picks_operations._suggested_check_times(
+        db_session, datetime.now(UTC), budget=briefs.Budget(count=3, per="month"),
+    )
+    daily = await picks_operations._suggested_check_times(
+        db_session, datetime.now(UTC), budget=briefs.Budget(count=10, per="day"),
+    )
+
+    assert monthly == ["09:30", "17:30"]
+    assert daily == ["09:30", "13:30", "17:30", "21:30"]
+    assert len(daily) > len(monthly), "a day's ceiling is collected more often than a month's"
 
 
 async def test_beginning_a_run_closes_the_same_assistants_open_run_as_abandoned(api_client, db_session, workspace):
@@ -1257,7 +1358,8 @@ async def test_setup_reads_the_active_brief_and_the_draft_in_one_statement(db_se
 
     reads = [statement for statement in seen if "FROM pick_brief " in statement or "FROM pick_brief\n" in statement]
     assert len(reads) == 1, reads
-    assert got.facts.has_active_brief and got.facts.body.budget == 5, "the draft is the brief being set up"
+    assert got.facts.has_active_brief, "the draft is the brief being set up"
+    assert got.facts.body.budget == briefs.Budget(count=5, per="month")
     assert got.started
 
 
@@ -1268,7 +1370,10 @@ async def test_status_says_what_the_app_already_knows_and_what_waits(api_client,
     status = _data(*await _read(api_client, "/picks/status"))
 
     assert status["routine"]["waiting"] == 3 and status["routine"]["health"] == "never_ran"
-    assert status["budget"] == {"per_month": 3, "picks_this_month": 0, "draft_per_month": None}
+    assert status["budget"] == {
+        "count": 3, "per": "month", "picks_this_period": 0, "per_month": 3,
+        "draft_count": None, "draft_per": None,
+    }
     assert status["known"]["has_background"] is True and status["known"]["background_confirmed"] is True
     assert (status["known"]["saved"], status["known"]["not_for_me"]) == (1, 0)
     # Four roles arrived on one day; the floor rules out the one under it.
@@ -1336,6 +1441,45 @@ async def test_not_for_me_on_a_pick_removes_it_keeps_the_reason_and_can_be_put_b
     board = (await api_client.get("/api/jobs", params={"status": "open"})).json()
     assert jobs["staff"] in {row["id"] for row in board["items"]}, "put back on the Radar as well"
     assert len(await _verdicts(db_session)) == 2, "removing and putting back never touched a verdict"
+
+
+async def test_a_reaction_stays_in_the_next_run_until_a_run_applies_it(api_client, db_session, workspace):
+    """A pass on a near miss the person reacted to does not swallow the reaction."""
+    staff = workspace["jobs"]["staff"]
+    near = _reason("Comparable base", ", the band matches what you hold.", "baseline")
+    first = await _begin(api_client)
+    assert await _outcomes(api_client, first, [
+        {"job": staff, "verdict": "near_miss", "against_baseline": "comparable", "reasons": [near]},
+    ]) == {staff: None}
+    _data(*await _write(api_client, "POST", "/picks/runs/finish", {"run": first["run"], "outcome": "finished"}))
+    assert (await api_client.put(f"/api/jobs/{staff}/favorite")).status_code == 200
+
+    # The posting is rewritten, so the next run reads it as a new case and passes on it.
+    async with _fresh(db_session) as session:
+        await session.execute(update(Job).where(Job.id == staff).values(content_hash="h-staff-rewritten"))
+        await session.commit()
+    second = await _begin(api_client)
+    assert [(row["job"], row["verdict"], row["reaction"]["kind"]) for row in second["reactions"]] == [
+        (staff, "near_miss", "saved"),
+    ]
+    assert staff in {posting["job"] for posting in second["batch"]}
+    assert await _outcomes(api_client, second, [
+        {"job": staff, "verdict": "pass", "pass_code": "not_better"},
+    ]) == {staff: None}
+    # The brief update failed, so the run stops instead of claiming the reaction was read.
+    _data(*await _write(api_client, "POST", "/picks/runs/finish", {
+        "run": second["run"], "outcome": "stopped", "note": "The brief update failed.",
+    }))
+    assert [(row.verdict, row.superseded_at is None) for row in await _verdicts(db_session)] == [
+        ("near_miss", False), ("pass", True),
+    ]
+
+    third = await _begin(api_client)
+    assert [(row["job"], row["verdict"], row["reaction"]["kind"]) for row in third["reactions"]] == [
+        (staff, "near_miss", "saved"),
+    ], "the reaction is handed over until a run applies it"
+    _data(*await _write(api_client, "POST", "/picks/runs/finish", {"run": third["run"], "outcome": "finished"}))
+    assert (await _begin(api_client))["reactions"] == [], "a finished run closes the reaction window"
 
 
 async def test_passed_over_reads_the_weeks_near_misses_passes_by_why_and_what_the_rules_ruled_out(
@@ -1453,7 +1597,9 @@ async def test_a_revision_read_from_a_replaced_brief_never_applies_to_its_replac
     stale = _refused(*await _write(api_client, "PATCH", "/brief", {"if_revision": 1, "reason": "Budget.", "budget": 4}),
                      "revision_conflict")
     assert stale["details"] == {"expected_revision": 1, "current_revision": first["revision"]}
-    assert _data(*await _read(api_client, "/brief"))["body"]["budget"] == 5, "the stale change did not land"
+    assert _data(*await _read(api_client, "/brief"))["body"]["budget"] == {"count": 5, "per": "month"}, (
+        "the stale change did not land"
+    )
 
     # A draft made active takes no revision the brief has held either.
     draft = _data(*await _write(api_client, "PATCH", "/brief", {
@@ -1479,7 +1625,7 @@ async def test_a_revision_read_from_a_replaced_brief_never_applies_to_its_replac
     # Stated against what it read, a change lands.
     assert _data(*await _write(api_client, "PATCH", "/brief", {
         "if_revision": made["revision"], "target": "active", "reason": "Budget.", "budget": 4,
-    }))["body"]["budget"] == 4
+    }))["body"]["budget"] == {"count": 4, "per": "month"}
 
 
 async def test_a_brief_patch_is_checked_against_the_briefs_schema_and_the_revision_it_read(api_client, workspace):
@@ -1748,6 +1894,58 @@ async def test_the_dot_is_lit_only_by_a_pick_newer_than_the_persons_last_visit(a
     assert (await _state(api_client))["unseen_pick"] is False
 
 
+async def test_the_app_reads_how_far_the_open_run_has_read_and_nothing_once_it_closes(
+    api_client, db_session, workspace,
+):
+    assert (await _state(api_client))["reading"] is None, "no run is open"
+
+    # The run is handed three roles: the brief's base floor rules the fourth out.
+    run = await _begin(api_client, limit=1)
+    assert (await _state(api_client))["reading"] == {"read": 0, "total": 3}, "handed, nothing judged yet"
+
+    first = run["batch"][0]["job"]
+    assert await _outcomes(api_client, run, [_pick(first)]) == {first: None}
+    assert (await _state(api_client))["reading"] == {"read": 1, "total": 3}
+    # A verdict sent again for a role read already is refused and reads nothing more.
+    second = _data(*await _next(api_client, run=run["run"], cursor=1))["batch"][0]["job"]
+    assert await _outcomes(api_client, run, [
+        _pick(first), {"job": second, "verdict": "pass", "pass_code": "not_better"},
+    ]) == {first: "already_judged", second: None}
+    assert (await _state(api_client))["reading"] == {"read": 2, "total": 3}
+
+    _data(*await _write(api_client, "POST", "/picks/runs/finish", {"run": run["run"], "outcome": "finished"}))
+    assert (await _state(api_client))["reading"] is None, "a finished run reads as no run"
+
+    # A run left open past the bound reads as abandoned before any write closes it.
+    left = await _begin(api_client)
+    assert (await _state(api_client))["reading"] == {"read": 0, "total": 1}
+    await db_session.execute(update(PickRun).where(PickRun.id == left["run"]).values(
+        started_at=datetime.now(UTC) - ABANDONED_AFTER - timedelta(minutes=1),
+    ))
+    await db_session.commit()
+    assert (await _state(api_client))["reading"] is None
+
+
+async def test_setup_reads_when_an_assistant_last_called_top_picks_and_no_other_call(api_client, db_session, workspace):
+    assert (await _state(api_client))["setup"]["last_call_at"] is None
+
+    _data(*await _read(api_client, "/radar/summary"))
+    assert (await _state(api_client))["setup"]["last_call_at"] is None, "a call outside Top picks is not setup"
+
+    before = datetime.now(UTC)
+    _data(*await _read(api_client, "/picks/status"))
+    called = datetime.fromisoformat((await _state(api_client))["setup"]["last_call_at"])
+    assert called >= before - timedelta(seconds=1)
+
+    # A call the person's switches refuse still says an assistant is at it.
+    await set_agent_access(db_session, AgentAccessConfig(enabled=False, allow_writes=True))
+    await db_session.commit()
+    refused_at = datetime.now(UTC)
+    _refused(*await _read(api_client, "/picks/status"), "access_disabled")
+    refused = datetime.fromisoformat((await _state(api_client))["setup"]["last_call_at"])
+    assert refused > called and refused >= refused_at - timedelta(seconds=1)
+
+
 async def test_the_settings_card_reads_who_checks_when_it_last_did_and_what_the_person_wants(api_client, workspace):
     await update_top_picks_settings_through(api_client)
     before = await _state(api_client)
@@ -1892,7 +2090,7 @@ async def test_the_app_cannot_switch_on_a_mode_that_was_never_set_up(api_client,
     assert state == {
         "state": "never_set_up", "routine_host": None, "schedule": None, "last_check": None, "brief_summary": None,
         "unseen_pick": False, "health": "off", "waiting": 0, "read_this_week": 0, "passed_this_week": 0,
-        "routine_host_connection": None, "daily_limit": 1000, "daily_limit_max": 5000,
+        "routine_host_connection": None, "daily_limit": 1000, "daily_limit_max": 5000, "reading": None,
     }
     assert (setup["started"], setup["next_step"]) == (False, "background")
 
@@ -1963,13 +2161,14 @@ async def test_remove_deletes_the_cv_the_reading_and_the_brief_and_nothing_else(
     assert {row.operation for row in receipts} == {"picks.decide"}, "other receipts stay"
     assert finished.note is None and finished.outcome == "finished"
     assert not any(word in str([row.result for row in receipts]) for word in ("210", "Senior Product Manager", "Dana"))
-    # Activity is kept, and never held the file's name, which can be the person's own.
+    # The Activity rows of those same writes list what they wrote, so they go
+    # too; the rows of every other operation stay, and nothing that is left
+    # holds the file's name, which can be the person's own.
     async with _fresh(db_session) as session:
-        logged = (await session.scalars(
-            select(AgentActivity).where(AgentActivity.operation == "background.add_document")
-        )).all()
-    assert [row.subject for row in logged] == [{"topic": "background.document_added", "document": added["document"]["id"]}]
-    assert "Dana" not in str([(row.subject, row.changes) for row in logged])
+        logged = (await session.scalars(select(AgentActivity))).all()
+    assert not {row.operation for row in logged} & PERSONAL_WRITES, "the writes that saved her facts leave no row"
+    assert "picks.decide" in {row.operation for row in logged}, "the rows of other operations stay"
+    assert "Dana" not in str([(row.subject, row.changes, row.summary) for row in logged])
     assert _data(*await _read(api_client, "/picks"))["picks"] == [], "a pick with nothing left to say is no pick"
     assert (await _radar(api_client, top_picks=True, dismissed_only=True, status=""))["total"] == 0
     assert (left_open.outcome, left_open.note) == ("abandoned", "Top picks was removed.")
@@ -2229,7 +2428,9 @@ async def test_picks_marked_not_for_me_list_with_the_assistants_reasons_and_the_
     assert "dismiss_reason" not in put_back[0], "a pick that stands carries no reason for removing it"
 
 
-async def test_a_role_the_radar_would_not_show_is_never_listed_as_a_pick(api_client, db_session, workspace):
+async def test_a_role_top_picks_should_not_show_is_never_listed_as_a_pick(api_client, db_session, workspace):
+    """Not for me, a hidden company, a role outside the scope top picks reads,
+    and a closed posting: each leaves the list, as it leaves the Radar."""
     jobs = workspace["jobs"]
     await _judged(api_client, workspace)
 
@@ -2251,9 +2452,18 @@ async def test_a_role_the_radar_would_not_show_is_never_listed_as_a_pick(api_cli
     assert await listed() == {jobs["staff"]}, "a hidden company's role is no pick to show"
     async with _fresh(db_session) as session:
         await session.execute(update(TrackedCompany).where(TrackedCompany.slug == "stripe").values(visible=True))
+        await session.commit()
+    # The scope the list reads is top picks' own, so the Board's projection
+    # alone no longer decides: a pick the person's own net still admits stays
+    # listed where they read their picks
+    # (`docs/decisions/0037-top-picks-reads-its-own-scope.md`).
+    async with _fresh(db_session) as session:
         await session.execute(update(Job).where(Job.id == jobs["staff"]).values(in_scope=False))
         await session.commit()
-    assert await listed() == {jobs["principal"]}, "nor one outside the saved scope"
+    assert await listed() == {jobs["staff"], jobs["principal"]}, "the Board's own flag does not decide here"
+    _data(*await _write(api_client, "PATCH", "/picks/scope", {"if_revision": 1, "remove_levels": ["staff"]}))
+    assert await listed() == {jobs["principal"]}, "a role the top picks scope leaves out is no pick to show"
+    _data(*await _write(api_client, "PATCH", "/picks/scope", {"if_revision": 2, "add_levels": ["staff"]}))
     async with _fresh(db_session) as session:
         await session.execute(update(Job).where(Job.id == jobs["staff"]).values(in_scope=True))
         await session.execute(update(Job).where(Job.id == jobs["principal"]).values(status="closed"))

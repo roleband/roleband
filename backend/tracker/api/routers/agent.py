@@ -25,10 +25,13 @@ from tracker.agents.operations import (
     companies,
     duplicates,
     export,
+    following,
     insights,
     offer,
     opportunities,
     picks,
+    picks_preflight,
+    picks_scope,
     pursuits,
     radar,
     receipts,
@@ -56,6 +59,7 @@ from tracker.agents.operations.meta import (
 )
 from tracker.agents.operations.outcomes import CONTRACT_VERSION
 from tracker.agents.operations.policy import availability, withheld
+from tracker.agents.receipts import RevisionConflict
 from tracker.api.agent_operations import (
     PREFIX,
     AgentRoute,
@@ -65,10 +69,12 @@ from tracker.api.agent_operations import (
     operation_route,
 )
 from tracker.api.deps import SessionDep, end_read
+from tracker.api.follow_scans import start_collecting
 from tracker.api.routers import ops, statistics
 from tracker.api.routers import skills as skill_routes
 from tracker.config import get_settings
 from tracker.notifications import generate_top_pick_notifications, reconcile_picks_stalled
+from tracker.notifications.coverage import generate_coverage_notifications
 from tracker.platform.paths import DATA_DIR
 
 router = APIRouter(route_class=AgentRoute, tags=["agent"])
@@ -660,6 +666,60 @@ async def company_list(
 
 
 @router.get(
+    f"{PREFIX}/companies/find",
+    response_model=Envelope[following.CompanyFindResult],
+    openapi_extra=operation_route(following.COMPANIES_FIND),
+)
+async def company_find(
+    op: Annotated[OperationContext, Depends(admitted(following.COMPANIES_FIND))],
+) -> Envelope[Any]:
+    return op.ok(await following.find(op.session, op.input_as(following.CompanyFindInput)))
+
+
+@router.post(
+    f"{PREFIX}/companies/{{company}}/follow",
+    response_model=Envelope[following.CompanyFollowResult],
+    openapi_extra=operation_route(following.COMPANIES_FOLLOW),
+)
+async def company_follow(
+    op: Annotated[OperationContext, Depends(admitted(following.COMPANIES_FOLLOW))],
+) -> Envelope[Any]:
+    params = op.input_as(following.CompanyFollowInput)
+    outcome = following.FollowOutcome()
+    envelope = await op.write(
+        lambda: following.follow(op.session, params, outcome),
+        described=following.FollowActivity(),
+    )
+    if outcome.applied is not None:
+        # After the commit, as the Companies screen's follow: the first scan,
+        # and the read a user-directed company's agreement asked for.
+        applied = outcome.applied
+        agreed = [applied.tracked[params.company]] if outcome.agreed else []
+        await start_collecting(op.session, applied.added, applied.started, agreed)
+    return envelope
+
+
+@router.post(
+    f"{PREFIX}/companies/{{company}}/unfollow",
+    response_model=Envelope[following.CompanyUnfollowResult],
+    openapi_extra=operation_route(following.COMPANIES_UNFOLLOW),
+)
+async def company_unfollow(
+    op: Annotated[OperationContext, Depends(admitted(following.COMPANIES_UNFOLLOW))],
+) -> Envelope[Any]:
+    params = op.input_as(following.CompanyUnfollowInput)
+    envelope = await op.write(
+        lambda: following.unfollow(op.session, params),
+        described=following.FollowActivity(),
+    )
+    # An unfollowed company costs nobody coverage: its Coverage row goes now,
+    # as the Companies screen's unfollow does.
+    await generate_coverage_notifications(op.session)
+    await op.session.commit()
+    return envelope
+
+
+@router.get(
     f"{PREFIX}/companies/{{company}}",
     response_model=Envelope[companies.CompanyView],
     openapi_extra=operation_route(companies.COMPANIES_GET),
@@ -1026,6 +1086,56 @@ async def picks_status(
     op: Annotated[OperationContext, Depends(admitted(picks.PICKS_STATUS))],
 ) -> Envelope[Any]:
     return op.ok(await picks.status(op.session, pursuits=op.shares("private_pursuit")))
+
+
+@router.get(
+    f"{PREFIX}/picks/scope",
+    response_model=Envelope[picks_scope.ScopeView],
+    openapi_extra=operation_route(picks_scope.PICKS_SCOPE_GET),
+)
+async def picks_scope_get(
+    op: Annotated[OperationContext, Depends(admitted(picks_scope.PICKS_SCOPE_GET))],
+) -> Envelope[Any]:
+    return op.ok(await picks_scope.get(op.session))
+
+
+@router.patch(
+    f"{PREFIX}/picks/scope",
+    response_model=Envelope[picks_scope.ScopeChange],
+    openapi_extra=operation_route(picks_scope.PICKS_SCOPE_PATCH),
+)
+async def picks_scope_patch(
+    op: Annotated[OperationContext, Depends(admitted(picks_scope.PICKS_SCOPE_PATCH))],
+) -> Envelope[Any]:
+    params = op.input_as(picks_scope.ScopePatchInput)
+    reread = [NextAction(operation=picks_scope.PICKS_SCOPE_GET.id)]
+    if params.dry_run or params.run is not None:
+        # Saves nothing, so it keeps no receipt and lists as a read.
+        try:
+            return op.ok(await picks_scope.patch(op.session, params))
+        except RevisionConflict as conflict:
+            raise OperationError(
+                "revision_conflict",
+                "The top picks scope changed after you read it. Read it again and decide anew.",
+                details={"expected_revision": conflict.expected, "current_revision": conflict.current},
+                next_actions=reread,
+            ) from None
+    return await op.write(
+        lambda: picks_scope.patch(op.session, params),
+        on_revision_conflict=reread,
+        described=picks_scope.ScopeActivity(),
+    )
+
+
+@router.get(
+    f"{PREFIX}/picks/preflight",
+    response_model=Envelope[picks_preflight.PreflightResult],
+    openapi_extra=operation_route(picks_preflight.PICKS_PREFLIGHT),
+)
+async def picks_preflight_get(
+    op: Annotated[OperationContext, Depends(admitted(picks_preflight.PICKS_PREFLIGHT))],
+) -> Envelope[Any]:
+    return op.ok(await picks_preflight.preflight(op.session, postings=op.shares("public_posting")))
 
 
 @router.get(

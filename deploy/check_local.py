@@ -332,16 +332,21 @@ def shard(value: str) -> str:
     return f"{int(index)}/{int(total)}"
 
 
+#: Seconds each file of the Windows suite lane takes there, relative to `backend/`, which places
+#: its shards' files; `scripts.windows_suite_weights` writes it from the reports of CI runs.
+WINDOWS_SUITE_WEIGHTS = "tests/windows-suite-weights.json"
+
+
 def windows_tests(backend: Path, lane: str, part: str | None = None) -> list[str]:
     """The pytest selection of a Windows lane: the native suites split in two, and `suite` runs everything else.
 
-    `part` (`INDEX/TOTAL`) cuts the suite lane by test file, as backend.yml cuts the
-    Linux suite; the TOTAL parts together run the lane's whole selection.
+    `part` (`INDEX/TOTAL`) cuts the suite lane by test file into parts of about equal time on
+    Windows (`WINDOWS_SUITE_WEIGHTS`); the TOTAL parts together run the lane's whole selection.
     """
     if part is not None:
         if lane != "suite":
             raise ValueError("only the suite lane is split into shards")
-        return [*windows_tests(backend, lane), f"--shard={part}"]
+        return [*windows_tests(backend, lane), f"--shard={part}", f"--shard-weights={WINDOWS_SUITE_WEIGHTS}"]
     if lane == "all":
         return ["tests"]
     tests = backend / "tests"
@@ -356,6 +361,18 @@ def windows_tests(backend: Path, lane: str, part: str | None = None) -> list[str
     elif lane == "engine":
         files -= checkpoints
     return [f"tests/{name}" for name in sorted(files)]
+
+
+#: A Windows test still running after this many seconds prints every thread's stack into the step log
+#: and runs on, so a wait that stalls names where it waits.
+STALL_DUMP_SECONDS = 120
+
+
+def windows_pytest(python: str, output: Path, workers: int, selection: list[str]) -> list[str]:
+    """The pytest command of a Windows lane, reporting into `output`."""
+    return [python, "-m", "pytest", "-n", str(workers), "-q", "-rs", "-p", "no:cacheprovider", "--durations=20",
+            "-o", f"faulthandler_timeout={STALL_DUMP_SECONDS}",
+            f"--basetemp={output / 't'}", f"--junitxml={output / 'pytest.xml'}", *selection]
 
 
 def windows_scratch() -> Path:
@@ -453,10 +470,9 @@ def main(argv: list[str] | None = None) -> int:
         if (locator / "vswhere.exe").is_file():
             env["PATH"] = env.get("PATH", "") + os.pathsep + str(locator)
         if args.windows_lane != "native":
-            steps.append(Step("pytest", backend, [python, "-m", "pytest", "-n", str(args.backend_workers or 4),
-                         "-q", "-rs", "-p", "no:cacheprovider", "--durations=20",
-                         f"--basetemp={output / 't'}", f"--junitxml={output / 'pytest.xml'}",
-                         *(args.test or windows_tests(backend, args.windows_lane, args.shard))]))
+            steps.append(Step("pytest", backend, windows_pytest(
+                python, output, args.backend_workers or 4,
+                args.test or windows_tests(backend, args.windows_lane, args.shard))))
         if args.windows_lane in ("all", "native") and not args.test:
             steps.extend([
                 Step("packaging-tools", root, [python, "-m", "unittest", "discover", "-s", "launcher/windows/Tools", "-p", "test_*.py"]),

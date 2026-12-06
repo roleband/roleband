@@ -16,6 +16,7 @@ import pytest_asyncio
 from sqlalchemy import select
 
 from tracker import board_relocate
+from tracker.api import scan_requests
 from tracker.api.routers import companies as companies_router
 from tracker.company_store import CompanyError, record_board_move
 from tracker.db.models import Notification, PostingInventory, SourceBinding, TrackedCompany
@@ -188,13 +189,13 @@ async def gone(db_session, monkeypatch):
     # The finder's per-family pace has its own case in test_board_relocate.
     monkeypatch.setattr(board_relocate, "_probe_delay", lambda family: 0.0)
     dispatched: list[None] = []
-    real_ring = companies_router.scan_requests.ring
+    real_ring = scan_requests.ring
 
     async def ring(session, *, requested_by):
         dispatched.append(None)
         await real_ring(session, requested_by=requested_by)
 
-    monkeypatch.setattr(companies_router.scan_requests, "ring", ring)
+    monkeypatch.setattr(scan_requests, "ring", ring)
     return asked, dispatched
 
 

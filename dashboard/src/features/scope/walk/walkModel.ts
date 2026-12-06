@@ -507,7 +507,7 @@ const SUMMARY_NAMED = 2;
 /** " except New York", " except New York and Austin", or "". */
 export function exceptPhrase(excepted: readonly ScopeLocation[]): string {
   if (excepted.length === 0) return "";
-  const names = excepted.map((place) => placeName(place));
+  const names = excepted.map((place) => placeProse(placeName(place)));
   return (" " + profileWalkModelExcept({ names: String(namedThenCounted(names, "and", 3)) }));
 }
 
@@ -528,7 +528,7 @@ export function membersPhrase(locations: readonly ScopeLocation[], base: Base): 
      A region's countries hold every role between them, so "every country
      except" stays true there. */
   if (childNoun(locations, base.slug) === "cities") {
-    const names = members.map((member) => placeName(member));
+    const names = members.map((member) => placeProse(placeName(member)));
     return profileWalkModelOnly({ names: String(namedThenCounted(names, "and", 3)) });
   }
   if (left.length > 0 && left.length <= 3 && left.length < members.length) {
@@ -564,7 +564,8 @@ export function reachesOf(locations: readonly ScopeLocation[], slug: string): Re
 }
 
 /* A place as a sentence says it. The catalog's display names are the formal
-   ones ("United Kingdom"); read aloud, a person says "the UK". The short
+   ones ("United Kingdom"); read aloud, a person says "the UK", and a metro
+   may take the article too ("the Bay Area"). The short
    forms and the article are a copy decision, kept here so the sentence, the reach labels and the search rows agree. Row
    titles keep the formal name: a title is a label, not prose. */
 const SHORT_NAMES: Record<string, string> = {
@@ -572,7 +573,7 @@ const SHORT_NAMES: Record<string, string> = {
   "United States": "US",
   "United Arab Emirates": "UAE",
 };
-const WITH_ARTICLE = new Set(["UK", "US", "UAE", "Netherlands", "Philippines", "Bahamas", "European Union"]);
+const WITH_ARTICLE = new Set(["UK", "US", "UAE", "Netherlands", "Philippines", "Bahamas", "European Union", "Bay Area"]);
 
 export function placeProse(display: string): string {
   const short = SHORT_NAMES[display] ?? display;
@@ -664,9 +665,9 @@ export function wherePhrase(
   // sentence orders them; an exception still says what is left out.
   if (short && places.length > SUMMARY_NAMED + 1) {
     const ordered = [...places.filter((base) => isTown(base.kind)), ...places.filter((base) => !isTown(base.kind))];
-    return `${namedThenCounted(ordered.map((base) => (isTown(base.kind) ? base.display : placeProse(base.display))), "or")}${tail}`;
+    return `${namedThenCounted(ordered.map((base) => placeProse(base.display)), "or")}${tail}`;
   }
-  const cities = places.filter((base) => isTown(base.kind)).map((base) => profileWalkModelIn({ display: String(base.display) }));
+  const cities = places.filter((base) => isTown(base.kind)).map((base) => profileWalkModelIn({ display: String(placeProse(base.display)) }));
   const wide = places.filter((base) => !isTown(base.kind)).map((base) => placeProse(base.display));
   const parts = [...cities];
   if (wide.length > 0) parts.push(profileWalkModelAnywhereIn2({ wide: String(joinOr(wide)) }));

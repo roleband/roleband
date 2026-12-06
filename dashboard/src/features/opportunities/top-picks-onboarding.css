@@ -1,13 +1,21 @@
 /* Top picks onboarding (TopPicksOnboarding.tsx), in the Onboarding pattern
-   (patterns/onboarding/onboarding.css): its picture, the action of step 1 and
-   the stages the setup conversation has saved. */
+   (patterns/onboarding/onboarding.css): its picture, the action of step 1,
+   and the picture's motion while setup goes on in the assistant. */
+
+/* The picture's columns; the progress line takes the picture's whole width,
+   so its ends line up with the field's and the card's. */
+.picks-onboard {
+  --picks-field-width: 343px;
+  --picks-card-width: 430px;
+  --onboard-picture-width: calc(var(--picks-field-width) + 72px + var(--picks-card-width) + 2 * var(--app-space-4));
+}
 
 /* The picture: a field of dots, an arrow, and a pick drawn as its row. The
    three columns hold their proportion as the column narrows. */
 .picks-picture {
   width: 100%;
   display: grid;
-  grid-template-columns: minmax(0, 343px) 72px minmax(0, 430px);
+  grid-template-columns: minmax(0, var(--picks-field-width)) 72px minmax(0, var(--picks-card-width));
   justify-content: center;
   align-items: center;
   gap: var(--app-space-4);
@@ -76,6 +84,14 @@
   background: var(--app-surface);
 }
 
+/* The card a run's picks go to is lit while the run is read. */
+.picks-picture-card.is-reading {
+  border-color: var(--app-action-text);
+  box-shadow:
+    0 0 0 0.5px var(--app-action-text),
+    0 0 4px var(--app-action-glow);
+}
+
 .picks-picture-card-head {
   display: flex;
   align-items: center;
@@ -113,6 +129,60 @@
 .picks-picture-bar.is-more { width: 38%; height: 10px; }
 .picks-picture-bar.is-more-long { width: 52%; height: 10px; }
 
+/* While a run is read: the dots behind the one being read are dim, the picks
+   among them stay lit, and the one being read is bright and breathes. */
+.picks-picture-dots > i.is-read {
+  opacity: 0.16;
+}
+
+.picks-picture-dots > i.is-now {
+  background: var(--app-action-text);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--app-action-text) 16%, transparent),
+    0 0 10px color-mix(in srgb, var(--app-action-text) 80%, transparent);
+  opacity: 1;
+  animation: picks-dot-read 0.7s ease-in-out infinite alternate;
+}
+
+@keyframes picks-dot-read {
+  from {
+    transform: scale(0.85);
+  }
+
+  to {
+    transform: scale(1.35);
+  }
+}
+
+/* While an assistant is at setup the arrow's shaft marches toward the card. */
+.picks-picture-arrow.is-moving .picks-picture-shaft {
+  stroke-dasharray: 3 7;
+  animation: picks-arrow-march 1.1s linear infinite;
+}
+
+@keyframes picks-arrow-march {
+  to {
+    stroke-dashoffset: -10;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .picks-picture-dots > i.is-now,
+  .picks-picture-arrow.is-moving .picks-picture-shaft {
+    animation: none;
+  }
+}
+
+/* The assistant's mark on the progress line: in its brand colour while it is
+   at work, in the line's muted ink when the chat has gone quiet. */
+.picks-onboard .onboard-track-mark {
+  color: var(--app-text-muted);
+}
+
+.picks-onboard .onboard-track-mark .ui-company-icon {
+  opacity: 1;
+}
+
 /* Contrast themes repaint backgrounds, which would blank the dots and bars:
    they keep their shape in system colours, a pick as a ring where the theme
    would otherwise tell it apart by hue alone (docs/ui.md › Forced colours). */
@@ -131,9 +201,14 @@
   }
 
   .picks-picture-dots > i.is-lit,
+  .picks-picture-dots > i.is-now,
   .picks-picture-glow {
     background: Canvas;
     box-shadow: inset 0 0 0 2px CanvasText;
+  }
+
+  .picks-picture-card.is-reading {
+    border-color: Highlight;
   }
 
   .picks-picture-arrow {
@@ -238,10 +313,6 @@
   border-radius: 50%;
 }
 
-.picks-onboard-live.is-connected > i {
-  background: var(--app-action);
-}
-
 /* Assistant apps may not connect yet: its switch comes first. */
 .picks-onboard-access {
   display: flex;
@@ -295,82 +366,4 @@
 
 .picks-onboard-back {
   margin: 0;
-}
-
-/* The stages the conversation has saved, one hairline a stage. */
-.picks-setup-rows {
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.picks-setup-row {
-  box-sizing: border-box;
-  min-height: 52px;
-  display: grid;
-  grid-template-columns: 24px minmax(0, 300px) minmax(0, 1fr);
-  align-items: center;
-  gap: var(--app-space-3);
-  padding: var(--app-space-2) 0;
-  border-top: 1px solid var(--app-border);
-}
-
-.picks-setup-row:first-child {
-  border-top: 0;
-}
-
-.picks-setup-row > b {
-  font-weight: var(--app-weight-ui);
-}
-
-.picks-setup-row > span:last-child {
-  color: var(--app-text-muted);
-}
-
-.picks-setup-mark {
-  box-sizing: border-box;
-  width: 20px;
-  height: 20px;
-  border: 1px solid var(--app-border-strong);
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  color: var(--app-text);
-}
-
-.picks-setup-row.is-now .picks-setup-mark {
-  border-color: var(--app-action);
-}
-
-.picks-setup-row.is-now .picks-setup-mark::after {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--app-action);
-}
-
-.picks-setup-row.is-now > span:last-child {
-  color: var(--app-action-text);
-}
-
-.picks-setup-row.is-next > b,
-.picks-setup-row.is-waits > b {
-  font-weight: var(--app-weight-body);
-  color: var(--app-text-faint);
-}
-
-.picks-onboard-resume {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--app-space-2) var(--app-space-3);
-  padding-top: var(--app-space-3);
-  border-top: 1px solid var(--app-border);
-  color: var(--app-text-muted);
-}
-
-.picks-onboard-resume-field {
-  flex: 0 1 280px;
 }

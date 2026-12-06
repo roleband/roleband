@@ -7,6 +7,7 @@ import { expect, mockGet, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 import { jobFixture, jobListFixture, statusFixture } from "../../src/test/fixtures";
 import { deepList, detail, installBoardRoutes, twoJobList } from "./boardHarness";
+import { coveredTop } from "./geometry";
 
 test.beforeEach(async ({ page }) => {
   await installBoardRoutes(page);
@@ -104,7 +105,7 @@ test("one page scroll: the hero leaves, and the page rests against the search ba
   // Two clicks from the pinned rail — open the group, choose the value — and
   // neither of them scrolls back up (groups rest closed).
   await rail.getByRole("button", { name: "Location", exact: true }).click();
-  await rail.getByRole("checkbox", { name: "Silicon Valley" }).check();
+  await rail.getByRole("checkbox", { name: "Bay Area" }).check();
   await expect(page.getByText("Valley Group PM")).toBeVisible();
 });
 
@@ -299,6 +300,38 @@ test("a page chosen from the keyboard keeps focus in the pager while the next pa
   await expect(current).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(pager.getByRole("button", { name: msg("shared-pager-page", { page: 3 }) })).toBeFocused();
+});
+
+test("a page chosen at the foot of the list opens at its first row, in full under the column head", async ({ page }) => {
+  // The next page answers slowly, so the screen shows its shorter skeleton
+  // while it loads: a scroll left where the click found it is clipped to that
+  // skeleton and the page opens part way down, its first row under the head.
+  // A short window, so the skeleton overflows it as it does a laptop's.
+  await page.setViewportSize({ width: 1600, height: 600 });
+  await mockGet(page, "/api/jobs?**", async (route) => {
+    const offset = Number(new URL(route.request().url()).searchParams.get("offset") ?? 0);
+    if (offset > 0) await new Promise((resolve) => setTimeout(resolve, 400));
+    return route.fulfill({
+      json: {
+        ...jobListFixture,
+        total: 216,
+        items: Array.from({ length: 20 }, (_, i) => ({
+          ...jobFixture,
+          id: 2000 + offset + i,
+          title: `Role ${offset + i} Group Product Manager`,
+        })),
+      },
+    });
+  });
+  await page.goto("/");
+  await expect(page.locator(".job-row")).toHaveCount(20);
+  await page.locator(".main").evaluate((main) => { main.scrollTop = main.scrollHeight; });
+
+  const pager = page.getByRole("navigation", { name: msg("shared-pager-label") });
+  await pager.getByRole("button", { name: msg("shared-pager-page", { page: 2 }) }).click();
+  const first = page.locator(".job-row").first();
+  await expect(first).toContainText("Role 20 Group Product Manager");
+  await expect.poll(() => coveredTop(first)).toBe(0);
 });
 
 /* The row is a two-line grid, and the city gets the room it needs.
@@ -668,7 +701,57 @@ test("a drag across the search's interpreted filters copies none of its label", 
   expect(copied.trim()).toBe("");
 
   // The list under it is content: a role's title still copies.
-  const title = page.getByText(twoJobList.items[0].title, { exact: true }).first();
-  await title.dblclick();
-  expect(await page.evaluate(() => window.getSelection()?.toString() ?? "")).not.toBe("");
+  const titleText = twoJobList.items[0].title;
+  expect(await titleLines(page, titleText)).toHaveLength(1);
+  await expectTitleCopiesWhole(page, titleText);
 });
+
+test("a title that wraps in a narrow window still copies whole", async ({ page, isMobile }) => {
+  test.skip(isMobile, "drag-to-select is a pointer gesture; touch selects by long-press");
+  // From 860px down a row's title wraps instead of ending in an ellipsis.
+  await page.setViewportSize({ width: 760, height: 900 });
+  const long = "Staff Product Manager, Developer Platform and Infrastructure for Enterprise Customers, "
+    + "Payments, Identity, Observability and Data Residency across Europe, the Americas and Asia Pacific";
+  await mockGet(page, "/api/jobs?**", (route) => route.fulfill({ json: {
+    ...twoJobList,
+    items: [{ ...twoJobList.items[0], title: long }, twoJobList.items[1]],
+  } }));
+  await page.goto("/");
+  await expect(page.getByText(long, { exact: true })).toBeVisible();
+  await expect(page.locator(".job-title").first()).toHaveCSS("white-space", "normal");
+  expect((await titleLines(page, long)).length).toBeGreaterThan(1);
+  await expectTitleCopiesWhole(page, long);
+});
+
+/** The line boxes of a row title's text, top to bottom. */
+async function titleLines(page: Page, title: string) {
+  return page.getByText(title, { exact: true }).first().evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const lines: { left: number; right: number; mid: number }[] = [];
+    for (const rect of range.getClientRects()) {
+      if (rect.width === 0) continue;
+      const mid = rect.top + rect.height / 2;
+      const same = lines.find((line) => Math.abs(line.mid - mid) < rect.height / 2);
+      if (same) { same.left = Math.min(same.left, rect.left); same.right = Math.max(same.right, rect.right); }
+      else lines.push({ left: rect.left, right: rect.right, mid });
+    }
+    return lines.sort((a, b) => a.mid - b.mid);
+  });
+}
+
+/* Presses at the title's first character and drags to its last, then reads
+   while the button is still down: the release clicks the row, which opens the
+   posting as a cover and makes the list behind it inert, and inert text drops
+   out of the selection's text. */
+async function expectTitleCopiesWhole(page: Page, title: string) {
+  const lines = await titleLines(page, title);
+  const first = lines[0];
+  const last = lines[lines.length - 1];
+  await page.evaluate(() => window.getSelection()?.removeAllRanges());
+  await page.mouse.move(first.left + 1, first.mid);
+  await page.mouse.down();
+  await page.mouse.move(last.right - 1, last.mid, { steps: 12 });
+  await expect.poll(() => page.evaluate(() => window.getSelection()?.toString().trim() ?? "")).toBe(title);
+  await page.mouse.up();
+}

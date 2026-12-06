@@ -28,8 +28,7 @@ async function railNames(page: Page) {
 
 const NEW_INSTALL = {
   top: [
-    msg("shell-nav-radar"), msg("shell-nav-top-picks"), msg("shell-nav-pipeline"),
-    msg("shell-nav-insights"), msg("shell-nav-companies"), msg("shell-nav-features"),
+    msg("shell-nav-radar"), msg("shell-nav-top-picks"), msg("shell-nav-pipeline"), msg("shell-nav-features"),
   ],
   foot: [msg("shell-nav-profile"), msg("shell-nav-settings"), msg("shell-theme-aria")],
 };
@@ -63,8 +62,10 @@ test("a new install's side bar lists the work, the person at the foot, and Featu
   await page.goto("/");
   await expect(rail(page).getByRole("link", { name: msg("shell-nav-features"), exact: true })).toBeVisible();
   expect(await railNames(page)).toEqual(NEW_INSTALL);
-  // Duplicates and Notifications wait on the Features page, switched off.
+  // Research and upkeep wait on the Features page, switched off.
   await page.goto("/features");
+  await expect(inMenu(page, "Insights")).not.toBeChecked();
+  await expect(inMenu(page, "Companies")).not.toBeChecked();
   await expect(inMenu(page, "Duplicates")).not.toBeChecked();
   await expect(inMenu(page, "Notifications")).not.toBeChecked();
   await expect(inMenu(page, "Radar")).toBeChecked();
@@ -121,7 +122,7 @@ test("a place off the side bar still opens from its row on the page and from its
 });
 
 test("arrange mode moves an entry by dragging, across the two groups too, and the order holds after a reload", async ({ page }) => {
-  const held = await viewChoices(page);
+  const held = await viewChoices(page, { "sidebar.insights": true, "sidebar.companies": true });
   await page.goto("/features");
   await page.getByRole("button", { name: msg("features-arrange") }).click();
   await expect(rail(page)).toHaveClass(/arranging/);
@@ -149,7 +150,7 @@ test("arrange mode moves an entry by dragging, across the two groups too, and th
 });
 
 test("arrange mode works on the expanded side bar, by drag and by the arrow keys", async ({ page }) => {
-  const held = await viewChoices(page, { "sidebar.expanded": true });
+  const held = await viewChoices(page, { "sidebar.expanded": true, "sidebar.companies": true });
   await page.goto("/features");
   await expect(rail(page)).toHaveClass(/expanded/);
   await page.getByRole("button", { name: msg("features-arrange") }).click();

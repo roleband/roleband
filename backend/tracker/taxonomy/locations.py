@@ -579,7 +579,11 @@ def posting_places(locations: list[str]) -> list[str]:
 _METROS: dict[str, dict] = {
     # --- US metros (substring-matched; nest under united_states) ---
     "silicon_valley": {
-        "display": "Silicon Valley",
+        "display": "Bay Area",
+        # Other names a person types for the metro. Place search and the query
+        # parser read them; postings are never matched on them, so "Silicon
+        # Valley Bank, Tempe, AZ" stays in Arizona.
+        "aliases": ("silicon valley",),
         "enabled": True,
         "kind": "metro",
         "parent": "united_states",
@@ -903,7 +907,7 @@ CITY_RESERVED_SEGMENTS: frozenset[str] = frozenset(
 
 def metro_of_city(city: City) -> str | None:
     """The metro a city belongs to: one of the metro's named cities, in the
-    metro's own country ("San Jose" in the US is Silicon Valley; San José in
+    metro's own country ("San Jose" in the US is the Bay Area; San José in
     Costa Rica is not). A name qualified by its state in the metro's list
     ("san mateo, ca") matches on that pair."""
     country = city_country(city)

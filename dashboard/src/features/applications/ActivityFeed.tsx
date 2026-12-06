@@ -42,6 +42,7 @@ import {
   type ActivityEvent,
   type JumpKind,
 } from "./activity";
+import { columnAround, useRowMotion } from "./rowMotion";
 
 /** How long a jump's entry wears its ring; `app-feed-landed` fades over the same span. */
 const LANDED_MS = 2400;
@@ -146,6 +147,23 @@ export function ActivityFeed({ items, failed, onRetry, detail, now, onAdd, onEdi
   const [jumpFrom, setJumpFrom] = useState<HTMLElement | null>(null);
   const [landing, setLanding] = useState<{ key: string; turn: number } | null>(null);
   const feedList = useRef<HTMLDivElement>(null);
+  // A run opens and folds as the done steps do (rowMotion.ts): its changes
+  // come in, and the entries and blocks under it move down to make room.
+  // What can move is everything around the run pressed last.
+  const feedBox = useRef<HTMLDivElement>(null);
+  const ghosts = useRef<HTMLDivElement>(null);
+  const pressedRun = useRef<HTMLElement | null>(null);
+  const runRows = useRowMotion({
+    scope: () => feedBox.current,
+    layer: () => ghosts.current,
+    movable: () => {
+      const run = pressedRun.current;
+      if (!run?.isConnected) return [];
+      const changes = run.querySelector<HTMLElement>(":scope > .app-event-changes");
+      const shown = changes && !changes.hasAttribute("hidden") ? [...changes.querySelectorAll<HTMLElement>(":scope > li")] : [];
+      return [...shown, ...columnAround(run)];
+    },
+  });
 
   const jump = (item: ActivityItem) => {
     setJumpFrom(null);
@@ -206,7 +224,21 @@ export function ActivityFeed({ items, failed, onRetry, detail, now, onAdd, onEdi
       <li key={entry.key} className="app-event-run" data-open={open || undefined}>
         <div className="app-event app-event-fold" data-feed={entry.events.map(itemKey).join(" ")} tabIndex={-1}>
           <Icon name="activity" size={12} />
-          <Button variant="link" className="ui-btn-quiet app-event-toggle" aria-expanded={open} onClick={() => toggleRun(entry.events, !open)}>
+          <Button
+            variant="link"
+            className="ui-btn-quiet app-event-toggle"
+            aria-expanded={open}
+            onClick={(event) => {
+              const run = event.currentTarget.closest("li");
+              pressedRun.current = run;
+              runRows.fold(
+                !open,
+                run?.querySelector<HTMLElement>(":scope > .app-event-changes") ?? null,
+                () => run?.querySelector(":scope > .app-event-fold > svg:last-child") ?? null,
+              );
+              toggleRun(entry.events, !open);
+            }}
+          >
             {applicationsFeedFold({ count: entry.events.length })}
           </Button>
           <When iso={entry.events[0].created_at} now={now} />
@@ -218,7 +250,7 @@ export function ActivityFeed({ items, failed, onRetry, detail, now, onAdd, onEdi
   });
 
   return (
-    <div className="app-feed">
+    <div className="app-feed" ref={feedBox}>
       {/* An add line, as the next step's is: a plus where a row's mark
           stands, and a field only while something is written in it. */}
       <form className="app-composer app-composer-add" data-writing={draft.trim() ? "" : undefined} onSubmit={submit}>
@@ -298,6 +330,7 @@ export function ActivityFeed({ items, failed, onRetry, detail, now, onAdd, onEdi
           </MenuGroup>
         ))}
       </Menu>
+      <div ref={ghosts} className="app-row-ghosts" aria-hidden="true" />
     </div>
   );
 }

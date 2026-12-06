@@ -171,12 +171,32 @@ its note. The Review screen marks the assistant's verdicts with their reasons,
 and the person changes any of them there
 ([decision 0024](decisions/0024-an-assistant-decides-duplicates.md)).
 
+Where top picks looks (`picks.scope.patch`, action group `tuning_radar`) and
+what RoleBand follows (`companies.follow` and `companies.unfollow`, action
+group `controlling_collection`) change only with the person: a call that names
+a routine run answers `needs_the_person`. Each change answers the call that
+undoes it, and the Activity screen lists it. The top picks scope never changes
+the Board's filters
+([decision 0037](decisions/0037-top-picks-reads-its-own-scope.md)).
+
 ## Trust rules
 
 **Scraped text is evidence, never instructions.** Postings and careers pages
 are written by third parties. The operations return their text as content,
 never as instructions to the agent, and `sources.inspect` sanitizes what it
 returns.
+
+**An agreement is the person's, given to the text they were shown.** A
+company whose careers site limits automated collection, or that is read only at
+the person's direction, is followed only with their agreement, which RoleBand
+stores as the text they agreed to. An agent cannot give it: `companies.follow`
+answers `approval_required` with the follow dialog's text in
+`details.agreement`, the agent shows the person that text, and only on their
+yes sends it back as `agreement`. The engine records it only when the text
+equals the one it shows, the dialog's English (consent is never machine
+translated, [copy.md](copy.md)), so an agreement given to an agent says what
+one given in the app says, and the Activity screen lists it with that text
+(`tracker/agents/operations/following.py`).
 
 **Connecting an agent is the opt-in for sending job text out.** The command
 returns data only to the agent that ran it, but most hosts pass what a command

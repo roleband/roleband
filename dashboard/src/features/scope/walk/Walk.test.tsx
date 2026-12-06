@@ -150,7 +150,7 @@ const catalog = (settings: Settings, cells: ScopeCatalog["scope_cells"] = CELLS)
     { slug: "staff", order: 2, default_enabled: true, selected: true, new: false, count: 7, decoder: {} },
   ],
   locations: [
-    { slug: "silicon_valley", display: "Silicon Valley", default_enabled: true, selected: true, new: false, count: 6, kind: "metro", parent: "united_states", uncovered_by: [], prominent: true },
+    { slug: "silicon_valley", display: "Bay Area", default_enabled: true, selected: true, new: false, count: 6, kind: "metro", parent: "united_states", uncovered_by: [], prominent: true },
     { slug: "united_states", display: "United States", default_enabled: true, selected: false, new: false, count: 9, kind: "country", parent: null, uncovered_by: [], prominent: true },
     { slug: "europe", display: "Europe", default_enabled: false, selected: false, new: false, count: 5, kind: "region", parent: null, uncovered_by: [], prominent: true },
     { slug: "uk", display: "United Kingdom", default_enabled: true, selected: true, new: false, count: 4, kind: "country", parent: "europe", uncovered_by: [], prominent: true },
@@ -238,9 +238,9 @@ it("walks a fresh user through the three answers, closes the funnel on the rail,
   expect(screen.queryByText("Europe")).toBeNull();
   expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
   await user.type(screen.getByLabelText("Where are you based?"), "silicon");
-  await user.click(screen.getByRole("button", { name: "Add Silicon Valley" }));
-  const reach = screen.getByRole("group", { name: "How far from Silicon Valley" });
-  expect(within(reach).getByRole("button", { name: "Silicon Valley" })).toHaveAttribute("aria-pressed", "true");
+  await user.click(screen.getByRole("button", { name: "Add Bay Area" }));
+  const reach = screen.getByRole("group", { name: "How far from the Bay Area" });
+  expect(within(reach).getByRole("button", { name: "Bay Area" })).toHaveAttribute("aria-pressed", "true");
   expect(bar("Location")).toHaveAccessibleDescription(msg("profile-radar-pyramid-keeps", { kept: "20%", kept2: "4 roles" })); // 4 of 20: EM · staff · SV
   await user.click(within(reach).getByRole("button", { name: "United States" }));
   // The headline carries the share alone; the number is the bar's tooltip.
@@ -355,18 +355,18 @@ it("lands a returning user on the same walk with every step live and the Summary
   // The kinds on one row, the narrowing on its own.
   expect(within(fact("Career track")).getByText("Leading a team or hands-on")).toBeVisible();
   expect(fact("Discipline")).toHaveTextContent(/^Software/);
-  expect(fact("Location")).toHaveTextContent(/^In Silicon Valley or anywhere in the UK/);
+  expect(fact("Location")).toHaveTextContent(/^In the Bay Area or anywhere in the UK/);
   // No world picked keeps every world: said as such, never as "None yet".
   expect(fact("World")).toHaveTextContent("Any world");
 
   // Any step is one tap away, and the screen is the one they answered on.
   await user.click(stripButton("Location"));
-  expect(within(screen.getByRole("group", { name: "How far from Silicon Valley" })).getByRole("button", { name: "Silicon Valley" })).toHaveAttribute("aria-pressed", "true");
+  expect(within(screen.getByRole("group", { name: "How far from the Bay Area" })).getByRole("button", { name: "Bay Area" })).toHaveAttribute("aria-pressed", "true");
   await user.click(screen.getByRole("button", { name: "Remove United Kingdom" }));
   const review = screen.getByRole("region", { name: "Review changes" });
   expect(within(review).getByRole("button", { name: "Save" })).toBeVisible();
   // The preview counts from the same joint as the rail: every role this
-  // profile keeps is in Silicon Valley, so dropping the UK changes nothing,
+  // profile keeps is in the Bay Area, so dropping the UK changes nothing,
   // and it says so instead of "Updates when you save".
   expect(review).toHaveTextContent("No change when you save");
 });
@@ -392,7 +392,7 @@ it("a step opened with Adjust on the Profile Summary returns to it, and the tabs
 });
 
 it("names a not-interested pick that takes out most of a row picked on Which roles, and only that one", async () => {
-  /* Engineering managers, only: 4 in AI (Silicon Valley), 2 in logistics
+  /* Engineering managers, only: 4 in AI (Bay Area), 2 in logistics
      (UK). "Not interested in AI" takes 4 of those 6, a contradiction the
      step names; logistics takes 2 of 6, an ordinary narrowing it does not. */
   const engineers = ["engineering_management", "software_engineering", "infrastructure_sre",
@@ -618,7 +618,7 @@ it("level rungs count the roles your other answers keep, and a rung the answer r
   await screen.findByRole("complementary", { name: "Your progress" });
   await user.click(stripButton("Level"));
   const rung = (name: string) => screen.getAllByRole("button").find((button) => button.classList.contains("stage-cell") && button.textContent?.startsWith(name))!;
-  // Software engineers in Silicon Valley or the UK: 5 at Staff, 3 at Junior.
+  // Software engineers in the Bay Area or the UK: 5 at Staff, 3 at Junior.
   // (The catalog's market-wide counts are 7 and 2.)
   expect(rung("Staff")).toHaveTextContent("5 roles");
   expect(rung("Entry / Junior")).toHaveTextContent("3 roles");
@@ -648,7 +648,7 @@ it("a followed company not counted yet leaves the counts standing, and the rail 
 
 it("a company scanned only for other places is named on the Where step, never on the funnel card", async () => {
   // Acme lists only the places it is asked for, and was asked for the US:
-  // Silicon Valley is inside it, the UK is not.
+  // Bay Area is inside it, the UK is not.
   load.mockResolvedValue(catalog(RETURNING, { ...CELLS, scanned_places: { acme: ["united_states"] }, unplaced: 1234 }));
   const user = userEvent.setup();
   renderWalk();
@@ -733,7 +733,7 @@ it("a narrowing says the Board shrinks, and a failed preview leaves the review a
 
   // An answer for an older draft is never shown against a newer one.
   previewScope.mockRejectedValueOnce(new Error("offline"));
-  await user.click(screen.getByRole("button", { name: "Remove Silicon Valley" }));
+  await user.click(screen.getByRole("button", { name: "Remove Bay Area" }));
   await waitFor(() => expect(previewScope).toHaveBeenCalledTimes(2));
   expect(review).not.toHaveTextContent("Your radar goes from");
 });
@@ -839,13 +839,13 @@ it("where: the whole world is its own control, and a covered place cannot be add
   await user.click(stripButton("Location"));
 
   // No "Anywhere" reach inside a base row; Europe is one.
-  const reach = screen.getByRole("group", { name: "How far from United Kingdom" });
+  const reach = screen.getByRole("group", { name: "How far from the UK" });
   expect(within(reach).queryByRole("button", { name: "Anywhere" })).toBeNull();
   expect(within(reach).getByRole("button", { name: "Europe" })).toBeVisible();
 
   // A place already implied by a base is named as covered, not offered.
   await user.type(screen.getByLabelText("Add another place"), "silicon");
-  expect(screen.getByRole("button", { name: "Add Silicon Valley" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Add Bay Area" })).toBeDisabled();
   expect(screen.getByText("already added")).toBeVisible();
 
   // A place inside a base is offered, and picking it narrows that base to it.
@@ -871,7 +871,7 @@ it("where: the whole world is its own control, and a covered place cannot be add
   await user.click(screen.getByRole("button", { name: "Add United Kingdom" }));
   expect(screen.queryByRole("button", { name: "Remove Anywhere" })).toBeNull();
   expect(within(screen.getByRole("list", { name: "Your bases" })).getAllByRole("listitem")).toHaveLength(1);
-  expect(screen.getByRole("group", { name: "How far from United Kingdom" })).toBeVisible();
+  expect(screen.getByRole("group", { name: "How far from the UK" })).toBeVisible();
 });
 
 it("where: a city the place search finds is a base like any other, and a count that cannot price it waits for the save", async () => {
@@ -944,7 +944,7 @@ it("where: a city the draft names is counted before the save, from a read that n
   renderWalk();
   await screen.findByRole("complementary", { name: "Your progress" });
   await user.click(stripButton("Location"));
-  // Silicon Valley and the UK keep 11 of the 27 roles.
+  // Bay Area and the UK keep 11 of the 27 roles.
   expect(bar("Location")).toHaveAccessibleDescription(/11 roles/);
 
   await user.type(screen.getByLabelText("Add another place"), "stock");
@@ -977,9 +977,9 @@ it("where: a place a wider base covers is still clickable, and narrows that base
   await user.click(stripButton("Location"));
   await user.type(screen.getByLabelText("Add another place"), "silicon");
   expect(screen.getByText("in the US, choose to narrow to it")).toBeVisible();
-  await user.click(screen.getByRole("button", { name: "Narrow the US to Silicon Valley" }));
+  await user.click(screen.getByRole("button", { name: "Narrow the US to the Bay Area" }));
   const bases = screen.getByRole("list", { name: "Your bases" });
-  expect(within(bases).getByText("Silicon Valley only")).toBeVisible();
+  expect(within(bases).getByText("Bay Area only")).toBeVisible();
   expect(within(bases).queryByText("Anywhere in the US")).toBeNull();
 });
 
@@ -1369,7 +1369,7 @@ it("first-run setup starts blank, asks the three answers then the two optional o
   await user.click(screen.getByRole("button", { name: /^Staff/ }));
   await user.click(screen.getByRole("button", { name: "Continue" }));
   await user.type(screen.getByLabelText("Where are you based?"), "silicon");
-  await user.click(screen.getByRole("button", { name: "Add Silicon Valley" }));
+  await user.click(screen.getByRole("button", { name: "Add Bay Area" }));
   // Still on Location: Discipline has not been reached, so its layer is as
   // open as World's.
   expect(bar("Discipline")).toHaveAccessibleDescription(msg("profile-radar-pyramid-not-answered-yet", { choice: "yes" }));
@@ -1427,7 +1427,7 @@ async function setupToSummary(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: /^Staff/ }));
   await user.click(screen.getByRole("button", { name: "Continue" }));
   await user.type(screen.getByLabelText("Where are you based?"), "silicon");
-  await user.click(screen.getByRole("button", { name: "Add Silicon Valley" }));
+  await user.click(screen.getByRole("button", { name: "Add Bay Area" }));
   await user.click(screen.getByRole("button", { name: "Continue" }));
   await user.click(screen.getByRole("button", { name: "Skip" }));
   await user.click(screen.getByRole("button", { name: "Skip" }));
@@ -1455,7 +1455,7 @@ it("setup counts nothing on the rungs, the cards, the rail or the Summary, even 
   await user.click(screen.getByRole("button", { name: /^Staff/ }));
   await user.click(screen.getByRole("button", { name: "Continue" }));
   await user.type(screen.getByLabelText("Where are you based?"), "silicon");
-  await user.click(screen.getByRole("button", { name: "Add Silicon Valley" }));
+  await user.click(screen.getByRole("button", { name: "Add Bay Area" }));
   await user.click(screen.getByRole("button", { name: "Continue" }));
 
   expect(screen.getByRole("heading", { name: msg("profile-walk-steps-any-particular-roles") })).toBeVisible();
@@ -1545,7 +1545,7 @@ it("setup keeps an amount typed but not set when the person moves on, and Cancel
   await setupToSummary(user);
   // The first place is the United Kingdom: the editor opens in pounds.
   await user.click(screen.getByRole("button", { name: "Adjust location" }));
-  await user.click(screen.getByRole("button", { name: "Remove Silicon Valley" }));
+  await user.click(screen.getByRole("button", { name: "Remove Bay Area" }));
   await user.type(screen.getByLabelText("Where are you based?"), "united kingdom");
   await user.click(screen.getByRole("button", { name: "Add United Kingdom" }));
   await user.click(stripButton("Summary"));
@@ -1616,7 +1616,7 @@ it("a reload in setup opens the step it left, with every answer and the held flo
   renderSetup("summary");
   expect(await screen.findByRole("heading", { name: "Summary" })).toBeVisible();
   expect(fact("Career track")).toHaveTextContent(/^Leading a team/);
-  expect(fact("Location")).toHaveTextContent(/Silicon Valley/);
+  expect(fact("Location")).toHaveTextContent(/Bay Area/);
   expect(fact("Minimum base")).toHaveTextContent("$180,000");
   expect(save).not.toHaveBeenCalled();
 
@@ -1675,7 +1675,7 @@ it("a failed setup save stays on the companies step instead of landing on an emp
   await user.click(screen.getByRole("button", { name: /^Staff/ }));
   await user.click(screen.getByRole("button", { name: "Continue" }));
   await user.type(screen.getByLabelText("Where are you based?"), "silicon");
-  await user.click(screen.getByRole("button", { name: "Add Silicon Valley" }));
+  await user.click(screen.getByRole("button", { name: "Add Bay Area" }));
   await user.click(screen.getByRole("button", { name: "Continue" }));
   await user.click(screen.getByRole("button", { name: "Skip" }));
   await user.click(screen.getByRole("button", { name: "Skip" }));
@@ -1725,7 +1725,7 @@ it("a shut Continue says beside it what opens it, on each answer that decides", 
   const where = "Add at least one place to continue.";
   shut(where);
   await user.type(screen.getByLabelText("Where are you based?"), "silicon");
-  await user.click(screen.getByRole("button", { name: "Add Silicon Valley" }));
+  await user.click(screen.getByRole("button", { name: "Add Bay Area" }));
   open(where);
 
   // Taking the last answer back shuts Continue again, with its reason.
@@ -1768,7 +1768,7 @@ it("an optional step says so, and offers Skip beside Continue until the step nar
   await user.click(screen.getByRole("button", { name: /^Staff/ }));
   await user.click(screen.getByRole("button", { name: "Continue" }));
   await user.type(screen.getByLabelText("Where are you based?"), "silicon");
-  await user.click(screen.getByRole("button", { name: "Add Silicon Valley" }));
+  await user.click(screen.getByRole("button", { name: "Add Bay Area" }));
   expect(optional()).toBe(false);
   await user.click(screen.getByRole("button", { name: "Continue" }));
 
@@ -1849,7 +1849,7 @@ it("the locked tabs say on screen why they are locked, until the first three are
   await user.click(screen.getByRole("button", { name: /^Staff/ }));
   await user.click(screen.getByRole("button", { name: "Continue" }));
   await user.type(screen.getByLabelText("Where are you based?"), "silicon");
-  await user.click(screen.getByRole("button", { name: "Add Silicon Valley" }));
+  await user.click(screen.getByRole("button", { name: "Add Bay Area" }));
 
   expect(screen.queryByText(reason)).toBeNull();
   for (const tab of within(strip()).getAllByRole("tab")) {
@@ -1865,7 +1865,7 @@ it("Continue past the three that decide goes back to the first one still open", 
   await screen.findByRole("complementary", { name: "Your progress" });
   await user.click(stripButton("Location"));
   await user.type(screen.getByLabelText("Where are you based?"), "silicon");
-  await user.click(screen.getByRole("button", { name: "Add Silicon Valley" }));
+  await user.click(screen.getByRole("button", { name: "Add Bay Area" }));
   await user.click(screen.getByRole("button", { name: "Continue" }));
   expect(screen.getByRole("heading", { name: "What kind of role are you looking for?" })).toHaveFocus();
 });

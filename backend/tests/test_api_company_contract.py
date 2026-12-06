@@ -30,6 +30,7 @@ from sqlalchemy import func, select
 from tests.api_errors import said
 from tests.company_contract_seed import seed_company_contract
 from tracker import board_resolve, company_discovery
+from tracker.api import scan_requests
 from tracker.api.routers import companies as companies_router
 from tracker.api.schemas import companies as contract
 from tracker.company_discovery import COMPANY_DISCOVERY
@@ -75,13 +76,13 @@ async def spawned(db_session, monkeypatch, no_escape) -> Spawned:
         return True
 
     monkeypatch.setattr(companies_router.job_requests, "ring_role_discovery", record)
-    real_ring = companies_router.scan_requests.ring
+    real_ring = scan_requests.ring
 
     async def ring(session, *, requested_by):
         calls.dispatched += 1
         await real_ring(session, requested_by=requested_by)
 
-    monkeypatch.setattr(companies_router.scan_requests, "ring", ring)
+    monkeypatch.setattr(scan_requests, "ring", ring)
     await seed_company_contract(db_session)
     return calls
 
@@ -363,7 +364,7 @@ async def test_the_register_row_says_the_family_and_reason_of_a_pending_company(
     async def no_first_scans(_session, _rows):
         return None
 
-    monkeypatch.setattr(companies_router, "_start_first_scans", no_first_scans)
+    monkeypatch.setattr(companies_router, "start_first_scans", no_first_scans)
     response = await api_client.post(
         "/api/companies", json={"name": "Acme", "careers_url": "https://jobs.acme.example/"})
     assert response.status_code in (200, 201), response.text

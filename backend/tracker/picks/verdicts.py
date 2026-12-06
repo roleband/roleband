@@ -34,6 +34,7 @@ from sqlalchemy import Select, func, not_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from tracker.db.ids import among
 from tracker.db.models import Favorite, Job, JobFeedback, PickRun, PickVerdict, Pursuit
 from tracker.picks import queue
 from tracker.picks.brief import BriefBody, item_ids
@@ -247,15 +248,15 @@ async def reactions_of(session: AsyncSession, job_ids: list[int]) -> dict[int, R
         return {}
     found: dict[int, Reaction] = {}
     for job_id, at in (await session.execute(
-        select(Favorite.job_id, Favorite.created_at).where(Favorite.job_id.in_(job_ids))
+        select(Favorite.job_id, Favorite.created_at).where(among(Favorite.job_id, job_ids))
     )).all():
         found[job_id] = Reaction("saved", at)
     for job_id, at in (await session.execute(
-        select(Pursuit.job_id, Pursuit.created_at).where(Pursuit.job_id.in_(job_ids))
+        select(Pursuit.job_id, Pursuit.created_at).where(among(Pursuit.job_id, job_ids))
     )).all():
         found[job_id] = Reaction("pursued", at)
     for row in (await session.scalars(
-        select(JobFeedback).where(JobFeedback.job_id.in_(job_ids), JobFeedback.verdict == "dismissed")
+        select(JobFeedback).where(among(JobFeedback.job_id, job_ids), JobFeedback.verdict == "dismissed")
     )).all():
         found[row.job_id] = Reaction("not_for_me", row.created_at, row.reason, row.reason_text)
     return found
@@ -302,7 +303,7 @@ async def standing_picks_of(session: AsyncSession, job_ids: list[int]) -> dict[i
         return {}
     rows = (await session.scalars(
         select(PickVerdict).where(
-            PickVerdict.job_id.in_(job_ids), PickVerdict.trial.is_(False), PickVerdict.superseded_at.is_(None),
+            among(PickVerdict.job_id, job_ids), PickVerdict.trial.is_(False), PickVerdict.superseded_at.is_(None),
             PickVerdict.verdict == "pick",
         )
     )).all()
@@ -395,20 +396,42 @@ async def picks_since(session: AsyncSession, since: datetime) -> list[Listed]:
 
 
 async def reacted_since(session: AsyncSession, since: datetime | None, *, limit: int = 100) -> list[Listed]:
-    """Picks and near misses that stand and that the person reacted to after
-    `since` (ever, when None), newest reaction first."""
-    rows = (await session.execute(
-        select(PickVerdict, Job)
+    """Picks and near misses the person reacted to after `since` (ever, when
+    None), newest reaction first.
+
+    A reaction stays here until a run relays it, so a later verdict on the same
+    posting cannot drop it: a pass supersedes the near miss it followed, and the
+    reaction to that near miss is still the person's answer to being shown it.
+    The posting's judgement must still stand as a whole, which a newer verdict
+    leaves standing and the person's own Remove does not: once they clear their
+    brief, every row is ended at once and nothing of it is relayed.
+    """
+    standing = (await session.execute(
+        select(PickVerdict.job_id, Job)
         .join(Job, Job.id == PickVerdict.job_id)
+        .where(PickVerdict.trial.is_(False), PickVerdict.superseded_at.is_(None))
+    )).all()
+    jobs = {job_id: job for job_id, job in standing}
+    reactions = await reactions_of(session, list(jobs))
+    pending = [
+        job_id for job_id, reaction in reactions.items()
+        if job_id in jobs and (since is None or reaction.at > since)
+    ]
+    if not pending:
+        return []
+    judged = (await session.scalars(
+        select(PickVerdict)
         .where(
-            PickVerdict.trial.is_(False), PickVerdict.superseded_at.is_(None),
+            PickVerdict.trial.is_(False), among(PickVerdict.job_id, pending),
             PickVerdict.verdict.in_(("pick", "near_miss")),
         )
+        .order_by(PickVerdict.created_at.desc(), PickVerdict.id.desc())
     )).all()
-    reactions = await reactions_of(session, [job.id for _, job in rows])
+    newest: dict[int, PickVerdict] = {}
+    for verdict in judged:
+        newest.setdefault(verdict.job_id, verdict)
     reacted = [
-        Listed(verdict, job, reactions[job.id]) for verdict, job in rows
-        if job.id in reactions and (since is None or reactions[job.id].at > since)
+        Listed(verdict, jobs[job_id], reactions[job_id]) for job_id, verdict in newest.items()
     ]
     reacted.sort(key=lambda item: (item.reaction.at if item.reaction else since, item.job.id), reverse=True)
     return reacted[:limit]

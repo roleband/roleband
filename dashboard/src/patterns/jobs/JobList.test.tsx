@@ -55,7 +55,7 @@ describe("JobList", () => {
     expect(visible).toBe("Base");
     // A voice user says the words on screen, so the name has to contain them.
     expect(sort.getAttribute("aria-label")).toContain(visible);
-    expect(sort.querySelector("abbr")).toHaveAttribute("title", "Base salary");
+    expect(sort.querySelector(".ui-abbr-tip")).toHaveTextContent(/^Base salary$/);
     await userEvent.setup().click(sort);
     expect(sorted).toEqual(["base_pay"]);
     // A column without a short form keeps its own name.

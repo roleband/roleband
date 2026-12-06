@@ -111,9 +111,8 @@ picks-onboard-step-arrive = 首选会出现在这里
 picks-onboard-say = 在你的助手中说这句话
 picks-onboard-works-with = 适用于 Claude Code 和 Codex
 picks-onboard-sentence = 运行 `roleband connect --apply`，然后设置我的首选。
-picks-onboard-sentence-connected = 设置我的首选
+picks-onboard-sentence-connected = 在 RoleBand 中设置我的首选
 picks-onboard-waiting = 正在等待你的助手
-picks-onboard-connected = { $host } 已连接。它保存的内容会显示在这里。
 picks-onboard-terminal = 或在终端中运行命令
 picks-onboard-footnote = 大约十分钟，使用你现有的套餐。它让你的助手无需询问即可运行 roleband。你的简历和它阅读的{ -role }会发送给你助手所用的模型。
 picks-onboard-in-terminal = 在终端中，针对
@@ -121,27 +120,19 @@ picks-onboard-terminal-host = 助手
 picks-onboard-in-host = 在 { $host } 中
 picks-onboard-back = 返回一句话
 picks-onboard-access = 让你的助手读取你的{ -role }并保存首选。
-picks-onboard-under-way = 设置正在进行
-picks-onboard-under-way-line = { $host } 会提问。它保存的内容会显示在这里。
-picks-onboard-row = { $step ->
-    [connect] { $host } 已连接
-    [background] 你的背景
-    [situation] 你目前的处境
-    [bar] 什么会让你行动
-    [rules] 硬性规则
-    [tradeoffs] 你愿意如何取舍
-    [targets] 想去和想避开的公司
-    [calibration] 先看看真实的{ -role }
-    [budget] 你希望多久收到一次消息
-    [confirm] 复述你在寻找什么
-    [trial] 在今天开放的{ -role }上先试一次
-   *[routine] 设定每天运行的检查
+picks-onboard-progress = 设置进度
+picks-onboard-starting-lead = { $host } 正在开始。
+picks-onboard-starting = { $lead }它的第一个问题会出现在你的对话中。
+picks-onboard-knowing-lead = { $host } 正在了解你。
+picks-onboard-knowing = { $lead }请在你的对话中回答。
+picks-onboard-reading-lead = { $host } 正在阅读你的{ -role }。
+picks-onboard-reading = { $lead }检查结束后，首选会出现在这里。
+picks-onboard-reading-count = { $total ->
+   *[other] 共 { $total } 个{ -role }，已阅读
 }
-picks-onboard-row-now = { $step ->
-    [trial] 正在试运行
-    [routine] 正在设置
-   *[other] 正在询问
+picks-onboard-quiet = 设置正在你的对话中等待。
+picks-onboard-carry-on = { $host ->
+    [claude-code] 在 Claude Code 中说这句话以继续
+    [codex] 在 Codex 中说这句话以继续
+   *[other] 在你的助手中说这句话以继续
 }
-picks-onboard-row-waits = 等待首次扫描
-picks-onboard-row-saved = 已保存
-picks-onboard-resume = 关闭了对话？任何对话都可以继续：

@@ -24,6 +24,7 @@ script fetches. Exit codes:
     1  BEHIND: a newer Postgres minor or pgvector patch is out, or the major has reached its end of life
     2  PIN BROKEN: the manifest disagrees with the wheel pins or with its own source URLs
     3  UNKNOWN: an upstream list could not be read and nothing else is behind; no verdict
+   70  CRASHED: the check itself failed; its traceback is on stderr (`scripts.freshness`)
 
 Usage (from `backend/`):
 
@@ -38,7 +39,6 @@ import argparse
 import json
 import os
 import re
-import sys
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -49,6 +49,7 @@ from typing import Any
 import httpx
 
 from scripts import upstream_http
+from scripts.freshness import exit_with
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = "backend/tracker/platform/pgcontrib/manifest.json"
@@ -264,4 +265,4 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] = os.envi
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    exit_with(main)

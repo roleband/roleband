@@ -1,34 +1,36 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { aiAccessDialogTuningTheRadar, aiAssistantsCardAllowAssistantAppsToConnect } from "../../copy/gen/ai";
 import {
   picksHost,
   picksOnboardAccess,
   picksOnboardBack,
-  picksOnboardConnected,
+  picksOnboardCarryOn,
   picksOnboardCount,
   picksOnboardFootnote,
   picksOnboardHeadline,
   picksOnboardInHost,
   picksOnboardInTerminal,
+  picksOnboardKnowing,
+  picksOnboardKnowingLead,
   picksOnboardLine,
+  picksOnboardProgress,
+  picksOnboardQuiet,
+  picksOnboardReading,
+  picksOnboardReadingCount,
+  picksOnboardReadingLead,
   picksOnboardReasonMore,
   picksOnboardReasonMoreLead,
   picksOnboardReasonWork,
   picksOnboardReasonWorkLead,
-  picksOnboardResume,
-  picksOnboardRow,
-  picksOnboardRowNow,
-  picksOnboardRowSaved,
-  picksOnboardRowWaits,
   picksOnboardSay,
   picksOnboardSentence,
   picksOnboardSentenceConnected,
+  picksOnboardStarting,
+  picksOnboardStartingLead,
   picksOnboardStepArrive,
   picksOnboardStepSay,
   picksOnboardTerminal,
   picksOnboardTerminalHost,
-  picksOnboardUnderWay,
-  picksOnboardUnderWayLine,
   picksOnboardWaiting,
   picksOnboardWorksWith,
 } from "../../copy/gen/picks";
@@ -39,66 +41,35 @@ import { errorText } from "../../api/errorText";
 import { useMissionStats } from "../../context/MissionState";
 import { useVisibleInterval } from "../../hooks/useVisibleInterval";
 import { Onboarding } from "../../patterns/onboarding/Onboarding";
-import { AssistantMark, Button, CopyField, Icon, Msg, Select, Switch, useToast } from "../../ui";
+import { AssistantMark, Button, CopyField, Msg, Select, Switch, useToast } from "../../ui";
+import { latestCaller, setupView, type SetupView } from "./setupProgress";
 import "./top-picks-onboarding.css";
 
 /** How often onboarding reads what the conversation has saved, and whether
  *  an assistant has connected, while it is on screen. */
 export const ONBOARD_POLL_MS = 3_000;
 
-type Setup = PicksState["setup"];
-type SetupStepId = Setup["next_step"];
 type App = AgentAccessState["apps"][number];
 /** The assistants `roleband connect` sets up. */
 type Host = AgentAccessState["connect"][number]["host"];
 
 const HOSTS: readonly Host[] = ["claude-code", "codex"];
 
-/** A stage of setup as onboarding lists it: saved, the one the conversation
- *  is at, waiting for roles to exist, or the one after the current stage. */
-export type SetupRow = { id: Exclude<SetupStepId, "done">; state: "saved" | "now" | "waits" | "next" };
-
-/** The stages onboarding lists, in order: every saved one, every one that
- *  waits for the first scan wherever it falls, the one the conversation is
- *  at, and the one after it. The rest stay unnamed until the conversation
- *  reaches them. */
-export function setupRows(setup: Setup): SetupRow[] {
-  const rows: SetupRow[] = [];
-  let named = false;
-  for (const step of setup.steps) {
-    if (step.id === "done") break;
-    if (setup.deferred.includes(step.id) && !step.done) rows.push({ id: step.id, state: "waits" });
-    else if (named) continue;
-    else if (step.done) rows.push({ id: step.id, state: "saved" });
-    else if (step.id === setup.next_step) rows.push({ id: step.id, state: "now" });
-    else {
-      rows.push({ id: step.id, state: "next" });
-      named = true;
-    }
-  }
-  return rows;
-}
-
-/** The assistant with an app connected, in the order Settings lists them. */
+/** The assistant whose own files say it is connected, in the order Settings
+ *  lists them. The files are all it reads: a host stays installed while
+ *  assistant apps may not connect, so this is no answer to whether one can. */
 function connectedHost(access: AgentAccessState | null): Host | null {
   return HOSTS.find((host) => access?.apps.some((app) => app.app === host && app.connection === "connected")) ?? null;
 }
 
-/** The app that called most recently: the one holding the conversation. */
-function latestCaller(apps: readonly App[]): App["app"] | null {
-  let latest: App | null = null;
-  for (const app of apps) {
-    if (app.last_call_at && (!latest?.last_call_at || app.last_call_at > latest.last_call_at)) latest = app;
-  }
-  return latest?.app ?? null;
-}
-
 /* Top picks before it is set up: the Onboarding pattern in two steps. Step 1
    is one sentence the person says in their assistant, which connects it and
-   starts the setup conversation there; Terminal is the quiet fallback. The
-   screen mirrors what the conversation saves, read from `GET /api/picks/state`
-   while it is on screen, and gives way to the list (step 2) once the checks
-   are set up. Nothing here asks the person a question of its own. */
+   starts the setup conversation there; Terminal is the quiet fallback. While
+   setup goes on in the assistant, read from `GET /api/picks/state` and the
+   assistants' last calls while it is on screen, the steps become a line of
+   progress (setupProgress.ts decides where it stands); every detail stays in
+   the chat. It gives way to the list (step 2) once the checks are set up.
+   Nothing here asks the person a question of its own. */
 export function TopPicksOnboarding({ picks, onPicksChange }: {
   picks: PicksState;
   onPicksChange: (next: PicksState) => void;
@@ -109,7 +80,10 @@ export function TopPicksOnboarding({ picks, onPicksChange }: {
   // slower than the interval still answer.
   const started = useRef({ picks: 0, access: 0 });
   const answered = useRef({ picks: 0, access: 0 });
+  // The clock the live checks read, moved on with each read.
+  const [now, setNow] = useState(() => Date.now());
   const poll = useCallback(() => {
+    setNow(Date.now());
     const picksRead = ++started.current.picks;
     api.picksState()
       .then((next) => {
@@ -135,27 +109,60 @@ export function TopPicksOnboarding({ picks, onPicksChange }: {
     setAccess(next);
   }, []);
 
+  // Where the mark was last drawn: it never moves back.
+  const shown = useRef(0);
+  const view = setupView({
+    setup: picks.setup, apps: access?.apps ?? null, reading: picks.reading, now, previous: shown.current,
+  });
+  useEffect(() => {
+    shown.current = view.state === "first" ? 0 : view.at;
+  });
+
   const steps = [picksOnboardStepSay(), picksOnboardStepArrive()];
-  if (picks.setup.started) {
-    const host = picksHost({ host: latestCaller(access?.apps ?? []) ?? "" });
+  if (view.state !== "first") {
+    const caller = latestCaller(access?.apps ?? []);
+    const host = picksHost({ host: caller ?? "" });
+    const own = isHost(caller) ? caller : null;
+    const quiet = view.state === "quiet";
     return (
       <Onboarding
-        headline={picksOnboardUnderWay()}
-        line={picksOnboardUnderWayLine({ host })}
+        className="picks-onboard"
+        headline={picksOnboardHeadline()}
+        line={picksOnboardLine()}
+        picture={<PickPicture view={view} />}
         steps={steps}
-        current={0}
+        current={1}
+        progress={{
+          at: view.at,
+          label: picksOnboardProgress(),
+          quiet,
+          mark: own
+            ? <AssistantMark app={own} display={picksHost({ host: own })} size={14} lit={!quiet} />
+            : <i className="picks-picture-glow" />,
+          status: <SetupStatus view={view} host={host} />,
+        }}
+        footnote={view.state === "reading" ? undefined : picksOnboardFootnote()}
       >
         {access && setupRefused(access) && <AccessLine access={access} onAccess={saved} />}
-        <SetupRows setup={picks.setup} host={host} />
-        <div className="picks-onboard-resume">
-          <span>{picksOnboardResume()}</span>
-          <CopyField text={picksOnboardSentenceConnected()} className="picks-onboard-resume-field" />
-        </div>
+        {quiet && (
+          <>
+            <div className="picks-onboard-say">
+              <span className="picks-onboard-label">{picksOnboardCarryOn({ host: caller ?? "other" })}</span>
+              {own && (
+                <span className="picks-onboard-marks" aria-hidden="true">
+                  <AssistantMark app={own} display={picksHost({ host: own })} size={16} />
+                </span>
+              )}
+            </div>
+            <CopyField text={picksOnboardSentenceConnected()} />
+          </>
+        )}
       </Onboarding>
     );
   }
   return (
     <Onboarding
+      className="picks-onboard"
       headline={picksOnboardHeadline()}
       line={picksOnboardLine()}
       picture={<PickPicture />}
@@ -168,8 +175,27 @@ export function TopPicksOnboarding({ picks, onPicksChange }: {
   );
 }
 
+function isHost(app: App["app"] | null): app is Host {
+  return HOSTS.some((host) => host === app);
+}
+
+/** The line under the progress: who is at work and where to answer, or that
+ *  setup waits in the chat. */
+function SetupStatus({ view, host }: { view: Exclude<SetupView, { state: "first" }>; host: string }) {
+  switch (view.state) {
+    case "starting":
+      return <Msg of={picksOnboardStarting} elems={{ lead: <b>{picksOnboardStartingLead({ host })}</b> }} />;
+    case "knowing":
+      return <Msg of={picksOnboardKnowing} elems={{ lead: <b>{picksOnboardKnowingLead({ host })}</b> }} />;
+    case "reading":
+      return <Msg of={picksOnboardReading} elems={{ lead: <b>{picksOnboardReadingLead({ host })}</b> }} />;
+    case "quiet":
+      return picksOnboardQuiet();
+  }
+}
+
 /** Step 1's action: the sentence to say, or the command for Terminal, and
- *  under it whether an assistant has connected. */
+ *  under it that setup waits in the assistant. */
 function Invitation({ access, onAccess }: {
   access: AgentAccessState | null;
   onAccess: (next: AgentAccessState) => void;
@@ -196,9 +222,9 @@ function Invitation({ access, onAccess }: {
         </>
       )}
       <div className="picks-onboard-foot">
-        <p className={`picks-onboard-live${connected ? " is-connected" : ""}`} role="status">
+        <p className="picks-onboard-live" role="status">
           <i aria-hidden="true" />
-          {connected ? picksOnboardConnected({ host: picksHost({ host: connected }) }) : picksOnboardWaiting()}
+          {picksOnboardWaiting()}
         </p>
         {!connected && !terminal && (
           <Button variant="link" onClick={() => setTerminal(true)}>{picksOnboardTerminal()}</Button>
@@ -284,56 +310,57 @@ function TerminalLines({ access, onBack }: { access: AgentAccessState | null; on
   );
 }
 
-/** What the conversation has saved, stage by stage, as it saves it. */
-function SetupRows({ setup, host }: { setup: Setup; host: string }) {
-  return (
-    <ol className="picks-setup-rows">
-      {setupRows(setup).map((row) => (
-        <li key={row.id} className={`picks-setup-row is-${row.state}`} aria-current={row.state === "now" ? "step" : undefined}>
-          <span className="picks-setup-mark" aria-hidden="true">
-            {row.state === "saved" && <Icon name="check" size={13} />}
-          </span>
-          <b>{picksOnboardRow({ step: row.id, host })}</b>
-          <span>
-            {row.state === "now" && picksOnboardRowNow({ step: row.id })}
-            {row.state === "waits" && picksOnboardRowWaits()}
-            {row.state === "saved" && <span className="sr-only">{picksOnboardRowSaved()}</span>}
-          </span>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
 /** The number of dots in the picture's field, and the few of them lit. */
 const DOTS = 180;
 const LIT = new Set([27, 76, 113]);
+
+/** Each dot's look while a run is read: those before the one being read are
+ *  read and dim but the picks stay lit, the one being read is bright, the rest
+ *  wait. A run's roles are spread over the whole field. */
+function readDot(i: number, read: number, total: number): string | undefined {
+  const upTo = Math.round((read / total) * DOTS);
+  if (i === upTo) return "is-now";
+  if (i > upTo) return undefined;
+  return LIT.has(i) ? "is-lit" : "is-read";
+}
 
 /* The picture: today's new roles as a field of dots with a few lit, an arrow,
    and a pick drawn as the row it will be, with blank bars for its title and
    facts and two reasons anyone can read as their own. It shows the shape of
    the result, never a sample of a role. Before any new role is counted today
-   the figure and its caption are left out, and the field stands alone. */
-function PickPicture() {
+   the figure and its caption are left out, and the field stands alone. While
+   an assistant is at setup the arrow marches; while it reads a run the field
+   is read in order under the count of roles read, and the card is lit. */
+function PickPicture({ view }: { view?: SetupView }) {
   const count = useMissionStats()?.new_today ?? 0;
+  const reading = view?.state === "reading" ? view : null;
+  const moving = view !== undefined && view.state !== "quiet" && view.state !== "first";
   return (
     <div className="picks-picture">
       <div className="picks-picture-field">
-        {count > 0 && (
+        {reading ? (
+          <p className="picks-picture-count">
+            <span className="picks-picture-figure">{F(reading.read)}</span>
+            <span>{picksOnboardReadingCount({ total: reading.total })}</span>
+          </p>
+        ) : count > 0 && (
           <p className="picks-picture-count">
             <span className="picks-picture-figure">{F(count)}</span>
             <span>{picksOnboardCount({ count })}</span>
           </p>
         )}
         <div className="picks-picture-dots" aria-hidden="true">
-          {Array.from({ length: DOTS }, (_, i) => <i key={i} className={LIT.has(i) ? "is-lit" : undefined} />)}
+          {Array.from({ length: DOTS }, (_, i) => (
+            <i key={i} className={reading ? readDot(i, reading.read, reading.total) : LIT.has(i) ? "is-lit" : undefined} />
+          ))}
         </div>
       </div>
-      <svg className="picks-picture-arrow" viewBox="0 0 72 24" aria-hidden="true">
-        <path d="M2 12h64" />
+      <svg className={`picks-picture-arrow${moving ? " is-moving" : ""}`} viewBox="0 0 72 24" aria-hidden="true">
+        {/* Marching, the shaft stops short of the head so no dash runs into it. */}
+        <path className="picks-picture-shaft" d={moving ? "M2 12h60" : "M2 12h64"} />
         <path d="m60 6 6 6-6 6" />
       </svg>
-      <div className="picks-picture-card">
+      <div className={`picks-picture-card${reading ? " is-reading" : ""}`}>
         <div className="picks-picture-card-head" aria-hidden="true">
           <i className="picks-picture-glow" />
           <span className="picks-picture-label">{shellNavTopPicks()}</span>

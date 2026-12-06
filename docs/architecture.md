@@ -899,6 +899,47 @@ restores its prior binding. Both directions withhold closure authority for
 the first run. These operations are available through the API; recipe binding
 without a comparison still refuses an adapter-collected company.
 
+A company that moves its roles to another job board leaves its page gone from
+its address (`board_missing`) or listing nothing. `board_relocate.find_moved_board`
+looks for the new board: the board the company's careers page names, then the
+company's name on Ashby, Greenhouse, Workable, Lever and SmartRecruiters, a
+guess counting only if its roles overlap what RoleBand read there. Where a
+family's probe only proves a board is there (Lever, SmartRecruiters), a board
+that answers is read the way a scan reads it (`board_relocate.read_listing`),
+at most 500 roles. A board read only in part (past that limit, cut by the
+adapter's own page ceiling, or with a page lost) can still be suggested on its
+titles, but its titles never move it on a guess: the part read cannot show that
+the company's roles are half of the board, and a shorter listing only flatters
+that share. A role that board lists in the same words can still move it, as
+below. A guess that another guess matched exactly moves the company no way at
+all, by titles or by a role's words: which of two equally alike boards wins is
+the order they happened to be tried in, so one is suggested and the answer
+stays the person's. The company's own careers page is fetched whoever asked,
+since reading it is how a move is found at all; each provider's board route is
+a listing request, so `source_policy.may_ask_board` decides that read: a search
+nobody started never asks a source read at its user's direction whether a board
+is there. A gone page rings a Coverage notice that offers the board found, and
+the person's answer is `PUT /api/companies/{company}/board`.
+An empty page rings nothing, since it is far more often a company between
+openings. The `board_moves` post-pass (`workflows/board_moves.py`) searches for
+both on its own, for companies the run read, once a week at most, and moves a
+company without asking only when `board_relocate.moves_on_its_own` holds
+([0035](decisions/0035-a-moved-careers-page-is-followed-without-asking.md)),
+or, where the titles fall short, when the found board lists one of the roles
+the company left open in the same words, judged by duplicate detection's
+scorer (`workflows.moved_roles`,
+[0036](decisions/0036-a-role-in-the-same-words-moves-its-company.md)).
+Either way the move is `company_store.record_board_move`: the old binding
+retires and the new one is seeded with closure withheld, so the old board's
+postings close by the ordinary rule once the new one is read in full. A role the
+new board lists again appears while its old posting is still open. When the
+detector checks the new posting, an old posting whose every board retired before
+the new one appeared, and that nothing has seen since, counts as gone from its
+last sighting (`lineage.detect._listing_ended`): the pair is a repost, not a
+duplicate, and it links on its own when it passes the ordinary scoring rules
+(`lineage.score.score_pair`), so the role keeps its history. A pair the scoring
+gates or demotes is rejected or waits for review as any other.
+
 ### Table ownership
 
 **Table ownership.** Every table is claimed once in
@@ -1302,7 +1343,8 @@ this account only, never parsed and never returned by any route
 The mode is the `top_picks` row of `app_settings` (`settings_store.py`): its
 state (`never_set_up`, `on` or `off`), when it was last turned on, the
 assistant that runs the check and when, the daily limit, when the person last
-opened Top picks, and the highest brief revision a removed brief held. Every
+opened Top picks, and the revisions a removed brief and a dropped scope held,
+which the next of each starts past. Every
 write of the picks tables holds one advisory lock (`picks/lock.py`) from
 before its first read until its commit, so a version number, the one active
 brief and a run's queue are each decided by one writer; a write that also
@@ -1335,11 +1377,10 @@ work mode.
 
 **The queue is a query.** Each run takes its own ranked slice
 (`picks/queue.py`). The query starts
-from the Board's own visible set (`apply_job_filters` with the open roles and
-the hidden companies: in scope, at a followed company, not marked Not for me,
-one row per place set), so the judge never reads a posting the Board would
-not show, and narrows it in three steps: the newest posting the Board shows of
-each duplicate stack; no posting whose case is closed, because it or another
+from the open roles in the top picks scope (`apply_job_filters` with the
+scope's gate in place of `jobs.in_scope`: at a followed company, not hidden,
+not marked Not for me, one row per place set), and narrows it in three steps:
+the newest posting the scope admits of each duplicate stack; no posting whose case is closed, because it or another
 posting of its stack or place set has a verdict for its current text
 (`content_hash`) that stands; and no posting a checkable rule rules out. A
 newer brief takes a second look only where its change could turn the answer:
@@ -1355,6 +1396,21 @@ role the rules leave, judged or not, up to 30, and its verdicts are kept
 apart. `queue.volume` reads the rules against the last 21 days of arrivals,
 for the expected daily volume and the share each rule removes.
 
+**The top picks scope** (`picks/scope.py`, decision
+[0037](decisions/0037-top-picks-reads-its-own-scope.md)) holds the Board's
+axes (roles of each kind, levels, unstated levels, places and their excepted
+places, domains) and its own work modes, in `app_settings`
+(`top_picks_scope`). Until top picks first writes (`brief.patch`,
+`picks.begin`, `picks.scope.patch`) it reads as the Board's, live, through
+`jobs.in_scope`; that first write stores a copy, and from then on the gate is
+`job_scope_expr` over the scope's own values with the learned exclusions. A
+scan keeps as a role only what the Board admits (`workflows/collection.py`),
+so a scope wider than the Board reaches the roles RoleBand holds;
+`not_collected` counts the inventory postings it would admit beside them.
+`picks.scope.patch` changes it by values added and removed, with a dry run and
+the change that undoes it; `picks.preflight` compares it with the brief, the
+followed companies and the open roles, and answers typed issues with counts.
+
 **Runs and verdicts.** `picks.begin` opens a run with its queue (each
 posting's id and content hash) and the active brief's version, and answers
 what the judge needs in one call: the brief, this month's picks, the person's
@@ -1362,6 +1418,10 @@ reactions since the last run and the first postings. `picks.next` hands out
 a further batch, `picks.decide` records up to 50 verdicts and `picks.finish`
 closes the run, `finished` or `stopped` with a note. Batch answers, including
 first-batch replays, and new verdicts recheck the queue under the run's brief.
+If the active brief changes, batch requests return `brief_changed` in the
+error details. They record no handoffs, and the assistant can still close the
+run as `stopped`. The bundled routine applies reactions after the last batch's
+verdicts and before it closes the run.
 The engine treats a run as abandoned after two hours and closes it when the
 same assistant starts another. A closed run refuses batches, including a replay of the first
 batch, and accepts no new writes. Routine runs share a limit for each local
@@ -1407,11 +1467,18 @@ uses `PUT /api/picks/mode`.
 lock it deletes every file in the `documents` directory, every reading and
 document row and every version of the brief; clears the reasons and notes of
 past verdicts and runs, ending the verdicts that stand, since a reason quotes
-the person's own facts; closes a run still open as abandoned; deletes the
-receipts of the writes whose answers carry the background or the brief
-(`receipts.forget`, the one place a receipt is deleted, so `command_receipts`
-is `operational`); and returns the mode to never set up. Saved roles, Not for
-me marks, postings, runs and verdict rows stay. Files go before rows. A Remove
+the person's own facts; closes a run still open as abandoned; drops the stored
+copy of the top picks scope, so the scope follows the Board again and a setup
+after it copies the Board as it stands then, keeping the dropped revision as a
+floor, as it does the brief's, so a change stated against the scope before a
+Remove is refused rather than applied to that copy; deletes the receipts and the
+Activity rows of the writes that saved something about the person, the
+background, its documents, the brief and the scope (`receipts.forget` and
+`activity.forget`, the one place each is deleted, so neither `command_receipts`
+nor `agent_activity` is append only), since a receipt repeats the whole answer
+and a change's row lists the values it wrote; and returns the mode to never set
+up. Saved roles, Not for me marks, postings, runs and verdict rows stay, as do
+the Activity rows of every other operation. Files go before rows. A Remove
 that fails after deleting the files leaves no CV on disk, only rows naming
 files that are gone; one that fails while deleting them leaves the file it
 could not delete and those it had not reached. Either way every row stays,
@@ -1427,20 +1494,29 @@ leaves the pick rows, which name only the posting; the stall row goes with the
 mode. While the mode is on the daily digest is not written. The kinds and their
 words are in [copy.md](copy.md).
 
-**What the app reads.** `GET /api/jobs?top_picks=true` is the Radar's own list
-with one condition more: the role is a pick that stands and no current hard
-rule rules it out. Every filter, the search, each sort and the paging work as
-on the Radar; Newest orders by when the pick was made, and each row carries
+**What the app reads.** `GET /api/jobs?top_picks=true` is the Radar's list
+over the top picks scope, with one condition more: the role is a pick that
+stands and no current hard rule rules it out. The scope is the one the judge
+read (`picks/scope.row_gate` in place of `jobs.in_scope`, asked of the row and
+of the peers that may represent its place set), so a pick the person's wider
+net reached is listed where they read their picks, whatever the Board's filters
+hide; a role their own narrowing of the scope puts outside it goes, as a role
+the Board drops goes from the Board. Followed companies, hidden companies and
+Not for me stay shared. Every filter, the search, each sort and the paging work
+as on the Radar; Newest orders by when the pick was made, and each row carries
 `pick_reasons` and `picked_at`. Radar and Top picks send their Showing mode
 to `GET /api/facets` with the same `status` and `dismissed_only` values as the
-list. Top picks offers only what that list contains. The unqualified facets
+list, and the picks facets read the same scope as the list they describe. Top
+picks offers only what that list contains. The unqualified facets
 route counts open roles across the visible market. `GET /api/picks/state` answers the mode, its health,
 what waits, the week's reads and passes, the last check, the daily limit,
 whether a pick arrived since the person last opened Top picks (`unseen_pick`,
 which `POST /api/picks/opened` resets), the routine assistant's connection
 as its own files state it, and how far the setup conversation has come
 (`setup`: the stages saved, the next one and those that wait for roles, read
-through the same reader as the assistant's `picks.status`). `GET /api/picks/passed` lists the last seven days'
+through the same reader as the assistant's `picks.status`, and when an assistant
+last called a `picks.*` operation), and the run open now as it reads (`reading`:
+the roles it was handed and how many it has judged, null with no run open). `GET /api/picks/passed` lists the last seven days'
 near misses, passes by code and what the rules ruled out before any reading.
 The picks marked Not for me are `GET /api/jobs?top_picks=true&dismissed_only=true&status=`,
 newest mark first: `status` defaults to `open`, and the empty value keeps the
@@ -1589,7 +1665,10 @@ instead of its data, so nothing is read unlisted. A refusal
 way, best effort, since it read nothing. An entry stores codes and facts
 (`subject.topic` and its fields) that the dashboard words, and an English
 `summary` for a topic it does not know; it lists the data categories the
-answer could draw on, never the data itself.
+answer could draw on, never the data itself. No row is ever changed. Removing
+the top picks setup deletes the rows of the writes that saved the person's own
+facts, with their receipts, so the screen does not outlive what it describes;
+every other row stays.
 The client reads its bundled index, `backend/tracker/cli/operations.json`
 (`scripts.export_agent_operations`), for help and offline answers.
 Every other command is generated from that index (`backend/tracker/cli/commands.py`),

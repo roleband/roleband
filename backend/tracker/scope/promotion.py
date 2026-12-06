@@ -32,7 +32,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from sqlalchemy import Select, exists, select, text
+from sqlalchemy import ColumnElement, Select, exists, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.config import get_settings
@@ -77,6 +77,14 @@ async def candidates_stmt(
     gate = job_scope_expr(
         *axes, await load_scope_exclusions(session), **keywords, model=PostingInventory,
     )
+    return not_held_stmt(gate, now=now)
+
+
+def not_held_stmt(
+    gate: ColumnElement[bool], *, now: datetime | None = None,
+) -> Select[tuple[PostingInventory]]:
+    """Inventory rows `gate` admits, by the rules `candidates_stmt` admits
+    by, that `jobs` does not hold. `gate` reads `PostingInventory`."""
     return (
         select(PostingInventory)
         .where(
