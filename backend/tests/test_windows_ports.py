@@ -170,7 +170,8 @@ def test_without_an_ipv6_loopback_the_engine_owns_ipv4_alone(tmp_path, no_ipv6_l
 def test_a_lone_ipv4_listener_is_refused_where_the_ipv6_loopback_exists():
     from tracker.platform.windows_ports import check_listeners, ipv6_loopback
 
-    assert ipv6_loopback(), "this check needs a system with an IPv6 loopback"
+    if not ipv6_loopback():
+        pytest.skip("this check needs a system with an IPv6 loopback")
     listeners = pair()
     port = listeners[0].getsockname()[1]
     try:

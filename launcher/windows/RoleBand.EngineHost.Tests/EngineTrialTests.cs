@@ -196,6 +196,12 @@ public sealed class EngineTrialTests
         Assert.AreEqual(busy, answer.Port);
         Assert.AreEqual(EngineState.Ready, session.Snapshot.State);
         Assert.AreEqual(target, SelectedPort(state), "a refused move keeps the port the engine serves");
+        using (var client = session.Connect())
+        {
+            Assert.AreEqual(target, client.Origin.Port);
+            using var jobs = await client.RequestAsync(HttpMethod.Get, "/api/jobs?limit=20");
+            Assert.AreEqual(total, jobs.RootElement.GetProperty("total").GetInt32(), "a refused move leaves the engine serving");
+        }
         return target;
     }
 

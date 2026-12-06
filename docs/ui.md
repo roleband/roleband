@@ -210,7 +210,7 @@ It also names the port Radar opens on, with Change: a Port number field, Use thi
 and the line that the data moves with it while the browser's theme, language and saved filters start
 fresh; Back to port 8010 is offered when it is elsewhere. The engine keeps its port until the new one
 is accepted, with a progress ring meanwhile, and the caption reads the new port once it is. A port in
-use says so and puts the free port after it in the field; a move that could not finish says Couldn't
+use says so and, when a free port follows it, puts that port in the field; a move that could not finish says Couldn't
 move. The card is absent while another program holds the port the engine waits for, since the problem
 offers the port then.
 In your browser opens Scan times and All settings. About names where the scan history is kept, that

@@ -97,8 +97,12 @@ async def _ring(db_session, job: str) -> None:
 def _kill_watched(dispatcher: Dispatcher) -> None:
     for watched in dispatcher.watched.values():
         try:
-            REAL_KILLPG(watched.launched.pgid, signal.SIGKILL)
-        except (ProcessLookupError, PermissionError):
+            if REAL_KILLPG is not None:
+                REAL_KILLPG(watched.launched.pgid, signal.SIGKILL)
+            else:
+                # Windows has no process groups to signal; SIGTERM there is TerminateProcess.
+                os.kill(watched.launched.pid, signal.SIGTERM)
+        except OSError:
             pass
 
 

@@ -316,7 +316,9 @@ def test_a_moved_api_serves_the_new_port_while_its_supervisor_still_holds_the_ol
             # The engine keeps its browser address name; only the port the API serves changed.
             assert second.endpoint == first.endpoint.removesuffix(f":{port}") + f":{moved}"
             assert service.status().detail["port"] == moved
-            for address in ("127.0.0.1", "::1"):
+            # Where the system has no IPv6 loopback the API serves IPv4 alone.
+            served = ("127.0.0.1", *(("::1",) if any(item.family == socket.AF_INET6 for item in new) else ()))
+            for address in served:
                 assert await asyncio.to_thread(health, second, address) == 200
             assert not can_bind(port), "the API does not let go of the port it moved from; its supervisor does"
         finally:

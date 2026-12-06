@@ -1,7 +1,7 @@
 namespace RoleBand.EngineHost;
 
-/// <summary>A move the person asked for that the engine has not answered yet. <paramref name="Since"/> is on the clock
-/// the caller passes to <see cref="PortSetting.Outcome"/>, in seconds.</summary>
+/// <summary>A move the person asked for that the engine has not answered yet. <paramref name="Since"/> is on
+/// <see cref="EngineSession.AwakeSeconds"/>, the clock the move's grace runs on.</summary>
 public sealed record PortMove(string Marker, string Request, int Port, double Since);
 
 public enum PortMoveOutcome { Waiting, Moved, Busy, Failed }

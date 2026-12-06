@@ -38,8 +38,9 @@ public sealed class EngineSession : IAsyncDisposable
     private static readonly TimeSpan DrainGrace = TimeSpan.FromSeconds(5);
 
     /// <summary>How long a port move may leave the engine unanswering: its API process restarts on the new port, and the
-    /// engine itself returns to the old one if the new one is not proven and accepted within two minutes.</summary>
-    public static readonly TimeSpan MoveGrace = TimeSpan.FromSeconds(150);
+    /// engine itself returns to the old one if the new one is not proven and accepted within two minutes. The return
+    /// restarts the API once more: up to 30 seconds to stop it and 60 for the new process to answer, then a margin.</summary>
+    public static readonly TimeSpan MoveGrace = TimeSpan.FromSeconds(240);
 
     private readonly EngineConfiguration configuration;
     private readonly EngineSessionOptions options;
@@ -60,6 +61,8 @@ public sealed class EngineSession : IAsyncDisposable
     // The move asked of the engine that has not been answered yet, and until when its restart is not a failure.
     private AskedMove? move;
     private double moveUntil;
+    // 1 while a move is being handed to the engine: the session tracks one move at a time.
+    private int asking;
     public EngineSnapshot Snapshot => Volatile.Read(ref snapshot);
     public bool OwnsEngine => lease is not null;
     /// <summary>The last start ended because the engine could not prepare its database.</summary>
@@ -387,13 +390,22 @@ public sealed class EngineSession : IAsyncDisposable
     }
 
     /// <summary>Asks the serving engine to move to <paramref name="choice"/>, keeping its current port until the new one is
-    /// proven and accepted. Returns the request the engine's refusal names, if it refuses.</summary>
+    /// proven and accepted. Returns the request the engine's refusal names, if it refuses. A move is refused while an
+    /// earlier one is still being handed over or unanswered within its grace.</summary>
     public async Task<string> MovePortAsync(int choice)
+    {
+        if (Interlocked.Exchange(ref asking, 1) == 1) throw new IOException("A port move is already under way.");
+        try { return await AskMoveAsync(choice); }
+        finally { Volatile.Write(ref asking, 0); }
+    }
+
+    private async Task<string> AskMoveAsync(int choice)
     {
         var current = Snapshot;
         if (!BrowserPort.Usable(choice) || current.State != EngineState.Ready || current.Port is not { Settled: true } state
             || state.Selected == choice)
             throw new IOException("The engine cannot move to that port now.");
+        if (AwakeSeconds() < Volatile.Read(ref moveUntil)) throw new IOException("A port move is already under way.");
         Process engine;
         lock (signalGate) engine = process is { HasExited: false } running ? running : throw new IOException("The engine is not running.");
         var request = Guid.NewGuid().ToString("N");
@@ -411,11 +423,12 @@ public sealed class EngineSession : IAsyncDisposable
                 return true;
             });
         }
-        catch (OperationCanceledException)
+        // A write already begun still reaches the engine, so its answer is awaited like any other.
+        catch (OperationCanceledException) when (Interlocked.CompareExchange(ref sending, 2, 0) == 0)
         {
-            Interlocked.CompareExchange(ref sending, 2, 0);
             throw new IOException("The engine did not take the port choice.");
         }
+        catch (OperationCanceledException) { }
         return request;
     }
 
@@ -526,7 +539,8 @@ public sealed class EngineSession : IAsyncDisposable
         operations.Dispose();
     }
 
-    private static double AwakeSeconds()
+    /// <summary>Seconds of time the PC has been awake, the clock a move's grace runs on: sleep does not use it up.</summary>
+    public static double AwakeSeconds()
     {
         if (!QueryUnbiasedInterruptTime(out var count)) throw new Win32Exception(Marshal.GetLastWin32Error());
         return count / 10_000_000.0;

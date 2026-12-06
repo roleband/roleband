@@ -67,6 +67,7 @@ internal sealed class TrayApp
     private string? shownPortConflict;
     // The port move asked from Settings that the engine has not answered yet.
     private PortMove? portMove;
+    private bool askingMove;
     private DateTimeOffset nextAutomaticCheck = DateTimeOffset.MinValue;
 
     // The update window: the person's switch and Laters, a release an automatic check found that waits to be shown, and
@@ -395,6 +396,9 @@ internal sealed class TrayApp
             };
             window.PortMoveRequested += async port =>
             {
+                // The card stays enabled until the move is handed over; a press meanwhile is the same request again.
+                if (askingMove || portMove is not null) return;
+                askingMove = true;
                 try
                 {
                     if (engine?.Snapshot.Port?.Marker is not { } marker) throw new IOException("The engine serves no port.");
@@ -407,6 +411,7 @@ internal sealed class TrayApp
                     Debug.WriteLine(error);
                     if (settings == window) window.ShowMoveOutcome(PortMoveOutcome.Failed, port, null);
                 }
+                finally { askingMove = false; }
             };
             window.Undo += async () => await UndoUpdateAsync();
             window.OpenLogs += () => OpenFolder(statePath is null ? null : Path.Combine(statePath, "logs"));
@@ -458,7 +463,8 @@ internal sealed class TrayApp
             snapshot is null ? null : PortSetting.Card(snapshot, portMove)));
     }
 
-    private static double Seconds() => Environment.TickCount64 / 1000.0;
+    // The clock the engine session's move grace runs on, so both give up on a move at the same moment.
+    private static double Seconds() => EngineSession.AwakeSeconds();
 
     private async Task SetLoginAsync(bool enabled)
     {

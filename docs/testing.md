@@ -51,7 +51,7 @@ where `::1` cannot be bound (simulated) and never where it is merely busy,
 saved-choice recovery, invalid and stale acceptance, another workspace's saved port set aside,
 a failed record write retried without stopping the engine, and private record
 refusals; a move of a serving engine that commits only on acceptance and only then
-lets the old port go, a busy target refused with nothing durable written, and an
+lets the old port go, a busy target refused with the selected-port record unchanged, and an
 unaccepted move returned to the old port and reported. `test_windows_http_engine.py`
 restarts the actual API on borrowed dual listeners and checks IPv6 requests and
 continued reservation, and moves it to new listeners while the old ones stay held. Native

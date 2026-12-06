@@ -293,6 +293,8 @@ public sealed class LifecycleTests
         await Assert.ThrowsExactlyAsync<IOException>(() => session.MovePortAsync(old!.Value), "the port it serves is no move");
         var target = TestPorts.Free();
         var request = await session.MovePortAsync(target);
+        // The session tracks one move: a second would replace the first one's answer.
+        await Assert.ThrowsExactlyAsync<IOException>(() => session.MovePortAsync(TestPorts.Free()), "one move at a time");
         await Until(() => session.Snapshot is { State: EngineState.Ready, Port: { Settled: true } moved } && moved.Selected == target,
             TimeSpan.FromSeconds(60), "the engine to serve the new port");
         Assert.AreEqual(pid, session.Snapshot.ProcessId, "the engine kept running through its API's restart");
