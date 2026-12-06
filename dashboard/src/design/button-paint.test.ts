@@ -314,16 +314,20 @@ describe("the button scan can see a repaint", () => {
     expect(painted).toEqual([]);
   });
 
-  it("reads the same constant for every tag, whichever tag reads it first", () => {
-    const shared = `
+  it("reads the same constant for every tag, in either order", () => {
+    const shared = (first: string, second: string) => `
       const LOOK = "ui-btn ui-btn-primary";
       export const Probe = () => (
         <>
-          <Button className={LOOK}>First</Button>
-          <a className={LOOK} href={url}>Second</a>
+          ${first}
+          ${second}
         </>
       );`;
-    expect(classesOnButtons(shared).painted).toEqual(['<a class="ui-btn ui-btn-primary">']);
+    const button = "<Button className={LOOK}>First</Button>";
+    const anchor = "<a className={LOOK} href={url}>Second</a>";
+    const named = ['<a class="ui-btn ui-btn-primary">'];
+    expect(classesOnButtons(shared(button, anchor)).painted).toEqual(named);
+    expect(classesOnButtons(shared(anchor, button)).painted).toEqual(named);
   });
 
   it("names the vocabulary a tag writes itself even when it also calls the recipe", () => {
