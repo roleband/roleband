@@ -22,11 +22,27 @@ No cookies/handshake needed — the search + detail endpoints are anonymous.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Sequence
+from datetime import UTC, datetime
 
+from tracker.connectors.extract.payload import text_of
 from tracker.connectors.listing.base import BaseAdapter, country_manifest
+from tracker.connectors.listing.eightfold import is_position
+from tracker.connectors.sdk import FetchRequest
 from tracker.platform.util import clean_location, parse_datetime
-from tracker.schema import RawJob, WorkplaceType
+from tracker.schema import (
+    AccessSurface,
+    CheckEvidence,
+    CheckRequest,
+    CompensationFacts,
+    PostingAnswer,
+    PostingLiveness,
+    RawJob,
+    RetrievalState,
+    SourceJobFacts,
+    SourceLocation,
+    WorkplaceType,
+)
 
 _ORIGIN = "https://apply.careers.microsoft.com"
 _SEARCH_URL = f"{_ORIGIN}/api/pcsx/search"
@@ -169,7 +185,66 @@ class MicrosoftAdapter(BaseAdapter):
             description_complete=False,
             workplace_type=_WORKPLACE.get(item.get("workLocationOption"), WorkplaceType.UNKNOWN),
             posted_at=parse_datetime(item.get("postedTs")),
+            source_facts=self._facts(item, req_id, locations),
         )
+
+    def _facts(self, item: dict, req_id: str, locations: list[str]) -> SourceJobFacts:
+        """What PCSX states about the posting, beside our own identity.
+
+        `id` is the position and the only id `position_details` takes;
+        `atsJobId` and `displayJobId` are the employer's own requisition label
+        and carry the same value, so neither is a second job to key on. No
+        underlying job is named, so `source_job_id` stays unset.
+        """
+        return SourceJobFacts(
+            provider=self.name,
+            access_surface=AccessSurface.UNDOCUMENTED_ENDPOINT,
+            tenant_identity=_DOMAIN,
+            posting_id=req_id,
+            requisition_label=text_of(item.get("atsJobId") or item.get("displayJobId")),
+            first_published_at=parse_datetime(item.get("postedTs")),
+            locations=[SourceLocation(label=name, is_primary=i == 0)
+                       for i, name in enumerate(locations)],
+            # The pay range is inside the detail route's description HTML, which
+            # the listing does not call. Not asking is its own answer and must
+            # not read as the employer disclosing nothing.
+            compensation=CompensationFacts(state=RetrievalState.NOT_REQUESTED),
+            observed_at=datetime.now(UTC),
+        )
+
+    async def check_postings(self, postings: Sequence[CheckRequest]) -> dict[int, PostingAnswer]:
+        """Ask `position_details` about each posting, one paced request each.
+
+        The route answers 404 with "Position not found" for a position id it
+        does not serve, while the posting's own page answers 200 for any
+        address at all, because it is a single-page app that renders before it
+        knows whether the posting exists. So the route is the only one of the
+        two that can say a posting is gone, and only its status is read: the
+        body's error text is the same for a service fault as for a removal.
+        """
+        answers: dict[int, PostingAnswer] = {}
+        for posting in postings:
+            resp = await self.context.fetch(FetchRequest(
+                url=_DETAIL_URL,
+                query={"position_id": posting.posting_id, "domain": _DOMAIN, "hl": "en"},
+                source_key=self.company,
+            ))
+            at = datetime.now(UTC)
+            if resp.status in (404, 410):
+                answers[posting.job_id] = PostingAnswer(
+                    liveness=PostingLiveness.GONE, evidence=CheckEvidence.API_GONE, observed_at=at
+                )
+            elif resp.status == 200 and is_position(resp, posting.posting_id):
+                answers[posting.job_id] = PostingAnswer(
+                    liveness=PostingLiveness.LISTED,
+                    evidence=CheckEvidence.API_SERVED,
+                    observed_at=at,
+                )
+            else:
+                # A 429, a 5xx, an undecodable body or some other posting's:
+                # about us or about the route, never about the employer.
+                answers[posting.job_id] = PostingAnswer.unknown(at)
+        return answers
 
     async def hydrate(self, job: RawJob) -> None:
         params = {"position_id": job.req_id, "domain": _DOMAIN, "hl": "en"}
