@@ -432,9 +432,11 @@ the `db_session` fixture from `backend/tests/conftest.py`:
   suite never starts the app's database.
 - The schema is built from the SQLAlchemy models with the `vector` and
   `pg_trgm` extensions. Before each test every table is emptied and every
-  sequence its columns own is restarted: the tables holding committed rows are
-  truncated, and all of them are while another session on the scratch database
-  is inside a transaction. The database is dropped at session end. Tests never touch your `roleband`
+  sequence its columns own is restarted. The tables holding committed rows are
+  emptied with one `DELETE` statement, which creates no files; a table past
+  1 MiB, dead rows and indexes included, is truncated instead, and every table
+  is truncated while another session on the scratch database is inside a
+  transaction. The database is dropped at session end. Tests never touch your `roleband`
   database.
 - `api_client` drives the real FastAPI routes on the scratch database, a fresh
   session per request, so commit your seed rows.
