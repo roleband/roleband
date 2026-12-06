@@ -226,9 +226,15 @@ spacing is outside what either can see. Story text is read by whoever builds the
 component, never by a person using the app, so it stays out of the copy catalog
 and reaches no translator (`scripts/copy/extract.mjs`).
 
-Storybook itself runs nothing in CI. `src/test/stories.test.tsx` does, inside
-`npm run test:unit`: it renders every story under the real preview, and it
-fails when a primitive the tier exports has no stories beside it.
+Two checks hold the workbench in CI, and neither needs Storybook's own runner.
+`src/test/stories.test.tsx`, inside `npm run test:unit`, renders every story
+under the real preview and fails when a primitive the tier exports has no
+stories beside it. The `workbench` job of `dashboard.yml` builds the static
+copy, which is the only check that it still builds, and then runs
+`tests/workbench/a11y.spec.ts`: the app's own axe scanner over every story in
+both themes, one primitive at a time. Run it with
+`npm run build-storybook && npm run test:workbench`; it is Chromium only, so it
+runs on macOS without the Docker browsers.
 
 ## 6. Four recipes
 

@@ -254,9 +254,16 @@ async def test_a_run_hands_out_the_roles_worth_judging_and_its_verdicts_are_read
     assert staff["continue_with"] == [
         {"operation": "opportunities.get", "arguments": {"opportunity_id": jobs["staff"], "view": "detail"}},
     ]
-    # The judge reads the rules only reading can check; the engine already applied the floor.
-    assert run["brief"]["rules"] == [{"id": "r1", "text": "No on-call", "judged": True}]
+    # The judge reads every rule. The engine applied the floor where a posting
+    # states a base band; the two that state none name it, for the judge to read.
+    assert run["brief"]["rules"] == [
+        {"id": "r1", "text": "No on-call", "judged": True},
+        {"id": "r2", "text": "Base under 200,000", "judged": False},
+    ]
     assert run["brief"]["rules_applied_by_engine"] == ["r2"]
+    assert {posting["job"]: posting["rules_to_read"] for posting in run["batch"]} == {
+        jobs["staff"]: [], jobs["principal"]: ["r2"], jobs["lead"]: ["r2"],
+    }
     assert run["budget"]["count"] == 3 and run["budget"]["per"] == "month"
     assert run["budget"]["per_month"] == 3 and run["budget"]["picks_this_period"] == 0
 
