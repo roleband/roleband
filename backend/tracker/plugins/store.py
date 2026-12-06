@@ -268,7 +268,8 @@ async def complete_coverage(session: AsyncSession, providers: list[str]) -> dict
     )).all()
     out: dict[str, dict[str, dict[str, datetime]]] = {}
     for provider, slot, company, at in rows:
-        out.setdefault(provider, {}).setdefault(slot, {})[company] = at
+        if at is not None:
+            out.setdefault(provider, {}).setdefault(slot, {})[company] = at
     return out
 
 
@@ -285,7 +286,9 @@ async def close_dead_runs(session: AsyncSession, run_ids: list[int]) -> None:
     await _record_ends(session, closed.all())
 
 
-async def _record_ends(session: AsyncSession, closed: Sequence[Row[Any]]) -> None:
+async def _record_ends(
+    session: AsyncSession, closed: Sequence[Row[int, str, str, str, datetime | None]]
+) -> None:
     """Record each run just closed, in the closing transaction: the changes
     feed reads a run's end from here, in commit order. A run already recorded
     keeps its first end."""

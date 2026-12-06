@@ -33,9 +33,9 @@ import hashlib
 import json
 from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
-from sqlalchemy import delete, select
+from sqlalchemy import CursorResult, delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.db.models import CommandReceipt
@@ -175,4 +175,4 @@ async def forget(session: AsyncSession, operations: Collection[str]) -> int:
     if not operations:
         return 0
     removed = await session.execute(delete(CommandReceipt).where(CommandReceipt.operation.in_(list(operations))))
-    return removed.rowcount or 0
+    return cast(CursorResult[Any], removed).rowcount or 0
