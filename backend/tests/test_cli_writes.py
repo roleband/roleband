@@ -37,6 +37,11 @@ OLDER_ENGINE_ERROR = {
 OTHER_FIELD_ERROR = {
     **OLDER_ENGINE_ERROR, "details": {"errors": [{"location": ["notes"], "type": "extra_forbidden"}]},
 }
+#: The same engine refusing both at once.
+BOTH_FIELDS_ERROR = {
+    **OLDER_ENGINE_ERROR,
+    "details": {"errors": [*OTHER_FIELD_ERROR["details"]["errors"], *OLDER_ENGINE_ERROR["details"]["errors"]]},
+}
 
 
 @dataclass
@@ -52,8 +57,8 @@ class Engine:
     """Answers each request with the next behaviour: `drop` closes the
     connection without a reply, `hold` answers only once the test is over, `ok`
     answers a success envelope that names no key, `older` refuses as an engine
-    that does not know the expected-workspace field, and `other` refuses
-    another field."""
+    that does not know the expected-workspace field, `other` refuses another
+    field, and `both` refuses the two together."""
 
     behaviours: list[str]
     seen: list[Seen] = field(default_factory=list)
@@ -82,7 +87,7 @@ class Engine:
                     return
                 if behaviour == "hold":
                     engine.release.wait(30)
-                error = {"older": OLDER_ENGINE_ERROR, "other": OTHER_FIELD_ERROR}.get(behaviour)
+                error = {"older": OLDER_ENGINE_ERROR, "other": OTHER_FIELD_ERROR, "both": BOTH_FIELDS_ERROR}.get(behaviour)
                 reply = json.dumps({
                     "contract_version": "1.0", "request_id": "req_stub", "workspace_id": WORKSPACE,
                     "operation": OPERATION, "ok": error is None, "data": None if error else {"revision": 2},
@@ -200,12 +205,22 @@ def test_an_older_engine_refusing_the_workspace_field_says_to_reopen_the_app_and
             _send(engine)
     error = raised.value
     assert error.code == "contract_incompatible"
-    assert "older than this command" in error.message and "reopen RoleBand" in error.message
-    assert "wrote nothing" in error.message
+    assert "older than this command" in error.message and "wrote nothing" in error.message
+    assert "reopen RoleBand" in error.message and "that engine's version" in error.message
     assert error.details["field"] == "_roleband_workspace"
+    assert error.details["engine_errors"] == OLDER_ENGINE_ERROR["details"]["errors"]
     (sent,) = engine.seen
     assert error.details["idempotency_key"] == sent.key and error.details["workspace_id"] == WORKSPACE
     assert error_envelope(OPERATION, error, request_id="req_test")["error"]["code"] == "contract_incompatible"
+
+
+def test_a_refusal_naming_other_fields_too_leads_with_the_version_gap_and_keeps_every_error():
+    # The older engine would refuse the write for the workspace field whatever else is fixed.
+    with Engine(["both"]) as engine:
+        with pytest.raises(ClientError) as raised:
+            _send(engine)
+    assert raised.value.code == "contract_incompatible"
+    assert raised.value.details["engine_errors"] == BOTH_FIELDS_ERROR["details"]["errors"]
 
 
 def test_a_refused_field_of_the_input_itself_stays_the_engines_own_answer():

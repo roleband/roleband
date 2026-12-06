@@ -223,11 +223,15 @@ def _send(context: Context, method: str, path: str, *, operation: str, deadline:
     envelope = _envelope(reply, status=response.status, content_type=response.getheader("Content-Type", ""),
                          operation=operation, context=context)
     if EXPECTED_WORKSPACE_QUERY in parse_qs(urlsplit(path).query) and _refuses_workspace_field(envelope):
+        # The write cannot succeed against this engine whatever else it refused, so
+        # the version gap leads; the engine's own errors stay in the details.
         raise ClientError(
             "contract_incompatible",
-            "The app's engine is older than this command and cannot check which workspace a write is for, "
-            "so it wrote nothing. Quit and reopen RoleBand, then run the command again.",
-            details={"context": context.name, "field": EXPECTED_WORKSPACE_QUERY},
+            "The engine is older than this command and cannot check which workspace a write is for, "
+            "so it wrote nothing. If it is the app's engine, quit and reopen RoleBand; otherwise use "
+            "the roleband command of that engine's version. Then run the command again.",
+            details={"context": context.name, "field": EXPECTED_WORKSPACE_QUERY,
+                     "engine_errors": envelope["error"]["details"]["errors"]},
         )
     return envelope
 
