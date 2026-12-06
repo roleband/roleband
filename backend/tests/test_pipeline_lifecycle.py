@@ -514,17 +514,19 @@ async def test_a_long_run_makes_what_it_has_read_searchable_before_it_ends(db_se
     settings = get_settings()
     monkeypatch.setattr(settings, "scraper_max_concurrent_sources", 1)
     monkeypatch.setattr(settings, "scan_refresh_minutes", 0)
-    board.plans["apple"] = (["one", "two"], "complete")
-    board.plans["amazon"] = (["a1"], "hang")
+    # Neither company has a measured cost, so the run reads them in slug
+    # order: Amazon first, then Apple, which never ends.
+    board.plans["amazon"] = (["one", "two"], "complete")
+    board.plans["apple"] = (["a1"], "hang")
     run_task = asyncio.create_task(pipeline.run_pipeline(companies=["apple", "amazon"], hydrate=False))
     try:
         await asyncio.wait_for(board.hanging.wait(), timeout=PLANTED_POINT_WAIT)
         vectors = await _poll(
-            db_session, select(Job.search_vector).where(Job.company == "apple"),
+            db_session, select(Job.search_vector).where(Job.company == "amazon"),
             until=lambda rows: len(rows) == 2 and all(vector is not None for vector in rows),
         )
         assert len(vectors) == 2 and all(vector is not None for vector in vectors)
-        assert not board.closed.count("amazon"), "the run is still reading amazon"
+        assert not board.closed.count("apple"), "the run is still reading apple"
     finally:
         run_task.cancel()
         with pytest.raises(asyncio.CancelledError):
