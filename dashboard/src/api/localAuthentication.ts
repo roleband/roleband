@@ -10,6 +10,8 @@ let exchange: Promise<Session> | null = null;
 let locked = false;
 // Counts handoffs. Work begun under an earlier one changes no shared state once it settles.
 let generation = 0;
+// The handoff each key was issued under, which is the one its requests answer to.
+const issuedUnder = new WeakMap<Session, number>();
 const lockListeners = new Set<() => void>();
 
 export class LocalAuthenticationError extends Error {}
@@ -52,7 +54,12 @@ export function captureBrowserHandoff(): void {
  * loads nothing and leaves every screen holding the refusal it last read. Loading the page again
  * lets startup take the ticket, as it does in a new tab. */
 export function watchBrowserHandoff(reload: () => void = () => window.location.reload()): () => void {
-  const changed = () => { if (window.location.hash.startsWith("#roleband=")) reload(); };
+  const changed = (event: HashChangeEvent) => {
+    if (!new URL(event.newURL).hash.startsWith("#roleband=")) return;
+    if (window.location.hash.startsWith("#roleband=")) reload();
+    // A request ran before this event and took the ticket: load again once its key is stored.
+    else void session().then(reload, () => {});
+  };
   window.addEventListener("hashchange", changed);
   return () => window.removeEventListener("hashchange", changed);
 }
@@ -91,6 +98,7 @@ async function session(): Promise<Session | null> {
       if (!response.ok) throw new LocalAuthenticationError("browser-handoff-refused");
       const received: unknown = await response.json();
       if (!valid(received)) throw new LocalAuthenticationError("invalid-browser-session");
+      issuedUnder.set(received, mine);
       if (mine === generation) {
         current = received;
         try { window.sessionStorage.setItem(STORAGE, JSON.stringify(received)); } catch { /* Keep the in-memory session. */ }
@@ -105,7 +113,7 @@ async function session(): Promise<Session | null> {
     // Every request without a session reaches here, so storage is written only to drop a bad entry.
     if (raw === null) return null;
     const stored: unknown = JSON.parse(raw);
-    if (valid(stored)) current = stored;
+    if (valid(stored)) { current = stored; issuedUnder.set(stored, generation); }
     else forgetStored();
   } catch { forgetStored(); }
   return current;
@@ -175,8 +183,8 @@ async function laterSecond(than: number): Promise<boolean> {
 
 export async function localFetch(url: string, init?: RequestInit): Promise<Response> {
   const credential = await session();
-  const mine = generation;
   if (credential === null) return init === undefined ? fetch(url) : fetch(url, init);
+  const mine = issuedUnder.get(credential);
   const target = new URL(url, window.location.origin);
   if (target.origin !== credential.origin || (init?.body !== undefined && typeof init.body !== "string")) {
     throw new LocalAuthenticationError("invalid-engine-request-target");

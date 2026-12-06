@@ -1,4 +1,5 @@
 import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { webcrypto } from "node:crypto";
 import { beforeEach, expect, it, vi } from "vitest";
 
@@ -21,7 +22,15 @@ async function mount() {
   const { EngineLockAlert } = await import("./EngineLockAlert");
   // From the same fresh module graph as the alert, so both read one toast context.
   const { ToastProvider } = await import("../ui");
-  render(<ToastProvider><EngineLockAlert /></ToastProvider>);
+  const { Link, MemoryRouter } = await import("react-router-dom");
+  render(
+    <MemoryRouter initialEntries={["/"]}>
+      <ToastProvider>
+        <EngineLockAlert />
+        <Link to="/pipeline">Pipeline</Link>
+      </ToastProvider>
+    </MemoryRouter>,
+  );
   return auth;
 }
 
@@ -35,6 +44,11 @@ it("says to open the Radar from the app once the engine refuses this tab, and st
   await act(async () => { await expect(localFetch("/api/read")).rejects.toThrow("engine-identity-unverified"); });
   expect((await screen.findByRole("alert")).textContent).toMatch(LOCKED);
   await act(async () => { await expect(localFetch("/api/other")).rejects.toThrow(); });
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+
+  // Leaving a screen takes its toasts; the lock is still there, so the next screen says it again.
+  await userEvent.click(screen.getByRole("link", { name: "Pipeline" }));
+  expect((await screen.findByRole("alert")).textContent).toMatch(LOCKED);
   expect(screen.getAllByRole("alert")).toHaveLength(1);
 
   window.history.replaceState(null, "", `/#roleband=${ticket}`);

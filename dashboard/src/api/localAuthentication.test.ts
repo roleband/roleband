@@ -298,6 +298,65 @@ ${digest("{}")}`) } }));
     expect((await localFetch("/api/after")).status).toBe(200);
   });
 
+  it("keeps a newer handoff's key when a key from an exchange it overtook is refused", async () => {
+    const olderTicket = "a1".repeat(32);
+    const olderId = "f2".repeat(16);
+    window.history.replaceState(null, "", `/#roleband=${olderTicket}`);
+    const answers = new Map<string, (response: Response) => void>();
+    const network = vi.fn((url: string, init?: RequestInit) => {
+      if (url === "/api/local-auth/browser-session") {
+        const offered = JSON.parse(init!.body as string).ticket as string;
+        return new Promise<Response>((resolve) => { answers.set(offered, resolve); });
+      }
+      const authorization = new Headers(init?.headers).get("Authorization")!;
+      // The engine that issued the newer key does not know the older one.
+      if (authorization.includes(olderId)) return Promise.resolve(new Response('{"sentinel":"foreign"}'));
+      return Promise.resolve(new Response("{}", { headers: { "X-RoleBand-Proof": mac(`response-v1
+${authorization}
+200
+${digest("{}")}`) } }));
+    });
+    vi.stubGlobal("fetch", network);
+    const { engineLocked, localFetch } = await import("./localAuthentication");
+    const older = localFetch("/api/older");
+    await vi.waitFor(() => expect(answers.has(olderTicket)).toBe(true));
+    enterThroughHandoff();
+    const newer = localFetch("/api/newer");
+    await vi.waitFor(() => expect(answers.has(ticket)).toBe(true));
+    answers.get(ticket)!(exchanged());
+    expect((await newer).status).toBe(200);
+    answers.get(olderTicket)!(new Response(JSON.stringify({ key_id: olderId, secret: "f3".repeat(32), origin: window.location.origin })));
+    await expect(older).rejects.toThrow("engine-identity-unverified");
+    expect(engineLocked()).toBe(false);
+    expect(JSON.parse(window.sessionStorage.getItem(storage)!).key_id).toBe(keyId);
+    expect((await localFetch("/api/after")).status).toBe(200);
+  });
+
+  it.each([
+    ["once its key is stored", 200, 1],
+    ["not at all when the engine refuses the ticket", 403, 0],
+  ])("loads the page again after a request took the ticket before the fragment's event, %s", async (_case, status, reloads) => {
+    const network = vi.fn(async (url: string) => {
+      if (url === "/api/local-auth/browser-session") return status === 200 ? exchanged() : new Response("{}", { status });
+      return new Response("{}");
+    });
+    vi.stubGlobal("fetch", network);
+    const { localFetch, watchBrowserHandoff } = await import("./localAuthentication");
+    const reload = vi.fn(() => expect(window.sessionStorage.getItem(storage) !== null).toBe(status === 200));
+    const stop = watchBrowserHandoff(reload);
+    const navigated = new Promise((resolve) => window.addEventListener("hashchange", resolve, { once: true }));
+    window.location.hash = `roleband=${ticket}`;
+    // A poll that runs before the queued event: it takes the ticket and clears the fragment.
+    const took = localFetch("/api/poll").catch(() => undefined);
+    expect(window.location.hash).toBe("");
+    await navigated;
+    await took;
+    await vi.waitFor(() => expect(network).toHaveBeenCalled());
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(reload).toHaveBeenCalledTimes(reloads);
+    stop();
+  });
+
   it("loads the page again when the app hands a ticket to a tab already open at this address, and only then", async () => {
     const { watchBrowserHandoff } = await import("./localAuthentication");
     const reload = vi.fn();
