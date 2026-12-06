@@ -456,7 +456,9 @@ async def test_a_board_that_answers_nothing_still_backs_its_postings_off(db_sess
     job = _job("openai", "no-answer", "a", provider="ashby")
     await _tracked(db_session, job)
 
-    counts = await sweep_postings(db_session, limit=10, now=NOW)
+    # The board's answer is stamped with the real clock, so the pass begins on it too: a fixed pass start
+    # hours behind it would put the next ask in the past.
+    counts = await sweep_postings(db_session, limit=10, now=datetime.now(UTC))
     assert (counts["asked"], counts["unanswered"]) == (0, 1)
     row = await db_session.get(PostingCheck, job.id)
     assert (row.failures, row.gone_streak) == (1, 0)
