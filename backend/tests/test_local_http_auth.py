@@ -131,7 +131,8 @@ async def test_altered_or_foreign_requests_cannot_act(engine, tmp_path, changed)
         items.append(("Authorization", headers["Authorization"]))
     async with AsyncClient(transport=ASGITransport(app=app), base_url=authority.endpoint) as client:
         response = await client.request(method, path, content=body, headers=items)
-        assert response.status_code in {400, 401, 403}
+        # The loopback boundary refuses another host before authentication runs.
+        assert response.status_code in ({400} if changed == "other-host" else {401, 403})
     assert not touched
 
 
