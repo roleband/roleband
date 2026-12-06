@@ -319,6 +319,25 @@ export function BoardFilters({
           />
         )}
 
+        {/* Which POPULATION, directly above Listed within: the two decide
+            which roles are in the list at all, where every filter below them
+            narrows the roles by what they are. Open roles is the board: its
+            count is the toolbar's, and the side bar's Radar entry leads back.
+            Closed and Not-for-me are somewhere a reader goes on purpose,
+            rarely, so a strip above every list would be three permanent
+            controls for a decision almost nobody is making.
+            Exclusive by construction: one segmented control, a position per
+            population, and the modes are a partition rather than flags that
+            can disagree. */}
+        <FilterGroup title={radarFilterShowing()}>
+          <Segmented
+            label={radarFilterShowing()}
+            value={mode}
+            onChange={(next) => onModeChange(next as BoardMode)}
+            options={modes ?? BOARD_MODES.map((m) => ({ value: m, label: MODE_LABEL[m] }))}
+          />
+        </FilterGroup>
+
         <FilterGroup title={radarFilterListedWithin()}>
           {/* A genuine one-of, so a segmented control: four values,
               exclusive, all four worth a click. A boolean takes a Switch,
@@ -400,23 +419,6 @@ export function BoardFilters({
             onChange={(next) => update({ domain: next, offset: 0 })}
           />
         )}
-
-        {/* Which POPULATION, last and lowest. Open roles is the board: its
-            count is the toolbar's, and the side bar's Radar entry leads back.
-            Closed and Not-for-me are somewhere a reader goes on purpose,
-            rarely, so a strip above every list would be three permanent
-            controls for a decision almost nobody is making.
-            Exclusive by construction: one segmented control, a position per
-            population, and the modes are a partition rather than flags that
-            can disagree. */}
-        <FilterGroup title={radarFilterShowing()}>
-          <Segmented
-            label={radarFilterShowing()}
-            value={mode}
-            onChange={(next) => onModeChange(next as BoardMode)}
-            options={modes ?? BOARD_MODES.map((m) => ({ value: m, label: MODE_LABEL[m] }))}
-          />
-        </FilterGroup>
       </FilterDrawer>
     </FilterRegister>
   );

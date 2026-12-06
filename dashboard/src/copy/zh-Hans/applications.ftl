@@ -394,6 +394,10 @@ applications-feed-step-done = 已完成：{ $step }
 applications-feed-step-reopened = 已重新打开下一步：{ $step }
 # kind=status note="A recorded change: a next step was removed; $step is the step"
 applications-feed-step-removed = 已移除下一步：{ $step }
+applications-feed-cv-added = 已添加简历：{ $file }
+applications-feed-cv-sent = 简历已标记为已发送：{ $file }
+applications-feed-cv-unsent = 简历已标记为未发送：{ $file }
+applications-feed-cv-discarded = 已丢弃简历：{ $file }
 
 applications-feed-updated = 已更新
 
@@ -596,7 +600,7 @@ applications-ws-ask-outcome = 结果如何？
 applications-feed-title = 动态
 applications-feed-empty = 还没有评论或更改。
 applications-feed-load-failed = 无法加载动态
-applications-feed-fold = { $count } 条更新：{ $changes }
+applications-feed-fold = { $count } 条更新
 applications-comment-placeholder = 记下发生了什么
 applications-comment-submit = 发表评论
 

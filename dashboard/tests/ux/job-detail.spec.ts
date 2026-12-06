@@ -7,7 +7,7 @@ import { msg } from "../../src/test/msg";
 import { expect, mockApi, mockGet, test, viewChoices, watchReads } from "./fixtures";
 import { applicationCardFixture, applicationDetailFixture, compPackageFixture, jobFixture, stepFixture } from "../../src/test/fixtures";
 import { appleJobFixture, comparison, detail, installBoardRoutes, jobFixture2, twoJobList } from "./boardHarness";
-import { expectOnTop, pointAndClick, strangersOver } from "./paint";
+import { expectOnTop, groundStray, pointAndClick, strangersOver } from "./paint";
 
 /* Controls named by what the catalog says, so a copy edit cannot fail a test
    that is not about copy. A stage button carries its days after the stage, and
@@ -99,7 +99,7 @@ test("the place line shows the posting's places and no area tags", async ({ page
   const meta = detail(page).locator(".job-meta");
   await expect(meta.getByText("Mountain View, CA", { exact: true })).toBeVisible();
   await expect(meta.getByText("Redmond, WA", { exact: true })).toBeVisible();
-  for (const area of ["Silicon Valley", "Pacific Northwest", "United States", "North America"]) {
+  for (const area of ["Bay Area", "Pacific Northwest", "United States", "North America"]) {
     await expect(detail(page).locator(".jd-hero").getByText(area, { exact: true })).toHaveCount(0);
   }
   await expect(meta.locator(".ui-badge")).toHaveCount(0);
@@ -1360,6 +1360,53 @@ test("a CV added after applying reads ready to send until the person marks it se
   expect(marks).toEqual([true, false]);
 });
 
+/* Activity tells each change to the CV: the feed reads again after the person
+   marks it sent and after they take that back, and names the file each time. */
+test("marking the CV sent and taking it back each show in Activity, by the file's name", async ({ page }) => {
+  const NAME = "Ana Ruiz CV.pdf";
+  let cv = { id: 5, filename: NAME, media_type: "application/pdf", size_bytes: 40, attached_at: new Date(Date.now() - DAY).toISOString(), sent_at: null as string | null };
+  const told: Record<string, unknown>[] = [];
+  await mockGet(page, "/api/applications/303/activity", (route) => route.fulfill({ json: { items: [...told].reverse() } }));
+  await openLongPosting(page, { width: 1440, height: 1000 });
+  await mockGet(page, "/api/applications/303", (route) => route.fulfill({ json: applicationDetailFixture({
+    application: applicationCardFixture({
+      job_id: 303, pursuit_id: 10, stage: "applied", company: "apple", stage_since: new Date(Date.now() - DAY).toISOString(), steps: [],
+    }),
+    cv: cv as never,
+  }) }));
+  await mockApi(page, ["GET", "PATCH"], "/api/jobs/303/pursuit/cv/5", (route, request) => {
+    if (request.method() === "GET") return route.fulfill({ contentType: "application/pdf", body: "%PDF-1.4\n%%EOF\n" });
+    const { sent } = request.postDataJSON() as { sent: boolean };
+    cv = { ...cv, sent_at: sent ? new Date().toISOString() : null };
+    told.push({
+      kind: "event", id: told.length + 1, created_at: new Date().toISOString(), actor: "user", source: "app", event_type: "updated",
+      from_stage: "applied", to_stage: "applied", changed: ["cv"], cv: { action: sent ? "sent" : "unsent", filename: NAME },
+    });
+    return route.fulfill({ json: { cv } });
+  });
+  await page.goto("/company/apple/job/303?tab=workspace");
+  const panel = detail(page);
+  const feed = panel.getByRole("region", { name: msg("applications-feed-title") });
+  await expect(feed).toContainText(msg("applications-feed-empty"));
+
+  await panel.locator(".jd-aside").getByRole("button", { name: msg("applications-cv-open") }).click();
+  const reader = page.getByRole("dialog", { name: NAME });
+  await reader.getByRole("button", { name: msg("applications-cv-mark-sent") }).click();
+  await expect(feed, "the feed reads again once the mark is saved").toContainText(msg("applications-feed-cv-sent", { file: NAME }));
+  await expect(feed).not.toContainText(msg("applications-feed-cv-unsent", { file: NAME }));
+
+  await reader.getByRole("button", { name: msg("applications-cv-mark-sent-undo") }).click();
+  // Two changes in a row fold under a line that only counts them; opened, each reads on its own.
+  const run = feed.getByRole("button", { name: msg("applications-feed-fold", { count: 2 }), exact: true });
+  await expect(run, "the feed reads again once the mark is taken back").toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(reader).toHaveCount(0);
+  await run.click();
+  await expect(feed.getByText(msg("applications-feed-cv-unsent", { file: NAME }), { exact: true })).toBeVisible();
+  await expect(feed.getByText(msg("applications-feed-cv-sent", { file: NAME }), { exact: true })).toBeVisible();
+  await expect(feed.getByText(msg("applications-feed-updated"), { exact: true })).toHaveCount(0);
+});
+
 test("in a contrast theme the CV page keeps its strokes and its mark", async ({ page, isMobile }) => {
   test.skip(isMobile, "desktop screens only");
   await page.emulateMedia({ forcedColors: "active" });
@@ -1782,6 +1829,76 @@ test("the style bar waits for the mouse's release, so a selection dragged upward
   expect(box.y + box.height, "above the words, not over them").toBeLessThanOrEqual(words.y + 1);
 });
 
+/* The editor makes a drag selection itself, from where the pointer is over
+   the text. A pointer that leaves the page on the way, as a drag to select
+   everything does, takes the selection to the text's nearest edge, as in a
+   native text field: above or past the start, the start; below or past the
+   end, the end; beside a line, that line's near end. */
+test("a selection dragged out of the notes reaches the text's nearest edge and drops none of it", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones are not supported");
+  await mockApi(page, "PUT", "/api/jobs/303/pursuit", (route) => route.fulfill({
+    json: { pursuit: { ...appliedPursuit, job_id: 303, notes: route.request().postDataJSON().notes } },
+  }));
+  const { panel } = await openWorkspace(page);
+  const notes = panel.getByRole("textbox", { name: msg("applications-notes-label") });
+  const bar = page.getByRole("toolbar", { name: msg("applications-notes-bar") });
+  const lines = [
+    "First line of the notes, where a drag to select everything ends",
+    "Second line, in between",
+    "Third line of the notes, where the drag begins",
+  ];
+  await notes.click();
+  await page.keyboard.type(lines.join("\n"));
+
+  /** Where a line's words start and end, from the text itself. */
+  const ends = (line: number) => notes.locator("p").nth(line).evaluate((p) => {
+    const words = document.createRange();
+    words.selectNodeContents(p);
+    const box = words.getBoundingClientRect();
+    return { start: { x: box.left + 1, y: box.top + box.height / 2 }, end: { x: box.right - 1, y: box.top + box.height / 2 } };
+  });
+  const selected = () => page.evaluate(() => getSelection()!.toString().replace(/\s+/g, " ").trim());
+  type Point = { x: number; y: number };
+  // A press inside a selection would carry its words away instead, so each
+  // drag starts from a caret, placed by a click well clear of the press that
+  // follows: a second press near the first would select by words.
+  const drag = async (caret: Point, from: Point, to: Point) => {
+    await page.mouse.click(caret.x, caret.y);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 16 });
+    await page.mouse.up();
+  };
+  const box = (await notes.boundingBox())!;
+
+  // From the end of the last line out past the page's top left corner: all of it.
+  await drag((await ends(0)).end, (await ends(2)).end, { x: box.x - 40, y: box.y - 40 });
+  expect(await selected()).toBe(lines.join(" "));
+  // The bar comes up over the selection, and styles every word of it.
+  await expect(bar).toBeVisible();
+  await bar.getByRole("button", { name: msg("applications-notes-style-bold") }).click();
+  await expect(notes.locator("strong")).toHaveText(lines);
+
+  // From the start out past the bottom right corner: all of it.
+  await drag((await ends(2)).end, (await ends(0)).start, { x: box.x + box.width + 40, y: box.y + box.height + 40 });
+  expect(await selected()).toBe(lines.join(" "));
+
+  // Out to the left, level with the middle line: to that line's start, no further.
+  await drag((await ends(0)).end, (await ends(1)).end, { x: box.x - 40, y: (await ends(1)).end.y });
+  expect(await selected()).toBe(lines[1]);
+
+  // A press on the block's grip still moves the block, after a drag in its text.
+  const names = () => panel.locator("[data-section] .app-ws-label").allTextContents();
+  const NOTES = msg("applications-notes-title");
+  const ACTIVITY = msg("applications-feed-title");
+  expect((await names()).slice(0, 2)).toEqual([NOTES, ACTIVITY]);
+  const activity = panel.getByRole("region", { name: ACTIVITY });
+  const activityBox = (await activity.boundingBox())!;
+  await panel.getByRole("button", { name: msg("applications-ws-move", { section: NOTES }) })
+    .dragTo(activity, { targetPosition: { x: 40, y: activityBox.height - 12 } });
+  await expect.poll(async () => (await names()).slice(0, 2)).toEqual([ACTIVITY, NOTES]);
+});
+
 test("selected words show a bar over them that styles and links them, and ⌘K elsewhere is still the palette", async ({ page, isMobile }) => {
   test.skip(isMobile, "phones are not supported");
   const saves: string[] = [];
@@ -1978,6 +2095,59 @@ test("the activity shows under the rows, and a month's divider holds under the t
   expect(grounds.divider, "the divider stands on the page's own ground").toEqual(grounds.page);
 });
 
+/* With motion on, a month divider first painted while the posting is still
+   coming in lands on the page's own pixels, then and after: an element that
+   imitates the page's ground under an element in motion paints the wash
+   against its own box, and the browser keeps that paint once the motion ends.
+   The motion is slowed and the feed held until the posting is on screen, so
+   the dividers are painted mid-entrance on any machine. */
+test("a month divider painted while the posting comes in stands on the page's ground, during the entrance and after it", async ({ page, isMobile }) => {
+  test.skip(isMobile, "the motion is slowed through Chromium's DevTools protocol");
+  const now = Date.now();
+  const items = [0, 20, 45, 75].map((days, n) => ({
+    kind: "comment", id: 3000 + n, created_at: new Date(now - days * DAY).toISOString(), actor: "user", source: "app",
+    body: `Note ${n}`, edited_at: null,
+  }));
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await mockGet(page, "/api/applications/303/activity", async (route) => {
+    await held;
+    await route.fulfill({ json: { items } });
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockGet(page, "/api/jobs/303", (route) => route.fulfill({ json: longPosting }));
+  await mockGet(page, "/api/applications/303", (route) => route.fulfill({ json: applicationDetailFixture({
+    application: applicationCardFixture({ job_id: 303, pursuit_id: 10, stage: "applied", company: "apple", stage_since: new Date(now - 3 * DAY).toISOString() }),
+  }) }));
+  await mockGet(page, "/api/jobs/303/similar**", (route) => route.fulfill({ json: { scope: "cross", items: [] } }));
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send("Animation.enable");
+  await devtools.send("Animation.setPlaybackRate", { playbackRate: 0.1 });
+
+  await page.goto("/company/apple/job/303?tab=workspace");
+  await page.locator(".cover").waitFor();
+  release();
+  const divider = detail(page).locator(".app-feed-divider").first();
+  await divider.waitFor();
+  // Nothing that imitates the page's ground has an ancestor in motion.
+  const underMotion = await page.evaluate(() => {
+    const moving = document.getAnimations().filter((animation) => {
+      const effect = animation.effect as KeyframeEffect | null;
+      return effect?.target != null && effect.pseudoElement == null
+        && effect.getKeyframes().some((frame) => "transform" in frame || "opacity" in frame || "filter" in frame || "translate" in frame);
+    }).map((animation) => (animation.effect as KeyframeEffect).target!);
+    return [...document.querySelectorAll("*")]
+      .filter((el) => getComputedStyle(el).backgroundAttachment.includes("fixed"))
+      .filter((el) => moving.some((target) => target !== el && target.contains(el)))
+      .map((el) => el.className.toString());
+  });
+  expect(underMotion, "no ground imitator is painted inside an element in motion").toEqual([]);
+  expect(await groundStray(page, divider), "while the posting comes in").toBeLessThanOrEqual(2);
+
+  await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length), { timeout: 10_000 }).toBe(0);
+  expect(await groundStray(page, divider), "once the motion has ended").toBeLessThanOrEqual(2);
+});
+
 test("a role in the pipeline opened from the Radar reads on its posting tab, and Back names the Radar", async ({ page }) => {
   await mockGet(page, "/api/jobs/101", (route) => route.fulfill({ json: { ...jobFixture, is_favorite: true, pursuit: appliedPursuit } }));
   await mockGet(page, "/api/applications/101", (route) => route.fulfill({ json: applicationDetailFixture({
@@ -2166,7 +2336,7 @@ test("with no assistant set up, Tailor CV offers to connect one instead of a sen
   await page.goto("/company/openai/job/101");
   await detail(page).locator(".jd-end").getByRole("button", { name: TAILOR }).click();
   const handOff = page.getByRole("dialog", { name: msg("role-job-detail-tailor-heading") });
-  await expect(handOff.getByRole("link", { name: msg("role-job-detail-tailor-connect-link") })).toHaveAttribute("href", "/settings/intelligence");
+  await expect(handOff.getByRole("link", { name: msg("role-job-detail-tailor-connect-link") })).toHaveAttribute("href", "/settings/intelligence#assistant-apps");
   await expect(handOff).not.toContainText("roleband");
   await expect(handOff.locator(".ui-copy-field")).toHaveCount(0);
 });
@@ -2179,7 +2349,7 @@ test("when the engine cannot say whether an assistant is set up, Tailor CV offer
   const handOff = page.getByRole("dialog", { name: msg("role-job-detail-tailor-heading") });
   const sentence = msg("role-job-detail-tailor-sentence", { id: 101, title: jobFixture.title, company: "OpenAI" });
   await expect(handOff.getByRole("button", { name: msg("shared-copy-text", { text: sentence }) })).toBeVisible();
-  await expect(handOff.getByRole("link", { name: msg("role-job-detail-tailor-connect-link") })).toHaveAttribute("href", "/settings/intelligence");
+  await expect(handOff.getByRole("link", { name: msg("role-job-detail-tailor-connect-link") })).toHaveAttribute("href", "/settings/intelligence#assistant-apps");
   await expect(handOff, "unknown is not 'none': the connect sentence stays out").not.toContainText(msg("role-job-detail-tailor-connect"));
 });
 
@@ -3232,4 +3402,121 @@ test("a role that is gone says so, and a failed load offers Try again in the per
   await expect(failed).toContainText("Couldn't get it just now.");
   await expect(failed.getByRole("button", { name: "Try again" })).toBeVisible();
   await expect(page.getByText(/API|service/)).toHaveCount(0);
+});
+
+/** A pointer click at the middle of what `target` covers. */
+async function clickCentre(page: Page, target: Locator) {
+  const box = (await target.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+}
+
+/* The Workspace's activity, as a feed of three months with runs of changes. */
+async function openActivityFeed(page: Page, size = { width: 1440, height: 900 }) {
+  const now = new Date(2026, 11, 1, 12, 0).getTime();
+  await page.clock.setFixedTime(now);
+  const event = (id: number, ago: number, change: Record<string, unknown>) => ({
+    kind: "event", id, created_at: new Date(now - ago).toISOString(), actor: "user", source: "app",
+    event_type: "updated", from_stage: "interviewing", to_stage: "interviewing", changed: ["priority"], ...change,
+  });
+  const comment = (id: number, ago: number, body: string) => ({
+    kind: "comment", id, created_at: new Date(now - ago).toISOString(), actor: "user", source: "app", body, edited_at: null,
+  });
+  const items = [
+    ...[1, 2, 3, 4, 5].map((id) => event(id, id * 60_000, {})),
+    comment(1, 14 * DAY, "Final loop next week."),
+    event(6, 21 * DAY, { from_stage: "applied", changed: ["stage"] }),
+    event(9, 22 * DAY, {}),
+    comment(2, 40 * DAY, "Recruiter screen went well."),
+    event(7, 50 * DAY, { from_stage: "saved", to_stage: "applied", changed: ["stage"] }),
+    event(8, 52 * DAY, { event_type: "created", from_stage: null, to_stage: "saved", changed: [] }),
+  ];
+  const opened = await openWorkspace(page, { items, size });
+  return { ...opened, feed: opened.panel.getByRole("region", { name: msg("applications-feed-title") }) };
+}
+
+/* A month's divider is its rule: the month's first entry draws no line of
+   its own under it, while the entries after it keep theirs, so a month opens
+   on one line. */
+test("a month opens on one line: its divider's rule, and entries ruled from each other", async ({ page }) => {
+  const { feed } = await openActivityFeed(page);
+  const months = feed.locator(".app-feed-month");
+  await expect(months).toHaveCount(3);
+  for (const month of await months.all()) {
+    await expect(month.locator(".app-feed-divider")).toBeVisible();
+    const tops = await month.locator(":scope > .app-feed-list > *").evaluateAll((rows) => rows.map((row) => getComputedStyle(row).borderTopWidth));
+    expect(tops[0], "the first entry under a divider draws no line").toBe("0px");
+    for (const top of tops.slice(1)) expect(top, "the entries after it keep their line").toBe("1px");
+  }
+});
+
+/* The whole line of a run opens it, its day and chevron included, and folds
+   it again; the keyboard opens it from the button once, not open and shut. */
+test("a run opens and folds from anywhere on its line, and once from the keyboard", async ({ page }) => {
+  const { feed } = await openActivityFeed(page);
+  const fold = feed.locator(".app-event-fold").first();
+  const toggle = fold.getByRole("button");
+  const changes = feed.locator(".app-event-changes").first();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(changes).toBeHidden();
+  // By the pointer, as a person clicks: the day and the chevron are covered
+  // by the line's one control, which a locator click would refuse.
+  await clickCentre(page, fold.locator("time"));
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(changes.locator(".app-event")).toHaveCount(5);
+  await clickCentre(page, fold.locator("svg").last());
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(changes).toBeHidden();
+  // Its mark at the line's start, and the line's own top edge.
+  await clickCentre(page, fold.locator("svg").first());
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  const line = (await fold.boundingBox())!;
+  await page.mouse.click(line.x + line.width / 2, line.y + 2);
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.focus();
+  await page.keyboard.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Space");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+});
+
+/* Opening a run grows the page downward only. At the page's end the side
+   column stands where the end lets it; a page that grows under it must not
+   free it to drop, nor move the line the person opened. The window is sized
+   so the column fits it with less room to spare than the page's foot. */
+test("opening a run at the page's end moves neither its line nor the side column, frame by frame", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones are not supported");
+  const { feed, scroll, column } = await openActivityFeed(page);
+  const room = await scroll.evaluate((box) => {
+    const aside = box.querySelector<HTMLElement>(".jd-aside")!;
+    box.scrollTop = 0;
+    return { tall: aside.getBoundingClientRect().height, stop: parseFloat(getComputedStyle(aside).top), box: box.clientHeight };
+  });
+  const height = 900 - room.box + Math.ceil(room.tall + room.stop + 40);
+  await page.setViewportSize({ width: 1440, height });
+  await scroll.evaluate((box) => { box.scrollTop = box.scrollHeight; });
+  await page.waitForTimeout(300);
+  const fold = feed.locator(".app-event-fold").last();
+  await expect(fold).toBeInViewport();
+  await expect.poll(() => column.evaluate((el) => Math.round(el.getBoundingClientRect().bottom)),
+    "at the end the column stands lifted by the page's foot").toBeLessThan(height);
+  await fold.evaluate((row) => {
+    const aside = document.querySelector(".jd-aside")!;
+    const samples: number[][] = [];
+    (window as unknown as { samples: number[][] }).samples = samples;
+    const t0 = performance.now();
+    const tick = () => {
+      samples.push([Math.round(performance.now() - t0), row.getBoundingClientRect().top, aside.getBoundingClientRect().top]);
+      if (performance.now() - t0 < 800) requestAnimationFrame(tick);
+    };
+    // The first sample is taken now, before the click, so it is the baseline.
+    tick();
+  });
+  await clickCentre(page, fold.locator("time"));
+  await expect(fold.getByRole("button")).toHaveAttribute("aria-expanded", "true");
+  await page.waitForTimeout(900);
+  const samples = await page.evaluate(() => (window as unknown as { samples: number[][] }).samples);
+  const [, row0, aside0] = samples[0];
+  const moved = samples.filter(([, row, aside]) => Math.abs(row - row0) > 0.5 || Math.abs(aside - aside0) > 0.5);
+  expect(moved.slice(0, 5).map(([t, row, aside]) => `${t}ms: line ${row.toFixed(1)} (was ${row0.toFixed(1)}), column ${aside.toFixed(1)} (was ${aside0.toFixed(1)})`),
+    "nothing the person sees moves but the run opening below its line").toEqual([]);
 });

@@ -84,16 +84,23 @@ export interface JobActions {
   /** Send the selection on screen again after a write that did not land
    *  (`compareSyncFailed`). The shell's alert offers it. */
   retryCompare: () => void;
+  /** Open the comparison as a cover over the current page (or over a role
+   *  cover's background). No-op when already on it. */
+  openCompare: () => void;
   /** Open an opportunity's full-screen detail route. Any tab's cards can call
    *  this; it navigates and preserves the current page as the return target so
    *  browser back/forward and direct links behave correctly. When the caller
    *  knows the company slug (list rows, notifications) it builds the canonical
    *  company-scoped position URL (/company/:slug/job/:id); otherwise it falls
-   *  back to /job/:id, which self-canonicalizes once the job loads. */
-  /** Open the comparison as a cover over the current page (or over a role
-   *  cover's background). No-op when already on it. */
-  openCompare: () => void;
-  openJob: (id: number, companySlug?: string | null) => void;
+   *  back to /job/:id, which self-canonicalizes once the job loads.
+   *
+   *  `over` names the page the posting belongs to when that is not the page
+   *  the reader is on (a top pick opened from a notification belongs to Top
+   *  picks). That page is entered first and the posting covers it, so the
+   *  history reads as if the reader had gone there and opened the posting:
+   *  Back closes the posting onto that page, and once more returns to where
+   *  the reader was. */
+  openJob: (id: number, companySlug?: string | null, options?: { over?: string }) => void;
   markJobViewed: (id: number) => void;
   /** Announce a confirmed save. Called by `useSaveCommand`, never by a screen:
    *  the command decides which writes count. */
@@ -276,9 +283,19 @@ export function JobWorkspaceProvider({ children }: { children: React.ReactNode }
   }, []);
 
   const openJob = useCallback(
-    (id: number, companySlug?: string | null) => {
+    (id: number, companySlug?: string | null, options?: { over?: string }) => {
       markJobViewed(id);
       const current = locationRef.current;
+      const over = options?.over;
+      if (over && (coverBackground(current) as { pathname: string }).pathname !== over) {
+        // Two entries: the page, then the posting over it. The page's own
+        // entry is what Back lands on, so the cover's background is that page
+        // as a fresh visit would show it.
+        const page = { pathname: over, search: "", hash: "", state: null, key: "default" };
+        navigateRef.current(over);
+        navigateRef.current(companySlug ? positionPath(companySlug, id) : `/job/${id}`, { state: { backgroundLocation: page } });
+        return;
+      }
       // When already viewing a job overlay, keep the original page underneath as
       // the background so back/forward walks job→job→list rather than nesting.
       // A comparison is the one cover a role stacks ON (one level,

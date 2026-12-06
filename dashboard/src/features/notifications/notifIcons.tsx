@@ -18,6 +18,7 @@ import {
   shellNotifScanning,
   shellNotifTopPick,
 } from "../../copy/gen/shell";
+import type { Notification } from "../../api/shell";
 import { Icon } from "../../ui";
 import type { IconName } from "../../ui/Icon";
 
@@ -57,17 +58,27 @@ export const NOTIF_ICON: Record<string, { icon: IconName; label: string }> = {
   picks_stalled: { icon: "calendarClock", get label() { return shellNotifPicksStalled(); } },
 };
 
-/** The screen a notification opens when it is about a screen, not a bare
- *  posting: a top pick opens Top picks, where its reasons are, and so does a
- *  note that the checks fell behind. Every other category opens its role, if
- *  it has one. */
-const NOTIF_OPENS: Record<string, string> = {
-  top_pick: "/top-picks",
-  picks_stalled: "/top-picks",
-};
+const TOP_PICKS = "/top-picks";
 
-export function notifOpens(category: string): string | null {
-  return NOTIF_OPENS[category] ?? null;
+/** Where a notification opens: its role, a screen, or nowhere (a run or
+ *  health note, whose row reveals its diagnostics instead).
+ *
+ *  A top pick opens its posting in full, over Top picks (`openJob`'s `over`),
+ *  so closing the posting lands where the pick's reasons are. A pick whose
+ *  posting is gone, and a note that the checks fell behind, name no posting
+ *  and open Top picks itself. Every other notification opens its role, if it
+ *  has one, over the page the reader is on. */
+export type NotifOpens =
+  | { kind: "role"; jobId: number; company: string | null; over?: string }
+  | { kind: "screen"; path: string };
+
+const ROLE_OVER: Record<string, string> = { top_pick: TOP_PICKS };
+const SCREEN: Record<string, string> = { top_pick: TOP_PICKS, picks_stalled: TOP_PICKS };
+
+export function notifOpens(n: Pick<Notification, "category" | "job_id" | "company">): NotifOpens | null {
+  if (n.job_id) return { kind: "role", jobId: n.job_id, company: n.company, over: ROLE_OVER[n.category] };
+  const path = SCREEN[n.category];
+  return path ? { kind: "screen", path } : null;
 }
 
 export function notifIconMeta(category: string, meta: Record<string, unknown> = {}): { icon: IconName; label: string } {

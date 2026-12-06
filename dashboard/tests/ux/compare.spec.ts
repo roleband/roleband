@@ -126,6 +126,128 @@ test("the three description cells sit on one row, and the whole posting is one c
   await expect(comparison(page).getByText(SHARED)).toHaveCount(3);
 });
 
+/* The grid's cells are square and opaque; the grid is rounded. A point just
+   inside each corner of the grid's box, outside its curve, must show what is
+   behind the grid, not a head, label or description cell painted over it. A
+   corner is probed only once it is on screen: off screen, the probe finds
+   nothing at all, which is not the same as finding the page behind. */
+test("the comparison is rounded at all four corners", async ({ page, isMobile }) => {
+  test.skip(isMobile, "the phone form runs edge to edge, square");
+  await page.goto("/");
+  await selectThree(page);
+  await page.goto("/compare");
+  const grid = page.locator(".compare-grid");
+  const scroller = page.locator(".compare-cover .cover-scroll");
+  await expect(page.locator(".cmp-prose")).toHaveCount(3);
+  const probe = (edge: "top" | "bottom") => grid.evaluate((el, side) => {
+    const r = el.getBoundingClientRect();
+    const y = side === "top" ? r.top + 2 : r.bottom - 2;
+    const at = (x: number, y: number) => {
+      if (y < 0 || y > window.innerHeight || x < 0 || x > window.innerWidth) return "off screen";
+      const hit = document.elementFromPoint(x, y);
+      if (!hit) return "nothing";
+      return hit !== el && el.contains(hit) ? hit.className : "behind the grid";
+    };
+    return {
+      left: at(r.left + 2, y),
+      right: at(r.right - 2, y),
+      // The control: well inside the curve, a cell is there.
+      inside: at(r.left + 24, side === "top" ? r.top + 24 : r.bottom - 24),
+    };
+  }, edge);
+
+  expect(await probe("top")).toEqual({ left: "behind the grid", right: "behind the grid", inside: expect.stringContaining("cmp-corner") });
+  await scroller.evaluate((el) => el.scrollTo({ top: el.scrollHeight, behavior: "instant" }));
+  expect(await probe("bottom")).toEqual({ left: "behind the grid", right: "behind the grid", inside: expect.stringContaining("cmp-label") });
+
+  // Clipping must not cost the sticky head: deep in the descriptions it is still at the top.
+  const head = (await page.locator(".cmp-head").first().boundingBox())!;
+  expect(Math.abs(head.y - (await scroller.boundingBox())!.y)).toBeLessThan(1);
+});
+
+/* Clipping the corners must not clip a column: in a window too narrow for
+   three columns, the cover still scrolls to the last one. */
+test("in a narrow window, the cover scrolls to the last column", async ({ page, isMobile }) => {
+  test.skip(isMobile, "the phone form has its own snap test");
+  await page.setViewportSize({ width: 700, height: 800 });
+  await page.goto("/");
+  await selectThree(page);
+  await page.goto("/compare");
+  const scroller = page.locator(".compare-cover .cover-scroll");
+  const last = page.locator(".cmp-head").last();
+  await expect(page.locator(".cmp-head")).toHaveCount(3);
+  await scroller.evaluate((el) => el.scrollTo({ left: el.scrollWidth, behavior: "instant" }));
+  const view = (await scroller.boundingBox())!;
+  const head = (await last.boundingBox())!;
+  expect(head.x + head.width).toBeLessThanOrEqual(view.x + view.width + 1);
+  await expect(last.getByRole("button", { name: /Remove/ })).toBeInViewport();
+});
+
+test("Est. TC opens its full words on hover, above the rows below it, and holds while read", async ({ page, isMobile }) => {
+  test.skip(isMobile, "hover is a pointer flow");
+  await page.goto("/");
+  await selectThree(page);
+  await page.goto("/compare");
+  const label = page.locator(".cmp-label").filter({ has: page.locator("abbr") });
+  const tip = label.locator(".ui-abbr-tip");
+  await expect(label.locator(".ui-abbr-short")).toHaveText("Est. TC");
+  await expect(tip).toBeHidden();
+
+  await label.locator("abbr").hover();
+  await expect(tip).toBeVisible();
+  await expect(tip).toHaveText("Estimated total compensation");
+  // The tip hangs over the next row's label, which is a sticky layer of its
+  // own: the tip must be the one painted there.
+  const box = (await tip.boundingBox())!;
+  const onTop = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.className, [box.x + 6, box.y + box.height / 2]);
+  expect(onTop).toBe("ui-abbr-tip");
+
+  // A reader can move onto the tip at any speed: the pointer stops halfway
+  // across the gap, far longer than a tooltip's usual grace, and the tip stays.
+  const short = (await label.locator(".ui-abbr-short").boundingBox())!;
+  expect(box.y, "the tip opens below the label").toBeGreaterThan(short.y + short.height);
+  const x = box.x + 6;
+  await page.mouse.move(x, short.y + short.height - 1);
+  await page.mouse.move(x, (short.y + short.height + box.y) / 2);
+  await page.waitForTimeout(600);
+  await expect(tip).toBeVisible();
+  await page.mouse.move(x, box.y + box.height / 2);
+  await page.waitForTimeout(600);
+  await expect(tip).toBeVisible();
+
+  // Escape hides it where the pointer is, and leaves the comparison open.
+  await page.keyboard.press("Escape");
+  await expect(tip).toBeHidden();
+  await expect(comparison(page)).toBeVisible();
+
+  // Away and back: it shows again.
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(300);
+  await label.locator("abbr").hover();
+  await expect(tip).toBeVisible();
+  await page.mouse.move(0, 0);
+  await expect(tip).toBeHidden();
+});
+
+test("Est. TC selects and copies like the labels beside it", async ({ page, isMobile }) => {
+  test.skip(isMobile, "a drag selection is a pointer flow");
+  await page.goto("/");
+  await selectThree(page);
+  await page.goto("/compare");
+  const selected = async (text: string) => {
+    const box = (await page.locator(".cmp-label").getByText(text, { exact: true }).boundingBox())!;
+    await page.mouse.move(box.x + 1, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2, { steps: 5 });
+    await page.mouse.up();
+    return page.evaluate(() => window.getSelection()!.toString().trim());
+  };
+  // The control: a plain label beside it selects.
+  expect(await selected("Locations")).toMatch(/^locations$/i);
+  // The short form selects, and only the words on screen reach the clipboard.
+  expect(await selected("Est. TC")).toMatch(/^est\. tc$/i);
+});
+
 test("each column carries Save and Not for me; Not for me leaves the comparison with a way back", async ({ page }) => {
   let favorite: [number, boolean] | null = null;
   await page.route("/api/jobs/*/favorite", async (route) => {

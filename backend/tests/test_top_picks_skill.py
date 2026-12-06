@@ -20,7 +20,9 @@ from typing import Any
 
 import pytest
 
+from tests.picks_scope_contract_seed import agent_read, agent_write, ok_data, seed_roles
 from tracker.agents.operations.outcomes import OUTCOMES
+from tracker.agents.operations.picks_preflight import Issue
 from tracker.cli import commands
 from tracker.cli.main import BUNDLE, UsageError, build_parser
 from tracker.db.models import FEEDBACK_REASONS
@@ -360,10 +362,13 @@ def test_the_example_reason_fits_the_engines_form():
 
 
 def test_the_daily_limit_and_the_trial_are_the_engines():
-    setup = FILES["setup.md"]
+    """The numbers the files state are the engine's. Read over the line breaks:
+    a sentence that says the right number is right however it is wrapped."""
+    setup = " ".join(FILES["setup.md"].split())
+    skill = " ".join(FILES["SKILL.md"].split())
     assert f"You read at most {DAILY_CAP_DEFAULT:,} roles a day" in setup
     assert f"from 1 to {DAILY_CAP_MAX:,}" in setup
-    assert f"{DAILY_CAP_DEFAULT:,} a day unless they\nchanged it" in FILES["SKILL.md"]
+    assert f"{DAILY_CAP_DEFAULT:,} a day unless they changed it" in skill
     assert f"It hands up to {TRIAL_CAP} open roles" in setup
 
 
@@ -385,6 +390,32 @@ def test_the_skill_names_its_folder_and_its_version():
         assert phrase in description
 
 
+def _message(locale: str, file: str, message: str) -> str:
+    """A one-line message of the dashboard's catalog, as written."""
+    catalog = Path(__file__).resolve().parents[2] / "dashboard/src/copy" / locale / file
+    found = re.search(rf"^{re.escape(message)} = (.+)$", catalog.read_text(encoding="utf-8"), re.MULTILINE)
+    assert found, f"{locale}/{file} has no {message}"
+    return found.group(1)
+
+
+@pytest.mark.parametrize(("locale", "picks"), [("en", "my top picks"), ("es", "mis destacados"), ("zh-Hans", "我的首选")])
+def test_the_sentence_the_app_hands_the_person_carries_a_phrase_the_skill_answers_to(locale, picks):
+    """The app gives a connected assistant one sentence for setup (onboarding)
+    and one for changes (the Settings card). Each names the app for a fresh
+    chat and must still hold the words the skill is described by in that
+    language, or the assistant never loads the skill."""
+    description = FILES["SKILL.md"].split("description: ", 1)[1].split("\n", 1)[0]
+    phrases = re.findall(r'"([^"]+)"', description)
+    assert any(picks in phrase for phrase in phrases), (picks, phrases)
+    sentence = _message(locale, "picks.ftl", "picks-onboard-sentence-connected")
+    assert "RoleBand" in sentence
+    assert any(phrase in sentence for phrase in phrases), (sentence, phrases)
+    update = _message(locale, "ai.ftl", "ai-top-picks-card-sentence")
+    assert "RoleBand" in update and picks in update, update
+    if locale == "en":
+        assert "update my top picks" in update
+
+
 def test_the_routine_reads_the_next_cursor_from_the_answer_that_handed_the_batch():
     """Only the answers that hand a batch carry `next_cursor`; a routine that
     looks for it in `picks decide`'s answer finds none and closes the run
@@ -403,9 +434,9 @@ def test_the_routine_reads_the_next_cursor_from_the_answer_that_handed_the_batch
     assert "(`picks begin` or `picks next`; `picks decide` has none)" in step
 
 
-def test_the_routine_applies_reactions_and_follows_the_cursor_on_an_empty_batch():
-    """`picks begin` hands the reactions that came after the last finished
-    run started, so a run that finishes without applying them loses them."""
+def test_the_routine_applies_reactions_after_all_batches_and_before_finishing():
+    """Judging needs the original active version. A finished run advances the
+    reactions window even when no postings were handed out."""
     routine = _section(FILES["SKILL.md"], "## The routine")
     steps = re.split(r"^\d\. ", routine, flags=re.MULTILINE)[1:]
     reactions = next(number for number, step in enumerate(steps, 1) if "`data.reactions`" in step)
@@ -413,20 +444,27 @@ def test_the_routine_applies_reactions_and_follows_the_cursor_on_an_empty_batch(
     decide = next(number for number, step in enumerate(steps, 1) if "| roleband picks decide" in step)
     paging = next(number for number, step in enumerate(steps, 1) if "`data.next_cursor`" in step)
     finish = next(number for number, step in enumerate(steps, 1) if "roleband picks finish" in step)
-    assert reactions < empty < decide < paging < finish
+    assert empty < decide < paging < reactions < finish
     assert f"go to step {paging}" in steps[empty - 1]
-    assert f"repeat from step {empty}" in steps[paging - 1]
-    assert f"If it is null, go to step {finish}" in steps[paging - 1]
+    paging_step = " ".join(steps[paging - 1].split())
+    assert f"repeat from step {empty}" in paging_step
+    assert f"If the cursor is null, go to step {reactions}" in paging_step
+    for step in (decide, paging):
+        assert "`brief_changed`" in steps[step - 1]
+        assert f"go to step {finish}" in steps[step - 1]
 
 
 def test_the_scheduled_task_asks_for_the_writes_by_name():
     """Claude's app tells a scheduled run to write only what its task asks
-    for, so the task's prompt names the two writes of the routine."""
+    for, so the task's prompt names verdicts, reactions and closing."""
     routine = _section(FILES["setup.md"], "## `routine`")
     prompt = re.search(r'"(Run the RoleBand top picks check now\..*?)"', routine, re.DOTALL)
     assert prompt is not None
     words = " ".join(prompt.group(1).split())
-    assert "`roleband picks decide`" in words and "`roleband picks finish`" in words
+    decide = words.index("`roleband picks decide`")
+    patch = words.index("`roleband brief patch`")
+    finish = words.index("`roleband picks finish`")
+    assert decide < patch < finish
     assert "roleband-top-picks skill" in words
 
 
@@ -440,5 +478,187 @@ def test_no_file_carries_an_em_dash(name):
     assert "—" not in FILES[name]
 
 
+#: Phrases "### The voice" forbids: consultant and form language that reads as
+#: a framework being applied to the person rather than someone talking to them.
+_NOT_THE_VOICE = (
+    "what would have to be true", "walk me through", "on a scale of", "let's unpack",
+    "to better understand", "which best describes", "thanks for sharing",
+    "a step down", "sideways", "how far would you", "how far are you",
+)
+
+
+def test_no_question_falls_back_into_consultant_or_form_language():
+    """The voice rule names the phrases it forbids; this is the control that
+    none of them is in use. The rule's own list is where they are allowed to
+    appear, so it is excluded."""
+    for name, text in FILES.items():
+        body = text.replace(_section(text, "### The voice"), "") if "### The voice" in text else text
+        for phrase in _NOT_THE_VOICE:
+            assert phrase not in body.lower(), (name, phrase)
+
+
+_WORKED_OUT_NOT_ASKED = (
+    "which is closest to you right now",
+    "are you trying to change direction",
+    "how actively are you looking",
+)
+
+
+def test_the_facts_the_assistant_works_out_are_never_put_as_a_question():
+    """How actively they are looking, and whether they are changing direction,
+    are read off what the person says. Asking them to place themselves hands
+    back the work they are paying for, and nobody knows which label they are."""
+    for name, text in FILES.items():
+        for phrase in _WORKED_OUT_NOT_ASKED:
+            assert phrase not in text.lower(), (name, phrase)
+
+
+def test_setup_states_that_each_of_those_facts_is_derived_rather_than_merely_leaving_it_out():
+    setup = " ".join(FILES["setup.md"].split())
+    assert "You work it out; you never ask for it" in setup, "urgency"
+    assert "never ask them whether they are changing direction" in setup, "direction"
+
+
 def test_the_source_is_the_folder_connect_installs():
     assert Path(FOLDER).name == TOP_PICKS_SKILL.name
+
+
+# --------------------------------------------------------------------------- #
+# Setup's final check
+# --------------------------------------------------------------------------- #
+
+
+def _issue_kinds() -> list[str]:
+    union = typing.get_args(Issue)[0]
+    return [kind for model in typing.get_args(union)
+            for kind in typing.get_args(model.model_fields["kind"].annotation)]
+
+
+def test_the_final_check_says_what_to_do_with_every_issue_preflight_raises_and_no_other():
+    """An issue kind the table leaves out is one the assistant meets with no
+    instruction; a kind the engine dropped is one it waits for in vain."""
+    confirm = _section(FILES["setup.md"], "## `confirm`")
+    table = confirm.split("| `kind` |", 1)[1].split("\n\n", 1)[0]
+    rows = [row for row in table.splitlines() if row.startswith("| `")]
+    named = [code for row in rows for code in _ticked(row.split("|")[1])]
+    assert sorted(named) == sorted(_issue_kinds())
+    assert len(named) == len(set(named))
+    # The note is information, never one of the issues to raise.
+    assert "board_differs" not in named and "`board_differs`: information, never an issue" in " ".join(confirm.split())
+
+
+def test_preflight_runs_where_a_filter_can_still_be_fixed_before_calibration_draws_its_cards():
+    setup = FILES["setup.md"]
+    check = "`roleband picks preflight --json`"
+    for step in ("rules", "targets", "confirm"):
+        assert check in _section(setup, f"## `{step}`"), step
+    for step in ("calibration", "trial", "routine"):
+        assert check not in _section(setup, f"## `{step}`"), step
+    assert setup.index(check) < setup.index("## `calibration`")
+
+
+def _scope_changes() -> list[tuple[dict[str, Any], bool]]:
+    """Each `picks scope patch` the setup file shows, in order: the change it
+    sends and whether it is a dry run."""
+    found = []
+    for file, line, piped in _commands():
+        if file == "setup.md" and line.startswith("roleband picks scope patch"):
+            change = _piped(piped) if piped is not None else {}
+            dry = bool(change.pop("dry_run", False)) or "--dry-run" in line.split()
+            found.append((change, dry))
+    return found
+
+
+def test_a_scope_change_is_sent_only_after_the_same_change_as_a_dry_run():
+    changes = _scope_changes()
+    assert any(not dry for _, dry in changes), "setup shows the change it sends after a yes"
+    for index, (change, dry) in enumerate(changes):
+        if not dry:
+            assert (change, True) in changes[:index], change
+    confirm = " ".join(_section(FILES["setup.md"], "## `confirm`").split())
+    assert "On their yes, and only then, send the same change without `dry_run`" in confirm
+
+
+@pytest.mark.parametrize("name", sorted(FILES))
+def test_no_file_gives_the_person_a_step_counter(name):
+    """The steps are how the assistant keeps its place, not a form's progress
+    bar. The file used to open every step with `_Step [number] of 11_` and
+    carry a numbered table of all of them, so these are the two forms a
+    counter comes back as."""
+    text = FILES[name]
+    assert re.search(r"^_Step .*_$", text, re.MULTILINE) is None, "a progress line template"
+    assert re.search(r"^\| \d+ \| `[a-z_]+` \|", text, re.MULTILINE) is None, "a numbered table of the steps"
+
+
+def test_setup_forbids_the_counter_rather_than_merely_leaving_it_out():
+    """A rule nobody wrote down comes back at the next edit: the absence above
+    has to be a rule the assistant reads, not an accident."""
+    assert "### No step counter" in FILES["setup.md"]
+
+
+def test_the_chat_templates_carry_placeholders_and_no_figures():
+    """A figure in a template is copied into a person's chat as if it were
+    theirs; every template uses a bracketed placeholder instead."""
+    blocks = re.findall(r"```\n(.*?)```", FILES["setup.md"], re.DOTALL)
+    assert len(blocks) >= 6
+    for block in blocks:
+        assert "[" in block, block
+        assert re.search(r"[$€£¥]\s?\d|\d{3}|\d[kKmM]\b|\d+%", block) is None, block
+
+
+def test_the_two_expectations_come_before_what_they_announce_and_the_goodbye_is_said_once():
+    setup = FILES["setup.md"]
+    assert setup.index("Some are chosen to test where your limits") < setup.index("`roleband picks samples --json`")
+    assert setup.index("The trial results show here in the chat only") < setup.index("roleband picks begin --trial")
+    said = [name for name, text in FILES.items() for _ in re.finditer(r"need this chat again", text)]
+    assert said == ["setup.md"]
+    assert "need this chat again" in _section(setup, "## `done`")
+
+
+def _example(step: str, part: str) -> dict[str, Any]:
+    """The brief part the setup file's example for `step` saves."""
+    section = _section(FILES["setup.md"], f"## `{step}`")
+    for file, line, piped in _commands():
+        if file == "setup.md" and piped is not None and line.startswith("roleband brief patch") and piped in section:
+            data = _piped(piped)
+            if part in data:
+                return {part: data[part]}
+    raise AssertionError(f"`{step}` shows no example that saves {part}")
+
+
+#: The same two answers of a real setup ("senior is fine with a base above a
+#: threshold", "engineering management is fine too") saved only as words.
+_AS_WORDS = {
+    "rules": [{"text": "Senior is fine with a base above AMOUNT"}],
+    "pulls": [{"text": "Engineering management is fine too", "weight": 2}],
+    "targets": {"companies": [], "kinds": [], "avoid": []},
+}
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("no_escape", "scratch_scope")
+@pytest.mark.parametrize("saved", ["as_setup_says", "as_words"])
+async def test_the_forms_setup_saves_let_the_final_check_see_roles_the_filters_hide(api_client, db_session, saved):
+    """Preflight reads what the brief would take only from forms it reads one
+    way. Saved as `setup.md`'s own examples, a level taken on a condition and
+    a kind of role reach the check, which then names the filters hiding them;
+    saved as words, the same answers reach no check and the filters hide those
+    roles unseen."""
+    roles = await seed_roles(api_client, db_session)
+    parts = {**_example("rules", "rules"), **_example("targets", "targets")} if saved == "as_setup_says" else _AS_WORDS
+    body = {"urgency": "open", "baseline": {"title": "Director of Product", "level": "director_plus"}, **parts}
+    ok_data(*await agent_write(api_client, "PATCH", "/brief", {"if_revision": 0, "reason": "Setup.", **body}))
+
+    result = ok_data(*await agent_read(api_client, "/picks/preflight"))
+
+    hidden = {issue["filter"]: issue for issue in result["issues"] if issue["kind"] == "filter_excludes_wanted"}
+    if saved == "as_words":
+        assert hidden == {}
+        return
+    assert sorted(hidden) == ["levels", "roles"]
+    assert (hidden["levels"]["values"], hidden["levels"]["rests_on"]) == (["senior", "staff"], ["r1"])
+    assert (hidden["roles"]["values"], hidden["roles"]["rests_on"]) == (
+        ["management:engineering_management"], ["targets"],
+    )
+    for name, role in (("levels", "senior"), ("roles", "manager")):
+        assert (hidden[name]["affects"], hidden[name]["examples"]) == (1, [roles[role]]), name

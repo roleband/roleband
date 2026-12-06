@@ -260,9 +260,12 @@ def _checks(status: Mapping[str, Any], access: AgentAccessConfig) -> list[Doctor
         "derivations", "attention" if stale else "ok", f"behind: {', '.join(stale)}" if stale else "every pass current",
     ))
     coverage = status.get("bindings_attention") or {}
+    # An empty careers page is flagged for the record but is no one's trouble:
+    # the company is most likely not hiring, and the bell never rings for it.
+    troubled = (coverage.get("flagged") or 0) > (coverage.get("empty") or 0)
     checks.append((
         "coverage",
-        "failing" if coverage.get("outage") else "attention" if coverage.get("flagged") else "ok",
+        "failing" if coverage.get("outage") else "attention" if troubled else "ok",
         f"{coverage.get('flagged', 0)} of {coverage.get('followed', 0)} followed companies flagged: "
         f"{coverage.get('stale', 0)} not read in full lately, {coverage.get('empty', 0)} empty",
     ))

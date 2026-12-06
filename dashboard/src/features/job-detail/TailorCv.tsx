@@ -13,9 +13,9 @@ import {
   roleJobDetailTailorSay,
   roleJobDetailTailorSentence,
 } from "../../copy/gen/role";
+import { ASSISTANT_APPS_PATH } from "../../routing/landing";
 
 /** Settings › AI: where an assistant is connected. */
-const SETTINGS_AI_PATH = "/settings/intelligence";
 
 /** What the engine said about the person's assistant: one can take the
  *  hand-off, none is set up, or the engine could not be asked. Null while it
@@ -63,7 +63,7 @@ export function TailorCvPopover({ job, anchor, onClose }: {
   const readiness = useAssistantReadiness(open);
   const sentence = roleJobDetailTailorSentence({ id: job.id, title: job.title, company: companyName(job.company) });
   const connect = (
-    <RouterLink to={SETTINGS_AI_PATH} variant="link" onClick={onClose}>
+    <RouterLink to={ASSISTANT_APPS_PATH} variant="link" onClick={onClose}>
       {roleJobDetailTailorConnectLink()} <Icon name="arrowRight" size={13} />
     </RouterLink>
   );

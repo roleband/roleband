@@ -26,6 +26,7 @@ build. Exit codes are for CI:
     1  DRIFT — an upstream artifact changed; review it
     2  PIN BROKEN — a recorded hash does not match its own ref
     3  UNKNOWN — could not complete the check (network/API); not a failure
+   70  CRASHED: the check itself failed; its traceback is on stderr (`scripts.freshness`)
 
 Usage (from `backend/`):
 
@@ -41,10 +42,10 @@ import argparse
 import hashlib
 import json
 import os
-import sys
 
 import httpx
 
+from scripts.freshness import exit_with
 from tracker.vendored import VENDORED, VendoredArtifact
 
 _TIMEOUT = 30.0
@@ -202,4 +203,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    exit_with(main)

@@ -38,6 +38,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.activity import Changed, FieldChange, Said
+from tracker.agents.operations import picks_scope
 from tracker.agents.operations.descriptor import (
     DataClass,
     EngineEffects,
@@ -48,11 +49,12 @@ from tracker.agents.operations.descriptor import (
 )
 from tracker.agents.operations.envelope import NextAction, OperationError
 from tracker.agents.operations.policy import category_disabled
-from tracker.db.models import Favorite, Job, JobFeedback, PickRun, ScrapeRun
+from tracker.db.models import Favorite, Job, JobFeedback, PickBrief, PickRun, ScrapeRun
 from tracker.db.queries.companies import display_names
 from tracker.db.queries.jobs import apply_job_filters
 from tracker.picks import background, mode, queue, runs, verdicts
 from tracker.picks import brief as briefs
+from tracker.picks import scope as scope_store
 from tracker.picks import setup as setup_steps
 from tracker.picks.brief import DEFAULT_BUDGET, BriefBody, checkable_rules, judged_rules
 from tracker.picks.lock import lock_picks
@@ -71,13 +73,11 @@ from tracker.schema import UNPLACED_BASIS_VALUES
 from tracker.settings_store import (
     DAILY_CAP_MAX,
     TopPicksSettings,
-    get_enabled_bands,
-    get_enabled_locations,
-    get_enabled_roles,
     get_pay_floor,
     get_persona_profile,
     get_top_picks_settings,
 )
+from tracker.taxonomy.role_answers import projection
 
 _CODE: JsonDict = {"x-text": "code"}
 _CONTENT: JsonDict = {"x-text": "content"}
@@ -93,10 +93,14 @@ SAMPLES = 8
 MAX_SAMPLES = 12
 #: The stretch of fit-ranked roles the samples are drawn across.
 _SAMPLE_POOL = 200
-#: The check times suggested while no scan has finished.
-_DEFAULT_CHECK_TIMES = ["09:30", "17:30"]
+#: The check times suggested while no scan has finished, most useful first.
+_DEFAULT_CHECK_TIMES = ["09:30", "17:30", "13:30", "21:30"]
 #: The days of scans the suggested check times are read from.
 _SCAN_DAYS = 14
+#: Checks a day suggested for each budget period. A person who wants picks by
+#: the day hears about a role the day it opens; one who wants a few a month
+#: does not need the hours shortened.
+CHECKS_A_DAY: dict[briefs.Period, int] = {"day": 4, "week": 3, "month": 2}
 
 Health = Literal["off", "healthy", "never_ran", "late", "stopped_early"]
 Outcome = Literal["finished", "stopped", "abandoned"]
@@ -123,9 +127,18 @@ class SetupProgress(Shape):
 
 
 class KnownScope(Shape):
+    """Where top picks looks (`picks.scope.get` has it whole): its own scope,
+    apart from the Board's filters."""
+
+    #: Role families, of every kind the scope holds.
     roles: list[str] = Field(json_schema_extra=_CODE)
+    #: Level bands, with `unstated` when a role that states no level passes.
     levels: list[str] = Field(json_schema_extra=_CODE)
     places: list[str] = Field(json_schema_extra=_CODE)
+    #: Null admits every work mode.
+    work_modes: list[str] | None = Field(default=None, json_schema_extra=_CODE)
+    #: `board` while the scope follows the Board's filters, `copied_from_board` once stored.
+    source: str = Field(default="board", json_schema_extra=_CODE)
 
 
 class KnownPay(Shape):
@@ -177,17 +190,27 @@ class Routine(Shape):
 
 
 class Budget(Shape):
-    """How many picks a month a run keeps to, and how many this month holds."""
+    """The ceiling a run keeps to, and how much of this period it holds.
 
-    #: The active brief's: the number every run keeps to now.
+    The person sets the rate and its period: ten a day for someone between
+    roles, one a month for someone who is barely looking. `picks_this_period`
+    counts the picks since the period began, so a day's ceiling is spent on
+    that day alone."""
+
+    #: The active brief's: the rate every run keeps to now.
+    count: int
+    #: `day`, `week` or `month`.
+    per: str = Field(json_schema_extra=_CODE)
+    picks_this_period: int
+    #: The same rate over a month, for comparing with how many roles arrive.
     per_month: int
-    picks_this_month: int
 
 
 class StatusBudget(Budget):
-    #: The draft's, while one is open: the number runs keep to once it is made
-    #: active. Null when there is no draft.
-    draft_per_month: int | None = None
+    #: The draft's rate and period, while one is open: what runs keep to once
+    #: it is made active. Null when there is no draft.
+    draft_count: int | None = None
+    draft_per: str | None = Field(default=None, json_schema_extra=_CODE)
 
 
 class RuleShareView(Shape):
@@ -307,7 +330,7 @@ class PickRow(Shape):
 
 
 class RunBudget(Budget):
-    #: This month's picks so far, oldest first: a new pick past the budget must be stronger than the weakest.
+    #: This period's picks so far, oldest first: a new pick past the ceiling must be stronger than the weakest.
     picks: list[PickRow]
 
 
@@ -439,6 +462,12 @@ class DecideResult(Shape):
     refused: int = Field(ge=0)
     picks: int = Field(ge=0)
     results: list[VerdictItem]
+    #: The ceiling and the count once these verdicts are in. The next batch
+    #: judges against this, not against the count `begin` gave: a run with
+    #: several batches would otherwise read a number it has already spent.
+    #: The count alone, never the picks themselves: this operation's receipt
+    #: outlives Remove, so nothing here may quote the person.
+    budget: Budget
 
 
 class FinishInput(Shape):
@@ -702,17 +731,22 @@ def _row(item: Listed, names: dict[str, str], *, postings: bool = True, pursuits
     )
 
 
-def _month_start(now: datetime) -> datetime:
-    local = now.astimezone(local_zone())
-    return local.replace(day=1, hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
-
-
 # --- status -------------------------------------------------------------------- #
 
 
-async def _suggested_check_times(session: AsyncSession, now: datetime) -> list[str]:
-    """The two half hours scans most often finished just before, in local time:
-    each scan counts toward the first half hour strictly after it ended."""
+def _draft_budget(draft: PickBrief | None) -> briefs.Budget | None:
+    """What runs would keep to once the draft is active, or None without one."""
+    return (briefs.body_of(draft).budget or DEFAULT_BUDGET) if draft is not None else None
+
+
+async def _suggested_check_times(session: AsyncSession, now: datetime, *, budget: briefs.Budget) -> list[str]:
+    """The half hours scans most often finished just before, in local time:
+    each scan counts toward the first half hour strictly after it ended.
+
+    As many as the budget's period asks for: someone who wants picks by the day
+    is checked after every scan of the day, someone who wants a few a month
+    twice. A check reads what has arrived since the last one, so more checks
+    read the same roles sooner, not more of them."""
     finished = (await session.scalars(
         select(ScrapeRun.finished_at).where(
             ScrapeRun.finished_at.isnot(None), ScrapeRun.finished_at >= now - timedelta(days=_SCAN_DAYS),
@@ -726,9 +760,10 @@ async def _suggested_check_times(session: AsyncSession, now: datetime) -> list[s
         local = at.astimezone(zone)
         after = local.replace(minute=30 if local.minute >= 30 else 0, second=0, microsecond=0) + timedelta(minutes=30)
         slots[f"{after.hour:02d}:{after.minute:02d}"] += 1
+    most = CHECKS_A_DAY[budget.per]
     if not slots:
-        return list(_DEFAULT_CHECK_TIMES)
-    return sorted(slot for slot, _ in sorted(slots.items(), key=lambda pair: (-pair[1], pair[0]))[:2])
+        return sorted(_DEFAULT_CHECK_TIMES[:most])
+    return sorted(slot for slot, _ in sorted(slots.items(), key=lambda pair: (-pair[1], pair[0]))[:most])
 
 
 async def status(session: AsyncSession, *, pursuits: bool, now: datetime | None = None) -> PicksStatus:
@@ -743,11 +778,14 @@ async def status(session: AsyncSession, *, pursuits: bool, now: datetime | None 
     persona = await get_persona_profile(session) or {}
     floor = await get_pay_floor(session)
     aim = persona.get("intent_statement")
+    looking = picks_scope.filters_of(scope := await scope_store.read(session))
     known = Known(
         scope=KnownScope(
-            roles=sorted(await get_enabled_roles(session)),
-            levels=sorted(await get_enabled_bands(session)),
-            places=sorted(await get_enabled_locations(session)),
+            roles=projection(scope.answers)[1],
+            levels=looking.levels,
+            places=looking.places,
+            work_modes=looking.work_modes,
+            source=scope.source,
         ),
         pay_floor=KnownPay(amount=floor["amount"], currency=floor["currency"]) if floor else None,
         aim=aim if isinstance(aim, str) and aim.strip() else None,
@@ -760,7 +798,8 @@ async def status(session: AsyncSession, *, pursuits: bool, now: datetime | None 
             select(func.count()).select_from(JobFeedback).where(JobFeedback.verdict == "dismissed")
         ) or 0)
     volume = await queue.volume(session, writing, now=now)
-    month = await verdicts.picks_since(session, _month_start(now))
+    budget = briefs.body_of(active).budget or DEFAULT_BUDGET
+    period = await verdicts.picks_since(session, briefs.period_start(budget, now))
     unseen = None
     if pursuits:
         unseen = await verdicts.unseen_pick(
@@ -785,8 +824,9 @@ async def status(session: AsyncSession, *, pursuits: bool, now: datetime | None 
             waiting=stands.waiting, oldest_waiting_since=stands.oldest_waiting_since,
         ),
         budget=StatusBudget(
-            per_month=briefs.body_of(active).budget or DEFAULT_BUDGET, picks_this_month=len(month),
-            draft_per_month=(briefs.body_of(draft).budget or DEFAULT_BUDGET) if draft is not None else None,
+            count=budget.count, per=budget.per, picks_this_period=len(period), per_month=budget.per_month,
+            draft_count=draft_budget.count if (draft_budget := _draft_budget(draft)) else None,
+            draft_per=draft_budget.per if draft_budget else None,
         ),
         unseen_pick=unseen,
         volume=VolumeView(
@@ -794,7 +834,7 @@ async def status(session: AsyncSession, *, pursuits: bool, now: datetime | None 
             daily_cap=settings.daily_cap,
             by_rule=[RuleShareView(rule=share.rule, removes_share=share.removes_share) for share in volume.by_rule],
         ),
-        suggested_check_times=await _suggested_check_times(session, now),
+        suggested_check_times=await _suggested_check_times(session, now, budget=_draft_budget(draft) or budget),
     )
 
 
@@ -813,12 +853,12 @@ def _last_run(run: PickRun, now: datetime) -> LastRun:
 async def samples(
     session: AsyncSession, params: SamplesInput, *, withheld: Collection[DataClass], now: datetime | None = None,
 ) -> Samples:
-    """Postings spread evenly across the Board's open roles in fit order, the
+    """Postings spread evenly across the top picks scope's open roles in fit order, the
     best first and the weakest last, one per company where that is possible:
     reactions to roles that differ teach more than reactions to the best few."""
     now = now or datetime.now(UTC)
     pool = await queue.best_first(
-        session, apply_job_filters(select(Job), await queue.board_filters(session)), BriefBody(), limit=_SAMPLE_POOL,
+        session, apply_job_filters(select(Job), await queue.feed_filters(session)), BriefBody(), limit=_SAMPLE_POOL,
     )
     wanted = min(params.limit, len(pool))
     chosen: list[Job] = []
@@ -898,9 +938,11 @@ async def begin(
     if not params.trial and settings.state != "on":
         raise _mode_refusal("mode_off")
     await runs.close_abandoned(session, now, host=host)
+    # A brief that predates the top picks scope starts it here, from the Board as it stands.
+    await scope_store.ensure_copied(session, now)
     body = briefs.body_of(active)
     stmt = queue.candidates(
-        await queue.board_filters(session), trial=params.trial,
+        await queue.feed_filters(session), trial=params.trial,
         active_version=active.version, now=now,
     )
     counted = await queue.counts(session, stmt, body)
@@ -920,18 +962,20 @@ async def begin(
         queue=[(job.id, job.content_hash or "") for job in jobs], counts=counts.model_dump(), now=now,
     )
     first = await _batch_at(
-        session, run, cursor=0, limit=params.limit, room=room, now=now, day=now.astimezone(zone).date(), estimates=True,
+        session, run, body, cursor=0, limit=params.limit, room=room, now=now, day=now.astimezone(zone).date(),
+        estimates=True,
     )
     counts.handed = first.count
     run.counts = counts.model_dump()
     names = await display_names(session)
-    month = await verdicts.picks_since(session, _month_start(now))
+    budget = body.budget or DEFAULT_BUDGET
+    period = await verdicts.picks_since(session, briefs.period_start(budget, now))
     reacted = await verdicts.reacted_since(session, last.started_at if last is not None else None)
     return RunStart(
         run=run.id, trial=run.trial, brief=_brief_packet(active, body),
         budget=RunBudget(
-            per_month=body.budget or DEFAULT_BUDGET, picks_this_month=len(month),
-            picks=[_row(item, names) for item in month],
+            count=budget.count, per=budget.per, picks_this_period=len(period), per_month=budget.per_month,
+            picks=[_row(item, names) for item in period],
         ),
         reactions=[_row(item, names) for item in reacted],
         counts=counts, count=first.count, batch=first.batch,
@@ -965,11 +1009,10 @@ async def _read_open_run(session: AsyncSession, run_id: str, now: datetime | Non
 
 
 async def _eligible_run_postings(
-    session: AsyncSession, run: PickRun, ids: list[int], now: datetime,
+    session: AsyncSession, run: PickRun, ids: list[int], body: BriefBody, now: datetime,
 ) -> dict[int, Job]:
     if not ids:
         return {}
-    body = briefs.body_of(await briefs.version(session, run.brief_version))
     stmt = (await queue.eligible_in_run(session, run, ids, body=body, now=now)).execution_options(populate_existing=True)
     queued = runs.queue_of(run)
     return {
@@ -978,12 +1021,27 @@ async def _eligible_run_postings(
     }
 
 
+async def _current_run_brief(session: AsyncSession, run: PickRun) -> BriefBody:
+    active = await briefs.active(session)
+    if active is None or active.version != run.brief_version:
+        note = "The active brief changed during this run."
+        raise OperationError(
+            "invalid_input", f"{note} Close this run as stopped.",
+            details={"field": "run", "reason": "brief_changed"},
+            next_actions=[NextAction(
+                operation=PICKS_FINISH.id, arguments={"run": run.id, "outcome": "stopped", "note": note},
+            )],
+        )
+    return briefs.body_of(active)
+
+
 async def replayed_begin(session: AsyncSession, result: RunStart, withheld: Collection[DataClass]) -> RunStart:
     """Reading the first batch again requires a run that can still serve it."""
     if "public_posting" in withheld:
         raise category_disabled("public_posting")
     run = await _read_open_run(session, result.run)
-    eligible = await _eligible_run_postings(session, run, [posting.job for posting in result.batch], datetime.now(UTC))
+    body = await _current_run_brief(session, run)
+    eligible = await _eligible_run_postings(session, run, [posting.job for posting in result.batch], body, datetime.now(UTC))
     batch = [posting for posting in result.batch if posting.job in eligible]
     counts = result.counts if run.tracks_delivery else result.counts.model_copy(update={"handed": result.count})
     return result.model_copy(update={"batch": batch, "count": len(batch), "counts": counts})
@@ -998,23 +1056,25 @@ async def next_batch(
         run = await runs.open_run(session, params.run, now)
     except RunError as error:
         raise _run_refusal(error) from None
+    body = await _current_run_brief(session, run)
     zone = local_zone()
     room = 0
     if run.tracks_delivery and not run.trial:
         settings = await get_top_picks_settings(session)
         room = max(settings.daily_cap - await runs.handed_today(session, now, zone=zone), 0)
     return await _batch_at(
-        session, run, cursor=params.cursor, limit=params.limit, room=room, now=now, day=now.astimezone(zone).date(),
+        session, run, body, cursor=params.cursor, limit=params.limit, room=room, now=now, day=now.astimezone(zone).date(),
         estimates="market_statistic" not in withheld,
     )
 
 
 async def _batch_at(
-    session: AsyncSession, run: PickRun, *, cursor: int, limit: int, room: int, now: datetime, day: date, estimates: bool,
+    session: AsyncSession, run: PickRun, body: BriefBody, *,
+    cursor: int, limit: int, room: int, now: datetime, day: date, estimates: bool,
 ) -> Batch:
     ids = [int(job_id) for job_id, _ in run.queue]
     window = ids[cursor : cursor + limit]
-    found = await _eligible_run_postings(session, run, window, now)
+    found = await _eligible_run_postings(session, run, window, body, now)
     kept = [
         (cursor + offset + 1, found[job_id]) for offset, job_id in enumerate(window) if job_id in found
     ]
@@ -1066,11 +1126,17 @@ async def decide(session: AsyncSession, params: DecideInput, *, now: datetime | 
         ],
         body=body, active_version=active.version if active is not None else -1, now=now,
     )
+    # Read after the verdicts are saved, so the answer counts them.
+    budget = body.budget or DEFAULT_BUDGET
+    period = await verdicts.picks_since(session, briefs.period_start(budget, now))
     return DecideResult(
         run=run.id,
         saved=sum(item.saved for item in saved),
         refused=sum(not item.saved for item in saved),
         picks=sum(item.saved and item.verdict == "pick" for item in saved),
+        budget=Budget(
+            count=budget.count, per=budget.per, picks_this_period=len(period), per_month=budget.per_month,
+        ),
         results=[
             VerdictItem(
                 job=item.job, verdict=item.verdict, outcome="saved" if item.saved else "refused",

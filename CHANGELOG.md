@@ -6,6 +6,44 @@ Notable changes to RoleBand, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.3.2]
+
+Top picks: the few open roles worth your attention, chosen against what you
+asked for by your own assistant.
+
+- **Top picks.** Tell your assistant what you are after and it reads your radar
+  for you, handing back the few roles worth opening. The screen lists them with
+  what each one was picked for, Passed over says what was not picked and why,
+  and Not for me asks your reason and keeps it. A daily capacity bounds how
+  much is read, and a budget you set as a rate bounds what the reading costs.
+  A pick that arrives while you are away rings once, and opens its posting.
+- **A side bar you fill and order.** The new Features page holds every screen
+  the app can show, with a switch each and an order you set. A new install
+  starts on the daily work, with Insights and Companies waiting there.
+- **Tailor your CV.** A step of its own under Pipeline, with the CV each role
+  keeps and every change to it in Activity.
+- **A role listed again keeps its history.** A posting that moves to another
+  board, comes back after a pause, or appears on a new board under the same
+  words is recognised as the role you were already watching, and a company that
+  moved its careers page is followed there without asking. Lever and
+  SmartRecruiters are searched by the company's name.
+- **Your assistant follows companies for you.** `roleband companies` finds a
+  company, follows it, and stops following it, and relays what you agreed to
+  word for word.
+- **The Bay Area** is named the way people who live there name it.
+- **Pipeline motion.** A card you move travels to where it lands, a ticked step
+  folds away and the steps under it close up, and done steps and runs of
+  updates fold open and closed.
+- **Smaller things.** Page numbers in place of Previous and Next; a link that
+  sends you somewhere lands on the control it meant; a chosen Radar page opens
+  at its first row; short labels in Compare show their full words; a selection
+  dragged out of a note reaches the text's nearest edge; Activity reads one
+  line per month.
+- **Fixes.** Pipeline notes survive an autosave that failed, a reminder that
+  was ticked twice stays gone, a failed list refresh says so and offers Try
+  again, and Settings › AI gives each assistant app its own access under what
+  all apps get.
+
 ## [0.3.1]
 
 The Pipeline is rebuilt around the roles you pursue, with notes and next steps

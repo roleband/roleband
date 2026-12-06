@@ -8,7 +8,8 @@ from datetime import UTC, datetime, timedelta
 from fastapi import APIRouter
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tracker.agents import receipts
+from tracker.agents import activity, receipts
+from tracker.agents.activity import last_call_in
 from tracker.api.deps import SessionDep
 from tracker.api.errors import ErrorCode, api_error
 from tracker.api.schemas.picks import (
@@ -23,6 +24,7 @@ from tracker.api.schemas.picks import (
     PicksSetupStep,
     PicksStateResponse,
     RuleCount,
+    RunProgress,
 )
 from tracker.notifications import reconcile_picks_stalled
 from tracker.picks import brief as briefs
@@ -32,10 +34,12 @@ from tracker.settings_store import DAILY_CAP_MAX, get_top_picks_settings
 
 router = APIRouter(tags=["picks"])
 
-#: The assistant writes whose answers carry the person's background or brief:
-#: Remove deletes their receipts with what they saved.
+#: The writes that saved something about the person. Their receipts repeat
+#: their whole answer and their Activity rows list the values they wrote, so
+#: both go when the person removes what the writes saved.
 PERSONAL_WRITES = frozenset({
     "background.set", "background.add_document", "brief.patch", "picks.begin", "picks.finish",
+    "picks.scope.patch",
 })
 
 
@@ -84,6 +88,7 @@ async def _state(session: AsyncSession) -> PicksStateResponse:
     )
     stored = await setup.stored(session, mode_on=settings.state == "on")
     progress = setup.progress(stored.facts)
+    reading = await runs.open_progress(session, now)
     return PicksStateResponse(
         state=settings.state,  # type: ignore[arg-type]
         routine_host=host, schedule=settings.schedule,
@@ -104,7 +109,9 @@ async def _state(session: AsyncSession) -> PicksStateResponse:
             started=stored.started, next_step=progress.next_step,
             steps=[PicksSetupStep(id=step.id, done=step.done) for step in progress.steps],
             deferred=list(progress.deferred),
+            last_call_at=await last_call_in(session, "picks"),
         ),
+        reading=RunProgress(read=reading[0], total=reading[1]) if reading is not None else None,
     )
 
 
@@ -142,12 +149,16 @@ async def picks_opened(session: SessionDep) -> PicksStateResponse:
 @router.delete("/api/picks/setup", response_model=PicksRemovedResponse)
 async def remove_picks_setup(session: SessionDep) -> PicksRemovedResponse:
     """Delete the stored CV, every reading of it and the brief, clear what past
-    verdicts say and the receipts that repeat any of it, and return the mode to never set up. Saved roles, Not for me
+    verdicts say, drop the scope top picks read, and with them everything that
+    repeats any of it: the receipts of those writes and their rows on the
+    Activity screen. The mode returns to never set up. Saved roles, Not for me
     marks and the Board stay."""
     removed = await mode.remove(session, datetime.now(UTC))
     await reconcile_picks_stalled(session)
-    # The receipts of the writes that saved these hold them too.
+    # The receipts of the writes that saved these hold them too, and so do
+    # their rows on the Activity screen.
     await receipts.forget(session, PERSONAL_WRITES)
+    await activity.forget(session, PERSONAL_WRITES)
     await session.commit()
     return PicksRemovedResponse(
         briefs=removed.briefs, readings=removed.readings, documents=removed.documents, verdicts=removed.verdicts,

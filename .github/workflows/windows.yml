@@ -65,19 +65,21 @@ jobs:
         run: python3 launcher/macos/Tools/ci_changes.py
 
   checks:
-    name: windows (${{ matrix.lane }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
+    # A plain name: GitHub adds each entry's values, `windows lane (suite, 1)`, and a run
+    # that skips the job reports one `windows lane` check instead of an unexpanded template.
+    name: windows lane
     needs: changes
-    # Runs when `changes` fails too.
-    if: ${{ !cancelled() }}
+    # Starts no runner for a change with no Windows input; runs when `changes` fails too.
+    if: ${{ !cancelled() && needs.changes.outputs.windows != 'false' }}
     runs-on: windows-2025
     strategy:
       # Every lane and shard reports: one red runner must not hide another's failures.
       fail-fast: false
       matrix:
         # The suite lane is the rest of the backend suite, split by test file across
-        # four runners with the backend lane's cut (`--shard` in backend/conftest.py).
-        # The hash places files unevenly, so a shard count is chosen by the largest
-        # shard it leaves; SUITE_SHARDS below names the same count.
+        # four runners by the seconds each file takes on Windows (`--shard-weights` in
+        # backend/conftest.py, tests/windows-suite-weights.json); a file the weights do
+        # not name keeps the backend lane's path hash. SUITE_SHARDS below names the count.
         include:
           - lane: checkpoints
           - lane: engine
@@ -97,11 +99,9 @@ jobs:
       PYTHONDONTWRITEBYTECODE: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: needs.changes.outputs.windows != 'false'
         with:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: needs.changes.outputs.windows != 'false'
         with:
           python-version-file: .python-version
           cache: pip
@@ -110,13 +110,12 @@ jobs:
             backend/requirements-dev.txt
             backend/constraints/windows-x86_64.txt
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        if: needs.changes.outputs.windows != 'false' && matrix.lane == 'native'
+        if: matrix.lane == 'native'
         with:
           # The SDK the lock files were made with: another patch brings its own native-compiler packages.
           global-json-file: global.json
       # The native source-engine test starts backend/.venv, as a developer checkout does.
       - name: backend environment
-        if: needs.changes.outputs.windows != 'false'
         working-directory: backend
         run: |
           python -m venv .venv
@@ -125,7 +124,6 @@ jobs:
           .venv\Scripts\python.exe -m scripts.install_pg_contrib
       - name: check Windows lane
         id: check
-        if: needs.changes.outputs.windows != 'false'
         env:
           WINDOWS_LANE: ${{ matrix.lane }}
           WINDOWS_SHARD: ${{ matrix.shard }}
@@ -146,7 +144,7 @@ jobs:
       # failing, while the release build restores in locked mode. A lock file the native
       # lane's builds changed is one the change should have committed.
       - name: lock files unchanged
-        if: needs.changes.outputs.windows != 'false' && matrix.lane == 'native'
+        if: matrix.lane == 'native'
         run: |
           git diff --exit-code --stat -- '*packages.lock.json'
           if ($LASTEXITCODE) {
@@ -168,8 +166,8 @@ jobs:
 
   # The check the ruleset requires. Lanes and shards report under their own names, so
   # this one job stands for all of them: it passes only when every one passed, and a
-  # lane that failed, was cancelled or never started fails it. A change with no Windows
-  # input still passes, since each lane then succeeds with its steps skipped. A failed
+  # lane that failed, was cancelled or never started fails it. `checks` may be skipped
+  # only when the change needs no Windows lane (NEEDED_checks is 'false'). A failed
   # `changes` job runs every lane, so its own result hides nothing. `always()`, not
   # `!cancelled()`: a skipped job counts as passed for a required check, so this job
   # runs and fails when the run is cancelled. Every gate's required check is a job
@@ -184,6 +182,7 @@ jobs:
       - shell: python
         env:
           RESULT_checks: ${{ needs.checks.result }}
+          NEEDED_checks: ${{ needs.changes.outputs.windows }}
         run: |
           import os
           results = {k.removeprefix("RESULT_"): v for k, v in os.environ.items() if k.startswith("RESULT_")}

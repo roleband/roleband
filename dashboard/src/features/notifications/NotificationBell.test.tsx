@@ -195,10 +195,23 @@ describe("NotificationBell", () => {
     expect(document.querySelector(".notif-popover")).not.toBeNull();
   });
 
-  it("opens Top picks for a pick, not the posting it names, and closes the panel", async () => {
+  it("opens the pick's own posting over Top picks, and closes the panel", async () => {
     vi.mocked(api.notifications).mockImplementation(async () => ({
       ...feed(),
       items: [row({ id: 4, category: "top_pick", source_type: "pick", title: "New top pick at Stripe", job_id: 303, company: "stripe" })],
+    }));
+    vi.mocked(api.markNotificationRead).mockImplementation(async (id) => row({ id, read_at: "2026-07-13T02:00:00Z" }));
+    const user = await openBell();
+    await user.click(await screen.findByRole("button", { name: /New top pick at Stripe/ }));
+    expect(nav.openJob).toHaveBeenCalledWith(303, "stripe", { over: "/top-picks" });
+    await waitFor(() => expect(document.querySelector(".notif-popover")).toBeNull());
+    expect(api.markNotificationRead).toHaveBeenCalledWith(4, true);
+  });
+
+  it("opens Top picks itself for a pick whose posting is gone", async () => {
+    vi.mocked(api.notifications).mockImplementation(async () => ({
+      ...feed(),
+      items: [row({ id: 5, category: "top_pick", source_type: "pick", title: "New top pick at Acme", job_id: null, company: "acme" })],
     }));
     vi.mocked(api.markNotificationRead).mockImplementation(async (id) => row({ id, read_at: "2026-07-13T02:00:00Z" }));
     const Where = () => <output data-testid="where">{useLocation().pathname}</output>;
@@ -209,10 +222,8 @@ describe("NotificationBell", () => {
       </ToastProvider>,
     );
     await user.click(screen.getByRole("button", { name: /^Notifications/ }));
-    await user.click(await screen.findByRole("button", { name: /New top pick at Stripe/ }));
+    await user.click(await screen.findByRole("button", { name: /New top pick at Acme/ }));
     expect(screen.getByTestId("where")).toHaveTextContent("/top-picks");
     expect(nav.openJob).not.toHaveBeenCalled();
-    await waitFor(() => expect(document.querySelector(".notif-popover")).toBeNull());
-    expect(api.markNotificationRead).toHaveBeenCalledWith(4, true);
   });
 });

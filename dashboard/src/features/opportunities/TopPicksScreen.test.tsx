@@ -82,8 +82,17 @@ describe("TopPicksScreen", () => {
 
   it("follows the setup conversation in the onboarding as it saves", async () => {
     picksState.mockResolvedValue(picksStateFixture({ setup: picksSetupFixture("situation") }));
+    agentAccess.mockResolvedValue({
+      ...agentAccessFixture,
+      apps: agentAccessFixture.apps.map((app) => (
+        app.app === "codex" ? { ...app, last_call_at: new Date(Date.now() - 60_000).toISOString() } : app
+      )),
+    });
     renderScreen();
-    expect(await screen.findByRole("heading", { level: 2, name: msg("picks-onboard-under-way") })).toBeVisible();
+    expect(await onboardingHeadline()).toBeVisible();
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      msg("picks-onboard-knowing", { lead: msg("picks-onboard-knowing-lead", { host: "Codex" }) }),
+    );
   });
 
   it("says the read failed in place of the body", async () => {
@@ -153,13 +162,13 @@ describe("PicksNotes", () => {
   it("says the host asks before each command, with the way to fix it", () => {
     renderNotes(picksStateFixture({ state: "on", health: "healthy", routine_host: "claude-code", routine_host_connection: "rule_missing" }));
     expect(notes()).toEqual([`${msg("picks-note-asks", { host: "Claude Code" })} ${msg("picks-note-fix")}`]);
-    expect(screen.getByRole("link", { name: msg("picks-note-fix") })).toHaveAttribute("href", "/settings/intelligence");
+    expect(screen.getByRole("link", { name: msg("picks-note-fix") })).toHaveAttribute("href", "/settings/intelligence?app=claude-code#assistant-apps");
   });
 
   it("says the host is no longer connected when it runs the checks with no connection", () => {
     renderNotes(picksStateFixture({ state: "on", health: "healthy", routine_host: "codex", routine_host_connection: null }));
     expect(notes()).toEqual([`${msg("picks-note-disconnected", { host: "Codex" })} ${msg("picks-note-connect")}`]);
-    expect(screen.getByRole("link", { name: msg("picks-note-connect") })).toHaveAttribute("href", "/settings/intelligence");
+    expect(screen.getByRole("link", { name: msg("picks-note-connect") })).toHaveAttribute("href", "/settings/intelligence?app=codex#assistant-apps");
   });
 
   it.each([

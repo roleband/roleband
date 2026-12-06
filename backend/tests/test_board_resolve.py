@@ -17,6 +17,7 @@ import pytest
 from tracker import board_resolve
 from tracker.ats_detect import DetectedBoard, detect_page
 from tracker.board_resolve import detect_by_page, resolve_pasted_board
+from tracker.config import get_settings
 
 FIXTURES = Path(__file__).parent / "fixtures/listings"
 JIBE = (FIXTURES / "jibe/page1.json").read_text()
@@ -151,12 +152,9 @@ async def test_a_board_that_does_not_answer_its_route_is_not_detected():
 
 @pytest.mark.asyncio
 async def test_a_source_policy_refuses_before_the_board_is_probed(monkeypatch):
-    from tracker.source_policy import CollectionAccess
-
-    monkeypatch.setattr(
-        board_resolve, "collection_access",
-        lambda provider, company=None: CollectionAccess(provider, "denied for the test"),
-    )
+    """The page says which family; the policy answers before that family's own
+    board route is asked anything (`source_policy.may_ask_board`)."""
+    monkeypatch.setattr(get_settings(), "sync_policy_denied_providers", frozenset({"jibe"}))
     seen: list[str] = []
     routes = {"https://jobs.acme.example/": _page("jibeapply")}
     async with _client(routes, seen) as client:
@@ -234,10 +232,7 @@ async def test_a_board_that_does_not_answer_leaves_its_family_named(monkeypatch)
 
 @pytest.mark.asyncio
 async def test_a_refused_source_leaves_its_family_named(monkeypatch):
-    from tracker.source_policy import CollectionAccess
-
-    monkeypatch.setattr(board_resolve, "collection_access",
-                        lambda provider, company=None: CollectionAccess(provider, "denied for the test"))
+    monkeypatch.setattr(get_settings(), "sync_policy_denied_providers", frozenset({"jibe"}))
     routes = {"https://jobs.acme.example/": _page("jibeapply")}
     monkeypatch.setattr(board_resolve, "public_client", lambda **_kw: _client(routes, []))
     kept = await resolve_pasted_board(_pending("https://jobs.acme.example/"))

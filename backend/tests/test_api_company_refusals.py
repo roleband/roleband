@@ -37,6 +37,7 @@ from tracker.company_store import (
 )
 from tracker.db import reconciliation
 from tracker.db.models import TrackedCompany
+from tracker.workflows import company_follow
 
 # Every route here may start a scan or reach a careers page once its guard
 # passes, so none of them may.
@@ -94,9 +95,9 @@ _REBIND = f"/api/companies/{PROBE}/recipe-rebind"
 #: (method, path, body, module the route looks the store call up in, its name)
 ROUTES: dict[str, tuple[str, str, dict | None, ModuleType, str]] = {
     "follow_a_new_company": (
-        "PUT", "/api/companies/selection", {"follow": [CATALOG_ONLY]}, companies_router, "resolve_company"),
+        "PUT", "/api/companies/selection", {"follow": [CATALOG_ONLY]}, company_follow, "resolve_company"),
     "follow_a_tracked_company": (
-        "PUT", "/api/companies/selection", {"follow": [PROBE]}, companies_router, "require_consent_to_follow"),
+        "PUT", "/api/companies/selection", {"follow": [PROBE]}, company_follow, "require_consent_to_follow"),
     "add": ("POST", "/api/companies", {"catalog_slug": CATALOG_ONLY}, companies_router, "resolve_company"),
     "switch": ("PATCH", f"/api/companies/{PROBE}", {"enabled": True}, companies_router, "set_enabled"),
     "move_board": (

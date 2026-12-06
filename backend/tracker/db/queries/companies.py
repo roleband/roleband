@@ -107,3 +107,21 @@ async def last_read_titles(session: AsyncSession, company: str) -> list[str]:
         select(Job.title).where(Job.company == company),
     )
     return [title for (title,) in (await session.execute(stmt)).all() if title]
+
+
+async def last_listed_titles(session: AsyncSession, company: str) -> list[str]:
+    """The role titles a company listed at its last complete read that found
+    any: its inventory rows no complete read has marked gone, and its postings
+    still open. An empty or failed read marks nothing gone, so through an empty
+    spell or a gone page these are what the company last listed.
+    `last_seen_at` cannot say this: an unchanged row is touched only once a
+    window. What a board found under the company's name must largely repeat
+    before RoleBand follows the company there without asking
+    (`board_relocate.moves_on_its_own`)."""
+    stmt = union(
+        select(PostingInventory.title).where(
+            PostingInventory.company == company, PostingInventory.gone_at.is_(None),
+        ),
+        select(Job.title).where(Job.company == company, Job.status == "open"),
+    )
+    return [title for (title,) in (await session.execute(stmt)).all() if title]

@@ -536,7 +536,7 @@ async def test_capabilities_lists_each_operation_with_live_availability(api_clie
 DISCOVERY_BUDGET = 1_500 * 4
 #: The most the default index may take, with room under the budget for the
 #: operations still to come.
-INDEX_BUDGET = 1_300 * 4
+INDEX_BUDGET = 1_400 * 4
 
 
 @pytest.mark.asyncio

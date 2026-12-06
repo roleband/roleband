@@ -232,10 +232,12 @@ files = [
     "packaged.py",
     "scripts/check_embedded_postgres.py",
     "scripts/check_runtime_python.py",
+    "scripts/freshness.py",
     "scripts/upstream_http.py",
     "scripts/install_pg_contrib.py",
     "scripts/package_pg_contrib.py",
     "scripts/windows_checkpoint.py",
+    "scripts/windows_suite_weights.py",
     "scripts/windows_recovery.py",
     "scripts/windows_restore.py",
     # Vocabulary and domain contracts
@@ -392,6 +394,7 @@ files = [
     "tracker/board_resolve.py",
     # Where a company's careers page moved, and what may be suggested
     "tracker/board_relocate.py",
+    "tracker/workflows/moved_roles.py",
     # Data retention, the one bulk delete: what it removes
     "tracker/workflows/retention.py",
     # The scope screens' counts from the posting inventory, and the save preview

@@ -1461,6 +1461,16 @@
       "title": "Created At",
       "type": "string"
      },
+     "cv": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EventCv"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "event_type": {
       "title": "Event Type",
       "type": "string",
@@ -2460,6 +2470,32 @@
     "title": "BoardCard",
     "type": "object"
    },
+   "BoardDiffers": {
+    "additionalProperties": false,
+    "description": "Information, never a problem: the scope and the Board differ on\n`filters`, so picks may come from roles the person does not browse, or\nthe Board shows roles top picks does not read.",
+    "properties": {
+     "filters": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Filters",
+      "type": "array",
+      "x-text": "code"
+     },
+     "kind": {
+      "const": "board_differs",
+      "title": "Kind",
+      "type": "string",
+      "x-text": "code"
+     }
+    },
+    "required": [
+     "kind",
+     "filters"
+    ],
+    "title": "BoardDiffers",
+    "type": "object"
+   },
    "BoardNextInterview": {
     "additionalProperties": false,
     "properties": {
@@ -2876,6 +2912,37 @@
      "expires_in"
     ],
     "title": "BrowserTicket",
+    "type": "object"
+   },
+   "Budget": {
+    "additionalProperties": false,
+    "description": "The ceiling a run keeps to, and how much of this period it holds.\n\nThe person sets the rate and its period: ten a day for someone between\nroles, one a month for someone who is barely looking. `picks_this_period`\ncounts the picks since the period began, so a day's ceiling is spent on\nthat day alone.",
+    "properties": {
+     "count": {
+      "title": "Count",
+      "type": "integer"
+     },
+     "per": {
+      "title": "Per",
+      "type": "string",
+      "x-text": "code"
+     },
+     "per_month": {
+      "title": "Per Month",
+      "type": "integer"
+     },
+     "picks_this_period": {
+      "title": "Picks This Period",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "count",
+     "per",
+     "picks_this_period",
+     "per_month"
+    ],
+    "title": "Budget",
     "type": "object"
    },
    "CalendarInterview": {
@@ -5145,6 +5212,118 @@
     "title": "CompanyDiscoveryResponse",
     "type": "object"
    },
+   "CompanyFindResult": {
+    "additionalProperties": false,
+    "properties": {
+     "companies": {
+      "items": {
+       "$ref": "#/components/schemas/FoundCompany"
+      },
+      "title": "Companies",
+      "type": "array"
+     },
+     "total": {
+      "minimum": 0.0,
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "total",
+     "companies"
+    ],
+    "title": "CompanyFindResult",
+    "type": "object"
+   },
+   "CompanyFollowResult": {
+    "additionalProperties": false,
+    "properties": {
+     "agreement": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Agreement",
+      "x-text": "record"
+     },
+     "changed": {
+      "title": "Changed",
+      "type": "boolean"
+     },
+     "first_scan": {
+      "enum": [
+       "now",
+       "on_schedule",
+       "on_request",
+       "when_readable"
+      ],
+      "title": "First Scan",
+      "type": "string",
+      "x-text": "code"
+     },
+     "followed": {
+      "title": "Followed",
+      "type": "boolean"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string",
+      "x-text": "content"
+     },
+     "next_actions": {
+      "items": {
+       "$ref": "#/components/schemas/NextAction"
+      },
+      "title": "Next Actions",
+      "type": "array"
+     },
+     "readable": {
+      "title": "Readable",
+      "type": "boolean"
+     },
+     "slug": {
+      "title": "Slug",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "status": {
+      "enum": [
+       "followed",
+       "already_followed",
+       "needs_source"
+      ],
+      "title": "Status",
+      "type": "string",
+      "x-text": "code"
+     },
+     "undo": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/NextAction"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "slug",
+     "name",
+     "followed",
+     "status",
+     "first_scan",
+     "changed",
+     "agreement",
+     "readable"
+    ],
+    "title": "CompanyFollowResult",
+    "type": "object"
+   },
    "CompanyLevelBase": {
     "additionalProperties": false,
     "description": "One band of our own per-level base pay (atlas `level_base.csv`),\nthe reference family, while no pay plugin answers. A total requires known\nbase, bonus and stock.",
@@ -6364,6 +6543,93 @@
     "title": "CompanySelectionPayload",
     "type": "object"
    },
+   "CompanyUnfollowResult": {
+    "additionalProperties": false,
+    "properties": {
+     "changed": {
+      "title": "Changed",
+      "type": "boolean"
+     },
+     "followed": {
+      "title": "Followed",
+      "type": "boolean"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string",
+      "x-text": "content"
+     },
+     "slug": {
+      "title": "Slug",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "undo": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/NextAction"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "slug",
+     "name",
+     "followed",
+     "changed"
+    ],
+    "title": "CompanyUnfollowResult",
+    "type": "object"
+   },
+   "CompanyUnresolved": {
+    "additionalProperties": false,
+    "description": "A name in `targets.companies` (`target_unresolved`) or `targets.avoid`\n(`avoid_unresolved`) that names no company, or several, by its name or an\nalias. `candidates` are the nearest companies, to ask the person about.",
+    "properties": {
+     "affects": {
+      "minimum": 0.0,
+      "title": "Affects",
+      "type": "integer"
+     },
+     "candidates": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/FoundCompany"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Candidates"
+     },
+     "kind": {
+      "enum": [
+       "target_unresolved",
+       "avoid_unresolved"
+      ],
+      "title": "Kind",
+      "type": "string",
+      "x-text": "code"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string",
+      "x-text": "content"
+     }
+    },
+    "required": [
+     "affects",
+     "kind",
+     "name"
+    ],
+    "title": "CompanyUnresolved",
+    "type": "object"
+   },
    "CompanyView": {
     "description": "One company in the view the caller asked for; `view` names which.",
     "discriminator": {
@@ -6469,6 +6735,43 @@
      "packet"
     ],
     "title": "ContextExport",
+    "type": "object"
+   },
+   "CopiedAlong": {
+    "additionalProperties": false,
+    "description": "The Board's other filters, copied with the scope and applied as the\nBoard applies them. Not changed through this operation.",
+    "properties": {
+     "domains": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Domains",
+      "type": "array",
+      "x-text": "code"
+     },
+     "excepted_places": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Excepted Places",
+      "type": "array",
+      "x-text": "code"
+     },
+     "excluded_domains": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Excluded Domains",
+      "type": "array",
+      "x-text": "code"
+     }
+    },
+    "required": [
+     "excepted_places",
+     "domains",
+     "excluded_domains"
+    ],
+    "title": "CopiedAlong",
     "type": "object"
    },
    "CoverageHistory": {
@@ -6623,6 +6926,9 @@
    "DecideResult": {
     "additionalProperties": false,
     "properties": {
+     "budget": {
+      "$ref": "#/components/schemas/Budget"
+     },
      "picks": {
       "minimum": 0.0,
       "title": "Picks",
@@ -6656,7 +6962,8 @@
      "saved",
      "refused",
      "picks",
-     "results"
+     "results",
+     "budget"
     ],
     "title": "DecideResult",
     "type": "object"
@@ -9626,6 +9933,162 @@
     "title": "Envelope[ChangesPage]",
     "type": "object"
    },
+   "Envelope_CompanyFindResult_": {
+    "additionalProperties": false,
+    "properties": {
+     "contract_version": {
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CompanyFindResult"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "error": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EnvelopeError"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "meta": {
+      "$ref": "#/components/schemas/EnvelopeMeta"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "operation": {
+      "title": "Operation",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "request_id": {
+      "title": "Request Id",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "warnings": {
+      "items": {
+       "$ref": "#/components/schemas/EnvelopeNotice"
+      },
+      "title": "Warnings",
+      "type": "array"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workspace Id",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "request_id",
+     "workspace_id",
+     "operation",
+     "ok",
+     "data",
+     "meta",
+     "error"
+    ],
+    "title": "Envelope[CompanyFindResult]",
+    "type": "object"
+   },
+   "Envelope_CompanyFollowResult_": {
+    "additionalProperties": false,
+    "properties": {
+     "contract_version": {
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CompanyFollowResult"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "error": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EnvelopeError"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "meta": {
+      "$ref": "#/components/schemas/EnvelopeMeta"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "operation": {
+      "title": "Operation",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "request_id": {
+      "title": "Request Id",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "warnings": {
+      "items": {
+       "$ref": "#/components/schemas/EnvelopeNotice"
+      },
+      "title": "Warnings",
+      "type": "array"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workspace Id",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "request_id",
+     "workspace_id",
+     "operation",
+     "ok",
+     "data",
+     "meta",
+     "error"
+    ],
+    "title": "Envelope[CompanyFollowResult]",
+    "type": "object"
+   },
    "Envelope_CompanyPage_": {
     "additionalProperties": false,
     "properties": {
@@ -9702,6 +10165,84 @@
      "error"
     ],
     "title": "Envelope[CompanyPage]",
+    "type": "object"
+   },
+   "Envelope_CompanyUnfollowResult_": {
+    "additionalProperties": false,
+    "properties": {
+     "contract_version": {
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CompanyUnfollowResult"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "error": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EnvelopeError"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "meta": {
+      "$ref": "#/components/schemas/EnvelopeMeta"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "operation": {
+      "title": "Operation",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "request_id": {
+      "title": "Request Id",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "warnings": {
+      "items": {
+       "$ref": "#/components/schemas/EnvelopeNotice"
+      },
+      "title": "Warnings",
+      "type": "array"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workspace Id",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "request_id",
+     "workspace_id",
+     "operation",
+     "ok",
+     "data",
+     "meta",
+     "error"
+    ],
+    "title": "Envelope[CompanyUnfollowResult]",
     "type": "object"
    },
    "Envelope_CompanyView_": {
@@ -12044,6 +12585,84 @@
     "title": "Envelope[PostingVerdict]",
     "type": "object"
    },
+   "Envelope_PreflightResult_": {
+    "additionalProperties": false,
+    "properties": {
+     "contract_version": {
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PreflightResult"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "error": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EnvelopeError"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "meta": {
+      "$ref": "#/components/schemas/EnvelopeMeta"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "operation": {
+      "title": "Operation",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "request_id": {
+      "title": "Request Id",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "warnings": {
+      "items": {
+       "$ref": "#/components/schemas/EnvelopeNotice"
+      },
+      "title": "Warnings",
+      "type": "array"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workspace Id",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "request_id",
+     "workspace_id",
+     "operation",
+     "ok",
+     "data",
+     "meta",
+     "error"
+    ],
+    "title": "Envelope[PreflightResult]",
+    "type": "object"
+   },
    "Envelope_PricesPage_": {
     "additionalProperties": false,
     "properties": {
@@ -12902,6 +13521,162 @@
     "title": "Envelope[SavedDraft]",
     "type": "object"
    },
+   "Envelope_ScopeChange_": {
+    "additionalProperties": false,
+    "properties": {
+     "contract_version": {
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ScopeChange"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "error": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EnvelopeError"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "meta": {
+      "$ref": "#/components/schemas/EnvelopeMeta"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "operation": {
+      "title": "Operation",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "request_id": {
+      "title": "Request Id",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "warnings": {
+      "items": {
+       "$ref": "#/components/schemas/EnvelopeNotice"
+      },
+      "title": "Warnings",
+      "type": "array"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workspace Id",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "request_id",
+     "workspace_id",
+     "operation",
+     "ok",
+     "data",
+     "meta",
+     "error"
+    ],
+    "title": "Envelope[ScopeChange]",
+    "type": "object"
+   },
+   "Envelope_ScopeView_": {
+    "additionalProperties": false,
+    "properties": {
+     "contract_version": {
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ScopeView"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "error": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EnvelopeError"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "meta": {
+      "$ref": "#/components/schemas/EnvelopeMeta"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "operation": {
+      "title": "Operation",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "request_id": {
+      "title": "Request Id",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "warnings": {
+      "items": {
+       "$ref": "#/components/schemas/EnvelopeNotice"
+      },
+      "title": "Warnings",
+      "type": "array"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workspace Id",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "request_id",
+     "workspace_id",
+     "operation",
+     "ok",
+     "data",
+     "meta",
+     "error"
+    ],
+    "title": "Envelope[ScopeView]",
+    "type": "object"
+   },
    "Envelope_SearchPage_": {
     "additionalProperties": false,
     "properties": {
@@ -13624,6 +14399,32 @@
      "provenance"
     ],
     "title": "EstimatedTotalComp",
+    "type": "object"
+   },
+   "EventCv": {
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "enum": [
+       "added",
+       "sent",
+       "unsent",
+       "discarded"
+      ],
+      "title": "Action",
+      "type": "string"
+     },
+     "filename": {
+      "title": "Filename",
+      "type": "string",
+      "x-text": "content"
+     }
+    },
+    "required": [
+     "action",
+     "filename"
+    ],
+    "title": "EventCv",
     "type": "object"
    },
    "EventStep": {
@@ -14403,6 +15204,77 @@
     "title": "FeedbackPayload",
     "type": "object"
    },
+   "FilterExcludesWanted": {
+    "additionalProperties": false,
+    "description": "The scope leaves out open roles the brief would accept. `affects` is\nhow many more open roles the scope would let through with `values`.",
+    "properties": {
+     "affects": {
+      "minimum": 0.0,
+      "title": "Affects",
+      "type": "integer"
+     },
+     "examples": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "integer"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Examples"
+     },
+     "filter": {
+      "enum": [
+       "roles",
+       "levels",
+       "places",
+       "work_modes"
+      ],
+      "title": "Filter",
+      "type": "string",
+      "x-text": "code"
+     },
+     "fix": {
+      "$ref": "#/components/schemas/NextAction"
+     },
+     "kind": {
+      "const": "filter_excludes_wanted",
+      "title": "Kind",
+      "type": "string",
+      "x-text": "code"
+     },
+     "rests_on": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Rests On",
+      "type": "array",
+      "x-text": "code"
+     },
+     "values": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Values",
+      "type": "array",
+      "x-text": "code"
+     }
+    },
+    "required": [
+     "affects",
+     "kind",
+     "filter",
+     "values",
+     "rests_on",
+     "fix"
+    ],
+    "title": "FilterExcludesWanted",
+    "type": "object"
+   },
    "FindBoardPayload": {
     "properties": {
      "careers_url": {
@@ -14419,6 +15291,61 @@
      }
     },
     "title": "FindBoardPayload",
+    "type": "object"
+   },
+   "FoundCompany": {
+    "additionalProperties": false,
+    "properties": {
+     "followable": {
+      "title": "Followable",
+      "type": "boolean"
+     },
+     "followed": {
+      "title": "Followed",
+      "type": "boolean"
+     },
+     "match": {
+      "enum": [
+       "name",
+       "alias",
+       "prefix",
+       "contains",
+       "board"
+      ],
+      "title": "Match",
+      "type": "string",
+      "x-text": "code"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string",
+      "x-text": "content"
+     },
+     "needs_agreement": {
+      "title": "Needs Agreement",
+      "type": "boolean"
+     },
+     "open_roles": {
+      "minimum": 0.0,
+      "title": "Open Roles",
+      "type": "integer"
+     },
+     "slug": {
+      "title": "Slug",
+      "type": "string",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "slug",
+     "name",
+     "followed",
+     "followable",
+     "needs_agreement",
+     "match",
+     "open_roles"
+    ],
+    "title": "FoundCompany",
     "type": "object"
    },
    "GetManyPage": {
@@ -22073,6 +23000,7 @@
    },
    "KnownScope": {
     "additionalProperties": false,
+    "description": "Where top picks looks (`picks.scope.get` has it whole): its own scope,\napart from the Board's filters.",
     "properties": {
      "levels": {
       "items": {
@@ -22096,6 +23024,27 @@
       },
       "title": "Roles",
       "type": "array",
+      "x-text": "code"
+     },
+     "source": {
+      "default": "board",
+      "title": "Source",
+      "type": "string",
+      "x-text": "code"
+     },
+     "work_modes": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Work Modes",
       "x-text": "code"
      }
     },
@@ -22940,6 +23889,33 @@
      "same_as"
     ],
     "title": "LevelGuideUnguided",
+    "type": "object"
+   },
+   "LevelUnstatedDropped": {
+    "additionalProperties": false,
+    "description": "The scope leaves out roles that state no level. `affects` is how many\nopen roles it leaves out.",
+    "properties": {
+     "affects": {
+      "minimum": 0.0,
+      "title": "Affects",
+      "type": "integer"
+     },
+     "fix": {
+      "$ref": "#/components/schemas/NextAction"
+     },
+     "kind": {
+      "const": "level_unstated_dropped",
+      "title": "Kind",
+      "type": "string",
+      "x-text": "code"
+     }
+    },
+    "required": [
+     "affects",
+     "kind",
+     "fix"
+    ],
+    "title": "LevelUnstatedDropped",
     "type": "object"
    },
    "LineageLinkRejected": {
@@ -24364,6 +25340,58 @@
     "title": "LocationFacetOption",
     "type": "object"
    },
+   "LowVolume": {
+    "additionalProperties": false,
+    "description": "Fewer roles than the ceiling the person set could fill: the open roles\nnow and four weeks of arrivals fall short of `needed`. `affects` is the\nshortfall. Not raised before setup writes a brief.\n\nIt is not a fault and not a reason to lower the bar. A ceiling is what the\nperson will read at most, so falling short of it only means most periods\nhold fewer picks than that. Say what their bar leaves and let them decide.",
+    "properties": {
+     "affects": {
+      "minimum": 0.0,
+      "title": "Affects",
+      "type": "integer"
+     },
+     "kind": {
+      "const": "low_volume",
+      "title": "Kind",
+      "type": "string",
+      "x-text": "code"
+     },
+     "needed": {
+      "minimum": 0.0,
+      "title": "Needed",
+      "type": "integer"
+     },
+     "new_per_week": {
+      "minimum": 0.0,
+      "title": "New Per Week",
+      "type": "integer"
+     },
+     "open_roles": {
+      "minimum": 0.0,
+      "title": "Open Roles",
+      "type": "integer"
+     },
+     "removes_most": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Removal"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "affects",
+     "kind",
+     "open_roles",
+     "new_per_week",
+     "needed",
+     "removes_most"
+    ],
+    "title": "LowVolume",
+    "type": "object"
+   },
    "ManualSyncBlock": {
     "additionalProperties": false,
     "description": "A provider holding queued manual requests back, and how many companies\nwait on it. `until` is the backoff's end, and null for a block with no\nscheduled end.",
@@ -24857,7 +25885,7 @@
    },
    "MovedBoard": {
     "additionalProperties": false,
-    "description": "A careers page a company's roles moved to, verified to answer.\n\n`roles` is what it lists now (None when its family is not counted here);\n`shared` how many of those RoleBand read at the company before. `found_by`:\n`page` the company's own careers page names it, `name` guessed from the\ncompany's name and its roles overlap, `address` the person gave it.",
+    "description": "A careers page a company's roles moved to, verified to answer.\n\n`roles` is what it lists now (None when it was not counted in full: its\nfamily is not read here, or only part of it was read);\n`shared` how many of those RoleBand read at the company before. `found_by`:\n`page` the company's own careers page names it, `name` guessed from the\ncompany's name and its roles overlap, `address` the person gave it.",
     "properties": {
      "adapter": {
       "title": "Adapter",
@@ -28849,6 +29877,18 @@
       "type": "array",
       "x-text": "code"
      },
+     "last_call_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Call At"
+     },
      "next_step": {
       "enum": [
        "connect",
@@ -28885,7 +29925,8 @@
      "started",
      "next_step",
      "steps",
-     "deferred"
+     "deferred",
+     "last_call_at"
     ],
     "title": "PicksSetup",
     "type": "object"
@@ -28979,6 +30020,16 @@
       "title": "Read This Week",
       "type": "integer"
      },
+     "reading": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RunProgress"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "routine_host": {
       "anyOf": [
        {
@@ -29057,7 +30108,8 @@
      "routine_host_connection",
      "daily_limit",
      "daily_limit_max",
-     "setup"
+     "setup",
+     "reading"
     ],
     "title": "PicksStateResponse",
     "type": "object"
@@ -31890,6 +32942,87 @@
      "relisted_here"
     ],
     "title": "PostingVerdict",
+    "type": "object"
+   },
+   "PreflightResult": {
+    "additionalProperties": false,
+    "properties": {
+     "brief": {
+      "enum": [
+       "draft",
+       "active",
+       "none"
+      ],
+      "title": "Brief",
+      "type": "string",
+      "x-text": "code"
+     },
+     "counts": {
+      "$ref": "#/components/schemas/ScopeCounts"
+     },
+     "issues": {
+      "items": {
+       "discriminator": {
+        "mapping": {
+         "avoid_unresolved": "#/components/schemas/CompanyUnresolved",
+         "filter_excludes_wanted": "#/components/schemas/FilterExcludesWanted",
+         "level_unstated_dropped": "#/components/schemas/LevelUnstatedDropped",
+         "low_volume": "#/components/schemas/LowVolume",
+         "rule_conflicts_scope": "#/components/schemas/RuleConflictsScope",
+         "rule_could_be_checked": "#/components/schemas/RuleCouldBeChecked",
+         "target_not_followed": "#/components/schemas/TargetNotFollowed",
+         "target_unresolved": "#/components/schemas/CompanyUnresolved"
+        },
+        "propertyName": "kind"
+       },
+       "oneOf": [
+        {
+         "$ref": "#/components/schemas/FilterExcludesWanted"
+        },
+        {
+         "$ref": "#/components/schemas/RuleConflictsScope"
+        },
+        {
+         "$ref": "#/components/schemas/TargetNotFollowed"
+        },
+        {
+         "$ref": "#/components/schemas/CompanyUnresolved"
+        },
+        {
+         "$ref": "#/components/schemas/RuleCouldBeChecked"
+        },
+        {
+         "$ref": "#/components/schemas/LowVolume"
+        },
+        {
+         "$ref": "#/components/schemas/LevelUnstatedDropped"
+        }
+       ]
+      },
+      "title": "Issues",
+      "type": "array"
+     },
+     "notes": {
+      "items": {
+       "$ref": "#/components/schemas/BoardDiffers"
+      },
+      "title": "Notes",
+      "type": "array"
+     },
+     "scope_revision": {
+      "minimum": 0.0,
+      "title": "Scope Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "brief",
+     "scope_revision",
+     "counts",
+     "issues",
+     "notes"
+    ],
+    "title": "PreflightResult",
     "type": "object"
    },
    "PreparationStatus": {
@@ -35024,6 +36157,53 @@
     "title": "ReleaseNotesResponse",
     "type": "object"
    },
+   "Removal": {
+    "additionalProperties": false,
+    "properties": {
+     "filter": {
+      "anyOf": [
+       {
+        "enum": [
+         "roles",
+         "levels",
+         "places",
+         "work_modes"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Filter",
+      "x-text": "code"
+     },
+     "roles": {
+      "minimum": 0.0,
+      "title": "Roles",
+      "type": "integer"
+     },
+     "rule": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rule",
+      "x-text": "code"
+     }
+    },
+    "required": [
+     "filter",
+     "rule",
+     "roles"
+    ],
+    "title": "Removal",
+    "type": "object"
+   },
    "RepostDeck": {
     "additionalProperties": false,
     "description": "The role listed again over time: every posting of it, oldest first.",
@@ -35590,6 +36770,38 @@
     "title": "RoleAnswerModel",
     "type": "object"
    },
+   "RoleChoice": {
+    "additionalProperties": false,
+    "description": "One kind of role the scope holds: a track, and the role families of it.",
+    "properties": {
+     "families": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Families",
+      "x-text": "code"
+     },
+     "track": {
+      "title": "Track",
+      "type": "string",
+      "x-text": "code"
+     }
+    },
+    "required": [
+     "track",
+     "families"
+    ],
+    "title": "RoleChoice",
+    "type": "object"
+   },
    "RollbackPayload": {
     "additionalProperties": false,
     "properties": {
@@ -35796,6 +37008,106 @@
     "title": "RoutingTier",
     "type": "object"
    },
+   "RuleConflictsScope": {
+    "additionalProperties": false,
+    "description": "A checked rule and the scope disagree: the rule rules out every role\nthe filter lets through. `affects` is the open roles the rule rules out.",
+    "properties": {
+     "affects": {
+      "minimum": 0.0,
+      "title": "Affects",
+      "type": "integer"
+     },
+     "filter": {
+      "enum": [
+       "roles",
+       "levels",
+       "places",
+       "work_modes"
+      ],
+      "title": "Filter",
+      "type": "string",
+      "x-text": "code"
+     },
+     "kind": {
+      "const": "rule_conflicts_scope",
+      "title": "Kind",
+      "type": "string",
+      "x-text": "code"
+     },
+     "rule": {
+      "title": "Rule",
+      "type": "string",
+      "x-text": "code"
+     },
+     "rule_values": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Rule Values",
+      "type": "array",
+      "x-text": "code"
+     },
+     "scope_values": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Scope Values",
+      "type": "array",
+      "x-text": "code"
+     }
+    },
+    "required": [
+     "affects",
+     "kind",
+     "rule",
+     "filter",
+     "rule_values",
+     "scope_values"
+    ],
+    "title": "RuleConflictsScope",
+    "type": "object"
+   },
+   "RuleCouldBeChecked": {
+    "additionalProperties": false,
+    "description": "A rule the judge reads whose words fit a check the engine applies.\n`affects` is the open roles the check would rule out before any judge\nreads them. The person decides; the change is a `brief.patch` of the rule.",
+    "properties": {
+     "affects": {
+      "minimum": 0.0,
+      "title": "Affects",
+      "type": "integer"
+     },
+     "check": {
+      "additionalProperties": true,
+      "title": "Check",
+      "type": "object"
+     },
+     "kind": {
+      "const": "rule_could_be_checked",
+      "title": "Kind",
+      "type": "string",
+      "x-text": "code"
+     },
+     "rule": {
+      "title": "Rule",
+      "type": "string",
+      "x-text": "code"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string",
+      "x-text": "content"
+     }
+    },
+    "required": [
+     "affects",
+     "kind",
+     "rule",
+     "text",
+     "check"
+    ],
+    "title": "RuleCouldBeChecked",
+    "type": "object"
+   },
    "RuleCount": {
     "additionalProperties": false,
     "properties": {
@@ -35839,6 +37151,15 @@
    "RunBudget": {
     "additionalProperties": false,
     "properties": {
+     "count": {
+      "title": "Count",
+      "type": "integer"
+     },
+     "per": {
+      "title": "Per",
+      "type": "string",
+      "x-text": "code"
+     },
      "per_month": {
       "title": "Per Month",
       "type": "integer"
@@ -35850,14 +37171,16 @@
       "title": "Picks",
       "type": "array"
      },
-     "picks_this_month": {
-      "title": "Picks This Month",
+     "picks_this_period": {
+      "title": "Picks This Period",
       "type": "integer"
      }
     },
     "required": [
+     "count",
+     "per",
+     "picks_this_period",
      "per_month",
-     "picks_this_month",
      "picks"
     ],
     "title": "RunBudget",
@@ -35908,6 +37231,26 @@
      "items"
     ],
     "title": "RunListResponse",
+    "type": "object"
+   },
+   "RunProgress": {
+    "additionalProperties": false,
+    "description": "A run still open: the roles it was handed and how many it has judged.",
+    "properties": {
+     "read": {
+      "title": "Read",
+      "type": "integer"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "read",
+     "total"
+    ],
+    "title": "RunProgress",
     "type": "object"
    },
    "RunRow": {
@@ -37662,6 +39005,91 @@
     "title": "ScopeCells",
     "type": "object"
    },
+   "ScopeChange": {
+    "additionalProperties": false,
+    "properties": {
+     "before": {
+      "$ref": "#/components/schemas/ScopeCounts"
+     },
+     "changed": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Changed",
+      "type": "array",
+      "x-text": "code"
+     },
+     "more_open_roles": {
+      "title": "More Open Roles",
+      "type": "integer"
+     },
+     "saved": {
+      "title": "Saved",
+      "type": "boolean"
+     },
+     "scope": {
+      "$ref": "#/components/schemas/ScopeView"
+     },
+     "undo": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/NextAction"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "saved",
+     "changed",
+     "scope",
+     "before",
+     "more_open_roles",
+     "undo"
+    ],
+    "title": "ScopeChange",
+    "type": "object"
+   },
+   "ScopeCounts": {
+    "additionalProperties": false,
+    "description": "Roles, never picks.",
+    "properties": {
+     "daily_cap": {
+      "title": "Daily Cap",
+      "type": "integer"
+     },
+     "expected_per_day": {
+      "minimum": 0.0,
+      "title": "Expected Per Day",
+      "type": "integer"
+     },
+     "not_collected": {
+      "minimum": 0.0,
+      "title": "Not Collected",
+      "type": "integer"
+     },
+     "open_roles": {
+      "minimum": 0.0,
+      "title": "Open Roles",
+      "type": "integer"
+     },
+     "over_daily_cap": {
+      "title": "Over Daily Cap",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "open_roles",
+     "expected_per_day",
+     "daily_cap",
+     "over_daily_cap",
+     "not_collected"
+    ],
+    "title": "ScopeCounts",
+    "type": "object"
+   },
    "ScopeDomain": {
     "additionalProperties": false,
     "description": "Named by the client from its catalog by `slug`; no English here.",
@@ -37703,6 +39131,57 @@
      "kind"
     ],
     "title": "ScopeDomain",
+    "type": "object"
+   },
+   "ScopeFilters": {
+    "additionalProperties": false,
+    "properties": {
+     "levels": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Levels",
+      "type": "array",
+      "x-text": "code"
+     },
+     "places": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Places",
+      "type": "array",
+      "x-text": "code"
+     },
+     "roles": {
+      "items": {
+       "$ref": "#/components/schemas/RoleChoice"
+      },
+      "title": "Roles",
+      "type": "array"
+     },
+     "work_modes": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Work Modes",
+      "x-text": "code"
+     }
+    },
+    "required": [
+     "roles",
+     "levels",
+     "places",
+     "work_modes"
+    ],
+    "title": "ScopeFilters",
     "type": "object"
    },
    "ScopeLevel": {
@@ -38195,6 +39674,78 @@
      "allowed_bands"
     ],
     "title": "ScopeTrack",
+    "type": "object"
+   },
+   "ScopeView": {
+    "additionalProperties": false,
+    "properties": {
+     "board_differs": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Board Differs",
+      "type": "array",
+      "x-text": "code"
+     },
+     "changed_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Changed At"
+     },
+     "copied_along": {
+      "$ref": "#/components/schemas/CopiedAlong"
+     },
+     "copied_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Copied At"
+     },
+     "counts": {
+      "$ref": "#/components/schemas/ScopeCounts"
+     },
+     "filters": {
+      "$ref": "#/components/schemas/ScopeFilters"
+     },
+     "revision": {
+      "minimum": 0.0,
+      "title": "Revision",
+      "type": "integer"
+     },
+     "source": {
+      "enum": [
+       "board",
+       "copied_from_board"
+      ],
+      "title": "Source",
+      "type": "string",
+      "x-text": "code"
+     }
+    },
+    "required": [
+     "source",
+     "copied_at",
+     "changed_at",
+     "revision",
+     "filters",
+     "copied_along",
+     "board_differs",
+     "counts"
+    ],
+    "title": "ScopeView",
     "type": "object"
    },
    "SearchPage": {
@@ -40101,7 +41652,11 @@
    "StatusBudget": {
     "additionalProperties": false,
     "properties": {
-     "draft_per_month": {
+     "count": {
+      "title": "Count",
+      "type": "integer"
+     },
+     "draft_count": {
       "anyOf": [
        {
         "type": "integer"
@@ -40110,20 +41665,39 @@
         "type": "null"
        }
       ],
-      "title": "Draft Per Month"
+      "title": "Draft Count"
+     },
+     "draft_per": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draft Per",
+      "x-text": "code"
+     },
+     "per": {
+      "title": "Per",
+      "type": "string",
+      "x-text": "code"
      },
      "per_month": {
       "title": "Per Month",
       "type": "integer"
      },
-     "picks_this_month": {
-      "title": "Picks This Month",
+     "picks_this_period": {
+      "title": "Picks This Period",
       "type": "integer"
      }
     },
     "required": [
-     "per_month",
-     "picks_this_month"
+     "count",
+     "per",
+     "picks_this_period",
+     "per_month"
     ],
     "title": "StatusBudget",
     "type": "object"
@@ -41146,6 +42720,57 @@
      "plugins_running"
     ],
     "title": "SystemStatusResponse",
+    "type": "object"
+   },
+   "TargetNotFollowed": {
+    "additionalProperties": false,
+    "description": "A company the brief targets that RoleBand does not scan. `affects` is\nits open roles RoleBand holds.",
+    "properties": {
+     "affects": {
+      "minimum": 0.0,
+      "title": "Affects",
+      "type": "integer"
+     },
+     "company": {
+      "title": "Company",
+      "type": "string",
+      "x-text": "code"
+     },
+     "fix": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/NextAction"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "followable": {
+      "title": "Followable",
+      "type": "boolean"
+     },
+     "kind": {
+      "const": "target_not_followed",
+      "title": "Kind",
+      "type": "string",
+      "x-text": "code"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string",
+      "x-text": "content"
+     }
+    },
+    "required": [
+     "affects",
+     "kind",
+     "name",
+     "company",
+     "followable",
+     "fix"
+    ],
+    "title": "TargetNotFollowed",
     "type": "object"
    },
    "TextChange": {
@@ -43217,7 +44842,7 @@
  },
  "info": {
   "title": "RoleBand Job Tracker API",
-  "version": "0.3.1"
+  "version": "0.3.2"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -44091,13 +45716,17 @@
          "budget": {
           "anyOf": [
            {
+            "additionalProperties": true,
+            "type": "object"
+           },
+           {
             "type": "integer"
            },
            {
             "type": "null"
            }
           ],
-          "description": "Picks a month.",
+          "description": "How many picks the person wants and over what stretch: count, and per (day, week or month). A plain number is read as picks a month, as briefs held it before periods.",
           "title": "Budget"
          },
          "calibrated": {
@@ -44669,6 +46298,55 @@
     "x-operation": "companies.list"
    }
   },
+  "/api/agent/v1/companies/find": {
+   "get": {
+    "operationId": "company_find_api_agent_v1_companies_find_get",
+    "parameters": [
+     {
+      "description": "Words of the company's name, as the person says it (case, spaces and punctuation set aside).",
+      "in": "query",
+      "name": "query",
+      "required": true,
+      "schema": {
+       "maxLength": 100,
+       "minLength": 2,
+       "title": "Query",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Most companies to answer.",
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 10,
+       "maximum": 25,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Envelope_CompanyFindResult_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Company Find",
+    "tags": [
+     "agent"
+    ],
+    "x-operation": "companies.find"
+   }
+  },
   "/api/agent/v1/companies/{company}": {
    "get": {
     "operationId": "company_get_api_agent_v1_companies__company__get",
@@ -44872,6 +46550,97 @@
     "x-operation": "companies.facts.list"
    }
   },
+  "/api/agent/v1/companies/{company}/follow": {
+   "post": {
+    "operationId": "company_follow_api_agent_v1_companies__company__follow_post",
+    "parameters": [
+     {
+      "description": "The company's slug, as companies.find returns it.",
+      "in": "path",
+      "name": "company",
+      "required": true,
+      "schema": {
+       "maxLength": 200,
+       "minLength": 1,
+       "title": "Company",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": false,
+        "properties": {
+         "agreement": {
+          "anyOf": [
+           {
+            "maxLength": 4000,
+            "minLength": 1,
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "Only for a company that needs the person's agreement: the text from details.agreement of the approval_required answer, sent back exactly, and only after the person said yes to it.",
+          "title": "Agreement",
+          "x-text": "record"
+         },
+         "run": {
+          "anyOf": [
+           {
+            "maxLength": 24,
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "The open routine run making this call. A routine run never changes what is followed: it is refused.",
+          "title": "Run"
+         },
+         "scan_on_schedule": {
+          "anyOf": [
+           {
+            "type": "boolean"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "Only for a company read at the person's direction: true scans it on the regular schedule, false only when the person asks. Left out, a first follow scans on schedule and a later one keeps the choice made before.",
+          "title": "Scan On Schedule"
+         }
+        },
+        "required": [],
+        "title": "CompanyFollowInput",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Envelope_CompanyFollowResult_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Company Follow",
+    "tags": [
+     "agent"
+    ],
+    "x-operation": "companies.follow"
+   }
+  },
   "/api/agent/v1/companies/{company}/prices": {
    "get": {
     "operationId": "company_prices_api_agent_v1_companies__company__prices_get",
@@ -44958,6 +46727,70 @@
      "agent"
     ],
     "x-operation": "companies.prices.get"
+   }
+  },
+  "/api/agent/v1/companies/{company}/unfollow": {
+   "post": {
+    "operationId": "company_unfollow_api_agent_v1_companies__company__unfollow_post",
+    "parameters": [
+     {
+      "description": "The company's slug, as companies.find or companies.list returns it.",
+      "in": "path",
+      "name": "company",
+      "required": true,
+      "schema": {
+       "maxLength": 200,
+       "minLength": 1,
+       "title": "Company",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": false,
+        "properties": {
+         "run": {
+          "anyOf": [
+           {
+            "maxLength": 24,
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "The open routine run making this call. A routine run never changes what is followed: it is refused.",
+          "title": "Run"
+         }
+        },
+        "required": [],
+        "title": "CompanyUnfollowInput",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Envelope_CompanyUnfollowResult_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Company Unfollow",
+    "tags": [
+     "agent"
+    ],
+    "x-operation": "companies.unfollow"
    }
   },
   "/api/agent/v1/doctor": {
@@ -47307,6 +49140,29 @@
     "x-operation": "picks.switch"
    }
   },
+  "/api/agent/v1/picks/preflight": {
+   "get": {
+    "operationId": "picks_preflight_get_api_agent_v1_picks_preflight_get",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Envelope_PreflightResult_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Picks Preflight Get",
+    "tags": [
+     "agent"
+    ],
+    "x-operation": "picks.preflight"
+   }
+  },
   "/api/agent/v1/picks/runs": {
    "post": {
     "operationId": "picks_begin_api_agent_v1_picks_runs_post",
@@ -47568,6 +49424,235 @@
      "agent"
     ],
     "x-operation": "picks.samples"
+   }
+  },
+  "/api/agent/v1/picks/scope": {
+   "get": {
+    "operationId": "picks_scope_get_api_agent_v1_picks_scope_get",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Envelope_ScopeView_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Picks Scope Get",
+    "tags": [
+     "agent"
+    ],
+    "x-operation": "picks.scope.get"
+   },
+   "patch": {
+    "operationId": "picks_scope_patch_api_agent_v1_picks_scope_patch",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "X-RoleBand-Idempotency-Key",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": false,
+        "properties": {
+         "add_levels": {
+          "description": "Level bands to add (vocabulary.list kind level_band; unstated for roles with no stated level), or all.",
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Add Levels",
+          "type": "array"
+         },
+         "add_places": {
+          "description": "Places to add (vocabulary.list kind location), or all.",
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 1000,
+          "title": "Add Places",
+          "type": "array"
+         },
+         "add_roles": {
+          "description": "Kinds of role to add.",
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "families": {
+             "anyOf": [
+              {
+               "items": {
+                "type": "string"
+               },
+               "maxItems": 40,
+               "minItems": 1,
+               "type": "array"
+              },
+              {
+               "type": "null"
+              }
+             ],
+             "description": "Role families of this track. Left out: the whole track, every family of it. Not with all.",
+             "title": "Families"
+            },
+            "track": {
+             "description": "A track, as vocabulary.list kind track names it, or all (add only) for every role of every kind.",
+             "maxLength": 80,
+             "minLength": 1,
+             "title": "Track",
+             "type": "string"
+            }
+           },
+           "required": [
+            "track"
+           ],
+           "title": "RoleChange",
+           "type": "object"
+          },
+          "maxItems": 20,
+          "title": "Add Roles",
+          "type": "array"
+         },
+         "add_work_modes": {
+          "description": "Work modes to add (vocabulary.list kind workplace_type), or all.",
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 5,
+          "title": "Add Work Modes",
+          "type": "array"
+         },
+         "dry_run": {
+          "default": false,
+          "description": "Answer the change and its counts, and save nothing.",
+          "title": "Dry Run",
+          "type": "boolean"
+         },
+         "if_revision": {
+          "description": "The revision of the scope you read (picks.scope.get).",
+          "minimum": 0,
+          "title": "If Revision",
+          "type": "integer"
+         },
+         "remove_levels": {
+          "description": "Level bands to remove.",
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Remove Levels",
+          "type": "array"
+         },
+         "remove_places": {
+          "description": "Places to remove.",
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 1000,
+          "title": "Remove Places",
+          "type": "array"
+         },
+         "remove_roles": {
+          "description": "Kinds of role to remove.",
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "families": {
+             "anyOf": [
+              {
+               "items": {
+                "type": "string"
+               },
+               "maxItems": 40,
+               "minItems": 1,
+               "type": "array"
+              },
+              {
+               "type": "null"
+              }
+             ],
+             "description": "Role families of this track. Left out: the whole track, every family of it. Not with all.",
+             "title": "Families"
+            },
+            "track": {
+             "description": "A track, as vocabulary.list kind track names it, or all (add only) for every role of every kind.",
+             "maxLength": 80,
+             "minLength": 1,
+             "title": "Track",
+             "type": "string"
+            }
+           },
+           "required": [
+            "track"
+           ],
+           "title": "RoleChange",
+           "type": "object"
+          },
+          "maxItems": 20,
+          "title": "Remove Roles",
+          "type": "array"
+         },
+         "remove_work_modes": {
+          "description": "Work modes to remove.",
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 5,
+          "title": "Remove Work Modes",
+          "type": "array"
+         },
+         "run": {
+          "anyOf": [
+           {
+            "maxLength": 24,
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "The open routine run making this change. A routine run may not change the scope: it is refused.",
+          "title": "Run"
+         }
+        },
+        "required": [
+         "if_revision"
+        ],
+        "title": "ScopePatchInput",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Envelope_ScopeChange_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Picks Scope Patch",
+    "tags": [
+     "agent"
+    ],
+    "x-operation": "picks.scope.patch"
    }
   },
   "/api/agent/v1/picks/status": {
@@ -53977,7 +56062,7 @@
   },
   "/api/picks/setup": {
    "delete": {
-    "description": "Delete the stored CV, every reading of it and the brief, clear what past\nverdicts say and the receipts that repeat any of it, and return the mode to never set up. Saved roles, Not for me\nmarks and the Board stay.",
+    "description": "Delete the stored CV, every reading of it and the brief, clear what past\nverdicts say, drop the scope top picks read, and with them everything that\nrepeats any of it: the receipts of those writes and their rows on the\nActivity screen. The mode returns to never set up. Saved roles, Not for me\nmarks and the Board stay.",
     "operationId": "remove_picks_setup_api_picks_setup_delete",
     "responses": {
      "200": {

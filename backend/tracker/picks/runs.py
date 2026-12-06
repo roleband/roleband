@@ -190,6 +190,21 @@ def as_fact(run: PickRun, now: datetime) -> RunFact:
     return RunFact(outcome=outcome, started_at=run.started_at, finished_at=run.finished_at, note=run.note)
 
 
+async def open_progress(session: AsyncSession, now: datetime) -> tuple[int, int] | None:
+    """How far the newest run still open has come: the postings judged and
+    the postings it was handed. None when no run is open."""
+    newest = await session.scalar(
+        select(PickRun)
+        .where(PickRun.outcome.is_(None), PickRun.started_at >= now - ABANDONED_AFTER)
+        .order_by(PickRun.started_at.desc(), PickRun.id.desc())
+        .limit(1)
+    )
+    if newest is None:
+        return None
+    total = len(newest.queue)
+    return min(int(newest.counts.get("judged", 0)), total), total
+
+
 async def newest_routine_run(session: AsyncSession) -> PickRun | None:
     return await session.scalar(
         select(PickRun).where(PickRun.trial.is_(False)).order_by(PickRun.started_at.desc(), PickRun.id.desc()).limit(1)

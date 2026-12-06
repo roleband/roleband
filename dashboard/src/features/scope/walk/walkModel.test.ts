@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { ScopeLocation } from "../../../api";
 import { UNIONS } from "../../../unions.gen";
+import { activate } from "../../../copy/activate";
+import { taxonomyPlaceSiliconValley } from "../../../copy/gen/taxonomy";
 import {
   ACCOUNTABLE, ANYWHERE, ROLE_QUESTIONS, TRACK_SLUGS, accountablePhrase, anywhereSlugs, answersFrom, answersWire, asAny, basesOf, canChoose,
   childNoun, childState, coveredBy, exceptedIn, exceptPhrase, exceptionsUnder, membersPhrase, unionOf, withChildPlaces,
@@ -185,7 +187,7 @@ const place = (
   slug, display, kind, parent, count: 0, default_enabled: false, selected: false, uncovered_by: [], prominent: true, new: false,
 });
 const LOCATIONS: ScopeLocation[] = [
-  place("silicon_valley", "Silicon Valley", "metro", "united_states"),
+  place("silicon_valley", "Bay Area", "metro", "united_states"),
   place("new_york", "New York", "metro", "united_states"),
   place("united_states", "United States", "country", null),
   place("london", "London", "metro", "uk"),
@@ -199,7 +201,7 @@ const LOCATIONS: ScopeLocation[] = [
 describe("where: a base and a reach", () => {
   it("reads effective selections as bases and hides what an ancestor implies", () => {
     const bases = basesOf(LOCATIONS, new Set(["silicon_valley", "uk", "london"]));
-    expect(bases.map((base) => base.display)).toEqual(["Silicon Valley", "United Kingdom"]);
+    expect(bases.map((base) => base.display)).toEqual(["Bay Area", "United Kingdom"]);
   });
 
   it("offers a metro its own city and each ancestor, and never the whole world inside a row", () => {
@@ -249,7 +251,7 @@ describe("where: a base and a reach", () => {
     // The adverb once, never "anywhere in … or anywhere in …".
     expect(wherePhrase(LOCATIONS, new Set(["uk", "united_states"]))).toBe("anywhere in the US or the UK");
     expect(wherePhrase(LOCATIONS, new Set(["silicon_valley", "uk", "singapore"])))
-      .toBe("in Silicon Valley or anywhere in the UK or Singapore");
+      .toBe("in the Bay Area or anywhere in the UK or Singapore");
     expect(wherePhrase(LOCATIONS, new Set())).toBeNull();
   });
 
@@ -270,7 +272,7 @@ describe("where: a base and a reach", () => {
     // Nothing else is lost: the other two countries and the other base stay.
     expect(narrowed).toEqual(new Set(["uk", "france", "silicon_valley"]));
     const bases = basesOf(LOCATIONS, narrowed);
-    expect(bases.map((base) => [base.display, base.kind])).toEqual([["Silicon Valley", "metro"], ["Europe", "group"]]);
+    expect(bases.map((base) => [base.display, base.kind])).toEqual([["Bay Area", "metro"], ["Europe", "group"]]);
     const europe = bases.find((base) => base.slug === "europe")!;
     expect(europe.members?.map((member) => member.slug)).toEqual(["uk", "france"]);
     expect(membersPhrase(LOCATIONS, europe)).toBe("Every country except Germany");
@@ -284,9 +286,9 @@ describe("where: a base and a reach", () => {
     ];
     const cities = basesOf(us, new Set(withChildToggled(us, new Set(["united_states"]), "united_states", "new_york")), "united_states")
       .find((base) => base.slug === "united_states")!;
-    expect(membersPhrase(us, cities)).toBe("Only Silicon Valley, Austin and Washington, DC");
+    expect(membersPhrase(us, cities)).toBe("Only the Bay Area, Austin and Washington, DC");
     // The sentence says the places kept, never the region they were chosen in.
-    expect(wherePhrase(LOCATIONS, narrowed)).toBe("in Silicon Valley or anywhere in the UK or France");
+    expect(wherePhrase(LOCATIONS, narrowed)).toBe("in the Bay Area or anywhere in the UK or France");
   });
 
   it("ticking the last place back is the whole place again, not its members spelled out", () => {
@@ -360,6 +362,38 @@ describe("where: a base and a reach", () => {
     expect(placeProse("Netherlands")).toBe("the Netherlands");
     expect(placeProse("Singapore")).toBe("Singapore");
     expect(placeProse("Europe")).toBe("Europe");
+  });
+
+  describe("the Bay Area takes its article in a sentence and none in a label", () => {
+    afterEach(async () => { await activate("en"); });
+    const us = [...LOCATIONS, place("austin", "Austin", "metro", "united_states")];
+
+    it("pins the article to the name the catalog shows, so a renamed metro cannot drop it silently", () => {
+      expect(placeProse(taxonomyPlaceSiliconValley())).toBe("the Bay Area");
+      expect(placeProse("New York")).toBe("New York");
+    });
+
+    it("says it with the article when excepted, and in the Summary's short form", () => {
+      expect(exceptPhrase(exceptedIn(us, new Set(["silicon_valley"]), "united_states"))).toBe(" except the Bay Area");
+      expect(wherePhrase(us, new Set(["united_states"]), new Set(["silicon_valley", "austin"])))
+        .toBe("anywhere in the US, except the Bay Area and Austin");
+      expect(wherePhrase(LOCATIONS, new Set(["silicon_valley", "new_york", "singapore", "france"]), new Set(), true))
+        .toBe("the Bay Area, New York, or 2 more");
+    });
+
+    it("names it bare where it is a label, not a sentence", () => {
+      expect(reachesOf(LOCATIONS, "silicon_valley").map((reach) => reach.label)).toEqual(["Bay Area only", "Anywhere in the US"]);
+      expect(basesOf(LOCATIONS, new Set(["silicon_valley"])).map((base) => base.display)).toEqual(["Bay Area"]);
+    });
+
+    it("keeps the English article out of a translation, which names the place its own way", async () => {
+      await activate("es");
+      expect(taxonomyPlaceSiliconValley()).toBe("Área de la Bahía");
+      expect(placeProse("Bay Area")).toBe("Bay Area");
+      await activate("zh-Hans");
+      expect(taxonomyPlaceSiliconValley()).toBe("旧金山湾区");
+      expect(placeProse("Bay Area")).toBe("Bay Area");
+    });
   });
 
   /* The Summary's rows: no row may grow past two lines, whoever's answers

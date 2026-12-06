@@ -7,6 +7,7 @@ import { api, type Notification, type NotificationList } from "../../api";
 import { ApiError } from "../../api/transport";
 import { ToastProvider } from "../../ui/Toast";
 import { NotificationScreen, PAGE_SIZE } from "./NotificationScreen";
+import { msg } from "../../test/msg";
 
 /* Behaviour contracts for the normalized center:
  * the screen verb's rank and its undo, search as a server query, the offset
@@ -203,6 +204,12 @@ describe("NotificationScreen — search", () => {
   });
 });
 
+/** The page the pager marks as current. */
+const currentPage = async () => {
+  const pages = await screen.findByRole("navigation", { name: msg("shared-pager-label") });
+  return pages.querySelector("[aria-current=page]")?.textContent;
+};
+
 describe("NotificationScreen — paging", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -211,20 +218,21 @@ describe("NotificationScreen — paging", () => {
       list({ total: 45, offset: p?.offset ?? 0 }),
     );
     render(withProviders(<NotificationScreen />));
-    expect(await screen.findByText("Page 1 of 3")).toBeInTheDocument();
+    expect(await currentPage()).toBe("1");
+    expect(screen.getByRole("button", { name: msg("shared-pager-page", { page: 3 }) })).toBeInTheDocument();
     expect(lastParams()).toMatchObject({ limit: PAGE_SIZE, offset: 0 });
 
-    await userEvent.click(screen.getByRole("button", { name: /Next/ }));
-    expect(await screen.findByText("Page 2 of 3")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: msg("shared-pager-page", { page: 2 }) }));
+    await waitFor(async () => expect(await currentPage()).toBe("2"));
     expect(lastParams()).toMatchObject({ offset: PAGE_SIZE });
-    expect(screen.getByRole("button", { name: /Prev/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: msg("shared-pager-page", { page: 1 }) })).toBeEnabled();
   });
 
   it("hides the pager when everything fits on one page", async () => {
     vi.mocked(api.notifications).mockImplementation(async () => list({ total: 2 }));
     render(withProviders(<NotificationScreen />));
     await screen.findByRole("button", { name: "Mark all read" });
-    expect(screen.queryByText(/Page 1 of/)).toBeNull();
+    expect(screen.queryByRole("navigation", { name: msg("shared-pager-label") })).toBeNull();
   });
 
   it("starts over on the first page when a lens changes", async () => {
@@ -232,15 +240,14 @@ describe("NotificationScreen — paging", () => {
       list({ total: 45, offset: p?.offset ?? 0 }),
     );
     render(withProviders(<NotificationScreen />));
-    await userEvent.click(await screen.findByRole("button", { name: /Next/ }));
-    await userEvent.click(await screen.findByRole("button", { name: /Next/ }));
-    expect(await screen.findByText("Page 3 of 3")).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: msg("shared-pager-page", { page: 3 }) }));
+    await waitFor(async () => expect(await currentPage()).toBe("3"));
 
     // jsdom has no matchMedia: the register is in its folded home.
     await userEvent.click(screen.getByRole("button", { name: "Filters" }));
     await userEvent.click(screen.getByRole("button", { name: "Unread" }));
     await waitFor(() => expect(lastParams()).toMatchObject({ status: "unread", offset: 0 }));
-    expect(await screen.findByText("Page 1 of 3")).toBeInTheDocument();
+    await waitFor(async () => expect(await currentPage()).toBe("1"));
   });
 
   it("steps back when the last row of the last page is dismissed", async () => {
@@ -259,12 +266,13 @@ describe("NotificationScreen — paging", () => {
       return item({ id: 21, dismissed_at: "2026-07-13T01:00:00Z" });
     });
     render(withProviders(<NotificationScreen />));
-    await userEvent.click(await screen.findByRole("button", { name: /Next/ }));
-    expect(await screen.findByText("Page 2 of 2")).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: msg("shared-pager-page", { page: 2 }) }));
+    await waitFor(async () => expect(await currentPage()).toBe("2"));
 
     await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     await waitFor(() => expect(lastParams()).toMatchObject({ offset: 0 }));
-    expect(screen.queryByText(/Page 2 of/)).toBeNull();
+    // One page is left, so there is no pager to mark a page 2.
+    await waitFor(() => expect(screen.queryByRole("navigation", { name: msg("shared-pager-label") })).toBeNull());
   });
 
   it("keeps a failed dismissal visible, reports it and can retry successfully", async () => {

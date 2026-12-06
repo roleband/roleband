@@ -40,6 +40,7 @@ on:
       - "backend/scripts/check_runtime_python.py"
       - "backend/scripts/__init__.py"
       - "backend/scripts/check_embedded_postgres.py"
+      - "backend/scripts/freshness.py"
       - "backend/scripts/upstream_http.py"
       - "backend/tracker/platform/pgcontrib/manifest.json"
       - "backend/requirements.txt"
@@ -80,7 +81,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set +e
-          python -m scripts.check_vendored_upstream | tee report.txt
+          # stderr too: a crashed checker's traceback belongs in the summary.
+          python -m scripts.check_vendored_upstream 2>&1 | tee report.txt
           code=${PIPESTATUS[0]}
           {
             echo "## Vendored upstream provenance"
@@ -89,23 +91,24 @@ jobs:
             cat report.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          # A broken PIN is our own record being wrong, and any other code is the
+          # checker failing (70 when it crashed): both are worth failing on.
+          # DRIFT and UNKNOWN are information, and this job must not become a
+          # red X people learn to ignore.
           case $code in
             0) echo "::notice::vendored snapshots are current" ;;
             1) echo "::warning::upstream changed a vendored file - diff it and decide" ;;
-            2) echo "::error::a recorded provenance hash no longer matches its own ref" ;;
             3) echo "::notice::could not reach upstream; no verdict about the code" ;;
+            2) echo "::error::a recorded provenance hash no longer matches its own ref"; exit 1 ;;
+            *) echo "::error::the vendored upstream check failed with exit $code - read the job summary"; exit 1 ;;
           esac
-          # A broken PIN is our own record being wrong and is worth failing on.
-          # DRIFT and UNKNOWN are information, and this job must not become a
-          # red X people learn to ignore.
-          [ "$code" = "2" ] && exit 1
           exit 0
       - name: check the bundled Python
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         working-directory: backend
         run: |
           set +e
-          python -m scripts.check_runtime_python | tee runtime.txt
+          python -m scripts.check_runtime_python 2>&1 | tee runtime.txt
           code=${PIPESTATUS[0]}
           {
             echo "## Bundled Python"
@@ -119,7 +122,7 @@ jobs:
             1) echo "::warning::a newer Python security release is out - move the runtime pins" ;;
             3) echo "::notice::could not read python.org; no verdict about the pins" ;;
             2) echo "::error::a runtime pin names another build than its archives"; exit 1 ;;
-            *) echo "::error::the bundled Python check failed"; exit 1 ;;
+            *) echo "::error::the bundled Python check failed with exit $code - read the job summary"; exit 1 ;;
           esac
           exit 0
       - name: check the embedded Postgres
@@ -130,7 +133,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set +e
-          python -m scripts.check_embedded_postgres | tee postgres.txt
+          python -m scripts.check_embedded_postgres 2>&1 | tee postgres.txt
           code=${PIPESTATUS[0]}
           {
             echo "## Embedded Postgres"
@@ -144,6 +147,6 @@ jobs:
             1) echo "::warning::the embedded Postgres or pgvector is behind - read the report in the job summary" ;;
             3) echo "::notice::could not read an upstream release list; no verdict about the pins" ;;
             2) echo "::error::the pg_trgm manifest disagrees with the wheel pins"; exit 1 ;;
-            *) echo "::error::the embedded Postgres check failed"; exit 1 ;;
+            *) echo "::error::the embedded Postgres check failed with exit $code - read the job summary"; exit 1 ;;
           esac
           exit 0

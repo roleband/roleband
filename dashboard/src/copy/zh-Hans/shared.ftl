@@ -45,9 +45,8 @@ shared-company-no-open-roles = 目前没有在招职位
 shared-company-view-profile = 查看资料
 
 ## patterns/Pager.tsx
-shared-pager-prev = 上一页
-shared-pager-page-of = 第 { $page } / { $pages } 页
-shared-pager-next = 下一页
+shared-pager-label = 页码
+shared-pager-page = 第 { $page } 页
 
 ## ui/EChart.tsx
 shared-echart-chart-unavailable = 图表不可用。{ $summary }

@@ -44,8 +44,8 @@ describe("SearchInterpretation", () => {
     const parsed: ParsedQuery = { ...emptyParsed, comp_min: 400000 };
     render(<SearchInterpretation parsed={parsed} />);
     const short = screen.getByText("Base");
-    expect(short.closest("abbr")).toHaveAttribute("title", "Base salary");
-    expect(screen.getByText("Base salary")).toHaveClass("sr-only");
+    expect(short.closest("abbr")!.querySelector(".ui-abbr-tip")).toHaveTextContent(/^Base salary$/);
+    expect(screen.getByText("Base salary", { selector: ".sr-only" })).toBeInTheDocument();
   });
 
   it("shows nothing for a plain keyword query with no structured filters", () => {

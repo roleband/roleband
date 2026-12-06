@@ -35,15 +35,21 @@
 
 /* The grid is NOT its own scroller: the cover scrolls, so the head row and
    the label column stick to the cover's edges (a grid that scrolls itself
-   claims sticky and never sticks). */
+   claims sticky and never sticks). Its cells are square and opaque, so the
+   grid clips them to its rounded edge; `clip`, not `hidden`, because `hidden`
+   makes the grid a scroller and the sticky head and labels would stop
+   sticking. The box grows to hold every column, so the clip trims only the
+   corners and the cover still scrolls to a column wider than the screen. */
 .compare-grid {
   --cmp-label-w: 160px;
   display: grid;
   grid-template-columns: var(--cmp-label-w) repeat(var(--cmp-columns), minmax(200px, 1fr));
   align-items: stretch;
+  min-width: min-content;
   border: 1px solid var(--app-border);
   border-radius: var(--app-radius-lg);
   background: var(--app-surface-raised);
+  overflow: clip;
 }
 
 /* Sticky header and label column are opaque on purpose: rows scroll under

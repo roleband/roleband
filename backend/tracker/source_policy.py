@@ -27,7 +27,8 @@ without the user's agreement, and scanned on a timer only when that agreement
 chose regular scans. It is the ONE rule every reader of "is this scanned without
 the person asking" calls: the scheduler (`schedule_status.waits_for_user`), the
 status and Coverage reports (`scanned_automatically`), scope promotion, role
-discovery and the directory sweep.
+discovery, the directory sweep, and the search for a board a company moved to
+(`may_ask_board`).
 
 No database access here: the caller reads the stored consent fingerprint (and
 `scan_on_schedule`) off the company's row and passes it in, which keeps this
@@ -59,6 +60,7 @@ __all__ = [
     "company_directed_source",
     "direction_wait",
     "is_wall_consent",
+    "may_ask_board",
     "needs_agreement",
     "scanned_automatically",
 ]
@@ -191,3 +193,22 @@ def scanned_automatically(
     """
     access = collection_access(provider_key, company=company, settings=settings, consent=consent)
     return not access.denied and direction_wait(provider_key, company, consent, scan_on_schedule) is None
+
+
+def may_ask_board(provider_key: str, company: str, *, person_asked: bool) -> bool:
+    """Whether a request may go to a provider's own board route for `company`,
+    to find out whether a board is there at all.
+
+    Verifying a board (`board_resolve.board_answers`) asks a provider for a
+    company's listing, so the policy that decides a read decides it, however
+    small the request: the operator deny and a wall the user has not consented
+    to refuse it either way. A company on a user-directed source is asked only
+    when the person is the one asking; where nobody asked, the answer is
+    `scanned_automatically`, which leaves such a company to its user.
+
+    No consent is passed: a board nothing is stored about yet carries none,
+    and the agreement a user gave for one source does not reach another.
+    """
+    if person_asked:
+        return not collection_access(provider_key, company=company).denied
+    return scanned_automatically(provider_key, company, None)

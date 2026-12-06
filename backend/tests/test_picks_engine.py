@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 import pytest_asyncio
@@ -104,7 +105,7 @@ def _body(*rules: dict, **parts) -> BriefBody:
 
 async def _kept(session, body: BriefBody) -> set[str]:
     """The Board postings the checkable rules of `body` leave."""
-    stmt = queue.candidates(await queue.board_filters(session), trial=True, active_version=1, now=NOW)
+    stmt = queue.candidates(await queue.feed_filters(session), trial=True, active_version=1, now=NOW)
     return set((await session.scalars(stmt.with_only_columns(Job.req_id).where(not_(ruled_out(body))))).all())
 
 
@@ -235,7 +236,7 @@ async def test_a_rule_of_an_unknown_form_or_level_is_refused():
 
 async def _queue(session, body: BriefBody | None = None, *, trial: bool = False, version: int = 1) -> list[str]:
     stmt = queue.candidates(
-        await queue.board_filters(session), trial=trial, active_version=version, now=NOW,
+        await queue.feed_filters(session), trial=trial, active_version=version, now=NOW,
     )
     return [job.req_id for job in await queue.best_first(session, stmt, body or BriefBody(), limit=50)]
 
@@ -381,7 +382,7 @@ async def test_a_newer_brief_takes_a_second_look_only_where_it_could_change_the_
 async def test_counts_say_what_the_rules_remove_and_what_waits(db_session, board):
     body = _body({"form": "min_level", "level": "staff"}, {"form": "avoid_companies", "companies": ["stripe"]})
     stmt = queue.candidates(
-        await queue.board_filters(db_session), trial=False, active_version=1, now=NOW,
+        await queue.feed_filters(db_session), trial=False, active_version=1, now=NOW,
     )
 
     counted = await queue.counts(db_session, stmt, body, since=ON_SINCE)
@@ -468,12 +469,70 @@ async def test_a_brief_written_after_remove_takes_no_revision_one_read_before_it
 
 
 async def test_a_part_given_replaces_that_part_and_a_part_left_out_stays(db_session, scratch_scope):
-    await _patch(db_session, {"urgency": "open", "budget": 5}, if_revision=0)
+    await _patch(db_session, {"urgency": "open", "budget": {"count": 5, "per": "week"}}, if_revision=0)
 
-    row = await _patch(db_session, {"budget": 3}, if_revision=1)
+    row = await _patch(db_session, {"budget": {"count": 3, "per": "month"}}, if_revision=1)
 
-    assert (row.body["urgency"], row.body["budget"]) == ("open", 3)
+    assert (row.body["urgency"], row.body["budget"]) == ("open", {"count": 3, "per": "month"})
     assert row.status == "draft" and row.revision == 2 and row.version == 1
+
+
+async def test_a_budget_saved_before_periods_reads_as_that_many_a_month(db_session, scratch_scope):
+    """Briefs written before a budget had a period hold a plain number. They
+    are the person's own ceiling and must keep meaning what they meant."""
+    row = await _patch(db_session, {"budget": 7}, if_revision=0)
+
+    assert row.body["budget"] == {"count": 7, "per": "month"}
+    assert briefs.body_of(row).budget == briefs.Budget(count=7, per="month")
+
+
+@pytest.mark.parametrize(("count", "per", "monthly"), [
+    (10, "day", 300),
+    (3, "week", 13),  # ceil(3 * 30 / 7): a rate never asks for less than it means
+    (3, "month", 3),
+    (1, "week", 5),
+])
+async def test_a_rate_in_any_period_reads_as_a_monthly_number_for_counting_supply(count, per, monthly):
+    assert briefs.Budget(count=count, per=per).per_month == monthly
+
+
+@pytest.mark.parametrize(("per", "expected"), [
+    ("day", "2026-12-04 00:00"),
+    ("week", "2026-11-30 00:00"),  # the Monday of that week
+    ("month", "2026-12-01 00:00"),
+])
+async def test_the_period_a_ceiling_counts_over_starts_in_the_persons_own_day(per, expected, monkeypatch):
+    """Ten a day means ten of their days, so the window is local, not UTC. Half
+    an hour after midnight in Berlin it is still the day before in UTC, and a
+    window cut on UTC would count the day before's picks against today."""
+    monkeypatch.setenv("TZ", "Europe/Berlin")
+    friday_just_after_midnight = datetime(2026, 12, 3, 23, 30, tzinfo=UTC)
+
+    start = briefs.period_start(briefs.Budget(count=1, per=per), friday_just_after_midnight)
+
+    assert start.astimezone(ZoneInfo("Europe/Berlin")).strftime("%Y-%m-%d %H:%M") == expected
+    assert start <= friday_just_after_midnight
+
+
+async def test_the_day_starts_at_the_first_midnight_where_the_clocks_turn_it_back(monkeypatch):
+    """Where summer time ends at midnight, that hour runs twice. The day starts
+    at the first of them, so a pick made inside the repeated hour still counts
+    against the ceiling; the second would cut the window an hour late and lose
+    every pick made before it."""
+    monkeypatch.setenv("TZ", "Atlantic/Azores")
+    inside_the_repeated_hour = datetime(2026, 10, 25, 1, 30, tzinfo=UTC)
+
+    start = briefs.period_start(briefs.Budget(count=1, per="day"), inside_the_repeated_hour)
+
+    assert start == datetime(2026, 10, 25, 0, 0, tzinfo=UTC)
+    assert start < datetime(2026, 10, 25, 0, 30, tzinfo=UTC), "a pick in the first midnight hour is inside the day"
+
+
+async def test_a_ceiling_is_refused_above_what_anyone_would_read():
+    with pytest.raises(ValidationError):
+        briefs.Budget(count=101, per="day")
+    with pytest.raises(ValidationError):
+        briefs.Budget(count=0, per="day")
 
 
 async def test_a_change_against_a_revision_that_moved_is_refused_and_writes_nothing(db_session, scratch_scope):
@@ -797,3 +856,19 @@ async def test_calibration_and_the_trial_wait_for_roles_and_setup_goes_on_past_t
         body=body.model_copy(update={"examples": [briefs.Example(job=7, reaction="wanted", reason="Platform scope")]}),
     ))
     assert done.next_step == "done" and all(step.done for step in done.steps)
+
+
+async def test_declining_the_sample_cards_ends_that_stage_and_is_not_asked_again():
+    """The cards are an offer: the trial judges the same roles for real. A
+    person who declines saves `examples` empty, and that is what ends the
+    stage, so the next read moves on instead of offering it again."""
+    body = BriefBody.model_validate({
+        "urgency": "open", "baseline": {}, "pulls": [], "rules": [], "tradeoffs": [], "targets": {},
+    })
+    asked = _facts(background_confirmed=True, body=body)
+    declined = _facts(background_confirmed=True, body=body.model_copy(update={"examples": []}))
+
+    assert setup.progress(asked).next_step == "calibration", "nobody has been asked yet"
+    assert setup.progress(declined).next_step == "budget"
+    assert "examples" in setup.progress(declined).saved_parts, "the decline is stored, not inferred"
+    assert setup.progress(declined).deferred == (), "a declined stage is not a deferred one"

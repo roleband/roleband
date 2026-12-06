@@ -9,17 +9,19 @@ recent full scan; this rings for the ones a person loses something to:
   chose regular scans rings like any other. A walled company without consent is not scanned at all,
   and neither is one on a source operator policy denies
   (`source_policy.scanned_automatically`).
-- **Stale or empty.** No full scan for `coverage_stale_after_days`, or a
-  careers page that answered with an empty list, which rings at once: a
-  moved page is lost coverage from the first day. So does
-  a careers page gone from its address: the company moved it, and
-  waiting until it is stale only delays the one thing that fixes it, which is the
-  person pointing RoleBand at the new page or unfollowing.
+- **Stale or gone.** No full scan for `coverage_stale_after_days`, or a
+  careers page gone from its address, which rings at once: the company moved
+  it, and waiting until it is stale only delays the one thing that fixes it,
+  which is the person pointing RoleBand at the new page or unfollowing.
+- **Never for an empty page.** A careers page whose newest scan read it in
+  full and found nothing does not ring, however long ago that was. Far more
+  often it means the company is not hiring than that it moved, the person has
+  nothing to do about either, and the scan picker still says "lists no roles".
 - **One notice for an outage.** When enough followed companies are stale at
   once (`binding_attention.is_outage`), the cause is ours, not theirs: one
-  notice names how many, instead of one per company. Empty boards still ring
-  on their own. Most of one provider's boards gone at once are the
-  provider's answer more likely than that many companies moving
+  notice names how many, instead of one per company. Most of one provider's
+  boards gone at once are the provider's answer more likely than that many
+  companies moving
   (`missing_burst`): they ring only once stale, with the outage notice.
 
 Reconciled, not appended, exactly like `pursuit_due.py`: each pass rewrites the
@@ -191,10 +193,8 @@ def classify_coverage_outage(items: list[dict]) -> ClassifiedNotif:
 
 def rings(item: dict, *, outage: bool = False, burst: bool = False) -> bool:
     """Whether one report item rings on its own. See the module docstring."""
-    if not item["automatic"]:
+    if not item["automatic"] or item["empty_since"] is not None:
         return False
-    if item["empty_since"] is not None:
-        return True
     if item["cause"] == CAUSE_BOARD_MISSING and not burst:
         return True
     return bool(item["stale"]) and not outage
@@ -223,9 +223,13 @@ async def generate_coverage_notifications(session: AsyncSession, *, now: datetim
     items, outage = await coverage_report(session, now)
     burst = missing_burst(items)
     ringing = [item for item in items if rings(item, outage=outage, burst=burst)]
-    # The outage notice names the stale companies that do not ring on their own.
+    # The outage notice names the stale companies that do not ring on their own,
+    # counted as `is_outage` counts them: an empty page is in neither.
     alone = {item["binding_id"] for item in ringing}
-    stale = [i for i in items if i["automatic"] and i["stale"] and i["binding_id"] not in alone]
+    stale = [
+        i for i in items
+        if i["automatic"] and i["stale"] and i["empty_since"] is None and i["binding_id"] not in alone
+    ]
 
     # Retract first: a company scanned again since the last pass must lose its
     # row in the same transaction that would otherwise re-assert it.

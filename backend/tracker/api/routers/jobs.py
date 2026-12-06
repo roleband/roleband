@@ -83,6 +83,7 @@ from tracker.db.queries.listing_history import lineage_members, listing_history,
 from tracker.db.queries.reference_pay import package_rows
 from tracker.enrich.enricher import ESTIMATE_FIELDS
 from tracker.picks import brief as pick_briefs
+from tracker.picks import scope as picks_scope
 from tracker.picks import verdicts as pick_verdicts
 from tracker.plugins.registry import PAY_LEVELS, reader_providers
 from tracker.search.best_match import (
@@ -244,11 +245,15 @@ async def _listed(
     }
     ordering = None
     if top_picks:
-        # Top picks is the Radar's list narrowed to the roles an assistant
-        # picked: every filter, the search and each sort work as they do there,
-        # and so do scope, hidden companies and Not for me. Newest means newest
-        # pick, since that is what arrived.
+        # Top picks is its own list narrowed to the roles an assistant picked:
+        # every filter, the search and each sort work as they do on the Radar,
+        # and so do hidden companies and Not for me. The scope is the one top
+        # picks reads, not the Board's
+        # (`docs/decisions/0037-top-picks-reads-its-own-scope.md`): a pick made
+        # in a wider net is the person's to see, and the Board's filters would
+        # hide it. Newest means newest pick, since that is what arrived.
         params["pick_ids"] = await _standing_pick_ids(session)
+        params["scope_gate"] = await picks_scope.row_gate(session)
         # The Not-for-me lens keeps its own order, below.
         if sort == DEFAULT_SORT and not dismissed_only:
             picked = pick_verdicts.picked_at()
@@ -702,6 +707,8 @@ async def facets(
         params = {"status": "open" if status is None else status, "dismissed_only": dismissed_only}
         if top_picks:
             params["pick_ids"] = await _standing_pick_ids(session)
+            # The counts describe the list, so they read the list's own scope.
+            params["scope_gate"] = await picks_scope.row_gate(session)
 
     async def grouped(column) -> dict[str, int]:
         rows = (await session.execute(facet_count_stmt(column, hidden, params=params))).all()
@@ -722,8 +729,13 @@ async def facets(
         domain_counts[UNCLASSIFIED_KEY] = unclassified
 
     # Location options follow the saved Settings scope, so the board filter and
-    # the tracked-locations axis stay one concept.
-    enabled_locations = await get_enabled_locations(session)
+    # the tracked-locations axis stay one concept. Top picks offers the places
+    # of the scope its own counts are over, or a place it picked a role at
+    # would count under an option the column does not carry.
+    enabled_locations = (
+        set((await picks_scope.read(session)).places) if top_picks
+        else await get_enabled_locations(session)
+    )
 
     off_board = set(hidden)
     by_company = await grouped(Job.company)

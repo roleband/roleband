@@ -9,8 +9,9 @@ it is. This module is the one place RoleBand fetches a URL a user typed:
    redirect re-checked, connections pinned to the vetted address;
 2. `ats_detect.detect_page` reads the family from the page's marker; the token
    comes from the URL the page was served at, never from page text;
-3. collection policy is asked first (`source_policy.collection_access`): a
-   denied or walled source is not probed and the company stays pending;
+3. collection policy is asked first (`source_policy.may_ask_board`): a denied
+   or walled source is not probed and the company stays pending, and one read
+   only at its user's direction is probed only where the person asked;
 4. the candidate is VERIFIED on the family's own board route
    (`BoardProbe`, the same declaration `check_catalog_tokens` uses): it must
    answer 200 with a posting count the family can read. A page is
@@ -35,7 +36,7 @@ from tracker.ats_detect import DetectedBoard, detect_page
 from tracker.config import get_settings
 from tracker.connectors import ADAPTER_REGISTRY
 from tracker.platform.safe_fetch import BlockedDestination, fetch_public, public_client
-from tracker.source_policy import collection_access
+from tracker.source_policy import may_ask_board
 
 logger = logging.getLogger(__name__)
 
@@ -63,28 +64,37 @@ class PageReading:
 
 
 async def detect_by_page(
-    url: str, *, slug: str, client: httpx.AsyncClient
+    url: str, *, slug: str, client: httpx.AsyncClient, person_asked: bool = False
 ) -> DetectedBoard | None:
     """The verified board behind a careers page, or None (`read_page`'s board)."""
-    return (await read_page(url, slug=slug, client=client)).board
+    return (await read_page(url, slug=slug, client=client, person_asked=person_asked)).board
 
 
-async def read_page(url: str, *, slug: str, client: httpx.AsyncClient) -> PageReading:
+async def read_page(
+    url: str, *, slug: str, client: httpx.AsyncClient, person_asked: bool = False
+) -> PageReading:
     """The verified board behind a careers page, or the family its marker
     named and why it stayed pending.
+
+    `person_asked` is True where the person is waiting on this answer, as when
+    they paste the address themselves; it decides whether a board on a
+    user-directed source may be asked at all (`may_ask_board`). It is False by
+    default, so a pass nobody started leaves such a board alone.
 
     Best effort, and never the reason an add fails: whatever goes wrong — a
     refused destination, a dead site, a page nobody can parse — the company
     stays pending, naming the family only when the page named one.
     """
     try:
-        return await _detect(url, slug=slug, client=client)
+        return await _detect(url, slug=slug, client=client, person_asked=person_asked)
     except Exception as exc:  # noqa: BLE001 - see docstring
         logger.info("page detection: %s left pending: %s: %s", url, type(exc).__name__, exc)
         return PageReading(None, None, None)
 
 
-async def _detect(url: str, *, slug: str, client: httpx.AsyncClient) -> PageReading:
+async def _detect(
+    url: str, *, slug: str, client: httpx.AsyncClient, person_asked: bool
+) -> PageReading:
     try:
         page = await fetch_public(client, url)
     except (BlockedDestination, httpx.HTTPError) as exc:
@@ -95,7 +105,7 @@ async def _detect(url: str, *, slug: str, client: httpx.AsyncClient) -> PageRead
     board = detect_page(page.final_url, page.text)
     if board is None:
         return PageReading(None, None, None)
-    if collection_access(board.adapter, company=slug).denied:
+    if not may_ask_board(board.adapter, slug, person_asked=person_asked):
         return PageReading(None, board.adapter, "policy_refused")
     if not await board_answers(board, client):
         return PageReading(None, board.adapter, "board_silent")
@@ -138,12 +148,17 @@ async def resolve_pasted_board(fields: dict) -> dict:
     """Upgrade a `pending` URL company whose page names a verified board.
 
     `fields` is `company_store.resolve_company`'s answer; anything but a
-    pending URL add is returned unchanged.
+    pending URL add is returned unchanged. The person gave this address and is
+    waiting on the answer, so a board on a user-directed source is asked here;
+    following it still needs their agreement
+    (`company_store.require_consent_to_follow`).
     """
     if fields.get("status") != "pending" or fields.get("source") != "url" or not fields.get("careers_url"):
         return fields
     async with public_client(user_agent=get_settings().scraper_user_agent) as client:
-        reading = await read_page(fields["careers_url"], slug=fields["slug"], client=client)
+        reading = await read_page(
+            fields["careers_url"], slug=fields["slug"], client=client, person_asked=True,
+        )
     board = reading.board
     if board is None:
         # Still pending; the family the page named, if any, and why it waits.

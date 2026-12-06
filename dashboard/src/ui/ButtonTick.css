@@ -1,0 +1,39 @@
+/* The tick button's motion, loaded with the screens that play it rather than
+   with the app shell, which never does. The tick itself is ui/Button.css's. */
+
+/* A tick in motion, set by a script for a moment: `data-tick="fill"` fills
+   the ring from its edge and brings the check in, as a step is ticked;
+   `data-tick="empty"` plays the same backwards, as a done step opens again.
+   `--ui-tick-delay` holds the start for the list around it to move first.
+   Box-shadow, transform and opacity only; under reduced motion the script
+   sets neither. */
+.ui-btn-icon.ui-btn-tick[data-tick] {
+  color: var(--app-chosen-mark);
+}
+
+.ui-btn-icon.ui-btn-tick[data-tick]::before {
+  border-color: var(--app-chosen-line);
+  background: transparent;
+  animation: ui-tick-fill var(--app-duration-fast) var(--app-ease) var(--ui-tick-delay, 0s) both;
+}
+
+.ui-btn-icon.ui-btn-tick[data-tick] > svg {
+  animation: ui-tick-in var(--app-duration-fast) var(--app-ease-travel) var(--ui-tick-delay, 0s) both;
+}
+
+.ui-btn-icon.ui-btn-tick[data-tick="empty"]::before,
+.ui-btn-icon.ui-btn-tick[data-tick="empty"] > svg {
+  animation-direction: reverse;
+}
+
+@keyframes ui-tick-fill {
+  from { box-shadow: inset 0 0 0 0 var(--app-chosen-wash); }
+  to { box-shadow: inset 0 0 0 9px var(--app-chosen-wash); }
+}
+
+@keyframes ui-tick-in {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}

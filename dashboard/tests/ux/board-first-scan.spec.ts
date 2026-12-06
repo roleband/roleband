@@ -108,7 +108,7 @@ test("with every followed company read and nothing fitting, the board suggests m
   const links = empty(page).getByRole("link");
   // More companies first, then Profile: the person sees part of the market.
   await expect(links.nth(0)).toHaveText(msg("radar-empty-follow-more"));
-  await expect(links.nth(0)).toHaveAttribute("href", "/settings/companies");
+  await expect(links.nth(0)).toHaveAttribute("href", "/settings/companies#add-companies");
   await expect(links.nth(1)).toHaveText(msg("radar-empty-change-looking-for"));
   await expect(links.nth(1)).toHaveAttribute("href", "/profile/direction");
   await expect(page.getByText(msg("radar-empty-fit-title"))).toHaveCount(0);
@@ -161,7 +161,7 @@ test("a list after the first pass ends on where to change what fits, or how to c
 
   await expect(page.locator(".board-first-scan-line")).toHaveCount(0);
   const end = page.locator(".board-list-end");
-  await expect(end.getByRole("link", { name: msg("radar-empty-follow-more") })).toHaveAttribute("href", "/settings/companies");
+  await expect(end.getByRole("link", { name: msg("radar-empty-follow-more") })).toHaveAttribute("href", "/settings/companies#add-companies");
   await expect(end.getByRole("link", { name: msg("radar-end-change-looking-for") })).toHaveAttribute("href", "/profile/direction");
 
   await page.goto("/?company=amazon");

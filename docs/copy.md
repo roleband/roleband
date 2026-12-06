@@ -377,7 +377,9 @@ A producer asks for its banner with `post_after_commit`
 made the row commits, and only for a row that write created: `deliver` says
 whether it did.
 
-**Top picks** rings in two kinds, and both open Top picks:
+**Top picks** rings in two kinds. A `top_pick` opens its posting in full, over
+Top picks, so closing the posting lands where the pick's reasons are; one whose
+posting is gone, and a `picks_stalled`, open Top picks itself:
 
 - `top_pick`: one row per posting an assistant picks outside a trial, written by
   the `picks.decide` call that saved it. A trial rings nothing, a replayed call

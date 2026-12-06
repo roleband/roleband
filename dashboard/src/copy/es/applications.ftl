@@ -416,6 +416,10 @@ applications-feed-step-done = Hecho: { $step }
 applications-feed-step-reopened = Siguiente paso abierto de nuevo: { $step }
 # kind=status note="A recorded change: a next step was removed; $step is the step"
 applications-feed-step-removed = Siguiente paso quitado: { $step }
+applications-feed-cv-added = CV añadido: { $file }
+applications-feed-cv-sent = CV marcado como enviado: { $file }
+applications-feed-cv-unsent = CV marcado como no enviado: { $file }
+applications-feed-cv-discarded = CV descartado: { $file }
 
 applications-feed-updated = Actualizado
 
@@ -632,9 +636,9 @@ applications-feed-title = Actividad
 applications-feed-empty = Aún no hay comentarios ni cambios.
 applications-feed-load-failed = No se pudo cargar la actividad
 applications-feed-fold = { $count ->
-    [one] { $count } actualización: { $changes }
-    [many] { $count } de actualizaciones: { $changes }
-   *[other] { $count } actualizaciones: { $changes }
+    [one] { $count } actualización
+    [many] { $count } de actualizaciones
+   *[other] { $count } actualizaciones
 }
 applications-comment-placeholder = Escribe lo que pasó
 applications-comment-submit = Comentar

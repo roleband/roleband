@@ -46,6 +46,7 @@ import {
   activitySearch,
   activityTitle,
 } from "../../../copy/gen/activity";
+import { ASSISTANT_ACCESS_PATH } from "../../../routing/landing";
 
 /** The engine's page size: the list asks for its default. */
 const PAGE_SIZE = 50;
@@ -188,7 +189,7 @@ export function ActivityScreen() {
         eyebrow={activityEyebrow()}
         title={activityTitle()}
         actions={(
-          <RouterLink variant="ghost" to="/settings/intelligence">
+          <RouterLink variant="ghost" to={ASSISTANT_ACCESS_PATH}>
             {activityCustomize()}
           </RouterLink>
         )}

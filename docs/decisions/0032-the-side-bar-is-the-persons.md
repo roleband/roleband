@@ -15,8 +15,9 @@ person's to list or not and to place, in either of the side bar's two groups:
 
 - The entries are one catalog, `MENU` in `navigation.ts`: each names its place,
   its group, whether a new install lists it, and its panel on the Features
-  page. A new install lists what the side bar listed before: everything but
-  Duplicates and Notifications.
+  page. A new install lists the daily work (Radar, Top picks, the Pipeline)
+  and the foot group; the research places (Insights, Companies) and the
+  upkeep places (Duplicates, Notifications) start unlisted.
 - Each entry's switch is a view choice, `sidebar.<id>`, and the order of both
   groups is one more, `sidebar.order` (`{ top: [...], foot: [...] }`), kept as
   every view choice is (decision 0027). An entry the saved order does not name

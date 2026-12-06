@@ -1,4 +1,4 @@
-import { ReactNode, useId } from "react";
+import { ReactNode, Ref, useId } from "react";
 import "./Card.css";
 
 /* The Card primitive: the reference anatomy as components, so a screen
@@ -17,6 +17,7 @@ export function Card({
   intro,
   className,
   children,
+  ref,
 }: {
   title: ReactNode;
   /** Explicit region name when the title node isn't plain text (defaults to
@@ -28,10 +29,13 @@ export function Card({
   intro?: ReactNode;
   className?: string;
   children: ReactNode;
+  /** The card's section, for a screen that lands a link on it. */
+  ref?: Ref<HTMLElement>;
 }) {
   const headingId = useId();
   return (
     <section
+      ref={ref}
       className={`settings-card${className ? ` ${className}` : ""}`}
       aria-label={label}
       aria-labelledby={label ? undefined : headingId}

@@ -2,7 +2,7 @@ import type { Locator } from "@playwright/test";
 import type { ApplicationCard, InterviewWrite, Job } from "../../src/api";
 import { readFileSync } from "node:fs";
 import { msg, type MessageKey } from "../../src/test/msg";
-import { applicationCardFixture, applicationDetailFixture, jobDetailFixture, jobFixture, jobListFixture } from "../../src/test/fixtures";
+import { applicationCardFixture, applicationDetailFixture, jobDetailFixture, jobFixture, jobListFixture, stepFixture } from "../../src/test/fixtures";
 import type { ApplicationStep } from "../../src/api";
 import { installBoardRoutes, installJobDetailRoutes } from "./boardHarness";
 import { expect, mockApi, mockGet, test, viewChoices, watchReads, type Page } from "./fixtures";
@@ -52,13 +52,18 @@ async function installPipeline(page: Page, start: ApplicationCard[] = cards) {
     });
   };
   const ticked = new Map<number, ApplicationStep>();
+  /** The role each ticked step belongs to, so a role's read lists its done ones. */
+  const tickedOn = new Map<number, number>();
   const interviews: InterviewWrite[] = [];
   await mockGet(page, "/api/applications", (route) => route.fulfill({ json: { applications: stored } }));
   await mockGet(page, "/api/applications/*", (route, request) => {
     const jobId = Number(new URL(request.url()).pathname.split("/")[3]);
     const card = stored.find((one) => one.job_id === jobId);
     return card
-      ? route.fulfill({ json: applicationDetailFixture({ application: card }) })
+      ? route.fulfill({ json: applicationDetailFixture({
+        application: card,
+        done_steps: [...ticked].filter(([id]) => tickedOn.get(id) === jobId).map(([, step]) => step),
+      }) })
       : route.fulfill({ status: 404, json: { detail: { code: "application-not-found" } } });
   });
   await mockGet(page, "/api/applications/*/activity", (route) => route.fulfill({ json: { items: [] } }));
@@ -149,6 +154,8 @@ async function installPipeline(page: Page, start: ApplicationCard[] = cards) {
     if (request.method() === "DELETE") {
       stepWrites.push({ remove: stepId });
       setSteps(jobId, (steps) => steps.filter((one) => one.id !== stepId));
+      ticked.delete(stepId);
+      tickedOn.delete(stepId);
       return route.fulfill({ json: { id: stepId, deleted: true } });
     }
     const update = request.postDataJSON() as { text?: string; due?: string | null; done?: boolean };
@@ -158,9 +165,11 @@ async function installPipeline(page: Page, start: ApplicationCard[] = cards) {
     step = { ...step, ...("text" in update ? { text: update.text! } : {}), ...("due" in update ? { due: update.due! } : {}) };
     if (update.done === true) {
       ticked.set(stepId, { ...step, done_at: "2026-11-04T12:00:00Z" });
+      tickedOn.set(stepId, jobId);
       setSteps(jobId, (steps) => steps.filter((one) => one.id !== stepId));
     } else {
       ticked.delete(stepId);
+      tickedOn.delete(stepId);
       setSteps(jobId, (steps) => [...steps.filter((one) => one.id !== stepId), { ...step, done_at: null }]);
     }
     return route.fulfill({ json: { step } });
@@ -273,7 +282,7 @@ test("a click anywhere on a card opens its posting over the board, and Back name
 test("a role opened from the board leaves the rail live and marked, and the rail's Board returns to its card", async ({ page, isMobile }) => {
   test.skip(isMobile, "phones are not supported: there the rail lies along the bottom and the role covers the window");
   // The board as a first visit shows it: Considering and the endings hidden.
-  await viewChoices(page, { "pipeline.board-hidden": ["saved", "decided", "closed"] });
+  await viewChoices(page, { "pipeline.board-hidden": ["saved", "decided", "closed"], "sidebar.companies": true });
   await installPipeline(page, [...cards, applicationCardFixture({
     job_id: 404, pursuit_id: 40, stage: "applied", title: "Director of Product", company: "netflix",
   })]);
@@ -316,14 +325,53 @@ test("a role opened from the board leaves the rail live and marked, and the rail
   await page.keyboard.press("j");
   await expect(page, "J does not step to the next card's role").toHaveURL(new RegExp(`/job/${firstId}\\?tab=posting$`));
 
+  await watchReturn(page, `.app-tile[data-job-id="${firstId}"]`);
   await board.click();
   await expect(page).toHaveURL(/\/pipeline\/board$/);
   await expect(posting(page)).toHaveCount(0);
   const returned = page.locator(`.app-tile[data-job-id="${firstId}"] a[href]`);
   await expect(returned, "focus lands on the card that was open").toBeFocused();
   await expect(returned).toHaveAttribute("data-returned", "");
-  await expect(returned, "the mark fades on its own").not.toHaveAttribute("data-returned", { timeout: 5000 });
+  await returnShort(page);
 });
+
+/** From now, frame by frame: the opacity of the mark's layer on `selector`
+ *  (on its first cell, for a table row) while its link wears data-returned,
+ *  and when the attribute came and went. */
+async function watchReturn(page: Page, selector: string) {
+  await page.evaluate((selector) => {
+    const seen = { opacities: [] as number[], marked: null as number | null, gone: null as number | null, on: true };
+    (window as unknown as { returnSeen: typeof seen }).returnSeen = seen;
+    const tick = () => {
+      const host = document.querySelector(selector);
+      const marked = host?.querySelector("a[data-returned]") != null;
+      if (marked) {
+        seen.marked ??= performance.now();
+        const layer = host instanceof HTMLTableRowElement ? host.cells[0] : host!;
+        seen.opacities.push(Number(getComputedStyle(layer, "::after").opacity));
+      } else if (seen.marked != null) {
+        seen.gone ??= performance.now();
+      }
+      if (seen.on) requestAnimationFrame(tick);
+    };
+    tick();
+  }, selector);
+}
+
+/** The returned mark holds, then fades rather than cuts, and is gone a
+ *  little over a second after the return. */
+async function returnShort(page: Page) {
+  const done = () => page.evaluate(() => (window as unknown as { returnSeen: { gone: number | null } }).returnSeen.gone != null);
+  await expect.poll(done, { timeout: 3_000, intervals: [50], message: "the mark goes on its own" }).toBe(true);
+  const seen = await page.evaluate(() => {
+    const seen = (window as unknown as { returnSeen: { opacities: number[]; marked: number; gone: number; on: boolean } }).returnSeen;
+    seen.on = false;
+    return seen;
+  });
+  expect(seen.gone - seen.marked, "the mark is gone within about a second and a quarter").toBeLessThan(1_500);
+  expect(seen.opacities[0], "it starts whole").toBe(1);
+  expect(seen.opacities.some((opacity) => opacity > 0 && opacity < 1), "it fades, not cut").toBe(true);
+}
 
 /* A Workspace block moves by dragging its grip, and a hidden block stays
    hidden on the next visit until the plus brings it back. Both are saved
@@ -465,12 +513,96 @@ test("a card drags to another column, and the drop neither opens it nor selects 
   await pressAndCarry(page, 101, to.x, to.y);
   await expect(column(page, "Researching")).toHaveAttribute("data-drop-target", "");
   expect(await page.evaluate(() => window.getSelection()?.toString() ?? "")).toBe("");
+  // The mark's layer, frame by frame while the card wears it.
+  await page.evaluate(() => {
+    const seen = { opacities: [] as number[], on: true };
+    (window as unknown as { markSeen: typeof seen }).markSeen = seen;
+    const tick = () => {
+      const tile = document.querySelector('.app-tile[data-job-id="101"][data-landed]');
+      if (tile) seen.opacities.push(Number(getComputedStyle(tile, "::after").opacity));
+      if (seen.on) requestAnimationFrame(tick);
+    };
+    tick();
+  });
+  const dropped = await page.evaluate(() => performance.now());
   await page.mouse.up();
 
   await expect(column(page, "Researching").getByText("Staff Product Manager, API")).toBeVisible();
+  // Where its new column puts it, the card wears the action colour as its own
+  // edge for a moment, and no other card does: a layer lying over the card's
+  // border, never a ring at an offset outside it, which reads as a second edge.
+  const marks = () => page.locator(".app-tile").evaluateAll((tiles) => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--app-action)";
+    document.body.append(probe);
+    const action = getComputedStyle(probe).color;
+    probe.remove();
+    return tiles.flatMap((tile) => {
+      const card = getComputedStyle(tile);
+      const layer = getComputedStyle(tile, "::after");
+      const shown = layer.content !== "none" && layer.borderTopColor === action && Number(layer.opacity) > 0;
+      if (!shown && card.outlineStyle === "none") return [];
+      return [{
+        id: Number((tile as HTMLElement).dataset.jobId),
+        outline: card.outlineStyle,
+        edge: shown && layer.top === `-${card.borderTopWidth}` && layer.left === `-${card.borderLeftWidth}`,
+        at: performance.now(),
+      }];
+    });
+  });
+  const marked = await marks();
+  expect(marked.map(({ id, outline, edge }) => ({ id, outline, edge })), "the moved card alone, one edge on its own border")
+    .toEqual([{ id: 101, outline: "none", edge: true }]);
   await expect.poll(() => stageWrites).toEqual([{ jobId: 101, stage: "researching" }]);
   await expect(page.getByRole("button", { name: msg("applications-move-undo") })).toBeVisible();
   await expect(page).toHaveURL(/\/pipeline\/board$/);
+  // It holds through the travel and a moment after, then fades: gone well
+  // inside a second and a half of the drop.
+  // Gone, and taken off: under reduced motion nothing fades, so the attribute
+  // alone ends the mark.
+  const left = async () => (await marks()).length + await page.locator(".app-tile[data-landed]").count();
+  await expect.poll(left, { timeout: 3_000, intervals: [50], message: "and it goes after its fade" }).toBe(0);
+  const gone = await page.evaluate(() => performance.now());
+  expect(gone - dropped, "the mark is short once the card is seen travelling").toBeLessThan(1_500);
+  const opacities = await page.evaluate(() => {
+    const seen = (window as unknown as { markSeen: { opacities: number[]; on: boolean } }).markSeen;
+    seen.on = false;
+    return seen.opacities;
+  });
+  expect(opacities.some((opacity) => opacity > 0 && opacity < 1), "it fades, not cut").toBe(true);
+  // A move made by pointer hands focus nowhere: no control on the board wears
+  // the keyboard's ring for it. The keyboard's move keeps its place, above.
+  expect(await page.evaluate(() => document.activeElement === document.body), "focus stays where the drag left it").toBe(true);
+  expect(await page.locator(".app-board :focus-visible").count(), "no ring on the moved card's menu").toBe(0);
+});
+
+test("a card taken in hand takes the focus an earlier act left on the board, so a key pressed after the drop lights no ring", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "The pipeline has no phone layout; a touch moves cards from the menu.");
+  const { stageWrites } = await installPipeline(page);
+  await page.goto("/pipeline/board");
+  const back = () => posting(page).getByRole("button", { name: msg("role-job-detail-back-to", { view: msg("shell-tab-pipeline-board") }) }).click();
+  const rings = () => page.locator(".app-board :focus-visible").count();
+
+  // Back from a role leaves the focus on its card. That card is carried away,
+  // then another one is, and each time Escape follows the drop.
+  for (const [moved, to] of [[202, msg("taxonomy-stage-researching")], [101, msg("taxonomy-stage-researching")]] as [number, string][]) {
+    // The person waits for the last move to land before the next act.
+    await expect.poll(() => page.evaluate(() => document.querySelector(".app-board:not([aria-hidden])")?.getAnimations({ subtree: true }).length ?? -1)).toBe(0);
+    await page.locator('.app-tile[data-job-id="202"] a[href]').click();
+    await expect(posting(page)).toBeVisible();
+    await back();
+    await expect(page.locator('.app-tile[data-job-id="202"] a[href]'), "the return focuses the card").toBeFocused();
+    await expect(page.locator(`.app-tile[data-job-id="${moved}"]`), `card ${moved} is in view to be taken`).toBeInViewport({ ratio: 1 });
+    const at = await middleOf(page, to);
+    await pressAndCarry(page, moved, at.x, at.y);
+    await page.mouse.up();
+    await expect.poll(() => stageWrites.length).toBeGreaterThan(0);
+    stageWrites.length = 0;
+    await page.keyboard.press("Escape");
+    await expect(page, "Escape on the board goes nowhere").toHaveURL(/\/pipeline\/board$/);
+    expect(await page.evaluate(() => document.activeElement === document.body), `card ${moved}: nothing holds the focus`).toBe(true);
+    expect(await rings(), `card ${moved}: no ring on a card or its menu`).toBe(0);
+  }
 });
 
 test("a drag held at the board's edge scrolls it, and a drop on Interviewing asks for the date first", async ({ page }, testInfo) => {
@@ -502,6 +634,8 @@ test("a drag held at the board's edge scrolls it, and a drop on Interviewing ask
   await dialog.getByRole("button", { name: msg("applications-interview-cancel") }).click();
   await expect(column(page, "Considering").getByText("Staff Product Manager, API")).toBeVisible();
   expect(stageWrites).toEqual([]);
+  // A move called off lands nowhere, so no card wears the ring.
+  await expect(page.locator(".app-tile[data-landed]")).toHaveCount(0);
 });
 
 test("a role's posting moves its stage from the keyboard: M opens the menu, a number picks the stage", async ({ page }) => {
@@ -655,6 +789,921 @@ test("the Workspace's next steps are typed in place, listed soonest first, each 
     { 900: { done: true } },
     { 900: { done: false } },
   ]);
+});
+
+/** What motion runs under `selector` from now, frame by frame: every property
+ *  a running animation changes, whether any is the page's own script's, and
+ *  how many copies of finished rows it drew. A hover's or a focus's CSS
+ *  transition is the stylesheet's own and stays out of the count. */
+async function watchMotion(page: Page, selector: string) {
+  await page.evaluate((selector) => {
+    const seen = { props: [] as string[], scripted: false, ghosts: 0, on: true };
+    (window as unknown as { motionSeen: typeof seen }).motionSeen = seen;
+    // Every copy drawn, however briefly: frames on a loaded machine can be
+    // further apart than a copy lasts.
+    const copies = new Set<Node>();
+    new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (!(node instanceof HTMLElement)) continue;
+          if (node.dataset.ghost) copies.add(node);
+          for (const copy of node.querySelectorAll("[data-ghost]")) copies.add(copy);
+        }
+      }
+      seen.ghosts = copies.size;
+    }).observe(document.querySelector(selector) ?? document.body, { childList: true, subtree: true });
+    const tick = () => {
+      const root = document.querySelector(selector);
+      for (const animation of root?.getAnimations({ subtree: true }) ?? []) {
+        if (animation instanceof CSSTransition) continue;
+        if (!(animation instanceof CSSAnimation)) seen.scripted = true;
+        for (const frame of (animation.effect as KeyframeEffect).getKeyframes()) {
+          for (const key of Object.keys(frame)) {
+            if (!["offset", "easing", "composite", "computedOffset"].includes(key) && !seen.props.includes(key)) seen.props.push(key);
+          }
+        }
+      }
+      for (const copy of root?.querySelectorAll("[data-ghost]") ?? []) copies.add(copy);
+      seen.ghosts = copies.size;
+      if (seen.on) requestAnimationFrame(tick);
+    };
+    tick();
+  }, selector);
+}
+const motionSeen = (page: Page) => page.evaluate(() => {
+  const seen = (window as unknown as { motionSeen: { props: string[]; scripted: boolean; ghosts: number; on: boolean } }).motionSeen;
+  seen.on = false;
+  return { props: seen.props, scripted: seen.scripted, ghosts: seen.ghosts };
+});
+
+/** Under `selector`, once it is still: what still runs, the copies still
+ *  drawn, and every element `movable` matches that is left moved or faded. */
+const leftMoving = (page: Page, selector: string, movable: string) => page.evaluate(([selector, movable]) => {
+  const root = document.querySelector(selector)!;
+  return {
+    running: root.getAnimations({ subtree: true }).filter((animation) => !(animation instanceof CSSTransition)).length,
+    ghosts: root.querySelectorAll("[data-ghost]").length,
+    moved: [...root.querySelectorAll<HTMLElement>(movable)].filter((element) => getComputedStyle(element).transform !== "none"
+      || element.style.transform !== "" || element.style.opacity !== "" || element.dataset.travelling != null
+      || element.dataset.arriving != null).length,
+  };
+}, [selector, movable]);
+const still = { running: 0, ghosts: 0, moved: 0 };
+const motionProps = ["transform", "opacity", "boxShadow"];
+
+/** Follows card `jobId` frame by frame from now: its column and its place,
+ *  and every other card that is drawn moved at any frame. */
+async function followCard(page: Page, jobId: number) {
+  await page.evaluate((jobId) => {
+    const seen = { path: [] as Array<{ t: number; column: string | null; x: number; y: number }>, shifted: [] as string[], on: true };
+    (window as unknown as { cardSeen: typeof seen }).cardSeen = seen;
+    const tick = () => {
+      for (const tile of document.querySelectorAll<HTMLElement>(".app-tile[data-job-id]")) {
+        const id = tile.dataset.jobId!;
+        if (id === String(jobId)) {
+          const box = tile.getBoundingClientRect();
+          seen.path.push({ t: performance.now(), column: tile.closest("[data-drop-column]")?.getAttribute("data-drop-column") ?? null, x: box.left, y: box.top });
+        } else if (getComputedStyle(tile).transform !== "none" && !seen.shifted.includes(id)) {
+          seen.shifted.push(id);
+        }
+      }
+      if (seen.on) requestAnimationFrame(tick);
+    };
+    tick();
+  }, jobId);
+}
+const cardSeen = (page: Page) => page.evaluate(() => {
+  const seen = (window as unknown as { cardSeen: { path: Array<{ t: number; column: string | null; x: number; y: number }>; shifted: string[]; on: boolean } }).cardSeen;
+  seen.on = false;
+  return { path: seen.path, shifted: seen.shifted };
+});
+const now = (page: Page) => page.evaluate(() => performance.now());
+
+test("a dropped card glides from where it was let go into its gap, the cards after it close up, and nothing is left moved", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "The pipeline has no phone layout; a touch moves cards from the menu.");
+  const { stageWrites } = await installPipeline(page, [
+    ...cards,
+    applicationCardFixture({ job_id: 404, title: "Director of Product", company: "figma" }),
+    applicationCardFixture({ job_id: 505, title: "Group Product Manager", company: "notion" }),
+  ]);
+  await page.goto("/pipeline/board");
+  const considering = column(page, msg("taxonomy-stage-saved"));
+  await expect(considering.locator(".app-tile")).toHaveCount(3);
+  const order = await considering.locator(".app-tile").evaluateAll((tiles) => tiles.map((tile) => (tile as HTMLElement).dataset.jobId!));
+  const after = order.slice(order.indexOf("101") + 1);
+
+  const to = await middleOf(page, msg("taxonomy-stage-researching"));
+  await pressAndCarry(page, 101, to.x, to.y);
+  await expect(column(page, msg("taxonomy-stage-researching"))).toHaveAttribute("data-drop-target", "");
+  await followCard(page, 101);
+  await watchMotion(page, ".app-board");
+  await frames(page, 2);
+  const release = await now(page);
+  await page.mouse.up();
+  await expect.poll(() => leftMoving(page, ".app-board", ".app-tile")).toEqual(still);
+  const { path, shifted } = await cardSeen(page);
+  const motion = await motionSeen(page);
+
+  const letGo = path.filter((at) => at.t < release).at(-1)!;
+  const rest = (await page.locator('.app-tile[data-job-id="101"]').boundingBox())!;
+  const landed = path.filter((at) => at.t > release && at.column === "researching");
+  const span = Math.hypot(rest.x - letGo.x, rest.y - letGo.y);
+  expect(span, "the card is let go away from its gap").toBeGreaterThan(40);
+  // Its first frame in the new column is still nearer the hand than the gap.
+  const first = landed[0];
+  expect(Math.hypot(first.x - letGo.x, first.y - letGo.y) / span, "the card starts where it was let go").toBeLessThan(0.5);
+  expect(landed.length, "and is drawn on its way over several frames").toBeGreaterThan(3);
+  const last = landed.at(-1)!;
+  expect(Math.hypot(last.x - rest.x, last.y - rest.y), "and rests in its gap").toBeLessThan(1);
+  for (const id of after) expect(shifted, `card ${id} closes up by moving, not by a jump`).toContain(id);
+  expect(motion.scripted).toBe(true);
+  expect(motion.props).toContain("transform");
+  for (const prop of motion.props) expect(motionProps, `${prop} never animates`).toContain(prop);
+  await expect.poll(() => stageWrites).toEqual([{ jobId: 101, stage: "researching" }]);
+
+  // A card let go over its own column glides home from the hand.
+  const home = (await page.locator('.app-tile[data-job-id="404"]').boundingBox())!;
+  await pressAndCarry(page, 404, home.x + home.width / 2 + 40, home.y + home.height / 2 + 70);
+  await followCard(page, 404);
+  await frames(page, 2);
+  const back = await now(page);
+  await page.mouse.up();
+  await expect.poll(() => leftMoving(page, ".app-board", ".app-tile")).toEqual(still);
+  const homeward = (await cardSeen(page)).path.filter((at) => at.t > back);
+  expect(Math.hypot(homeward[0].x - home.x, homeward[0].y - home.y), "it leaves the hand's place, not its own").toBeGreaterThan(20);
+  expect(Math.hypot(homeward.at(-1)!.x - home.x, homeward.at(-1)!.y - home.y), "and rests at home").toBeLessThan(1);
+  expect(stageWrites).toHaveLength(1);
+});
+
+test("a move the server refuses glides the card back from its new place to its old one", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "The pipeline has no phone layout; a touch moves cards from the menu.");
+  await installPipeline(page);
+  await mockApi(page, "PUT", "/api/jobs/*/pursuit", (route) => route.fulfill({ status: 500, json: { detail: "refused" } }));
+  await page.goto("/pipeline/board");
+  const home = (await page.locator('.app-tile[data-job-id="101"]').boundingBox())!;
+
+  const to = await middleOf(page, msg("taxonomy-stage-researching"));
+  await pressAndCarry(page, 101, to.x, to.y);
+  await followCard(page, 101);
+  await page.mouse.up();
+  await expect(column(page, msg("taxonomy-stage-saved")).locator('.app-tile[data-job-id="101"]')).toBeVisible();
+  await expect.poll(() => leftMoving(page, ".app-board", ".app-tile")).toEqual(still);
+  const { path } = await cardSeen(page);
+  const away = path.findIndex((at) => at.column === "researching");
+  const back = path.slice(away).filter((at) => at.column === "saved");
+  expect(away, "the card first takes its new place").toBeGreaterThanOrEqual(0);
+  expect(Math.hypot(back[0].x - home.x, back[0].y - home.y), "it starts back from the new place, not at home").toBeGreaterThan(40);
+  expect(back.length, "and is drawn on its way over several frames").toBeGreaterThan(3);
+  expect(Math.hypot(back.at(-1)!.x - home.x, back.at(-1)!.y - home.y), "and rests at home").toBeLessThan(1);
+});
+
+test("a move refused while the card is still on its way turns back from where the card is drawn, with no jump", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "The pipeline has no phone layout; a touch moves cards from the menu.");
+  await installPipeline(page);
+  await mockApi(page, "PUT", "/api/jobs/*/pursuit", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    await route.fulfill({ status: 500, json: { detail: "refused" } });
+  });
+  await page.goto("/pipeline/board");
+  await slowMotion(page, 5);
+  const home = (await page.locator('.app-tile[data-job-id="101"]').boundingBox())!;
+
+  // Let go well below its gap, so it has a long way to go when refused.
+  const to = await middleOf(page, msg("taxonomy-stage-researching"));
+  await pressAndCarry(page, 101, to.x, to.y + 200);
+  await followCard(page, 101);
+  // Each frame, how far the card in Researching still has to go to its gap,
+  // and where that gap is; then, the moment the card is drawn anew in
+  // Considering, where its way back starts.
+  await page.evaluate(() => {
+    const seen = { gap: null as { x: number; y: number } | null, left: 0, start: null as { x: number; y: number } | null };
+    (window as unknown as { turnSeen: typeof seen }).turnSeen = seen;
+    const tick = () => {
+      const tile = document.querySelector('[data-drop-column="researching"] .app-tile[data-job-id="101"]');
+      if (tile) {
+        const box = tile.getBoundingClientRect();
+        const transform = getComputedStyle(tile).transform;
+        const shift = transform === "none" ? new DOMMatrixReadOnly() : new DOMMatrixReadOnly(transform);
+        seen.gap = { x: box.left - shift.m41, y: box.top - shift.m42 };
+        seen.left = Math.hypot(shift.m41, shift.m42);
+      }
+      if (!seen.start) requestAnimationFrame(tick);
+    };
+    tick();
+    new MutationObserver(() => {
+      const tile = document.querySelector('[data-drop-column="saved"] .app-tile[data-job-id="101"]');
+      if (!tile || !seen.gap || seen.start) return;
+      const box = tile.getBoundingClientRect();
+      seen.start = { x: box.left, y: box.top };
+    }).observe(document.querySelector(".app-board")!, { childList: true, subtree: true });
+  });
+  await page.mouse.up();
+  await expect(column(page, msg("taxonomy-stage-saved")).locator('.app-tile[data-job-id="101"]')).toBeVisible();
+  await expect.poll(() => leftMoving(page, ".app-board", ".app-tile")).toEqual(still);
+  const { path } = await cardSeen(page);
+  const turned = await page.evaluate(() => (window as unknown as { turnSeen: { gap: { x: number; y: number }; left: number; start: { x: number; y: number } } }).turnSeen);
+  expect(turned.left, "the refusal meets the card still well short of its gap").toBeGreaterThan(40);
+  // Turned from its gap, it would start there: the jump the eye sees.
+  expect(Math.hypot(turned.start.x - turned.gap.x, turned.start.y - turned.gap.y), "it turns back from where it is drawn, not from its gap")
+    .toBeGreaterThan(turned.left / 2);
+  const turn = path.findIndex((at, n) => n > 0 && at.column === "saved" && path[n - 1].column === "researching");
+  expect(turn, "the card first takes its new place, and is refused there").toBeGreaterThan(0);
+  const back = path.slice(turn);
+  expect(back.length, "and is drawn on its way over several frames").toBeGreaterThan(3);
+  expect(Math.hypot(back.at(-1)!.x - home.x, back.at(-1)!.y - home.y), "and rests at home").toBeLessThan(1);
+});
+
+/** Frame by frame from now under `selector`: how opaque the copies of
+ *  finished rows were at their most in a frame where any `rows` element slid
+ *  (more than 3 px from where it stood at the start, and still moving: the
+ *  copy and the row sliding into its place both readable); each moment the
+ *  copies became all but gone; and each moment the rows set off, from still
+ *  to sliding. A row held still part way, as one met mid-slide by a second
+ *  tick is, is not sliding, and sets off again later. */
+async function watchFold(page: Page, selector: string, rows: string) {
+  await page.evaluate(([selector, rows]) => {
+    const root = document.querySelector(selector)!;
+    const start = new Map<Element, number>();
+    for (const row of root.querySelectorAll(rows)) if (!row.closest("[data-ghost]")) start.set(row, row.getBoundingClientRect().top);
+    const last = new Map(start);
+    const seen = { overlap: 0, copies: false, fades: [] as number[], starts: [] as number[], on: true };
+    (window as unknown as { foldSeen: typeof seen }).foldSeen = seen;
+    let before = 0;
+    let sliding = false;
+    const tick = () => {
+      const t = performance.now();
+      const copies = [...root.querySelectorAll("[data-ghost]")].map((copy) => Number(getComputedStyle(copy).opacity));
+      const copy = Math.max(0, ...copies);
+      if (copies.length > 0) seen.copies = true;
+      if (before >= 0.1 && copy < 0.1) seen.fades.push(t);
+      let moved = false;
+      for (const [row, top] of last) {
+        if (!row.isConnected) continue;
+        const now = row.getBoundingClientRect().top;
+        if (Math.abs(now - start.get(row)!) > 3 && Math.abs(now - top) > 0.25) moved = true;
+        last.set(row, now);
+      }
+      // A row moved under a copy only if the copy was readable at both ends
+      // of the step: a copy that comes in between two frames came in after a
+      // row already on its way, which then holds.
+      if (moved) seen.overlap = Math.max(seen.overlap, Math.min(before, copy));
+      if (moved && !sliding) seen.starts.push(t);
+      sliding = moved;
+      before = copy;
+      if (seen.on) requestAnimationFrame(tick);
+    };
+    tick();
+  }, [selector, rows]);
+}
+const foldSeen = (page: Page) => page.evaluate(() => {
+  const seen = (window as unknown as { foldSeen: { overlap: number; copies: boolean; fades: number[]; starts: number[]; on: boolean } }).foldSeen;
+  seen.on = false;
+  return { overlap: seen.overlap, copies: seen.copies, fades: seen.fades, starts: seen.starts };
+});
+/** The copy is all but gone before a row under it has moved, and the rows
+ *  set off as it goes, each time, with no gap the eye reads as a stop. */
+function foldsClean(fold: Awaited<ReturnType<typeof foldSeen>>, where: string) {
+  expect(fold.copies, `${where}: a copy plays`).toBe(true);
+  expect(fold.overlap, `${where}: no row moves under a copy still readable`).toBeLessThan(0.1);
+  expect(fold.starts.length, `${where}: the rows set off`).toBeGreaterThan(0);
+  for (const start of fold.starts) {
+    const fade = fold.fades.filter((at) => at <= start).at(-1);
+    expect(fade, `${where}: rows set off at ${start} only once a copy has gone`).toBeDefined();
+    expect(start - fade!, `${where}: with no pause between`).toBeLessThan(150);
+  }
+  for (const fade of fold.fades) {
+    expect(fold.starts.some((start) => start >= fade && start - fade < 150), `${where}: the copy gone at ${fade} sets rows off`).toBe(true);
+  }
+}
+
+/** Motion at `times` its usual pace, so a second press reliably lands while
+ *  the first still plays, on any machine. */
+const slowMotion = (page: Page, times: number) => page.evaluate((times) => {
+  const root = document.documentElement;
+  for (const name of ["--app-duration-fast", "--app-duration-medium", "--app-duration-slow"]) {
+    // A registered time: the page may read it in seconds or milliseconds.
+    const value = getComputedStyle(root).getPropertyValue(name).trim();
+    const ms = parseFloat(value) * (value.endsWith("ms") ? 1 : 1000);
+    root.style.setProperty(name, `${ms * times}ms`);
+  }
+}, times);
+/** The centre of `locator` on the screen, to press with the pointer later
+ *  without waiting for it to hold still. */
+const centreOf = async (locator: Locator) => {
+  const box = (await locator.boundingBox())!;
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+};
+
+const twoSteps = () => ({
+  ...cards[1],
+  steps: [
+    stepFixture({ id: 2021, text: "Email the recruiter" }),
+    stepFixture({ id: 2022, text: "Send the portfolio" }),
+    stepFixture({ id: 2023, text: "Book the reference call" }),
+  ],
+});
+const tickOf = (page: Page, step: string) => posting(page).getByRole("button", { name: msg("applications-upnext-done-label", { step }) });
+
+test("a ticked next step fills its tick and fades while the steps under it close up, and a second tick at once is kept", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "phones are not supported");
+  const { stepWrites } = await installPipeline(page, [cards[0], twoSteps(), cards[2]]);
+  await page.goto("/company/stripe/job/202?tab=workspace");
+  const cover = posting(page);
+  const open = cover.locator(".app-ws-steps > .app-ws-step-list .app-ws-step-words");
+  await expect(open).toHaveText(["Email the recruiter", "Send the portfolio", "Book the reference call"]);
+  const steps = ".app-ws:has(.app-ws-steps)";
+  const movable = ".app-ws-step-list > li, .app-ws-step-add, .app-ws-done-toggle";
+
+  // Two ticks a person makes in a row: the second while the first still plays.
+  const firstTick = await centreOf(tickOf(page, "Email the recruiter"));
+  const secondTick = await centreOf(tickOf(page, "Send the portfolio"));
+  await page.evaluate(() => {
+    const seen = { copies: -1, hit: "" };
+    (window as unknown as { pressSeen: typeof seen }).pressSeen = seen;
+    document.addEventListener("pointerdown", () => {
+      seen.copies = document.querySelectorAll("[data-ghost]").length;
+    });
+    document.addEventListener("click", (event) => {
+      seen.hit = (event.target as Element).closest("button")?.getAttribute("aria-label") ?? "";
+    });
+  });
+  await watchMotion(page, steps);
+  await watchFold(page, steps, movable);
+  await page.mouse.click(firstTick.x, firstTick.y);
+  await page.mouse.click(secondTick.x, secondTick.y);
+  const press = await page.evaluate(() => (window as unknown as { pressSeen: { copies: number; hit: string } }).pressSeen);
+  expect(press.copies, "the second tick lands while the first one plays").toBeGreaterThan(0);
+  expect(press.hit, "and the pointer reaches it through the copy").toBe(msg("applications-upnext-done-label", { step: "Send the portfolio" }));
+  await expect(open).toHaveText(["Book the reference call"]);
+  await expect(tickOf(page, "Book the reference call")).toBeFocused();
+  await expect.poll(() => leftMoving(page, steps, movable)).toEqual(still);
+  const motion = await motionSeen(page);
+  foldsClean(await foldSeen(page), "two ticks");
+  expect(motion.ghosts, "each finished row plays out as a copy").toBe(2);
+  expect(motion.props).toContain("transform");
+  for (const prop of motion.props) expect(motionProps, `${prop} never animates`).toContain(prop);
+  await expect.poll(() => stepWrites).toEqual([{ 2021: { done: true } }, { 2022: { done: true } }]);
+  const fold = cover.locator(".app-ws-done-toggle");
+  await expect(fold).toHaveText(msg("applications-ws-next-done-fold", { count: 2 }));
+  await expect(tickOf(page, "Book the reference call")).toBeFocused();
+
+  // Opened again, a done step leaves the done list and takes its place among the open ones.
+  await fold.click();
+  await watchMotion(page, steps);
+  await watchFold(page, steps, movable);
+  await cover.locator(".app-ws-done").getByRole("button", { name: msg("applications-upnext-done-label", { step: "Send the portfolio" }) }).click();
+  await expect(open).toHaveText(["Send the portfolio", "Book the reference call"]);
+  await expect.poll(() => leftMoving(page, steps, movable)).toEqual(still);
+  expect((await motionSeen(page)).ghosts, "the reopened row leaves the done list as a fading copy").toBeGreaterThan(0);
+  foldsClean(await foldSeen(page), "a step opened again");
+  await expect(fold).toHaveText(msg("applications-ws-next-done-fold", { count: 1 }));
+  await expect.poll(() => stepWrites.at(-1)).toEqual({ 2022: { done: false } });
+});
+
+/** Forces a role's read to race the next write to it: the first read of
+ *  `readPath` from now on (the one that follows the first tick's write) waits
+ *  until the write of `secondStep` is in the air, and that write waits until
+ *  the read has been answered and the page has drawn it. */
+async function raceReadWithWrite(page: Page, readPath: string, secondStep: number) {
+  const race = { readHeld: false, writeSent: false, readAnswered: false };
+  page.on("requestfinished", (request) => {
+    if (race.readHeld && request.method() === "GET" && new URL(request.url()).pathname === readPath) race.readAnswered = true;
+  });
+  await mockGet(page, readPath, async (route) => {
+    if (!race.readHeld) {
+      race.readHeld = true;
+      await expect.poll(() => race.writeSent, { timeout: 15_000 }).toBe(true);
+    }
+    return route.fallback();
+  });
+  await mockApi(page, "PATCH", `/api/jobs/*/pursuit/steps/${secondStep}`, async (route) => {
+    race.writeSent = true;
+    await expect.poll(() => race.readAnswered, { timeout: 15_000 }).toBe(true);
+    await frames(page, 6);
+    return route.fallback();
+  });
+  return race;
+}
+
+/** Records the texts of `selector` on every change to the page from now on,
+ *  leaving out the fading copies a finished row plays out as. */
+async function watchTexts(page: Page, selector: string) {
+  await page.evaluate((selector) => {
+    const seen: string[][] = [];
+    (window as unknown as { textsSeen: string[][] }).textsSeen = seen;
+    const read = () => seen.push(Array.from(document.querySelectorAll(selector))
+      .filter((one) => !one.closest("[data-ghost]"))
+      .map((one) => one.textContent ?? ""));
+    read();
+    new MutationObserver(read).observe(document.body, { childList: true, subtree: true, characterData: true });
+  }, selector);
+}
+
+/** Whether `text` showed again after it first left the texts `watchTexts` saw. */
+async function cameBack(page: Page, text: string) {
+  const seen = await page.evaluate(() => (window as unknown as { textsSeen: string[][] }).textsSeen);
+  const shows = (texts: string[]) => texts.some((one) => one.includes(text));
+  expect(shows(seen[0]), `${text} shows when the watch starts`).toBe(true);
+  const left = seen.findIndex((texts) => !shows(texts));
+  expect(left, `${text} leaves`).toBeGreaterThan(0);
+  return seen.slice(left).some(shows);
+}
+
+test("a step ticked while the role's read after the first tick is out stays gone when that read is answered before its write lands", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "phones are not supported");
+  const { stepWrites } = await installPipeline(page, [cards[0], twoSteps(), cards[2]]);
+  await page.goto("/company/stripe/job/202?tab=workspace");
+  const cover = posting(page);
+  const list = ".app-ws-steps > .app-ws-step-list .app-ws-step-words";
+  const open = cover.locator(list);
+  await expect(open).toHaveText(["Email the recruiter", "Send the portfolio", "Book the reference call"]);
+  const race = await raceReadWithWrite(page, "/api/applications/202", 2022);
+  await watchTexts(page, list);
+
+  await tickOf(page, "Email the recruiter").click();
+  await expect.poll(() => race.readHeld, "the role is read again once the first write lands").toBe(true);
+  await tickOf(page, "Send the portfolio").click();
+  await expect.poll(() => stepWrites).toEqual([{ 2021: { done: true } }, { 2022: { done: true } }]);
+  expect(race.readAnswered, "the read was answered while the second write was in flight").toBe(true);
+  await expect(open).toHaveText(["Book the reference call"]);
+  await expect(cover.locator(".app-ws-done-toggle")).toHaveText(msg("applications-ws-next-done-fold", { count: 2 }));
+  expect(await cameBack(page, "Send the portfolio"), "the read answered under the second write never brings its step back").toBe(false);
+});
+
+test("a row ticked in Up next while the board's read after the first tick is out stays gone when that read is answered before its write lands", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "phones are not supported");
+  const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
+  const { stepWrites } = await installPipeline(page, [
+    { ...cards[1], steps: [
+      stepFixture({ id: 2021, text: "Email the recruiter", due: tomorrow }),
+      stepFixture({ id: 2022, text: "Send the portfolio", due: tomorrow }),
+      stepFixture({ id: 2023, text: "Book the reference call", due: tomorrow }),
+    ] },
+    cards[2],
+  ]);
+  await page.goto("/pipeline/up-next");
+  const list = ".app-upnext-item[data-kind='step']";
+  const rows = page.locator(list);
+  await expect(rows).toHaveCount(3);
+  const race = await raceReadWithWrite(page, "/api/applications", 2022);
+  await watchTexts(page, list);
+  const tick = (step: string) => page.getByRole("button", { name: msg("applications-upnext-done-label", { step }) });
+
+  await tick("Email the recruiter").click();
+  await expect.poll(() => race.readHeld, "the board is read again once the first write lands").toBe(true);
+  await tick("Send the portfolio").click();
+  await expect.poll(() => stepWrites).toEqual([{ 2021: { done: true } }, { 2022: { done: true } }]);
+  expect(race.readAnswered, "the read was answered while the second write was in flight").toBe(true);
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Book the reference call");
+  expect(await cameBack(page, "Send the portfolio"), "the read answered under the second write never brings its row back").toBe(false);
+});
+
+test("under reduced motion a ticked step is a cut: nothing plays, and the steps and the focus end where they do with motion", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "phones are not supported");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { stepWrites } = await installPipeline(page, [cards[0], twoSteps(), cards[2]]);
+  await page.goto("/company/stripe/job/202?tab=workspace");
+  const cover = posting(page);
+  const open = cover.locator(".app-ws-steps > .app-ws-step-list .app-ws-step-words");
+  await expect(open).toHaveText(["Email the recruiter", "Send the portfolio", "Book the reference call"]);
+  const steps = ".app-ws:has(.app-ws-steps)";
+
+  await watchMotion(page, steps);
+  await tickOf(page, "Email the recruiter").click();
+  await expect(open).toHaveText(["Send the portfolio", "Book the reference call"]);
+  await expect(tickOf(page, "Send the portfolio")).toBeFocused();
+  await frames(page, 6);
+  expect(await motionSeen(page)).toEqual({ props: [], scripted: false, ghosts: 0 });
+  expect(await leftMoving(page, steps, ".app-ws-step-list > li, .app-ws-step-add, .app-ws-done-toggle")).toEqual(still);
+  await expect(cover.locator(".app-ws-done-toggle")).toHaveText(msg("applications-ws-next-done-fold", { count: 1 }));
+  await expect.poll(() => stepWrites).toEqual([{ 2021: { done: true } }]);
+});
+
+/** Frame by frame from now: where each of `blocks` is drawn, the most
+ *  opacity among the copies a finished row plays out as (-1 while none), and
+ *  where each copy is drawn, by the order it came in. */
+async function watchColumn(page: Page, blocks: Record<string, string>) {
+  await page.evaluate((blocks) => {
+    const seen = { tops: {} as Record<string, number[]>, copies: [] as number[], copyTops: [] as number[][], on: true };
+    (window as unknown as { columnSeen: typeof seen }).columnSeen = seen;
+    const ids = new Map<Element, number>();
+    const tick = () => {
+      for (const [name, selector] of Object.entries(blocks)) {
+        (seen.tops[name] ??= []).push(document.querySelector(selector)!.getBoundingClientRect().top);
+      }
+      const copies = [...document.querySelectorAll("[data-ghost]")];
+      seen.copies.push(copies.length > 0 ? Math.max(...copies.map((copy) => Number(getComputedStyle(copy).opacity))) : -1);
+      for (const copy of copies) {
+        if (!ids.has(copy)) ids.set(copy, ids.size);
+        (seen.copyTops[ids.get(copy)!] ??= []).push(copy.getBoundingClientRect().top);
+      }
+      if (seen.on) requestAnimationFrame(tick);
+    };
+    tick();
+  }, blocks);
+}
+const columnSeen = (page: Page) => page.evaluate(() => {
+  const seen = (window as unknown as { columnSeen: { tops: Record<string, number[]>; copies: number[]; copyTops: number[][]; on: boolean } }).columnSeen;
+  seen.on = false;
+  return seen;
+});
+
+/** The role with three open steps, and `more` after them, on its Workspace
+ *  at a desktop width, where the steps stand in the side column over the
+ *  Pipeline and CV blocks. */
+async function openSideSteps(page: Page, more: string[] = []) {
+  const role = twoSteps();
+  role.steps = [...role.steps, ...more.map((text, n) => stepFixture({ id: 2041 + n, text }))];
+  await installPipeline(page, [cards[0], role, cards[2]]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/company/stripe/job/202?tab=workspace");
+  const cover = posting(page);
+  await expect(cover.locator(".app-ws-steps > .app-ws-step-list .app-ws-step-words")).toHaveText(role.steps.map((step) => step.text));
+  await expect(cover.locator(".jd-aside .jd-pipeline-facts")).toBeVisible();
+  return cover;
+}
+const sideMoving = ".app-ws-step-list > li, .app-ws-step-add, .app-ws-done-toggle, .app-ws-head, .jd-aside .section-title, .jd-pipeline-facts, .app-cv";
+
+test("ticked next steps in the side column close up the Pipeline and CV blocks under them too, a second tick at once included", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "phones are not supported");
+  const cover = await openSideSteps(page);
+  const blocks = { pipeline: ".jd-aside .jd-pipeline-facts", cv: ".jd-aside .app-cv" };
+  const firstTick = await centreOf(tickOf(page, "Email the recruiter"));
+  const secondTick = await centreOf(tickOf(page, "Send the portfolio"));
+
+  await watchMotion(page, ".jd-aside");
+  await watchColumn(page, blocks);
+  await page.mouse.click(firstTick.x, firstTick.y);
+  await page.mouse.click(secondTick.x, secondTick.y);
+  await expect(cover.locator(".app-ws-steps > .app-ws-step-list .app-ws-step-words")).toHaveText(["Book the reference call"]);
+  await expect.poll(() => leftMoving(page, ".jd-aside", sideMoving)).toEqual(still);
+  const seen = await columnSeen(page);
+  for (const [name, selector] of Object.entries(blocks)) {
+    glides(seen.tops[name], (await cover.locator(selector).boundingBox())!.y, name);
+  }
+  // It rises with the steps above it: only once the copy over them is all but gone.
+  const rises = seen.tops.pipeline.findIndex((top) => Math.abs(top - seen.tops.pipeline[0]) > 0.5);
+  expect(seen.copies[rises], "nothing rises while a copy is still readable").toBeLessThan(0.1);
+  const motion = await motionSeen(page);
+  expect(motion.ghosts, "each finished row plays out as a copy").toBe(2);
+  for (const prop of motion.props) expect(motionProps, `${prop} never animates`).toContain(prop);
+  await expect(tickOf(page, "Book the reference call")).toBeFocused();
+});
+
+test("at zoom 1.3, with the side column held at its foot, a tick brings what is above the step down and its copy stays where the step was, a second tick included", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "phones are not supported");
+  // Enough steps that the side column is taller than the window.
+  const more = ["Ask about the team's size", "Read the engineering blog", "Find a referral", "Check the salary band",
+    "Draft questions for the panel", "Look up the interviewers", "Plan the travel", "Prepare the system design"];
+  const cover = await openSideSteps(page, more);
+  await page.addStyleTag({ content: "@supports (zoom: 1) { html { --page-zoom: 1.3; zoom: 1.3; } }" });
+  // The page scrolled to its foot: the side column ends where its grid does.
+  await page.evaluate(() => {
+    let at = document.querySelector(".jd-aside")!.parentElement;
+    while (at && !(at.scrollHeight > at.clientHeight && /auto|scroll/.test(getComputedStyle(at).overflowY))) at = at.parentElement;
+    (at ?? document.scrollingElement!).scrollTop = 1e6;
+  });
+  await frames(page, 4);
+  // The step above the two ticked, in view; the block the steps stand in,
+  // whose top edge draws the hairline over them; and the block under them.
+  const blocks = {
+    above: `.app-ws-step-list > li[data-step-id="${2041 + more.length - 3}"]`,
+    card: ".app-ws-card:has(.app-ws-steps)",
+    pipeline: ".jd-aside .jd-pipeline-facts",
+  };
+  const last = tickOf(page, more.at(-1)!);
+  const lastRow = cover.locator(".app-ws-steps > .app-ws-step-list > li").last();
+  const lastAt = (await lastRow.boundingBox())!.y;
+  const middle = tickOf(page, more.at(-2)!);
+  const middleAt = (await cover.locator(".app-ws-steps > .app-ws-step-list > li").nth(-2).boundingBox())!.y;
+
+  await watchMotion(page, ".jd-aside");
+  await watchColumn(page, blocks);
+  const lastTick = await centreOf(last);
+  await page.mouse.click(lastTick.x, lastTick.y);
+  // The second while the first still plays, where the step is drawn now.
+  const middleTick = await centreOf(middle);
+  await page.mouse.click(middleTick.x, middleTick.y);
+  await expect(cover.locator(".app-ws-steps > .app-ws-step-list .app-ws-step-words")).toHaveCount(more.length + 1);
+  await expect.poll(() => leftMoving(page, ".jd-aside", sideMoving)).toEqual(still);
+  const seen = await columnSeen(page);
+  glides(seen.tops.above, (await cover.locator(blocks.above).boundingBox())!.y, "the step above them");
+  const apart = seen.tops.card[0] - seen.tops.above[0];
+  for (const [n, top] of seen.tops.card.entries()) {
+    expect(Math.abs(top - seen.tops.above[n] - apart), "the hairline over the steps travels with them").toBeLessThan(1);
+  }
+  const pipelineMoved = Math.max(...seen.tops.pipeline) - Math.min(...seen.tops.pipeline);
+  expect(pipelineMoved, "the column is held at its foot: what is under the steps stays").toBeLessThan(2);
+  expect(seen.copyTops.length, "each ticked step plays out as a copy").toBe(2);
+  const [firstCopy, secondCopy] = seen.copyTops;
+  for (const top of firstCopy) expect(Math.abs(top - lastAt), "the first copy stays where its step was drawn").toBeLessThan(1);
+  expect(Math.abs(secondCopy[0] - middleAt), "the second copy starts where its step was drawn").toBeLessThan(5);
+  for (const top of secondCopy) expect(Math.abs(top - secondCopy[0]), "and stays there").toBeLessThan(1);
+  for (const prop of (await motionSeen(page)).props) expect(motionProps, `${prop} never animates`).toContain(prop);
+});
+
+/** A role with one open step, two done ones and a run of three changes in
+ *  its history, opened on its Workspace at a desktop width, where the next
+ *  steps stand in the side column over the Pipeline and CV blocks. */
+async function openFolds(page: Page) {
+  await installPipeline(page, [cards[0], { ...cards[1], steps: [stepFixture({ id: 2021, text: "Email the recruiter" })] }, cards[2]]);
+  // The history's minutes all fall in one month whenever the suite runs: the
+  // feed parts its months before it folds runs, so in a month's first hour
+  // they are set an hour before it began.
+  const now = Date.now();
+  const monthBegan = new Date(new Date(now).getFullYear(), new Date(now).getMonth(), 1).getTime();
+  const at = now - monthBegan < 3_600_000 ? monthBegan - 3_600_000 : now;
+  const ago = (minutes: number) => new Date(at - minutes * 60_000).toISOString();
+  await mockGet(page, "/api/applications/202", (route) => route.fulfill({ json: applicationDetailFixture({
+    application: { ...cards[1], steps: [stepFixture({ id: 2021, text: "Email the recruiter" })] },
+    done_steps: [
+      stepFixture({ id: 2031, text: "Send the portfolio", done_at: ago(60) }),
+      stepFixture({ id: 2032, text: "Book the reference call", done_at: ago(120) }),
+    ],
+  }) }));
+  const change = (id: number, minutes: number) => ({
+    kind: "event", id, created_at: ago(minutes), actor: "user", source: "app", event_type: "updated",
+    from_stage: "applied", to_stage: "applied", changed: ["priority"],
+  });
+  const comment = (id: number, minutes: number, body: string) => ({
+    kind: "comment", id, created_at: ago(minutes), actor: "user", source: "app", body, edited_at: null,
+  });
+  await mockGet(page, "/api/applications/202/activity", (route) => route.fulfill({ json: { items: [
+    comment(1, 1, "Called the recruiter."), change(2, 2), change(3, 3), change(4, 4),
+    comment(5, 5, "Sent a thank-you note."), comment(6, 6, "Read the team's blog."),
+  ] } }));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/company/stripe/job/202?tab=workspace");
+  const cover = posting(page);
+  await expect(cover.locator(".app-ws-done-toggle")).toHaveText(msg("applications-ws-next-done-fold", { count: 2 }));
+  await expect(cover.locator(".app-event-toggle")).toHaveText(msg("applications-feed-fold", { count: 3 }));
+  return cover;
+}
+
+/** The two folds: the toggle, the rows it opens, what stands under them,
+ *  the arrow that turns, and the part of the page they all lie in. */
+const FOLDS = {
+  done: { toggle: ".app-ws-done-toggle", rows: ".app-ws-done .app-ws-step-list > li", under: ".jd-pipeline-facts", arrow: ".app-ws-done-toggle > svg", root: ".jd-aside" },
+  run: { toggle: ".app-event-toggle", rows: ".app-event-changes > li", under: ".app-event-run + li", arrow: ".app-event-fold > svg:last-child", root: ".jd-main" },
+} as const;
+type Fold = (typeof FOLDS)[keyof typeof FOLDS];
+
+/** Frame by frame from now: where `under` is drawn, the least opacity among
+ *  the fold's rows on show (-1 while none is; a folded run keeps its rows on
+ *  the page, hidden), the most among the copies (-1 while none), and whether
+ *  its arrow is turned. */
+async function watchUnfold(page: Page, fold: Fold) {
+  await page.evaluate((fold) => {
+    const seen = { tops: [] as number[], rows: [] as number[], copies: [] as number[], turned: false, on: true };
+    (window as unknown as { unfoldSeen: typeof seen }).unfoldSeen = seen;
+    const tick = () => {
+      seen.tops.push(document.querySelector(fold.under)!.getBoundingClientRect().top);
+      const rows = [...document.querySelectorAll(fold.rows)].filter((row) => !row.closest("[data-ghost]") && row.checkVisibility())
+        .map((row) => Number(getComputedStyle(row).opacity));
+      seen.rows.push(rows.length > 0 ? Math.min(...rows) : -1);
+      const copies = [...document.querySelectorAll("[data-ghost]")].map((copy) => Number(getComputedStyle(copy).opacity));
+      seen.copies.push(copies.length > 0 ? Math.max(...copies) : -1);
+      const arrow = document.querySelector(fold.arrow);
+      if (arrow && getComputedStyle(arrow).transform !== "none") seen.turned = true;
+      if (seen.on) requestAnimationFrame(tick);
+    };
+    tick();
+  }, fold);
+}
+const unfoldSeen = (page: Page) => page.evaluate(() => {
+  const seen = (window as unknown as { unfoldSeen: { tops: number[]; rows: number[]; copies: number[]; turned: boolean; on: boolean } }).unfoldSeen;
+  seen.on = false;
+  return seen;
+});
+
+/** What stands under the fold glides from where it stood to where it rests:
+ *  it starts where it was, never passes either end, is seen part way, and is
+ *  not already at its end the first frame it has moved. */
+function glides(tops: number[], to: number, where: string) {
+  const from = tops[0];
+  expect(Math.abs(to - from), `${where}: the fold moves what is under it`).toBeGreaterThan(10);
+  const [low, high] = [Math.min(from, to), Math.max(from, to)];
+  for (const top of tops) expect(top, `${where}: never past either end`).toBeGreaterThanOrEqual(low - 0.5);
+  for (const top of tops) expect(top, `${where}: never past either end`).toBeLessThanOrEqual(high + 0.5);
+  const first = tops.findIndex((top) => Math.abs(top - from) > 0.5);
+  expect(first, `${where}: it moves`).toBeGreaterThan(0);
+  expect(Math.abs(tops[first] - to), `${where}: the first frame it has moved is not already its end`).toBeGreaterThan(2);
+  expect(tops.some((top) => Math.abs(top - from) > 2 && Math.abs(top - to) > 2), `${where}: it is seen part way`).toBe(true);
+}
+
+for (const [name, fold] of Object.entries(FOLDS)) {
+  const what = name === "done" ? "the done steps" : "a run of changes";
+  test(`${what} open with what is under them moving down and their rows coming in, and fold back the same way, by pointer and by key`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "mobile", "phones are not supported");
+    const cover = await openFolds(page);
+    const toggle = cover.locator(fold.toggle).first();
+    const under = cover.locator(fold.under).first();
+    const rest = async () => (await under.boundingBox())!.y;
+
+    // Opened by pointer.
+    await watchMotion(page, fold.root);
+    await watchUnfold(page, fold);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(cover.locator(fold.rows).first()).toBeVisible();
+    await expect.poll(() => leftMoving(page, fold.root, `${fold.rows}, ${fold.under}`)).toEqual(still);
+    let seen = await unfoldSeen(page);
+    glides(seen.tops, await rest(), "opening");
+    expect(seen.copies.every((copy) => copy < 0), "opening: nothing leaves, so no copy").toBe(true);
+    // The rows come in once what stood in their place has mostly made room.
+    const opening = seen.tops.map((top, n) => ({ moved: Math.abs(top - seen.tops[0]) / Math.abs((seen.tops.at(-1) ?? top) - seen.tops[0]), rows: seen.rows[n] }));
+    expect(opening.some(({ rows }) => rows > 0 && rows < 0.9), "opening: the rows fade in").toBe(true);
+    for (const { moved, rows } of opening) if (rows > 0.1) expect(moved, "opening: no row reads over what still stands in its place").toBeGreaterThan(0.5);
+    expect(seen.turned, "opening: the arrow turns").toBe(true);
+    for (const prop of (await motionSeen(page)).props) expect(motionProps, `${prop} never animates`).toContain(prop);
+
+    // Folded by Enter, the focus staying on the toggle.
+    await toggle.focus();
+    await watchMotion(page, fold.root);
+    await watchUnfold(page, fold);
+    await page.keyboard.press("Enter");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(toggle).toBeFocused();
+    await expect.poll(() => leftMoving(page, fold.root, `${fold.rows}, ${fold.under}`)).toEqual(still);
+    seen = await unfoldSeen(page);
+    glides(seen.tops, await rest(), "folding");
+    expect(Math.max(...seen.copies), "folding: the rows play out as a copy").toBeGreaterThan(0.5);
+    // The copy is all but gone before what was under it rises into its place.
+    seen.tops.forEach((top, n) => {
+      if (Math.abs(top - seen.tops[0]) > 3) expect(seen.copies[n], "folding: nothing rises under a copy still readable").toBeLessThan(0.1);
+    });
+    expect(seen.turned, "folding: the arrow turns").toBe(true);
+    expect((await motionSeen(page)).ghosts, "folding: one copy").toBe(1);
+
+    // Opened by Space: the same fold.
+    await watchUnfold(page, fold);
+    await page.keyboard.press("Space");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(toggle).toBeFocused();
+    await expect.poll(() => leftMoving(page, fold.root, `${fold.rows}, ${fold.under}`)).toEqual(still);
+    glides((await unfoldSeen(page)).tops, await rest(), "opening by key");
+  });
+
+  test(`${what}: a second press while the first fold plays lands in its end at once`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "mobile", "phones are not supported");
+    const cover = await openFolds(page);
+    await slowMotion(page, 5);
+    const pressed = await page.evaluate(async (fold) => {
+      const root = document.querySelector(fold.root)!;
+      const toggle = document.querySelector<HTMLElement>(fold.toggle)!;
+      const playing = () => root.getAnimations({ subtree: true }).filter((one) => !(one instanceof CSSTransition)).length;
+      // motion starts what it plays once the press's own work is done, before
+      // the page is drawn: a task later, all of it is under way.
+      const settled = () => new Promise((resolve) => setTimeout(resolve));
+      toggle.click();
+      await settled();
+      const first = playing();
+      toggle.click();
+      await settled();
+      return {
+        first,
+        playing: playing(),
+        copies: document.querySelectorAll("[data-ghost]").length,
+        expanded: toggle.getAttribute("aria-expanded"),
+        rows: [...document.querySelectorAll(fold.rows)].filter((row) => row.checkVisibility()).length,
+        under: getComputedStyle(document.querySelector(fold.under)!).transform,
+      };
+    }, fold);
+    expect(pressed.first, "the first press sets a fold playing").toBeGreaterThan(0);
+    expect(pressed, "the second lands folded, with nothing left playing, no copy, nothing moved").toEqual({
+      first: pressed.first, playing: 0, copies: 0, expanded: "false", rows: 0, under: "none",
+    });
+    await expect(cover.locator(fold.toggle).first()).toHaveAttribute("aria-expanded", "false");
+    expect(await leftMoving(page, fold.root, `${fold.rows}, ${fold.under}`)).toEqual(still);
+  });
+
+  test(`${what}: under reduced motion the fold that plays with motion is a cut to the same end, either way`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "mobile", "phones are not supported");
+    const cover = await openFolds(page);
+    const toggle = cover.locator(fold.toggle).first();
+    const press = () => page.evaluate(async (fold) => {
+      const root = document.querySelector(fold.root)!;
+      const toggle = document.querySelector<HTMLElement>(fold.toggle)!;
+      toggle.click();
+      // A frame later: under reduced motion every style change still passes
+      // through a transition that ends at the next frame.
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return {
+        playing: root.getAnimations({ subtree: true }).filter((one) => !(one instanceof CSSTransition)).length,
+        copies: document.querySelectorAll("[data-ghost]").length,
+        rows: [...document.querySelectorAll(fold.rows)].filter((row) => row.checkVisibility()).length,
+        // How far under the toggle it is drawn, whatever the page's scroll.
+        under: document.querySelector(fold.under)!.getBoundingClientRect().top - toggle.getBoundingClientRect().top,
+      };
+    }, fold);
+    // With motion, opening plays.
+    const moving = await press();
+    expect(moving.playing, "with motion the fold plays").toBeGreaterThan(0);
+    await expect.poll(() => leftMoving(page, fold.root, `${fold.rows}, ${fold.under}`)).toEqual(still);
+    const openRest = (await cover.locator(fold.under).first().boundingBox())!.y - (await toggle.boundingBox())!.y;
+    await toggle.click();
+    await expect.poll(() => leftMoving(page, fold.root, `${fold.rows}, ${fold.under}`)).toEqual(still);
+
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await watchMotion(page, fold.root);
+    const opened = await press();
+    expect(opened.playing, "opening plays nothing").toBe(0);
+    expect(opened.rows, "the rows are there at once").toBe(moving.rows);
+    expect(opened.under, "what is under them is in its place at once").toBeCloseTo(openRest, 0);
+    const folded = await press();
+    expect(folded).toMatchObject({ playing: 0, copies: 0, rows: 0 });
+    await frames(page, 6);
+    expect(await motionSeen(page)).toEqual({ props: [], scripted: false, ghosts: 0 });
+    expect(await leftMoving(page, fold.root, `${fold.rows}, ${fold.under}`)).toEqual(still);
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  });
+}
+
+test("a step ticked in Up next fades in its place while the rows under it close up, and leaves nothing moved", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "phones are not supported");
+  const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
+  const { stepWrites } = await installPipeline(page, [
+    { ...cards[0], steps: [stepFixture({ id: 1011, text: "Ask for an intro", due: tomorrow })] },
+    { ...cards[1], steps: [
+      stepFixture({ id: 2021, text: "Email the recruiter", due: tomorrow }),
+      stepFixture({ id: 2022, text: "Send the portfolio", due: tomorrow }),
+    ] },
+    cards[2],
+  ]);
+  await page.goto("/pipeline/up-next");
+  const rows = page.locator(".app-upnext-item[data-kind='step']");
+  await expect(rows).toHaveCount(3);
+  const words = await rows.allInnerTexts();
+  const first = words.findIndex((text) => text.includes("Email the recruiter"));
+  const under = rows.nth(first + 1);
+  await expect(under).toBeVisible();
+  await under.evaluate((row) => {
+    const seen = { moved: false, on: true };
+    (window as unknown as { underSeen: typeof seen }).underSeen = seen;
+    const tick = () => {
+      if (row.isConnected && getComputedStyle(row).transform !== "none") seen.moved = true;
+      if (seen.on) requestAnimationFrame(tick);
+    };
+    tick();
+  });
+
+  await watchMotion(page, ".app-upnext-list");
+  await watchFold(page, ".app-upnext-list", ".app-upnext-day-name, .app-upnext-item");
+  await page.getByRole("button", { name: msg("applications-upnext-done-label", { step: "Email the recruiter" }) }).click();
+  await expect(rows).toHaveCount(2);
+  await expect.poll(() => leftMoving(page, ".app-upnext-list", ".app-upnext-day-name, .app-upnext-item")).toEqual(still);
+  const motion = await motionSeen(page);
+  foldsClean(await foldSeen(page), "Up next");
+  expect(motion.ghosts, "the ticked row plays out as a copy").toBe(1);
+  for (const prop of motion.props) expect(motionProps, `${prop} never animates`).toContain(prop);
+  expect(await page.evaluate(() => (window as unknown as { underSeen: { moved: boolean } }).underSeen.moved), "the row under it closes up by moving").toBe(true);
+  await expect.poll(() => stepWrites).toEqual([{ 2021: { done: true } }]);
+});
+
+test("two rows ticked in Up next one after the other: the keyboard goes on to the row left between them, never to a fading copy", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "phones are not supported");
+  const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
+  const { stepWrites } = await installPipeline(page, [
+    { ...cards[1], steps: [
+      stepFixture({ id: 2021, text: "Email the recruiter", due: tomorrow }),
+      stepFixture({ id: 2022, text: "Send the portfolio", due: tomorrow }),
+      stepFixture({ id: 2023, text: "Book the reference call", due: tomorrow }),
+    ] },
+  ]);
+  await page.goto("/pipeline/up-next");
+  const rows = page.locator(".app-upnext-list .app-upnext-item[data-kind='step']:not(.app-row-ghosts *)");
+  await expect(rows).toHaveCount(3);
+  const [first, between, last] = await rows.allInnerTexts();
+  const stepOf = (text: string) => ["Email the recruiter", "Send the portfolio", "Book the reference call"].find((step) => text.includes(step))!;
+  const tick = (text: string) => page.getByRole("button", { name: msg("applications-upnext-done-label", { step: stepOf(text) }) });
+  await slowMotion(page, 5);
+  const firstTick = await centreOf(tick(first));
+  const lastTick = await centreOf(tick(last));
+  // What the pointer meets as the second press goes down.
+  await page.evaluate(() => {
+    const seen = { copies: -1, hit: "" };
+    (window as unknown as { pressSeen: typeof seen }).pressSeen = seen;
+    document.addEventListener("pointerdown", () => {
+      seen.copies = document.querySelectorAll("[data-ghost]").length;
+    });
+    document.addEventListener("click", (event) => {
+      seen.hit = (event.target as Element).closest("button")?.getAttribute("aria-label") ?? "";
+    });
+  });
+
+  await page.mouse.click(firstTick.x, firstTick.y);
+  await page.mouse.click(lastTick.x, lastTick.y);
+  const press = await page.evaluate(() => (window as unknown as { pressSeen: { copies: number; hit: string } }).pressSeen);
+  expect(press.copies, "the second press lands while the first row's copy plays").toBeGreaterThan(0);
+  expect(press.hit, "and reaches the row's own tick through it").toBe(msg("applications-upnext-done-label", { step: stepOf(last) }));
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText(stepOf(between));
+  const focused = page.locator(":focus");
+  await expect(focused).toHaveCount(1);
+  expect(await focused.evaluate((element) => element.closest(".app-row-ghosts") == null), "the focus is on a live row").toBe(true);
+  expect(await focused.evaluate((element) => element.closest(".app-upnext-item")?.textContent ?? ""), "the one left between the two").toContain(stepOf(between));
+  await expect.poll(() => stepWrites.length).toBe(2);
 });
 
 /** An application with `length` entries a day apart, newest now, whose move
@@ -1325,7 +2374,7 @@ const seen = (control: Locator) => control.evaluate(async (el) => {
   return getComputedStyle(el).opacity;
 });
 
-test("the Board's lanes are open: a card is the only box, and a card's and a lane's menu wait for the pointer or the keyboard", async ({ page }, testInfo) => {
+test("the Board's lanes are open: a card is the only box, it comes forward under the pointer, and a card's and a lane's menu wait for the pointer or the keyboard", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === "mobile", "Where nothing hovers the menus always show.");
   await installPipeline(page);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -1344,11 +2393,31 @@ test("the Board's lanes are open: a card is the only box, and a card's and a lan
   const menu = tile.locator(".app-tile-menu");
   const laneMenu = lane.locator(".app-column-menu");
   expect([await seen(menu), await seen(laneMenu)], "nothing to press on a card or a lane at rest").toEqual(["0", "0"]);
+  /** The card's edge and shadow once any fade has landed, and where it stands. */
+  const card = () => tile.evaluate(async (el) => {
+    await Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => {})));
+    const style = getComputedStyle(el);
+    const { x, y, width, height } = el.getBoundingClientRect();
+    return { edge: style.borderTopColor, shadow: style.boxShadow, place: [x, y, width, height] };
+  });
+  const rest = await card();
+  expect(rest.shadow, "a card at rest lies on the page").toBe("none");
   await tile.hover();
   await expect.poll(() => seen(menu), "under the pointer the card's menu shows").toBe("1");
-  await expect.poll(() => seen(laneMenu), "and its lane's").toBe("1");
+  // The card comes forward: its edge firms and it lifts, in place, at its size.
+  const forward = await card();
+  expect(forward.edge, "its edge firms").not.toBe(rest.edge);
+  expect(forward.shadow, "and it lifts off the page").not.toBe("none");
+  expect(forward.place, "without moving or growing").toEqual(rest.place);
+  // The pointer is on the card, not on its column: the lane stays plain and keeps its menu away.
+  expect(await seen(laneMenu), "the lane's menu waits for its head").toBe("0");
+  expect(await box(lane), "and the lane wears no mark").toEqual({ fill: "rgba(0, 0, 0, 0)", edge: "none", border: 0 });
+  await lane.locator(".app-column-name").hover();
+  await expect.poll(() => seen(laneMenu), "on the lane's head its menu shows").toBe("1");
+  await expect.poll(() => card().then((now) => now.shadow), "and the card it left lies down again").toBe("none");
   await page.mouse.move(0, 0);
   await expect.poll(() => seen(menu)).toBe("0");
+  await expect.poll(() => seen(laneMenu)).toBe("0");
 
   // The keyboard reaches it as it reaches any button, and it shows while it holds the focus.
   await menu.focus();
@@ -1360,7 +2429,7 @@ test("the Board's lanes are open: a card is the only box, and a card's and a lan
   await expect.poll(() => seen(menu), "open, it stays").toBe("1");
 });
 
-test("wherever a lane's menu comes out, its whole column is marked, so the person sees which column the menu changes", async ({ page }, testInfo) => {
+test("the pointer on a column's head marks the whole column, so the person sees which column its menu changes; on a card or in the lane under the cards it marks nothing", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === "mobile", "Where nothing hovers the menus always show and no pointer marks a column.");
   await installPipeline(page);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -1372,50 +2441,80 @@ test("wherever a lane's menu comes out, its whole column is marked, so the perso
     await Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => {})));
     return getComputedStyle(el).boxShadow !== "none";
   }))).then((on) => names.filter((_, i) => on[i]));
+  /** Which columns show a ring or a menu at this instant, before any fade lands. */
+  const showing = () => Promise.all(names.map((name) => column(page, name).evaluate((el) => ({
+    ring: getComputedStyle(el).boxShadow !== "none",
+    menu: getComputedStyle(el.querySelector(".app-column-menu")!).opacity !== "0",
+  })))).then((all) => names.filter((_, i) => all[i].ring || all[i].menu));
+  const middle = async (node: Locator) => {
+    const at = (await node.boundingBox())!;
+    return { x: at.x + at.width / 2, y: at.y + at.height / 2 };
+  };
   await page.mouse.move(0, 0);
   expect(await marked(), "at rest no column is marked").toEqual([]);
 
-  // Decided's menu stands at its far end; the pointer low in its empty lane brings it out.
+  // A card is the pointer's, not its column's.
+  const card = await middle(column(page, "Considering").locator(".app-tile").first());
+  await page.mouse.move(card.x, card.y);
+  await expect.poll(() => seen(column(page, "Considering").locator(".app-tile-menu").first()), "the card answers").toBe("1");
+  expect(await showing(), "a card under the pointer marks no column").toEqual([]);
+
+  // Decided's menu stands at its far end; low in its empty lane the pointer is on nothing.
   const decided = column(page, "Decided");
+  const decidedMenu = decided.locator(".app-column-menu");
   await decided.locator(".app-column-head").scrollIntoViewIfNeeded();
   const lane = (await decided.boundingBox())!;
   await page.mouse.move(lane.x + lane.width / 2, lane.y + lane.height - 24);
-  await expect.poll(() => seen(decided.locator(".app-column-menu")), "the pointer in the lane brings its menu out").toBe("1");
+  await frames(page, 4);
+  expect(await showing(), "the empty lane under the cards marks nothing").toEqual([]);
+
+  // On its head, the column marks and brings its menu out.
+  const decidedHead = await middle(decided.locator(".app-column-name"));
+  await page.mouse.move(decidedHead.x, decidedHead.y);
+  await expect.poll(() => seen(decidedMenu), "the pointer on the head brings its menu out").toBe("1");
   await expect.poll(marked, "and marks that column alone").toEqual(["Decided"]);
   // The mark is the one a drop gives a column, so the two read as one sign.
   const look = (el: Element) => { const style = getComputedStyle(el); return `${style.backgroundColor} ${style.boxShadow}`; };
   const hovered = await decided.evaluate(look);
+  // On the menu itself, which stands in the head, the column stays marked.
+  const menuAt = await middle(decidedMenu);
+  await page.mouse.move(menuAt.x, menuAt.y);
+  await expect.poll(marked).toEqual(["Decided"]);
 
   // One column at a time, at every moment: read the instant the pointer
-  // crosses, before any fade lands, the column it left is already plain.
-  const decidedMenu = decided.locator(".app-column-menu");
+  // crosses to the next head, before any fade lands, the column it left is already plain.
   const offer = column(page, "Offer");
-  const offerLane = (await offer.boundingBox())!;
-  const inOffer = { x: offerLane.x + offerLane.width / 2, y: offerLane.y + offerLane.height - 24 };
-  const now = () => Promise.all(names.map((name) => column(page, name).evaluate((el) => ({
-    ring: getComputedStyle(el).boxShadow !== "none",
-    menu: getComputedStyle(el.querySelector(".app-column-menu")!).opacity !== "0",
-  })))).then((all) => names.filter((_, i) => all[i].ring || all[i].menu));
-  const menuBox = (await decidedMenu.boundingBox())!;
-  await page.mouse.move(menuBox.x + menuBox.width / 2, menuBox.y + menuBox.height / 2);
-  await expect.poll(marked).toEqual(["Decided"]);
-  await page.mouse.move(inOffer.x, inOffer.y);
-  expect(await now(), "the column left goes at once, so two never show together").toEqual(["Offer"]);
+  const offerHead = await middle(offer.locator(".app-column-name"));
+  await page.mouse.move(offerHead.x, offerHead.y);
+  expect(await showing(), "the column left goes at once, so two never show together").toEqual(["Offer"]);
 
   // Open, the menu keeps its column marked while the pointer is elsewhere,
   // and no other column marks under the pointer while it is open.
+  await page.mouse.move(menuAt.x, menuAt.y);
   await decidedMenu.click();
   await expect(decidedMenu).toHaveAttribute("aria-expanded", "true");
-  await page.mouse.move(inOffer.x, inOffer.y);
+  // Its one row is the menu: the row fills the glass to its 1px edge on every side.
+  const glass = page.locator(".ui-popover-inner").filter({ has: page.locator(".ui-menu-item") });
+  const inset = await glass.evaluate(async (el) => {
+    await Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => {})));
+    const outer = el.getBoundingClientRect();
+    const row = el.querySelector(".ui-menu-item")!.getBoundingClientRect();
+    return [row.left - outer.left, outer.right - row.right, row.top - outer.top, outer.bottom - row.bottom].map(Math.round);
+  });
+  expect(inset, "the menu's one row fills its glass").toEqual([1, 1, 1, 1]);
+  await page.mouse.move(offerHead.x, offerHead.y);
   await expect.poll(marked, "open, the menu keeps its column marked, and only it").toEqual(["Decided"]);
-  expect(await seen(offer.locator(".app-column-menu")), "and the column under the pointer shows no menu").toBe("0");
+  expect(await seen(offer.locator(".app-column-menu")), "and the head under the pointer shows no menu").toBe("0");
 
-  // Closed by a press in the next column, the menu keeps the focus, as a
-  // pressed button does, yet its ⋯ goes with the pointer: one column marked.
-  await page.mouse.click(inOffer.x, inOffer.y);
+  // Closed by a press in the next lane, the menu keeps the focus, as a
+  // pressed button does, yet its ⋯ goes: the lane under the pointer marks nothing.
+  const offerLane = (await offer.boundingBox())!;
+  await page.mouse.click(offerLane.x + offerLane.width / 2, offerLane.y + offerLane.height - 24);
   await expect(decidedMenu).toHaveAttribute("aria-expanded", "false");
-  await expect.poll(marked, "the pointer's column alone").toEqual(["Offer"]);
+  await expect.poll(marked, "the lane under the pointer marks nothing").toEqual([]);
   expect(await seen(decidedMenu), "the pressed menu does not stay out").toBe("0");
+  await page.mouse.move(offerHead.x, offerHead.y);
+  await expect.poll(marked, "its head marks it").toEqual(["Offer"]);
   await page.mouse.move(0, 0);
   await expect.poll(marked, "left, no column is marked").toEqual([]);
 
@@ -1425,7 +2524,7 @@ test("wherever a lane's menu comes out, its whole column is marked, so the perso
   await pressAndCarry(page, 101, home.x + home.width / 2, home.y + home.height - 40);
   await expect(page.locator(".app-board[data-dragging]")).toHaveCount(1);
   await expect.poll(marked, "the column a card leaves never marks").toEqual([]);
-  // Carried on, the column it would land in wears the same mark the menu gave Decided.
+  // Carried on, the column it would land in wears the same mark the head gave Decided.
   const to = await middleOf(page, "Researching");
   await page.mouse.move(to.x, to.y, { steps: 8 });
   await expect(column(page, "Researching")).toHaveAttribute("data-drop-target", "");
@@ -1513,6 +2612,166 @@ test("Considering's star waits with the row's other tools: every role here is st
   await page.locator("body").click({ position: { x: 5, y: 5 } });
   await expect.poll(() => seen(compare), "in compare, the mark stays").toBe("1");
   await expect.poll(() => seen(star)).toBe("0");
+});
+
+/** The returned mark on the row `row` matches, read while it shows: every
+ *  layer that draws it (one per cell on a table row, the tools cell pinned
+ *  over the rest among them) with the box it covers, which edges it draws,
+ *  and whatever in the row wears an outline apart from the focused link. */
+const rowMark = (page: Page, row: string) => page.locator(`${row}:has(a[data-returned])`).evaluate((row) => {
+  const probe = document.createElement("span");
+  probe.style.color = "var(--app-action)";
+  document.body.append(probe);
+  const action = getComputedStyle(probe).color;
+  probe.remove();
+  const parts = row instanceof HTMLTableRowElement ? [...row.cells].filter((cell) => !cell.classList.contains("app-list-margin")) : [row as HTMLElement];
+  const own = row.getBoundingClientRect();
+  return {
+    row: { top: own.top, bottom: own.bottom },
+    layers: parts.map((part) => {
+      const layer = getComputedStyle(part, "::after");
+      // A stand-in placed as the layer is, to read the box it covers.
+      const stand = document.createElement("span");
+      Object.assign(stand.style, { position: layer.position, top: layer.top, right: layer.right, bottom: layer.bottom, left: layer.left });
+      part.append(stand);
+      const box = stand.getBoundingClientRect();
+      stand.remove();
+      const edge = (side: "Top" | "Right" | "Bottom" | "Left") => layer.getPropertyValue(`border-${side.toLowerCase()}-style`) !== "none"
+        && layer.getPropertyValue(`border-${side.toLowerCase()}-color`) === action && parseFloat(layer.getPropertyValue(`border-${side.toLowerCase()}-width`)) >= 2;
+      return {
+        pinned: part.classList.contains("app-list-actions"),
+        drawn: layer.content !== "none" && layer.position === "absolute",
+        top: edge("Top"), bottom: edge("Bottom"), left: edge("Left"), right: edge("Right"),
+        box: { top: box.top, bottom: box.bottom, left: box.left, right: box.right },
+        cell: part.getBoundingClientRect().toJSON() as DOMRect,
+      };
+    }),
+    outlined: [row, ...row.querySelectorAll("*")].filter((el) => el !== document.activeElement && getComputedStyle(el).outlineStyle !== "none").length,
+  };
+});
+
+/** Back by pointer to the row `row` matches: its link takes the focus with no
+ *  ring, and the row's mark lies inside it, over the dividers above and under
+ *  it and never beside them, one ring from its first cell to its last (the
+ *  pinned tools cell's slice included), then fades a little over a second
+ *  after the return. */
+async function markedInside(page: Page, row: string) {
+  const link = page.locator(`${row} a[data-returned]`);
+  await expect(link).toBeFocused();
+  expect(await link.evaluate((el) => el.matches(":focus-visible")), "a return by pointer lights no focus ring").toBe(false);
+  const mark = await rowMark(page, row);
+  expect(mark.outlined, "no outline draws the mark").toBe(0);
+  expect(mark.layers.every((layer) => layer.drawn && layer.top && layer.bottom), "every cell carries its slice of the ring's top and bottom").toBe(true);
+  expect(mark.layers[0].left, "the first cell closes the ring on the left").toBe(true);
+  expect(mark.layers.at(-1)!.right, "the last closes it on the right").toBe(true);
+  // A divider is 1 px: a list's row box ends at its own, a table row's at
+  // the middle of each (the table's borders collapse).
+  for (const layer of mark.layers) {
+    expect(layer.box.top, "over the divider above").toBeLessThanOrEqual(mark.row.top - 0.5);
+    expect(layer.box.top, "not outside it").toBeGreaterThanOrEqual(mark.row.top - 1);
+    expect(layer.box.bottom, "over its own divider").toBeGreaterThanOrEqual(mark.row.bottom);
+    expect(layer.box.bottom, "not under it").toBeLessThanOrEqual(mark.row.bottom + 0.5);
+    expect(layer.box.left, "level with its cell").toBeCloseTo(layer.cell.left, 0);
+    expect(layer.box.right, "level with its cell").toBeCloseTo(layer.cell.right, 0);
+  }
+  await returnShort(page);
+  await expect(page.locator(`${row} a[data-returned]`)).toHaveCount(0);
+}
+
+/** Back by the keyboard to `host` (a card or a row): frame by frame for longer
+ *  than a mark lasts, its link holds the focus and its ring, and nothing else
+ *  draws a ring there: no mark's layer on it or its cells, no outline but the
+ *  link's own. One ring, the focus ring. */
+async function ringAlone(page: Page, host: string) {
+  const seen = await page.evaluate((host) => new Promise<{ frames: number; marked: number; outlined: number; ringless: number }>((resolve) => {
+    const seen = { frames: 0, marked: 0, outlined: 0, ringless: 0 };
+    const from = performance.now();
+    const element = document.querySelector(host)!;
+    const tick = () => {
+      const focused = document.activeElement;
+      const parts = element instanceof HTMLTableRowElement ? [...element.cells] : [element];
+      seen.frames += 1;
+      if (element.querySelector("[data-returned]") || parts.some((part) => getComputedStyle(part, "::after").content !== "none")) seen.marked += 1;
+      if ([element, ...element.querySelectorAll("*")].some((el) => el !== focused && getComputedStyle(el).outlineStyle !== "none")) seen.outlined += 1;
+      if (!(focused && element.contains(focused) && focused.matches(":focus-visible"))) seen.ringless += 1;
+      if (performance.now() - from < 1_500) requestAnimationFrame(tick);
+      else resolve(seen);
+    };
+    tick();
+  }), host);
+  expect(seen.frames, "watched over the mark's whole time").toBeGreaterThan(10);
+  expect(seen.marked, "no mark beside the focus ring").toBe(0);
+  expect(seen.outlined, "no outline of its own").toBe(0);
+  expect(seen.ringless, "the focus ring stays through and after").toBe(0);
+}
+
+test("back from a role to its List row: by pointer the row wears the mark inside its dividers, across the pinned tools; by the keyboard the focus ring alone", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "phones are not supported");
+  await installPipeline(page, backlog);
+  await installPostings(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/pipeline/list");
+  const title = "Group Product Manager";
+  const open = async () => {
+    await listRow(page, title).getByRole("link", { name: title }).click();
+    await expect(posting(page)).toBeVisible();
+  };
+  await open();
+  await watchReturn(page, ".app-list-row:has(a[data-returned])");
+  await posting(page).getByRole("button", { name: msg("role-job-detail-back-to", { view: msg("shell-tab-pipeline-list") }) }).click();
+  await expect(posting(page)).toHaveCount(0);
+  const mark = await rowMark(page, ".app-list-row");
+  expect(mark.layers.some((layer) => layer.pinned), "the pinned tools cell carries its own slice").toBe(true);
+  await markedInside(page, ".app-list-row");
+
+  await open();
+  await page.keyboard.press("Escape");
+  await expect(posting(page)).toHaveCount(0);
+  await expect(listRow(page, title).getByRole("link", { name: title })).toBeFocused();
+  await ringAlone(page, `.app-list-row:has(a[href*="/job/404"])`);
+});
+
+test("back from a role to its Up next row: by pointer the row wears the mark inside its dividers; by the keyboard the focus ring alone", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "phones are not supported");
+  const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
+  await installPipeline(page, [
+    { ...cards[0], steps: [stepFixture({ id: 1011, text: "Ask for an intro", due: tomorrow })] },
+    { ...cards[1], steps: [stepFixture({ id: 2021, text: "Email the recruiter", due: tomorrow })] },
+    cards[2],
+  ]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/pipeline/up-next");
+  const rows = page.locator(".app-upnext-item[data-kind='step']");
+  await expect(rows).toHaveCount(2);
+  const open = async () => {
+    await rows.nth(1).getByRole("link").first().click();
+    await expect(posting(page)).toBeVisible();
+  };
+  await open();
+  await watchReturn(page, ".app-upnext-item:has(a[data-returned])");
+  await posting(page).getByRole("button", { name: msg("role-job-detail-back-to", { view: msg("shell-tab-pipeline-up-next") }) }).click();
+  await expect(posting(page)).toHaveCount(0);
+  await markedInside(page, ".app-upnext-item");
+
+  await open();
+  await page.keyboard.press("Escape");
+  await expect(posting(page)).toHaveCount(0);
+  await expect(rows.nth(1).getByRole("link").first()).toBeFocused();
+  await ringAlone(page, ".app-upnext-item:has(a:focus)");
+});
+
+test("back from a role to its Board card by the keyboard, the card shows the focus ring alone, no mark beside it", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "phones are not supported");
+  await installPipeline(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/pipeline/board");
+  const link = page.locator('.app-tile[data-job-id="202"] a[href]');
+  await link.click();
+  await expect(posting(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(posting(page)).toHaveCount(0);
+  await expect(link, "focus lands on the card that was open").toBeFocused();
+  await ringAlone(page, '.app-tile[data-job-id="202"]');
 });
 
 test("each tab keeps its own filter: the board's stays off Up next, and both come back as they were left", async ({ page }) => {

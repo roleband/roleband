@@ -316,14 +316,14 @@ as `unset`.
 
 | Family | Tokens (`--app-` prefix omitted) |
 |---|---|
-| Grounds | `canvas`, `surface`, `surface-raised` / `-subtle` / `-sunken` / `-glass` / `-hover`, `selected` |
+| Grounds | `canvas`, `surface`, `surface-raised` / `-subtle` / `-sunken` / `-glass` / `-hover` / `-lift`, `selected` |
 | Lines and text | `border`, `border-strong`; `text`, `text-muted`, `text-faint` (all AA) |
 | Decor | `decor`: glyph strokes, dots, hairline chrome. Never text |
 | Action | `action` (gold in dark, blue in light) and `action-ink` / `-soft` / `-line` / `-text` / `-ring` / `-glow` |
 | Brand | `brand`, `brand-ink`: the logo's tile, the brand's gold in both themes. Nothing else wears it |
 | States | `chosen-*`, `on-*` (see [Two states](#two-states)) |
 | Status and data | `positive*`, `warning*`, `danger*`, `information`; `data-1` .. `data-4` for charts |
-| Other | `bar`, `mark`, `ambient-*`, `shadow`, `shadow-pop`, plus the type, geometry and motion scales below |
+| Other | `bar`, `mark`, `ambient-*`, `shadow`, `shadow-pop`, `shadow-lift` (with `surface-lift`, a card brought forward under the pointer), plus the type, geometry and motion scales below |
 
 Motion uses `--app-ease` for hover and pop, `--app-ease-travel` for things that
 glide, and `--app-duration-fast` / `-medium` / `-slow` (120 / 180 / 260ms).
@@ -478,7 +478,13 @@ imitates the page ground (a sticky column header, a frozen toolbar band) paints
 `background-attachment: fixed`, so it resolves to the same pixels as the page
 and does not read as a plate. A raised or inset surface stays flat. A panel that
 frames content is opaque, so the wash does not shine through it.
-`tests/ux/settings-shell.spec.ts` checks the computed result. The welcome's
+`tests/ux/settings-shell.spec.ts` checks the computed result. An imitator is never
+inside an element that animates `transform`, `opacity` or `filter`: one first
+painted there pins the wash to its own box, a band across the page that the
+browser keeps after the motion ends. So a cover comes in under a veil of the
+base colour that fades away (`patterns/cover.css`) rather than fading or rising
+itself; `tests/ux/job-detail.spec.ts` paints the Workspace's month dividers
+mid-entrance with the motion slowed and compares their pixels with the page's. The welcome's
 planet stands on the plain ground: `html[data-ground="plain"]` drops the wash,
 set by `public/theme-boot.js` before the first paint on "/" and the welcome and
 cleared by `App.tsx` once anything else shows.
@@ -506,7 +512,7 @@ writing a screen-local version.
 | Pick one of a few modes | `Segmented` |
 | Pick from a list | `Select` (native) or `FilterSelect` (searchable facet picker) |
 | Time of day | `TimeField`: typed, or picked from a list of half hours, each with an optional note |
-| A dropdown of actions or choices | `Menu` with `MenuGroup`, `MenuItem`, `MenuCheck`, `MenuRadio`; it pads and sizes itself, so a caller never styles the popover around it |
+| A dropdown of actions or choices | `Menu` with `MenuGroup`, `MenuItem`, `MenuCheck`, `MenuRadio`; it pads and sizes itself, so a caller never styles the popover around it. A menu of one row is that row: it fills the glass to its edge and takes its corner, with its focus ring inside |
 | Toggle a filter | `FilterChip` |
 | Filter register | `FacetGroup`, `FilterGroup`, `FilterRegister`, `FilterDrawer` from `ui/FilterRail` |
 | Search box | `SearchField` |
@@ -534,6 +540,7 @@ writing a box, label or table of a screen's own:
 | A list of facts as terms and values (`dl`). Only where a role's page is drawn, since its sheet loads with Job detail | `.kv` | `features/job-detail/job-detail.css` |
 | A tile with one figure: label, figure and a line under it | `.kpi`, `.kpi-l`, `.kpi-n`, `.kpi-s` | `design/dataviz.css` |
 | A one-line note where a list or panel has nothing to show, or its read failed | `.empty-hint` | `design/overlays.css` |
+| The page numbers under a long list, drawn by `patterns/Pager` and styled nowhere else: their list, a page, the current page (marked as a chosen tab is, not a control) and a gap | `.pager-pages`, `.pager-page`, `.pager-current`, `.pager-gap` | `patterns/Pager.css` |
 
 `.data-table` and the `.kpi` classes apply only under a root marked
 `data-design-system="app"`; the others apply anywhere.
@@ -627,6 +634,9 @@ Modifier classes on top of a variant:
 - `ui-btn-tick` on an icon: a small ring the person ticks to finish something.
   The button keeps the icon rank's size for the pointer and draws the ring
   inside it.
+  `data-tick="fill"` or `"empty"` plays the ring filling or emptying, after
+  `--ui-tick-delay`; its sheet, `ui/ButtonTick.css`, loads with the screens
+  that play it.
 - `ui-beacon` belongs to `patterns/jobs/MarginBeacon` only: the compare and
   dismiss pills in a job list's margin.
 
@@ -767,6 +777,11 @@ What a screen adds:
   cancels `mousedown` so a drag starting there selects nothing; a focusable
   drag surface focuses itself in its own handler.
 
+A selection dragged out of a role's notes reaches the text's nearest edge, as in
+a native text field: above the page its start, below it its end, beside a line
+that line's near end (`notesDragEdge.ts`). The editor makes drag selections
+itself and drops a pointer outside the page, so the notes answer for it.
+
 Must stay selectable: job titles, descriptions, requirement prose, company
 names, locations, requisition ids, apply URLs, every pay figure, dates, error
 text, diagnostics, field values and explanatory note sentences. A heading over
@@ -826,11 +841,11 @@ about the person and the app. Every entry, the light and dark switch
 included, is the person's to list and to place (`MENU` in `navigation.ts`,
 [decision 0032](decisions/0032-the-side-bar-is-the-persons.md)). Each has a
 switch, the view choice `sidebar.<id>`, and the order of both groups is
-`sidebar.order` (`hooks/sideBar.ts`). A new install lists Radar, Top picks,
-the Pipeline, Insights and Companies at the top and Profile, Settings and the
-light and dark switch at the foot; Duplicates and Notifications start
-unlisted, and the top bar's bell holds the notifications either way: its View
-all opens the page, and on that page the bell is the chosen place
+`sidebar.order` (`hooks/sideBar.ts`). A new install lists Radar, Top picks and
+the Pipeline at the top and Profile, Settings and the light and dark switch at
+the foot; Insights, Companies, Duplicates and Notifications start unlisted,
+and the top bar's bell holds the notifications either way: its View all opens
+the page, and on that page the bell is the chosen place
 (`aria-current`). A place the side bar does not list still opens from the
 Features page, the palette and every link to it.
 
@@ -863,7 +878,7 @@ scan's end is on the Radar, and never moves a row under the reader; taking it
 counts as opening Top picks and puts the dot out. If the update read fails,
 Try again keeps the current list in place. The refreshed list waits for
 Show the update. Top picks keeps the Radar's
-Showing control at the foot of its filters, with two positions: its picks, and
+Showing control in More filters, directly above Listed within, with two positions: its picks, and
 the picks the person marked Not for me, each with the assistant's reasons,
 what the person said and Put it back, its one way back: the row itself
 carries no Restore there, as it does in the Radar's Not for me. Passed over lists only what the
@@ -982,6 +997,14 @@ where the ring is drawn:
   ring, drawn on its own layer (`::after`), so a pointer jump is marked too and
   the focus ring underneath never fades with it. It fades out; under reduced
   motion it holds still until the feed's timer takes it away.
+- A link that sends the person to another screen to do one thing lands on
+  it: the link names its place in the address (`/settings/plugins#stock-prices`,
+  `routing/landing.ts`), and the screen scrolls that section to its top and
+  focuses the control the link promised, or the section's heading when it
+  offers two equal ways in. A card above that finishes loading later does not
+  push the place down: the screen keeps it at the top for two seconds, and
+  stops at the person's first scroll, click or key. A screen opened without a
+  place stays at its top with nothing focused.
 - In a combobox, focus stays in the field and the active option
   (`aria-activedescendant` or `aria-selected`) wears the ring inside, over the
   hover fill. The command palette's field draws no ring of its own: focus
@@ -1032,6 +1055,49 @@ collapses durations under `prefers-reduced-motion: reduce`; a sheet with its
 own animation adds its own reduced-motion block. The welcome screen's motion
 primitives (`features/scope/motion/primitives.tsx`) honour it via
 `MotionStage`.
+
+A thing that changes place on a screen (a card that changes column, a row that
+leaves a list) is measured by hand and played with `animate` from `motion/mini`,
+through `features/applications/motionPlay.ts`: read where each element is drawn,
+let React commit, read where it rests, and play the difference back to nothing.
+The difference is divided by the element's zoom (its drawn width over its
+`offsetWidth`): a measured box is in the window's pixels and a translate in the
+element's own, and parts of the app draw under CSS `zoom` (first-run setup, the
+interview form). A layout-animation library that measures without that
+correction starts a zoomed element in the wrong place. `motionOff()` is the one
+check for reduced motion and for a browser with no `Element.animate`; under it
+every move is a cut to the same end. A row that leaves plays out as a copy over
+its list, hidden from assistive technology and inert, while the rows under it
+close up by transform: nothing animates a height or a margin.
+
+- The Board (`boardTravel.ts`): a dropped card glides from where it was let go
+  into its place, and the cards around both places move aside; one let go over
+  its own column glides home. A move from the card's menu travels once the menu
+  is shut, one through the interview form once the move is saved, and a refused
+  move travels back. A carried card goes on from the hand to any place the
+  board's frame shows at least in part, the frame cutting what lies past its
+  edge, and fades in only at a place none of which shows; a move from the menu
+  travels only between places wholly in view, and fades in elsewhere. The moved card's mark is its own edge in the action
+  colour, never a ring at an offset (which reads as a second edge beside its
+  border); it holds through the travel and 400 ms more, then fades, and under
+  reduced motion holds as long and goes at once.
+- Next steps, in the Workspace and in Up next (`rowMotion.ts`): a ticked step's
+  ring fills and its words quieten, then its copy fades fast, and the rows
+  under it set off as it is all but gone: the copy and the row rising into its
+  place are never both readable, and nothing stops between the two. The done
+  count rises into its place. A step opened again leaves the
+  done list the same way. A second tick never waits for the first one's motion.
+  In the Workspace, everything around the steps in the page's column closes up
+  with them: in the side column that reaches the Pipeline and CV blocks. When
+  that column is held in the window at its foot, what is above the steps comes
+  down instead: the block that holds them travels as one, its hairline with
+  it, and each copy stays where its row was.
+- Folded lists in the Workspace (`rowMotion.ts`): the done steps and a run of
+  changes in the Activity feed open as a ticked step's fold played backwards:
+  what stands around them in the page's column moves to its new place at once,
+  as far as a tick's does, their rows fade in as it ends, and the arrow turns. Folded again, the list plays out as a
+  copy that fades where it was drawn while the rest closes up. A second press
+  while a fold plays lands in its end at once, with nothing left moving.
 
 ## Icons
 
@@ -1231,10 +1297,30 @@ the setup conversation in it; Terminal is the quiet fallback, the engine's
 command for the chosen assistant and then the sentence's second half. An
 assistant already connected is given only the second half. While anything
 refuses the setup's saves, Settings › AI's own switch for it comes first:
-Allow assistant apps to connect, or else its "Tuning the radar" change. Once the
-conversation has saved anything (`setup.started` in `GET /api/picks/state`),
-the screen lists the stages saved, the one being asked, the next, and any that
-wait for roles. The list takes over once the checks are set up.
+Allow assistant apps to connect, or else its "Tuning the radar" change, in
+every state below. Every detail of setup is in the chat, so the screen only
+shows that it moves and says the chat is where it happens: the headline, line
+and picture stay, and the steps become the pattern's progress line, as wide as
+the picture, with the assistant's mark on it and one status line under it
+(`features/opportunities/setupProgress.ts` decides which):
+
+- **Starting.** An assistant called a Top picks operation in the last ten
+  minutes (`setup.last_call_at`) and nothing is saved; an older call shows the
+  first screen: the mark at the line's start, the sentence gone.
+- **Getting to know you.** Something is saved and an assistant called in the
+  last ten minutes. The saved answers move the mark through the line's first
+  three quarters, one equal share per stage the engine names before the trial.
+- **Reading.** A run is open (`reading` in `GET /api/picks/state`): the figure
+  over the dots counts the roles read of those it was handed, the dots are
+  read in order and the card is lit; the mark moves on toward step 2.
+- **Waiting in the chat.** No call for ten minutes while setup is unfinished:
+  everything stops, the mark rests grey, and the connected sentence returns for
+  that assistant. With nothing saved, a quiet chat is the first screen again.
+
+The mark never moves back, and stops short of step 2: the stage after the
+trial turns the checks on, and the list takes over at that moment. The mark
+pulses, the arrow marches, the dot being read breathes and the mark glides to
+each new place; reduced motion and the quiet state hold all of it still.
 
 ### Dense register
 
@@ -1263,7 +1349,14 @@ it opens from. Job detail and Compare use it.
   Back does. The cover is not modal then: the rest of the page behind it is
   inert (`BEHIND_COVER` without `BESIDE_COVER`), the rail keeps its place in
   the tab order, and Escape goes back. Back lands on the view's link to the
-  role shown last, which takes focus and wears `data-returned` for a moment.
+  role shown last, which takes focus and wears `data-returned` for
+  `RETURNED_MS` (`patterns/Cover.tsx`, 1.2 s): the card or row it sits in
+  holds a mark in the action colour, then fades it. The mark is drawn inside
+  the thing's own edge, over a card's border or a row's dividers, never as a
+  ring at an offset beside them; a List row's cells each carry a slice of it,
+  the pinned tools cell too. A return by the keyboard lights the link's
+  focus ring instead, which already says where the person is, and draws no
+  mark.
   A posting opened from the Radar keeps the whole window.
 - Reached by URL, the same body is the page's one `main` landmark. A role
   opened from a role that is the page takes its place as the page, one
@@ -1607,6 +1700,7 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | Primitive states not repainted | `design/primitive-states.test.ts` |
 | Chosen and on states; the invalid field's edge | `design/state-grammar.test.ts`, `state-grammar.spec.ts`, `welcome.spec.ts`, `companies.spec.ts` |
 | Focus ring | `design/focus-ring.test.ts`, `focus-ring.spec.ts`, `combobox-cursor.spec.ts` |
+| A link that sends the person to do one thing lands on it: the section at the top of its screen, the control focused, kept there while a card above loads, never moved after the person scrolls; the same screen without a place stays at its top | `routing/landing.test.tsx`, `landing.spec.ts`, `companies.spec.ts` |
 | Text selection | `design/selection.test.ts`, `selection.spec.ts` |
 | Viewport breakpoint set | `design/breakpoints.test.ts` |
 | Overlays pass `app-overlay`; primitives paint their own chrome | `design/settings-doorway.test.ts` |
@@ -1628,9 +1722,10 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | First-run setup | `routing/setupMode.test.tsx`, `features/scope/walk/Walk.test.tsx`, `features/companies/SetupCompanies.test.tsx`, `welcome.spec.ts` |
 | Top picks offers a pick that arrives while it is open as the list's update, and taking it puts the dot out; the Radar is not offered it | `features/opportunities/picksUpdate.test.tsx` |
 | Top picks' Showing: its picks or the picks marked Not for me, each with both voices and Put it back, counted as a list of its own; Passed over lists only the assistant's passes; the end line names Passed over every week; long words, rings and contrast at 1440 and 2000 | `features/opportunities/topPicksNotForMe.test.tsx`, `features/opportunities/TopPicksScreen.test.tsx`, `top-picks.spec.ts`, `passed-over.spec.ts` |
-| Onboarding: the copy control; Top picks' onboarding follows the setup conversation and gives way to the list | `ui/CopyField.test.tsx`, `features/opportunities/TopPicksOnboarding.test.tsx`, `top-picks-onboarding.spec.ts` |
+| Onboarding: the copy control; Top picks' onboarding follows the setup conversation and gives way to the list | `ui/CopyField.test.tsx`, `features/opportunities/setupProgress.test.ts`, `features/opportunities/TopPicksOnboarding.test.tsx`, `top-picks-onboarding.spec.ts` |
 | First-run setup magnification: the factor, window units, placed pop-ups, the planet's pointer | `features/scope/setupZoom.test.ts`, `features/scope/welcome/globeDrag.test.ts`, `setup-magnification.spec.ts`, `setup-magnification-webkit.spec.ts`, `setup-magnification-unhinted.spec.ts` |
 | The board during and after the first scan | `board-first-scan.spec.ts` |
+| A moved card, a finished step or a folded list moves by transform, opacity and box-shadow only, from where it was drawn to where it rests under any zoom, leaves nothing moved, and never makes a second tick wait; a second press of a fold lands at once; under reduced motion it is a cut to the same end and the same focus | `features/applications/motionPlay.test.ts`, `boardTravel.test.ts`, `rowMotion.test.ts`, `applications.spec.ts` |
 | Settings › AI shows loading while Top picks settings are read and offers Try again if the read fails. A successful read before setup leaves the card hidden. Once set up, the card shows the switch, status and daily limit from 1 to the most the engine takes, and asks before Remove. Long text, rings and contrast are checked at 1440 and 2000 | `features/intelligence/TopPicksCard.test.tsx`, `top-picks-settings.spec.ts` |
 
 Baselines move only downward. When a gate fails, change the code.

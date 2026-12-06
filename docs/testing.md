@@ -292,8 +292,16 @@ tests, WinUI build and a native publish of Setup. The packaging tests use PowerS
 selects specific pytest files or cases instead.
 `--windows-lane checkpoints|engine|suite|native` runs one CI lane (`suite` is the rest of the backend suite, which the
 Windows app's engine runs too), `--windows-lane suite --shard INDEX/TOTAL` runs one CI shard of it, cut by test
-file as the backend workflow cuts the Linux suite, and `--backend-workers`
-sets the pytest worker count (default four). Each run uses a short directory under
+file into shards of about equal time by the seconds each file took on Windows
+(`backend/tests/windows-suite-weights.json`; a file it does not name keeps the path hash
+the Linux suite's shards use), and `--backend-workers` sets the pytest worker count
+(default four). A test still running after two minutes prints every thread's stack into
+`pytest.log` and runs on, so a stalled wait names where it waits. To refresh the weights,
+download the `windows-test-results-suite-*` artifacts of one or more green `windows` runs
+that have every current test file, one directory per run, and run
+`.venv/bin/python -m scripts.windows_suite_weights <dir>...` from `backend/`; it takes each
+file's median and refuses a run with a shard report missing, a report given twice or another
+lane's report. Each run uses a short directory under
 `%SystemDrive%\rb` for PostgreSQL, native test scratch space and reports. The bundled
 PostgreSQL needs short-name aliases for non-ASCII paths. Keep scratch on a volume
 that creates them. The runner stops its throwaway clusters, releases successful
@@ -338,9 +346,12 @@ own server with a strict port; an existing server is refused.
 `ROLEBAND_UX_SHARD=INDEX/TOTAL` runs one CI shard: whole spec files, balanced by
 the seconds each took in a recorded run (`tests/ux/shard-weights.json`). A spec
 with no recorded time weighs the median, so a stale file costs only balance. To
-refresh it, download the `playwright-results-*` artifacts of a green `dashboard`
-run and run `node scripts/ux-shard-weights.mjs <dir>/*/*/results.json` from
-`dashboard/`. A spec too heavy to balance fails `src/test/ux-shards.test.ts`;
+refresh it, download the `playwright-results-*` artifacts of one green `dashboard`
+run on a commit that has every current spec, and run
+`node scripts/ux-shard-weights.mjs <dir>/*/*/results.json` from `dashboard/`. The
+script adds up every report it is given, so it refuses reports that leave a spec
+file untimed in a project (a missing shard artifact) or time a test twice (the
+reports of two runs). A spec too heavy to balance fails `src/test/ux-shards.test.ts`;
 split it.
 
 `--docker-browsers` (for `all`, `dashboard` or `ux`) runs the checked build and
@@ -538,15 +549,15 @@ misjudged.
 | Workflow | Runs on | Steps |
 |---|---|---|
 | `backend.yml` | Every push and PR; a PR that changes no backend input runs only the tests that read past `backend/`, and one that changes only documentation only those that read it | Dependency audit of the locked graph; the MiniLM model for the embedding golden test; Postgres 16 with pgvector; install the prebuilt `pg_trgm`; ruff; mypy; import-linter; pytest with `ROLEBAND_REQUIRE_INTEGRATION=1`, split by test file across two shards; the required `backend` check passes when both shards do |
-| `dashboard.yml` | Every push and PR; a PR that changes no dashboard input skips its checks | Dependency audit of production packages; lint; knip; build; the checks that both native apps' exported copy is current; Vitest; Playwright on both projects against the built app, split across four shards by whole spec file and recorded time (`ROLEBAND_UX_SHARD`); each shard runs in the Playwright image of the locked `@playwright/test` version, the one `--docker-browsers` uses, so nothing is installed over it; the image is pinned by digest, so a Playwright upgrade moves its tag and digest in the same change; the required `dashboard` check passes only when `dashboard (checks)` and every `ux` shard did |
+| `dashboard.yml` | Every push and PR; a PR that changes no dashboard input skips its checks and starts no browser shard | Dependency audit of production packages; lint; knip; build; the checks that both native apps' exported copy is current; Vitest; Playwright on both projects against the built app, split across four shards by whole spec file and recorded time (`ROLEBAND_UX_SHARD`); each shard runs in the Playwright image of the locked `@playwright/test` version, the one `--docker-browsers` uses, so nothing is installed over it; the image is pinned by digest, so a Playwright upgrade moves its tag and digest in the same change; the required `dashboard` check passes only when `dashboard (checks)` and every `ux` shard did, or when the change has no dashboard input and they were skipped |
 | `contract-drift.yml` | Every push and PR; a PR that changes no schema input skips it | Regenerates `openapi.json` and `api.gen.ts` (`regenerate`), fails on any diff; the required `regen-diff` check passes only when that job did, or was skipped because the change cannot touch the schema |
 | `hygiene.yml` | Every push and PR | `backend/scripts/check_project_name.py`, `backend/scripts/check_comment_hygiene.py`; actionlint on every workflow, with shellcheck on its `run:` steps, from its image pinned by digest; the required `hygiene` check passes only when all three did |
 | `mac-launcher.yml` | Every push and PR, weekly, and each release; its jobs run only when needed | A Linux `changes` job picks the tiers. Native tier (macOS): Swift tests, installer and release tests, install guide in Chromium and WebKit, source app build, transport test. Bundle tier (macOS, never on a PR): the dashboard and the standalone app with its engine, launched read-only, packaged as a candidate for local signing; the required `mac-launcher` check passes only when each tier did, or was skipped because the change did not need it |
 | `windows-release.yml` | By hand only, for a published release's tag: Actions > windows-release > Run workflow from `main`, or `gh workflow run windows-release.yml --ref main -f tag=<tag>` | Builds, signs and attaches the Windows files ([architecture.md](architecture.md#the-windows-app) says how). It releases, so it tests nothing a pull request has not |
-| `windows.yml` | Main pushes and PRs; a PR that changes no Windows input skips its checks, and every backend input is a Windows input, since the `suite` lane runs the backend suite | On separate `windows-2025` runners, one per lane: checkpoint, recovery and migration tests (`checkpoints`); remaining Windows and supervisor tests with local authentication and skip-policy tests (`engine`); the rest of the backend suite (`suite`), split by test file across four runners (`windows (suite 1)` to `windows (suite 4)`, each uploading its own `windows-test-results-suite-N`); packaging tools, native host tests, WinUI build and Setup's native publish, failing when a build rewrites a `packages.lock.json` (`native`). Uses the local Windows runner and strict integration skips. The bundled-engine test runs when assembled trial resources are supplied. The required `windows` check passes only when every lane and shard did, including a change with no Windows input, whose lanes pass with their steps skipped; a cancelled run fails it |
+| `windows.yml` | Main pushes and PRs; a PR that changes no Windows input starts no Windows runner, and every backend input is a Windows input, since the `suite` lane runs the backend suite | On separate `windows-2025` runners, one per lane: checkpoint, recovery and migration tests (`checkpoints`); remaining Windows and supervisor tests with local authentication and skip-policy tests (`engine`); the rest of the backend suite (`suite`), split by test file across four runners (`windows lane (suite, 1)` to `windows lane (suite, 4)`, each uploading its own `windows-test-results-suite-N`); packaging tools, native host tests, WinUI build and Setup's native publish, failing when a build rewrites a `packages.lock.json` (`native`). Uses the local Windows runner and strict integration skips. The bundled-engine test runs when assembled trial resources are supplied. The required `windows` check passes only when every lane and shard did, or when the change has no Windows input and the lanes were skipped whole; a cancelled run fails it |
 | `codeql.yml` | Every push and PR, and weekly; the Swift scan only when it is needed | Code scanning with the default query suite. `actions`, `csharp` (the Windows app), `javascript-typescript` and `python` on Linux, without a build. Swift on macOS with the Xcode `mac-launcher.yml` pins, traced through a release build of the `RoleBandLauncher` product, the one `build-app.sh` ships; its `changes` job runs it when the package it compiles (`launcher/macos/Package.swift`, `Package.resolved`, `Sources/`), the decision script `launcher/macos/Tools/ci_changes.py` or the workflow changed, and a weekly or manual run always does. Advisory: no required check waits on it |
 | `links.yml` | Markdown changes, and weekly | External links in every tracked `*.md` resolve (lychee; loopback skipped, a rate limit counts as alive). Only the weekly run fails; on a pull request it reports |
-| `vendored-provenance.yml` | Monthly, and when vendored, runtime or embedded Postgres pins change | Vendored snapshots against upstream, the apps' bundled Python against the newest release of its series, and the embedded Postgres and pgvector against theirs, each check running after another failed; a notice, never a PR blocker |
+| `vendored-provenance.yml` | Monthly, and when vendored, runtime or embedded Postgres pins change | Vendored snapshots against upstream, the apps' bundled Python against the newest release of its series, and the embedded Postgres and pgvector against theirs, each check running after another failed; a notice, never a PR blocker. A check that crashed exits 70 and fails the run, so a crash never reads as a verdict |
 
 Every job names its runner's version (`ubuntu-24.04`, `macos-15`), never a
 `-latest` label, which GitHub moves to a new operating system on its own
@@ -597,7 +608,8 @@ when the decision said the tier was not needed. A release, a
 manual or weekly run, or a diff that cannot be read runs both tiers. The bundle
 copies the whole engine and dashboard but watches only its own inputs, so an
 engine change it does not name is built by the weekly run or the next release.
-The same test holds that each tier's list covers every file its steps read.
+The same test holds that each tier's list covers every file its steps read, and every
+file the Swift tests name off their own `#filePath`.
 
 The backend, contract-drift and dashboard workflows filter the same way, with one tier
 each (`TIER`, `PATHS` in their `changes` job), and only a pull request can skip it: a push
@@ -615,8 +627,10 @@ each test opens, and a test that opened documentation without the mark fails.
 `contract-drift`'s `regenerate` watches the schema exporter's whole import closure, the
 files that closure names, the locks and the two generated files, so a pull request that
 cannot change the schema skips it. A dashboard pull request outside the dashboard's paths
-skips the `dashboard (checks)` job, and each `ux` shard starts and skips its steps, since a
-matrix job skipped whole reports a single `ux` check in place of `ux (1)` to `ux (4)`.
+skips the `dashboard (checks)` job and the whole `ux` matrix, which then reports one `ux`
+check in place of `ux (1)` to `ux (4)` and pulls no browser image. A pull request outside
+the Windows paths skips the whole Windows matrix, which reports one `windows lane` check.
+No required check names a shard or a lane, so a matrix may be skipped whole.
 When the `changes` job fails, each of these workflows runs in full.
 CodeQL's Swift scan is a tier of the same kind that a push may skip too
 (`SKIP_EVENTS`), since no required check waits on it, and it scans when its

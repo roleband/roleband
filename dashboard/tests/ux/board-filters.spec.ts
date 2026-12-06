@@ -64,7 +64,7 @@ test("the register wears its state on the rail: checked rows, counts, reset", as
   // Composing a second facet from the rail: one click opens the group, the
   // next chooses a value.
   await rail.getByRole("button", { name: "Location", exact: true }).click();
-  await rail.getByRole("checkbox", { name: "Silicon Valley" }).check();
+  await rail.getByRole("checkbox", { name: "Bay Area" }).check();
   await expect.poll(() => jobRequests.some((url) => {
     const params = new URL(url).searchParams;
     return params.get("company") === "amazon" && params.get("location_group") === "silicon_valley";
@@ -517,8 +517,8 @@ test("the way back leaves on its own, and a second dismissal moves it rather tha
 
 /* The MODE: which population the board is showing. Open roles is
    the board itself — the side bar's Radar entry links to it — and Closed and
-   Not-for-me sit at the FOOT of `More filters`, because a reader goes there on
-   purpose and comes back. They are exclusive by construction (one control,
+   Not-for-me sit in `More filters`, above Listed within, because a reader goes
+   there on purpose and comes back. They are exclusive by construction (one control,
    three positions), they count as one filter, and `?show=` carries them so the
    view is shareable and the top bar's plain `/` can undo them. */
 test("Not for me, reached from the drawer, restores a role and grows a standing rule", async ({
@@ -834,7 +834,7 @@ test("the register remembers how you narrowed it, through a reload and a fresh v
 
   const rail = page.getByRole("complementary", { name: "Filters" });
   await rail.getByRole("button", { name: "Location", exact: true }).click();
-  await rail.getByRole("checkbox", { name: "Silicon Valley" }).check();
+  await rail.getByRole("checkbox", { name: "Bay Area" }).check();
   await rail.getByRole("button", { name: "More filters" }).click();
   await rail.getByRole("checkbox", { name: "Posts a range" }).check();
   await expect.poll(() => lists.at(-1)?.get("discloses_pay")).toBe("true");
@@ -843,7 +843,7 @@ test("the register remembers how you narrowed it, through a reload and a fresh v
   await page.reload();
   await expect.poll(() => lists.at(-1)?.getAll("location_group")).toEqual(["silicon_valley"]);
   expect(lists.at(-1)!.get("discloses_pay")).toBe("true");
-  await expect(rail.getByRole("checkbox", { name: "Silicon Valley" })).toBeChecked();
+  await expect(rail.getByRole("checkbox", { name: "Bay Area" })).toBeChecked();
 
   // ...and a fresh visit from another screen, which lands on a bare `/`.
   await page.goto("/pipeline/list");

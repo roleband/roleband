@@ -1,4 +1,5 @@
 import { expect, mockGet, test, viewChoices } from "./fixtures";
+import { msg } from "../../src/test/msg";
 import {
   emptyScopeCellsFixture, facetsFixture, jobListFixture, notificationsFixture, profileSuggestionFixture, settingsSaveFixture,
   picksStateFixture, statsFixture, statusFixture, usageStateFixture,
@@ -261,7 +262,7 @@ test("a returning user lands on the walk with every step live and the Summary al
   // The kinds on the Role row; what narrows them on its own row.
   await expect(tuned).toContainText("Leading a team, owning a product, or hands-on");
   await expect(tuned.locator(".persona-fact", { hasText: "Discipline" })).toContainText("Software");
-  await expect(tuned).toContainText("In Silicon Valley or anywhere in the UK or Singapore");
+  await expect(tuned).toContainText("In the Bay Area or anywhere in the UK or Singapore");
   await expect(page.getByRole("region", { name: "Tuned for" }).getByText("Any world", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0);
   // No step ordinals as headings, no region list, no browser of every role card.
@@ -327,9 +328,9 @@ test("a fresh user walks the three answers, lands on the Summary, sharpens from 
 
   await expect(page.getByRole("heading", { name: "Where do you want to work?" })).toBeVisible();
   await page.getByLabel("Where are you based?").fill("silicon");
-  await page.getByRole("button", { name: "Add Silicon Valley" }).click();
-  const reach = page.getByRole("group", { name: "How far from Silicon Valley" });
-  await expect(reach.getByRole("button", { name: "Silicon Valley" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Add Bay Area" }).click();
+  const reach = page.getByRole("group", { name: "How far from the Bay Area" });
+  await expect(reach.getByRole("button", { name: "Bay Area" })).toHaveAttribute("aria-pressed", "true");
   await reach.getByRole("button", { name: "United States" }).click();
 
   await page.getByRole("button", { name: "Continue" }).click();
@@ -390,7 +391,7 @@ test("where is a base and a reach: removing a base and widening one both save as
   // Joint counts cannot price a location change: the review says so instead of a number.
   await expect(review(page)).toContainText("Updates when you save");
 
-  await page.getByRole("group", { name: "How far from Silicon Valley" }).getByRole("button", { name: "United States" }).click();
+  await page.getByRole("group", { name: "How far from the Bay Area" }).getByRole("button", { name: "United States" }).click();
   await review(page).getByRole("button", { name: "Save" }).click();
   await expect.poll(() => saved).toBeTruthy();
   const groups = saved?.enabled_location_groups as string[];
@@ -417,7 +418,7 @@ test("where: a region is whole by default, and a country inside it can be except
   await stripButton(page, "Location").click();
 
   // Widen the UK to Europe: the whole region, every country in it, by default.
-  await page.getByRole("group", { name: "How far from United Kingdom" }).getByRole("button", { name: "Europe" }).click();
+  await page.getByRole("group", { name: "How far from the UK" }).getByRole("button", { name: "Europe" }).click();
   const bases = page.getByRole("list", { name: "Your bases" });
   await expect(bases.getByText("Anywhere in Europe")).toBeVisible();
   const before = await page.getByRole("button", { name: "Continue" }).boundingBox();
@@ -430,7 +431,7 @@ test("where: a region is whole by default, and a country inside it can be except
   // One task at a time: the other bases and the search step aside. The frame
   // is snug to the closed answer, so the chooser may push Continue down, never
   // up, and never out of a desktop screen.
-  await expect(bases.getByText("Silicon Valley only")).toHaveCount(0);
+  await expect(bases.getByText("Bay Area only")).toHaveCount(0);
   await expect(page.getByRole("searchbox", { name: "Add another place" })).toHaveCount(0);
   if (!isMobile) {
     expect((await page.getByRole("button", { name: "Continue" }).boundingBox())!.y).toBeGreaterThanOrEqual(before!.y);
@@ -445,7 +446,7 @@ test("where: a region is whole by default, and a country inside it can be except
   await page.getByRole("button", { name: "Done choosing countries in Europe" }).click();
   await expect(chooser).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Choose countries in Europe" })).toBeFocused();
-  await expect(bases.getByText("Silicon Valley only")).toBeVisible();
+  await expect(bases.getByText("Bay Area only")).toBeVisible();
 
   await review(page).getByRole("button", { name: "Save" }).click();
   await expect.poll(() => saved).toBeTruthy();
@@ -463,7 +464,7 @@ test("where: the search, Go worldwide and every base stay inside the step's card
   await stripButton(page, "Location").click();
   const card = page.locator(".walk-card");
   const bases = page.getByRole("list", { name: "Your bases" });
-  await expect(bases.getByText("Silicon Valley only")).toBeVisible();
+  await expect(bases.getByText("Bay Area only")).toBeVisible();
 
   // A search field's natural width, or a reach switch wider than a phone's
   // row, once stretched the whole step past the card's edge, clipping Go
@@ -547,7 +548,7 @@ test("where: any city in the world is found by name, or by the name people still
 
   await stripButton(page, "Summary").click();
   // Four places: named two, counted the rest, Stockholm among the named.
-  await expect(page.getByRole("region", { name: "Tuned for" })).toContainText("Silicon Valley, Stockholm, or 2 more");
+  await expect(page.getByRole("region", { name: "Tuned for" })).toContainText("The Bay Area, Stockholm, or 2 more");
 });
 
 test("interests: the verb leads, a card is one tap, and the pick saves the worlds set it means", async ({ page }) => {
@@ -1404,13 +1405,15 @@ for (const count of [1, 50]) {
     await toggle.click();
     await expect(list.getByRole("button", { name: /Remove exclusion/ })).toHaveCount(Math.min(count, 5));
     if (count > 5) {
-      await expect(list.getByText("Page 1 of 10")).toBeVisible();
-      await list.getByRole("button", { name: "Next" }).click();
-      await expect(list.getByText("Page 2 of 10")).toBeVisible();
+      const pages = list.getByRole("navigation", { name: msg("shared-pager-label") });
+      await expect(pages.locator("[aria-current=page]")).toHaveText("1");
+      await expect(pages.getByRole("button", { name: msg("shared-pager-page", { page: 10 }) })).toBeVisible();
+      await pages.getByRole("button", { name: msg("shared-pager-page", { page: 2 }) }).click();
+      await expect(pages.locator("[aria-current=page]")).toHaveText("2");
       await expect(list.getByRole("button", { name: /Remove exclusion Software Engineering Infrastructure 6 / })).toBeVisible();
       expect((await list.boundingBox())!.height).toBeLessThan(650);
     } else {
-      await expect(list.getByRole("button", { name: "Next" })).toHaveCount(0);
+      await expect(list.getByRole("navigation", { name: msg("shared-pager-label") })).toHaveCount(0);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await toggle.click();

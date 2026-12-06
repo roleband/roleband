@@ -1,4 +1,5 @@
 import { expect } from "./fixtures";
+import { inflateSync } from "node:zlib";
 import type { Locator, Page } from "@playwright/test";
 
 /* What the browser PAINTS at a control, as its own hit-testing reports it.
@@ -57,4 +58,66 @@ export async function strangersOver(cover: Locator): Promise<string[]> {
     }
     return found;
   });
+}
+
+/** The RGB of a screenshot's pixels, decoded from the PNG Playwright takes
+ *  (8-bit, RGB or RGBA, not interlaced). */
+function decodePng(png: Buffer): { at: (x: number, y: number) => number[] } {
+  let pos = 8;
+  let width = 0;
+  let channels = 3;
+  const data: Buffer[] = [];
+  while (pos < png.length) {
+    const length = png.readUInt32BE(pos);
+    const kind = png.toString("ascii", pos + 4, pos + 8);
+    const chunk = png.subarray(pos + 8, pos + 8 + length);
+    if (kind === "IHDR") {
+      width = chunk.readUInt32BE(0);
+      channels = chunk[9] === 6 ? 4 : 3;
+    }
+    if (kind === "IDAT") data.push(chunk);
+    pos += 12 + length;
+  }
+  const raw = inflateSync(Buffer.concat(data));
+  const stride = width * channels;
+  const rows = raw.length / (stride + 1);
+  const out = Buffer.alloc(rows * stride);
+  for (let y = 0; y < rows; y++) {
+    const filter = raw[y * (stride + 1)];
+    for (let x = 0; x < stride; x++) {
+      const value = raw[y * (stride + 1) + 1 + x];
+      const a = x >= channels ? out[y * stride + x - channels] : 0;
+      const b = y > 0 ? out[(y - 1) * stride + x] : 0;
+      const c = x >= channels && y > 0 ? out[(y - 1) * stride + x - channels] : 0;
+      let predicted = 0;
+      if (filter === 1) predicted = a;
+      else if (filter === 2) predicted = b;
+      else if (filter === 3) predicted = (a + b) >> 1;
+      else if (filter === 4) {
+        const p = a + b - c;
+        const [pa, pb, pc] = [Math.abs(p - a), Math.abs(p - b), Math.abs(p - c)];
+        predicted = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      }
+      out[y * stride + x] = (value + predicted) & 255;
+    }
+  }
+  return { at: (x, y) => [...out.subarray(y * stride + x * channels, y * stride + x * channels + 3)] };
+}
+
+/** How far an element that imitates the page's ground strays from it: the
+ *  largest channel difference between its paint and the page's just above it,
+ *  read at points along its empty right end. An element that paints the
+ *  page's wash against its own box instead of the window shows as a band, a
+ *  difference of tens; one that lands on the page's pixels differs by none. */
+export async function groundStray(page: Page, element: Locator): Promise<number> {
+  const box = (await element.boundingBox())!;
+  const shot = decodePng(await page.screenshot({ scale: "css" }));
+  let stray = 0;
+  for (const fromEnd of [24, 120, 280]) {
+    const x = Math.round(box.x + box.width - fromEnd);
+    const inside = shot.at(x, Math.round(box.y + box.height / 2 + 4));
+    const above = shot.at(x, Math.round(box.y - 3));
+    stray = Math.max(stray, ...inside.map((value, channel) => Math.abs(value - above[channel])));
+  }
+  return stray;
 }

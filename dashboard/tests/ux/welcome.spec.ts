@@ -156,7 +156,7 @@ test("a fresh install goes from the intro through Profile's walk to a board that
   const card = page.locator(".walk-card");
   const before = (await card.boundingBox())!;
   await page.getByLabel("Where are you based?").fill("silicon");
-  await page.getByRole("button", { name: "Add Silicon Valley" }).click();
+  await page.getByRole("button", { name: "Add Bay Area" }).click();
   await expect(locked).toHaveCount(0);
   // The reason leaves from the bar's own line, so the card does not move.
   if (!isMobile) expect(Math.abs((await card.boundingBox())!.y - before.y)).toBeLessThan(2);
@@ -167,7 +167,8 @@ test("a fresh install goes from the intro through Profile's walk to a board that
   // buttons keep one row, a phone's included.
   for (const question of [msg("profile-walk-steps-any-particular-roles"), "Anything you care about, or want to avoid?"]) {
     await expect(page.getByRole("heading", { name: question })).toBeVisible();
-    await expect(page.locator(".walk-card-head").getByText("Optional", { exact: true })).toBeVisible();
+    await expect(page.locator(".walk-card-head .scope-step-note")).toHaveText(/^Optional\. /);
+    await expect(page.locator(".walk-card-head .ui-badge")).toHaveCount(0);
     const back = (await page.getByRole("button", { name: "Back" }).boundingBox())!;
     const skip = (await page.getByRole("button", { name: "Skip" }).boundingBox())!;
     const advance = (await page.getByRole("button", { name: "Continue" }).boundingBox())!;
@@ -286,13 +287,13 @@ test("Back steps back through setup, and a reload keeps the step and its answers
   await page.locator(".stage-cell").filter({ hasText: "Staff" }).click();
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Where are you based?").fill("silicon");
-  await page.getByRole("button", { name: "Add Silicon Valley" }).click();
+  await page.getByRole("button", { name: "Add Bay Area" }).click();
   await expect(page.getByText("Setup, step 3 of 7")).toBeVisible();
 
   await page.reload();
   await expect(page.getByText("Setup, step 3 of 7")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Where do you want to work?" })).toBeVisible();
-  await expect(page.getByText("Silicon Valley").first()).toBeVisible();
+  await expect(page.getByText("Bay Area").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Continue" })).toBeEnabled();
 
   await page.goBack();
@@ -360,7 +361,7 @@ test("a step that opens slowly keeps the field a person is already typing in", a
   await page.evaluate(() => (window as unknown as { letScheduledWorkGo: () => void }).letScheduledWorkGo());
   await expect(field).toBeFocused();
   await expect(field).toHaveValue("silicon");
-  await expect(page.getByRole("button", { name: "Add Silicon Valley" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add Bay Area" })).toBeVisible();
 });
 
 /* A save in Profile configures the install as setup's Start does: the notice
@@ -636,7 +637,7 @@ for (const [when, levels] of [
     await page.locator(".stage-cell").filter({ hasText: "Staff" }).first().click();
     await page.getByRole("button", { name: "Continue" }).click();
     await page.getByLabel("Where are you based?").fill("silicon");
-    await page.getByRole("button", { name: "Add Silicon Valley" }).click();
+    await page.getByRole("button", { name: "Add Bay Area" }).click();
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(page.getByRole("heading", { name: msg("profile-walk-steps-any-particular-roles") })).toBeVisible();
     await expect(page.locator(".walk-roles .select-card small").filter({ hasText: /\d[\d,]* roles?\b/ })).toHaveCount(0);
@@ -711,7 +712,7 @@ test("on Discipline the names of a row start on one line, whatever their hints r
   await page.locator(".stage-cell").filter({ hasText: "Staff" }).click();
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Where are you based?").fill("silicon");
-  await page.getByRole("button", { name: "Add Silicon Valley" }).click();
+  await page.getByRole("button", { name: "Add Bay Area" }).click();
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: msg("profile-walk-steps-any-particular-roles") })).toBeVisible();
 
@@ -793,7 +794,7 @@ async function walkToSummary(page: Page) {
   await page.locator(".stage-cell").filter({ hasText: "Staff" }).click();
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Where are you based?").fill("silicon");
-  await page.getByRole("button", { name: "Add Silicon Valley" }).click();
+  await page.getByRole("button", { name: "Add Bay Area" }).click();
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: "Skip" }).click();
   await page.getByRole("button", { name: "Skip" }).click();
@@ -943,11 +944,11 @@ test("on a phone a place's reach reads in full, with Remove below it", async ({ 
   await page.locator(".stage-cell").filter({ hasText: "Staff" }).click();
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Where are you based?").fill("silicon");
-  await page.getByRole("button", { name: "Add Silicon Valley" }).click();
-  const reach = page.getByRole("group", { name: /How far from Silicon Valley/ });
+  await page.getByRole("button", { name: "Add Bay Area" }).click();
+  const reach = page.getByRole("group", { name: /How far from the Bay Area/ });
   await expect(reach.getByRole("button", { name: "North America" })).toBeVisible();
   expect(await reach.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-  const remove = (await page.getByRole("button", { name: "Remove Silicon Valley" }).boundingBox())!;
+  const remove = (await page.getByRole("button", { name: "Remove Bay Area" }).boundingBox())!;
   const switchBox = (await reach.boundingBox())!;
   expect(remove.y).toBeGreaterThanOrEqual(switchBox.y + switchBox.height - 1);
 });

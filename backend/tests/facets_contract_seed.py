@@ -16,7 +16,7 @@ shared serializer, so `days_open` is stable.
 | `gpt`, `vault`, `claude` | cross-company neighbours; `vault` at the hidden company, `gpt` dismissed |
 | `lonely` | also a posting with no neighbours of its own and no embedding |
 | `out` | an out-of-scope role: counted nowhere |
-| locations | tracked: Silicon Valley, the United States, New York and the UK (no role names it); London has a role but is not tracked |
+| locations | tracked: Bay Area, the United States, New York and the UK (no role names it); London has a role but is not tracked |
 | worlds | ai_ml, logistics and security; `gpt` names none and `lonely` predates the axis (NULL) |
 """
 

@@ -282,10 +282,12 @@ test("search asks the server and the pager walks the offset", async ({ page }) =
     return route.fulfill({ json: { ...notifList, total: 45, offset } });
   });
   await page.goto("/notifications");
-  await expect(page.getByText("Page 1 of 3")).toBeVisible();
+  const pages = page.getByRole("navigation", { name: msg("shared-pager-label") });
+  await expect(pages.locator("[aria-current=page]")).toHaveText("1");
+  await expect(pages.getByRole("button", { name: msg("shared-pager-page", { page: 3 }) })).toBeVisible();
 
-  await page.getByRole("button", { name: "Next" }).click();
-  await expect(page.getByText("Page 2 of 3")).toBeVisible();
+  await pages.getByRole("button", { name: msg("shared-pager-page", { page: 2 }) }).click();
+  await expect(pages.locator("[aria-current=page]")).toHaveText("2");
   await expect.poll(() => new URL(requests[requests.length - 1]).searchParams.get("offset")).toBe("20");
 
   await page.getByRole("searchbox", { name: "Search notifications" }).fill("google");
@@ -293,7 +295,7 @@ test("search asks the server and the pager walks the offset", async ({ page }) =
     const p = new URL(requests[requests.length - 1]).searchParams;
     return `${p.get("q")}@${p.get("offset")}`;
   }).toBe("google@0");
-  await expect(page.getByText("Page 1 of 3")).toBeVisible();
+  await expect(pages.locator("[aria-current=page]")).toHaveText("1");
 });
 
 test("an unknown status falls back to All", async ({ page, isMobile }) => {
@@ -316,10 +318,10 @@ test("clicking a job notification opens the company-scoped position URL", async 
   await expect(detail(page)).toBeVisible();
 });
 
-// A top pick opens Top picks, where its reasons are, not the bare posting it
-// names; the click is the row's own, so it works from the feed as it would from
-// the bell.
-test("a top pick's notification opens Top picks, not its posting", async ({ page }) => {
+// A top pick opens its own posting in full, over Top picks: closing the posting
+// lands where the pick's reasons are, and Back again returns to the feed. The
+// click is the row's own, so it works from the feed as it would from the bell.
+test("a top pick's notification opens its posting over Top picks", async ({ page }) => {
   await installTopPicksRoutes(page);
   const pick = {
     id: 3, created_at: "2026-11-26T09:00:00Z", priority: "high", category: "top_pick",
@@ -332,9 +334,17 @@ test("a top pick's notification opens Top picks, not its posting", async ({ page
   await page.goto("/notifications");
 
   await page.getByRole("button", { name: /New top pick at OpenAI/ }).click();
+  await expect(page).toHaveURL(/\/company\/openai\/job\/101$/);
+  await expect(detail(page)).toBeVisible();
+
+  await detail(page).getByRole("button", { name: msg("role-job-detail-back-2") }).click();
   await expect(page).toHaveURL(/\/top-picks$/);
-  await expect(page.getByText("Staff Product Manager, API")).toBeVisible();
   await expect(detail(page)).toHaveCount(0);
+  await expect(page.getByText("Staff Product Manager, API")).toBeVisible();
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/notifications$/);
+  await expect(page.getByRole("button", { name: /New top pick at OpenAI/ })).toBeVisible();
 });
 
 // Marking read is incidental to opening. An UNREAD role whose read POST never

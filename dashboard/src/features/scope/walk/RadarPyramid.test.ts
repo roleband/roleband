@@ -36,7 +36,7 @@ describe("pyramidLayers", () => {
   });
 
   it("with nothing read yet, an answered layer says its answer and the rest still say what they wait for", () => {
-    const named = { accountable: "Leading a team", level: "At Staff", where: "In Silicon Valley", roles: "Any role that fits", subjects: "Any world" };
+    const named = { accountable: "Leading a team", level: "At Staff", where: "In the Bay Area", roles: "Any role that fits", subjects: "Any world" };
     const layers = pyramidLayers(NO_PROGRESS, { ...ALL, where: false }, { roles: false, subjects: false }, false, named);
     expect(layers.map((layer) => [layer.metric, layer.detail])).toEqual([
       ["Leading a team", "Leading a team"],

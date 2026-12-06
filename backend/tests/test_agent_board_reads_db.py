@@ -253,10 +253,14 @@ async def test_each_filter_narrows_to_exactly_the_rows_it_names(api_client, sess
         ({"family": ["Product Management"]}, ["newest", "richest"]),
         ({"family": ["product-management"]}, ["newest", "richest"]),
         ({"company": ["OpenAI"]}, ["newest"]),
+        ({"location": ["Bay Area"]}, ["newest", "richest"]),
         ({"location": ["Silicon Valley"]}, ["newest", "richest"]),
         ({"location": ["NEW YORK"]}, []),
     ],
-    ids=["family_by_name", "family_hyphenated", "company_by_name", "location_by_name", "known_location_true_zero"],
+    ids=[
+        "family_by_name", "family_hyphenated", "company_by_name", "location_by_name", "location_by_old_name",
+        "known_location_true_zero",
+    ],
 )
 async def test_a_persons_spelling_resolves_to_the_slug(api_client, session, filters, expected):
     """Case, spaces and hyphens are spelling, not meaning. A known value that

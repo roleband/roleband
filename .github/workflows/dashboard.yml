@@ -129,12 +129,12 @@ jobs:
   # installing them from the Ubuntu mirror on every shard can stall and fail a
   # shard before any test runs.
   #
-  # Every shard starts and skips its steps when the change does not need them: a matrix job
-  # skipped whole reports one check, `ux`, in place of `ux (1)` to `ux (4)`, and the
-  # required `dashboard` check would read the shards as skipped.
+  # A change that needs no dashboard job starts no shard, nor pulls the browser image:
+  # the matrix is skipped whole and reports one `ux` check, which no required check names.
   ux:
     needs: changes
-    if: ${{ !cancelled() }}
+    # Runs when `changes` fails too.
+    if: ${{ !cancelled() && needs.changes.outputs.dashboard != 'false' }}
     runs-on: ubuntu-24.04
     # About three times what a shard needs, so a slow runner still finishes and
     # a stall is still cut short. Below the job cap, the Playwright step has its
@@ -144,7 +144,7 @@ jobs:
       # The tag names the locked @playwright/test version and the digest pins
       # what it pointed to; a Playwright upgrade moves both in the same change
       # (backend/tests/test_ci_workflow_triggers.py holds the tag to the lock).
-      image: mcr.microsoft.com/playwright:v1.65.0-noble@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
       # Chromium keeps shared memory in /dev/shm, which Docker sizes at 64MB.
       options: --shm-size=2g
     strategy:
@@ -152,18 +152,14 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
-    env:
-      NEEDED: ${{ needs.changes.outputs.dashboard != 'false' }}
     defaults:
       run:
         working-directory: dashboard
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: env.NEEDED == 'true'
         with:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: env.NEEDED == 'true'
         with:
           # .nvmrc (24), the file setup.sh reads too. 24 not 22: npm 10 (bundled
           # with node 22) and npm 11 (local dev, and what Dependabot writes locks
@@ -173,24 +169,21 @@ jobs:
           cache: npm
           cache-dependency-path: dashboard/package-lock.json
       - run: npm ci
-        if: env.NEEDED == 'true'
       # A fresh runner's first page in a browser can take tens of seconds, and
       # a test that opened it would pay that inside its own timeout.
       - name: warm the browsers
-        if: env.NEEDED == 'true'
         timeout-minutes: 3
         run: node scripts/warm-browsers.mjs
       # The second run serves the build the first one made. It runs whatever the
       # first one did: a red chromium shard must not hide the mobile one.
       - name: playwright chromium, shard ${{ matrix.shard }} of 4
-        if: env.NEEDED == 'true'
         timeout-minutes: 12
         env:
           ROLEBAND_UX_SHARD: ${{ matrix.shard }}/4
           ROLEBAND_UX_OUTPUT_DIR: test-results/chromium
         run: npm run test:ux -- --project=chromium
       - name: playwright mobile, shard ${{ matrix.shard }} of 4
-        if: ${{ !cancelled() && env.NEEDED == 'true' }}
+        if: ${{ !cancelled() }}
         timeout-minutes: 12
         env:
           ROLEBAND_UX_SHARD: ${{ matrix.shard }}/4
@@ -200,7 +193,7 @@ jobs:
       # The JSON reports are what tests/ux/shard-weights.json is refreshed from;
       # failures also retain traces.
       - name: upload browser timings and outcomes
-        if: always() && env.NEEDED == 'true'
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-results-${{ matrix.shard }}
@@ -210,8 +203,8 @@ jobs:
 
   # The check the ruleset requires, standing for `checks` and every `ux` shard. `always()`:
   # a skipped job counts as passed for a required check, so this job runs and fails when
-  # the run is cancelled. `checks` may be skipped only when the change needs no dashboard
-  # job; the shards then pass with their steps skipped. The step is windows.yml's.
+  # the run is cancelled. `checks` and `ux` may be skipped only when the change needs no
+  # dashboard job (NEEDED_<part> is 'false'). The step is windows.yml's.
   result:
     name: dashboard
     needs: [changes, checks, ux]
@@ -224,6 +217,7 @@ jobs:
           RESULT_checks: ${{ needs.checks.result }}
           NEEDED_checks: ${{ needs.changes.outputs.dashboard }}
           RESULT_ux: ${{ needs.ux.result }}
+          NEEDED_ux: ${{ needs.changes.outputs.dashboard }}
         run: |
           import os
           results = {k.removeprefix("RESULT_"): v for k, v in os.environ.items() if k.startswith("RESULT_")}

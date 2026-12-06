@@ -124,8 +124,10 @@ export const MENU: MenuEntry[] = [
   { id: "radar", path: "/", group: "top", shown: true, section: "work" },
   { id: "top-picks", path: "/top-picks", group: "top", shown: true, section: "work" },
   { id: "pipeline", path: "/pipeline", group: "top", shown: true, section: "work" },
-  { id: "insights", path: "/statistics", group: "top", shown: true, section: "research" },
-  { id: "companies", path: "/company", group: "top", shown: true, section: "research" },
+  // Research is listed by the person who wants it; a new install keeps the
+  // side bar to the daily work.
+  { id: "insights", path: "/statistics", group: "top", shown: false, section: "research" },
+  { id: "companies", path: "/company", group: "top", shown: false, section: "research" },
   // A queue that always has a backlog: listed only for the person who works it.
   { id: "duplicates", path: "/review", group: "top", shown: false, section: "upkeep" },
   // The top bar's bell holds the same list and count, and opens this page.

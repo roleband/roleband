@@ -558,7 +558,7 @@ export const facetsFixture: Facets = {
      register renders, and the shape that lets a test prove an all-board value
      is dropped: `united_states` counts every role the board has. */
   location_groups: {
-    silicon_valley: { display: "Silicon Valley", parent: "united_states" },
+    silicon_valley: { display: "Bay Area", parent: "united_states" },
     new_york: { display: "New York", parent: "united_states" },
     united_states: { display: "United States", parent: null },
   },
@@ -1423,7 +1423,12 @@ const PICKS_SETUP_STEPS: readonly PicksSetupStepId[] = [
  *  unless `saved` names them; `started` once anything past `connect` is. */
 export function picksSetupFixture(
   next: PicksSetupStepId = "background",
-  { saved, deferred = [], started }: { saved?: readonly PicksSetupStepId[]; deferred?: PicksSetupStepId[]; started?: boolean } = {},
+  { saved, deferred = [], started, lastCallAt = null }: {
+    saved?: readonly PicksSetupStepId[];
+    deferred?: PicksSetupStepId[];
+    started?: boolean;
+    lastCallAt?: string | null;
+  } = {},
 ): PicksState["setup"] {
   const at = PICKS_SETUP_STEPS.indexOf(next);
   const done = (step: PicksSetupStepId, i: number) =>
@@ -1434,6 +1439,7 @@ export function picksSetupFixture(
     next_step: next,
     steps,
     deferred,
+    last_call_at: lastCallAt,
   };
 }
 
@@ -1455,6 +1461,7 @@ export function picksStateFixture(overrides: Partial<PicksState> = {}): PicksSta
     daily_limit: 1000,
     daily_limit_max: 5000,
     setup: picksSetupFixture(),
+    reading: null,
     ...overrides,
   };
 }

@@ -26,7 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tracker.agents.pursuits import lock_role_writes, tick_tailor_step
+from tracker.agents.pursuits import lock_role_writes, record_cv_change, tick_tailor_step
 from tracker.db.models import Pursuit, PursuitDocument
 from tracker.picks.background import DOCUMENT_TYPES, MAX_DOCUMENT_BYTES
 from tracker.platform.paths import DATA_DIR
@@ -152,7 +152,7 @@ async def attach_cv(
     except BaseException:
         path.unlink(missing_ok=True)
         raise
-    await tick_tailor_step(session, job_id, actor="user")
+    await tick_tailor_step(session, job_id, actor="user", cv={"action": "added", "filename": name})
     return row
 
 
@@ -169,24 +169,26 @@ async def read_cv(
 
 
 async def mark_cv_sent(session: AsyncSession, job_id: int, cv_id: int, *, sent: bool, now: datetime) -> PursuitDocument:
-    """Mark the role's CV sent, or not, as the person says. A CV already sent
-    keeps the day it went."""
+    """Mark the role's CV sent, or not, as the person says, and tell History
+    when that changed it. A CV already sent keeps the day it went."""
     await lock_role_writes(session, job_id)
     row = await _cv_on(session, job_id, cv_id)
-    if not sent:
-        row.sent_at = None
-    elif row.sent_at is None:
-        row.sent_at = now
+    if sent == (row.sent_at is not None):
+        return row
+    row.sent_at = now if sent else None
     await session.flush()
+    await record_cv_change(session, job_id, {"action": "sent" if sent else "unsent", "filename": row.filename}, actor="user")
     return row
 
 
 async def discard_cv(
     session: AsyncSession, job_id: int, cv_id: int, *, directory: Path | None = None,
 ) -> None:
-    """Delete the role's CV, the file first. The step it ticked stays ticked."""
+    """Delete the role's CV, the file first, and tell History. The step it
+    ticked stays ticked."""
     await lock_role_writes(session, job_id)
     row = await _cv_on(session, job_id, cv_id)
     ((directory or role_documents_dir()) / row.stored_name).unlink(missing_ok=True)
     await session.delete(row)
     await session.flush()
+    await record_cv_change(session, job_id, {"action": "discarded", "filename": row.filename}, actor="user")

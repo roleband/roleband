@@ -52,16 +52,16 @@ pytestmark = pytest.mark.usefixtures("no_escape")
 @pytest.fixture(autouse=True)
 def dispatched(monkeypatch) -> list[str]:
     """A follow asks for a first scan: recorded here as well as stored."""
-    from tracker.api.routers import companies as companies_router
+    from tracker.api import scan_requests
 
     starts: list[str] = []
-    real_ring = companies_router.scan_requests.ring
+    real_ring = scan_requests.ring
 
     async def ring(session, *, requested_by):
         starts.append("dispatcher")
         await real_ring(session, requested_by=requested_by)
 
-    monkeypatch.setattr(companies_router.scan_requests, "ring", ring)
+    monkeypatch.setattr(scan_requests, "ring", ring)
     return starts
 
 

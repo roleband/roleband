@@ -41,7 +41,7 @@ cffi==2.1.0
     #   curl-cffi
 charset-normalizer==3.4.9
     # via requests
-click==8.4.2
+click==8.5.1
     # via
     #   import-linter
     #   uvicorn
@@ -101,7 +101,7 @@ idna==3.18
     #   requests
 ijson==3.6.0
     # via -r requirements.txt
-import-linter==2.16
+import-linter==2.17
     # via -r requirements-dev.txt
 iniconfig==2.3.0
     # via pytest
@@ -173,7 +173,7 @@ psycopg2-binary==2.9.13
     # via -r requirements.txt
 py-serializable==2.1.0
     # via cyclonedx-python-lib
-pycparser==3.0
+pycparser==3.12
     # via cffi
 pydantic==2.13.4
     # via
@@ -199,7 +199,7 @@ pytest==9.2.0
     #   -r requirements-dev.txt
     #   pytest-asyncio
     #   pytest-xdist
-pytest-asyncio==1.4.1
+pytest-asyncio==1.5.0
     # via -r requirements-dev.txt
 pytest-xdist==3.8.0
     # via -r requirements-dev.txt
@@ -231,7 +231,7 @@ rpds-py==2026.6.3
     # via
     #   jsonschema
     #   referencing
-ruff==0.17.4
+ruff==0.17.6
     # via -r requirements-dev.txt
 selectolax==1.0.2
     # via -r requirements.txt
@@ -272,7 +272,7 @@ typing-extensions==4.16.0
     #   sqlalchemy
     #   starlette
     #   typing-inspection
-typing-inspection==0.4.2
+typing-inspection==0.4.5
     # via
     #   fastapi
     #   pydantic

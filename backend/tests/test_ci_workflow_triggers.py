@@ -312,6 +312,54 @@ def test_the_build_tier_watches_the_backend_files_the_runtime_lock_check_reads()
     assert not [path for path in read if not covered(path, native)]
 
 
+#: A Swift test that names a file off its own source path: `URL(fileURLWithPath: #filePath)`
+#: and the chain of path steps after it, which may run over several lines.
+SWIFT_FILE_PATH = re.compile(
+    r'URL\(fileURLWithPath: #filePath\)((?:\s*\.(?:deletingLastPathComponent\(\)|appendingPathComponent\("[^"]*"\)))+)'
+)
+SWIFT_PATH_STEP = re.compile(r'\.(?:(deletingLastPathComponent)\(\)|appendingPathComponent\("([^"]*)"\))')
+
+
+def swift_file_reads(source: str, path: str) -> set[str]:
+    """The repository paths the Swift file at `path` names off its own `#filePath`."""
+    reads = set()
+    for chain in SWIFT_FILE_PATH.finditer(source):
+        here = path
+        for up, part in SWIFT_PATH_STEP.findall(chain[1]):
+            here = posixpath.dirname(here) if up else posixpath.join(here, part)
+        reads.add(posixpath.normpath(here))
+    return reads
+
+
+def _swift_test_reads() -> set[str]:
+    tests = REPO / "launcher" / "macos" / "Tests"
+    return {read for swift in tests.rglob("*.swift")
+            for read in swift_file_reads(swift.read_text(encoding="utf-8"), swift.relative_to(REPO).as_posix())}
+
+
+def test_the_build_tier_watches_the_files_the_swift_tests_read():
+    """`build` runs the Swift tests, and some read files outside the package off their own
+    `#filePath`: the shared launcher contracts, a backend constant the update helper must
+    outwait. Those reads sit inside Swift, out of the step deriver's sight."""
+    _, native, _ = _mac_tiers()
+    assert sorted(path for path in _swift_test_reads() if not covered(path, native)) == []
+
+
+def test_the_swift_test_reads_are_derived_not_assumed():
+    """The control for the test above: the deriver resolves a chain over several lines, and
+    finds the reads the Swift tests are known to make outside the package."""
+    source = (
+        'let a = URL(fileURLWithPath: #filePath).deletingLastPathComponent()\n'
+        '    .appendingPathComponent("../../x/y.py").standardizedFileURL\n'
+        'let b = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()\n'
+        '    .appendingPathComponent("contracts/c.json")\n'
+    )
+    assert swift_file_reads(source, "l/m/Tests/T/A.swift") == {"l/m/x/y.py", "l/m/Tests/contracts/c.json"}
+    reads = _swift_test_reads()
+    assert "backend/tracker/supervisor/prepare.py" in reads
+    assert "launcher/contracts/status-cases.json" in reads
+
+
 def test_the_decision_script_reads_globs_as_this_test_does():
     spec = importlib.util.spec_from_file_location(
         "ci_changes", REPO / "launcher" / "macos" / "Tools" / "ci_changes.py"
@@ -621,7 +669,11 @@ def test_the_contract_tier_inputs_are_derived_not_assumed():
     assert unwatched(contract, [p for p in paths if p != "backend/tracker/**"])
 
 
-@pytest.mark.parametrize("path", ["README.md", "docs/testing.md", "docs/images/board-dark.webp", ".coderabbit.yaml"])
+@pytest.mark.parametrize(
+    "path",
+    ["README.md", "docs/testing.md", "docs/images/board-dark.webp", ".coderabbit.yaml", ".greptile/config.json",
+     "cubic.yaml"],
+)
 def test_a_documentation_change_does_not_regenerate_the_schema(path):
     _, paths = _gate_tier("contract-drift.yml")
     assert not covered(path, paths)
@@ -883,9 +935,16 @@ def matrix_jobs_skipped_whole(data: dict) -> list[str]:
     )
 
 
+#: The matrix jobs a change may skip whole. Skipped whole, a matrix job reports one check
+#: under its bare name in place of one per entry, so only a job whose entries no required
+#: check names may skip: `windows` stands for every Windows lane and `dashboard` for every
+#: `ux` shard (REQUIRED_CHECKS).
+SKIPPED_WHOLE = {"dashboard.yml": ["ux"], "windows.yml": ["checks"]}
+
+
 @pytest.mark.parametrize("name", GATES)
-def test_no_matrix_job_is_skipped_whole(name):
-    assert matrix_jobs_skipped_whole(yaml.safe_load((WORKFLOWS / name).read_text())) == []
+def test_only_a_matrix_no_required_check_names_by_entry_is_skipped_whole(name):
+    assert matrix_jobs_skipped_whole(yaml.safe_load((WORKFLOWS / name).read_text())) == SKIPPED_WHOLE.get(name, [])
 
 
 def test_a_matrix_job_skipped_whole_is_reported():
@@ -896,6 +955,38 @@ def test_a_matrix_job_skipped_whole_is_reported():
         "lint": {"if": "needs.changes.outputs.dashboard == 'true'"},
     }}
     assert matrix_jobs_skipped_whole(data) == ["ux"]
+
+
+def skipped_whole_name_gaps(data: dict, required: str) -> list[str]:
+    """How the one check a matrix job skipped whole reports would read badly or pass for another.
+
+    Its name is taken as written: an expression in it is shown unexpanded, and a name equal to
+    the required check would let the skipped job report under the check that stands for it.
+    """
+    gaps = []
+    for job_id in matrix_jobs_skipped_whole(data):
+        name = str(data["jobs"][job_id].get("name", job_id))
+        if "${{" in name:
+            gaps.append(f"{job_id}: skipped whole, it reports as {name}")
+        if name == required:
+            gaps.append(f"{job_id}: skipped whole, it reports as the required {required} check")
+    return gaps
+
+
+@pytest.mark.parametrize("name", sorted(SKIPPED_WHOLE))
+def test_a_matrix_job_skipped_whole_reports_under_a_plain_name_of_its_own(name):
+    data = yaml.safe_load((WORKFLOWS / name).read_text())
+    assert skipped_whole_name_gaps(data, REQUIRED_CHECKS[name]) == []
+
+
+def test_a_skipped_matrix_job_with_a_template_or_the_required_name_is_reported():
+    """The control for the test above."""
+    data = _windows()
+    checks = data["jobs"]["checks"]
+    checks["name"] = "windows (${{ matrix.lane }})"
+    assert skipped_whole_name_gaps(data, "windows") == ["checks: skipped whole, it reports as windows (${{ matrix.lane }})"]
+    checks["name"] = "windows"
+    assert skipped_whole_name_gaps(data, "windows") == ["checks: skipped whole, it reports as the required windows check"]
 
 
 @pytest.mark.parametrize("name", TIERED)
@@ -1153,9 +1244,11 @@ def aggregate_gaps(data: dict, name: str) -> list[str]:
                                        ("skipped", "", " after a failed decision")):
             if passes({job_id: outcome}, decision):
                 gaps.append(f"passes when {job_id} was {outcome}{why}")
-        # A part with a decision of its own may be skipped when the change did not need it.
-        if job_id in reads and reads[job_id].replace("RESULT_", "NEEDED_", 1) in decisions \
-                and not passes({job_id: "skipped"}, "false"):
+        # A part with a decision of its own, or one its `if:` skips by the decision, may be
+        # skipped when the change did not need it.
+        decided = reads.get(job_id, "").replace("RESULT_", "NEEDED_", 1) in decisions \
+            or "needs.changes.outputs" in str(jobs[job_id].get("if", ""))
+        if job_id in reads and decided and not passes({job_id: "skipped"}, "false"):
             gaps.append(f"fails when {job_id} was skipped and the change did not need it")
     return gaps
 
@@ -1225,7 +1318,14 @@ def test_a_required_check_whose_step_lets_a_part_through_is_reported():
         "passes when checks was skipped after a failed decision",
     ]
     step["run"] = "raise SystemExit(1)"
-    assert aggregate_gaps(data, "windows") == ["fails when every part passed"]
+    assert aggregate_gaps(data, "windows") == [
+        "fails when every part passed",
+        "fails when checks was skipped and the change did not need it",
+    ]
+    # A part the decision skips whole, read without its decision, fails every change that skips it.
+    data = _windows()
+    del data["jobs"]["result"]["steps"][0]["env"]["NEEDED_checks"]
+    assert aggregate_gaps(data, "windows") == ["fails when checks was skipped and the change did not need it"]
     # A decision-skipped part whose decision read as 'true' must not pass skipped either.
     mac = yaml.safe_load((WORKFLOWS / "mac-launcher.yml").read_text())
     mac_step = mac["jobs"]["result"]["steps"][0]
@@ -1666,4 +1766,69 @@ def test_a_provenance_check_skipped_by_an_earlier_failure_is_reported():
     assert provenance_gaps(job) == [
         "check the bundled Python runs only if every check before it passed, or without its install",
         "check the embedded Postgres runs only if every check before it passed, or without its install",
+    ]
+
+
+#: What a provenance check step makes of each exit code of its checker: the step's own exit
+#: code and the one annotation it writes. 0 to 3 are the checkers' verdicts; 70 is a crashed
+#: checker (`scripts/freshness.py`); the rest stand for anything else, such as a killed one.
+PROVENANCE_EXITS = {
+    0: (0, "notice"), 1: (0, "warning"), 2: (1, "error"), 3: (0, "notice"),
+    70: (1, "error"), 4: (1, "error"), 127: (1, "error"), 137: (1, "error"),
+}
+
+
+def provenance_step_gaps(step: dict, scratch: Path) -> list[str]:
+    """How a provenance check step misreads its checker. Each exit code is replayed through
+    the step's own script, in the runner's default `bash -e`, with `python` standing in for
+    the checker: it prints a report line, an error line on stderr, and exits with the code."""
+    gaps = []
+    for code, (step_exit, level) in PROVENANCE_EXITS.items():
+        summary = scratch / f"summary-{code}"
+        summary.write_text("")
+        checker = f'python() {{ echo "report"; echo "Traceback: from the checker" >&2; return {code}; }}\n'
+        done = subprocess.run(["bash", "-e", "-c", checker + step["run"]], cwd=scratch,
+                              env={"PATH": os.environ["PATH"], "GITHUB_STEP_SUMMARY": str(summary)},
+                              capture_output=True, text=True, timeout=30, check=False)
+        levels = re.findall(r"^::(notice|warning|error)::", done.stdout, re.MULTILINE)
+        if (done.returncode, levels) != (step_exit, [level]):
+            gaps.append(f"{step['name']}: exit {code} ends the step {done.returncode} with {levels}")
+        elif "Traceback: from the checker" not in summary.read_text():
+            gaps.append(f"{step['name']}: exit {code} leaves the checker's stderr out of the summary")
+    return gaps
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a workflow step's shell runs on Linux runners")
+def test_each_provenance_check_step_reads_every_exit_code(tmp_path):
+    job = yaml.safe_load((WORKFLOWS / "vendored-provenance.yml").read_text())["jobs"]["check"]
+    steps = [step for step in job["steps"] if str(step.get("name", "")).startswith("check ")]
+    assert len(steps) == 3
+    assert [gap for step in steps for gap in provenance_step_gaps(step, tmp_path)] == []
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a workflow step's shell runs on Linux runners")
+def test_a_provenance_step_that_misreads_its_checker_is_reported(tmp_path):
+    """The control for the test above: no default branch, and stderr left out of the summary."""
+    step = {"name": "check x", "run": (
+        "set +e\n"
+        "python -m scripts.x | tee x.txt\n"
+        "code=${PIPESTATUS[0]}\n"
+        'cat x.txt >> "$GITHUB_STEP_SUMMARY"\n'
+        "case $code in\n"
+        '  0) echo "::notice::current" ;;\n'
+        '  1) echo "::warning::behind" ;;\n'
+        '  2) echo "::error::broken"; exit 1 ;;\n'
+        '  3) echo "::notice::unknown" ;;\n'
+        "esac\n"
+        "exit 0\n"
+    )}
+    assert provenance_step_gaps(step, tmp_path) == [
+        "check x: exit 0 leaves the checker's stderr out of the summary",
+        "check x: exit 1 leaves the checker's stderr out of the summary",
+        "check x: exit 2 leaves the checker's stderr out of the summary",
+        "check x: exit 3 leaves the checker's stderr out of the summary",
+        "check x: exit 70 ends the step 0 with []",
+        "check x: exit 4 ends the step 0 with []",
+        "check x: exit 127 ends the step 0 with []",
+        "check x: exit 137 ends the step 0 with []",
     ]

@@ -73,12 +73,10 @@ shared-company-no-open-roles = No open roles right now
 shared-company-view-profile = View profile
 
 ## patterns/Pager.tsx
-# kind=button
-shared-pager-prev = Previous
-# kind=label wording=as-is
-shared-pager-page-of = Page { $page } of { $pages }
-# kind=button wording=as-is
-shared-pager-next = Next
+# kind=label note="Names the row of page numbers for screen readers"
+shared-pager-label = Pages
+# kind=label note="A page number's name for screen readers; the button shows the number alone"
+shared-pager-page = Page { $page }
 
 ## ui/EChart.tsx
 # kind=label wording=as-is

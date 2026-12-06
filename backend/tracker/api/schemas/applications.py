@@ -13,7 +13,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from tracker.agents.pursuits import StepAction
+from tracker.agents.pursuits import CvAction, StepAction
 from tracker.api.schemas.base import Built
 from tracker.api.schemas.jobs import PursuitStage
 from tracker.api.schemas.text_class import text
@@ -162,6 +162,12 @@ class EventStep(Built):
     due: datetime | None
 
 
+class EventCv(Built):
+    action: CvAction
+    #: The file's name when the change was made.
+    filename: str = Field(json_schema_extra=text("content"))
+
+
 class ApplicationEvent(Built):
     kind: Literal["event"] = "event"
     id: int
@@ -171,10 +177,15 @@ class ApplicationEvent(Built):
     event_type: str = Field(json_schema_extra=text("code"))
     from_stage: PursuitStage | None
     to_stage: PursuitStage
-    #: The fields this write changed, by name; `steps` when it wrote a next step.
+    #: The fields this write changed, by name; `steps` when it wrote a next step,
+    #: `cv` when it changed the role's CV.
     changed: list[str]
     #: The next step this write added, changed, ticked, opened again or removed.
     step: EventStep | None = None
+    #: The change this write made to the role's CV: kept with the role, marked
+    #: sent (by the person, or by their move that applied), the mark taken
+    #: back, or discarded.
+    cv: EventCv | None = None
 
 
 ActivityItem = Annotated[ApplicationComment | ApplicationEvent, Field(discriminator="kind")]

@@ -54,7 +54,8 @@ class TrackedCompanyRow(Built):
 class MovedBoard(Built):
     """A careers page a company's roles moved to, verified to answer.
 
-    `roles` is what it lists now (None when its family is not counted here);
+    `roles` is what it lists now (None when it was not counted in full: its
+    family is not read here, or only part of it was read);
     `shared` how many of those RoleBand read at the company before. `found_by`:
     `page` the company's own careers page names it, `name` guessed from the
     company's name and its roles overlap, `address` the person gave it."""

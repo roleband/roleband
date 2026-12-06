@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { ApplicationCard } from "../../api";
 import { STAGE_LABEL } from "../../copy/vocabulary";
 import { useViewChoices } from "../../hooks/viewChoices";
@@ -13,6 +13,7 @@ import {
   applicationsColumnMenu,
 } from "../../copy/gen/applications";
 import { ApplicationTile } from "./ApplicationTile";
+import { useBoardTravel } from "./boardTravel";
 import { COLUMNS, byStage, type ColumnDef, type ColumnId } from "./board";
 import { columnName, readHiddenColumns, writeHiddenColumns } from "./columnView";
 import { VIEW_FILTERS, isFiltering, matches, quickCounts } from "./filters";
@@ -25,6 +26,13 @@ import { useCardDrag } from "./useCardDrag";
 import { stepColumns, useScrollEdges } from "./useScrollEdges";
 import { useStageAsk } from "./useStageAsk";
 import { useViewFilter } from "./useViewFilter";
+
+/** How long a moved card wears its mark in its new place, from the move:
+ *  the travel there (`--app-duration-slow`), a hold of 400 ms, and the fade
+ *  (`--app-duration-slow` again), as `.app-tile[data-landed]::after` plays
+ *  them in applications.css. Under reduced motion the mark holds as long and
+ *  goes at once. */
+const LANDED_MS = 260 + 400 + 260;
 
 /** One column's ⋯ menu. Hiding is the one thing it does; the last shown
  *  column cannot hide, so the board is never empty of columns. */
@@ -102,6 +110,16 @@ export function BoardView({ board, now }: {
   }, []);
   const edges = useScrollEdges(scrollNode);
   const focusAfter = useFocusAfter();
+  // A moved card leaves the column the person is looking at for a place its
+  // new column's order picks, so it wears the ring there for a moment.
+  const [landed, setLanded] = useState<{ jobId: number } | null>(null);
+  useEffect(() => {
+    if (!landed) return;
+    const timer = window.setTimeout(() => setLanded(null), LANDED_MS);
+    return () => window.clearTimeout(timer);
+  }, [landed]);
+  // A moved card is seen going to its new place (boardTravel.ts).
+  const travel = useBoardTravel(scroller);
   const besideCard = (jobId: number) => {
     const tile = scroller.current?.querySelector(`.app-tile[data-job-id="${jobId}"]`);
     const column = tile?.closest(".app-column");
@@ -110,19 +128,30 @@ export function BoardView({ board, now }: {
   };
   const moveKeepingFocus: typeof move = (card, stage, interview) => {
     const fallback = besideCard(card.job_id);
-    const follow = () => focusAfter(() => scroller.current?.querySelector<HTMLElement>(
-      `[data-drop-stage="${stage}"] .app-tile[data-job-id="${card.job_id}"] .app-tile-menu`,
-    ) ?? fallback);
+    // Focus follows the card only when the move takes it away: from the card
+    // itself, or from the menu or form that moved it, which close. A drag
+    // takes the focus from wherever it was (useCardDrag), so after a move made
+    // by pointer no control holds it, and no key pressed next lights a ring.
+    const active = document.activeElement;
+    const keep = active != null && active !== document.body
+      && (active.closest(`.app-tile[data-job-id="${card.job_id}"]`) != null || active.closest('[role="dialog"]') != null);
+    const follow = () => {
+      setLanded({ jobId: card.job_id });
+      if (keep) focusAfter(() => scroller.current?.querySelector<HTMLElement>(
+        `[data-drop-stage="${stage}"] .app-tile[data-job-id="${card.job_id}"] .app-tile-menu`,
+      ) ?? fallback);
+    };
+    const settled = travel.hold(card.job_id, { defer: interview != null });
     // A move that asks for an interview waits in its form, which keeps focus
     // until the move lands; only then does focus follow the card.
     if (!interview) {
       follow();
-      return move(card, stage);
+      return move(card, stage).finally(settled);
     }
     return move(card, stage, interview).then((moved) => {
       if (moved) follow();
       return moved;
-    });
+    }).finally(settled);
   };
   const removeKeepingFocus = (card: ApplicationCard) => {
     const fallback = besideCard(card.job_id);
@@ -139,7 +168,12 @@ export function BoardView({ board, now }: {
 
   const { ask, dialog } = useStageAsk(moveKeepingFocus);
   // A drop is a move like the menu's, and asks for the same.
-  const { drag, handlers } = useCardDrag(scroller, ask);
+  const { drag, handlers } = useCardDrag(scroller, ask, (card) => travel.hold(card.job_id, { carried: true })());
+  // A card taken in hand mid-journey stays under the pointer.
+  const carrying = drag?.jobId;
+  useLayoutEffect(() => {
+    if (carrying != null) travel.stop(carrying);
+  }, [carrying, travel]);
   /** The stage a drop now would move the dragged card to. */
   const landing = drag && drag.target !== drag.stage ? drag.target : null;
 
@@ -236,6 +270,7 @@ export function BoardView({ board, now }: {
                                   drag={handlers(card)}
                                   dragged={drag?.jobId === card.job_id ? drag : null}
                                   match={filtering && highlight ? hits(card) : undefined}
+                                  landed={landed?.jobId === card.job_id}
                                 />
                               ))}
                             </div>
