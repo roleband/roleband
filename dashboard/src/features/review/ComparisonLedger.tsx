@@ -1,4 +1,4 @@
-import { Button } from "../../ui/Button";
+import { Button, buttonClasses } from "../../ui/Button";
 import { Fragment, useEffect, useState } from "react";
 import type { Job } from "../../api";
 import { BAND_LABEL, WORKPLACE_LABEL, fmtCompIn, fmtDate, relDays } from "../../format";
@@ -160,7 +160,7 @@ function ComparisonLedgerLinks({ pair }: { pair: readonly [Job, Job] }) {
       {pair.map((job, i) => (
         <td key={job.id} role="cell">
           <JobLinkRow
-            className="ui-btn ui-btn-ghost ui-btn-sm"
+            className={buttonClasses("ghost", "sm")}
             jobId={job.id}
             company={job.company}
             onOpen={openJob}
