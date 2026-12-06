@@ -1,0 +1,333 @@
+"""Ask each posting the person tracks whether its provider still has it.
+
+The roster reads a company's whole listing once a day, and a closing needs two
+complete listings `closure_second_miss_min_hours` apart, so a posting that came
+down is noticed between twenty and forty-eight hours later. The postings a
+person is actually working on are few, and three providers answer about a
+single posting directly, so those can be asked about four times a day for a
+fraction of a listing read.
+
+This pass asks, and records the answer. It has no authority over a posting's
+status: `jobs.status` has one writer (`close_missing`, behind a complete
+listing), and nothing here touches it, nor the scan's bookkeeping, nor a
+notification. What it writes is `posting_check`, one row per posting, so the
+streak a later closing would rest on is already being gathered and measured
+while a mistake is invisible to the person.
+
+The queue is the person's tracked postings (`notifications/tracked`), not the
+follow roster. A posting at a company they no longer follow is in it: nothing
+else reads that posting at all, which is the worst form of a role's state
+going stale, and it is the person's own tracked role. The source policy still
+decides every ask (`collection_access`), so a walled provider is asked only
+with the user's consent and a denied one never.
+
+Transactions: as the posting-page drain, no ask holds one. The due rows are
+selected, the transaction ends, each company is asked, and each posting's row
+is written and committed on its own.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from tracker.config import Settings, get_settings
+from tracker.connectors import (
+    ADAPTER_REGISTRY,
+    BaseAdapter,
+    BreakerPool,
+    RateLimiterPool,
+    build_adapter,
+)
+from tracker.db.models import Job, PostingCheck, TrackedCompany
+from tracker.notifications.tracked import tracked_job_ids
+from tracker.schema import CheckEvidence, CheckRequest, PostingAnswer, PostingLiveness
+from tracker.source_policy import collection_access
+
+logger = logging.getLogger(__name__)
+
+#: The sources that answer about one posting: every connector that overrides
+#: `BaseAdapter.check_postings`. Derived, as `PAGE_PROVIDERS` is, so a
+#: connector joins the sweep by implementing the ask.
+CHECK_PROVIDERS: tuple[str, ...] = tuple(
+    sorted(
+        name
+        for name, cls in ADAPTER_REGISTRY.items()
+        if cls.check_postings is not BaseAdapter.check_postings
+    )
+)
+
+
+def check_company(row: TrackedCompany | None) -> bool:
+    """May this company be asked about one of its postings now?
+
+    The source policy's one decision, and a connector that can answer. Unlike
+    every scan gate, this does NOT require an enabled, active company: a
+    tracked posting at a company the person stopped following is exactly the
+    posting no listing read reaches, so leaving it out would leave the gap this
+    pass exists to close. What the person still tracks is theirs; what the
+    provider allows is `collection_access`'s to decide, as everywhere else.
+    """
+    if row is None or row.adapter not in CHECK_PROVIDERS:
+        return False
+    return not collection_access(
+        row.adapter, company=row.slug, consent=row.consent_fingerprint
+    ).denied
+
+
+@dataclass(frozen=True)
+class _Target:
+    """What building the adapter needs, copied off the company row so no ask
+    touches the ORM, or its transaction, across a request."""
+
+    slug: str
+    adapter: str
+    board_token: str | None
+    board_region: str | None
+    consent: str | None
+
+    @classmethod
+    def of(cls, row: TrackedCompany) -> _Target:
+        assert row.adapter is not None  # `check_company` admitted it
+        return cls(row.slug, row.adapter, row.board_token, row.board_region, row.consent_fingerprint)
+
+
+@dataclass(frozen=True)
+class DuePosting:
+    """One posting to ask about, and what the roster can say about it."""
+
+    job_id: int
+    company: str
+    posting_id: str
+    provider: str
+    #: The row's status when it was selected, so a GONE answer about a posting
+    #: the roster still calls open is counted as the gap it measures.
+    status: str
+    #: Whether a listing read reaches this company at all. False is the case
+    #: no closure path can ever close, however long it waits.
+    on_roster: bool
+
+
+async def _targets(session: AsyncSession) -> dict[str, _Target]:
+    rows = (
+        await session.scalars(
+            select(TrackedCompany).where(TrackedCompany.adapter.in_(CHECK_PROVIDERS))
+        )
+    ).all()
+    return {row.slug: _Target.of(row) for row in rows if check_company(row)}
+
+
+async def due_postings(
+    session: AsyncSession, *, limit: int, now: datetime | None = None
+) -> list[DuePosting]:
+    """The postings due an ask, oldest answer first, bounded by `limit`.
+
+    Due is "never asked, or `next_due_at` has passed". A posting never asked
+    goes first, so a set larger than one pass's budget is worked through
+    instead of the same head being asked every time.
+    """
+    at = now or datetime.now(UTC)
+    tracked = await tracked_job_ids(session)
+    if not tracked:
+        return []
+    targets = await _targets(session)
+    if not targets:
+        return []
+    rows = (
+        await session.execute(
+            select(
+                Job.id,
+                Job.company,
+                Job.source_facts["posting_id"].astext,
+                Job.source_facts["provider"].astext,
+                Job.status,
+                TrackedCompany.enabled,
+                TrackedCompany.status,
+                PostingCheck.next_due_at,
+            )
+            .join(TrackedCompany, TrackedCompany.slug == Job.company)
+            .outerjoin(PostingCheck, PostingCheck.job_id == Job.id)
+            .where(
+                Job.id.in_(tracked),
+                Job.company.in_(list(targets)),
+                # The posting's own provider, not the company's current
+                # binding: a rebinding leaves rows whose id the new provider
+                # would not recognise.
+                Job.source_facts["provider"].astext == TrackedCompany.adapter,
+                Job.source_facts["posting_id"].astext != "",
+                or_(PostingCheck.next_due_at.is_(None), PostingCheck.next_due_at <= at),
+            )
+            .order_by(PostingCheck.next_due_at.asc().nulls_first(), Job.id)
+            .limit(limit)
+        )
+    ).all()
+    return [
+        DuePosting(
+            job_id=job_id,
+            company=company,
+            posting_id=posting_id,
+            provider=provider,
+            status=status,
+            on_roster=bool(enabled) and company_status == "active",
+        )
+        for job_id, company, posting_id, provider, status, enabled, company_status, _ in rows
+    ]
+
+
+async def _ask(
+    target: _Target,
+    postings: list[CheckRequest],
+    *,
+    limiter_pool: RateLimiterPool,
+    breaker_pool: BreakerPool,
+) -> dict[int, PostingAnswer]:
+    """One company's postings, asked about behind the shared pacer. Never
+    raises: an exception of ours (a transport error after retries, an open
+    circuit, a body we could not read) is an answer we did not get, which is
+    UNKNOWN for every posting in the batch and touches no streak."""
+    try:
+        adapter = build_adapter(
+            target.slug,
+            target.adapter,
+            target.board_token,
+            board_region=target.board_region,
+            limiter_pool=limiter_pool,
+            breaker_pool=breaker_pool,
+            # The adapter re-checks the policy on entry: it must see the
+            # consent the gate saw.
+            consent=target.consent,
+        )
+        async with adapter:
+            return await adapter.check_postings(postings)
+    except Exception as exc:  # noqa: BLE001 - one company's ask is best effort
+        logger.warning("posting check failed for %s: %s", target.slug, exc)
+        return {}
+
+
+def _next_due(answer: PostingAnswer, failures: int, settings: Settings) -> datetime:
+    """When this posting is asked about again: the cadence after an answer, and
+    a failure's own backoff after none, so a source having a bad hour is not
+    asked sixty times in it."""
+    cadence = timedelta(seconds=settings.posting_check_cadence_seconds)
+    if answer.liveness is not PostingLiveness.UNKNOWN:
+        return answer.observed_at + cadence
+    backoff = timedelta(hours=settings.posting_check_retry_hours) * max(1, failures)
+    return answer.observed_at + min(backoff, cadence)
+
+
+def apply_answer(row: PostingCheck, answer: PostingAnswer, settings: Settings) -> None:
+    """Write one answer into the posting's row.
+
+    An answer we did not get records the failure and moves the next ask, and
+    leaves the streak exactly as it was: UNKNOWN is a fact about us, and a
+    streak is what a closing would rest on. A LISTED answer ends a streak,
+    which is how a posting that came back is not closed by a stale one.
+    """
+    row.checked_at = answer.observed_at
+    row.evidence = answer.evidence.value
+    if answer.liveness is PostingLiveness.UNKNOWN:
+        row.failures += 1
+        # The liveness column keeps the last thing we established, so a row
+        # never reads as "gone" because an ask failed.
+        row.liveness = row.liveness or PostingLiveness.UNKNOWN.value
+    else:
+        row.failures = 0
+        row.liveness = answer.liveness.value
+        if answer.liveness is PostingLiveness.GONE:
+            row.gone_streak += 1
+            row.gone_since = row.gone_since or answer.observed_at
+        else:
+            row.gone_streak = 0
+            row.gone_since = None
+    row.next_due_at = _next_due(answer, row.failures, settings)
+
+
+async def sweep_postings(
+    session: AsyncSession, *, limit: int | None = None, now: datetime | None = None
+) -> dict[str, int]:
+    """Ask about the due tracked postings, committing each row on its own.
+
+    Answers nothing about any posting's status. The counts it returns are the
+    measurement this stage exists for: how many postings a provider says are
+    gone while the roster still has them open, and how many of those sit at a
+    company no listing read reaches at all.
+    """
+    settings = get_settings()
+    budget = settings.posting_checks_per_run if limit is None else limit
+    counts = {
+        "asked": 0,
+        "listed": 0,
+        "gone": 0,
+        "unknown": 0,
+        "unanswered": 0,
+        "gone_while_open": 0,
+        "gone_off_roster": 0,
+    }
+    if budget <= 0:
+        return counts
+    due = await due_postings(session, limit=budget, now=now)
+    if not due:
+        return counts
+    targets = await _targets(session)
+    by_company: dict[str, list[DuePosting]] = defaultdict(list)
+    for item in due:
+        by_company[item.company].append(item)
+    # Nothing is held across the asks below (see the module docstring).
+    await session.commit()
+    # One pacer and one breaker per host for the whole sweep, as the scans and
+    # the page drain: a streak of failures at one provider stops the sweep
+    # asking it instead of spending every posting's retries on it.
+    limiter_pool, breaker_pool = RateLimiterPool(), BreakerPool()
+    for company, items in by_company.items():
+        target = targets.get(company)
+        if target is None:
+            counts["unanswered"] += len(items)
+            continue
+        answers = await _ask(
+            target,
+            [CheckRequest(job_id=item.job_id, posting_id=item.posting_id) for item in items],
+            limiter_pool=limiter_pool,
+            breaker_pool=breaker_pool,
+        )
+        asked_at = datetime.now(UTC)
+        for item in items:
+            answer = answers.get(item.job_id)
+            if answer is None:
+                # The company was asked and this posting was not among the
+                # answers (a whole batch that failed, or a provider that left
+                # it out). Recorded as an answer we did not get, so the row
+                # backs off: without it a provider having a bad day would take
+                # the whole budget on the same postings every pass.
+                counts["unanswered"] += 1
+                answer = PostingAnswer.unknown(asked_at)
+            else:
+                counts["asked"] += 1
+                counts[answer.liveness.value] += 1
+                if answer.liveness is PostingLiveness.GONE and item.status == "open":
+                    counts["gone_while_open"] += 1
+                    if not item.on_roster:
+                        counts["gone_off_roster"] += 1
+            row = await session.get(PostingCheck, item.job_id, with_for_update=True)
+            if row is None:
+                row = PostingCheck(
+                    job_id=item.job_id,
+                    provider=item.provider,
+                    liveness=PostingLiveness.UNKNOWN.value,
+                    evidence=CheckEvidence.NO_ANSWER.value,
+                    checked_at=answer.observed_at,
+                    next_due_at=answer.observed_at,
+                    # Written before the row is flushed, so the column
+                    # defaults have not run: `apply_answer` counts from here.
+                    gone_streak=0,
+                    failures=0,
+                )
+                session.add(row)
+            apply_answer(row, answer, settings)
+            await session.commit()
+    logger.info("posting checks: %s", counts)
+    return counts

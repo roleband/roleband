@@ -53,7 +53,7 @@ complete listing validates it, exactly as for any rebind.
 from __future__ import annotations
 
 import re
-from collections.abc import AsyncIterator, Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from urllib.parse import unquote, urlsplit
@@ -73,8 +73,12 @@ from tracker.connectors.sdk import Capabilities, FetchRequest
 from tracker.platform.util import clean_location, parse_datetime
 from tracker.schema import (
     AccessSurface,
+    CheckEvidence,
+    CheckRequest,
     CompensationFacts,
     EmploymentType,
+    PostingAnswer,
+    PostingLiveness,
     RawJob,
     RetrievalState,
     SourceJobFacts,
@@ -894,6 +898,53 @@ class SmartRecruitersApiAdapter(_SmartRecruitersBase):
                 locations=places,
             ),
         )
+
+    async def check_postings(self, postings: Sequence[CheckRequest]) -> dict[int, PostingAnswer]:
+        """Ask the Posting API about each posting, one paced request each.
+
+        The route states the posting's own `active` field, which is the
+        provider's word for whether the employer still has it up, so a 200
+        answers as plainly as a 404 does. Only this adapter implements the ask:
+        the route is walled (`source_review`), and a company reaches it only
+        with its user's consent, which `collection_access` decides. The
+        published board (`smartrecruiters`) has no measured per-posting signal
+        of its own and stays out of the sweep.
+        """
+        answers: dict[int, PostingAnswer] = {}
+        root = _API_POSTINGS.format(token=self._token())
+        for posting in postings:
+            resp = await self.context.fetch(
+                FetchRequest(url=f"{root}/{posting.posting_id}", source_key=self.company)
+            )
+            at = datetime.now(UTC)
+            if resp.status in (404, 410):
+                answers[posting.job_id] = PostingAnswer(
+                    liveness=PostingLiveness.GONE, evidence=CheckEvidence.API_GONE, observed_at=at
+                )
+                continue
+            if resp.status != 200:
+                answers[posting.job_id] = PostingAnswer.unknown(at)
+                continue
+            data = resp.json()
+            active = data.get("active") if isinstance(data, dict) else None
+            if active is None:
+                # The field the ask rests on is not there: a payload we do not
+                # recognise says nothing about the posting.
+                self.drift.note("posting detail states no 'active'", req=posting.posting_id)
+                answers[posting.job_id] = PostingAnswer.unknown(at)
+            elif active:
+                answers[posting.job_id] = PostingAnswer(
+                    liveness=PostingLiveness.LISTED,
+                    evidence=CheckEvidence.ACTIVE_TRUE,
+                    observed_at=at,
+                )
+            else:
+                answers[posting.job_id] = PostingAnswer(
+                    liveness=PostingLiveness.GONE,
+                    evidence=CheckEvidence.ACTIVE_FALSE,
+                    observed_at=at,
+                )
+        return answers
 
     async def hydrate(self, job: RawJob) -> None:
         resp = await self.context.fetch(

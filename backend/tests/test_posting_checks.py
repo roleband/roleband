@@ -1,0 +1,448 @@
+"""Asking a tracked posting's own provider whether it is still there.
+
+The pass records answers and nothing else: no closing, no notification, no
+touch of a scan's bookkeeping. These tests hold the three things that make it
+safe to run while nobody sees it, then each provider's reading of its own
+payloads.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+import httpx
+import pytest
+from sqlalchemy import select
+
+from tests.factories import make_job
+from tracker.config import get_settings
+from tracker.connectors import build_adapter
+from tracker.db.models import Favorite, Job, JobLifecycleEvent, PostingCheck, TrackedCompany
+from tracker.schema import (
+    AccessSurface,
+    CheckEvidence,
+    CheckRequest,
+    PostingAnswer,
+    PostingLiveness,
+    SourceJobFacts,
+)
+from tracker.source_review import SOURCE_REVIEWS
+from tracker.supervisor.results import summarize
+from tracker.workflows.posting_checks import (
+    CHECK_PROVIDERS,
+    apply_answer,
+    check_company,
+    due_postings,
+    sweep_postings,
+)
+
+NOW = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
+
+
+def _company(slug: str, adapter: str = "greenhouse", **over) -> TrackedCompany:
+    row = {
+        "slug": slug, "display": slug.title(), "adapter": adapter, "board_token": slug,
+        "status": "active", "enabled": True,
+    }
+    row.update(over)
+    return TrackedCompany(**row)
+
+
+def _facts(posting_id: str, provider: str = "greenhouse") -> dict:
+    return SourceJobFacts(
+        provider=provider,
+        access_surface=AccessSurface.PUBLIC_API,
+        tenant_identity="board",
+        posting_id=posting_id,
+    ).as_dict()
+
+
+def _job(slug: str, key: str, posting_id: str, *, provider: str = "greenhouse", **over) -> Job:
+    return make_job(
+        key, company=slug, dedupe_key=f"{slug}:{key}",
+        source_facts=_facts(posting_id, provider), **over,
+    )
+
+
+async def _tracked(session, *jobs: Job) -> None:
+    """Star each posting, which is what puts it in the sweep's queue."""
+    session.add_all(jobs)
+    await session.flush()
+    session.add_all([Favorite(job_id=job.id) for job in jobs])
+    await session.commit()
+
+
+# --------------------------------------------------------------------------- #
+# What may be asked at all
+# --------------------------------------------------------------------------- #
+
+
+def test_the_sweep_asks_only_sources_that_answer_about_one_posting():
+    assert CHECK_PROVIDERS == ("ashby", "greenhouse", "smartrecruiters_api")
+
+
+def test_no_user_directed_source_is_asked_in_the_background():
+    directed = [
+        name for name in CHECK_PROVIDERS
+        if (review := SOURCE_REVIEWS.get(name)) is not None and review.user_directed
+    ]
+    assert directed == [], (
+        "a source a person must reach themselves cannot be read by a timer"
+    )
+
+
+def test_a_walled_company_without_consent_is_never_asked():
+    walled = _company("google", adapter="greenhouse", consent_fingerprint=None)
+    assert check_company(walled) is False, "the wall holds whatever the queue says"
+
+
+def test_a_company_the_person_stopped_following_is_still_asked():
+    # The case no listing read reaches: unfollowing ends every scan of the
+    # company, so without this the posting's state would never change again.
+    assert check_company(_company("figma", enabled=False)) is True
+    assert check_company(_company("figma", status="paused")) is True
+    assert check_company(_company("figma", adapter="workday")) is False
+    assert check_company(None) is False
+
+
+# --------------------------------------------------------------------------- #
+# The queue
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.asyncio
+async def test_the_queue_is_what_the_person_tracks_including_at_an_unfollowed_company(db_session):
+    db_session.add_all([_company("figma"), _company("opentable", enabled=False)])
+    starred = _job("figma", "starred", "1001")
+    unfollowed = _job("opentable", "unfollowed", "2001")
+    await _tracked(db_session, starred, unfollowed)
+    db_session.add(_job("figma", "not-tracked", "1002"))
+    await db_session.commit()
+
+    due = await due_postings(db_session, limit=10, now=NOW)
+    assert {item.posting_id for item in due} == {"1001", "2001"}
+    assert {item.on_roster for item in due} == {True, False}
+
+
+@pytest.mark.asyncio
+async def test_a_posting_asked_about_recently_waits_for_its_next_turn(db_session):
+    db_session.add(_company("figma"))
+    job = _job("figma", "asked", "1001")
+    await _tracked(db_session, job)
+    db_session.add(PostingCheck(
+        job_id=job.id, provider="greenhouse", checked_at=NOW,
+        liveness=PostingLiveness.LISTED.value, evidence=CheckEvidence.API_SERVED.value,
+        gone_streak=0, failures=0, next_due_at=NOW + timedelta(hours=6),
+    ))
+    await db_session.commit()
+
+    assert await due_postings(db_session, limit=10, now=NOW) == []
+    assert len(await due_postings(db_session, limit=10, now=NOW + timedelta(hours=7))) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_posting_whose_provider_changed_is_not_asked_with_the_old_id(db_session):
+    db_session.add(_company("figma", adapter="ashby"))
+    await _tracked(db_session, _job("figma", "rebound", "1001", provider="greenhouse"))
+    assert await due_postings(db_session, limit=10, now=NOW) == []
+
+
+# --------------------------------------------------------------------------- #
+# What one answer does to a row
+# --------------------------------------------------------------------------- #
+
+
+def _row(**over) -> PostingCheck:
+    row = {
+        "job_id": 1, "provider": "greenhouse", "checked_at": NOW - timedelta(hours=6),
+        "liveness": PostingLiveness.LISTED.value, "evidence": CheckEvidence.API_SERVED.value,
+        "gone_streak": 0, "failures": 0, "next_due_at": NOW,
+    }
+    row.update(over)
+    return PostingCheck(**row)
+
+
+def test_a_gone_answer_starts_a_streak_and_dates_it():
+    row = _row()
+    apply_answer(row, PostingAnswer(PostingLiveness.GONE, CheckEvidence.API_GONE, NOW), get_settings())
+    assert (row.gone_streak, row.gone_since) == (1, NOW)
+
+    later = NOW + timedelta(hours=6)
+    apply_answer(row, PostingAnswer(PostingLiveness.GONE, CheckEvidence.API_GONE, later), get_settings())
+    assert (row.gone_streak, row.gone_since) == (2, NOW), (
+        "the streak dates from its first answer, which is what a closing cites"
+    )
+
+
+def test_a_posting_that_is_back_ends_its_streak():
+    row = _row(gone_streak=2, gone_since=NOW - timedelta(days=1), liveness=PostingLiveness.GONE.value)
+    apply_answer(
+        row, PostingAnswer(PostingLiveness.LISTED, CheckEvidence.LISTED_IN_FEED, NOW), get_settings()
+    )
+    assert (row.gone_streak, row.gone_since, row.liveness) == (0, None, "listed")
+
+
+def test_an_answer_we_did_not_get_touches_no_streak_and_backs_off():
+    row = _row(gone_streak=1, gone_since=NOW - timedelta(hours=6), liveness=PostingLiveness.GONE.value)
+    apply_answer(row, PostingAnswer.unknown(NOW), get_settings())
+    assert (row.gone_streak, row.gone_since) == (1, NOW - timedelta(hours=6))
+    assert row.liveness == "gone", "a failed ask never reads as an answer"
+    assert row.next_due_at == NOW + timedelta(hours=1)
+
+    apply_answer(row, PostingAnswer.unknown(NOW), get_settings())
+    assert (row.failures, row.next_due_at) == (2, NOW + timedelta(hours=2))
+
+
+def test_the_backoff_never_passes_the_cadence():
+    row = _row(failures=20)
+    apply_answer(row, PostingAnswer.unknown(NOW), get_settings())
+    cadence = timedelta(seconds=get_settings().posting_check_cadence_seconds)
+    assert row.next_due_at == NOW + cadence
+
+
+# --------------------------------------------------------------------------- #
+# Each provider's reading of its own payload
+# --------------------------------------------------------------------------- #
+
+
+def _adapter(slug: str, adapter: str, handler, monkeypatch):
+    monkeypatch.setattr(
+        "tracker.connectors.listing.base.make_tier_client",
+        lambda *a, **k: httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    monkeypatch.setattr(get_settings(), "scraper_min_delay_seconds", 0)
+    monkeypatch.setattr(get_settings(), "scraper_max_retries", 0)
+    return build_adapter(slug, adapter, slug, consent="robots:agreed")
+
+
+@pytest.mark.parametrize(
+    ("status", "liveness", "evidence"),
+    [
+        (404, PostingLiveness.GONE, CheckEvidence.API_GONE),
+        (410, PostingLiveness.GONE, CheckEvidence.API_GONE),
+        (200, PostingLiveness.LISTED, CheckEvidence.API_SERVED),
+        (429, PostingLiveness.UNKNOWN, CheckEvidence.NO_ANSWER),
+        (503, PostingLiveness.UNKNOWN, CheckEvidence.NO_ANSWER),
+    ],
+)
+@pytest.mark.asyncio
+async def test_greenhouse_reads_its_posting_route(status, liveness, evidence, monkeypatch):
+    async def handler(request):
+        return httpx.Response(status, json={"id": 1001} if status == 200 else {})
+
+    adapter = _adapter("figma", "greenhouse", handler, monkeypatch)
+    async with adapter:
+        answers = await adapter.check_postings([CheckRequest(job_id=7, posting_id="1001")])
+    assert (answers[7].liveness, answers[7].evidence) == (liveness, evidence)
+
+
+@pytest.mark.parametrize(
+    ("body", "liveness", "evidence"),
+    [
+        ({"active": False}, PostingLiveness.GONE, CheckEvidence.ACTIVE_FALSE),
+        ({"active": True}, PostingLiveness.LISTED, CheckEvidence.ACTIVE_TRUE),
+        ({"id": "x"}, PostingLiveness.UNKNOWN, CheckEvidence.NO_ANSWER),
+    ],
+)
+@pytest.mark.asyncio
+async def test_smartrecruiters_reads_the_active_field(body, liveness, evidence, monkeypatch):
+    async def handler(request):
+        return httpx.Response(200, json=body)
+
+    adapter = _adapter("servicenow", "smartrecruiters_api", handler, monkeypatch)
+    async with adapter:
+        answers = await adapter.check_postings([CheckRequest(job_id=7, posting_id="abc")])
+    assert (answers[7].liveness, answers[7].evidence) == (liveness, evidence)
+
+
+@pytest.mark.asyncio
+async def test_ashby_answers_for_a_whole_board_from_one_request(monkeypatch):
+    asked = []
+
+    async def handler(request):
+        asked.append(str(request.url))
+        return httpx.Response(200, json={"jobs": [
+            {"id": "a", "title": "One"},
+            # Not shown on the board, still reachable by its own link: there,
+            # as far as the employer is concerned.
+            {"id": "b", "title": "Two", "isListed": False},
+        ]})
+
+    adapter = _adapter("openai", "ashby", handler, monkeypatch)
+    async with adapter:
+        answers = await adapter.check_postings([
+            CheckRequest(job_id=1, posting_id="a"),
+            CheckRequest(job_id=2, posting_id="b"),
+            CheckRequest(job_id=3, posting_id="c"),
+        ])
+    assert len(asked) == 1, "one board read answers for every posting on it"
+    assert answers[1].liveness is PostingLiveness.LISTED
+    assert answers[2].liveness is PostingLiveness.LISTED
+    assert (answers[3].liveness, answers[3].evidence) == (
+        PostingLiveness.GONE, CheckEvidence.ABSENT_FROM_FEED,
+    )
+
+
+@pytest.mark.parametrize("body", [{"nothing": []}, {}])
+@pytest.mark.asyncio
+async def test_a_board_body_we_cannot_read_concludes_nothing_about_any_posting(body, monkeypatch):
+    async def handler(request):
+        return httpx.Response(200, json=body)
+
+    adapter = _adapter("openai", "ashby", handler, monkeypatch)
+    async with adapter:
+        answers = await adapter.check_postings([CheckRequest(job_id=1, posting_id="a")])
+    assert answers == {}, "an unreadable feed must not read as a board of gone postings"
+
+
+@pytest.mark.asyncio
+async def test_an_empty_board_is_an_answer_about_its_postings(monkeypatch):
+    async def handler(request):
+        return httpx.Response(200, json={"jobs": []})
+
+    adapter = _adapter("openai", "ashby", handler, monkeypatch)
+    async with adapter:
+        answers = await adapter.check_postings([CheckRequest(job_id=1, posting_id="a")])
+    assert answers[1].liveness is PostingLiveness.GONE
+
+
+@pytest.mark.asyncio
+async def test_a_board_that_does_not_answer_concludes_nothing(monkeypatch):
+    async def handler(request):
+        return httpx.Response(503, json={})
+
+    adapter = _adapter("openai", "ashby", handler, monkeypatch)
+    async with adapter:
+        assert await adapter.check_postings([CheckRequest(job_id=1, posting_id="a")]) == {}
+
+
+# --------------------------------------------------------------------------- #
+# The sweep
+# --------------------------------------------------------------------------- #
+
+
+@pytest.fixture
+def board(monkeypatch):
+    """Greenhouse answering 404 for the postings named `gone`."""
+    state = type("Board", (), {"asked": [], "gone": {"2001"}})()
+
+    async def handler(request):
+        posting_id = request.url.path.rsplit("/", 1)[-1]
+        state.asked.append(posting_id)
+        if posting_id in state.gone:
+            return httpx.Response(404, json={})
+        return httpx.Response(200, json={"id": posting_id})
+
+    monkeypatch.setattr(
+        "tracker.connectors.listing.base.make_tier_client",
+        lambda *a, **k: httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    monkeypatch.setattr(get_settings(), "scraper_min_delay_seconds", 0)
+    monkeypatch.setattr(get_settings(), "scraper_max_retries", 0)
+    return state
+
+
+@pytest.mark.asyncio
+async def test_the_sweep_records_answers_and_changes_no_posting(db_session, board):
+    db_session.add_all([_company("figma"), _company("opentable", enabled=False)])
+    listed = _job("figma", "listed", "1001")
+    gone = _job("opentable", "gone", "2001")
+    await _tracked(db_session, listed, gone)
+
+    counts = await sweep_postings(db_session, limit=10, now=NOW)
+    assert counts["asked"] == 2
+    assert (counts["listed"], counts["gone"]) == (1, 1)
+    # The measurement this stage exists for: the roster still calls the
+    # posting open, and at an unfollowed company it always will.
+    assert (counts["gone_while_open"], counts["gone_off_roster"]) == (1, 1)
+
+    for job in (listed, gone):
+        row = await db_session.get(Job, job.id, populate_existing=True)
+        assert (row.status, row.closed_at, row.closure_basis) == ("open", None, None)
+    assert (await db_session.scalars(select(JobLifecycleEvent))).all() == []
+
+    checks = {
+        row.job_id: row
+        for row in (await db_session.scalars(select(PostingCheck))).all()
+    }
+    assert checks[gone.id].liveness == "gone"
+    assert checks[gone.id].gone_streak == 1 and checks[gone.id].gone_since == checks[gone.id].checked_at
+    assert checks[listed.id].liveness == "listed" and checks[listed.id].gone_streak == 0
+    assert checks[listed.id].next_due_at == checks[listed.id].checked_at + timedelta(hours=6)
+
+
+@pytest.mark.asyncio
+async def test_the_sweep_asks_no_more_than_its_budget_and_works_through_the_queue(db_session, board):
+    db_session.add(_company("figma"))
+    jobs = [_job("figma", f"p{n}", f"10{n:02d}") for n in range(5)]
+    await _tracked(db_session, *jobs)
+
+    assert (await sweep_postings(db_session, limit=2, now=NOW))["asked"] == 2
+    assert len(board.asked) == 2
+    # The two answered are no longer due, so the next pass takes the others.
+    assert (await sweep_postings(db_session, limit=2, now=NOW))["asked"] == 2
+    assert len(set(board.asked)) == 4
+    assert (await sweep_postings(db_session, limit=0, now=NOW))["asked"] == 0
+    assert len(board.asked) == 4, "a budget of none sends no request"
+
+
+@pytest.mark.asyncio
+async def test_a_company_the_policy_refuses_is_not_asked(db_session, board):
+    db_session.add(_company("google"))
+    await _tracked(db_session, _job("google", "walled", "9001"))
+    assert (await sweep_postings(db_session, limit=10, now=NOW))["asked"] == 0
+    assert board.asked == []
+    assert (await db_session.scalars(select(PostingCheck))).all() == []
+
+
+@pytest.mark.asyncio
+async def test_a_board_that_answers_nothing_still_backs_its_postings_off(db_session, monkeypatch):
+    async def handler(request):
+        return httpx.Response(503, json={})
+
+    monkeypatch.setattr(
+        "tracker.connectors.listing.base.make_tier_client",
+        lambda *a, **k: httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    monkeypatch.setattr(get_settings(), "scraper_min_delay_seconds", 0)
+    monkeypatch.setattr(get_settings(), "scraper_max_retries", 0)
+    db_session.add(_company("openai", adapter="ashby"))
+    job = _job("openai", "no-answer", "a", provider="ashby")
+    await _tracked(db_session, job)
+
+    counts = await sweep_postings(db_session, limit=10, now=NOW)
+    assert (counts["asked"], counts["unanswered"]) == (0, 1)
+    row = await db_session.get(PostingCheck, job.id)
+    assert (row.failures, row.gone_streak) == (1, 0)
+    # Without a row the posting would be due again at once, and a provider
+    # having a bad day would take every pass's whole budget.
+    assert await due_postings(db_session, limit=10, now=row.checked_at) == []
+
+
+def test_a_pass_with_nothing_due_says_so_rather_than_reading_as_work():
+    assert summarize("posting_checks", 0, {"asked": 0, "unanswered": 0})["kind"] == "nothing_due"
+    assert summarize("posting_checks", 0, {"asked": 2, "gone": 1}) == {
+        "kind": "ran", "links": {"asked": 2, "gone": 1},
+    }
+    assert summarize("posting_checks", 1, None)["kind"] == "failed"
+
+
+@pytest.mark.asyncio
+async def test_a_provider_having_a_bad_hour_is_recorded_as_no_answer(db_session, monkeypatch):
+    async def handler(request):
+        return httpx.Response(503, json={})
+
+    monkeypatch.setattr(
+        "tracker.connectors.listing.base.make_tier_client",
+        lambda *a, **k: httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    monkeypatch.setattr(get_settings(), "scraper_min_delay_seconds", 0)
+    monkeypatch.setattr(get_settings(), "scraper_max_retries", 0)
+    db_session.add(_company("figma"))
+    job = _job("figma", "down", "1001")
+    await _tracked(db_session, job)
+
+    counts = await sweep_postings(db_session, limit=10, now=NOW)
+    assert (counts["unknown"], counts["gone"]) == (1, 0)
+    row = await db_session.get(PostingCheck, job.id)
+    assert (row.liveness, row.gone_streak, row.failures) == ("unknown", 0, 1)

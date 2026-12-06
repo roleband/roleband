@@ -10,7 +10,7 @@ to keep memory flat.
 from __future__ import annotations
 
 import tempfile
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
 from math import isfinite
@@ -24,10 +24,14 @@ from tracker.platform.http import stream_with_retry
 from tracker.platform.util import clean_location, parse_datetime
 from tracker.schema import (
     AccessSurface,
+    CheckEvidence,
+    CheckRequest,
     CompComponent,
     CompensationFacts,
     CompTier,
     EmploymentType,
+    PostingAnswer,
+    PostingLiveness,
     RawJob,
     RetrievalState,
     SourceJobFacts,
@@ -130,6 +134,74 @@ class AshbyAdapter(BaseAdapter):
                 self.drift.board_empty("jobs array present with no listed postings")
             else:
                 self.drift.invalidate_listing("missing 'jobs' array in payload")
+
+    async def check_postings(self, postings: Sequence[CheckRequest]) -> dict[int, PostingAnswer]:
+        """One board read answers for every posting of this company.
+
+        Ashby publishes a board, not a route per posting, so the ask is the
+        feed and the answer is membership of it. `isListed: false` is a
+        posting the board does not show but a direct link still reaches, so it
+        counts as there: the sweep asks whether the employer still has the
+        posting, not whether the board advertises it.
+
+        A feed that does not answer 200, or that carries no `jobs` array,
+        answers nothing: an empty or broken body would otherwise read as every
+        posting of the board being gone at once.
+        """
+        if not postings:
+            return {}
+        board = self._board_name()
+        url = f"https://api.ashbyhq.com/posting-api/job-board/{board}"
+        with tempfile.NamedTemporaryFile(suffix=".json") as tmp:
+            async with stream_with_retry(
+                self.client,
+                "GET",
+                url,
+                retry=self._retry_policy(),
+                limiter=self._limiter,
+                breaker=self._breaker,
+                deadline=self._deadline,
+                log_name=self.name,
+            ) as resp:
+                if resp.status_code != 200:
+                    self.drift.note("non-200 job board on check", status=resp.status_code)
+                    return {}
+                async for chunk in resp.aiter_bytes():
+                    tmp.write(chunk)
+                    if isinstance(self._deadline, SourceClock):
+                        self._deadline.progress()
+            tmp.flush()
+            tmp.seek(0)
+            served = {
+                str(posting.get("id") or "")
+                for posting in ijson.items(tmp, "jobs.item")
+                if isinstance(posting, dict)
+            }
+            if not served:
+                # Positive evidence of an empty board, as `fetch` reads it: the
+                # array present and empty. Anything else is a body we did not
+                # understand, and says nothing about one posting.
+                tmp.seek(0)
+                if not any(isinstance(jobs, list) for jobs in ijson.items(tmp, "jobs")):
+                    self.drift.note("no 'jobs' array on check")
+                    return {}
+        at = datetime.now(UTC)
+        return {
+            posting.job_id: PostingAnswer(
+                liveness=(
+                    PostingLiveness.LISTED
+                    if posting.posting_id in served
+                    else PostingLiveness.GONE
+                ),
+                evidence=(
+                    CheckEvidence.LISTED_IN_FEED
+                    if posting.posting_id in served
+                    else CheckEvidence.ABSENT_FROM_FEED
+                ),
+                observed_at=at,
+            )
+            for posting in postings
+        }
 
     def _to_rawjob(self, posting: dict) -> RawJob | None:
         if posting.get("isListed") is False:

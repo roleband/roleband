@@ -20,7 +20,7 @@ and pay (`read_posting_page`).
 from __future__ import annotations
 
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from datetime import UTC, datetime
 from urllib.parse import quote
 
@@ -33,9 +33,13 @@ from tracker.platform.util import clean_location, parse_datetime
 from tracker.schema import (
     AccessSurface,
     ApplicationFormFacts,
+    CheckEvidence,
+    CheckRequest,
     CompComponent,
     CompensationFacts,
     CompTier,
+    PostingAnswer,
+    PostingLiveness,
     PostingPage,
     RawJob,
     RetrievalState,
@@ -248,6 +252,35 @@ class GreenhouseAdapter(BaseAdapter):
 
     def _board_token(self) -> str:
         return _TENANTS.resolve(self.company, self.board_token)
+
+    async def check_postings(self, postings: Sequence[CheckRequest]) -> dict[int, PostingAnswer]:
+        """Ask the board about each posting, one paced request each.
+
+        The posting route answers 404 for a posting the board no longer serves,
+        while the board's HTML page for the same posting answers 200, so the
+        route is the only one of the two that can say a posting is gone.
+        """
+        answers: dict[int, PostingAnswer] = {}
+        token = self._board_token()
+        for posting in postings:
+            resp = await self.context.fetch(
+                FetchRequest(url=_posting_url(token, posting.posting_id), source_key=self.company)
+            )
+            at = datetime.now(UTC)
+            if resp.status in (404, 410):
+                answers[posting.job_id] = PostingAnswer(
+                    liveness=PostingLiveness.GONE, evidence=CheckEvidence.API_GONE, observed_at=at
+                )
+            elif resp.status == 200:
+                answers[posting.job_id] = PostingAnswer(
+                    liveness=PostingLiveness.LISTED,
+                    evidence=CheckEvidence.API_SERVED,
+                    observed_at=at,
+                )
+            else:
+                # A 429, a 5xx or anything else is about us, not the employer.
+                answers[posting.job_id] = PostingAnswer.unknown(at)
+        return answers
 
     async def read_posting_page(self, posting_id: str) -> PostingPage | None:
         """One paced request for the posting's form and structured pay."""

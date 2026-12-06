@@ -366,6 +366,67 @@ class PostingPage:
     compensation: CompensationFacts
 
 
+class PostingLiveness(str, Enum):
+    """What one ask about a single posting established about it.
+
+    The ask is per posting, so it answers about that posting and nothing else:
+    GONE is this posting absent where its provider lists or serves it, never a
+    statement about the company's other postings. UNKNOWN is a fact about us,
+    kept apart from GONE for the same reason `RetrievalState` keeps a failed
+    retrieval apart from an absence: a provider's bad few hours must not read
+    as an employer taking a role down.
+    """
+
+    LISTED = "listed"
+    GONE = "gone"
+    UNKNOWN = "unknown"
+
+
+class CheckEvidence(str, Enum):
+    """What an answer rests on, in the words a later closing would cite.
+
+    One member per measured provider behaviour. `API_GONE`: the posting's own
+    route answered 404 or 410. `API_SERVED`: that route still serves it.
+    `ACTIVE_FALSE` and `ACTIVE_TRUE`: the route answered 200 and said whether
+    the posting is active. `ABSENT_FROM_FEED` and `LISTED_IN_FEED`: the
+    provider answers for a whole board, and this posting was or was not in it.
+    `NO_ANSWER`: we did not get one.
+    """
+
+    API_GONE = "api_gone"
+    API_SERVED = "api_served"
+    ACTIVE_FALSE = "active_false"
+    ACTIVE_TRUE = "active_true"
+    ABSENT_FROM_FEED = "absent_from_feed"
+    LISTED_IN_FEED = "listed_in_feed"
+    NO_ANSWER = "no_answer"
+
+
+@dataclass(frozen=True)
+class CheckRequest:
+    """One posting to ask about: the provider's own id for it, and the row it
+    answers for. `posting_id` is what the provider's route takes, which is the
+    `posting_id` the listing recorded in `source_facts`."""
+
+    job_id: int
+    posting_id: str
+
+
+@dataclass(frozen=True)
+class PostingAnswer:
+    """What one ask came to. `observed_at` is when the provider answered, not
+    when the row was written: a batched read answers every posting of a board
+    at one instant."""
+
+    liveness: PostingLiveness
+    evidence: CheckEvidence
+    observed_at: datetime
+
+    @classmethod
+    def unknown(cls, at: datetime, evidence: CheckEvidence = CheckEvidence.NO_ANSWER) -> PostingAnswer:
+        return cls(liveness=PostingLiveness.UNKNOWN, evidence=evidence, observed_at=at)
+
+
 #: What reading a posting page because someone opened it came to,
 #: one spelling for the read, the route and its response model: `read`,
 #: `already_read` (answered from storage, no request), `not_available` (no page

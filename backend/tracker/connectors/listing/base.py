@@ -40,7 +40,14 @@ from tracker.platform.paging import (
 from tracker.platform.ratelimit import RateLimiter, RateLimiterPool
 from tracker.platform.safe_fetch import BlockedDestination, check_url
 from tracker.provider_pacing import HostScope, pacing_for
-from tracker.schema import PostingPage, RawJob, SourceLocation, dedupe_key_for
+from tracker.schema import (
+    CheckRequest,
+    PostingAnswer,
+    PostingPage,
+    RawJob,
+    SourceLocation,
+    dedupe_key_for,
+)
 from tracker.source_policy import CollectionAccess, CollectionPolicyDenied, collection_access
 from tracker.taxonomy.countries import COUNTRIES, Country
 from tracker.taxonomy.locations import (
@@ -1085,3 +1092,21 @@ class BaseAdapter(ABC):
         of its application form and its structured pay tiers.
         Default None: the source publishes neither."""
         return None
+
+    async def check_postings(
+        self, postings: Sequence[CheckRequest]
+    ) -> dict[int, PostingAnswer]:
+        """Ask this source about these postings of one company, one by one or in
+        a batch, and answer for each job id it could.
+
+        Batched because the providers divide: Ashby answers for a whole board in
+        one request, while the others answer per posting behind the same pacer,
+        so the caller cannot know how many requests a set of postings costs and
+        should not decide. A job id this source could not answer about is left
+        out rather than reported UNKNOWN: the caller distinguishes "asked and
+        got nothing" from "never asked".
+
+        Default: not implemented. A source joins the sweep by overriding this,
+        which is also how `CHECK_PROVIDERS` is derived.
+        """
+        raise NotImplementedError

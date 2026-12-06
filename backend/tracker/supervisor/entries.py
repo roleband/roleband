@@ -111,6 +111,19 @@ async def prices() -> dict[str, Any]:
         return await run_scheduled_pass("prices", session, get_settings())
 
 
+async def posting_checks() -> dict[str, Any]:
+    """One sweep of the tracked postings. Records what each provider answered
+    and nothing else: no closing, no notification (`workflows/posting_checks`)."""
+    from tracker.db.session import session_scope
+    from tracker.platform.paths import PACING_DIR
+    from tracker.platform.ratelimit import enable_shared_pacing
+    from tracker.workflows.posting_checks import sweep_postings
+
+    enable_shared_pacing(PACING_DIR)
+    async with session_scope() as session:
+        return await sweep_postings(session)
+
+
 async def scan_process_alive() -> bool:
     """Whether a supervised scan run is live and its process group still exists."""
     from tracker.db import job_store
@@ -150,6 +163,7 @@ ENTRIES: dict[str, Callable[[], Coroutine[Any, Any, Any]]] = {
     "usage_send": usage_send,
     "reembed": reembed,
     "prices": prices,
+    "posting_checks": posting_checks,
     "backup": backup,
 }
 
