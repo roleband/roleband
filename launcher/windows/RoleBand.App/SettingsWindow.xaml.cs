@@ -189,7 +189,9 @@ public sealed partial class SettingsWindow : Window
                     ? problem.Port is not null ? problem.Port.Suggested is not null ? PortSuggestion : PortField
                         : problem.Undo ? UndoButton : problem.Newer is not null ? NewerButton : problem.Restart ? RestartButton : null
                     : null;
-                if (fix is not null)
+                // Only the suggestion changed for the same conflict: focus stays where the person is choosing a port.
+                var sameConflict = oldPort is not null && port is not null && oldPort.Marker == port.Marker && oldPort.Blocked == port.Blocked;
+                if (fix is not null && !(sameConflict && portFocused))
                     DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
                     {
                         if (!fix.Focus(FocusState.Programmatic)) focusOnActivate = fix;

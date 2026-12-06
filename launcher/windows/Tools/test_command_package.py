@@ -61,10 +61,10 @@ class CommandManifestTests(unittest.TestCase):
         trial = self.manifest("trial")
         namespace = {"m": "http://schemas.microsoft.com/appx/manifest/foundation/windows10",
                      "uap5": "http://schemas.microsoft.com/appx/manifest/uap/windows10/5"}
-        self.assertEqual("roleband-trial.exe", trial.find(".//uap5:ExecutionAlias", namespace).get("Alias"))
+        self.assertEqual(["roleband-trial.exe"], [alias.get("Alias") for alias in trial.findall(".//uap5:ExecutionAlias", namespace)])
         (self.bundle / "Resources/trial.json").unlink()
         release = self.manifest("release")
-        self.assertEqual("roleband.exe", release.find(".//uap5:ExecutionAlias", namespace).get("Alias"))
+        self.assertEqual(["roleband.exe"], [alias.get("Alias") for alias in release.findall(".//uap5:ExecutionAlias", namespace)])
         application = release.find("m:Applications/m:Application[@Id='Command']", namespace)
         self.assertEqual(r"Command\roleband.exe", application.get("Executable"))
         uap10 = "{http://schemas.microsoft.com/appx/manifest/uap/windows10/10}"

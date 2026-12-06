@@ -181,8 +181,8 @@ Pause scans with its durations in a submenu, Settings, and Quit RoleBand last. A
 Pause scans checked, whose submenu offers Resume scans alone, since a pause can only be lifted.
 Items that don't apply are left out, never greyed: a stopped engine's menu is Settings (bold),
 Restart scanning and Quit; before the engine first answers, and while another program holds its
-port, it is Settings and Quit, Settings bold in the second case; before setup finishes it leads with
-Finish setup. The default command, run by the bold item, a double-click and a second start, is
+port, it is Settings and Quit, Settings bold in the second case; otherwise, before setup finishes,
+it leads with Finish setup. The default command, run by the bold item, a double-click and a second start, is
 Settings while another program holds the port the engine is waiting for, whether or not setup has
 finished; otherwise setup while setup is unfinished, Settings while scanning has stopped, and
 otherwise the Radar, which an engine still starting opens once it answers. A launch from Start, before the

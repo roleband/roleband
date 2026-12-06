@@ -377,7 +377,9 @@ internal sealed class TrayApp
                 catch (Exception error) when (error is IOException or InvalidOperationException)
                 {
                     Debug.WriteLine(error);
-                    window.ShowPortError(copy.Format("panel-port-failed", ("port", port.ToString(copy.Culture))));
+                    // A window closed while the choice was on its way has no controls left to show it in.
+                    if (settings == window)
+                        window.ShowPortError(copy.Format("panel-port-failed", ("port", port.ToString(copy.Culture))));
                 }
             };
             window.Undo += async () => await UndoUpdateAsync();

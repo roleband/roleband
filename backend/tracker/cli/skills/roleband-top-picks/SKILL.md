@@ -58,7 +58,7 @@ the run with a note; the app tells them.
 4. Look at `data.next_cursor` in the answer
    that handed you this batch (`picks begin` or `picks next`; `picks decide`
    has none). If it is set, read the next batch with
-   `roleband picks next --run RUN --cursor CURSOR --json`. On success, repeat
+   `roleband picks next --run RUN --cursor CURSOR --expected-workspace WORKSPACE --json`. On success, repeat
    from step 2. If `error.details.reason` is `brief_changed`, go to step 6
    and close the run as stopped. If the cursor is null, go to step 5.
 5. Once all batches have been judged, apply the reactions in `data.reactions`

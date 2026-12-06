@@ -138,9 +138,11 @@ public sealed class EngineTrialTests
         Assert.AreEqual(EngineState.Ready, session.Snapshot.State, ReadLog(state));
         Assert.AreNotEqual(previous, session.Snapshot.ProcessId);
         Assert.AreEqual(replacement, session.Snapshot.Port?.Candidate, "A recovered engine keeps its last accepted port.");
-        using var recovered = new EngineClient(state);
-        using var afterCrash = await recovered.RequestAsync(HttpMethod.Get, "/api/jobs?limit=20");
-        Assert.AreEqual(total, afterCrash.RootElement.GetProperty("total").GetInt32());
+        // The client closes its connection before the engine stops, so the engine's side leaves the port free to
+        // bind exclusively at once instead of waiting out a closed connection.
+        using (var recovered = new EngineClient(state))
+        using (var afterCrash = await recovered.RequestAsync(HttpMethod.Get, "/api/jobs?limit=20"))
+            Assert.AreEqual(total, afterCrash.RootElement.GetProperty("total").GetInt32());
         await session.StopAsync();
         using var temporary = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { ExclusiveAddressUse = true };
         temporary.Bind(new IPEndPoint(IPAddress.Loopback, replacement));

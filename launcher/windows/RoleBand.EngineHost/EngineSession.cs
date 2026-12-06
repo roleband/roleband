@@ -257,8 +257,8 @@ public sealed class EngineSession : IAsyncDisposable
                         if (workspace is not null && workspace != port.WorkspaceId)
                             throw new IOException("The engine's workspace changed during port adoption.");
                         workspace = port.WorkspaceId;
-                        if (port.Ready && port.Phase == "published") await SendAsync(engine, port.Command("accept-port"));
-                        if (port.Ready && port.Phase == "committed") await SendAsync(engine, port.Command("acknowledge-port"));
+                        if (port.Ready && port.Phase == "published") await SendAsync(engine, port.Command("accept-port"), cancellation);
+                        if (port.Ready && port.Phase == "committed") await SendAsync(engine, port.Command("acknowledge-port"), cancellation);
                         if (port.Conflict) lastProgress = AwakeSeconds();
                     }
                     if ((preparation is null || preparation.Ready) && (port is null || port.Ready && port.Phase is "committed" or "acknowledged"))
@@ -317,10 +317,12 @@ public sealed class EngineSession : IAsyncDisposable
             if (engine is null) return true;
             signal = stopSignal ??= engine.HasExited ? Task.CompletedTask : SignalAsync(engine);
         }
-        try { await signal; }
-        catch (IOException) { }
+        // One timeout covers the request and the exit: an engine that stopped reading its input cannot take it.
         using (var timeout = new CancellationTokenSource(options.StopTimeout))
         {
+            try { await signal.WaitAsync(timeout.Token); }
+            catch (IOException) { }
+            catch (OperationCanceledException) { return false; }
             try { await engine.WaitForExitAsync(timeout.Token); }
             catch (OperationCanceledException) { return false; }
         }
@@ -338,17 +340,26 @@ public sealed class EngineSession : IAsyncDisposable
         return true;
     }
 
-    private Task SignalAsync(Process engine) => SendAsync(engine, "stop");
+    private Task SignalAsync(Process engine) => SendAsync(engine, "stop", CancellationToken.None);
 
-    private async Task SendAsync(Process engine, string command)
+    /// <summary>Writes one command line. A pipe the engine no longer reads holds the write until the engine reads or
+    /// exits, and no cancellation ends it; the caller stops waiting at its own, and the write keeps the input lock
+    /// until it ends, so no other command interleaves with it. The write runs on the pool: the engine's input is a
+    /// synchronous pipe, whose "async" write can block the thread that starts it.</summary>
+    private Task SendAsync(Process engine, string command, CancellationToken cancellation)
     {
-        await input.WaitAsync();
-        try
+        return Task.Run(Write, CancellationToken.None).WaitAsync(cancellation);
+
+        async Task Write()
         {
-            await engine.StandardInput.WriteLineAsync(command);
-            await engine.StandardInput.FlushAsync();
+            await input.WaitAsync();
+            try
+            {
+                await engine.StandardInput.WriteLineAsync(command);
+                await engine.StandardInput.FlushAsync();
+            }
+            finally { input.Release(); }
         }
-        finally { input.Release(); }
     }
 
     public async Task ChoosePortAsync(int choice)
@@ -357,7 +368,9 @@ public sealed class EngineSession : IAsyncDisposable
         if (!BrowserPort.Usable(choice) || state is not { Conflict: true }) throw new IOException("No valid port choice is pending.");
         Process engine;
         lock (signalGate) engine = process is { HasExited: false } running ? running : throw new IOException("The engine is not running.");
-        await SendAsync(engine, state.Command("choose-port", choice));
+        using var timeout = new CancellationTokenSource(options.StopTimeout);
+        try { await SendAsync(engine, state.Command("choose-port", choice), timeout.Token); }
+        catch (OperationCanceledException) { throw new IOException("The engine did not take the port choice."); }
     }
 
     private void VerifyOwnedRecord(Process engine, string marker)

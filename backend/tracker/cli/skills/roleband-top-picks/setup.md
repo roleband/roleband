@@ -503,7 +503,7 @@ Then run `roleband picks preflight --json` and raise, right away, any
 `filter_excludes_wanted`, `target_not_followed`, `target_unresolved` or
 `avoid_unresolved` issue, as the final check says. For a company they do not
 follow yet, offer to follow it so RoleBand reads its roles, and on a yes follow
-it yourself: `roleband companies follow SLUG --json`, with the slug the issue
+it yourself: `roleband companies follow SLUG --expected-workspace WORKSPACE --json`, with the slug the issue
 names in `company`. When that stops with `approval_required`, show them
 `error.details.agreement` word for word and send it back as `agreement` only
 after they agree. A company that is not `followable` cannot be read: say so

@@ -692,8 +692,8 @@ def test_every_command_the_skill_shows_is_one_the_client_takes():
     for line in shown:
         args = parser.parse_args(line.split()[1:])
         generated = getattr(args, "generated", None)
-        if generated is not None and generated.keyed:
-            # A keyed write keeps the workspace it read across retries.
+        if generated is not None and generated.access == "write":
+            # A write changes the workspace `status` named, not whichever answers now.
             _merge_globals(args)
             assert args.expected_workspace == SAMPLE_WORKSPACE, line
         if generated is not None and generated.operation == "pursuits.patch":

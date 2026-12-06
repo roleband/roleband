@@ -180,8 +180,10 @@ def test_every_command_names_an_operation_the_client_takes_with_flags_it_has(fil
     assert set(schema.get("required", [])) <= set(sent), (file, line)
     if generated.keyed:
         assert args.idempotency_key, f"{file}: {line} is a write and names no --idempotency-key"
+    if generated.access == "write":
+        # A write changes the workspace `status` named, not whichever answers now.
         assert any(value for key, value in vars(args).items() if key.endswith("expected_workspace")), \
-            f"{file}: {line} supplies a key without its expected workspace"
+            f"{file}: {line} is a write without its expected workspace"
 
 
 # --------------------------------------------------------------------------- #
