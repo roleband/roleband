@@ -26,6 +26,7 @@ from tracker.db.models import (
     PursuitComment,
     PursuitEvent,
     PursuitInterview,
+    TrackedCompany,
 )
 
 pytestmark = pytest.mark.asyncio
@@ -92,6 +93,26 @@ async def test_unstarring_at_considering_takes_the_card_off_and_restarring_bring
 
     await api_client.put(f"/api/jobs/{job.id}/favorite")
     assert (await _board(api_client))[job.id]["comment_count"] == 1
+
+
+async def test_a_card_says_when_nothing_checks_its_posting_any_more(api_client, db_session):
+    """A role stays in the pipeline after its company is unfollowed, and no
+    scan reads that company again, so `posting_status` is only as current as
+    the last sighting. The card carries that, as a job row does."""
+    followed, dropped = await _job(db_session, "r1"), await _job(db_session, "r2")
+    dropped.company = "notion"
+    db_session.add_all([
+        TrackedCompany(slug="openai", display="OpenAI", adapter="greenhouse", status="active", enabled=True),
+        TrackedCompany(slug="notion", display="Notion", adapter="greenhouse", status="active", enabled=False),
+    ])
+    await db_session.commit()
+    for job in (followed, dropped):
+        assert (await api_client.put(f"/api/jobs/{job.id}/favorite")).status_code == 200
+
+    board = await _board(api_client)
+
+    assert board[dropped.id]["company_unfollowed"] is True
+    assert board[followed.id]["company_unfollowed"] is False
 
 
 async def test_the_star_stays_on_a_role_past_considering(api_client, db_session):

@@ -342,13 +342,13 @@ applications-stage-star = { $stage }: change the stage
 # kind=toast
 applications-change-failed = Couldn't save that change to { $title }. Try again.
 
+## The posting's own state, whatever stage the role is at
+# kind=status note="A closed posting, counted from the day it closed"
+applications-posting-closed = The posting closed { $ago }.
+# kind=status note="A closed posting whose closing day was never recorded"
+applications-posting-closed-undated = The posting is closed.
+
 ## Where the posting's history crosses the application's
-# kind=status
-applications-crossing-closed = { $days ->
-        [0] The posting closed on the day you applied.
-        [one] The posting closed 1 day after you applied.
-       *[other] The posting closed { $days } days after you applied.
-    }
 # kind=status
 applications-crossing-reopened = { $days ->
         [0] The posting was reposted on the day you applied.

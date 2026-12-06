@@ -29,6 +29,10 @@ const cards: ApplicationCard[] = [
   }),
 ];
 
+/** When a closed posting in these tests closed: nine days before the clock
+ *  the tests that read it fix. */
+const CLOSED_AT = new Date(2026, 9, 26, 10, 0).toISOString();
+
 /** Soonest first, steps with no day last in the order added: the server's order. */
 const soonestFirst = (steps: ApplicationStep[]) => [...steps].sort((a, b) =>
   (a.due == null ? 1 : 0) - (b.due == null ? 1 : 0) || (a.due ?? "").localeCompare(b.due ?? "") || a.id - b.id);
@@ -75,6 +79,10 @@ async function installPipeline(page: Page, start: ApplicationCard[] = cards) {
     if (!card) return route.fallback();
     return route.fulfill({ json: jobDetailFixture({
       id: jobId, company: card.company, title: card.title, is_favorite: card.starred,
+      // The posting's own state, which the card mirrors.
+      status: card.posting_status,
+      closed_at: card.posting_status === "closed" ? CLOSED_AT : null,
+      company_unfollowed: card.company_unfollowed,
       pursuit: card.pursuit_id == null ? null : {
         id: card.pursuit_id, job_id: jobId, stage: card.stage, priority: card.priority, notes: null,
         next_action: card.next_action, next_action_due: card.next_action_due,
@@ -653,6 +661,37 @@ test("a role's posting moves its stage from the keyboard: M opens the menu, a nu
   await page.keyboard.press("5");
   await expect(stage("Offer")).toBeVisible();
   await expect.poll(() => stageWrites).toEqual([{ jobId: 202, stage: "offer" }]);
+});
+
+/* The one thing a person must not be left to guess: the employer has stopped
+   listing the role. It is a fact about the posting, so it stands on the role's
+   page wherever the role is in the pipeline, and no move and no click can
+   take it away. */
+test("a closed posting says so on the role's page, and keeps saying it after the stage moves", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 10, 4, 10, 0));
+  const closed = applicationCardFixture({
+    job_id: 202, pursuit_id: 20, stage: "applied", title: "Principal Engineering Manager",
+    company: "stripe", posting_status: "closed",
+  });
+  const { stageWrites } = await installPipeline(page, [closed]);
+  await page.goto("/company/stripe/job/202?tab=workspace");
+
+  const line = posting(page).getByText(msg("applications-posting-closed", { ago: "9 days ago" }));
+  await expect(line).toBeVisible();
+  await expect(
+    posting(page).getByRole("button", { name: msg("applications-crossing-dismiss") }),
+    "a closing is not a line to put away",
+  ).toHaveCount(0);
+
+  // Offer, a stage that moves with one press: Interviewing asks about a round
+  // first, which is a dialog and not the move this test is about.
+  const bar = posting(page).locator(".cover-bar");
+  await bar.getByRole("button", { name: msg("applications-stage-star", { stage: "Applied" }), exact: true }).click();
+  await page.getByRole("dialog", { name: msg("applications-stage-menu-label", { title: closed.title }) })
+    .getByRole("button", { name: "Offer", exact: true }).click();
+  await expect.poll(() => stageWrites).toEqual([{ jobId: 202, stage: "offer" }]);
+
+  await expect(line, "the posting is as closed at the next stage as it was at the last").toBeVisible();
 });
 
 test("an old address of a role's page opens its posting on the tab it named", async ({ page }) => {

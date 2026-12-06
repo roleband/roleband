@@ -592,6 +592,25 @@ describe("filtering", () => {
 });
 
 describe("the cards and the tabs", () => {
+  it("marks a dead posting on its card at every stage, and a role nobody checks any more", async () => {
+    stored = [
+      applicationCardFixture({ ...considering, posting_status: "closed" }),
+      applicationCardFixture({ ...applied, posting_status: "closed" }),
+      applicationCardFixture({ ...rejected, posting_status: "open", company_unfollowed: true }),
+    ];
+    render(withProviders(<ApplicationsScreen />));
+    await screen.findByText(considering.title);
+
+    const closed = msg("applications-card-posting-closed");
+    // Considering, whose card leads with nothing, and a stage that moves,
+    // whose card leads with its next step: the mark stands on both.
+    expect(within(tileOf(considering)).getByText(closed)).toBeInTheDocument();
+    expect(within(tileOf(applied)).getByText(closed)).toBeInTheDocument();
+    expect(tileOf(applied)).toHaveAttribute("data-posting-closed");
+    expect(within(tileOf(rejected)).getByText(msg("jobs-unfollowed-badge"))).toBeInTheDocument();
+    expect(within(tileOf(rejected)).queryByText(closed), "nothing says closed about a posting nobody read").toBeNull();
+  });
+
   it("links each card's title to its posting, on the Workspace past Considering", async () => {
     render(withProviders(<ApplicationsScreen />));
     const title = await screen.findByText("Principal Engineering Manager");
