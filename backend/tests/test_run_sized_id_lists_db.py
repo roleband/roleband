@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.operations.duplicates import _yours
 from tracker.content import content_fingerprint, fingerprint_content
-from tracker.db.models import Favorite, Job, JobFeedback, PickRun, PickVerdict, Pursuit
+from tracker.db.models import Favorite, Job, JobFeedback, PickBrief, PickRun, PickVerdict, Pursuit
 from tracker.intelligence_runtime.disclosed_comp import owed_ids, settle_stored_bands
 from tracker.lineage.detect import detect_lineage
 from tracker.lineage.twins import detect_twins
@@ -140,6 +140,8 @@ async def test_reactions_to_relay_are_found_among_more_standing_verdicts_than_th
     neither is bounded by the code that builds it."""
     ids = await _seed(db_session, RUN_SIZE)
     since = datetime.now(UTC) - timedelta(days=1)
+    # The brief the verdicts were made under: only a Remove deletes it.
+    db_session.add(PickBrief(version=1, status="active", body={}, made_by="person"))
     db_session.add(PickRun(id="run_long", brief_version=1))
     await db_session.flush()
     await db_session.execute(insert(PickVerdict), [

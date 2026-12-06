@@ -388,6 +388,20 @@ async def test_companies_the_brief_names_resolve_or_are_raised(api_client, db_se
     assert ("target_not_followed", "Fin") not in kinds
 
 
+@pytest.mark.parametrize("name", [
+    # A brief line takes up to 300 characters; a search takes up to 100.
+    " ".join(["Northwind Precision Instruments and Robotics Holdings"] * 5),
+    # One character the search folds to two.
+    "ß",
+], ids=["longer-than-a-search", "folds-longer"])
+async def test_any_company_name_the_brief_takes_is_checked_and_never_breaks_preflight(api_client, roles, name):
+    await _brief(api_client, targets={"companies": [name], "kinds": [], "avoid": [name]})
+
+    issues = {(issue["kind"], issue["name"]) for issue in _besides_volume(await _preflight(api_client))}
+
+    assert issues == {("target_unresolved", name), ("avoid_unresolved", name)}
+
+
 async def test_a_target_whose_site_cannot_be_read_is_raised_with_no_follow_offered(api_client, roles):
     """Following a company whose careers site RoleBand cannot read is refused,
     so the issue offers no follow."""

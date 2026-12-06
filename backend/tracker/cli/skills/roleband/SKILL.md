@@ -2,7 +2,7 @@
 name: roleband
 description: Read and update the person's job search in RoleBand (opportunities, pursuits, companies they follow, recipes, radar) through the `roleband` command. Use when the person asks about roles, companies, pay or applications they track in RoleBand, or asks to follow or stop following a company.
 ---
-<!-- roleband skill, version 7. `roleband connect` installed this file and `roleband capabilities` keeps it current; once you edit it, neither changes it. -->
+<!-- roleband skill, version 8. `roleband connect` installed this file and `roleband capabilities` keeps it current; once you edit it, neither changes it. -->
 
 # RoleBand
 
@@ -42,7 +42,7 @@ Never repeat a change under a new key after a failure, and never reach the engin
 When the person asks you to follow a company, or to stop following one, do it here: never send them to the app for it.
 
 1. `roleband companies find --query DeepMind --json` lists the companies by that name the person can follow, followed or not, each with its `slug`, whether it is `followed`, whether it is `followable`, and whether following it `needs_agreement`. `companies list` lists only the companies already followed.
-2. `roleband companies follow SLUG --json` follows it, and its first scan starts at once: its roles arrive on the Radar when the scan ends. `readable` false means RoleBand cannot read its careers site yet; it stays followed and its roles arrive once it can.
+2. `roleband companies follow SLUG --json` follows it. `first_scan` says when its roles are read: `now`, a scan starts at once and its roles arrive on the Radar when it ends; `on_schedule`, with the rest, as for a company read before or whose site is paused; `on_request`, only when the person asks. `readable` false means RoleBand cannot read its careers site yet; it stays followed and its roles arrive once it can.
 3. A company whose careers site limits automated collection, or that is read only at the person's direction, stops with exit 7, `approval_required`. Show the person `error.details.agreement` word for word, as written, and ask whether they agree. Only after a clear yes, send that text back unchanged: `echo '{"agreement": "..."}' | roleband companies follow SLUG --input - --json`. Never send it without their yes, and never agree for them. When `error.details.directed` is true, also ask whether to scan it on the regular schedule or only when they ask, and send `"scan_on_schedule": false` for the second.
 4. `roleband companies unfollow SLUG --json` stops following it. Its history is kept, and following it again brings it back.
 

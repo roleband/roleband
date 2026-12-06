@@ -21,12 +21,13 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from tests.factories import make_company, make_job
 from tracker.agents.config import AgentAccessConfig, set_agent_access
@@ -41,8 +42,17 @@ from tracker.agents.operations.workspace import ensure_workspace_id
 from tracker.api import job_requests, scan_requests
 from tracker.api.agent_operations import PREFIX
 from tracker.company_store import ensure_builtins
-from tracker.db.models import AgentActivity, CompanyProfile, TrackedCompany
+from tracker.db.models import (
+    AgentActivity,
+    CompanyProfile,
+    ProviderPressureState,
+    ScrapeRun,
+    ScrapeSourceRun,
+    SyncScheduleState,
+    TrackedCompany,
+)
 from tracker.source_policy import is_wall_consent
+from tracker.workflows import schedule_plan, scheduler
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("no_escape")]
 
@@ -489,6 +499,67 @@ async def test_a_company_read_only_when_asked_says_so_when_followed_again(engine
     assert first["first_scan"] == "now"
     assert again["first_scan"] == "on_request", "never read on the schedule, only when the person asks"
     assert scheduled["first_scan"] == "on_schedule"
+
+
+async def _read_everyone(scratch_scope, at: datetime) -> None:
+    """A tick, then a whole-roster read of what it planned, finished at `at`:
+    after it nothing is due until the plan's next run."""
+    tick = await scheduler.plan_tick(at)
+    async with scratch_scope() as session:
+        run_id = await schedule_plan.start_run(
+            session, kind=tick.plan_kind or schedule_plan.FULL, now=at, companies=len(tick.work), roster=tick.roster,
+        )
+        scan = ScrapeRun(started_at=at, status="ok")
+        session.add(scan)
+        await session.flush()
+        for item in tick.work:
+            session.add(ScrapeSourceRun(
+                run_id=scan.id, binding_id=item.binding_id, company_slug=item.company_slug,
+                provider_key=item.provider_key, scan_mode="reconcile", outcome="ok", started_at=at, finished_at=at,
+            ))
+        await session.execute(update(SyncScheduleState).values(
+            last_outcome="ok", last_reconcile_at=at, last_discovery_at=at, manual_requested_at=None,
+            next_reconcile_at=at + timedelta(hours=24), next_discovery_at=at + timedelta(hours=6),
+        ))
+        await schedule_plan.finish_run(session, run_id, now=at, outcome="ok")
+
+
+async def _read_next(at: datetime) -> set[str]:
+    return {item.company_slug for item in (await scheduler.plan_tick(at)).work}
+
+
+async def test_now_means_a_read_starts_for_a_company_followed_again_after_its_reads(
+    engine, api_client, db_session, scratch_scope,
+):
+    """A company read before and followed again is read with the rest, so the
+    follow says so; only a company never read joins the first-scan drain."""
+    first = _data(*await _follow(api_client, PLAIN))
+    at = datetime.now(UTC)
+    assert first["first_scan"] == "now"
+    assert PLAIN in await _read_next(at), "a company never read is read at once"
+    await _read_everyone(scratch_scope, at)
+    assert await _read_next(at + timedelta(minutes=5)) == set(), "nothing is due until the plan's next run"
+    _data(*await _unfollow(api_client, PLAIN))
+
+    again = _data(*await _follow(api_client, PLAIN))
+
+    assert PLAIN not in await _read_next(at + timedelta(minutes=6))
+    assert again["first_scan"] == "on_schedule"
+
+
+async def test_now_means_a_read_starts_for_a_directed_company_whose_source_is_paused(
+    engine, api_client, db_session, scratch_scope,
+):
+    """The follow dialog's read is refused while the person's source is paused:
+    the follow says it is read when they ask, as the screen says the read waits."""
+    db_session.add(ProviderPressureState(pressure_key="workday", state="paused"))
+    await db_session.commit()
+    text = _refused(*await _follow(api_client, DIRECTED), "approval_required")["details"]["agreement"]
+
+    data = _data(*await _follow(api_client, DIRECTED, agreement=text, scan_on_schedule=False))
+
+    assert DIRECTED not in await _read_next(datetime.now(UTC))
+    assert data["first_scan"] == "on_request"
 
 
 async def test_an_undo_puts_a_changed_scan_choice_back(engine, api_client, db_session):

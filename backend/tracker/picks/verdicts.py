@@ -35,7 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from tracker.db.ids import among
-from tracker.db.models import Favorite, Job, JobFeedback, PickRun, PickVerdict, Pursuit
+from tracker.db.models import Favorite, Job, JobFeedback, PickBrief, PickRun, PickVerdict, Pursuit
 from tracker.picks import queue
 from tracker.picks.brief import BriefBody, item_ids
 from tracker.picks.rules import ruled_out
@@ -404,8 +404,12 @@ async def reacted_since(session: AsyncSession, since: datetime | None, *, limit:
     reaction to that near miss is still the person's answer to being shown it.
     The posting's judgement must still stand as a whole, which a newer verdict
     leaves standing and the person's own Remove does not: once they clear their
-    brief, every row is ended at once and nothing of it is relayed.
+    brief, every row is ended at once and nothing of it is relayed. A posting
+    judged again under a later brief is relayed with that brief's verdicts
+    only: Remove deletes every brief, so a verdict made under a version older
+    than every brief that remains is one it ended.
     """
+    since_remove = select(func.min(PickBrief.version)).scalar_subquery()
     standing = (await session.execute(
         select(PickVerdict.job_id, Job)
         .join(Job, Job.id == PickVerdict.job_id)
@@ -423,7 +427,7 @@ async def reacted_since(session: AsyncSession, since: datetime | None, *, limit:
         select(PickVerdict)
         .where(
             PickVerdict.trial.is_(False), among(PickVerdict.job_id, pending),
-            PickVerdict.verdict.in_(("pick", "near_miss")),
+            PickVerdict.verdict.in_(("pick", "near_miss")), PickVerdict.brief_version >= since_remove,
         )
         .order_by(PickVerdict.created_at.desc(), PickVerdict.id.desc())
     )).all()

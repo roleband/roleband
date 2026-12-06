@@ -955,6 +955,31 @@ async def queue_followed_reads(session, companies: list[str]) -> list[str]:
     return await queue_manual_reconciliation(session, chosen) if chosen else []
 
 
+async def read_before(session, slug: str) -> bool:
+    """Whether a scan has finished for the company's current binding. One that
+    has is never in the first-scan drain, which takes a binding never scanned
+    (a board that moved is one): it is read on its schedule."""
+    binding = await get_active_binding(session, slug)
+    if binding is None:
+        return False
+    outcome = await session.scalar(
+        select(SyncScheduleState.last_outcome).where(SyncScheduleState.binding_id == binding.id)
+    )
+    return outcome is not None
+
+
+async def reads_refused(session, provider: str) -> bool:
+    """Whether no read of `provider` can be queued now: it is paused, or its
+    policy denies scheduled collection. `queue_manual_reconciliation` leaves
+    such a company out, and no drain takes it."""
+    if collection_access(provider, settings=get_settings()).denied:
+        return True
+    state = await session.scalar(
+        select(ProviderPressureState.state).where(ProviderPressureState.pressure_key == provider)
+    )
+    return state == PAUSED
+
+
 async def cancel_manual_reconciliation(session) -> list[str]:
     """Remove manual priority while preserving each scheduler deadline."""
     rows = list(
