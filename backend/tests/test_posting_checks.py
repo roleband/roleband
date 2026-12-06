@@ -462,7 +462,7 @@ async def test_a_board_that_answers_nothing_still_backs_its_postings_off(db_sess
     assert (row.failures, row.gone_streak) == (1, 0)
     # Without a row the posting would be due again at once, and a provider
     # having a bad day would take every pass's whole budget.
-    assert await due_postings(db_session, limit=10, now=row.checked_at) == []
+    assert await due_postings(db_session, limit=10, now=NOW) == []
 
 
 @pytest.mark.asyncio
