@@ -41,13 +41,13 @@ def test_the_memory_of_the_machine_running_the_suite_is_read():
     assert budget._memory_gib() > 1
 
 
-def test_a_large_machine_gets_more_than_the_floor(monkeypatch):
+def test_the_machine_running_the_suite_gets_more_than_the_floor_exactly_when_it_has_room(monkeypatch):
     monkeypatch.delenv("PYTEST_XDIST_AUTO_NUM_WORKERS", raising=False)
-    cpus = os.cpu_count() or 1
+    cpus, memory_gib = os.cpu_count() or 1, budget._memory_gib()
     room = budget.MIN_WORKERS + 1
-    if cpus < room + budget.SPARE_CPUS or budget._memory_gib() < budget.GIB_PER_WORKER * room:
-        pytest.skip(f"{cpus} CPUs and {budget._memory_gib():.1f} GiB leave room for no more than the floor")
-    assert budget.pytest_xdist_auto_num_workers(config=None) > budget.MIN_WORKERS
+    has_room = cpus >= room + budget.SPARE_CPUS and memory_gib >= budget.GIB_PER_WORKER * room
+    workers = budget.pytest_xdist_auto_num_workers(config=None)
+    assert (workers > budget.MIN_WORKERS) == has_room, (cpus, memory_gib, workers)
 
 
 def test_an_explicit_count_is_left_to_xdist(monkeypatch):
