@@ -127,8 +127,8 @@ def test_real_processes_share_one_allowance(tmp_path):
         from tracker.platform import ratelimit
         granted = []
         reserve = ratelimit.SharedSlot.reserve
-        def recording(self, min_delay, now):
-            start = reserve(self, min_delay, now)
+        def recording(self, min_delay, now, *lane):
+            start = reserve(self, min_delay, now, *lane)
             granted.append(start)
             return start
         ratelimit.SharedSlot.reserve = recording

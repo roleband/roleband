@@ -18,15 +18,35 @@ so neither process blocks behind the other's work: requests interleave at the
 shared rate, first come first served. A manual sync started during a directory
 pass therefore shares the host's allowance with it rather than waiting for the
 pass to end.
+
+**Two lanes, one rate.** A claim is in the scan lane unless its pool names a
+`WatchLane`. The watch lane is the posting checks that keep a tracked role
+current: when a provider is busy they should not queue behind the roster read,
+and they must not deepen the queue either. Instants already promised cannot be
+taken back, so the lane works on the instants not yet promised. While a watch
+claim has been made within `demand_seconds`, the slot file carries a demand
+marker; a scan claim then leaves the instant it would have taken free and
+takes the one after, and the next watch claim takes the free one. The file
+holds a few such instants at most (`MAX_FREE_INSTANTS`), and a scan leaves one
+only as often as the marker's share allows, counting the instants the watch lane
+took without one. A check that finds no instant free queues like any claim, so
+the share bounds the priority the lane is given, never the order claims have
+always had. Every claim, in either lane, still lands at least
+`min_delay` after every other, so the provider's request rate never rises; an
+instant the watch lane does not use is only lost, never handed to anyone early.
+The marker expires by itself, so a killed watch process holds the scan back for
+at most `demand_seconds`.
 """
 
 from __future__ import annotations
 
 import asyncio
 import hashlib
+import math
 import re
 import time
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from tracker.platform import filelock
@@ -46,6 +66,120 @@ def enable_shared_pacing(directory: Path | None) -> None:
     _shared_dir = directory
 
 
+#: The most of a provider's instants the watch lane can take while a scan is
+#: waiting. The mechanism cannot give more: a scan leaves at most one free
+#: instant per claim, so no declared share above this is honoured.
+MAX_WATCH_SHARE = 0.5
+
+#: How many instants scans may hold free for the watch lane at once. The watch
+#: lane has one claim in flight and makes its next one a request later, by which
+#: time the scans queued ahead of it have used the instants that were free. One
+#: process claims for each scan consumer of a scope (scheduler, directory pass,
+#: role discovery, manual sync), so a handful is as many as can be queued.
+MAX_FREE_INSTANTS = 4
+
+#: Floating-point slack when a credit is compared with one whole instant.
+_CREDIT_EPSILON = 1e-9
+
+
+@dataclass(frozen=True)
+class WatchLane:
+    """How the watch lane claims, declared once in `provider_pacing`."""
+
+    #: The share of a provider's claims the lane may take while scans queue.
+    share: float
+    #: How long one watch claim keeps the demand marker alive.
+    demand_seconds: float
+
+
+@dataclass
+class _Slot:
+    """What the slot file holds. Only `last` is ever required."""
+
+    #: The latest instant claimed in either lane.
+    last: float = float("-inf")
+    #: Instants scans left free for the watch lane, earliest first, all before `last`.
+    held: list[float] = field(default_factory=list)
+    #: Wall-clock expiry of the watch lane's demand marker.
+    demand_until: float | None = None
+    #: The share the marker's lane declared.
+    share: float = 0.0
+    #: Instants owed to the watch lane by the scans that passed without leaving one.
+    credit: float = 0.0
+
+    @classmethod
+    def parse(cls, text: str) -> _Slot:
+        tokens = text.split()
+        slot = cls()
+        if not tokens:
+            return slot
+        try:
+            slot.last = float(tokens[0])
+        except ValueError:
+            return slot
+        for token in tokens[1:]:
+            key, _, raw = token.partition("=")
+            try:
+                value = float(raw)
+            except ValueError:
+                continue
+            if not math.isfinite(value):
+                continue
+            if key == "held":
+                slot.held.append(value)
+            elif key == "until":
+                slot.demand_until = value
+            elif key == "share":
+                slot.share = value
+            elif key == "credit":
+                slot.credit = value
+        return slot
+
+    def render(self) -> str:
+        parts = [repr(self.last)]
+        parts += [f"held={at!r}" for at in self.held]
+        if self.demand_until is not None:
+            parts += [f"until={self.demand_until!r}", f"share={self.share!r}", f"credit={self.credit!r}"]
+        return " ".join(parts)
+
+    def expire(self, now: float) -> None:
+        """Drop what a clock step, a killed process or a stale file left behind."""
+        if self.last - now > STALE_RESERVATION_SECONDS:
+            self.last, self.held, self.demand_until = float("-inf"), [], None
+        self.held = sorted(at for at in self.held if now <= at < self.last)[:MAX_FREE_INSTANTS]
+        if self.demand_until is not None and not now < self.demand_until <= now + STALE_RESERVATION_SECONDS:
+            self.demand_until = None
+        if self.demand_until is None:
+            self.share = self.credit = 0.0
+
+    def claim_scan(self, min_delay: float, now: float) -> float:
+        base = max(now, self.last + min_delay)
+        start = base
+        if self.demand_until is not None:
+            share = min(max(self.share, 0.0), MAX_WATCH_SHARE)
+            self.credit = min(1.0, self.credit + share / (1.0 - share))
+            if len(self.held) < MAX_FREE_INSTANTS and self.credit >= 1.0 - _CREDIT_EPSILON:
+                self.credit = 0.0
+                self.held.append(base)
+                start = base + min_delay
+        self.last = start
+        return start
+
+    def claim_watch(self, min_delay: float, now: float, lane: WatchLane) -> float:
+        asking = self.demand_until is not None
+        self.demand_until = now + lane.demand_seconds
+        self.share = lane.share
+        if self.held:
+            return self.held.pop(0)
+        start = max(now, self.last + min_delay)
+        self.last = start
+        if asking:
+            # An instant taken in the scan's order, though the lane was asking:
+            # it counts against the share like one the scans left free.
+            self.credit = max(-1.0, self.credit - 1.0)
+        return start
+
+
 class SharedSlot:
     """The next free request instant for one scope, shared by every process.
 
@@ -56,22 +190,26 @@ class SharedSlot:
     def __init__(self, path: Path) -> None:
         self._path = path
 
-    def reserve(self, min_delay: float, now: float) -> float:
-        """Claim the earliest instant at least `min_delay` after the last claim."""
+    def reserve(self, min_delay: float, now: float, watch: WatchLane | None = None) -> float:
+        """Claim the earliest instant at least `min_delay` after the last claim.
+
+        The watch lane (`watch` given) takes an instant a scan left free when
+        there is one; a scan leaves one while the watch lane's marker is alive.
+        """
         with open(self._path, "a+b") as handle:
             filelock.lock(handle)
             try:
                 handle.seek(0)
-                try:
-                    last = float(handle.read().decode() or "-inf")
-                except ValueError:
-                    last = float("-inf")
-                if last - now > STALE_RESERVATION_SECONDS:
-                    last = float("-inf")
-                start = max(now, last + min_delay)
+                slot = _Slot.parse(handle.read().decode())
+                slot.expire(now)
+                start = (
+                    slot.claim_scan(min_delay, now)
+                    if watch is None
+                    else slot.claim_watch(min_delay, now, watch)
+                )
                 handle.seek(0)
                 handle.truncate()
-                handle.write(repr(start).encode())
+                handle.write(slot.render().encode())
                 handle.flush()
             finally:
                 filelock.unlock(handle)
@@ -93,10 +231,12 @@ class RateLimiter:
         min_delay: float,
         *,
         shared: SharedSlot | None = None,
+        watch: WatchLane | None = None,
         clock: Callable[[], float] | None = None,
         sleep: Callable[[float], Awaitable[None]] | None = None,
     ) -> None:
         self._min_delay = min_delay
+        self._watch = watch
         self._last = float("-inf")
         self._lock = asyncio.Lock()
         self._shared = shared
@@ -109,7 +249,7 @@ class RateLimiter:
                 return
             now = self._clock()
             if self._shared is not None:
-                start = self._shared.reserve(self._min_delay, now)
+                start = self._shared.reserve(self._min_delay, now, self._watch)
             else:
                 start = max(now, self._last + self._min_delay)
             if start > now:
@@ -126,9 +266,11 @@ class RateLimiterPool:
     enabled, the same holds across processes.
     """
 
-    def __init__(self, shared_dir: Path | None = None) -> None:
+    def __init__(self, shared_dir: Path | None = None, *, watch: WatchLane | None = None) -> None:
         self._limiters: dict[str, RateLimiter] = {}
         self._shared_dir = shared_dir if shared_dir is not None else _shared_dir
+        #: Set for the pool that claims in the watch lane; None is the scan lane.
+        self._watch = watch
 
     def get(self, scope: str, min_delay: float) -> RateLimiter:
         limiter = self._limiters.get(scope)
@@ -138,6 +280,6 @@ class RateLimiterPool:
                 if self._shared_dir is not None
                 else None
             )
-            limiter = RateLimiter(min_delay, shared=shared)
+            limiter = RateLimiter(min_delay, shared=shared, watch=self._watch)
             self._limiters[scope] = limiter
         return limiter

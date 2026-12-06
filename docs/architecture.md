@@ -1045,7 +1045,10 @@ name when they are missing. Scrub new captures with
 
 Per-provider pacing (minimum delay, boards in flight, shared or per-tenant host)
 is one table, `backend/tracker/provider_pacing.py`, read by adapters and
-scheduler alike.
+scheduler alike. The same file declares the watch lane, the share of a
+provider's slots the posting-check sweep may take ahead of the roster read;
+the lane reorders the slot file's one queue and never changes the rate
+(`platform/ratelimit.py`).
 
 ### One run
 
