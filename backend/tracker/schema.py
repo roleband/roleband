@@ -406,7 +406,9 @@ class CheckEvidence(str, Enum):
     `ACTIVE_FALSE` and `ACTIVE_TRUE`: the route answered 200 and said whether
     the posting is active. `ABSENT_FROM_FEED` and `LISTED_IN_FEED`: the
     provider answers for a whole board, and this posting was or was not in it.
-    `NO_ANSWER`: we did not get one.
+    `NO_ANSWER`: we did not get one. `WITHHELD`: the provider answered gone
+    and the pass refused to count it (a provider-wide burst, a flagged board),
+    which is a different fact from no answer.
     """
 
     API_GONE = "api_gone"
@@ -416,6 +418,7 @@ class CheckEvidence(str, Enum):
     ABSENT_FROM_FEED = "absent_from_feed"
     LISTED_IN_FEED = "listed_in_feed"
     NO_ANSWER = "no_answer"
+    WITHHELD = "withheld"
 
 
 @dataclass(frozen=True)

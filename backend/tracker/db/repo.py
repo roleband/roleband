@@ -57,6 +57,7 @@ from tracker.platform.locks import advisory_xact_lock
 from tracker.platform.util import html_to_text
 from tracker.schema import (
     OUR_ESTIMATE_SOURCE,
+    CheckEvidence,
     ClosureBasis,
     EnrichedJob,
     LevelBasis,
@@ -495,21 +496,24 @@ async def upsert_job(
         # Kept in `changes` regardless of tracking so the lifecycle history
         # stays complete; the notification layer owns the gate.
         posted_before = job.posted_at
-        # `existing` was loaded when the writer started on this company and
-        # outlives its commits. The status is read again under the row lock,
-        # whatever the sighting carries: the posting sweep can close a posting
-        # the listing never held, and a listing that sees it must reopen what is
-        # closed now, not what was closed when the company was loaded.
-        # The closure fields too: a copy loaded open holds them as None, and
-        # assigning None to an attribute already None writes nothing, which
-        # would leave the stored closing's date and basis on a reopened row.
-        locked = ["status", "closed_at", "closure_basis", "closure_run_id"]
         if e.raw.source_facts is not None:
-            # A posting-page read may also have written the form, pay tiers or
-            # a failure since, and the merge below writes the whole field, so it
-            # merges into the row as it is now.
-            locked.append("source_facts")
-        await session.refresh(job, attribute_names=locked, with_for_update=True)
+            # A posting that carries its provider's own facts is one the posting
+            # sweep can ask about and close (`close_provider_stated`) after
+            # `existing` was loaded, so its status is read again under the row
+            # lock: a listing that sees it must reopen what is closed now, not
+            # what was closed when the company was loaded. The closure fields
+            # too: a copy loaded open holds them as None, and assigning None to
+            # an attribute already None writes nothing, which would leave the
+            # stored closing's date and basis on a reopened row. A posting
+            # without those facts is never asked about, so its copy is current
+            # and costs no read. A posting-page read may also have written the
+            # form, pay tiers or a failure since, and the merge below writes
+            # the whole field, so it merges into the row as it is now.
+            await session.refresh(
+                job,
+                attribute_names=["status", "closed_at", "closure_basis", "closure_run_id", "source_facts"],
+                with_for_update=True,
+            )
         reopened = job.status == "closed"
         band = _apply_fields(job, e, keep_comp=_deferred(e))
         if band is not None and band.moved and band.had_band:
@@ -1136,6 +1140,38 @@ async def close_provider_stated(session: AsyncSession, job: Job, claim: SettledC
     job.last_seen = job.last_seen or now
     reset_absence([job])
     event = JobLifecycleEvent(job_id=job.id, run_id=None, event_type="closed", detail=detail, created_at=now)
+    session.add(event)
+    await session.flush()
+    return event
+
+
+async def reopen_contradicted(
+    session: AsyncSession, job: Job, *, evidence: CheckEvidence, observed_at: datetime
+) -> JobLifecycleEvent | None:
+    """Reopen a posting the sweep closed on its provider's word, because that
+    provider now serves it.
+
+    The undo of `close_provider_stated` and nothing else: only a closing whose
+    basis is `PROVIDER_STATED_NOT_LISTED` is reopened, so a closing a complete
+    listing made is never undone by a provider's answer; a listing's own
+    sighting reopens those (`upsert_job`). Not a repost: the role never went
+    away, so `repost_count` stays. Returns the flushed event, or None for a
+    posting this does not apply to, which is left exactly as it is.
+    """
+    if job.status != "closed" or job.closure_basis != ClosureBasis.PROVIDER_STATED_NOT_LISTED.value:
+        return None
+    now = _now()
+    job.status = "open"
+    job.closed_at = None
+    job.closure_basis = None
+    job.closure_run_id = None
+    event = JobLifecycleEvent(
+        job_id=job.id,
+        run_id=None,
+        event_type="reopened",
+        detail={"basis": "provider_served", "evidence": evidence.value, "observed_at": observed_at.isoformat()},
+        created_at=now,
+    )
     session.add(event)
     await session.flush()
     return event

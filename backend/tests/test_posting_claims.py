@@ -33,8 +33,9 @@ from tracker.db.models import (
     SyncScheduleState,
     TrackedCompany,
 )
-from tracker.db.repo import close_provider_stated
-from tracker.notifications import notify_closings
+from tracker.db.queries.binding_attention import is_outage, is_outage_share
+from tracker.db.repo import close_provider_stated, reopen_contradicted
+from tracker.notifications import notify_sweep_events
 from tracker.notifications.events import classify_event
 from tracker.schema import (
     AccessSurface,
@@ -48,6 +49,7 @@ from tracker.workflows.posting_checks import (
     SETTLED_AGREED,
     SETTLED_CLOSED,
     SETTLED_LAPSED,
+    burst_expired,
     burst_providers,
     due_postings,
     flagged_companies,
@@ -273,6 +275,8 @@ async def test_a_provider_wide_burst_settles_nothing_and_leaves_every_streak(db_
         assert (await _refreshed(db_session, job)).status == "open"
         row = await _check(db_session, job)
         assert (row.gone_streak, row.failures) == (1, 0), "the burst's answer moved no streak"
+        assert row.evidence == CheckEvidence.WITHHELD.value, "the provider answered; that is not no answer"
+        assert row.withheld_since is not None
     assert (await db_session.scalars(select(Notification))).all() == []
 
     # The same postings, asked when the provider is itself again, settle.
@@ -374,7 +378,7 @@ async def test_a_closing_of_a_role_the_person_does_not_track_is_not_announced(db
     ))
     await db_session.commit()
     assert event is not None
-    assert await notify_closings(db_session, [event.id]) == 0
+    assert await notify_sweep_events(db_session, [event.id]) == 0
     assert (await db_session.scalars(select(Notification))).all() == []
 
 
@@ -590,7 +594,7 @@ def test_the_two_closure_bases_are_the_only_ones():
 
 
 # --------------------------------------------------------------------------- #
-# Review: what the first version got wrong
+# What a pass keeps from one sweep to the next
 # --------------------------------------------------------------------------- #
 
 
@@ -699,13 +703,16 @@ async def test_a_listing_that_reopens_a_posting_ends_the_ladder_of_its_last_clos
 
 
 @pytest.mark.asyncio
-async def test_a_sighting_without_source_facts_still_reopens_a_posting_the_sweep_closed_meanwhile(db_session):
+async def test_a_sighting_that_carries_the_providers_facts_reopens_a_posting_the_sweep_closed_meanwhile(db_session):
     from tests.factories import make_enriched
     from tracker.db.models import ScrapeRun
     from tracker.db.repo import upsert_job
 
     enriched = make_enriched()
-    enriched.raw.source_facts = None
+    enriched.raw.source_facts = SourceJobFacts(
+        provider="greenhouse", access_surface=AccessSurface.PUBLIC_API,
+        tenant_identity="opentable", posting_id="2001",
+    )
     job = make_job(
         enriched.raw.req_id, company=enriched.raw.company, dedupe_key=f"{enriched.raw.company}:{enriched.raw.req_id}",
     )
@@ -737,3 +744,415 @@ async def test_a_sighting_without_source_facts_still_reopens_a_posting_the_sweep
         )
     events = (await db_session.scalars(select(JobLifecycleEvent).where(JobLifecycleEvent.job_id == job.id))).all()
     assert "reopened" in {event.event_type for event in events}
+
+
+@pytest.mark.asyncio
+async def test_only_a_sighting_that_carries_the_providers_facts_takes_the_closing_fields_under_lock(db_session):
+    from sqlalchemy import event
+
+    from tests.factories import make_enriched
+    from tracker.db.models import ScrapeRun
+    from tracker.db.repo import upsert_job
+
+    run = ScrapeRun(started_at=_now(), status="running")
+    db_session.add(run)
+    locking = []
+
+    def count(state):
+        if state.is_select and getattr(state.statement, "_for_update_arg", None) is not None:
+            locking.append(state.statement)
+
+    event.listen(db_session.sync_session, "do_orm_execute", count)
+    try:
+        for facts, expected in ((None, 0), (SourceJobFacts(
+            provider="greenhouse", access_surface=AccessSurface.PUBLIC_API,
+            tenant_identity="opentable", posting_id="2001",
+        ), 1)):
+            enriched = make_enriched()
+            enriched.raw.source_facts = facts
+            job = make_job(
+                enriched.raw.req_id, company=enriched.raw.company,
+                dedupe_key=f"{enriched.raw.company}:{enriched.raw.req_id}:{expected}",
+            )
+            enriched.raw.req_id = f"{enriched.raw.req_id}:{expected}"
+            db_session.add(job)
+            await db_session.commit()
+            locking.clear()
+            await upsert_job(db_session, run, enriched, {enriched.raw.dedupe_key(): job})
+            assert len(locking) == expected, (
+                "a posting with no provider facts is never asked about, so its copy is current"
+            )
+    finally:
+        event.remove(db_session.sync_session, "do_orm_execute", count)
+
+
+# --------------------------------------------------------------------------- #
+# Review of the plumbing: locks, a clock, what is kept when a pass dies
+# --------------------------------------------------------------------------- #
+
+
+async def _another_session_may_lock(session, *jobs: Job) -> bool:
+    """Whether a second connection can take the postings' rows right now."""
+    from sqlalchemy.exc import DBAPIError
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+    async with async_sessionmaker(bind=session.bind, expire_on_commit=False, class_=AsyncSession)() as other:
+        try:
+            await other.execute(
+                select(Job.id).where(Job.id.in_([job.id for job in jobs])).with_for_update(nowait=True)
+            )
+            await other.execute(
+                select(PostingCheck.job_id)
+                .where(PostingCheck.job_id.in_([job.id for job in jobs]))
+                .with_for_update(nowait=True)
+            )
+        except DBAPIError:
+            return False
+        return True
+
+
+@pytest.mark.asyncio
+async def test_a_pass_where_nothing_settles_leaves_no_row_locked(db_session, board):
+    db_session.add(_company("opentable", enabled=False))
+    jobs = [_job("opentable", f"p{n}", f"20{n:02d}") for n in range(3)]
+    await _tracked(db_session, *jobs)
+    # Gone for an hour: a second answer, but not a second sweep.
+    db_session.add_all([_earlier_gone(job, hours=1) for job in jobs])
+    await db_session.commit()
+    board.gone = {f"20{n:02d}" for n in range(3)}
+
+    counts = await sweep_postings(db_session, limit=10, now=_now())
+    assert counts["settled_closed"] == 0 and counts["gone"] == 3
+    assert await _another_session_may_lock(db_session, *jobs), "a scan's write would wait on these"
+
+
+@pytest.mark.asyncio
+async def test_a_pass_that_dies_while_asking_keeps_what_the_earlier_companies_answered(db_session, board, monkeypatch):
+    import asyncio
+
+    from tracker.workflows import posting_checks
+
+    db_session.add_all([_company("opentable", enabled=False), _company("figma", enabled=False)])
+    live, stale = _job("opentable", "live", "2001"), _job("opentable", "stale", "2002")
+    never = _job("figma", "never", "1001")
+    await _tracked(db_session, live, stale, never)
+    board.gone = {"2002"}
+    real, calls = posting_checks._ask, []
+
+    async def die_on_the_second_company(target, postings, **kwargs):
+        calls.append(target.slug)
+        if len(calls) == 2:
+            raise asyncio.CancelledError
+        return await real(target, postings, **kwargs)
+
+    monkeypatch.setattr(posting_checks, "_ask", die_on_the_second_company)
+    with pytest.raises(asyncio.CancelledError):
+        await sweep_postings(db_session, limit=10, now=_now())
+    await db_session.rollback()
+
+    kept = await _check(db_session, live)
+    assert (kept.liveness, kept.evidence) == ("listed", "api_served"), "a listed answer is kept the moment it arrives"
+    assert kept.next_due_at > _now() + timedelta(hours=1)
+    held = await _check(db_session, stale)
+    assert (held.gone_streak, held.liveness) == (0, "unknown"), "a gone answer waits for the pass-wide rules"
+    assert held.next_due_at > _now() + timedelta(hours=1), "but the ask is not made again at once"
+    assert await db_session.get(PostingCheck, never.id) is None
+
+
+@pytest.mark.asyncio
+async def test_a_posting_the_provider_left_out_is_stamped_on_the_passs_own_clock(db_session, monkeypatch):
+    from tracker.workflows import posting_checks
+
+    db_session.add(_company("opentable", enabled=False))
+    job = _job("opentable", "silent", "2001")
+    await _tracked(db_session, job)
+
+    async def nothing_answered(*a, **k):
+        return {}
+
+    monkeypatch.setattr(posting_checks, "_ask", nothing_answered)
+    began = _now() - timedelta(days=3)
+    await sweep_postings(db_session, limit=10, now=began)
+    row = await _check(db_session, job)
+    assert row.checked_at == began, "one clock for the pass, so a test that fixes it reasons about the ladder"
+    assert row.next_due_at <= began + timedelta(seconds=get_settings().posting_check_cadence_seconds)
+
+
+@pytest.mark.asyncio
+async def test_a_settled_claim_the_scheduler_declines_is_counted_and_asked_again_when_it_can(db_session, board):
+    from tracker.db.models import ProviderPressureState
+    from tracker.workflows.scheduler import PAUSED
+
+    db_session.add(_company("figma"))
+    await db_session.flush()
+    await _authoritative(db_session, "figma")
+    db_session.add(ProviderPressureState(pressure_key="greenhouse", state=PAUSED))
+    job = _job("figma", "a", "1001")
+    await _tracked(db_session, job)
+    db_session.add(_earlier_gone(job, hours=7))
+    await db_session.commit()
+    board.gone = {"1001"}
+
+    counts = await sweep_postings(db_session, limit=10, now=_now())
+    assert (counts["escalated"], counts["declined"]) == (0, 1), "a stuck claim shows in the counts"
+    assert (await _refreshed(db_session, job)).status == "open"
+    assert (await _check(db_session, job)).escalated_at is None, "no read was requested, so none is recorded"
+    declined = await _schedule(db_session, "figma")
+    assert declined is None or declined.manual_requested_at is None
+
+    pressure = await db_session.get(ProviderPressureState, "greenhouse")
+    pressure.state = "ready"
+    (await _check(db_session, job)).next_due_at = _now() - timedelta(minutes=1)
+    await db_session.commit()
+    counts = await sweep_postings(db_session, limit=10, now=_now())
+    assert (counts["escalated"], counts["declined"]) == (1, 0), "the request is made the pass it can be"
+    assert (await _schedule(db_session, "figma")).manual_requested_at is not None
+
+
+@pytest.mark.asyncio
+async def test_a_binding_being_reconciled_holds_a_settled_claim(db_session, board):
+    db_session.add(_company("figma"))
+    await db_session.flush()
+    db_session.add(SourceBinding(
+        company_slug="figma", connector_kind="adapter", connector_id="greenhouse",
+        status="reconciling", closure_capability="authoritative", created_at=_now(),
+    ))
+    job = _job("figma", "a", "1001")
+    await _tracked(db_session, job)
+    db_session.add(_earlier_gone(job, hours=7))
+    await db_session.commit()
+    board.gone = {"1001"}
+
+    counts = await sweep_postings(db_session, limit=10, now=_now())
+    assert (counts["held"], counts["settled_closed"], counts["escalated"]) == (1, 0, 0)
+    assert (await _refreshed(db_session, job)).status == "open"
+    assert (await _schedule(db_session, "figma")) is None
+
+
+@pytest.mark.asyncio
+async def test_a_pass_reads_what_every_closing_needs_once(db_session, board, monkeypatch):
+    from tracker.workflows import posting_checks
+
+    db_session.add(_company("opentable", enabled=False))
+    jobs = [_job("opentable", f"p{n}", f"20{n:02d}") for n in range(3)]
+    await _tracked(db_session, *jobs)
+    db_session.add_all([_earlier_gone(job, hours=7) for job in jobs])
+    await db_session.commit()
+    board.gone = {f"20{n:02d}" for n in range(3)}
+    names, tracked = [], []
+    real_names, real_tracked = posting_checks.display_names, posting_checks.tracked_job_ids
+
+    async def counting_names(session):
+        names.append(1)
+        return await real_names(session)
+
+    async def counting_tracked(session):
+        tracked.append(1)
+        return await real_tracked(session)
+
+    monkeypatch.setattr(posting_checks, "display_names", counting_names)
+    monkeypatch.setattr(posting_checks, "tracked_job_ids", counting_tracked)
+
+    counts = await sweep_postings(db_session, limit=10, now=_now())
+    assert counts["settled_closed"] == 3
+    assert len(names) == 1, "the name map is read once for the three closings"
+    assert len(tracked) == 2, "once to choose the postings, once for every closing's notice"
+    assert len((await db_session.scalars(select(Notification))).all()) == 3
+
+
+@pytest.mark.asyncio
+async def test_a_company_binding_is_read_once_however_many_of_its_postings_settle(db_session, board, monkeypatch):
+    from tracker.workflows import posting_checks
+
+    db_session.add(_company("figma"))
+    await db_session.flush()
+    await _authoritative(db_session, "figma")
+    jobs = [_job("figma", f"p{n}", f"10{n:02d}") for n in range(3)]
+    await _tracked(db_session, *jobs)
+    db_session.add_all([_earlier_gone(job, hours=7) for job in jobs])
+    await db_session.commit()
+    board.gone = {f"10{n:02d}" for n in range(3)}
+    reads, real = [], posting_checks.get_active_binding
+
+    async def counting(session, company):
+        reads.append(company)
+        return await real(session, company)
+
+    monkeypatch.setattr(posting_checks, "get_active_binding", counting)
+    counts = await sweep_postings(db_session, limit=10, now=_now())
+    assert counts["escalated"] == 1
+    assert reads == ["figma"]
+
+
+def test_a_provider_burst_and_an_outage_of_ours_are_read_by_one_rule():
+    for n, of in [(4, 4), (5, 5), (5, 10), (5, 11), (6, 12), (0, 0)]:
+        provider_burst = bool(burst_providers([("p", True)] * n + [("p", False)] * (of - n)))
+        ours = is_outage([{"automatic": True, "stale": True, "empty_since": None}] * n, of)
+        assert provider_burst == is_outage_share(n, of) == ours, (n, of)
+
+
+@pytest.mark.asyncio
+async def test_the_horizon_is_one_setting_for_the_queue_and_for_a_lapse(db_session, board, monkeypatch):
+    monkeypatch.setattr(get_settings(), "posting_check_horizon_days", 3.0)
+    db_session.add(_company("opentable", enabled=False))
+    closed = _job("opentable", "closed", "2001", status="closed", closed_at=_now() - timedelta(days=4))
+    claim = _job("opentable", "claim", "2002")
+    await _tracked(db_session, closed, claim)
+    db_session.add(_earlier_gone(claim, hours=4 * 24, streak=9))
+    await db_session.commit()
+    board.gone = {"2002"}
+
+    assert [item.job_id for item in await due_postings(db_session, limit=10, now=_now())] == [claim.id]
+    counts = await sweep_postings(db_session, limit=10, now=_now())
+    assert counts["lapsed"] == 1, "a claim four days old outlasts a three-day horizon"
+
+
+# --------------------------------------------------------------------------- #
+# A burst is believed once it outlasts an outage
+# --------------------------------------------------------------------------- #
+
+
+def test_a_bursts_hold_on_a_posting_ends_after_the_hours_an_outage_lasts():
+    settings, at = get_settings(), _now()
+    hours = settings.posting_check_burst_hours
+    assert not burst_expired(None, at, settings)
+    assert not burst_expired(at - timedelta(hours=hours - 1), at, settings)
+    assert burst_expired(at - timedelta(hours=hours), at, settings)
+
+
+async def _five_filled_roles(session, *, held_for: float) -> list[Job]:
+    session.add(_company("opentable", enabled=False))
+    jobs = [_job("opentable", f"p{n}", f"20{n:02d}") for n in range(5)]
+    await _tracked(session, *jobs)
+    at = _now() - timedelta(hours=held_for)
+    session.add_all([
+        PostingCheck(
+            job_id=job.id, provider="greenhouse", checked_at=at, liveness="listed",
+            evidence=CheckEvidence.WITHHELD.value, gone_streak=0, failures=0,
+            withheld_since=at, next_due_at=_now() - timedelta(minutes=1),
+        )
+        for job in jobs
+    ])
+    await session.commit()
+    return jobs
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("held_for", "withheld"), [(47, 5), (49, 0)])
+async def test_five_roles_filled_in_one_week_are_not_withheld_for_ever(db_session, board, held_for, withheld):
+    jobs = await _five_filled_roles(db_session, held_for=held_for)
+    board.gone = {f"20{n:02d}" for n in range(5)}
+
+    counts = await sweep_postings(db_session, limit=10, now=_now())
+    assert counts["withheld"] == withheld
+    for job in jobs:
+        assert (await _check(db_session, job)).gone_streak == (0 if withheld else 1)
+
+
+@pytest.mark.asyncio
+async def test_roles_a_burst_stopped_withholding_close_on_the_next_sweep(db_session, board):
+    jobs = await _five_filled_roles(db_session, held_for=49)
+    board.gone = {f"20{n:02d}" for n in range(5)}
+    await sweep_postings(db_session, limit=10, now=_now())
+
+    for job in jobs:
+        row = await _check(db_session, job)
+        row.gone_since = _now() - timedelta(hours=7)
+        row.next_due_at = _now() - timedelta(minutes=1)
+    await db_session.commit()
+    counts = await sweep_postings(db_session, limit=10, now=_now())
+    assert (counts["withheld"], counts["settled_closed"]) == (0, 5)
+
+
+@pytest.mark.asyncio
+async def test_a_listed_answer_starts_the_hold_over(db_session, board):
+    (job, *_) = await _five_filled_roles(db_session, held_for=49)
+    board.gone = set()
+
+    await sweep_postings(db_session, limit=10, now=_now())
+    assert (await _check(db_session, job)).withheld_since is None
+
+
+# --------------------------------------------------------------------------- #
+# A closing the sweep made on one word is undone by the same provider's next
+# --------------------------------------------------------------------------- #
+
+
+async def _sweep_closed(session, *, days: float = 1, slug: str = "opentable") -> Job:
+    session.add(_company(slug, enabled=False))
+    job = _job(slug, "closed", "2001")
+    await _tracked(session, job)
+    await session.refresh(job)
+    event = await close_provider_stated(session, job, SettledClaim(
+        job_id=job.id, provider="greenhouse", evidence=CheckEvidence.API_GONE,
+        first_gone_at=_now() - timedelta(hours=7), last_gone_at=_now(), answers=2,
+    ))
+    assert event is not None
+    job.closed_at = _now() - timedelta(days=days)
+    session.add(_earlier_gone(
+        job, hours=days * 24, streak=2, settled_at=_now() - timedelta(days=days), settled_as=SETTLED_CLOSED,
+        next_due_at=_now() - timedelta(minutes=1),
+    ))
+    await session.commit()
+    return job
+
+
+@pytest.mark.asyncio
+async def test_a_posting_the_sweep_closed_is_asked_about_until_the_horizon(db_session):
+    fresh = await _sweep_closed(db_session, days=1)
+    assert [item.job_id for item in await due_postings(db_session, limit=10, now=_now())] == [fresh.id]
+    assert await due_postings(db_session, limit=10, now=_now() + timedelta(days=14)) == []
+
+
+@pytest.mark.asyncio
+async def test_a_provider_serving_a_posting_it_stated_gone_reopens_it_and_says_so(db_session, board):
+    job = await _sweep_closed(db_session)
+    board.gone = set()
+
+    counts = await sweep_postings(db_session, limit=10, now=_now())
+    assert counts["reopened"] == 1
+    reopened = await _refreshed(db_session, job)
+    assert (reopened.status, reopened.closed_at, reopened.closure_basis) == ("open", None, None)
+    assert reopened.repost_count == 0, "the role never went away"
+    row = await _check(db_session, job)
+    assert (row.settled_at, row.settled_as, row.gone_streak) == (None, None, 0)
+    event = (await db_session.scalars(
+        select(JobLifecycleEvent).where(JobLifecycleEvent.event_type == "reopened")
+    )).one()
+    assert event.run_id is None and event.detail["evidence"] == "api_served"
+    (note,) = (await db_session.scalars(select(Notification).where(Notification.source_id == event.id))).all()
+    assert note.category == "repost"
+
+
+@pytest.mark.asyncio
+async def test_a_provider_that_still_says_gone_leaves_its_closing_as_it_is(db_session, board):
+    job = await _sweep_closed(db_session)
+    board.gone = {"2001"}
+
+    counts = await sweep_postings(db_session, limit=10, now=_now())
+    assert (counts["reopened"], counts["agreed"]) == (0, 0)
+    assert (await _refreshed(db_session, job)).status == "closed"
+    assert (await _check(db_session, job)).settled_as == SETTLED_CLOSED, "asked again until the horizon"
+
+
+@pytest.mark.asyncio
+async def test_a_provider_answer_never_reopens_a_posting_a_listing_closed(db_session):
+    job = _job("opentable", "scan", "2001", status="closed", closed_at=_now(),
+               closure_basis=ClosureBasis.ABSENT_FROM_COMPLETE_LISTING.value)
+    db_session.add(job)
+    await db_session.commit()
+    assert await reopen_contradicted(
+        db_session, job, evidence=CheckEvidence.API_SERVED, observed_at=_now()
+    ) is None
+    assert job.status == "closed" and job.closure_basis == ClosureBasis.ABSENT_FROM_COMPLETE_LISTING.value
+
+
+def test_the_sweep_is_the_only_caller_of_the_provider_stated_reopening():
+    root = Path(__file__).resolve().parents[1] / "tracker"
+    callers = set()
+    for path in root.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.Call):
+                if getattr(node.func, "id", getattr(node.func, "attr", None)) == "reopen_contradicted":
+                    callers.add(path.relative_to(root).as_posix())
+    assert callers == {"workflows/posting_checks.py"}

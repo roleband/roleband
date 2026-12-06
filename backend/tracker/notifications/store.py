@@ -174,7 +174,7 @@ async def _notify_events(
     """Classify the lifecycle events `selector` picks, and write a notification
     for each one a tracked role earns. The one place an event becomes a row,
     whichever way it was reached: a scan run's events (`generate_notifications`)
-    or the closings a run did not see (`notify_closings`).
+    or the sweep's events no run saw (`notify_sweep_events`).
 
     Per-role events are for tracked roles only (`classify_event`), so only
     theirs load, with only the columns a notification names: a first scan
@@ -234,21 +234,33 @@ async def _notify_events(
     return attempted
 
 
-async def notify_closings(session: AsyncSession, event_ids: Sequence[int]) -> int:
-    """Notify the closings that no scan run saw: the events a settled claim
-    wrote (`repo.close_provider_stated`), which carry no `run_id`.
+async def notify_sweep_events(
+    session: AsyncSession,
+    event_ids: Sequence[int],
+    *,
+    tracked: set[int] | None = None,
+    names: dict[str, str] | None = None,
+) -> int:
+    """Notify the closings and reopenings that no scan run saw: the events the
+    posting sweep wrote (`repo.close_provider_stated`, `repo.reopen_contradicted`),
+    which carry no `run_id`.
 
-    The same classification a scan's closing gets, including the rule that a
+    The same classification a scan's event gets, including the rule that a
     posting closing while its role stays listed elsewhere is not a closed role.
-    Only closing events are taken, so no other kind can ride in on an id.
+    Only those two kinds are taken, so no other kind can ride in on an id.
+
+    `tracked` and `names` are what a caller notifying many events in one pass
+    reads once and hands in (as `generate_notifications` does); left out, they
+    are read here.
     """
     if not event_ids:
         return 0
     return await _notify_events(
         session,
-        (JobLifecycleEvent.id.in_(list(event_ids))) & (JobLifecycleEvent.event_type == "closed"),
-        tracked=await tracked_job_ids(session),
-        names=await display_names(session),
+        (JobLifecycleEvent.id.in_(list(event_ids)))
+        & (JobLifecycleEvent.event_type.in_(("closed", "reopened"))),
+        tracked=await tracked_job_ids(session) if tracked is None else tracked,
+        names=await display_names(session) if names is None else names,
         run_id=None,
     )
 

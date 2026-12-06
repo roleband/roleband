@@ -843,9 +843,11 @@ class PostingCheck(Base):
     """What asking one posting's own provider about it came to, per posting.
 
     The sweep's whole state. A row here says nothing about the posting's
-    status on its own: `jobs.status` has two writers, `close_missing` behind a
-    complete listing and `close_provider_stated` for a settled claim no
-    listing can speak for, and a GONE answer recorded here is neither. The
+    status on its own. Beside a listing's own sighting, `jobs.status` is
+    written by `close_missing` behind a complete listing, and, for a settled
+    claim no listing can speak for, by `close_provider_stated` and by
+    `reopen_contradicted`, which undoes that closing when the provider serves
+    the posting again. A GONE answer recorded here is none of these. The
     streak is kept because one answer is not evidence: a provider's bad few
     hours must not read as an employer taking a role down, so what a closing
     rests on is two answers from two passes, with `gone_since` saying when the
@@ -888,6 +890,10 @@ class PostingCheck(Base):
     #: any listing). A reopened posting clears both.
     settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     settled_as: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    #: When this posting's gone answers began to be withheld because its
+    #: provider was answering gone in a burst (`posting_check_burst_hours`
+    #: bounds how long that can last). NULL while no burst is holding it back.
+    withheld_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
         CheckConstraint(

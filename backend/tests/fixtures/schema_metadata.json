@@ -1841,6 +1841,7 @@
     "    escalated_at TIMESTAMP WITH TIME ZONE,",
     "    settled_at TIMESTAMP WITH TIME ZONE,",
     "    settled_as VARCHAR(8),",
+    "    withheld_since TIMESTAMP WITH TIME ZONE,",
     "    PRIMARY KEY (job_id),",
     "    CONSTRAINT ck_posting_check_liveness CHECK (liveness IN ('listed', 'gone', 'unknown')),",
     "    CONSTRAINT ck_posting_check_settled CHECK ((settled_at IS NULL) = (settled_as IS NULL)),",

@@ -339,6 +339,11 @@ class Settings(BaseSettings):
     #: ended it (the roster's or the sweep's) or after a claim began that no
     #: listing has answered. The disagreement is left alone from then on.
     posting_check_horizon_days: float = Field(default=14.0, ge=1.0, le=90.0)
+    #: A provider's burst of gone answers (`posting_checks.burst_providers`) is
+    #: withheld for a posting only this long. An outage ends in hours; a
+    #: provider that still answers gone for the same posting after this long is
+    #: telling the truth, and the answers count from then on.
+    posting_check_burst_hours: float = Field(default=48.0, ge=6.0, le=336.0)
     #: Keep every posting a sync reads in `posting_inventory`. Off:
     #: nothing is captured or written, retention removes nothing (its window
     #: is measured against touches capture makes), and nothing else changes.

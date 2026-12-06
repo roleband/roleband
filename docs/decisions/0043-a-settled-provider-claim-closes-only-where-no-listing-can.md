@@ -32,17 +32,30 @@ taking a role down.
   answering gone for five or more of the open tracked postings it serves in a
   pass and for half or more of them is a provider's bad hour, and the pass
   concludes nothing for it, leaving every streak as it was (`burst_providers`,
-  modelled on `binding_attention._burst`); a followed company whose own board is
-  flagged gone, empty or stale concludes nothing (`flagged_companies`); an
-  answer we did not get is never an answer (`apply_answer`).
+  on the same share as a binding's outage, `binding_attention.is_outage_share`);
+  a followed company whose own board is flagged gone, empty or stale concludes
+  nothing (`flagged_companies`); an answer we did not get is never an answer
+  (`apply_answer`). A withheld answer is recorded as `withheld`, apart from no
+  answer, and `posting_check.withheld_since` marks when a burst first held the
+  posting back.
+- **A burst holds a posting back for a bounded time.** An outage ends in hours;
+  a provider still answering gone for the same posting
+  `posting_check_burst_hours` (forty-eight) after the burst first held it back
+  is telling the truth, as it is when many roles at one provider are filled at
+  once, and its answers count from then on (`burst_expired`, `is_withheld`). A
+  listed answer ends the hold. A flagged board has no such exit: its company's
+  own state is in doubt until its listing says otherwise.
 - **Where a complete listing can speak for the posting, the claim only asks for
   it.** A followed company whose stable binding has earned closure authority and
   owns the posting gets its next listing read requested through the scheduler
   (`SyncScheduleState.manual_requested_at`, which the scheduler drains ahead of
   everything else), at most once per company per pass and not again inside one
   closing window. The read records the miss, and `close_missing` closes. A
-  closed posting whose provider still lists it is never reopened by the sweep:
-  its company is queued the same way, and only a listing may reopen.
+  request the scheduler declines (its provider is paused or denied by policy) is
+  counted as `declined` and not marked as asked, so the claim is asked again on
+  a later pass. A posting a listing closed whose provider still lists it is never
+  reopened by the sweep: its company is queued the same way, and only a listing
+  may reopen.
 - **Where none can, the sweep closes it, under a second basis.** A posting at a
   company outside the roster, at a company whose binding has not earned closure
   authority, or that the binding does not own, is closed by
@@ -52,6 +65,14 @@ taking a role down.
   event and the posting's `closure_run_id` are null, and no `ScrapeRun` is
   invented, because `last_scan_at` counts every scope and a run row would claim
   a scan that read no listing. The sweep is its only caller and a test holds it.
+- **The sweep's own closing stays answerable.** A posting the sweep closed is
+  asked again until the horizon, because no listing will ever read it. If its
+  provider serves it, the sweep reopens it (`repo.reopen_contradicted`, the
+  sweep its only caller): only a closing under
+  `PROVIDER_STATED_NOT_LISTED`, never one a listing made, with a reopened event
+  that has no run and is announced as a repost is. The same word that closed it
+  is the only one that can take it back. A listing's own sighting reopens it as
+  well, as it reopens any closing.
 - **A listing that saw the posting after the provider first denied it wins.** If
   `jobs.last_seen` is later than the start of the streak, the sweep does not
   close; the two disagree, and it waits.
@@ -59,7 +80,13 @@ taking a role down.
   (`notifications/events.classify_event`), including the rule that a posting
   closing while its role stays listed elsewhere is not a closed role, runs for
   the event, written in the same transaction as the closing, so one never exists
-  without the other (`notifications/store.notify_closings`).
+  without the other (`notifications/store.notify_sweep_events`, which announces
+  the sweep's reopenings the same way).
+- **What a pass learns is kept as it learns it.** Each company's answers commit
+  once that company has been asked, and each claim commits as it concludes, so a
+  pass that dies keeps every answer before it and holds no row locked from one
+  claim to the next. A gone answer is written in full only once the whole pass
+  has shown whether its provider was in a burst.
 - **The ladder ends.** A closing the provider agrees with, and a closing the
   sweep made, leave the queue (`posting_check.settled_at`, `settled_as`);
   nothing is asked about a closed posting two weeks after it closed, nor about a
@@ -73,10 +100,11 @@ taking a role down.
   read sooner, once the provider has said so twice, and the same authority as
   today closes it. One at a followed company whose binding may not close it is
   closed by the sweep, and one whose binding is being reconciled waits.
-- `jobs.status` has two writers, and only the second is new. Its scope is the
-  postings the first cannot reach, and its basis is recorded on the posting and on
-  the event, so a later reader can tell which authority said so.
-- Nothing a person does starts a read, and nothing here reopens a posting.
+- `jobs.status` has two closing authorities, and only the second is new. Its
+  scope is the postings the first cannot reach, and its basis is recorded on the
+  posting and on the event, so a later reader can tell which authority said so.
+- Nothing a person does starts a read, and nothing here reopens a posting a
+  listing closed.
 - A board that is flagged stale, including one a listing can never read in full,
   concludes nothing: the sweep waits rather than closing on a provider's word
   where the company's own state is in doubt.
@@ -99,6 +127,11 @@ taking a role down.
 - **Record the sweep as a scan run so the existing notification path takes it.**
   A run row would move `last_scan_at` and tell the header a listing was read.
   The notification gained a second way in, by events, instead.
-- **Reopen a posting the provider lists again.** A reopen from anything but a
+- **Reopen any posting the provider lists again.** A reopen from anything but a
   listing scan lets the screen swing between closed and open on a provider's
-  answer; the sweep asks for the listing and the listing decides.
+  answer wherever a listing also speaks; the sweep asks for the listing and the
+  listing decides. Only the sweep's own closings, which no listing reaches, are
+  reopened on the provider's word.
+- **Withhold a burst for as long as it lasts.** A provider that fills many roles
+  at once would then never have them closed. The time bound keeps an outage
+  from closing anything and lets a real wave of closings through two days late.

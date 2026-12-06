@@ -1,4 +1,4 @@
-"""Where a posting stands on the closed ladder: escalated, and settled."""
+"""Where a posting stands on the closed ladder: escalated, settled, withheld."""
 
 import sqlalchemy as sa
 
@@ -14,6 +14,7 @@ def upgrade() -> None:
     op.add_column("posting_check", sa.Column("escalated_at", sa.DateTime(timezone=True), nullable=True))
     op.add_column("posting_check", sa.Column("settled_at", sa.DateTime(timezone=True), nullable=True))
     op.add_column("posting_check", sa.Column("settled_as", sa.String(8), nullable=True))
+    op.add_column("posting_check", sa.Column("withheld_since", sa.DateTime(timezone=True), nullable=True))
     op.create_check_constraint(
         "ck_posting_check_settled", "posting_check", "(settled_at IS NULL) = (settled_as IS NULL)"
     )
@@ -30,6 +31,7 @@ def downgrade() -> None:
     # state, so dropping them loses nothing a later pass cannot rebuild.
     op.drop_constraint("ck_posting_check_settled_as", "posting_check", type_="check")
     op.drop_constraint("ck_posting_check_settled", "posting_check", type_="check")
+    op.drop_column("posting_check", "withheld_since")
     op.drop_column("posting_check", "settled_as")
     op.drop_column("posting_check", "settled_at")
     op.drop_column("posting_check", "escalated_at")

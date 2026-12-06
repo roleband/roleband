@@ -230,6 +230,14 @@ def flagged(item: dict) -> bool:
     return bool(item["stale"]) or item["empty_since"] is not None or item["cause"] == CAUSE_BOARD_MISSING
 
 
+def is_outage_share(n: int, of: int) -> bool:
+    """Whether `n` of `of` is the share a provider's outage looks like: at least
+    `OUTAGE_MIN` of them, and at least half. The one reading every rule that
+    tells an outage from companies moving one at a time asks, so the lanes that
+    ask it cannot drift apart."""
+    return n >= OUTAGE_MIN and 2 * n >= of
+
+
 def _burst(followed: Iterable[tuple[str, bool, bool]]) -> bool:
     """From (provider, automatic, missing) per followed company: whether one
     provider answers "no such board" for `OUTAGE_MIN` or more of the boards it
@@ -243,7 +251,7 @@ def _burst(followed: Iterable[tuple[str, bool, bool]]) -> bool:
         if is_automatic:
             automatic[provider] += 1
             missing[provider] += is_missing
-    return any(n >= OUTAGE_MIN and 2 * n >= automatic[p] for p, n in missing.items())
+    return any(is_outage_share(n, automatic[p]) for p, n in missing.items())
 
 
 def missing_burst(items: Iterable[dict]) -> bool:
@@ -279,7 +287,7 @@ def is_outage(items: Iterable[dict], automatic_followed: int) -> bool:
     rather than each company's own trouble: `OUTAGE_MIN` or more, and at least
     half of every followed company RoleBand scans on its own."""
     stale = sum(1 for i in items if i["automatic"] and i["stale"] and i["empty_since"] is None)
-    return stale >= OUTAGE_MIN and 2 * stale >= automatic_followed
+    return is_outage_share(stale, automatic_followed)
 
 
 def binding_attention(

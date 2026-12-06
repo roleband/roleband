@@ -1119,8 +1119,11 @@ is `ok`, `capped` or `empty`; `error` when none produced usable data; else
   Where a complete listing can speak for the posting, the claim asks the
   scheduler for that company's next read and `close_missing` closes; only where
   none can does the sweep close it, under `ClosureBasis.PROVIDER_STATED_NOT_LISTED`.
-  A provider-wide burst of gone answers, a flagged board and an answer we did not
-  get conclude nothing.
+  A flagged board and an answer we did not get conclude nothing; a provider-wide
+  burst of gone answers concludes nothing for a posting until
+  `posting_check_burst_hours` after it first held that posting back. A posting
+  the sweep closed is asked until `posting_check_horizon_days` and reopened by
+  the sweep if its provider serves it again.
 
 ### Time bounds and tuning
 
