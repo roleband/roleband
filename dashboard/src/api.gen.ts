@@ -14610,6 +14610,8 @@ export interface components {
             level: string;
             /** Places */
             places: string[];
+            /** Rules To Read */
+            rules_to_read?: string[];
             signals: components["schemas"]["PostingSignals"];
             stated_pay: components["schemas"]["StatedPay"] | null;
             /** Text */

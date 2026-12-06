@@ -4,7 +4,8 @@ A checkable rule rules a posting out only on a field the posting states. A
 posting that does not state the field (no pay band, no placed level, an
 unknown work mode, no place) is never ruled out by that rule: it goes to the
 judge. Every condition here is therefore false, never NULL, for such a
-posting, so negating it keeps the row.
+posting, so negating it keeps the row. `unsettled` names those postings, so
+the judge reads their text against the rule the engine could not apply.
 
 Pay rules read the employer's own stated band, never an estimate, and only a
 band with an upper bound, stated per year in the rule's currency.
@@ -14,7 +15,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import ColumnElement, and_, case, false, func, not_, or_
+from sqlalchemy import ColumnElement, and_, case, false, func, not_, or_, true
 
 from tracker.db.models import Job
 from tracker.db.queries.scope import unplaced_level_expr
@@ -82,6 +83,39 @@ def _excludes(check: Any, entity: Any) -> ColumnElement[Any]:
     if isinstance(check, AvoidCompanies):
         return entity.company.in_(list(check.companies))
     raise TypeError(f"not a checkable form: {type(check).__name__}")
+
+
+def _settles(check: Any, entity: Any) -> ColumnElement[Any]:
+    """Whether the posting states what `check` reads, so `_excludes` decided it
+    either way. Mirrors `_excludes` case by case: a posting it keeps only for
+    want of a field is one this leaves unsettled."""
+    if isinstance(check, MinBase):
+        return _stated_top(entity, "base", check.currency).is_not(None)
+    if isinstance(check, MinTotal):
+        return _stated_top(entity, "total", check.currency).is_not(None)
+    if isinstance(check, Places):
+        placed = func.cardinality(entity.location_groups) > 0
+        if not check.remote_ok:
+            return placed
+        inside = entity.location_groups.op("&&", is_comparison=True)(list(check.places))
+        # Placed elsewhere, it is in or out by its work mode, which it may not state.
+        return and_(placed, or_(inside, entity.workplace_type != "unknown"))
+    if isinstance(check, WorkModes):
+        return entity.workplace_type != "unknown"
+    if isinstance(check, MinLevel):
+        order = case(LEVEL_BAND_ORDER, value=entity.level_band, else_=None)
+        return and_(not_(unplaced_level_expr(entity)), order.is_not(None))
+    if isinstance(check, AvoidCompanies):
+        return true()
+    raise TypeError(f"not a checkable form: {type(check).__name__}")
+
+
+def unsettled(rule: Rule, entity: Any = Job) -> ColumnElement[Any]:
+    """Whether checkable `rule` left the posting to the judge because the
+    posting does not state what the rule reads: true or false, never NULL."""
+    if rule.check is None:
+        raise ValueError(f"rule {rule.id} is judged, not checkable")
+    return not_(func.coalesce(_settles(rule.check, entity), false()))
 
 
 def excludes(rule: Rule, entity: Any = Job) -> ColumnElement[Any]:
