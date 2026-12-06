@@ -40,6 +40,7 @@ import { readViewChoices } from "./hooks/viewChoicesRead";
 import { CompareChip } from "./shell/CompareChip";
 import { ModelSwitchChip } from "./shell/ModelSwitchChip";
 import { CompareSaveAlert } from "./shell/CompareSaveAlert";
+import { EngineLockAlert } from "./shell/EngineLockAlert";
 import { StatChip } from "./shell/StatChip";
 import { NotificationBell } from "./features/notifications/NotificationBell";
 import { SyncButton } from "./shell/SyncButton";
@@ -372,6 +373,7 @@ function Shell() {
       <a className="skip-link" href="#main-content" {...{ [BEHIND_COVER]: "" }}>
         {shellSkipToContent()}
       </a>
+      <EngineLockAlert />
       {!room && (
         <NavRail
           expanded={navExpanded}
