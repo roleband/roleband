@@ -15,6 +15,7 @@ import logging
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 from typing import Any, ClassVar, Literal
 from urllib.parse import urlsplit
 
@@ -29,7 +30,12 @@ from tracker.connectors.sdk import Capabilities
 from tracker.platform.breaker import BreakerPool, CircuitBreaker, CircuitOpenError
 from tracker.platform.clock import SourceClock
 from tracker.platform.drift import DriftError, SchemaDriftDetector
-from tracker.platform.http import DEFAULT_TIMEOUT, RetryPolicy, request_with_retry
+from tracker.platform.http import (
+    DEFAULT_TIMEOUT,
+    RetryDeadlineExceeded,
+    RetryPolicy,
+    request_with_retry,
+)
 from tracker.platform.paging import (
     MAX_PAGES_FLOOR,
     MAX_PAGES_HARD,
@@ -116,6 +122,7 @@ __all__ = [
     "CircuitBreaker",
     "CircuitOpenError",
     "DriftError",
+    "RetryDeadlineExceeded",
     "RateLimiter",
     "RateLimiterPool",
     "BoardProbe",
@@ -1093,6 +1100,39 @@ class BaseAdapter(ABC):
         Default None: the source publishes neither."""
         return None
 
+    async def check_one_by_one(
+        self,
+        postings: Sequence[CheckRequest],
+        ask: Callable[[CheckRequest], Awaitable[PostingAnswer]],
+    ) -> dict[int, PostingAnswer]:
+        """`check_postings` for a provider that answers one posting per request:
+        `ask` reads one posting, and this owns what the shared pacer does to the
+        rest of them.
+
+        The pacer refuses to send by raising, and both of its refusals are for
+        the whole read rather than for one posting: an open circuit admits
+        nothing until its cooldown, and a deadline that has passed does not come
+        back. So the ask ends there, keeping the answers it has already
+        collected rather than letting them leave with the exception: a company
+        with fifteen tracked postings whose circuit opens on the twelfth keeps
+        eleven provider answers instead of asking all fifteen again next pass.
+        The postings it never sent for are left out rather than answered, which
+        is how the sweep counts an ask never made apart from one that failed.
+
+        A transport error that outlived its retries is the other case, and the
+        opposite one. That posting was asked and did not answer, which is
+        UNKNOWN, and the postings after it are still asked about.
+        """
+        answers: dict[int, PostingAnswer] = {}
+        for posting in postings:
+            try:
+                answers[posting.job_id] = await ask(posting)
+            except (CircuitOpenError, RetryDeadlineExceeded):
+                break
+            except httpx.HTTPError:
+                answers[posting.job_id] = PostingAnswer.unknown(datetime.now(UTC))
+        return answers
+
     async def check_postings(
         self, postings: Sequence[CheckRequest]
     ) -> dict[int, PostingAnswer]:
@@ -1107,6 +1147,8 @@ class BaseAdapter(ABC):
         got nothing" from "never asked".
 
         Default: not implemented. A source joins the sweep by overriding this,
-        which is also how `CHECK_PROVIDERS` is derived.
+        which is also how `CHECK_PROVIDERS` is derived. A source that answers
+        one posting per request overrides it through `check_one_by_one`, which
+        owns what the shared pacer refusing to send does to the rest of a batch.
         """
         raise NotImplementedError

@@ -147,6 +147,11 @@ class AshbyAdapter(BaseAdapter):
         A feed that does not answer 200, or that carries no `jobs` array,
         answers nothing: an empty or broken body would otherwise read as every
         posting of the board being gone at once.
+
+        One request is also why this ask has no half-collected state to protect
+        from the shared pacer: a pacer that refuses to send raises before any
+        posting has an answer, so there is nothing to keep. The per-posting
+        providers hold that in `BaseAdapter.check_one_by_one`.
         """
         if not postings:
             return {}
