@@ -69,8 +69,10 @@ taking a role down.
 ## Consequences
 
 - A role the person tracks at a company they no longer follow can be closed at
-  all. One at a followed company gets its listing read sooner, once the provider
-  has said so twice, and the same authority as today closes it.
+  all. One at a followed company whose binding may close it gets its listing
+  read sooner, once the provider has said so twice, and the same authority as
+  today closes it. One at a followed company whose binding may not close it is
+  closed by the sweep, and one whose binding is being reconciled waits.
 - `jobs.status` has two writers, and only the second is new. Its scope is the
   postings the first cannot reach, and its basis is recorded on the posting and on
   the event, so a later reader can tell which authority said so.
