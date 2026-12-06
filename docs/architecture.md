@@ -201,6 +201,9 @@ port: the API restarts on new sockets while the old ones stay held until the new
 commits. A choice commits only after authenticated
 workspace readiness and parent-pipe native acceptance; the browser waits for that
 commit ([decision 0041](decisions/0041-windows-retained-browser-ports.md)).
+An installed release opens the browser at `http://roleband.localhost:<port>`, the same
+address for every engine; trials and source runs keep a random hostname per engine
+([decision 0042](decisions/0042-windows-release-browser-address.md)).
 
 The host reads the engine's health every second. A ready engine restarts after three
 failed reads in a row. One still preparing restarts after a minute without an answer, or

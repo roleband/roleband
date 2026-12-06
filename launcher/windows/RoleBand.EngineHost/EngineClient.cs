@@ -23,6 +23,9 @@ public sealed class EngineClient : IEngineRequests, IDisposable
 {
     private static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(3);
     private const int MaximumBody = 16 * 1024 * 1024;
+    /// <summary>The browser hostname an installed release engine serves; any other engine serves
+    /// its own random one, named by its discovery instance.</summary>
+    public const string ReleaseHost = "roleband.localhost";
     private readonly byte[] secret;
     private readonly HttpClient http;
     public Uri Origin { get; }
@@ -38,8 +41,8 @@ public sealed class EngineClient : IEngineRequests, IDisposable
         var endpoint = root.GetProperty("origin").GetString() ?? "";
         if (!Regex.IsMatch(instance, "\\A[0-9a-f]{32}\\z") || !Regex.IsMatch(value, "\\A[0-9a-f]{64}\\z")
             || !Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) || uri.Scheme != "http"
-            || uri.Host != instance + ".localhost" || uri.UserInfo != "" || uri.Port is < 1 or > 65535
-            || endpoint != $"http://{instance}.localhost:{uri.Port}")
+            || (uri.Host != instance + ".localhost" && uri.Host != ReleaseHost) || uri.UserInfo != ""
+            || uri.Port is < 1 or > 65535 || endpoint != $"http://{uri.Host}:{uri.Port}")
             throw new IOException("Invalid private HTTP discovery.");
         Origin = uri;
         secret = Convert.FromHexString(value);

@@ -19,6 +19,7 @@ from tracker.api.routers.local_auth import router
 from tracker.platform import local_http
 from tracker.platform.local_http import (
     PROOF_HEADER,
+    RELEASE_HOST,
     SESSION_PATH,
     TICKET_PATH,
     AuthenticationError,
@@ -29,9 +30,9 @@ from tracker.platform.local_http import (
 )
 
 
-@pytest.fixture
-def engine(tmp_path):
-    authority = Authority(tmp_path / "state", "http://127.0.0.1:58329")
+@pytest.fixture(params=[False, True], ids=["engine-host", "release-host"])
+def engine(tmp_path, request):
+    authority = Authority(tmp_path / "state", "http://127.0.0.1:58329", stable=request.param)
     app = FastAPI()
     app.state.local_authority = authority
     touched = []
@@ -92,7 +93,8 @@ async def test_signed_reads_writes_and_response_body_are_bound_to_the_request(en
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("changed", ["body", "query", "method", "signature", "account", "origin", "host", "duplicate-host", "duplicate-auth"])
+@pytest.mark.parametrize("changed", ["body", "query", "method", "signature", "account", "origin", "host", "other-host",
+                                     "other-origin", "duplicate-host", "duplicate-auth"])
 async def test_altered_or_foreign_requests_cannot_act(engine, tmp_path, changed):
     app, authority, touched = engine
     body, path, method = b'{"saved":true}', "/api/write?mode=save", "POST"
@@ -115,6 +117,13 @@ async def test_altered_or_foreign_requests_cannot_act(engine, tmp_path, changed)
         headers["Origin"] = "http://127.0.0.1:5173"
     elif changed == "host":
         headers["Host"] = "localhost:58329"
+    elif changed in {"other-host", "other-origin"}:
+        # A release engine is not reached at its instance's host, and no other engine at the release host.
+        other = f"{authority.instance}.localhost:58329" if RELEASE_HOST in authority.endpoint else f"{RELEASE_HOST}:58329"
+        if changed == "other-host":
+            headers["Host"] = other
+        else:
+            headers["Origin"] = f"http://{other}"
     items = list(headers.items())
     if changed == "duplicate-host":
         items += [("Host", "127.0.0.1:58329"), ("Host", "127.0.0.1:58329")]
@@ -122,7 +131,7 @@ async def test_altered_or_foreign_requests_cannot_act(engine, tmp_path, changed)
         items.append(("Authorization", headers["Authorization"]))
     async with AsyncClient(transport=ASGITransport(app=app), base_url=authority.endpoint) as client:
         response = await client.request(method, path, content=body, headers=items)
-        assert response.status_code in {401, 403}
+        assert response.status_code in {400, 401, 403}
     assert not touched
 
 
@@ -206,17 +215,48 @@ def test_one_process_owns_discovery_and_closed_authority_cannot_authenticate(tmp
         authority.authenticate(header, "GET", "/api/read", b"")
 
 
+@pytest.mark.parametrize("stable", [False, True], ids=["engine-host", "release-host"])
+def test_discovery_names_the_engines_own_host_or_the_release_host(tmp_path, stable):
+    authority = Authority(tmp_path / "state", "http://127.0.0.1:58329", stable=stable)
+    try:
+        expected = RELEASE_HOST if stable else f"{authority.instance}.localhost"
+        assert authority.endpoint == f"http://{expected}:58329"
+        client = Client(tmp_path / "state")
+        assert (client.endpoint, client.port) == (authority.endpoint, 58329)
+    finally:
+        authority.close()
+
+
 def test_discovery_refuses_external_or_malformed_endpoints(tmp_path):
     authority = Authority(tmp_path / "state", "http://127.0.0.1:58329")
     try:
         path = authority.path
         record = json.loads(path.read_bytes())
-        for endpoint in ("http://example.com:58329", "http://127.0.0.1:58329/", "http://user@127.0.0.1:58329", "http://127.0.0.1:58329/path"):
+        other = "f" * 32 if record["instance"] != "f" * 32 else "e" * 32
+        for endpoint in ("http://example.com:58329", "http://127.0.0.1:58329/", "http://user@127.0.0.1:58329",
+                         "http://127.0.0.1:58329/path", "http://localhost:58329", f"http://{other}.localhost:58329",
+                         "http://RoleBand.localhost:58329", "http://roleband.localhost.:58329",
+                         "http://app.roleband.localhost:58329", f"http://roleband-trial-{other}.localhost:58329",
+                         "https://roleband.localhost:58329", "http://roleband.localhost:58329/",
+                         "http://user@roleband.localhost:58329", "http://roleband.localhost"):
             path.write_text(json.dumps({**record, "origin": endpoint}), encoding="utf-8")
+            with pytest.raises(ValueError):
+                Client(tmp_path / "state")
+        for instance in (None, "", "F" * 32, other[:31]):
+            path.write_text(json.dumps({**record, "origin": "http://roleband.localhost:58329", "instance": instance}),
+                            encoding="utf-8")
             with pytest.raises(ValueError):
                 Client(tmp_path / "state")
     finally:
         authority.close()
+
+
+@pytest.mark.parametrize(("platform", "release", "stable"),
+                         [("win32", True, True), ("win32", False, False), ("darwin", True, False), ("linux", True, False)])
+def test_only_an_installed_windows_release_serves_the_release_host(monkeypatch, platform, release, stable):
+    monkeypatch.setattr(local_http, "RELEASE", release)
+    monkeypatch.setattr(local_http.sys, "platform", platform)
+    assert local_http.stable_host() is stable
 
 
 @pytest.mark.parametrize("forged_body", [False, True])
@@ -526,6 +566,33 @@ def test_a_new_engine_starts_a_new_browser_address_without_old_sessions(tmp_path
         assert second.endpoint != first.endpoint
         with pytest.raises(AuthenticationError):
             _browser_request(second, browser)
+    finally:
+        second.close()
+
+
+def test_a_new_release_engine_keeps_the_address_but_none_of_the_old_keys(tmp_path):
+    """The release host is the same for every engine, so what keeps an earlier engine's tab, CLI or native
+    client out is that the new engine knows none of its keys."""
+    data = tmp_path / "state"
+    local_http.begin_engine_session(data)
+    first = Authority(data, "http://127.0.0.1:58329", engine_session=True, stable=True)
+    browser = _browser(first)
+    stale = Client(data)
+    ticket = first.issue_ticket()["url"].split("#roleband=")[1]
+    first.close()
+    local_http.end_engine_session(data)
+    local_http.begin_engine_session(data)
+    second = Authority(data, "http://127.0.0.1:58329", engine_session=True, stable=True)
+    try:
+        assert second.endpoint == first.endpoint == f"http://{RELEASE_HOST}:58329"
+        assert second.instance != first.instance
+        with pytest.raises(AuthenticationError):
+            _browser_request(second, browser)
+        with pytest.raises(AuthenticationError):
+            second.authenticate(authorization(stale.secret, "control", "GET", "/api/read", stale.endpoint),
+                                "GET", "/api/read", b"")
+        with pytest.raises(AuthenticationError):
+            second.redeem(ticket)
     finally:
         second.close()
 

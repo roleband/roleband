@@ -10,7 +10,7 @@ silently would also lose the connection to the person's existing browser trust.
 ## Decision
 
 The identity library is separate from application startup and certificate-store
-enrollment. It changes neither the current HTTP transport nor its random browser
+enrollment. It changes neither the current HTTP transport nor its browser
 origin. A caller supplies an explicit absolute private directory and either
 `roleband.localhost` or `roleband-trial-<32-hex>.localhost`. Native integration must
 derive that choice from the package's validated release/trial identity.

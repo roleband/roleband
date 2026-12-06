@@ -20,7 +20,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from tracker.platform import filelock
-from tracker.platform.paths import PACKAGED
+from tracker.platform.paths import PACKAGED, RELEASE
 
 SCHEME = "RoleBand"
 PROOF_HEADER = "X-RoleBand-Proof"
@@ -38,6 +38,9 @@ SESSION_ENV = "ROLEBAND_ENGINE_SESSION"
 _SESSION_LIMIT = 64 * 1024
 _HEX = re.compile(r"^[0-9a-f]{64}$")
 _NONCE = re.compile(r"^[0-9a-f]{32}$")
+#: The browser hostname of an installed Windows release, the same for every engine of the
+#: account, so its address (with the saved port) is the one the person keeps.
+RELEASE_HOST = "roleband.localhost"
 logger = logging.getLogger(__name__)
 
 
@@ -60,13 +63,21 @@ def origin(host: str, port: int) -> str:
     return f"http://127.0.0.1:{port}"
 
 
-def _endpoint(value: str) -> tuple[str, int]:
+def stable_host() -> bool:
+    """Whether this process serves the release hostname; trials and source runs serve
+    their engine's random one."""
+    return sys.platform == "win32" and RELEASE
+
+
+def _endpoint(value: str, instance: object) -> int:
+    """The port of a discovered origin, which names the engine's own random host or the release host."""
     parsed = urlsplit(value)
     host, port = parsed.hostname or "", parsed.port or 0
-    if (not host.endswith(".localhost") or not _NONCE.fullmatch(host.removesuffix(".localhost"))
+    if (not isinstance(instance, str) or not _NONCE.fullmatch(instance)
+            or host not in {RELEASE_HOST, f"{instance}.localhost"}
             or not 1 <= port <= 65535 or value != f"http://{host}:{port}"):
         raise AuthenticationError("Invalid engine discovery origin")
-    return host, port
+    return port
 
 
 def _private(path: Path, *, directory: bool = False) -> None:
@@ -178,7 +189,8 @@ class Credential:
 class Authority:
     """One process owns discovery, ephemeral browser keys and replay memory."""
 
-    def __init__(self, data: Path, endpoint: str, *, engine_session: bool = False) -> None:
+    def __init__(self, data: Path, endpoint: str, *, engine_session: bool = False,
+                 stable: bool | None = None) -> None:
         parsed = urlsplit(endpoint)
         if endpoint != origin(parsed.hostname or "", parsed.port or 0):
             raise ValueError("Invalid authenticated engine origin")
@@ -189,7 +201,8 @@ class Authority:
             self.instance, adopted = _session(self._session_path)
         else:
             self.instance = secrets.token_hex(16)
-        self.endpoint = f"http://{self.instance}.localhost:{parsed.port}"
+        host = RELEASE_HOST if (stable_host() if stable is None else stable) else f"{self.instance}.localhost"
+        self.endpoint = f"http://{host}:{parsed.port}"
         self._guard = threading.RLock()
         born = int(time.time())
         self._keys = {"control": Credential(self.secret, float("inf")),
@@ -366,10 +379,9 @@ class Client:
         endpoint, secret = value.get("origin", ""), value.get("secret", "")
         if not isinstance(endpoint, str):
             raise AuthenticationError("Invalid engine discovery")
-        host, port = _endpoint(endpoint)
+        port = _endpoint(endpoint, value.get("instance"))
         if (type(value.get("format")) is not int or value["format"] != 1
-                or not isinstance(secret, str) or not _HEX.fullmatch(secret)
-                or value.get("instance") != host.removesuffix(".localhost")):
+                or not isinstance(secret, str) or not _HEX.fullmatch(secret)):
             raise AuthenticationError("Invalid engine discovery")
         self.endpoint, self.secret, self.port = endpoint, secret, port
 
