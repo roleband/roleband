@@ -52,11 +52,11 @@ def _company(slug: str, adapter: str = "greenhouse", **over) -> TrackedCompany:
     return TrackedCompany(**row)
 
 
-def _facts(posting_id: str, provider: str = "greenhouse") -> dict:
+def _facts(posting_id: str, provider: str = "greenhouse", tenant: str = "figma") -> dict:
     return SourceJobFacts(
         provider=provider,
         access_surface=AccessSurface.PUBLIC_API,
-        tenant_identity="board",
+        tenant_identity=tenant,
         posting_id=posting_id,
     ).as_dict()
 
@@ -64,7 +64,7 @@ def _facts(posting_id: str, provider: str = "greenhouse") -> dict:
 def _job(slug: str, key: str, posting_id: str, *, provider: str = "greenhouse", **over) -> Job:
     return make_job(
         key, company=slug, dedupe_key=f"{slug}:{key}",
-        source_facts=_facts(posting_id, provider), **over,
+        source_facts=_facts(posting_id, provider, tenant=slug), **over,
     )
 
 
@@ -168,11 +168,13 @@ def _row(**over) -> PostingCheck:
 
 def test_a_gone_answer_starts_a_streak_and_dates_it():
     row = _row()
-    apply_answer(row, PostingAnswer(PostingLiveness.GONE, CheckEvidence.API_GONE, NOW), get_settings())
+    apply_answer(row, PostingAnswer(PostingLiveness.GONE, CheckEvidence.API_GONE, NOW),
+                 get_settings(), pass_began=NOW)
     assert (row.gone_streak, row.gone_since) == (1, NOW)
 
     later = NOW + timedelta(hours=6)
-    apply_answer(row, PostingAnswer(PostingLiveness.GONE, CheckEvidence.API_GONE, later), get_settings())
+    apply_answer(row, PostingAnswer(PostingLiveness.GONE, CheckEvidence.API_GONE, later),
+                 get_settings(), pass_began=later)
     assert (row.gone_streak, row.gone_since) == (2, NOW), (
         "the streak dates from its first answer, which is what a closing cites"
     )
@@ -181,25 +183,26 @@ def test_a_gone_answer_starts_a_streak_and_dates_it():
 def test_a_posting_that_is_back_ends_its_streak():
     row = _row(gone_streak=2, gone_since=NOW - timedelta(days=1), liveness=PostingLiveness.GONE.value)
     apply_answer(
-        row, PostingAnswer(PostingLiveness.LISTED, CheckEvidence.LISTED_IN_FEED, NOW), get_settings()
+        row, PostingAnswer(PostingLiveness.LISTED, CheckEvidence.LISTED_IN_FEED, NOW),
+        get_settings(), pass_began=NOW,
     )
     assert (row.gone_streak, row.gone_since, row.liveness) == (0, None, "listed")
 
 
 def test_an_answer_we_did_not_get_touches_no_streak_and_backs_off():
     row = _row(gone_streak=1, gone_since=NOW - timedelta(hours=6), liveness=PostingLiveness.GONE.value)
-    apply_answer(row, PostingAnswer.unknown(NOW), get_settings())
+    apply_answer(row, PostingAnswer.unknown(NOW), get_settings(), pass_began=NOW)
     assert (row.gone_streak, row.gone_since) == (1, NOW - timedelta(hours=6))
     assert row.liveness == "gone", "a failed ask never reads as an answer"
     assert row.next_due_at == NOW + timedelta(hours=1)
 
-    apply_answer(row, PostingAnswer.unknown(NOW), get_settings())
+    apply_answer(row, PostingAnswer.unknown(NOW), get_settings(), pass_began=NOW)
     assert (row.failures, row.next_due_at) == (2, NOW + timedelta(hours=2))
 
 
 def test_the_backoff_never_passes_the_cadence():
     row = _row(failures=20)
-    apply_answer(row, PostingAnswer.unknown(NOW), get_settings())
+    apply_answer(row, PostingAnswer.unknown(NOW), get_settings(), pass_began=NOW)
     cadence = timedelta(seconds=get_settings().posting_check_cadence_seconds)
     assert row.next_due_at == NOW + cadence
 
@@ -257,8 +260,8 @@ async def test_greenhouse_answers_nothing_when_the_body_is_not_the_posting(monke
 @pytest.mark.parametrize(
     ("body", "liveness", "evidence"),
     [
-        ({"active": False}, PostingLiveness.GONE, CheckEvidence.ACTIVE_FALSE),
-        ({"active": True}, PostingLiveness.LISTED, CheckEvidence.ACTIVE_TRUE),
+        ({"id": "abc", "active": False}, PostingLiveness.GONE, CheckEvidence.ACTIVE_FALSE),
+        ({"id": "abc", "active": True}, PostingLiveness.LISTED, CheckEvidence.ACTIVE_TRUE),
         ({"id": "x"}, PostingLiveness.UNKNOWN, CheckEvidence.NO_ANSWER),
         # "false" is truthy in Python: read loosely it would answer LISTED for
         # a posting the provider just called inactive.
@@ -405,7 +408,9 @@ async def test_the_sweep_records_answers_and_changes_no_posting(db_session, boar
     assert checks[gone.id].liveness == "gone"
     assert checks[gone.id].gone_streak == 1 and checks[gone.id].gone_since == checks[gone.id].checked_at
     assert checks[listed.id].liveness == "listed" and checks[listed.id].gone_streak == 0
-    assert checks[listed.id].next_due_at == checks[listed.id].checked_at + timedelta(hours=6)
+    # The cadence counts from the pass, not from the instant the provider
+    # answered, so the next pass six hours on still finds this one due.
+    assert checks[listed.id].next_due_at == NOW + timedelta(hours=6)
 
 
 @pytest.mark.asyncio
@@ -473,9 +478,70 @@ async def test_a_posting_answered_for_by_another_source_starts_its_record_again(
     await sweep_postings(db_session, limit=10, now=NOW)
     row = await db_session.get(PostingCheck, job.id, populate_existing=True)
     assert row.provider == "greenhouse"
+    assert row.liveness == "gone", "this source answered, so its own answer stands"
     assert (row.gone_streak, row.gone_since) == (1, row.checked_at), (
         "a streak is one source's evidence about one route and does not carry over"
     )
+
+
+def test_the_cadence_counts_from_the_pass_so_the_next_one_still_finds_it_due():
+    row = _row()
+    # The provider answered two seconds into the pass. Counting from that
+    # instant would leave the posting a hair short of due at the next pass's
+    # start, and it would wait a whole further cycle.
+    began = NOW
+    apply_answer(
+        row,
+        PostingAnswer(PostingLiveness.LISTED, CheckEvidence.API_SERVED, NOW + timedelta(seconds=2)),
+        get_settings(),
+        pass_began=began,
+    )
+    assert row.next_due_at == began + timedelta(hours=6)
+
+
+@pytest.mark.asyncio
+async def test_a_posting_recorded_against_another_board_waits_for_a_listing_read(db_session):
+    # The company moved to another board of the same provider; the posting's
+    # recorded tenant is the old one until a listing read refreshes it, and the
+    # new board would answer 404 for an id it never issued.
+    db_session.add(_company("figma", board_token="figma-new"))
+    moved = make_job(
+        "moved", company="figma", dedupe_key="figma:moved",
+        source_facts=_facts("1001", tenant="figma-old"),
+    )
+    await _tracked(db_session, moved)
+    assert await due_postings(db_session, limit=10, now=NOW) == []
+
+
+@pytest.mark.asyncio
+async def test_a_posting_known_only_by_its_underlying_job_id_is_not_asked(db_session):
+    db_session.add(_company("figma"))
+    facts = SourceJobFacts(
+        provider="greenhouse", access_surface=AccessSurface.PUBLIC_API,
+        tenant_identity="figma", posting_id="4242", source_job_id="4242",
+    ).as_dict()
+    job = make_job("fallback", company="figma", dedupe_key="figma:fallback", source_facts=facts)
+    await _tracked(db_session, job)
+    # The posting route answers 404 for the underlying job id while the
+    # advertisement is up, which would read as gone.
+    assert await due_postings(db_session, limit=10, now=NOW) == []
+
+
+@pytest.mark.asyncio
+async def test_a_company_rebound_mid_pass_is_not_asked_with_the_old_id(db_session, board):
+    db_session.add(_company("figma"))
+    job = _job("figma", "rebinding", "1001")
+    await _tracked(db_session, job)
+    due = await due_postings(db_session, limit=10, now=NOW)
+    assert len(due) == 1
+    # The rebinding lands between selecting the rows and reading the targets.
+    company = await db_session.get(TrackedCompany, "figma")
+    company.adapter = "ashby"
+    await db_session.commit()
+
+    counts = await sweep_postings(db_session, limit=10, now=NOW)
+    assert counts["asked"] == 0 and board.asked == []
+    assert await db_session.get(PostingCheck, job.id) is None
 
 
 def test_a_pass_with_nothing_due_says_so_rather_than_reading_as_work():

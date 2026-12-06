@@ -59,6 +59,16 @@ _TENANTS = TenantMap(BOARD_TOKENS)
 _BOARD_ROOT = "https://boards-api.greenhouse.io/v1/boards/{token}"
 
 
+def _body(resp: object) -> object:
+    """One answer's JSON, or None when it cannot be read. A body we cannot
+    decode is one posting's bad answer: raising here would lose the answers
+    already gathered in the batch and the asks after it."""
+    try:
+        return resp.json()  # type: ignore[attr-defined]
+    except Exception:  # noqa: BLE001 - any undecodable body is the same answer
+        return None
+
+
 def _is_posting(payload: object, posting_id: str) -> bool:
     """Is this body the posting we asked for? A proxy's 200, or a board that
     answers some other posting, must not read as this one still being there.
@@ -278,7 +288,7 @@ class GreenhouseAdapter(BaseAdapter):
                 answers[posting.job_id] = PostingAnswer(
                     liveness=PostingLiveness.GONE, evidence=CheckEvidence.API_GONE, observed_at=at
                 )
-            elif resp.status == 200 and _is_posting(resp.json(), posting.posting_id):
+            elif resp.status == 200 and _is_posting(_body(resp), posting.posting_id):
                 answers[posting.job_id] = PostingAnswer(
                     liveness=PostingLiveness.LISTED,
                     evidence=CheckEvidence.API_SERVED,

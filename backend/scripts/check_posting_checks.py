@@ -70,18 +70,20 @@ async def main() -> int:
         counts["streak_settled" if streak > 1 else "streak_single"] += 1
         on_roster = bool(enabled) and company_status == "active"
         if status == "open":
-            counts["unreachable_by_roster" if not on_roster else "roster_behind"] += 1
+            counts["roster_behind"] += 1
+            if not on_roster:
+                counts["unreachable_by_roster"] += 1
             hours = _hours(gone_since, now)
             if hours is not None:
                 waiting.append((provider, hours))
-        elif closed_at is not None:
-            hours = _hours(gone_since, closed_at)
-            if hours is None:
-                continue
-            if hours < 0:
+        elif closed_at is not None and gone_since is not None:
+            # The order of the two instants, not the rounded hours between
+            # them: a closing a minute before the answer rounds to -0.0, which
+            # is not negative.
+            if closed_at < gone_since:
                 counts["closed_before_the_answer"] += 1
             else:
-                lags.append((provider, hours))
+                lags.append((provider, _hours(gone_since, closed_at) or 0.0))
 
     if not rows:
         print("no posting has been asked about yet")

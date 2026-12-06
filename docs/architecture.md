@@ -1079,10 +1079,13 @@ is `ok`, `capped` or `empty`; `error` when none produced usable data; else
   `platform.paging.expand_saturated`, only on facets verified to fail closed.
 - **Scope is not closure.** Leaving scope flips `jobs.in_scope`; it never closes,
   reopens or reposts a posting.
-- **Asking a posting directly closes nothing.** A sweep every six hours
-  (`posting_check_cadence_seconds`) asks the postings a person tracks at their
-  own provider, up to `posting_checks_per_run` whose turn has come
-  (`workflows/posting_checks`, decision 0038); a slot that passed while the
+- **Asking a posting directly closes nothing.** A sweep asks the postings a
+  person tracks at their own provider, up to `posting_checks_per_run` whose turn
+  has come (`workflows/posting_checks`, decision 0038). Two controls, not one:
+  the supervisor starts the lane every six hours (`Every(6 * HOUR)` in
+  `supervisor/registry`), and `posting_check_cadence_seconds` decides when an
+  answered posting is due again, so shortening the cadence makes postings due
+  sooner without making the sweep run more often. A slot that passed while the
   machine slept is not caught up. The queue includes postings at a company no
   longer followed, which no listing read reaches. Those answers live in
   `posting_check` and grant no authority: `close_missing` behind a complete

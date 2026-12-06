@@ -172,10 +172,20 @@ class AshbyAdapter(BaseAdapter):
                         self._deadline.progress()
             tmp.flush()
             tmp.seek(0)
+            # The array first, and on its own: `jobs.item` matches an `item`
+            # KEY under a `jobs` object too, so reading the items first would
+            # let `{"jobs": {"item": ...}}` answer as a board. A body with no
+            # array under `jobs` is one we did not understand, and says nothing
+            # about any posting; the array present and empty is evidence, as
+            # `fetch` reads it.
+            if not any(isinstance(jobs, list) for jobs in ijson.items(tmp, "jobs")):
+                self.drift.note("no 'jobs' array on check")
+                return {}
+            tmp.seek(0)
             served: set[str] = set()
             unreadable = 0
             for posting in ijson.items(tmp, "jobs.item"):
-                ident = str(posting.get("id") or "") if isinstance(posting, dict) else ""
+                ident = _identity(posting)
                 if ident:
                     served.add(ident)
                 else:
@@ -185,14 +195,6 @@ class AshbyAdapter(BaseAdapter):
                 # what we did read is not evidence. What we found is still
                 # there, so presence still answers.
                 self.drift.note("board rows unreadable on check", count=unreadable)
-            if not served and not unreadable:
-                # Positive evidence of an empty board, as `fetch` reads it: the
-                # array present and empty. Anything else is a body we did not
-                # understand, and says nothing about one posting.
-                tmp.seek(0)
-                if not any(isinstance(jobs, list) for jobs in ijson.items(tmp, "jobs")):
-                    self.drift.note("no 'jobs' array on check")
-                    return {}
         at = datetime.now(UTC)
         answers: dict[int, PostingAnswer] = {}
         for posting in postings:
@@ -321,6 +323,19 @@ class _Address(TypedDict):
     country: str | None
     region: str | None
     locality: str | None
+
+
+def _identity(posting: object) -> str:
+    """One board row's posting id, or "" for a row we could not read. Only a
+    string or a number is an id: `str()` of a nested object would make a
+    non-empty value out of a row whose id we do not understand, and absence
+    from the board would then be read against a posting that may be in it."""
+    if not isinstance(posting, dict):
+        return ""
+    ident = posting.get("id")
+    if isinstance(ident, bool) or not isinstance(ident, str | int | float | Decimal):
+        return ""
+    return str(ident).strip()
 
 
 def _address(address: object) -> _Address:

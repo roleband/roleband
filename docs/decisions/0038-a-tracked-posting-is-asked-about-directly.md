@@ -5,7 +5,9 @@
 A posting's state reaches a person through the listing reads: a company's whole
 board is read, and a posting absent from two complete readings at least
 `closure_second_miss_min_hours` apart closes. With a daily reconcile cadence
-that is twenty to forty-eight hours after the employer took the posting down.
+that is twenty to forty-eight hours after the employer took the posting down,
+and longer when a scan fails: a failed listing read resets the miss count, so
+two further complete readings have to miss the posting before it closes.
 For a role the person is working on, that window is the one where they write a
 follow-up, prepare for an interview or wait for a reply on an opportunity that
 no longer exists.
@@ -27,11 +29,14 @@ anything.
 ## Decision
 
 - The postings the person tracks (`notifications/tracked.tracked_job_ids`) are
-  asked about on their own schedule, four times a day
-  (`posting_check_cadence_seconds`), in a supervisor lane of its own
-  (`posting_checks`). Nothing a person does starts an ask: there is no
-  `OnRequest` schedule and no read on opening a posting, so no screen ever
-  waits on a careers site.
+  asked about on their own schedule, in a supervisor lane of its own
+  (`posting_checks`) that the supervisor starts every six hours. A posting
+  answered in one pass is due again after `posting_check_cadence_seconds`,
+  which is a separate control: it decides a posting's turn, not how often the
+  lane runs. Nothing a person does starts a check: there is no
+  `OnRequest` schedule for the lane. Opening a posting whose text was never
+  read still reads it, and that screen does wait; [SECURITY.md](../../SECURITY.md)
+  lists both reads.
 - The queue is the tracked set, not the follow roster. A tracked posting at an
   unfollowed or paused company is in it, because it is the posting no listing
   read reaches. The source policy still decides every ask
@@ -64,3 +69,23 @@ anything.
   per-posting signal of its own and stays out: its posting page answers 200 for
   a posting that is gone. Only the walled Posting API
   (`smartrecruiters_api`) answers, and only for a company whose user consented.
+
+## Alternatives considered
+
+- **Read the whole board more often.** Shortening
+  `sync_reconcile_cadence_seconds` would narrow the same window for every
+  posting, but it multiplies a full board read per company followed, and it
+  still reaches nothing at a company the person stopped following, which is
+  where the window never ends.
+- **Let a settled streak of GONE answers close the posting.** It is the point
+  of gathering the record, and it stays a separate decision: `jobs.status` has
+  one writer today, and a second one has to justify itself against measured
+  answers rather than against an expectation of them.
+- **Ask when the person opens the posting.** The answer would be freshest
+  exactly when it is read, but it puts a careers site between a tap and a
+  screen, and it tells the person nothing on the postings they are not looking
+  at, which is where a dead role does its damage.
+- **One request per posting for every source.** Ashby documents no route for a
+  single posting, and its board answers for all of them at once, so a batch
+  contract costs one request where per-posting asks would cost one per posting
+  or leave the provider out.

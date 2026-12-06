@@ -369,6 +369,15 @@ def _employment(raw: str | None) -> EmploymentType:
     return _EMPLOYMENT.get((raw or "").strip().lower(), EmploymentType.UNKNOWN)
 
 
+def _body(resp: object) -> object:
+    """One answer's JSON, or None when it cannot be read: an undecodable body
+    is that posting's answer, not the whole batch's."""
+    try:
+        return resp.json()  # type: ignore[attr-defined]
+    except Exception:  # noqa: BLE001 - any undecodable body is the same answer
+        return None
+
+
 def _object(value: object) -> dict:
     """A payload member that should be an object; anything else reads as empty."""
     return value if isinstance(value, dict) else {}
@@ -925,8 +934,14 @@ class SmartRecruitersApiAdapter(_SmartRecruitersBase):
             if resp.status != 200:
                 answers[posting.job_id] = PostingAnswer.unknown(at)
                 continue
-            data = resp.json()
-            active = data.get("active") if isinstance(data, dict) else None
+            data = _body(resp)
+            if not isinstance(data, dict) or str(data.get("id") or "") != posting.posting_id:
+                # Some other posting's body, or one we could not decode:
+                # neither answers for the posting we asked about.
+                self.drift.note("posting detail is not the posting asked for", req=posting.posting_id)
+                answers[posting.job_id] = PostingAnswer.unknown(at)
+                continue
+            active = data.get("active")
             if not isinstance(active, bool):
                 # The field the ask rests on is missing, or is not the boolean
                 # the API documents: a payload we do not recognise says nothing

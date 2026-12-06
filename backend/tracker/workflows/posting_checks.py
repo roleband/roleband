@@ -160,6 +160,25 @@ async def due_postings(
                 # would not recognise.
                 Job.source_facts["provider"].astext == TrackedCompany.adapter,
                 Job.source_facts["posting_id"].astext != "",
+                # The recorded posting id must be the advertisement's own, not
+                # a fallback to the underlying job: a source that records both
+                # (`source_job_id`) answers 404 for the underlying id even
+                # while the advertisement is up, which would read as gone.
+                or_(
+                    Job.source_facts["source_job_id"].astext.is_(None),
+                    Job.source_facts["posting_id"].astext
+                    != Job.source_facts["source_job_id"].astext,
+                ),
+                # And the posting must belong to the board the ask would use. A
+                # company that moved to another board of the same provider
+                # keeps its postings' recorded tenant until a listing read
+                # refreshes them, and asking the new board for an old board's
+                # posting id answers 404 for a posting that is still up.
+                or_(
+                    TrackedCompany.board_token.is_(None),
+                    Job.source_facts["tenant_identity"].astext.is_(None),
+                    Job.source_facts["tenant_identity"].astext == TrackedCompany.board_token,
+                ),
                 or_(PostingCheck.next_due_at.is_(None), PostingCheck.next_due_at <= at),
             )
             .order_by(PostingCheck.next_due_at.asc().nulls_first(), Job.id)
@@ -209,18 +228,28 @@ async def _ask(
         return {}
 
 
-def _next_due(answer: PostingAnswer, failures: int, settings: Settings) -> datetime:
+def _next_due(
+    answer: PostingAnswer, failures: int, settings: Settings, *, pass_began: datetime
+) -> datetime:
     """When this posting is asked about again: the cadence after an answer, and
     a failure's own backoff after none, so a source having a bad hour is not
-    asked sixty times in it."""
+    asked sixty times in it.
+
+    The cadence counts from the pass, not from the instant the provider
+    answered. The lane starts every `posting_check_cadence_seconds` from its
+    own last start, so a posting answered two seconds into one pass would not
+    be due at the next pass's start, and would wait a whole further cycle.
+    """
     cadence = timedelta(seconds=settings.posting_check_cadence_seconds)
     if answer.liveness is not PostingLiveness.UNKNOWN:
-        return answer.observed_at + cadence
+        return pass_began + cadence
     backoff = timedelta(hours=settings.posting_check_retry_hours) * max(1, failures)
     return answer.observed_at + min(backoff, cadence)
 
 
-def apply_answer(row: PostingCheck, answer: PostingAnswer, settings: Settings) -> None:
+def apply_answer(
+    row: PostingCheck, answer: PostingAnswer, settings: Settings, *, pass_began: datetime
+) -> None:
     """Write one answer into the posting's row.
 
     An answer we did not get records the failure and moves the next ask, and
@@ -244,7 +273,7 @@ def apply_answer(row: PostingCheck, answer: PostingAnswer, settings: Settings) -
         else:
             row.gone_streak = 0
             row.gone_since = None
-    row.next_due_at = _next_due(answer, row.failures, settings)
+    row.next_due_at = _next_due(answer, row.failures, settings, pass_began=pass_began)
 
 
 async def sweep_postings(
@@ -270,7 +299,8 @@ async def sweep_postings(
     }
     if budget <= 0:
         return counts
-    due = await due_postings(session, limit=budget, now=now)
+    began = now or datetime.now(UTC)
+    due = await due_postings(session, limit=budget, now=began)
     if not due:
         return counts
     targets = await _targets(session)
@@ -287,6 +317,13 @@ async def sweep_postings(
         target = targets.get(company)
         if target is None:
             counts["unanswered"] += len(items)
+            continue
+        # The company may have been rebound between selecting the rows and
+        # reading the targets. A posting id belongs to the source that issued
+        # it, so anything the new source would not recognise waits for a later
+        # pass rather than being asked with the wrong id.
+        items = [item for item in items if item.provider == target.adapter]
+        if not items:
             continue
         answers = await _ask(
             target,
@@ -331,10 +368,13 @@ async def sweep_postings(
                 # The posting is answered for by a different source than the
                 # one its record was built from (a rebinding). A streak is one
                 # provider's evidence about one route: it does not carry over,
-                # and leaving it would also misattribute the measurement.
+                # and leaving it would also misattribute the measurement. The
+                # last liveness goes too, so an answer the new source did not
+                # give is not reported under its name.
                 row.provider = item.provider
                 row.gone_streak, row.gone_since, row.failures = 0, None, 0
-            apply_answer(row, answer, settings)
+                row.liveness = PostingLiveness.UNKNOWN.value
+            apply_answer(row, answer, settings, pass_began=began)
             await session.commit()
     logger.info("posting checks: %s", counts)
     return counts
