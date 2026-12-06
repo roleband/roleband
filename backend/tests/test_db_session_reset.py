@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy import text
 
 from tests.barriers import until_waiting
-from tests.conftest import _TRUNCATE_FROM_BYTES, _owned_sequences, _reset
+from tests.conftest import _TRUNCATE_FROM_BYTES, _owned_sequences, _reset, _with_referrers
 from tracker.db.models import AppSetting, Base, ScrapeRun
 
 pytestmark = pytest.mark.asyncio
@@ -84,6 +84,17 @@ async def test_a_table_past_the_limit_is_truncated_and_gives_its_space_back(db_s
     db_session.add(ScrapeRun(status="running"))
     await db_session.commit()
     assert (await db_session.scalars(text("SELECT id FROM scrape_runs"))).all() == [1]
+
+
+async def test_a_table_being_emptied_takes_every_table_that_refers_to_it():
+    # A writer can add a referring row after the probe found the referring table empty; the
+    # DELETE has to take that table too or its foreign key refuses the statement.
+    assert _with_referrers(["pick_run"], exclude=set()) == ["pick_run", "pick_delivery", "pick_verdict"]
+    # At any depth: a skill's evidence refers to the skill, which refers to the job.
+    closure = _with_referrers(["jobs"], exclude=set())
+    assert {"job_skills", "job_skill_evidence", "pursuits", "pursuit_events"} <= set(closure)
+    # A table already being truncated is left to TRUNCATE ... CASCADE.
+    assert "job_skills" not in _with_referrers(["jobs"], exclude={"job_skills"})
 
 
 async def test_a_reset_waits_for_a_session_that_has_not_committed_yet(db_session):
