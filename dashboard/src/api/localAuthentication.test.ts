@@ -245,6 +245,59 @@ ${digest("{}")}`) } }));
     expect(engineLocked()).toBe(false);
   });
 
+  it("offers the ticket again when nothing answered its exchange, and does not lock the tab", async () => {
+    enterThroughHandoff();
+    const offered: string[] = [];
+    const network = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/local-auth/browser-session") {
+        offered.push(JSON.parse(init!.body as string).ticket);
+        if (offered.length === 1) throw new TypeError("Failed to fetch");
+        return exchanged();
+      }
+      const authorization = new Headers(init?.headers).get("Authorization")!;
+      return new Response("{}", { headers: { "X-RoleBand-Proof": mac(`response-v1
+${authorization}
+200
+${digest("{}")}`) } });
+    });
+    vi.stubGlobal("fetch", network);
+    const { engineLocked, localFetch, LocalAuthenticationError } = await import("./localAuthentication");
+    const unreached = await localFetch("/api/read").catch((error: unknown) => error);
+    expect(unreached).toBeInstanceOf(TypeError);
+    expect(unreached).not.toBeInstanceOf(LocalAuthenticationError);
+    expect(engineLocked()).toBe(false);
+    expect((await localFetch("/api/read")).status).toBe(200);
+    expect(offered).toEqual([ticket, ticket]);
+    expect(JSON.parse(window.sessionStorage.getItem(storage)!).key_id).toBe(keyId);
+  });
+
+  it("keeps the key a handoff brought when a request signed before it fails its proof afterwards", async () => {
+    const staleId = "d6".repeat(16);
+    window.sessionStorage.setItem(storage, JSON.stringify({ key_id: staleId, secret: "e8".repeat(32), origin: window.location.origin }));
+    let answerStale!: (response: Response) => void;
+    const network = vi.fn((url: string, init?: RequestInit) => {
+      if (url === "/api/local-auth/browser-session") return Promise.resolve(exchanged());
+      const authorization = new Headers(init?.headers).get("Authorization")!;
+      if (authorization.includes(staleId)) return new Promise<Response>((resolve) => { answerStale = resolve; });
+      return Promise.resolve(new Response("{}", { headers: { "X-RoleBand-Proof": mac(`response-v1
+${authorization}
+200
+${digest("{}")}`) } }));
+    });
+    vi.stubGlobal("fetch", network);
+    const { engineLocked, localFetch } = await import("./localAuthentication");
+    const stale = localFetch("/api/stale");
+    await vi.waitFor(() => expect(answerStale).toBeDefined());
+    enterThroughHandoff();
+    expect((await localFetch("/api/fresh")).status).toBe(200);
+    // A 200 without a proof is refused at once, after the handoff has landed.
+    answerStale(new Response('{"sentinel":"foreign"}'));
+    await expect(stale).rejects.toThrow("engine-identity-unverified");
+    expect(engineLocked()).toBe(false);
+    expect(JSON.parse(window.sessionStorage.getItem(storage)!).key_id).toBe(keyId);
+    expect((await localFetch("/api/after")).status).toBe(200);
+  });
+
   it("loads the page again when the app hands a ticket to a tab already open at this address, and only then", async () => {
     const { watchBrowserHandoff } = await import("./localAuthentication");
     const reload = vi.fn();

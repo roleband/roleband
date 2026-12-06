@@ -8,6 +8,8 @@ let ticket: string | null = null;
 let current: Session | null = null;
 let exchange: Promise<Session> | null = null;
 let locked = false;
+// Counts handoffs. Work begun under an earlier one changes no shared state once it settles.
+let generation = 0;
 const lockListeners = new Set<() => void>();
 
 export class LocalAuthenticationError extends Error {}
@@ -38,6 +40,7 @@ function hold(refusal: Promise<Session>): Promise<Session> {
 export function captureBrowserHandoff(): void {
   if (!window.location.hash.startsWith("#roleband=")) return;
   ticket = window.location.hash.slice("#roleband=".length);
+  generation += 1;
   current = null;
   exchange = null;
   setLocked(false);
@@ -70,18 +73,28 @@ async function session(): Promise<Session | null> {
   captureBrowserHandoff();
   if (ticket !== null && exchange === null) {
     const handoff = ticket;
+    const mine = generation;
     ticket = null;
     hold((async () => {
       if (!hex64.test(handoff)) throw new LocalAuthenticationError("invalid-browser-handoff");
-      const response = await fetch("/api/local-auth/browser-session", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ticket: handoff }),
-        redirect: "error", cache: "no-store", credentials: "omit",
-      });
+      let response: Response;
+      try {
+        response = await fetch("/api/local-auth/browser-session", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ticket: handoff }),
+          redirect: "error", cache: "no-store", credentials: "omit",
+        });
+      } catch (unreached) {
+        // Nothing answered, so nothing refused the ticket: the next request offers it again.
+        if (mine === generation) { ticket = handoff; exchange = null; }
+        throw unreached;
+      }
       if (!response.ok) throw new LocalAuthenticationError("browser-handoff-refused");
       const received: unknown = await response.json();
       if (!valid(received)) throw new LocalAuthenticationError("invalid-browser-session");
-      current = received;
-      try { window.sessionStorage.setItem(STORAGE, JSON.stringify(received)); } catch { /* Keep the in-memory session. */ }
+      if (mine === generation) {
+        current = received;
+        try { window.sessionStorage.setItem(STORAGE, JSON.stringify(received)); } catch { /* Keep the in-memory session. */ }
+      }
       return received;
     })());
   }
@@ -162,6 +175,7 @@ async function laterSecond(than: number): Promise<boolean> {
 
 export async function localFetch(url: string, init?: RequestInit): Promise<Response> {
   const credential = await session();
+  const mine = generation;
   if (credential === null) return init === undefined ? fetch(url) : fetch(url, init);
   const target = new URL(url, window.location.origin);
   if (target.origin !== credential.origin || (init?.body !== undefined && typeof init.body !== "string")) {
@@ -182,6 +196,8 @@ export async function localFetch(url: string, init?: RequestInit): Promise<Respo
   const proof = response.headers.get("X-RoleBand-Proof") ?? "";
   const responseMessage = `response-v1\n${authorization}\n${response.status}\n${await digest(await responseBytes(response))}`;
   if (!hex64.test(proof) || !await crypto.subtle.verify("HMAC", key, bytes(proof), encoder.encode(responseMessage))) {
+    // Signed with a key a later handoff has already replaced: refuse this reply, keep the new key.
+    if (mine !== generation) throw new LocalAuthenticationError("engine-identity-unverified");
     current = null;
     forgetStored();
     // Hold the refusal until a fresh app handoff instead of falling back to an unsigned request.
