@@ -633,11 +633,12 @@ TABLE_OWNERS: dict[str, TableOwnership] = {
     # One row per tracked posting, the sweep's whole state: what its own
     # provider last answered about it and when to ask again. No authority over
     # `jobs.status`; re-askable, since every row is one answer about a posting
-    # still in the queue.
+    # still in the queue. A listing that reopens a posting ends the ladder of
+    # the closing it undoes (`repo.upsert_job`), the one write outside the sweep.
     "posting_check": TableOwnership(
         claim="infra",
         lifecycle="operational",
-        writers=("tracker/workflows/posting_checks.py",),
+        writers=("tracker/db/repo.py", "tracker/workflows/posting_checks.py"),
         # The sweep selects the due rows and loads each one it writes; the
         # script reads them against the roster's verdict.
         readers=("tracker/workflows/posting_checks.py", "scripts/check_posting_checks.py"),
