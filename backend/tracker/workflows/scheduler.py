@@ -971,14 +971,21 @@ async def in_first_scan_drain(session, slug: str, now: datetime) -> bool:
     return state.last_outcome is None and state.next_reconcile_at <= now
 
 
-async def reads_wait(session, provider: str, now: datetime) -> Literal["refused", "cooling"] | None:
-    """Why no read of `provider` starts now, or None when one can.
+async def reads_wait(
+    session, provider: str, now: datetime, *, company: str | None = None, consent: str | None = None,
+) -> Literal["refused", "cooling"] | None:
+    """Why no read of `company` on `provider` starts now, or None when one can.
 
-    `refused`: it is paused, or its policy denies scheduled collection, so
-    `queue_manual_reconciliation` queues nothing for it. `cooling`: it is
-    backing off or blocked until a moment still ahead, so a queued read starts
-    only then. No drain takes either (`PressureView.eligible`)."""
-    if collection_access(provider, settings=get_settings()).denied:
+    `refused`: the scheduler is off, so no tick reads anything; or the provider
+    is paused; or collection policy denies it, or the provider the company is
+    declared on, so `queue_manual_reconciliation` queues nothing or the run
+    refuses the read (`collection_access`). `cooling`: it is backing off or
+    blocked until a moment still ahead, so a queued read starts only then. No
+    drain takes either (`PressureView.eligible`)."""
+    settings = get_settings()
+    if not settings.sync_scheduler_enabled:
+        return "refused"
+    if collection_access(provider, company=company, consent=consent, settings=settings).denied:
         return "refused"
     # A denial is the policy's, read above: `_ensure_state` makes a stored one
     # ready again once the policy allows the provider.

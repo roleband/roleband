@@ -540,12 +540,16 @@ async def _next_read(
     queues: at once, or when its provider's cooldown ends; a refused provider
     queues none. Any other company is read at once only through the
     first-scan drain, which takes it only while it has never been read, and
-    not while its provider waits."""
+    not while its provider waits; an agreement just recorded can let in one
+    that was followed before it."""
     now = datetime.now(UTC)
-    waits = await scheduler.reads_wait(session, row.adapter or "", now)
+    waits = await scheduler.reads_wait(
+        session, row.adapter or "", now, company=row.slug, consent=row.consent_fingerprint,
+    )
     if directed and (started or agreed) and waits != "refused":
         return "now" if waits is None else "on_schedule"
-    if not directed and started and waits is None and await scheduler.in_first_scan_drain(session, row.slug, now):
+    if (not directed and (started or agreed) and waits is None
+            and await scheduler.in_first_scan_drain(session, row.slug, now)):
         return "now"
     return "on_request" if directed and not row.scan_on_schedule else "on_schedule"
 

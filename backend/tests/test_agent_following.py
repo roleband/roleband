@@ -43,6 +43,7 @@ from tracker.api import job_requests, scan_requests
 from tracker.api.agent_operations import PREFIX
 from tracker.company_directory import directory_company
 from tracker.company_store import ensure_builtins
+from tracker.config import get_settings
 from tracker.db.models import (
     AgentActivity,
     CompanyProfile,
@@ -611,6 +612,50 @@ async def test_now_means_a_read_starts_for_a_company_whose_schedule_follows_its_
 
     assert (PLAIN in await _drained_next(datetime.now(UTC))) is read_now
     assert again["first_scan"] == ("now" if read_now else "on_schedule")
+
+
+async def test_now_is_never_said_while_the_scheduler_is_off(engine, api_client, db_session, monkeypatch):
+    """With the scheduler off no tick reads anything, so no follow says a read starts now."""
+    monkeypatch.setattr(get_settings(), "sync_scheduler_enabled", False)
+    text = _refused(*await _follow(api_client, DIRECTED), "approval_required")["details"]["agreement"]
+
+    plain = _data(*await _follow(api_client, PLAIN))
+    directed = _data(*await _follow(api_client, DIRECTED, agreement=text, scan_on_schedule=False))
+
+    assert await _read_next(datetime.now(UTC)) == set()
+    assert plain["first_scan"] == "on_schedule"
+    assert directed["first_scan"] == "on_request"
+
+
+async def test_now_means_a_read_starts_for_a_followed_walled_company_once_the_person_agrees(
+    engine, api_client, db_session, scratch_scope,
+):
+    """A walled company followed with no agreement is never read; the agreement
+    lets the first-scan drain take it, though it was followed already."""
+    text = _refused(*await _follow(api_client, WALLED), "approval_required")["details"]["agreement"]
+    _data(*await _follow(api_client, WALLED, agreement=text))
+    await db_session.execute(
+        update(TrackedCompany).where(TrackedCompany.slug == WALLED).values(consent_fingerprint=None, consent_text=None)
+    )
+    await db_session.commit()
+    assert WALLED not in await _read_next(datetime.now(UTC)), "never read without the agreement"
+    _refused(*await _follow(api_client, WALLED), "approval_required")
+
+    data = _data(*await _follow(api_client, WALLED, agreement=text))
+
+    assert data["status"] == "already_followed"
+    assert WALLED in await _drained_next(datetime.now(UTC))
+    assert data["first_scan"] == "now"
+
+
+async def test_a_read_is_refused_when_the_provider_a_company_is_declared_on_is_denied(db_session, monkeypatch):
+    """A recipe for a named company keeps its declared provider's deny, so its
+    read is refused; a company declared on no provider is not."""
+    monkeypatch.setattr(get_settings(), "sync_policy_denied_providers", frozenset({"smartrecruiters_api"}))
+    now = datetime.now(UTC)
+
+    assert await scheduler.reads_wait(db_session, "recipe", now, company="wise") == "refused"
+    assert await scheduler.reads_wait(db_session, "recipe", now, company="acme-added-by-url") is None
 
 
 async def test_an_undo_puts_a_changed_scan_choice_back(engine, api_client, db_session):
