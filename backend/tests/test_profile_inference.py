@@ -3,9 +3,9 @@
 The scoring is pure (`user_profile/inference.py`); the pass
 (`workflows/profile_inference_pass.py`) is its only writer. These tests pin the
 behavior contracts: hysteresis (one dismissal never flips a world), cold-start
-silence (no signals -> no suggestions), resolved-key suppression, and stale
-pending expiry. Negative controls included on purpose — a suggester that fires
-on empty signals measures nothing.
+silence (no signals -> no suggestions), resolved-key suppression, stale pending
+expiry, and the loader's own reading of a dismissal's reason. Negative controls
+included on purpose — a suggester that fires on empty signals measures nothing.
 """
 
 from __future__ import annotations
@@ -13,9 +13,10 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from sqlalchemy import select
 
 from tracker.company_discovery import SECTORS
-from tracker.db.models import ProfileSuggestion
+from tracker.db.models import Job, JobFeedback, ProfileSuggestion
 from tracker.taxonomy.domains import SECTOR_WORLDS, all_slugs
 from tracker.user_profile.inference import (
     MIN_OFF_DISMISSALS,
@@ -234,3 +235,75 @@ def test_pass_expires_pending_whose_evidence_is_gone():
     summary = _run(session, WorldSignals(), ALL)
     assert summary["expired"] == 1
     assert session.deleted == [stale]
+
+
+# --- the loader's own path ---------------------------------------------------
+# The pass tests above hand `suggest_worlds` its signals directly, so they say
+# nothing about `load_world_signals`: whether a "not for me" the person gave a
+# reason for reaches the scoring at all, and whether the two dismissal buckets
+# split on that reason. These run the real queries over real rows.
+
+
+def _advertising_job(job_id: int) -> Job:
+    return Job(
+        id=job_id, company="acme", req_id=f"r{job_id}", dedupe_key=f"k{job_id}",
+        title="Performance Marketing Manager", url=f"https://example.test/{job_id}",
+        domains=["advertising"], level_band="senior",
+    )
+
+
+async def _dismiss_advertising(session, reason: str | None, count: int) -> None:
+    for job_id in range(1, count + 1):
+        session.add(_advertising_job(job_id))
+        session.add(JobFeedback(job_id=job_id, verdict="dismissed", reason=reason))
+    await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_two_wrong_world_dismissals_raise_a_turn_off_suggestion(db_session):
+    await _dismiss_advertising(db_session, "wrong_domain", MIN_OFF_DISMISSALS)
+
+    summary = await profile_inference_pass.run_profile_inference(db_session)
+
+    assert summary["created"] == 1, summary
+    (row,) = (await db_session.scalars(select(ProfileSuggestion))).all()
+    assert (row.kind, row.dedupe_key) == ("world_off", "world_off:advertising")
+    assert row.status == "pending"
+    assert row.payload == {"world": "advertising"}
+    # Each dismissal counts once, and in one bucket: the two loader queries
+    # partition the verdicts on the reason, they do not both claim a row.
+    assert row.basis["dismissed_wrong_domain"] == MIN_OFF_DISMISSALS
+    assert row.basis["dismissed_other"] == 0
+    assert row.basis["score"] <= OFF_THRESHOLD
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("reason", "count"),
+    [("wrong_domain", MIN_OFF_DISMISSALS - 1), ("wrong_level", 2), (None, 2)],
+    ids=["one_wrong_world", "another_reason", "no_reason_given"],
+)
+async def test_dismissals_short_of_the_floor_raise_nothing(db_session, reason, count):
+    # Negative controls on the same path. One wrong-world dismissal is under
+    # the floor; a dismissal naming another reason, or none at all, is no
+    # evidence about the world. A loader that read every "not for me" as a
+    # wrong-world one passes the test above and fails here.
+    await _dismiss_advertising(db_session, reason, count)
+
+    summary = await profile_inference_pass.run_profile_inference(db_session)
+
+    assert summary["created"] == 0, summary
+    assert (await db_session.scalars(select(ProfileSuggestion))).all() == []
+
+
+@pytest.mark.asyncio
+async def test_a_dismissal_with_no_reason_still_counts_as_weak_evidence(db_session):
+    # The other side of the split: an unexplained dismissal is weak negative
+    # evidence, not nothing, and NULL is the shape the Board writes. The
+    # `other` query has to admit it.
+    await _dismiss_advertising(db_session, None, 2)
+
+    signals = await profile_inference_pass.load_world_signals(db_session)
+
+    assert signals.dismissed_other == {"advertising": 2}
+    assert signals.dismissed_wrong_domain == {}

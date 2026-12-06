@@ -991,6 +991,10 @@
       "type": "string",
       "x-text": "code"
      },
+     "company_unfollowed": {
+      "title": "Company Unfollowed",
+      "type": "boolean"
+     },
      "ended_at_stage": {
       "anyOf": [
        {
@@ -1158,6 +1162,7 @@
      "title",
      "level_band",
      "posting_status",
+     "company_unfollowed",
      "next_action",
      "next_action_due",
      "steps",
@@ -2291,6 +2296,10 @@
       "title": "Company",
       "type": "string",
       "x-text": "identifier"
+     },
+     "company_unfollowed": {
+      "title": "Company Unfollowed",
+      "type": "boolean"
      },
      "ended_at_stage": {
       "anyOf": [

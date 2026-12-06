@@ -4975,6 +4975,8 @@ export interface components {
             comment_count: number;
             /** Company */
             company: string;
+            /** Company Unfollowed */
+            company_unfollowed: boolean;
             /** Ended At Stage */
             ended_at_stage: ("saved" | "researching" | "networking" | "applied" | "interviewing" | "offer" | "accepted" | "declined" | "withdrawn" | "rejected" | "role_closed") | null;
             /** Job Id */
@@ -5376,6 +5378,8 @@ export interface components {
             comment_count: number;
             /** Company */
             company?: string;
+            /** Company Unfollowed */
+            company_unfollowed?: boolean;
             /** Ended At Stage */
             ended_at_stage: ("saved" | "researching" | "networking" | "applied" | "interviewing" | "offer" | "accepted" | "declined" | "withdrawn" | "rejected" | "role_closed") | null;
             /** Job Id */

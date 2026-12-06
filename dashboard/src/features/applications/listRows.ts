@@ -10,6 +10,7 @@ import { compare } from "../../copy/format";
 import { setViewChoice, viewChoice } from "../../hooks/viewChoices";
 import { BAND_ORDER } from "../../format";
 import { DAY, dueOf, sortColumn } from "./board";
+import { cardNoticeKind } from "./postingNotice";
 import { priorityOf, priorityRank } from "./priority";
 
 /** The columns the List can show, in their first order. */
@@ -162,7 +163,10 @@ function key(row: ListRow, sort: Exclude<ListSort, "board" | "role">, now: Date)
     case "next":
       return dueOf(card)?.at.getTime() ?? null;
     case "posting":
-      return job?.listed_days ?? null;
+      // A row whose posting states a closing, or that nothing checks any
+      // more, shows no age: ordering it by one would place it among the
+      // dated rows by a number the reader cannot see.
+      return cardNoticeKind(card) ? null : job?.listed_days ?? null;
     case "saved":
       return card.stage_since ? (now.getTime() - new Date(card.stage_since).getTime()) / DAY : null;
     case "priority":

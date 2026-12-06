@@ -113,6 +113,10 @@
         "type": "string",
         "x-text": "identifier"
        },
+       "company_unfollowed": {
+        "title": "Company Unfollowed",
+        "type": "boolean"
+       },
        "ended_at_stage": {
         "anyOf": [
          {

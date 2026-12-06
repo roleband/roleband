@@ -159,6 +159,19 @@ describe("the List's rows", () => {
     expect(within(cellOf(waiting, "posting")!).getByText(msg("applications-card-posting-closed"))).toBeInTheDocument();
   });
 
+  it("marks a role nobody checks any more, where a listed one shows its age", async () => {
+    const unscanned = applicationCardFixture({
+      job_id: 1, title: considering.title, company: "openai", company_unfollowed: true,
+    });
+    vi.mocked(api.applications).mockImplementation(async () => ({ applications: [unscanned] }));
+    render(at());
+    await loaded();
+
+    const cell = cellOf(unscanned, "posting")!;
+    expect(within(cell).getByText(msg("jobs-unfollowed-badge"))).toBeInTheDocument();
+    expect(cell, "its age says nothing while nothing checks it").not.toHaveTextContent(/\d+ days/);
+  });
+
   it("has no stage column: every row is in Considering", async () => {
     render(at());
     await loaded();
