@@ -11,7 +11,8 @@ silently would also lose the connection to the person's existing browser trust.
 
 The identity library is separate from certificate-store enrollment. An engine
 uses it only when the native host names a hostname in `ROLEBAND_TLS_HOST`; without
-one it serves plain HTTP at its random origin ([decision 0003](0003-windows-local-http.md)).
+one it serves plain HTTP ([decision 0003](0003-windows-local-http.md), and for an installed
+release [decision 0042](0042-windows-release-browser-address.md)).
 The hostname is `roleband.localhost` or `roleband-trial-<32-hex>.localhost`, and
 native integration must derive it from the package's validated release/trial identity.
 The native host sets neither the variable nor reads format-2 discovery yet.
@@ -56,7 +57,7 @@ hours it renews a due leaf and loads it into that same context: handshakes after
 the load present it, existing sessions keep theirs. It does not restart for a
 renewal, which the native host's health watch would read as a failed engine. A
 committed record naming another issuer is refused, not served. An identity that
-cannot be served leaves that API process on plain HTTP at its random origin.
+cannot be served leaves that API process on plain HTTP.
 
 Discovery format 2 names the `https://<hostname>:<port>` origin and the issuer
 certificate. Clients dial the numeric loopback with the hostname as SNI, verify the

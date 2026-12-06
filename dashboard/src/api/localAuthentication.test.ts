@@ -173,6 +173,34 @@ describe("local browser authentication", () => {
     expect(stamps).toHaveLength(2);
   });
 
+  it("lets a fresh handoff replace the key an earlier engine gave a tab at the same address", async () => {
+    // An installed release keeps its address across engines, so a tab can hold a key the new engine never issued.
+    const staleId = "d6".repeat(16);
+    window.sessionStorage.setItem(storage, JSON.stringify({ key_id: staleId, secret: "e8".repeat(32), origin: window.location.origin }));
+    vi.setSystemTime(1_800_000_000_400);
+    const signedWith: string[] = [];
+    const network = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/local-auth/browser-session") return exchanged();
+      const authorization = new Headers(init?.headers).get("Authorization")!;
+      const [id, stamp, nonce, signed] = authorization.slice("RoleBand ".length).split(":");
+      signedWith.push(id!);
+      if (id !== keyId || signed !== mac(["request-v1", id, stamp, nonce, "GET", window.location.origin, url, digest("")].join("\n"))) {
+        return new Response('{"detail":"locked"}', { status: 401 });
+      }
+      const reply = '{"sentinel":"account-private-history"}';
+      return new Response(reply, { headers: { "X-RoleBand-Proof": mac(`response-v1\n${authorization}\n200\n${digest(reply)}`) } });
+    });
+    vi.stubGlobal("fetch", network);
+    const { localFetch, LocalAuthenticationError } = await import("./localAuthentication");
+    await expect(settle(localFetch("/api/read"))).rejects.toBeInstanceOf(LocalAuthenticationError);
+    expect(signedWith).toEqual([staleId, staleId]);
+    enterThroughHandoff();
+    const response = await settle(localFetch("/api/read"));
+    expect(await response.json()).toEqual({ sentinel: "account-private-history" });
+    expect(signedWith.slice(2)).toEqual([keyId]);
+    expect(JSON.parse(window.sessionStorage.getItem(storage)!).key_id).toBe(keyId);
+  });
+
   it("does not send a write again when the reply without a proof is not a refusal", async () => {
     enterThroughHandoff();
     const writes = vi.fn(async (url: string) => (url === "/api/local-auth/browser-session"

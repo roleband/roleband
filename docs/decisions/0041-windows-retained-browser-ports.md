@@ -87,9 +87,8 @@ line and credentials are never inspected. Socket ownership does not authenticate
 an HTTP server; signed discovery and requests remain necessary.
 
 This changes port selection and startup conflict recovery, not the browser
-hostname or transport. The random HTTP hostname remains until the certificate
-enrollment, repair, renewal and browser acceptance work described in
-[decision 0040](0040-windows-local-tls-identity.md) is integrated. A move restarts
+hostname or transport; an installed release's fixed hostname is
+[decision 0042](0042-windows-release-browser-address.md). A move restarts
 the API process, so tabs open at the old address stop answering, and what the browser
 keeps per address (theme, language, saved filters) starts fresh at the new one; the
 data does not move. The native host does not count the API's restart as a failure

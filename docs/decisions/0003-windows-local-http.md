@@ -22,8 +22,9 @@ Each HTTP process holds an account-private discovery lock and generates a new
 256-bit control key. The desktop supervisor gives each engine a random 128-bit
 hostname under .localhost and an empty set of browser keys in the account-private
 launcher/engine-session.json, which its API processes adopt and which ends with the
-engine; any other HTTP process generates its own hostname. Its exclusive
-socket binds only 127.0.0.1. Windows startup refuses authenticated mode outside
+engine; any other HTTP process generates its own hostname. An installed release
+uses one fixed hostname instead ([decision 0042](0042-windows-release-browser-address.md)).
+Its exclusive socket binds only 127.0.0.1. Windows startup refuses authenticated mode outside
 the exclusive-socket entry point. Because an engine's hostname outlives its API
 processes, the supervisor binds that socket once and holds it for the engine's
 life, handing each API process a duplicate (`socket.share`) through a one-time
@@ -34,7 +35,8 @@ that origin between API processes and read a tab's stored browser key. Discovery
 launcher/http-engine.json. Native clients check its ownership and ACLs, connect
 directly to 127.0.0.1 without DNS, proxies or redirects, and send the recorded Host.
 The browser uses the engine's hostname, isolating its cache and tab storage
-from earlier engines even when the port is reused. Localhost subdomains follow
+from earlier engines even when the port is reused; a release's fixed hostname
+gives that up, as decision 0042 records. Localhost subdomains follow
 [RFC 6761](https://www.rfc-editor.org/rfc/rfc6761.html#section-6.3). Browser support
 still requires real acceptance on the supported Windows browser configuration.
 

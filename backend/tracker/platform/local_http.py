@@ -21,7 +21,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from tracker.platform import filelock
-from tracker.platform.paths import PACKAGED
+from tracker.platform.paths import PACKAGED, RELEASE
 
 SCHEME = "RoleBand"
 PROOF_HEADER = "X-RoleBand-Proof"
@@ -37,13 +37,17 @@ BROWSER_SESSIONS = 32
 #: Set by the desktop supervisor for its API: adopt the engine's browser address and keys.
 SESSION_ENV = "ROLEBAND_ENGINE_SESSION"
 #: The exact hostname a Windows engine serves HTTPS for, given by the native host. Without it, or with an identity
-#: that cannot be served, the engine serves plain HTTP at a random address as before.
+#: that cannot be served, the engine serves plain HTTP: at `RELEASE_HOST` for an installed release, at its random
+#: instance host for trials and source runs.
 TLS_HOST_ENV = "ROLEBAND_TLS_HOST"
 _ISSUER_LIMIT = 4096
 _CERTIFICATE = re.compile(r"-----BEGIN CERTIFICATE-----\n[A-Za-z0-9+/=\n]+-----END CERTIFICATE-----\n")
 _SESSION_LIMIT = 64 * 1024
 _HEX = re.compile(r"^[0-9a-f]{64}$")
 _NONCE = re.compile(r"^[0-9a-f]{32}$")
+#: The browser hostname of an installed Windows release, the same for every engine of the
+#: account, so its address (with the saved port) is the one the person keeps.
+RELEASE_HOST = "roleband.localhost"
 logger = logging.getLogger(__name__)
 
 
@@ -66,10 +70,19 @@ def origin(host: str, port: int) -> str:
     return f"http://127.0.0.1:{port}"
 
 
-def _endpoint(value: str) -> tuple[str, int]:
+def stable_host() -> bool:
+    """Whether this process serves the release hostname; trials and source runs serve
+    their engine's random one."""
+    return sys.platform == "win32" and RELEASE
+
+
+def _endpoint(value: str, instance: object) -> tuple[str, int]:
+    """The host and port of a plain-HTTP discovered origin, which names the engine's own random host or the
+    release host."""
     parsed = urlsplit(value)
     host, port = parsed.hostname or "", parsed.port or 0
-    if (not host.endswith(".localhost") or not _NONCE.fullmatch(host.removesuffix(".localhost"))
+    if (not isinstance(instance, str) or not _NONCE.fullmatch(instance)
+            or host not in {RELEASE_HOST, f"{instance}.localhost"}
             or not 1 <= port <= 65535 or value != f"http://{host}:{port}"):
         raise AuthenticationError("Invalid engine discovery origin")
     return host, port
@@ -241,7 +254,8 @@ class Credential:
 class Authority:
     """One process owns discovery, ephemeral browser keys and replay memory."""
 
-    def __init__(self, data: Path, endpoint: str, *, engine_session: bool = False, tls: Tls | None = None) -> None:
+    def __init__(self, data: Path, endpoint: str, *, engine_session: bool = False,
+                 stable: bool | None = None, tls: Tls | None = None) -> None:
         parsed = urlsplit(endpoint)
         if endpoint != origin(parsed.hostname or "", parsed.port or 0):
             raise ValueError("Invalid authenticated engine origin")
@@ -253,8 +267,11 @@ class Authority:
         else:
             self.instance = secrets.token_hex(16)
         self.tls = tls
-        self.endpoint = (f"https://{tls.host}:{parsed.port}" if tls is not None
-                         else f"http://{self.instance}.localhost:{parsed.port}")
+        if tls is not None:
+            self.endpoint = f"https://{tls.host}:{parsed.port}"
+        else:
+            host = RELEASE_HOST if (stable_host() if stable is None else stable) else f"{self.instance}.localhost"
+            self.endpoint = f"http://{host}:{parsed.port}"
         self._guard = threading.RLock()
         born = int(time.time())
         self._keys = {"control": Credential(self.secret, float("inf")),
@@ -437,8 +454,8 @@ class Client:
             raise AuthenticationError("Invalid engine discovery")
         self.context: ssl.SSLContext | None = None
         if form == 1:
-            host, port = _endpoint(endpoint)
-            instance_valid = value.get("instance") == host.removesuffix(".localhost")
+            host, port = _endpoint(endpoint, value.get("instance"))
+            instance_valid = True
         else:
             host, port = _tls_endpoint(endpoint)
             issuer, instance = value.get("issuer"), value.get("instance")

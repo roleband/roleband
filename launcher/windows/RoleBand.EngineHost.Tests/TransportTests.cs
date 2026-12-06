@@ -156,7 +156,7 @@ public sealed class TransportTests
     [DataRow(2)]
     public async Task ForeignListenerCannotAuthenticateOrCaptureReusableCredentials(int mode)
     {
-        var state = Path.Combine(Path.GetTempPath(), "roleband-transport-tests", Guid.NewGuid().ToString("N"));
+        var state = Scratch("roleband-transport-tests");
         PrivateStorage.EnsureDirectory(state);
         PrivateStorage.EnsureDirectory(Path.Combine(state, "launcher"));
         using var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -201,11 +201,87 @@ public sealed class TransportTests
         Assert.IsFalse(wire.Any(line => line.StartsWith("Cookie:", StringComparison.OrdinalIgnoreCase)));
     }
 
+    private string Discovery(string origin, string instance)
+    {
+        var state = Scratch("roleband-transport-tests");
+        PrivateStorage.EnsureDirectory(state);
+        PrivateStorage.EnsureDirectory(Path.Combine(state, "launcher"));
+        var secret = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
+        File.WriteAllText(Path.Combine(state, "launcher", "http-engine.json"),
+            JsonSerializer.Serialize(new { format = 1, instance, secret, origin }));
+        return state;
+    }
+
+    [TestMethod]
+    [DataRow("http://{0}.localhost:51234")]
+    [DataRow("http://roleband.localhost:51234")]
+    public void DiscoveryNamesTheEnginesOwnHostOrTheReleaseHost(string template)
+    {
+        var instance = Guid.NewGuid().ToString("N");
+        var origin = string.Format(System.Globalization.CultureInfo.InvariantCulture, template, instance);
+        using var client = new EngineClient(Discovery(origin, instance));
+        Assert.AreEqual(origin, client.Origin.GetLeftPart(UriPartial.Authority));
+    }
+
+    [TestMethod]
+    [DataRow("http://{1}.localhost:51234", DisplayName = "another engine's host")]
+    [DataRow("http://RoleBand.localhost:51234", DisplayName = "not the exact spelling")]
+    [DataRow("http://roleband.localhost.:51234", DisplayName = "trailing dot")]
+    [DataRow("http://app.roleband.localhost:51234", DisplayName = "child of the release host")]
+    [DataRow("http://roleband-trial-{0}.localhost:51234", DisplayName = "trial TLS host")]
+    [DataRow("https://roleband.localhost:51234", DisplayName = "not plain HTTP")]
+    [DataRow("http://roleband.localhost:51234/", DisplayName = "a path")]
+    [DataRow("http://user@roleband.localhost:51234", DisplayName = "user info")]
+    [DataRow("http://roleband.localhost", DisplayName = "no port")]
+    [DataRow("http://127.0.0.1:51234", DisplayName = "numeric loopback")]
+    [DataRow("http://localhost:51234", DisplayName = "bare localhost")]
+    public void DiscoveryRefusesAnyOtherBrowserOrigin(string template)
+    {
+        var instance = Guid.NewGuid().ToString("N");
+        var origin = string.Format(System.Globalization.CultureInfo.InvariantCulture, template, instance, Guid.NewGuid().ToString("N"));
+        Assert.ThrowsExactly<IOException>(() => new EngineClient(Discovery(origin, instance)));
+    }
+
+    [TestMethod]
+    public async Task AReleaseEngineIsAskedAtItsStableHostAndSignedForIt()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var origin = $"http://{EngineClient.ReleaseHost}:{port}";
+        var state = Discovery(origin, Guid.NewGuid().ToString("N"));
+        using var record = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(state, "launcher", "http-engine.json")));
+        var secret = Convert.FromHexString(record.RootElement.GetProperty("secret").GetString()!);
+        var server = Task.Run(async () =>
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            using var peer = await listener.AcceptTcpClientAsync(timeout.Token);
+            using var stream = peer.GetStream();
+            using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
+            var lines = new List<string>();
+            while (await reader.ReadLineAsync(timeout.Token) is { Length: > 0 } line) lines.Add(line);
+            var authorization = lines.Single(line => line.StartsWith("Authorization: ", StringComparison.Ordinal))[15..];
+            var parts = authorization["RoleBand ".Length..].Split(':');
+            var expected = EngineClient.Sign(secret, parts[0], parts[1], parts[2], "GET", origin, "/api/status", []);
+            const string content = "{\"ok\":true}";
+            var status = expected == parts[3] ? 200 : 401;
+            var proof = Convert.ToHexStringLower(HMACSHA256.HashData(secret, Encoding.UTF8.GetBytes(
+                $"response-v1\n{authorization}\n{status}\n{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)))}")));
+            await stream.WriteAsync(Encoding.UTF8.GetBytes(
+                $"HTTP/1.1 {status} Status\r\nContent-Length: {content.Length}\r\nX-RoleBand-Proof: {proof}\r\nConnection: close\r\n\r\n{content}"), timeout.Token);
+            return lines;
+        });
+        using var client = new EngineClient(state);
+        using var answer = await client.RequestAsync(HttpMethod.Get, "/api/status");
+        Assert.IsTrue(answer.RootElement.GetProperty("ok").GetBoolean(), "the signature names the release origin");
+        Assert.IsTrue((await server).Contains($"Host: {EngineClient.ReleaseHost}:{port}"));
+    }
+
     /// <summary>A listener that answers one request with <paramref name="status"/> after <paramref name="delay"/>,
     /// proving the reply as the engine would when <paramref name="proven"/>.</summary>
-    private static async Task<T> Scripted<T>(int status, bool proven, TimeSpan delay, Func<EngineClient, Task<T>> request)
+    private async Task<T> Scripted<T>(int status, bool proven, TimeSpan delay, Func<EngineClient, Task<T>> request)
     {
-        var state = Path.Combine(Path.GetTempPath(), "roleband-transport-tests", Guid.NewGuid().ToString("N"));
+        var state = Scratch("roleband-transport-tests");
         PrivateStorage.EnsureDirectory(state);
         PrivateStorage.EnsureDirectory(Path.Combine(state, "launcher"));
         using var listener = new TcpListener(IPAddress.Loopback, 0);
