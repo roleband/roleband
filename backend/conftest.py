@@ -16,6 +16,8 @@ from pathlib import Path
 
 import pytest
 
+from tracker.platform.memory import total_memory_bytes
+
 #: The fewest workers a run gets: what a four-CPU CI runner can give.
 MIN_WORKERS = 4
 #: The most workers a run gets; past it the workers contend more than they gain.
@@ -33,10 +35,8 @@ def worker_budget(cpus: int, memory_gib: float) -> int:
 
 
 def _memory_gib() -> float:
-    try:
-        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
-    except (AttributeError, OSError, ValueError):
-        return 0.0
+    """Physical memory in GiB, or 0.0 when the platform will not say."""
+    return (total_memory_bytes() or 0) / 2**30
 
 
 def pytest_xdist_auto_num_workers(config) -> int | None:  # noqa: ARG001 - pytest hook signature

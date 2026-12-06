@@ -35,6 +35,21 @@ def test_the_budget_leaves_room_and_never_drops_below_the_old_default(cpus, memo
     assert budget.worker_budget(cpus, memory_gib) == workers
 
 
+def test_the_memory_of_the_machine_running_the_suite_is_read():
+    # Every lane runs on a real computer, Windows included: an unread memory
+    # would pin `-n auto` to the floor however large the machine is.
+    assert budget._memory_gib() > 1
+
+
+def test_a_large_machine_gets_more_than_the_floor(monkeypatch):
+    monkeypatch.delenv("PYTEST_XDIST_AUTO_NUM_WORKERS", raising=False)
+    cpus = os.cpu_count() or 1
+    room = budget.MIN_WORKERS + 1
+    if cpus < room + budget.SPARE_CPUS or budget._memory_gib() < budget.GIB_PER_WORKER * room:
+        pytest.skip(f"{cpus} CPUs and {budget._memory_gib():.1f} GiB leave room for no more than the floor")
+    assert budget.pytest_xdist_auto_num_workers(config=None) > budget.MIN_WORKERS
+
+
 def test_an_explicit_count_is_left_to_xdist(monkeypatch):
     monkeypatch.setenv("PYTEST_XDIST_AUTO_NUM_WORKERS", "4")
     assert budget.pytest_xdist_auto_num_workers(config=None) is None
