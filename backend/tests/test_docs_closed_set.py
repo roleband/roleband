@@ -156,28 +156,42 @@ def stray_instructions(paths: list[str]) -> list[str]:
     )
 
 
-#: Numbers two records already share. Every citation of one of these reads a number
-#: that names two documents, so each pair is resolved by renumbering the later record
-#: and fixing what cites it. The list only shrinks: a number not here fails below.
-_SHARED_NUMBERS = frozenset({
-    "0001", "0002", "0003", "0004", "0005", "0006", "0019", "0038",
-})
+#: The records that already share a number, named in full. Every citation of one of
+#: these reads a number that names two documents, so each pair is resolved by
+#: renumbering the later record and fixing what cites it. The files are named, not
+#: the numbers alone: a further record under one of these numbers is a new collision
+#: and fails below. The list only shrinks.
+_SHARED_RECORDS: dict[str, frozenset[str]] = {
+    "0001": frozenset({"0001-setup-magnification.md", "0001-windows-embedded-database.md"}),
+    "0002": frozenset({"0002-compare-per-screen.md", "0002-windows-process-ownership.md"}),
+    "0003": frozenset({"0003-offer-in-local-database.md", "0003-windows-local-http.md"}),
+    "0004": frozenset({"0004-insights-answers-a-question.md", "0004-windows-native-engine-host.md"}),
+    "0005": frozenset({"0005-unmarked-range-is-base-pay.md", "0005-windows-recovery-checkpoints.md"}),
+    "0006": frozenset({"0006-stated-base-without-a-level.md", "0006-windows-recovery-drills.md"}),
+    "0019": frozenset({"0019-assistants-read-the-offer.md", "0019-update-checks-on-by-default.md"}),
+    "0038": frozenset({
+        "0038-a-tag-that-is-not-a-primitive-asks-for-the-button-look.md",
+        "0038-cli-discovery-and-workspace-preconditions.md",
+    }),
+}
 
 
-def repeated_decision_numbers(names: list[str]) -> list[str]:
-    """Decision numbers that more than one record carries, with their files.
+def repeated_decision_numbers(names: list[str]) -> dict[str, frozenset[str]]:
+    """Each number that more than one record carries, with the records carrying it.
 
     A record is cited by its number alone, in prose and in other records, so two
     records sharing one number make every citation of it ambiguous. Parallel
     branches each take what looks like the next free number, and neither sees the
     other until both have landed, so nothing but this check catches it.
+
+    The records come back with the number because the caller allows the groups it
+    already knows: a number alone cannot say whether a group has grown.
     """
     seen: dict[str, list[str]] = {}
     for name in names:
         number = name.split("-", 1)[0]
         seen.setdefault(number, []).append(name)
-    return [f"{number}: {', '.join(sorted(files))}"
-            for number, files in sorted(seen.items()) if len(files) > 1]
+    return {number: frozenset(files) for number, files in seen.items() if len(files) > 1}
 
 
 def log_references(files: dict[str, str]) -> list[str]:
@@ -260,7 +274,9 @@ def test_no_agent_tooling_or_nested_instruction_files_ship():
 
 def test_no_new_decision_number_is_shared():
     names = sorted(p.name for p in (ROOT / "docs" / "decisions").glob("*.md"))
-    hits = [h for h in repeated_decision_numbers(names) if h.split(":")[0] not in _SHARED_NUMBERS]
+    shared = repeated_decision_numbers(names)
+    hits = [f"{number}: {', '.join(sorted(files))}"
+            for number, files in sorted(shared.items()) if _SHARED_RECORDS.get(number) != files]
     assert hits == [], (
         "these decision numbers are carried by more than one record; renumber the "
         "later one to the next free number and fix what cites it:\n" + "\n".join(hits)
@@ -270,8 +286,17 @@ def test_no_new_decision_number_is_shared():
 def test_a_repeated_decision_number_is_named_and_a_free_one_is_not():
     assert repeated_decision_numbers(
         ["0038-cli-discovery.md", "0038-a-tracked-posting.md", "0039-windows.md"]
-    ) == ["0038: 0038-a-tracked-posting.md, 0038-cli-discovery.md"]
-    assert repeated_decision_numbers(["0038-one.md", "0039-two.md"]) == []
+    ) == {"0038": frozenset({"0038-a-tracked-posting.md", "0038-cli-discovery.md"})}
+    assert repeated_decision_numbers(["0038-one.md", "0039-two.md"]) == {}
+
+
+def test_a_record_joining_a_number_that_is_already_shared_is_named():
+    # The allowed group is the pair, not the number: a third record under it is a
+    # new collision, and a number-only list would have let it through.
+    grown = repeated_decision_numbers(
+        ["0038-one.md", "0038-two.md", "0038-three.md"]
+    )
+    assert _SHARED_RECORDS.get("0038") != grown["0038"]
 
 
 def test_nothing_cites_a_decision_log_entry():
