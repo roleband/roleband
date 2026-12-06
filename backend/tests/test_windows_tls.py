@@ -332,6 +332,7 @@ def served_leaf(context):
     thread = threading.Thread(target=answer)
     thread.start()
     client = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    client.minimum_version = ssl.TLSVersion.TLSv1_2
     client.check_hostname, client.verify_mode = False, ssl.CERT_NONE
     try:
         with socket.create_connection(listener.getsockname(), timeout=5) as tcp, \
