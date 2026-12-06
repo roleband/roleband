@@ -483,6 +483,62 @@ async def test_a_board_read_the_pacer_refuses_answers_nothing_about_any_posting(
     ]
 
 
+@pytest.mark.asyncio
+async def test_a_posting_the_pacer_never_sent_for_keeps_the_streak_it_had(db_session, monkeypatch):
+    # A partial batch is the ordinary case now, so what the sweep does with the
+    # answers it did not get has to hold for a streak already under way: the
+    # posting nobody asked about must come back with its streak intact, because
+    # a streak is what a closing rests on, while the posting that did answer
+    # records its answer rather than being thrown away with the refusal.
+    # The queue is ordered by `next_due_at`, nulls first, so the asks below run
+    # in the order the postings are written here.
+    asked: list[str] = []
+
+    async def handler(request):
+        posting_id = request.url.path.rsplit("/", 1)[-1]
+        asked.append(posting_id)
+        if posting_id == "1001":
+            return httpx.Response(404, json={})
+        return httpx.Response(503, json={})
+
+    monkeypatch.setattr(
+        "tracker.connectors.listing.base.make_tier_client",
+        lambda *a, **k: httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    monkeypatch.setattr(get_settings(), "scraper_min_delay_seconds", 0)
+    monkeypatch.setattr(get_settings(), "scraper_max_retries", 0)
+    monkeypatch.setattr(get_settings(), "scraper_breaker_threshold", 1)
+    db_session.add(_company("figma"))
+    answers_first = _job("figma", "answers", "1001")
+    under_pressure = _job("figma", "pressure", "2001")
+    never_sent = _job("figma", "refused", "3001")
+    await _tracked(db_session, answers_first, under_pressure, never_sent)
+    db_session.add_all([
+        _row(job_id=under_pressure.id, next_due_at=NOW - timedelta(hours=2)),
+        _row(
+            job_id=never_sent.id, next_due_at=NOW - timedelta(hours=1),
+            liveness=PostingLiveness.GONE.value, evidence=CheckEvidence.API_GONE.value,
+            gone_streak=1, gone_since=NOW - timedelta(days=1),
+        ),
+    ])
+    await db_session.commit()
+
+    await sweep_postings(db_session, limit=10, now=NOW)
+
+    assert asked == ["1001", "2001"], "the third posting was refused before it was sent"
+    answered = await db_session.get(PostingCheck, answers_first.id)
+    assert (answered.liveness, answered.gone_streak) == ("gone", 1), (
+        "the provider's own answer survived the refusal that followed it"
+    )
+    pressed = await db_session.get(PostingCheck, under_pressure.id)
+    assert (pressed.liveness, pressed.gone_streak, pressed.failures) == ("listed", 0, 1)
+    refused = await db_session.get(PostingCheck, never_sent.id)
+    assert (refused.gone_streak, refused.gone_since) == (1, NOW - timedelta(days=1)), (
+        "never asked, so the streak it had is neither advanced nor cleared"
+    )
+    assert refused.failures == 1, "the row still backs off, so the next pass is not the same batch"
+
+
 # --------------------------------------------------------------------------- #
 # The sweep
 # --------------------------------------------------------------------------- #
