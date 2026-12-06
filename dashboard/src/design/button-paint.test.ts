@@ -12,7 +12,16 @@ import { SRC, buttonRepaints, classesOnButtons, compareNames, components, styles
  * `visibility`, the same line `primitive-states.test.ts` draws for a
  * primitive's states.
  *
- * Three kinds of name are in scope, and each is frozen in
+ * A button here is `Button`, `RouterLink`, and any other tag the scan can see
+ * wearing the primitive's own vocabulary: `ui-btn` with a variant or a size.
+ * A tag that cannot be either primitive (an anchor that leaves the app, a
+ * `JobLinkRow`) asks `buttonClasses()` for that look; spelling it out by hand
+ * takes the paint without the component that owns its states, so it is a name
+ * of its own. The modifier classes (`ui-btn-strong`, `ui-btn-quiet`,
+ * `ui-btn-bar`, `ui-btn-tile`, `ui-btn-tick`, `ui-btn-square`) are separate
+ * recipes with their own sheets in `ui/` and are not the vocabulary.
+ *
+ * Four kinds of name are in scope, and each is frozen in
  * `button-paint-names.json`, exact match both ways:
  *   - `sheet :: selector`, a rule that declares paint or size on a button:
  *     its subject carries a class a module outside `src/ui/` hands a button,
@@ -24,7 +33,9 @@ import { SRC, buttonRepaints, classesOnButtons, compareNames, components, styles
  *     paints, so a listed class is not free for the next button to wear;
  *   - `module :: className={...}`, a class value the scan cannot follow into
  *     its strings (a prop, an import, a name built at run time), so a class
- *     cannot reach a button unseen.
+ *     cannot reach a button unseen;
+ *   - `module :: <tag class="...">`, a tag that is neither primitive wearing
+ *     the vocabulary written out by hand.
  * A name that is not on the list fails, and a listed name that is no longer
  * found fails until its line is deleted. The list holds names, never a count,
  * because a count lets a new one in whenever an old one leaves in the same
@@ -49,7 +60,9 @@ describe("a screen does not repaint or resize a Button", () => {
         `src/ui/, or hand one a class the scan cannot read:\n  ` +
         added.map((name) => `${name}  (${found.get(name)!.join("; ")})`).join("\n  ") +
         `\nAdd a variant to ui/Button with its whole state set, or use an existing ` +
-        `variant or modifier (docs/ui.md, "Button"). A class on a button may place ` +
+        `variant or modifier (docs/ui.md, "Button"). A tag that can be neither ` +
+        `ui/Button nor ui/RouterLink takes its classes from buttonClasses() in ` +
+        `ui/Button, never spelled out by hand. A class on a button may place ` +
         `it (margin, width, flex, grid, position) or reveal it (opacity, ` +
         `visibility). Write a button's class where the scan can read it: a ` +
         `literal, or a constant, table or function of the same module. None of ` +
@@ -211,6 +224,73 @@ describe("the button scan can see a repaint", () => {
       "features/probe/probe.css :: .probe-bar > .ui-btn:hover",
       "features/probe/probe.css :: .probe-bar .ui-btn-link",
       "features/probe/probe.css :: .probe-bar :is(button, a)",
+    ]);
+  });
+
+  it("reads a raw element wearing the primitive's vocabulary, and names it", () => {
+    const raw = `
+      export const Probe = () => (
+        <>
+          <a className="ui-btn ui-btn-primary ui-btn-md probe-apply" href={url} target="_blank">Apply</a>
+          <button className="ui-btn ui-btn-icon ui-btn-sm" aria-label="Open" />
+          <JobLinkRow className="ui-btn ui-btn-ghost ui-btn-sm" jobId={1} onOpen={open}>Details</JobLinkRow>
+        </>
+      );`;
+    const { classes, painted } = classesOnButtons(raw);
+    expect(classes).toContain("probe-apply");
+    expect(painted).toEqual([
+      '<a class="ui-btn ui-btn-md ui-btn-primary">',
+      '<button class="ui-btn ui-btn-icon ui-btn-sm">',
+      '<JobLinkRow class="ui-btn ui-btn-ghost ui-btn-sm">',
+    ]);
+    // The class it also wears comes under the paint rule, as a Button's would.
+    expect([...repaints(".probe-row .probe-apply { padding: 0; }", raw).keys()]).toEqual([
+      'features/probe/Probe.tsx :: <a class="ui-btn ui-btn-md ui-btn-primary">',
+      'features/probe/Probe.tsx :: <button class="ui-btn ui-btn-icon ui-btn-sm">',
+      'features/probe/Probe.tsx :: <JobLinkRow class="ui-btn ui-btn-ghost ui-btn-sm">',
+      "features/probe/probe.css :: .probe-row .probe-apply",
+      "features/probe/Probe.tsx :: .probe-apply",
+    ]);
+  });
+
+  it("leaves a modifier recipe, a tag whose class value it cannot read, and every other tag alone", () => {
+    const other = `
+      export const Probe = ({ className, kind }: Props) => (
+        <>
+          <button className="ui-btn-quiet probe-aside" />
+          <button className="ui-btn-tick app-upnext-tick" />
+          <span className="ui-btn-tile-copy" />
+          <a className="ui-btn" href={url}>Plain</a>
+          <div className={className} />
+          <div className={\`probe-\${kind}\`} />
+        </>
+      );`;
+    const { classes, unread, painted } = classesOnButtons(other);
+    expect(painted).toEqual([]);
+    expect(classes).toEqual([]);
+    expect(unread).toEqual([]);
+  });
+
+  it("reads buttonClasses() as the primitive handing over its look, not as a hand-written class", () => {
+    const asked = `
+      import { buttonClasses } from "../../ui/Button";
+      export const Probe = ({ wide }: Props) => (
+        <>
+          <a className={buttonClasses("primary", "md", "probe-apply")} href={url}>Apply</a>
+          <a className={buttonClasses("icon", "sm")} href={url} aria-label="Open" />
+          <a className={buttonClasses(rank, "sm")} href={url}>Go</a>
+        </>
+      );`;
+    const { classes, unread, painted } = classesOnButtons(asked);
+    expect(painted).toEqual([]);
+    expect(classes.sort()).toEqual(["probe-apply", "ui-btn", "ui-btn-icon", "ui-btn-md", "ui-btn-primary", "ui-btn-sm"]);
+    // A variant the scan cannot read still has to be reported: the tag wears
+    // the vocabulary, so its class value cannot reach it unseen.
+    expect(unread).toEqual(["rank"]);
+    expect([...repaints(".probe-row .probe-apply { color: var(--app-text); }", asked).keys()]).toEqual([
+      "features/probe/Probe.tsx :: className={rank}",
+      "features/probe/probe.css :: .probe-row .probe-apply",
+      "features/probe/Probe.tsx :: .probe-apply",
     ]);
   });
 

@@ -172,14 +172,37 @@ const BUTTON_PAINT =
 
 const CLASS_WORD = /^[a-zA-Z][\w-]*$/;
 
+/** The primitive's OWN vocabulary: `ui-btn` together with one of `ui/Button`'s
+ *  variants or sizes. The modifier classes (`ui-btn-strong`, `ui-btn-quiet`,
+ *  `ui-btn-bar`, `ui-btn-tile`, `ui-btn-tick`, `ui-btn-square`) are recipes of
+ *  their own, worn on top of a variant and painted by their own sheets in
+ *  `ui/`, so they are not this and a screen may name them. */
+const BUTTON_RANK = /^ui-btn-(?:primary|ghost|icon|link|danger|sm|md|lg)$/;
+
+/** `ui/Button`'s exported recipe. A tag that calls it asks the primitive for
+ *  the look instead of spelling it, which is the one way a tag that can be
+ *  neither `Button` nor `RouterLink` may wear it (docs/ui.md, Controls). */
+const BUTTON_CLASSES = "buttonClasses";
+
 export type ButtonClasses = {
   /** The class names that can reach the tag. */
   classes: string[];
   /** The parts of a `className` the reading cannot follow, as source text. */
   unread: string[];
+  /** Tags other than the primitives that spell the primitive's vocabulary out
+   *  by hand, as `<tag class="...">` with the vocabulary they write. */
+  painted: string[];
 };
 
-/** What a module hands `<Button` and `<RouterLink` as `className`.
+/** What a module hands a button as `className`.
+ *
+ *  A button is `<Button` or `<RouterLink`, and also ANY other tag whose class
+ *  value carries the primitive's vocabulary (`BUTTON_RANK`): a raw `<button>`
+ *  or `<a>`, or a pattern such as `JobLinkRow`, wearing the primitive's paint
+ *  is a button for this gate's purpose, whether it asked `buttonClasses()` for
+ *  the look or spelled it out. A tag that spells it out is also named in
+ *  `painted`. A tag whose class value cannot be read is not taken for a
+ *  button: the reading has to SEE the vocabulary to claim the tag.
  *
  *  A literal is split at its spaces. In an expression the strings that can end
  *  up in the value count and the ones it is only compared with do not. A name
@@ -190,6 +213,13 @@ export function classesOnButtons(tsx: string): ButtonClasses {
   const sf = ts.createSourceFile("module.tsx", tsx, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const classes = new Set<string>();
   const unread = new Set<string>();
+  const painted = new Set<string>();
+  /* A tag that is not a primitive is read into a sink of its own first: its
+   * classes only join the module's once the vocabulary is actually there, so
+   * every `<div className={someProp}>` in the tree is not reported as a
+   * button's unreadable class. */
+  let into = { classes, unread };
+  let asked = false;
 
   const declared = new Map<string, (ts.Expression | ts.FunctionDeclaration)[]>();
   const declare = (name: string, node: ts.Expression | ts.FunctionDeclaration) => declared.set(name, [...(declared.get(name) ?? []), node]);
@@ -203,7 +233,7 @@ export function classesOnButtons(tsx: string): ButtonClasses {
 
   const text = (node: ts.Node) => node.getText(sf).replace(/\s+/g, " ");
   const words = (value: string) => {
-    for (const part of value.split(/\s+/)) if (CLASS_WORD.test(part)) classes.add(part);
+    for (const part of value.split(/\s+/)) if (CLASS_WORD.test(part)) into.classes.add(part);
   };
   /** Every string an expression made only of literals and choices between
    *  them can be, or null when it is made of anything else. With `holes`, a
@@ -255,7 +285,7 @@ export function classesOnButtons(tsx: string): ButtonClasses {
       seen.add(node);
       if (isFunction(node)) {
         if (called) readReturns(node);
-        else unread.add(name);
+        else into.unread.add(name);
       } else read(node);
     }
     return true;
@@ -277,7 +307,7 @@ export function classesOnButtons(tsx: string): ButtonClasses {
       for (const value of values) {
         for (const part of value.split(/\s+/)) {
           if (!part.includes(HOLE)) words(part);
-          else if (part !== HOLE) unread.add(text(node));
+          else if (part !== HOLE) into.unread.add(text(node));
         }
       }
       return;
@@ -290,7 +320,7 @@ export function classesOnButtons(tsx: string): ButtonClasses {
         op === ts.SyntaxKind.BarBarToken || op === ts.SyntaxKind.QuestionQuestionToken ||
         op === ts.SyntaxKind.PlusToken
       ) { read(node.left); read(node.right); return; }
-      unread.add(text(node));
+      into.unread.add(text(node));
       return;
     }
     if (ts.isArrayLiteralExpression(node)) {
@@ -300,7 +330,7 @@ export function classesOnButtons(tsx: string): ButtonClasses {
     if (ts.isObjectLiteralExpression(node)) {
       for (const property of node.properties) {
         if (ts.isPropertyAssignment(property)) read(property.initializer);
-        else unread.add(text(property));
+        else into.unread.add(text(property));
       }
       return;
     }
@@ -308,6 +338,23 @@ export function classesOnButtons(tsx: string): ButtonClasses {
       const callee = node.expression;
       // `[a, b].filter(Boolean).join(" ")`, `name.trim()`: the value is the receiver's.
       if (ts.isPropertyAccessExpression(callee)) return read(callee.expression);
+      // `buttonClasses(variant, size, className)` hands the tag `ui-btn` and
+      // the classes for the variant and size it is given, then the caller's
+      // own class. A module that declares a function of the same name owns it,
+      // and is read as any other.
+      if (ts.isIdentifier(callee) && callee.text === BUTTON_CLASSES && !declared.has(BUTTON_CLASSES)) {
+        asked = true;
+        words("ui-btn");
+        node.arguments.forEach((argument, i) => {
+          const arg = ts.isSpreadElement(argument) ? argument.expression : argument;
+          if (i > 1) return read(arg);
+          const names = strings(arg);
+          // An argument that can also be empty (`big && "lg"`) names nothing.
+          if (names) for (const name of names) { if (name) words(`ui-btn-${name}`); }
+          else into.unread.add(text(arg));
+        });
+        return;
+      }
       // A function of this module gives what it returns; any other helper is
       // taken to join its arguments.
       if (ts.isIdentifier(callee) && readName(callee.text, true)) return;
@@ -316,37 +363,66 @@ export function classesOnButtons(tsx: string): ButtonClasses {
     }
     if (ts.isElementAccessExpression(node)) return read(node.expression);
     if (ts.isIdentifier(node)) {
-      if (node.text !== "undefined" && !readName(node.text, false)) unread.add(node.text);
+      if (node.text !== "undefined" && !readName(node.text, false)) into.unread.add(node.text);
       return;
     }
     if (
       node.kind === ts.SyntaxKind.NullKeyword || node.kind === ts.SyntaxKind.TrueKeyword ||
       node.kind === ts.SyntaxKind.FalseKeyword || ts.isNumericLiteral(node)
     ) return;
-    unread.add(text(node));
+    into.unread.add(text(node));
   }
+
+  /** The class value a tag is given, into the live sink. A later attribute
+   *  wins, so a spread hides the class only after it. */
+  const readTag = (node: ts.JsxOpeningLikeElement) => {
+    let named = false;
+    for (const attribute of node.attributes.properties) {
+      if (ts.isJsxSpreadAttribute(attribute)) {
+        if (!named) into.unread.add(`...${text(attribute.expression)}`);
+      } else if (ts.isIdentifier(attribute.name) && attribute.name.text === "className") {
+        named = true;
+        const value = attribute.initializer;
+        read(value && ts.isJsxExpression(value) ? value.expression : value);
+      }
+    }
+  };
+
+  /** A tag that is not a primitive, read into a sink of its own. It is kept
+   *  only when the vocabulary is there: `ui-btn` with a variant or a size. */
+  const probeTag = (node: ts.JsxOpeningLikeElement, tag: string) => {
+    const probe = { classes: new Set<string>(), unread: new Set<string>() };
+    const outer = into;
+    const before = [...seen];
+    const spelled = asked;
+    into = probe;
+    asked = false;
+    readTag(node);
+    const byHand = !asked;
+    into = outer;
+    asked = spelled;
+    // A name read for the probe is read again for the tag that keeps it: the
+    // reading is idempotent, and a discarded probe must not consume a name.
+    seen.clear();
+    for (const kept of before) seen.add(kept);
+    if (!probe.classes.has("ui-btn")) return;
+    const rank = [...probe.classes].filter((name) => BUTTON_RANK.test(name)).sort();
+    if (!rank.length) return;
+    for (const name of probe.classes) classes.add(name);
+    for (const name of probe.unread) unread.add(name);
+    if (byHand) painted.add(`<${tag} class="${["ui-btn", ...rank].join(" ")}">`);
+  };
 
   const visit = (node: ts.Node) => {
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const tag = ts.isIdentifier(node.tagName) ? node.tagName.text : "";
-      if (tag === "Button" || tag === "RouterLink") {
-        // A later attribute wins, so a spread hides the class only after it.
-        let named = false;
-        for (const attribute of node.attributes.properties) {
-          if (ts.isJsxSpreadAttribute(attribute)) {
-            if (!named) unread.add(`...${text(attribute.expression)}`);
-          } else if (ts.isIdentifier(attribute.name) && attribute.name.text === "className") {
-            named = true;
-            const value = attribute.initializer;
-            read(value && ts.isJsxExpression(value) ? value.expression : value);
-          }
-        }
-      }
+      if (tag === "Button" || tag === "RouterLink") readTag(node);
+      else if (tag) probeTag(node, tag);
     }
     ts.forEachChild(node, visit);
   };
   visit(sf);
-  return { classes: [...classes], unread: [...unread] };
+  return { classes: [...classes], unread: [...unread], painted: [...painted] };
 }
 
 /** A selector's subject is a button no class of its own names: the `button`
@@ -361,23 +437,29 @@ function subjectIsAnyButton(selector: string): boolean {
   return classes.length === 0 && /(?:^|[\s,(])button(?![\w-])/.test(subject);
 }
 
-/** What repaints or resizes a `Button` or `RouterLink` from outside `src/ui/`,
- *  in three kinds of name:
+/** What repaints or resizes a button from outside `src/ui/`, in four kinds of
+ *  name:
  *   - `sheet :: selector`: a rule that declares paint or size and whose subject
  *     carries a class a module hands a button, or (in a sheet outside `ui/`)
  *     is the `button` tag alone or a `.ui-btn` class;
  *   - `module :: .class`: a module that hands a button a class such a rule paints;
- *   - `module :: className={...}`: a class the reading cannot follow. */
+ *   - `module :: className={...}`: a class the reading cannot follow;
+ *   - `module :: <tag class="...">`: a tag that is neither primitive spelling
+ *     the primitive's vocabulary out by hand, which is the look without the
+ *     component that owns its states.
+ *  `src/ui/` is left out of all four: the primitives compose the vocabulary,
+ *  which is what `ui/ExternalLink` does with the `link` rank. */
 export function buttonRepaints(modules: readonly Source[], sheets: readonly Source[]): Map<string, string[]> {
   const found = new Map<string, string[]>();
   const wearers = new Map<string, string[]>();
   for (const [rel, text] of modules) {
     if (rel.startsWith("ui/")) continue;
-    const { classes, unread } = classesOnButtons(text);
+    const { classes, unread, painted } = classesOnButtons(text);
     for (const name of classes) {
       if (!name.startsWith("ui-")) wearers.set(name, [...(wearers.get(name) ?? []), rel]);
     }
     for (const part of unread) found.set(`${rel} :: className={${part}}`, [rel]);
+    for (const tag of painted) addName(found, `${rel} :: ${tag}`, [rel]);
   }
   const paintedBy = new Map<string, string[]>();
   for (const [rel, text] of sheets) {

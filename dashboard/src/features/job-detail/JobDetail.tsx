@@ -1,7 +1,7 @@
 import "../../patterns/jobs/job-row.css";
 import { ResourceLoadState } from "../../ui/ResourceLoadState";
 import { Badge } from "../../ui/Badge";
-import { Button } from "../../ui/Button";
+import { Button, buttonClasses } from "../../ui/Button";
 import { TabBar } from "../../ui/TabBar";
 import { type MouseEvent as ReactMouseEvent, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useSyncEpoch } from "../../context/SyncState";
@@ -550,7 +550,10 @@ export function JobDetail({
         {pipeline.control}
         {job && !applied && (
           <>
-            <a className="ui-btn ui-btn-primary ui-btn-md jd-apply" href={job.url} target="_blank" rel="noreferrer"
+            {/* An anchor, not a Button: Apply leaves for the employer's own
+                page, so it keeps the address, the new tab and the middle
+                click. The look comes from the primitive's own recipe. */}
+            <a className={buttonClasses("primary", "md", "jd-apply")} href={job.url} target="_blank" rel="noreferrer"
                onClick={applyAndSave} onAuxClick={applyAndSave}>
               {roleJobDetailViewApply()} <Icon name="external" size={15} />
             </a>

@@ -592,7 +592,7 @@ on a list is inventory, not permission.
 |---|---|---|
 | `design/card-recipe.test.ts` | Selectors outside `ui/Card.css`, `design/overlays.css` and `design/settings.css` whose rules write the card: a 1px hairline, `--app-radius-lg` and a card inset, in shorthands or longhands, in one rule or over several in a sheet | `Card`, or `.panel` |
 | `design/label-recipe.test.ts` | Rules outside `ui/`, `design/surfaces.css`, `patterns/figure-table.css`, `design/dataviz.css` and `design/materials/register-material.css` (the dialog form's labels) that set text in capitals (`text-transform: uppercase` or small caps), and inline styles in a component that do | `.eyebrow`; another ink is a rule that sets only the colour |
-| `design/button-paint.test.ts` | Rules that set the paint or size of a `Button` or `RouterLink` from outside `src/ui/` (colour, ground, border, corner, shadow, type size, weight, leading, tracking, height, padding), through a class a module hands the button or from a parent (`.x button`, `.x .ui-btn`); the modules that hand a button a painted class; and a button's `className` the scan cannot read (a prop, an import, a name built at run time). Placement and reveal (margin, width, flex, grid, position, opacity, visibility) stay free | A variant or modifier of `Button`; a class written as a literal, or a constant, table or function of the same module |
+| `design/button-paint.test.ts` | Rules that set the paint or size of a button from outside `src/ui/` (colour, ground, border, corner, shadow, type size, weight, leading, tracking, height, padding), through a class a module hands the button or from a parent (`.x button`, `.x .ui-btn`); the modules that hand a button a painted class; a button's `className` the scan cannot read (a prop, an import, a name built at run time); and a tag that is neither primitive wearing `ui-btn` with a variant or size spelled out by hand. A button is `Button`, `RouterLink` and any tag the scan sees wearing that vocabulary. Placement and reveal (margin, width, flex, grid, position, opacity, visibility) stay free | A variant or modifier of `Button`; a class written as a literal, or a constant, table or function of the same module; `buttonClasses()` for a tag that can be neither primitive |
 
 A second rule under a listed selector is a name of its own (`sheet :: selector
 #2`), so a listed selector is not a place to add another copy.
@@ -662,8 +662,23 @@ primaries in a browser.
 the app that should look like a button or a text link is `ui/RouterLink`
 (`variant="primary"`, `variant="link"`), never a `Link` wearing `ui-btn`
 classes by hand. A compact link to a role is `patterns/jobs/JobLinkRow`. A
-link that leaves RoleBand is `ui/ExternalLink` (new tab, an `external` glyph
-after its words), never a bare `<a target="_blank">`.
+link that leaves RoleBand inside running text is `ui/ExternalLink` (new tab,
+an `external` glyph after its words).
+
+**A tag that can be neither primitive asks for the look**
+([decision 0038](decisions/0038-a-tag-that-is-not-a-primitive-asks-for-the-button-look.md)).
+A few controls cannot be either and must not be: Job detail's Apply leaves
+for the employer's own page and saves the role as it goes, so it keeps the
+anchor's address, new tab and middle click; the register's careers glyph is
+the same shape at the icon rank; and the duplicate ledger's link to a role is
+a `JobLinkRow`, which intercepts the click to open the posting over the queue.
+Each takes its classes from `buttonClasses(variant, size, className)` in
+`ui/Button`, never spelled out as `ui-btn ui-btn-primary ...`: the vocabulary
+has one author, so a variant's whole state set reaches every tag that wears
+it. `design/button-paint.test.ts` names a tag that spells it out instead. Only
+`src/ui/` writes those names itself, which is how `ui/ExternalLink` carries
+the `link` rank. The modifier classes above are recipes of their own and stay
+free to name.
 
 ### Control rules
 
@@ -1704,6 +1719,7 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | Hand-rolled UI markers, extinct tokens, click targets | `test/ratchet.test.ts` + `ratchet-baseline.json` |
 | Button classes outside `src/ui/` | `test/control-inventory.test.ts` + `control-inventory-baseline.json` |
 | No router `Link` wears `ui-btn` classes by hand | `test/ratchet.test.ts` |
+| No other tag wears `ui-btn` with a variant or size by hand; one that can be neither primitive asks `buttonClasses()` | `design/button-paint.test.ts` + `button-paint-names.json` |
 | Primitive states not repainted | `design/primitive-states.test.ts` |
 | Chosen and on states; the invalid field's edge | `design/state-grammar.test.ts`, `state-grammar.spec.ts`, `welcome.spec.ts`, `companies.spec.ts` |
 | Focus ring | `design/focus-ring.test.ts`, `focus-ring.spec.ts`, `combobox-cursor.spec.ts` |

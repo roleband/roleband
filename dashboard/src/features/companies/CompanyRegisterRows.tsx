@@ -5,7 +5,7 @@ import { notificationText } from "../../api/notificationText";
 import { useDisclosureMemory } from "../../hooks/useFilterMemory";
 import { prefersReducedMotion } from "../../hooks/reducedMotion";
 import { CompanyIcon, Icon, Spinner, Switch } from "../../ui";
-import { Button } from "../../ui/Button";
+import { Button, buttonClasses } from "../../ui/Button";
 import type { CompaniesContextValue, CompaniesSyncValue, SectorGroup } from "./CompaniesData";
 import { isConnectable, useCompanies, useCompaniesSync } from "./CompaniesData";
 import { hoursSince, shortAge } from "./companiesModel";
@@ -436,7 +436,7 @@ const CompanyRowView = memo(function CompanyRowView({
             href={company.careers_url}
             target="_blank"
             rel="noreferrer"
-            className="ui-btn ui-btn-icon ui-btn-sm"
+            className={buttonClasses("icon", "sm")}
             aria-label={companiesCompanyRegisterRowsOpenCareersPage({ display: String(company.display) })}
             title={companiesCompanyRegisterRowsCareersPage()}
           >
