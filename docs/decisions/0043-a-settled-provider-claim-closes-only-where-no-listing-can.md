@@ -110,8 +110,17 @@ taking a role down.
   where the company's own state is in doubt.
 - Enforced by `tests/test_posting_claims.py`. The providers that answer are
   Greenhouse, Ashby, SmartRecruiters' walled API, and Lever, Amazon and Jibe,
-  which answer by the status of a posting's own address alone (404 once it is
-  gone); a company at any other provider is closed by listings alone.
+  which read a 404 from the posting's own address as gone and every other
+  status as no answer; a company at any other provider is closed by listings
+  alone.
+- What that 404 proves is narrower than "the employer took the posting down",
+  which is the reason a settled claim needs two passes and the pass-wide rules
+  above. A provider answers the same 404 for a board it no longer knows: a
+  renamed Lever site, or a tenant moved between Lever's two regional
+  namespaces, answers it for every posting at once. A board-wide fault reaches
+  the person as nothing, because a provider whose tracked postings mostly
+  answer gone together is a provider having a bad hour, and a company whose own
+  board is flagged concludes nothing.
 
 ## Alternatives considered
 

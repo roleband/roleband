@@ -282,6 +282,50 @@ async def test_a_lever_body_that_is_not_the_posting_never_reads_as_listed_or_gon
     assert answers[1].liveness is PostingLiveness.UNKNOWN
 
 
+@pytest.mark.parametrize("status", [200, 404])
+@pytest.mark.parametrize(
+    "where",
+    [
+        "https://api.lever.co/v0/postings/spotify",
+        "https://api.lever.co/sign-in",
+        "https://lever.example.net/v0/postings/spotify/1001?mode=json",
+    ],
+    ids=["board-root", "sign-in", "another-host"],
+)
+@pytest.mark.asyncio
+async def test_lever_answer_must_come_from_the_postings_own_address(where, status, monkeypatch):
+    # The client follows redirects, so without this a sign-in or error page's
+    # own 404 would read as the employer having taken the posting down.
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "api.lever.co" and request.url.path.endswith(f"/spotify/{LIVE}"):
+            return httpx.Response(302, headers={"location": where})
+        return httpx.Response(status, json={} if status == 404 else {**LEVER_ROW, "id": LIVE})
+
+    _serve(monkeypatch, handle)
+    adapter = _adapter(Lever())
+    async with adapter:
+        answers = await adapter.check_postings([CheckRequest(job_id=1, posting_id=LIVE)])
+    assert answers[1].liveness is PostingLiveness.UNKNOWN
+
+
+@pytest.mark.asyncio
+async def test_lever_answer_survives_a_rewritten_query_string(monkeypatch):
+    # The query is ours, not the provider's: a hop that drops or reorders it
+    # still lands on the posting's own address.
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.query:
+            return httpx.Response(
+                302, headers={"location": f"https://api.lever.co{request.url.path}"}
+            )
+        return httpx.Response(200, json={**LEVER_ROW, "id": LIVE})
+
+    _serve(monkeypatch, handle)
+    adapter = _adapter(Lever())
+    async with adapter:
+        answers = await adapter.check_postings([CheckRequest(job_id=1, posting_id=LIVE)])
+    assert answers[1].liveness is PostingLiveness.LISTED
+
+
 @pytest.mark.parametrize(
     "where",
     ["/en/search", "/en/jobs/9999/other-posting", "/sign-in"],

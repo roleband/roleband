@@ -205,8 +205,19 @@ def migrate() -> None:
     # engine starts: no reader may count a first read's finds as new. A
     # preparation stopped part way resumes here.
     from tracker.workflows.arrival_backfill import backfill_arrivals
+    from tracker.workflows.posting_facts_backfill import repair_posting_facts
 
-    asyncio.run(backfill_arrivals())
+    async def repairs() -> None:
+        """Both repairs on one event loop: the async engine is cached across
+        calls and its connections belong to the loop that opened them, so a
+        second `asyncio.run` would reuse them from a loop they are not in."""
+        await backfill_arrivals()
+        # The facts a tracked-posting check reads, for the two adapters that
+        # recorded something else. A posting at a company the person stopped
+        # following is read by no listing, so no scan would repair it.
+        await repair_posting_facts()
+
+    asyncio.run(repairs())
 
 
 def write_command_shim(home: Path) -> str:

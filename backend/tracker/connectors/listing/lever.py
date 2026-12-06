@@ -37,7 +37,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Callable, Sequence
 from datetime import UTC, datetime
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from tracker.connectors.listing.base import BaseAdapter, BoardProbe, TenantMap
 from tracker.connectors.sdk import FetchRequest, FetchResponse
@@ -207,22 +207,30 @@ class LeverAdapter(BaseAdapter):
         """Ask the posting's own route about each posting, one paced request each.
 
         The route answers the posting object while the board serves it and a
-        plain 404 once it does not. That 404 is the same body a site that no
-        longer exists returns, so it can mean the whole board went: the pass's
-        burst and flagged-board rules are what keep that from reading as a
-        closing, and the ask itself only reports the status.
+        plain 404 once it does not. Neither status is an answer unless it came
+        from the posting's own address: the client follows redirects, and a
+        sign-in or error page's 404 is about that page.
+
+        Two things a 404 here does not distinguish, which is why the pass's
+        burst and flagged-board rules stand between it and a closing: Lever
+        answers a site it does not know with the body a removed posting
+        returns, so a renamed site reads as every posting gone at once, and a
+        tenant's two regional deployments are separate namespaces, so a company
+        moved between them answers 404 on the host its postings were listed
+        from.
         """
         answers: dict[int, PostingAnswer] = {}
         site = self._site()
         root = f"https://{self._host()}{_POSTINGS_PATH}/{site}"
         for posting in postings:
+            address = f"{root}/{quote(posting.posting_id, safe='')}"
             resp = await self.context.fetch(FetchRequest(
-                url=f"{root}/{quote(posting.posting_id, safe='')}",
-                query={"mode": "json"},
-                source_key=self.company,
+                url=address, query={"mode": "json"}, source_key=self.company
             ))
             at = datetime.now(UTC)
-            if resp.status == 404:
+            if not _same_address(resp.final_url, address):
+                answers[posting.job_id] = PostingAnswer.unknown(at)
+            elif resp.status == 404:
                 answers[posting.job_id] = PostingAnswer(
                     liveness=PostingLiveness.GONE, evidence=CheckEvidence.API_GONE, observed_at=at
                 )
@@ -376,6 +384,14 @@ class LeverAdapter(BaseAdapter):
             ),
             observed_at=now,
         )
+
+
+def _same_address(final_url: str, asked: str) -> bool:
+    """Did the answer come from the address we asked, host and path? Only that
+    address answers for the posting; the query string is ours and may be
+    rewritten in passing."""
+    answered, wanted = urlsplit(final_url), urlsplit(asked)
+    return (answered.netloc, answered.path) == (wanted.netloc, wanted.path)
 
 
 def _is_posting(resp: FetchResponse, posting_id: str) -> bool:
