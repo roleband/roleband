@@ -1,5 +1,6 @@
 """Pause at an actual rename boundary so the parent can terminate this publisher."""
 
+import os
 import sys
 import time
 from datetime import UTC, datetime
@@ -19,7 +20,10 @@ def pause(source, destination):
     identity = Identity.from_material(host, json.loads(windows_fs.read_private(source, 32768))["material"])
     if boundary == "after":
         original(source, destination)
-    Path(ready).write_text(identity.issuer_fingerprint, encoding="ascii")
+    # The parent polls for the ready file, then reads it: it must appear complete.
+    staged = Path(ready).with_name(Path(ready).name + ".tmp")
+    staged.write_text(identity.issuer_fingerprint, encoding="ascii")
+    os.replace(staged, ready)
     while True:
         time.sleep(0.1)
 
