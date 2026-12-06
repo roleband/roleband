@@ -32,14 +32,14 @@ const panel = (
    `BEHIND_COVER`, so without the mark the story would show a cover over a
    background that is still reachable by Tab and still in the accessibility
    tree. The mark costs the other layers nothing, which only `cover` reads. */
-function Live({ modal, scrim, layer, label = "An overlay" }: { modal?: boolean; scrim?: boolean; layer?: "dialog" | "cover"; label?: string }) {
+function Live({ modal, scrim, layer, label = "An overlay", closeOnEscape, closeOnScrim }: { modal?: boolean; scrim?: boolean; layer?: "dialog" | "cover"; label?: string; closeOnEscape?: boolean; closeOnScrim?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <div {...{ [BEHIND_COVER]: "" }}>
         <Button variant="primary" onClick={() => setOpen(true)}>Open</Button>
       </div>
-      <Overlay isOpen={open} onClose={() => setOpen(false)} label={label} modal={modal} scrim={scrim} layer={layer}>
+      <Overlay isOpen={open} onClose={() => setOpen(false)} label={label} modal={modal} scrim={scrim} layer={layer} closeOnEscape={closeOnEscape} closeOnScrim={closeOnScrim}>
         {panel}
       </Overlay>
     </>
@@ -51,7 +51,7 @@ function Live({ modal, scrim, layer, label = "An overlay" }: { modal?: boolean; 
 
 /** Every prop on a control, for trying a combination. */
 export const Playground: Story = {
-  render: (args) => <Live modal={args.modal} scrim={args.scrim} layer={args.layer} label={args.label} />,
+  render: (args) => <Live modal={args.modal} scrim={args.scrim} layer={args.layer} label={args.label} closeOnEscape={args.closeOnEscape} closeOnScrim={args.closeOnScrim} />,
 };
 
 /** Modal with a scrim: the page behind is inert and does not scroll. */

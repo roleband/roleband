@@ -37,7 +37,7 @@
     "typecheck:ux": "tsc --noEmit -p tsconfig.ux.json",
     "postinstall": "node scripts/gen-copy.mjs --no-twin",
     "copy:deck": "node scripts/copy/review.mjs",
-    "storybook": "storybook dev -p 6006",
+    "storybook": "storybook dev -p 6006 --no-version-updates",
     "build-storybook": "storybook build"
   },
   "dependencies": {

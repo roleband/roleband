@@ -30,9 +30,16 @@ export default defineMain({
   stories: ["../src/**/*.stories.tsx"],
   addons: ["@storybook/addon-a11y", "@storybook/addon-docs"],
   framework: "@storybook/react-vite",
-  /* Nothing about this app's development leaves the machine
-     (SECURITY.md, docs/usage-data.md), the workbench included. */
-  core: { disableTelemetry: true },
+  /* `disableTelemetry` stops Storybook's own analytics and the dev script passes
+     `--no-version-updates` for its update check. One request is left that no
+     setting prevents: the manager asks the dev server for the Storybook news
+     feed, and the server fetches `storybook.js.org/whats-new/v1` BEFORE it reads
+     `disableWhatsNewNotifications`, so that switch only hides the notification
+     the answer would raise. It carries nothing of this project. Nothing else
+     about developing the app leaves the machine, and nothing the app ships
+     does: SECURITY.md owns the installed app's egress, docs/usage-data.md the
+     opt-in events. */
+  core: { disableTelemetry: true, disableWhatsNewNotifications: true },
   viteFinal: (config) => ({
     ...config,
     plugins: (config.plugins ?? []).filter(

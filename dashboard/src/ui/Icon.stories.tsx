@@ -20,7 +20,15 @@ const ICONS_BLOCK = (() => {
   return end < 0 ? "" : iconSource.slice(start, start + end);
 })();
 
-const NAMES = [...ICONS_BLOCK.matchAll(/^\s{2}(\w+): [A-Z]/gm)].map((m) => m[1] as IconName).sort();
+/* The key, bare or quoted, whatever its value is: a `"arrow-up": ArrowUp` or a
+   name whose value is a call would be dropped by a pattern that also described
+   the value, and a dropped icon is invisible here. The floor is the tripwire for
+   the parse itself: an empty or truncated match leaves a story that renders
+   nothing and claims the catalogue is complete, which no assertion elsewhere
+   can see, and this throw fails the render gate instead. */
+const NAMES = [...ICONS_BLOCK.matchAll(/^\s{2}(?:(\w+)|"([^"]+)"):/gm)].map((m) => (m[1] ?? m[2]) as IconName).sort();
+
+if (NAMES.length < 50) throw new Error(`the icon catalogue parsed ${NAMES.length} names out of Icon.tsx; the map holds far more`);
 
 const meta = {
   title: "Primitives/Icon",

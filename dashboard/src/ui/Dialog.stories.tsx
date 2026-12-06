@@ -58,7 +58,16 @@ export const Solid: Story = { render: () => <Live surface="solid" /> };
 /** A question that must be answered: the scrim does not dismiss it. */
 export const MustAnswer: Story = { render: () => <Live closeOnScrim={false} /> };
 
-/** Open on arrival, for looking at the surface itself. */
-export const Open: Story = {
-  args: { children: <Body onClose={() => {}} /> },
-};
+/** Open on arrival, for looking at the surface itself. It still closes: a Docs
+ *  page renders its stories inline, and a modal that cannot be dismissed would
+ *  hold the reader's focus and scroll until they reloaded. */
+function OpenOnArrival() {
+  const [open, setOpen] = useState(true);
+  return (
+    <Dialog isOpen={open} onClose={() => setOpen(false)} label="Stop following Northwind">
+      <Body onClose={() => setOpen(false)} />
+    </Dialog>
+  );
+}
+
+export const Open: Story = { render: () => <OpenOnArrival /> };

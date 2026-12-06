@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Abbr } from "./Abbr";
+import { Button } from "./Button";
 
 /* A short form with its full words a hover or a focus away. The tip is placed
  * in the top layer, so the thing to look at here is what happens at the edge
@@ -33,8 +34,8 @@ export const AtTheEdges: Story = {
 /** Inside a control, where the control holds the focus and opens the tip. */
 export const InsideAControl: Story = {
   render: (args) => (
-    <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm">
+    <Button variant="ghost" size="sm">
       Sort by <Abbr {...args} />
-    </button>
+    </Button>
   ),
 };

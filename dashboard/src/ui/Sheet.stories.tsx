@@ -41,4 +41,16 @@ export const Right: Story = { render: () => <Live /> };
 export const Left: Story = { render: () => <Live side="left" /> };
 export const Bottom: Story = { render: () => <Live side="bottom" /> };
 
-export const Open: Story = { args: { children: body } };
+/** Open on arrival. It still closes, for the reason the Docs page gives every
+ *  such story: its stories render inline, and a modal nothing dismisses would
+ *  hold focus and scroll until the page was reloaded. */
+function OpenOnArrival() {
+  const [open, setOpen] = useState(true);
+  return (
+    <Sheet isOpen={open} onClose={() => setOpen(false)} label="Filters">
+      {body}
+    </Sheet>
+  );
+}
+
+export const Open: Story = { render: () => <OpenOnArrival /> };

@@ -192,6 +192,15 @@ one primitive at a time, in the states a running screen cannot easily be put
 into. `npm run build-storybook` writes a static copy to
 `dashboard/storybook-static/`, which is not committed.
 
+One request leaves the machine while the workbench is open, and it is the only
+one: the manager asks the dev server for Storybook's news feed, and the server
+fetches `storybook.js.org/whats-new/v1`. No setting prevents it, because the
+fetch happens before `core.disableWhatsNewNotifications` is read; that switch
+only hides the notification. The request carries nothing of this project.
+Storybook's own analytics are off (`core.disableTelemetry`) and its update check
+is off (`--no-version-updates` in the script). This is a contributor's tool and
+no part of the installed app, whose egress SECURITY.md owns.
+
 Three switches in its toolbar are the reason to open it rather than the app:
 
 - **Theme** writes the app's own `data-theme`, so a value that reads right in

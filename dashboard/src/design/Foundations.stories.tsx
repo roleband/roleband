@@ -100,7 +100,9 @@ function Foundations() {
   void theme;
 
   const colours = NAMES.filter((n) => isColour(valueOf(n)));
-  const type = NAMES.filter((n) => n.startsWith("--app-type-") && isLength(valueOf(n)));
+  /* A type token's own recipe parts are not steps on the scale: `-track` is an
+     em measure, so it passes `isLength` and would be drawn as a 0.14em sample. */
+  const type = NAMES.filter((n) => n.startsWith("--app-type-") && !/-(track|weight)$/.test(n) && isLength(valueOf(n)));
   const weights = NAMES.filter((n) => /weight/.test(n));
   const space = NAMES.filter((n) => n.startsWith("--app-space-"));
   const radius = NAMES.filter((n) => n.startsWith("--app-radius"));
