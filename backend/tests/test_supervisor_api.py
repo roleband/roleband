@@ -308,6 +308,7 @@ async def test_a_failed_renewal_keeps_serving_and_a_later_one_is_still_taken(cap
     class Identity:
         def __init__(self):
             self.refreshes, self.reloads = 0, 0
+            self.second_reload = asyncio.Event()
 
         def refresh(self, now):
             self.refreshes += 1
@@ -316,15 +317,14 @@ async def test_a_failed_renewal_keeps_serving_and_a_later_one_is_still_taken(cap
 
         def reload(self, now):
             self.reloads += 1
+            if self.reloads == 2:
+                self.second_reload.set()
             return True
 
     identity = Identity()
-    renewal = asyncio.create_task(keep_renewed(identity, every=0.01))
+    renewal = asyncio.create_task(keep_renewed(identity, every=0))
     try:
-        for _ in range(500):
-            if identity.reloads >= 2:
-                break
-            await asyncio.sleep(0.01)
+        await asyncio.wait_for(identity.second_reload.wait(), timeout=30)
     finally:
         renewal.cancel()
     assert identity.refreshes >= 3 and identity.reloads >= 2, "renewal goes on after a failure"
