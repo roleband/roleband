@@ -356,8 +356,9 @@ public sealed class EngineSession : IAsyncDisposable
     /// <summary>Writes one command line. A pipe the engine no longer reads holds the write until the engine reads or
     /// exits, and no cancellation ends it; the caller stops waiting at its own, and the write keeps the input lock
     /// until it ends, so no other command interleaves with it. The write runs on the pool: the engine's input is a
-    /// synchronous pipe, whose "async" write can block the thread that starts it.</summary>
-    private Task SendAsync(Process engine, string command, CancellationToken cancellation)
+    /// synchronous pipe, whose "async" write can block the thread that starts it. <paramref name="begin"/>, given, is
+    /// asked once the command holds the input lock, and a false answer drops the command unsent.</summary>
+    private Task SendAsync(Process engine, string command, CancellationToken cancellation, Func<bool>? begin = null)
     {
         return Task.Run(Write, CancellationToken.None).WaitAsync(cancellation);
 
@@ -366,6 +367,7 @@ public sealed class EngineSession : IAsyncDisposable
             await input.WaitAsync();
             try
             {
+                if (begin is not null && !begin()) return;
                 await engine.StandardInput.WriteLineAsync(command);
                 await engine.StandardInput.FlushAsync();
             }
@@ -396,12 +398,22 @@ public sealed class EngineSession : IAsyncDisposable
         lock (signalGate) engine = process is { HasExited: false } running ? running : throw new IOException("The engine is not running.");
         var request = Guid.NewGuid().ToString("N");
         Volatile.Write(ref move, new AskedMove(state.Marker, request, choice));
-        Volatile.Write(ref moveUntil, AwakeSeconds() + MoveGrace.TotalSeconds);
+        // 0 waiting for the input, 1 written, 2 given up. A move still waiting when its caller gives up is never sent; one
+        // whose write has begun can still arrive after the timeout, so the grace starts with the write and stays for it.
+        var sending = 0;
         using var timeout = new CancellationTokenSource(options.StopTimeout);
-        try { await SendAsync(engine, state.MoveCommand(choice, request), timeout.Token); }
+        try
+        {
+            await SendAsync(engine, state.MoveCommand(choice, request), timeout.Token, () =>
+            {
+                if (Interlocked.CompareExchange(ref sending, 1, 0) != 0) return false;
+                Volatile.Write(ref moveUntil, AwakeSeconds() + MoveGrace.TotalSeconds);
+                return true;
+            });
+        }
         catch (OperationCanceledException)
         {
-            Volatile.Write(ref moveUntil, 0);
+            Interlocked.CompareExchange(ref sending, 2, 0);
             throw new IOException("The engine did not take the port choice.");
         }
         return request;

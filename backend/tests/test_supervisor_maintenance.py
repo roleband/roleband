@@ -15,6 +15,7 @@ import signal
 import subprocess
 import time
 from datetime import UTC, datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -392,14 +393,19 @@ class _AskingApi:
         pass
 
 
-#: Long enough to drain across the whole observation below.
-LINGER = JobSpec("linger", ("{python}", "-c", "import time; time.sleep(4)"), OnRequest(), power=Power.NONE, uses_database=False)
+def _linger(release: Path) -> JobSpec:
+    """A job that drains until `release` exists, so the observation below never races its end; a minute bounds it if
+    the test dies before releasing it."""
+    wait = ("import os, sys, time\nend = time.monotonic() + 60\n"
+            "while not os.path.exists(sys.argv[1]) and time.monotonic() < end: time.sleep(0.05)")
+    return JobSpec("linger", ("{python}", "-c", wait, str(release)), OnRequest(), power=Power.NONE, uses_database=False)
 
 
 async def test_an_api_asking_for_a_look_does_not_hurry_a_draining_supervisor(db_session, tmp_path):
     await _ring(db_session, "linger")
     stop = asyncio.Event()
-    dispatcher = _dispatcher(db_session, tmp_path, jobs=(LINGER,))
+    release = tmp_path / "release"
+    dispatcher = _dispatcher(db_session, tmp_path, jobs=(_linger(release),))
     api = _AskingApi(tmp_path)
     beats: list[float] = []
     service = asyncio.create_task(serve(
@@ -418,8 +424,10 @@ async def test_an_api_asking_for_a_look_does_not_hurry_a_draining_supervisor(db_
         assert api.looks == looks, "a draining supervisor does not tend its API"
         # A wait the unanswered request ended at once would turn this second into a busy loop.
         assert len(beats) - began < 25, f"{len(beats) - began} looks in one second"
+        release.touch()
         await _eventually(lambda: _paused(tmp_path))
     finally:
+        release.touch()
         maintenance.lift(tmp_path)
         stop.set()
         await service

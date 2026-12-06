@@ -582,7 +582,8 @@ def test_a_damaged_refusal_answers_nothing(tmp_path):
         pass
     valid = {"format": 1, "marker": MARKER, "request": "e" * 32, "port": free_port(), "suggested": None, "reason": "failed"}
     for damaged in [b"{", json.dumps({**valid, "reason": "other"}).encode(), json.dumps({**valid, "port": 80}).encode(),
-                    json.dumps({**valid, "extra": 1}).encode(), b'{"format":1,"format":1}']:
+                    json.dumps({**valid, "extra": 1}).encode(), b'{"format":1,"format":1}',
+                    json.dumps({**valid, "reason": []}).encode(), json.dumps({**valid, "request": None}).encode()]:
         publish(refusal_path(tmp_path), damaged)
         assert read_refusal(tmp_path, MARKER) is None
     publish(refusal_path(tmp_path), json.dumps(valid).encode())

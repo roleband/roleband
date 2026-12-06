@@ -154,7 +154,7 @@ def read_refusal(data: Path, marker: str) -> dict[str, Any] | None:
             or type(value["format"]) is not int or value["format"] != 1 or value["marker"] != marker
             or not isinstance(value["request"], str) or not IDENTIFIER.fullmatch(value["request"])
             or not usable(value["port"]) or value["suggested"] is not None and not usable(value["suggested"])
-            or value["reason"] not in REFUSALS):
+            or not isinstance(value["reason"], str) or value["reason"] not in REFUSALS):
         return None
     return {"request": value["request"], "port": value["port"], "suggested": value["suggested"], "reason": value["reason"]}
 
