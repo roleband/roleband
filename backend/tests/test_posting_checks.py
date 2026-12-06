@@ -8,7 +8,6 @@ payloads.
 
 from __future__ import annotations
 
-import time
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -666,8 +665,15 @@ async def test_the_sweep_claims_its_slots_in_the_watch_lane(db_session, board, m
 
     slots = list(tmp_path.glob("*.slot"))
     assert len(slots) == 1 and slots[0] == _slot_path(tmp_path, "greenhouse")
-    written = slots[0].read_text()
-    assert f"share={WATCH_LANE.share!r}" in written and "until=" in written
-    after = SharedSlot(slots[0]).reserve(0.01, time.time())
-    held = float(next(t for t in slots[0].read_text().split() if t.startswith("held=")).split("=")[1])
-    assert after == pytest.approx(held + 0.01), "the scan left the check the instant before its own"
+    lane = slots[0].with_name(slots[0].name + ".lane")
+    fields = dict(token.partition("=")[::2] for token in lane.read_text().split())
+    assert float(fields["share"]) == WATCH_LANE.share and "until" in fields
+    # The sweep's own last claim, read from the file it wrote, is the clock this
+    # scan claims on: a wall-clock read here would expire the marker on a host
+    # that stalled for `demand_seconds` between the sweep and this line.
+    claimed = float(slots[0].read_text())
+    after = SharedSlot(slots[0]).reserve(0.01, claimed)
+    held = [float(v) for k, v in (t.partition("=")[::2] for t in lane.read_text().split()) if k == "held"]
+    assert held and after == pytest.approx(held[0] + 0.01), (
+        "the scan left the check the instant before its own"
+    )

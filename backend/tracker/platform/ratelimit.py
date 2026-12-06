@@ -24,18 +24,29 @@ pass to end.
 current: when a provider is busy they should not queue behind the roster read,
 and they must not deepen the queue either. Instants already promised cannot be
 taken back, so the lane works on the instants not yet promised. While a watch
-claim has been made within `demand_seconds`, the slot file carries a demand
-marker; a scan claim then leaves the instant it would have taken free and
-takes the one after, and the next watch claim takes the free one. The file
-holds a few such instants at most (`MAX_FREE_INSTANTS`), and a scan leaves one
-only as often as the marker's share allows, counting the instants the watch lane
-took without one. A check that finds no instant free queues like any claim, so
-the share bounds the priority the lane is given, never the order claims have
-always had. Every claim, in either lane, still lands at least
-`min_delay` after every other, so the provider's request rate never rises; an
-instant the watch lane does not use is only lost, never handed to anyone early.
-The marker expires by itself, so a killed watch process holds the scan back for
-at most `demand_seconds`.
+claim has been made within `demand_seconds`, a demand marker is set; a scan
+claim then leaves the instant it would have taken free and takes the one after,
+and the next watch claim takes the free one. A few such instants are held at
+most (`MAX_FREE_INSTANTS`), and a scan leaves one only as often as the marker's
+share allows, counting the instants the watch lane took without one. A check
+that finds no instant free queues like any claim, so the share bounds the
+priority the lane is given, never the order claims have always had. Every claim,
+in either lane, still lands at least `min_delay` after every other, so the
+provider's request rate never rises; an instant the watch lane does not use is
+only lost, never handed to anyone early. The marker expires by itself, so a
+killed watch process holds the scan back for at most `demand_seconds`, and once
+it is gone nothing is held and the lane has left nothing behind.
+
+The slot file itself keeps the one number it has always held, and the lane's
+state lives in a `.lane` file beside it, read and written inside the slot file's
+own lock. The two are one critical section and not two mechanisms: what the
+split buys is a reader from BEFORE the lane. Jobs outlive the supervisor that
+started them (`supervisor/adopt.py`), so a scan worker from the installed
+version can still be running while the updated one claims. It reads the slot
+file as the single float it expects, rather than reading an extended form as
+damage and granting its request at once, which is the one way a second lane
+could have raised a provider's rate. Such a worker leaves no instant free, so
+the lane simply has no priority over it until it ends.
 """
 
 from __future__ import annotations
@@ -94,9 +105,9 @@ class WatchLane:
 
 @dataclass
 class _Slot:
-    """What the slot file holds. Only `last` is ever required."""
+    """One scope's pacing state: the slot file's number, and the lane's own file."""
 
-    #: The latest instant claimed in either lane.
+    #: The latest instant claimed in either lane. The slot file, by itself.
     last: float = float("-inf")
     #: Instants scans left free for the watch lane, earliest first, all before `last`.
     held: list[float] = field(default_factory=list)
@@ -108,16 +119,15 @@ class _Slot:
     credit: float = 0.0
 
     @classmethod
-    def parse(cls, text: str) -> _Slot:
-        tokens = text.split()
+    def parse(cls, slot_text: str, lane_text: str = "") -> _Slot:
+        """The slot file's number, then the lane file's fields. Either may be
+        empty, absent or damaged: what cannot be read is state we do not have."""
         slot = cls()
-        if not tokens:
-            return slot
         try:
-            slot.last = float(tokens[0])
+            slot.last = float(slot_text)
         except ValueError:
             return slot
-        for token in tokens[1:]:
+        for token in lane_text.split():
             key, _, raw = token.partition("=")
             try:
                 value = float(raw)
@@ -135,22 +145,33 @@ class _Slot:
                 slot.credit = value
         return slot
 
-    def render(self) -> str:
-        parts = [repr(self.last)]
-        parts += [f"held={at!r}" for at in self.held]
-        if self.demand_until is not None:
-            parts += [f"until={self.demand_until!r}", f"share={self.share!r}", f"credit={self.credit!r}"]
+    def render_slot(self) -> str:
+        """The slot file: the one number every version of this module reads."""
+        return repr(self.last)
+
+    def render_lane(self) -> str:
+        """The lane file, empty when the lane is asking for nothing."""
+        if self.demand_until is None:
+            return ""
+        parts = [f"held={at!r}" for at in self.held]
+        parts += [f"until={self.demand_until!r}", f"share={self.share!r}", f"credit={self.credit!r}"]
         return " ".join(parts)
 
     def expire(self, now: float) -> None:
         """Drop what a clock step, a killed process or a stale file left behind."""
         if self.last - now > STALE_RESERVATION_SECONDS:
             self.last, self.held, self.demand_until = float("-inf"), [], None
-        self.held = sorted(at for at in self.held if now <= at < self.last)[:MAX_FREE_INSTANTS]
         if self.demand_until is not None and not now < self.demand_until <= now + STALE_RESERVATION_SECONDS:
             self.demand_until = None
         if self.demand_until is None:
-            self.share = self.credit = 0.0
+            # No lane is asking. An instant held for it is not held for anyone:
+            # keeping it would hand a check that came back long after its sweep
+            # died a place in the queue it never paid for.
+            self.held, self.share, self.credit = [], 0.0, 0.0
+            return
+        # A held instant is one no claim has been granted: it lies before the
+        # last claim, and `now` has not passed it.
+        self.held = sorted(at for at in self.held if now <= at < self.last)[:MAX_FREE_INSTANTS]
 
     def claim_scan(self, min_delay: float, now: float) -> float:
         base = max(now, self.last + min_delay)
@@ -189,6 +210,8 @@ class SharedSlot:
 
     def __init__(self, path: Path) -> None:
         self._path = path
+        #: The lane's own state, beside the slot file and inside its lock.
+        self._lane_path = path.with_name(path.name + ".lane")
 
     def reserve(self, min_delay: float, now: float, watch: WatchLane | None = None) -> float:
         """Claim the earliest instant at least `min_delay` after the last claim.
@@ -200,7 +223,7 @@ class SharedSlot:
             filelock.lock(handle)
             try:
                 handle.seek(0)
-                slot = _Slot.parse(handle.read().decode())
+                slot = _Slot.parse(handle.read().decode(), self._read_lane())
                 slot.expire(now)
                 start = (
                     slot.claim_scan(min_delay, now)
@@ -209,11 +232,28 @@ class SharedSlot:
                 )
                 handle.seek(0)
                 handle.truncate()
-                handle.write(slot.render().encode())
+                handle.write(slot.render_slot().encode())
                 handle.flush()
+                # After the slot file, so that a process killed between the two
+                # leaves a lane file whose held instants are all BEFORE the
+                # claim that was granted, which is what `expire` keeps.
+                self._write_lane(slot.render_lane())
             finally:
                 filelock.unlock(handle)
         return start
+
+    def _read_lane(self) -> str:
+        try:
+            return self._lane_path.read_text()
+        except OSError:
+            # Absent (no lane has claimed here) or unreadable: no lane state.
+            return ""
+
+    def _write_lane(self, text: str) -> None:
+        if not text and not self._lane_path.exists():
+            # The scan lane alone never creates the file.
+            return
+        self._lane_path.write_text(text)
 
 
 def _slot_path(directory: Path, scope: str) -> Path:

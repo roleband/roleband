@@ -8,7 +8,6 @@ import json
 import subprocess
 import sys
 import textwrap
-import time
 from pathlib import Path
 
 import pytest
@@ -29,6 +28,17 @@ LANE = WatchLane(share=0.5, demand_seconds=15.0)
 
 def _slot(tmp_path: Path) -> Path:
     return tmp_path / "scope.slot"
+
+
+def _lane_file(path: Path) -> Path:
+    """Where the lane keeps its state: beside the slot file, inside its lock."""
+    return path.with_name(path.name + ".lane")
+
+
+def _held(path: Path) -> list[float]:
+    lane = _lane_file(path)
+    text = lane.read_text() if lane.exists() else ""
+    return [float(t.partition("=")[2]) for t in text.split() if t.startswith("held=")]
 
 
 def _simulate(
@@ -92,7 +102,8 @@ def test_a_scan_leaves_nothing_when_no_check_is_asking(tmp_path):
     scan = SharedSlot(path)
     starts = [scan.reserve(DELAY, T0) for _ in range(5)]
     assert starts == [T0 + n for n in range(5)]
-    assert path.read_text() == repr(T0 + 4), "an idle lane leaves the file as it was"
+    assert path.read_text() == repr(T0 + 4), "an idle lane leaves the slot file as it was"
+    assert not _lane_file(path).exists(), "and writes no lane file at all"
 
 
 def test_the_marker_expires_by_itself_when_the_checks_stop(tmp_path):
@@ -103,7 +114,8 @@ def test_the_marker_expires_by_itself_when_the_checks_stop(tmp_path):
     assert scan.reserve(DELAY, T0 + 1) == T0 + 2, "marker alive: the scan leaves one instant"
     later = T0 + LANE.demand_seconds + 1
     assert [scan.reserve(DELAY, later) for _ in range(3)] == [later, later + 1, later + 2]
-    assert "until" not in path.read_text(), "the file returns to its plain form"
+    assert _lane_file(path).read_text() == "", "the lane has left nothing behind"
+    assert path.read_text() == repr(later + 2), "and the slot file is the one number"
 
 
 def test_an_instant_left_free_and_not_taken_is_lost_not_reissued(tmp_path):
@@ -116,22 +128,64 @@ def test_an_instant_left_free_and_not_taken_is_lost_not_reissued(tmp_path):
     assert late == T0 + 3.0, "the free instant has passed; the check queues like anyone"
 
 
+def test_a_held_instant_outlives_no_marker_that_held_it(tmp_path):
+    """Once the marker is gone, a check that comes back has no place in the queue:
+    the instants scans left free are no longer anyone's."""
+    path = _slot(tmp_path)
+    path.write_text(repr(T0 + 30))
+    # T0+25 is still AHEAD of the claim below: the marker, not the clock, is
+    # what makes it no longer the lane's to take.
+    _lane_file(path).write_text(f"held={T0 + 25!r} until={T0 + 10!r} share=0.5 credit=0.0")
+    assert SharedSlot(path).reserve(DELAY, T0 + 16, LANE) == T0 + 31, "the marker died at T0+10"
+    assert _held(path) == [], "and the instant held for it died with it"
+
+
 def test_a_stale_marker_from_a_step_of_the_clock_is_ignored(tmp_path):
     path = _slot(tmp_path)
-    path.write_text(f"{T0!r} until={T0 + 10 * STALE_RESERVATION_SECONDS!r} share=0.5 credit=1.0")
+    path.write_text(repr(T0))
+    _lane_file(path).write_text(
+        f"until={T0 + 10 * STALE_RESERVATION_SECONDS!r} share=0.5 credit=1.0"
+    )
     assert SharedSlot(path).reserve(DELAY, T0 + 1) == T0 + 1
-    path.write_text(f"{T0!r} held={T0 - 5!r} until={T0 + 5!r} share=0.5 credit=0.0")
+    path.write_text(repr(T0))
+    _lane_file(path).write_text(f"held={T0 - 5!r} until={T0 + 5!r} share=0.5 credit=0.0")
     assert SharedSlot(path).reserve(DELAY, T0 + 1, LANE) == T0 + 1, "a past instant is no gap"
 
 
-def test_a_file_in_the_older_form_or_damaged_is_read_as_before(tmp_path):
+def test_a_slot_file_from_before_the_lane_or_damaged_is_read_as_before(tmp_path):
     path = _slot(tmp_path)
     path.write_text(repr(T0 + 5))
     assert SharedSlot(path).reserve(DELAY, T0, LANE) == T0 + 6
-    path.write_text(f"{T0!r} held=oops until=nan share=0.5")
+    path.write_text("junk")
     assert SharedSlot(path).reserve(DELAY, T0 + 1) == T0 + 1
-    path.write_text("junk until=1.0")
+    path.write_text("")
     assert SharedSlot(path).reserve(DELAY, T0, LANE) == T0
+
+
+def test_a_damaged_lane_file_is_lane_state_we_do_not_have(tmp_path):
+    path = _slot(tmp_path)
+    for damage in ("held=oops until=nan share=0.5", "", "nonsense", "until=1 held=inf"):
+        path.write_text(repr(T0))
+        _lane_file(path).write_text(damage)
+        assert SharedSlot(path).reserve(DELAY, T0 + 1) == T0 + 1, damage
+
+
+def test_a_worker_from_before_the_lane_reads_the_slot_file_as_one_number(tmp_path):
+    """The claim the lane rests on: the slot file never leaves the form an
+    installed scan worker parses, because a worker that read it as damage would
+    grant its request at once and raise the provider's rate.
+
+    The reader below is `SharedSlot.reserve` as it stood before the lane.
+    """
+    path = _slot(tmp_path)
+    check = SharedSlot(path)
+    starts = [check.reserve(DELAY, T0, LANE)]
+    scan = SharedSlot(path)
+    starts.append(scan.reserve(DELAY, T0 + 0.1))
+    for now in (T0 + 0.2, T0 + 0.3):
+        starts.append(check.reserve(DELAY, now, LANE))
+    last = float(path.read_text() or "-inf")  # the old parse, verbatim
+    assert last == max(starts), "an old worker reads the latest claim, not damage"
 
 
 # Below four scan processes first come first served already gives a check queue
@@ -215,40 +269,47 @@ def test_the_file_holds_no_more_free_instants_than_the_declared_few(tmp_path):
     scans = [SharedSlot(path) for _ in range(12)]
     for n, scan in enumerate(scans):
         scan.reserve(DELAY, T0 + 0.01 * n)
-        held = [t for t in path.read_text().split() if t.startswith("held=")]
-        assert len(held) <= MAX_FREE_INSTANTS
+        assert len(_held(path)) <= MAX_FREE_INSTANTS
 
 
 # -- two real processes --------------------------------------------------------- #
 
+#: Claims nothing of the clock: every `now` it passes is a fixed timestamp, and
+#: it never waits for an instant it was granted. The barrier is a file each
+#: process touches and then spins on, so the three contend for the lock instead
+#: of running one after another; nothing is asserted about the order they win in.
 _CLAIMER = textwrap.dedent("""
-    import json, sys, time
+    import json, sys
     from pathlib import Path
     from tracker.platform.ratelimit import SharedSlot, WatchLane
-    path, lane, count, begin = sys.argv[1], sys.argv[2], int(sys.argv[3]), float(sys.argv[4])
+    path, lane, count = sys.argv[1], sys.argv[2], int(sys.argv[3])
+    gate, peers = Path(sys.argv[4]), int(sys.argv[5])
     watch = WatchLane(0.5, 15.0) if lane == "watch" else None
     slot, granted = SharedSlot(Path(path)), []
-    while time.time() < begin:
-        time.sleep(0.001)
-    for _ in range(count):
-        now = time.time()
-        start = slot.reserve(0.05, now, watch)
+    (gate / f"{lane}-{count}").touch()
+    for _ in range(50_000_000):
+        if len(list(gate.iterdir())) >= peers:
+            break
+    for n in range(count):
+        start = slot.reserve(0.05, 1_000.0 + 0.001 * n, watch)
         granted.append(start)
-        time.sleep(max(0.0, start - time.time()))
     print(json.dumps(granted))
 """)
 
 
 def test_real_processes_in_both_lanes_agree_on_what_was_claimed(tmp_path):
-    """Three OS processes on one file: no instant claimed twice, none closer than
-    the delay, and every process got all it asked for. What is compared is the
-    instant each reservation was granted, not when its sleep happened to return."""
+    """Three OS processes on one slot file, two lanes, one flock: no instant
+    granted twice, none closer than the delay, and every process got all it
+    asked for. The clock is fixed and nothing sleeps; what the processes
+    actually share is the file, which is the thing under test."""
     backend = Path(__file__).resolve().parents[1]
-    begin = time.time() + 3.0
-    plan = [("scan", 20), ("scan", 20), ("watch", 12)]
+    gate = tmp_path / "gate"
+    gate.mkdir()
+    plan = [("scan", 20), ("scanb", 21), ("watch", 12)]
     procs = [
         subprocess.Popen(
-            [sys.executable, "-c", _CLAIMER, str(_slot(tmp_path)), lane, str(count), str(begin)],
+            [sys.executable, "-c", _CLAIMER, str(_slot(tmp_path)), lane, str(count),
+             str(gate), str(len(plan))],
             cwd=backend, stdout=subprocess.PIPE, text=True,
         )
         for lane, count in plan
@@ -256,6 +317,6 @@ def test_real_processes_in_both_lanes_agree_on_what_was_claimed(tmp_path):
     granted = [json.loads(p.communicate(timeout=60)[0]) for p in procs]
     assert [len(g) for g in granted] == [count for _, count in plan]
     starts = sorted(t for g in granted for t in g)
-    assert len(set(starts)) == len(starts), "an instant was claimed twice"
+    assert len(set(starts)) == len(starts), "an instant was granted twice"
     gaps = [b - a for a, b in zip(starts, starts[1:], strict=False)]
     assert min(gaps) >= 0.05 - 1e-6, gaps
