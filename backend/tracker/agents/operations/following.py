@@ -34,6 +34,7 @@ nothing is recorded as agreed that the person was not shown.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field
@@ -312,7 +313,8 @@ class CompanyFollowResult(Shape):
     status: Literal["followed", "already_followed", "needs_source"] = Field(json_schema_extra=_CODE)
     #: When its roles are next read: `now` (a read of it starts as this call
     #: commits), `on_schedule` (with the rest: it was followed or read before,
-    #: or its source is paused), `on_request` (only when the person asks),
+    #: or its source is paused or cooling down), `on_request` (only when the
+    #: person asks),
     #: `when_readable` (once a reader exists for its site).
     first_scan: Literal["now", "on_schedule", "on_request", "when_readable"] = Field(json_schema_extra=_CODE)
     #: False when it was already followed.
@@ -510,9 +512,8 @@ async def follow(session: AsyncSession, params: CompanyFollowInput, outcome: Fol
         status=status,
         first_scan=(
             "when_readable" if not readable
-            else "now" if await _read_starts(session, followed, directed=directed, started=not was_followed,
-                                             agreed=bool(agreements))
-            else "on_request" if directed and not followed.scan_on_schedule else "on_schedule"
+            else await _next_read(session, followed, directed=directed, started=not was_followed,
+                                  agreed=bool(agreements))
         ),
         changed=not was_followed or rescheduled,
         agreement=agreements[0].text if agreements else None,
@@ -529,20 +530,24 @@ async def follow(session: AsyncSession, params: CompanyFollowInput, outcome: Fol
     return outcome.result
 
 
-async def _read_starts(
+async def _next_read(
     session: AsyncSession, row: TrackedCompany, *, directed: bool, started: bool, agreed: bool,
-) -> bool:
-    """Whether the scans the route asks for after the commit read this company
-    at once (`tracker.api.follow_scans.start_collecting`). A directed company
-    is read only through the read its follow queues, which a follow or a new
-    agreement queues; any other is read at once only while it has never been
-    read, through the first-scan drain. Neither starts while its provider
-    refuses reads."""
-    if row.adapter is None or not (started or (directed and agreed)):
-        return False
-    if await scheduler.reads_refused(session, row.adapter):
-        return False
-    return directed or not await scheduler.read_before(session, row.slug)
+) -> Literal["now", "on_schedule", "on_request"]:
+    """When the scans the route asks for after the commit
+    (`tracker.api.follow_scans.start_collecting`) read this readable company.
+
+    A directed company is read through the read a follow or a new agreement
+    queues: at once, or when its provider's cooldown ends; a refused provider
+    queues none. Any other company is read at once only through the
+    first-scan drain, which takes it only while it has never been read, and
+    not while its provider waits."""
+    now = datetime.now(UTC)
+    waits = await scheduler.reads_wait(session, row.adapter or "", now)
+    if directed and (started or agreed) and waits != "refused":
+        return "now" if waits is None else "on_schedule"
+    if not directed and started and waits is None and await scheduler.in_first_scan_drain(session, row.slug, now):
+        return "now"
+    return "on_request" if directed and not row.scan_on_schedule else "on_schedule"
 
 
 def _build_a_reader(row: TrackedCompany) -> list[NextAction]:

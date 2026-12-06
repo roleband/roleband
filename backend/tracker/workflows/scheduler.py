@@ -29,6 +29,7 @@ import math
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import func, select, update
@@ -459,24 +460,7 @@ async def _ensure_state(
     # its runs. Read only for the bindings that need it, which on a settled
     # roster is none.
     unscheduled = [b.id for b in bindings if b.id not in by_binding]
-    last_read: dict[int, datetime] = {}
-    if unscheduled:
-        last_read = {
-            binding_id: finished
-            for binding_id, finished in (
-                await session.execute(
-                    select(ScrapeSourceRun.binding_id, func.max(ScrapeSourceRun.finished_at))
-                    .where(
-                        ScrapeSourceRun.binding_id.in_(unscheduled),
-                        ScrapeSourceRun.scan_mode == ScanMode.RECONCILE.value,
-                        ScrapeSourceRun.outcome.in_(
-                            (SourceOutcome.OK.value, SourceOutcome.EMPTY.value)
-                        ),
-                    )
-                    .group_by(ScrapeSourceRun.binding_id)
-                )
-            ).all()
-        }
+    last_read = await _last_full_reads(session, unscheduled) if unscheduled else {}
 
     for binding in bindings:
         provider = targets[binding.company_slug]["adapter"]
@@ -955,29 +939,52 @@ async def queue_followed_reads(session, companies: list[str]) -> list[str]:
     return await queue_manual_reconciliation(session, chosen) if chosen else []
 
 
-async def read_before(session, slug: str) -> bool:
-    """Whether a scan has finished for the company's current binding. One that
-    has is never in the first-scan drain, which takes a binding never scanned
-    (a board that moved is one): it is read on its schedule."""
+async def _last_full_reads(session, binding_ids: Collection[int]) -> dict[int, datetime]:
+    """When each binding's last full read finished, for the bindings with one."""
+    rows = await session.execute(
+        select(ScrapeSourceRun.binding_id, func.max(ScrapeSourceRun.finished_at))
+        .where(
+            ScrapeSourceRun.binding_id.in_(list(binding_ids)),
+            ScrapeSourceRun.scan_mode == ScanMode.RECONCILE.value,
+            ScrapeSourceRun.outcome.in_((SourceOutcome.OK.value, SourceOutcome.EMPTY.value)),
+        )
+        .group_by(ScrapeSourceRun.binding_id)
+    )
+    return {binding_id: finished for binding_id, finished in rows.all()}
+
+
+async def in_first_scan_drain(session, slug: str, now: datetime) -> bool:
+    """Whether the next tick's first-scan drain takes the company, as `_plan`
+    builds it: its binding is due and has never been scanned. A company with no
+    binding yet gets one that is; one with no schedule row yet gets a row whose
+    deadline follows its last full read (`_ensure_state`), so it is due only
+    when it has none. Provider pressure is `reads_wait`'s question."""
     binding = await get_active_binding(session, slug)
     if binding is None:
-        return False
-    outcome = await session.scalar(
-        select(SyncScheduleState.last_outcome).where(SyncScheduleState.binding_id == binding.id)
-    )
-    return outcome is not None
-
-
-async def reads_refused(session, provider: str) -> bool:
-    """Whether no read of `provider` can be queued now: it is paused, or its
-    policy denies scheduled collection. `queue_manual_reconciliation` leaves
-    such a company out, and no drain takes it."""
-    if collection_access(provider, settings=get_settings()).denied:
         return True
-    state = await session.scalar(
-        select(ProviderPressureState.state).where(ProviderPressureState.pressure_key == provider)
-    )
-    return state == PAUSED
+    state = await session.scalar(select(SyncScheduleState).where(SyncScheduleState.binding_id == binding.id))
+    if state is None:
+        return binding.id not in await _last_full_reads(session, [binding.id])
+    return state.last_outcome is None and state.next_reconcile_at <= now
+
+
+async def reads_wait(session, provider: str, now: datetime) -> Literal["refused", "cooling"] | None:
+    """Why no read of `provider` starts now, or None when one can.
+
+    `refused`: it is paused, or its policy denies scheduled collection, so
+    `queue_manual_reconciliation` queues nothing for it. `cooling`: it is
+    backing off or blocked until a moment still ahead, so a queued read starts
+    only then. No drain takes either (`PressureView.eligible`)."""
+    if collection_access(provider, settings=get_settings()).denied:
+        return "refused"
+    # A denial is the policy's, read above: `_ensure_state` makes a stored one
+    # ready again once the policy allows the provider.
+    pressure = await session.get(ProviderPressureState, provider)
+    if pressure is None:
+        return None
+    if pressure.state == PAUSED:
+        return "refused"
+    return "cooling" if pressure.cooldown_until is not None and pressure.cooldown_until > now else None
 
 
 async def cancel_manual_reconciliation(session) -> list[str]:

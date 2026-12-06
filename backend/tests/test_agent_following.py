@@ -27,7 +27,7 @@ from typing import Any
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 
 from tests.factories import make_company, make_job
 from tracker.agents.config import AgentAccessConfig, set_agent_access
@@ -41,6 +41,7 @@ from tracker.agents.operations.outcomes import EXIT_INPUT_REQUIRED, EXIT_REFUSED
 from tracker.agents.operations.workspace import ensure_workspace_id
 from tracker.api import job_requests, scan_requests
 from tracker.api.agent_operations import PREFIX
+from tracker.company_directory import directory_company
 from tracker.company_store import ensure_builtins
 from tracker.db.models import (
     AgentActivity,
@@ -560,6 +561,44 @@ async def test_now_means_a_read_starts_for_a_directed_company_whose_source_is_pa
 
     assert DIRECTED not in await _read_next(datetime.now(UTC))
     assert data["first_scan"] == "on_request"
+
+
+async def test_now_means_a_read_starts_for_a_company_whose_source_is_cooling_down(
+    engine, api_client, db_session, scratch_scope,
+):
+    """A provider that asked RoleBand to wait is read when its cooldown ends,
+    with the rest, even for a company never read."""
+    listed = directory_company(PLAIN)
+    assert listed is not None
+    db_session.add(ProviderPressureState(
+        pressure_key=listed.adapter, state="blocked", cooldown_until=datetime.now(UTC) + timedelta(hours=12),
+    ))
+    await db_session.commit()
+
+    data = _data(*await _follow(api_client, PLAIN))
+
+    assert PLAIN not in await _read_next(datetime.now(UTC))
+    assert data["first_scan"] == "on_schedule"
+
+
+async def test_now_means_a_read_starts_for_a_company_whose_schedule_follows_its_last_read(
+    engine, api_client, db_session, scratch_scope,
+):
+    """A binding read before that has no schedule row yet is given one whose
+    deadline follows that read, so it is not in the first-scan drain."""
+    _data(*await _follow(api_client, PLAIN))
+    at = datetime.now(UTC)
+    await _read_everyone(scratch_scope, at)
+    _data(*await _unfollow(api_client, PLAIN))
+    async with scratch_scope() as session:
+        binding = await scheduler.get_active_binding(session, PLAIN)
+        assert binding is not None
+        await session.execute(delete(SyncScheduleState).where(SyncScheduleState.binding_id == binding.id))
+
+    again = _data(*await _follow(api_client, PLAIN))
+
+    assert PLAIN not in await _read_next(at + timedelta(minutes=6))
+    assert again["first_scan"] == "on_schedule"
 
 
 async def test_an_undo_puts_a_changed_scan_choice_back(engine, api_client, db_session):
