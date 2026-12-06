@@ -536,7 +536,11 @@ async def test_a_posting_the_pacer_never_sent_for_keeps_the_streak_it_had(db_ses
     assert (refused.gone_streak, refused.gone_since) == (1, NOW - timedelta(days=1)), (
         "never asked, so the streak it had is neither advanced nor cleared"
     )
-    assert refused.failures == 1, "the row still backs off, so the next pass is not the same batch"
+    # Recorded as an ask we did not get, which is all the count does: its one
+    # reader is the backoff, clamped to this pass's cadence
+    # (`test_the_backoff_never_passes_the_cadence`), so a refused posting is due
+    # again by the next pass however often the pacer has refused it.
+    assert refused.failures == 1
 
 
 # --------------------------------------------------------------------------- #
