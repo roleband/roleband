@@ -12,7 +12,7 @@
  * 404 a test can see rather than an index page that renders nothing.
  */
 import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
+import { realpath, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join, resolve, sep } from "node:path";
 
@@ -44,13 +44,19 @@ function argument(name, fallback) {
   return value;
 }
 
-const root = resolve(argument("root", "storybook-static"));
+/* Resolved through its own links, so the boundary below compares a real path
+   with a real path. */
+const root = await realpath(resolve(argument("root", "storybook-static")));
 const port = Number(argument("port", "6007"));
 if (!Number.isSafeInteger(port) || port < 1 || port > 65535) throw new Error("--port must be a port number");
 
-/** The file a request names, or null when it points outside the root: a
+/** The file a request names, or null when its text points outside the root: a
  *  `..` segment survives `decodeURIComponent`, so the resolved path is what
- *  decides, not the text of the request. */
+ *  decides, not the text of the request.
+ *
+ *  This reads no disk and so cannot see a link: a name that resolves inside
+ *  the root may still BE a link to somewhere else, which `inside` settles
+ *  before anything is served. */
 function fileFor(url) {
   let path;
   try {
@@ -63,6 +69,15 @@ function fileFor(url) {
   return path.endsWith("/") ? join(file, "index.html") : file;
 }
 
+/** Whether a path that exists is the root or under it, with every link
+ *  followed. A link inside the root may name any file the user can read, so
+ *  the lexical check above is not the one that decides. Throws when the path
+ *  does not exist, which the caller answers as a 404. */
+async function inside(path) {
+  const real = await realpath(path);
+  return real === root || real.startsWith(root + sep) ? real : null;
+}
+
 const server = createServer(async (request, response) => {
   const file = request.url ? fileFor(request.url) : null;
   if (!file) {
@@ -71,10 +86,13 @@ const server = createServer(async (request, response) => {
   }
   let target = file;
   try {
-    if ((await stat(file)).isDirectory()) {
-      target = join(file, "index.html");
-      await stat(target);
+    if ((await stat(file)).isDirectory()) target = join(file, "index.html");
+    const real = await inside(target);
+    if (!real) {
+      response.writeHead(403).end("outside the root");
+      return;
     }
+    target = real;
   } catch {
     response.writeHead(404).end("not found");
     return;
