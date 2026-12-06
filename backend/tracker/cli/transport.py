@@ -3,26 +3,35 @@
 `http.client` directly: it follows no redirect and consults no proxy, so a
 request reaches the configured address or fails. A reply is accepted only as
 an envelope of this contract's major version for the operation asked; anything
-else (an older engine, another program on the port) is `contract_incompatible`,
-except an engine that accepts only signed requests, which this client does not
-make: that refusal is `transport_unverified`.
+else (an older engine, another program on the port) is `contract_incompatible`.
+Discovery contexts authenticate the complete response before interpreting it.
 """
 
 from __future__ import annotations
 
+import hmac
 import http.client
 import json
 import os
 import socket
 import threading
 import time
+from dataclasses import replace
 from typing import Any
 from urllib.parse import quote, urlencode
 
-from tracker.agents.operations.outcomes import compatible
+from tracker.agents.operations.outcomes import EXPECTED_WORKSPACE_QUERY, compatible
+from tracker.cli import interrupt
 from tracker.cli.contexts import Context
 from tracker.cli.errors import ClientError
 from tracker.platform.agent_hosts import HOST_HEADER, running_host
+from tracker.platform.cli_context import WORKSPACE
+from tracker.platform.local_http import (
+    PROOF_HEADER,
+    Client,
+    authorization,
+    response_proof,
+)
 
 PREFIX = "/api/agent/v1"
 REQUEST_ID_HEADER = "X-RoleBand-Request-Id"
@@ -33,6 +42,27 @@ MAX_REPLY_BYTES = 16 * 1024 * 1024
 #: The code an engine that accepts only signed requests refuses an unsigned one with.
 _SIGNATURE_REQUIRED = "engine-locked"
 _ENVELOPE_KEYS = {"contract_version", "request_id", "workspace_id", "operation", "ok", "data", "meta", "warnings", "error"}
+
+
+def pin_workspace(context: Context, *, deadline: float, request_id: str, user_agent: str) -> Context:
+    """Keep one store for an invocation, including all retries of its mutations."""
+    if context.workspace_id is not None:
+        return context
+    envelope = get(context, path_for("status"), operation="status", deadline=deadline,
+                   request_id=request_id, user_agent=user_agent)
+    if not envelope["ok"]:
+        error = envelope["error"]
+        raise ClientError(error["code"], error["message"], details=error["details"])
+    workspace = envelope.get("workspace_id")
+    if not isinstance(workspace, str) or not WORKSPACE.fullmatch(workspace):
+        raise ClientError("contract_incompatible", "The engine did not establish a workspace for the write.")
+    return replace(context, workspace_id=workspace)
+
+
+def workspace_target(path: str, context: Context) -> str:
+    if context.workspace_id is None:
+        raise ClientError("context_invalid", "A write needs an established workspace.")
+    return path + ("&" if "?" in path else "?") + EXPECTED_WORKSPACE_QUERY + "=" + context.workspace_id
 
 
 def path_for(*segments: str, query: dict[str, str] | None = None) -> str:
@@ -68,16 +98,63 @@ def send(
     headers: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """`get` for any method, with an optional JSON object body and extra headers."""
+    payload = encode_body(body)
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise ClientError("deadline_exceeded", "The deadline passed before the request was sent.")
+    discovery = _discovery(context)
     try:
-        payload = None if body is None else json.dumps(body, ensure_ascii=False, allow_nan=False).encode("utf-8")
+        return _send(context, method, path, operation=operation, deadline=deadline, request_id=request_id,
+                     user_agent=user_agent, payload=payload, headers=headers, discovery=discovery)
+    except ClientError as error:
+        if discovery is None or method != "GET" or error.code not in {
+            "engine_unavailable", "transport_error", "transport_unverified"
+        }:
+            raise
+        refreshed = _discovery(context)
+        if refreshed is None or (refreshed.endpoint, refreshed.secret) == (discovery.endpoint, discovery.secret):
+            raise
+        return _send(context, method, path, operation=operation, deadline=deadline, request_id=request_id,
+                     user_agent=user_agent, payload=payload, headers=headers, discovery=refreshed)
+
+
+def encode_body(body: dict[str, Any] | None) -> bytes | None:
+    try:
+        return None if body is None else json.dumps(body, ensure_ascii=False, allow_nan=False).encode("utf-8")
     except (TypeError, ValueError):
         raise ClientError(
             "invalid_arguments", "The input is not JSON: it holds a value JSON cannot carry, such as NaN."
         ) from None
+
+
+def _discovery(context: Context) -> Client | None:
+    if context.state_dir is not None:
+        try:
+            return Client(context.state_dir)
+        except FileNotFoundError:
+            raise ClientError("engine_unavailable", "The app has no running engine. Open the app and try again.",
+                              details={"context": context.name}) from None
+        except (OSError, ValueError):
+            raise ClientError("transport_unverified", "Private engine discovery is missing or unsafe.",
+                              details={"context": context.name}) from None
+    return None
+
+
+def _send(context: Context, method: str, path: str, *, operation: str, deadline: float,
+          request_id: str, user_agent: str, payload: bytes | None, headers: dict[str, str] | None,
+          discovery: Client | None) -> dict[str, Any]:
+    if time.monotonic() >= deadline:
+        raise _late(context, operation)
+    signed_headers: dict[str, str] = {}
+    signed = ""
+    if discovery is not None:
+        signed = authorization(discovery.secret, "control", method, path, discovery.endpoint, payload or b"")
+        signed_headers = {"Authorization": signed, "Host": discovery.endpoint.removeprefix("http://")}
     remaining = deadline - time.monotonic()
     if remaining <= 0:
-        raise ClientError("deadline_exceeded", "The deadline passed before the request was sent.")
-    connection = http.client.HTTPConnection(context.host, context.port, timeout=min(CONNECT_SECONDS, remaining))
+        raise _late(context, operation)
+    connection = http.client.HTTPConnection(context.host, discovery.port if discovery else context.port,
+                                            timeout=min(CONNECT_SECONDS, remaining))
     try:
         try:
             connection.connect()
@@ -93,7 +170,8 @@ def send(
         if remaining <= 0:
             raise ClientError("deadline_exceeded", "The deadline passed while connecting.")
         assert connection.sock is not None
-        sock = connection.sock
+        sock = interrupt.wrap(connection.sock)
+        connection.sock = sock
         sock.settimeout(remaining)
         # A socket timeout bounds each receive, not the whole exchange: a peer
         # that trickles bytes would outlast it. The watchdog ends the exchange
@@ -104,19 +182,20 @@ def send(
         watchdog.start()
         try:
             connection.request(
-                method,
-                path,
-                body=payload,
-                headers={
-                    **(headers or {}),
-                    **({"Content-Type": "application/json"} if payload is not None else {}),
-                    "Accept": "application/json",
-                    "User-Agent": user_agent,
-                    REQUEST_ID_HEADER: request_id,
-                    # The host this command runs under, for the person's activity list.
-                    **({HOST_HEADER: host} if (host := running_host(os.environ)) else {}),
-                },
-            )
+                    method,
+                    path,
+                    body=payload,
+                    headers={
+                        **(headers or {}),
+                        **({"Content-Type": "application/json"} if payload is not None else {}),
+                        "Accept": "application/json",
+                        "User-Agent": user_agent,
+                        REQUEST_ID_HEADER: request_id,
+                        # The host this command runs under, for the person's activity list.
+                        **({HOST_HEADER: host} if (host := running_host(os.environ)) else {}),
+                        **signed_headers,
+                    },
+                )
             response = connection.getresponse()
             reply = response.read(MAX_REPLY_BYTES + 1)
         except (TimeoutError, http.client.HTTPException, OSError) as error:
@@ -135,12 +214,19 @@ def send(
         connection.close()
     if len(reply) > MAX_REPLY_BYTES:
         raise ClientError("transport_error", "The engine's reply is larger than the client accepts.")
+    if discovery is not None:
+        proofs = response.headers.get_all(PROOF_HEADER, [])
+        if len(proofs) != 1 or not hmac.compare_digest(
+            proofs[0].encode("utf-8"), response_proof(discovery.secret, signed, response.status, reply).encode("ascii")
+        ):
+            raise ClientError("transport_unverified", "The listener did not authenticate as this engine.")
     return _envelope(reply, status=response.status, content_type=response.getheader("Content-Type", ""),
                      operation=operation, context=context)
 
 
 def _expire(sock: socket.socket, expired: threading.Event) -> None:
     expired.set()
+    interrupt.expire(sock)
     try:
         sock.shutdown(socket.SHUT_RDWR)
     except OSError:
@@ -167,10 +253,10 @@ def _envelope(body: bytes, *, status: int, content_type: str, operation: str, co
         envelope = json.loads(body)
     except ValueError:
         raise incompatible from None
-    if status == 401 and _signature_required(envelope):
+    if status in (401, 403) and _signature_required(envelope):
         raise ClientError(
             "transport_unverified",
-            "The engine at this context accepts only signed requests, which this client does not make yet.",
+            "The engine at this context requires private discovery. Select the app's discovery context.",
             details={"context": context.name, "trust": "signed_local_http"},
         )
     if not isinstance(envelope, dict) or not set(envelope) >= _ENVELOPE_KEYS:

@@ -1,9 +1,9 @@
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BASELINE, COPY, checkCatalog, checkSource, glossary, recordTranslated, textProblems } from "../../scripts/copy-check.mjs";
-import { extractFile } from "../../scripts/copy/extract.mjs";
+import { extractFile, sourceFiles } from "../../scripts/copy/extract.mjs";
 
 /* The product language, enforced (docs/copy.md).
  *
@@ -19,6 +19,27 @@ import { extractFile } from "../../scripts/copy/extract.mjs";
 
 const baseline: { counts: Record<string, Record<string, number>>; literals: string[] } = JSON.parse(readFileSync(BASELINE, "utf8"));
 const source = checkSource();
+
+describe("what the catalog is extracted from", () => {
+  /* A story is an entry in the component workbench, and its labels address
+   * whoever is building the component, never a person using the app: counting
+   * them would put workbench text in the catalog and hand it to translators.
+   *
+   * Nothing else asserts this. The workbench's own gate renders every story and
+   * checks that each primitive has one beside it, and passes whether or not
+   * stories reach the extractor. */
+  it("reads a component and skips the story, test and generated files beside it", () => {
+    const dir = mkdtempSync(join(tmpdir(), "copy-source-"));
+    try {
+      for (const name of ["Thing.tsx", "Thing.stories.tsx", "Thing.test.tsx", "Thing.d.ts", "Thing.gen.ts", "Thing.fixture.ts", "helper.ts"]) {
+        writeFileSync(join(dir, name), "export const x = 1;\n");
+      }
+      expect(sourceFiles(dir).map((p) => basename(p))).toEqual(["Thing.tsx", "helper.ts"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
 
 describe("the catalog", () => {
   it("has no blocking problem in any language", () => {

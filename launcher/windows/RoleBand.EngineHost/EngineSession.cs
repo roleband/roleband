@@ -9,7 +9,7 @@ namespace RoleBand.EngineHost;
 public enum EngineState { Stopped, Starting, Preparing, Ready, Recovering, Stopping, Attention }
 /// <param name="Preparation">The engine's last account of its first preparation, kept through a failure so it can say which part failed.</param>
 public sealed record EngineSnapshot(EngineState State, string? Diagnostic = null, int? ProcessId = null,
-                                   EnginePreparation? Preparation = null);
+                                   EnginePreparation? Preparation = null, BrowserPortState? Port = null);
 
 /// <summary>How long the session waits and how often it restarts. Tests shorten these.</summary>
 /// <param name="PreparationDeadline">How long an engine that is not yet ready may go without its preparation changing.
@@ -41,6 +41,7 @@ public sealed class EngineSession : IAsyncDisposable
     private readonly EngineSessionOptions options;
     private readonly DesktopLog log;
     private readonly SemaphoreSlim operations = new(1);
+    private readonly SemaphoreSlim input = new(1);
     private readonly Lock signalGate = new();
     private FileStream? lease;
     private Process? process;
@@ -50,6 +51,7 @@ public sealed class EngineSession : IAsyncDisposable
     private Task? monitor;
     private EngineSnapshot snapshot = new(EngineState.Stopped);
     private EnginePreparation? preparation;
+    private BrowserPortState? port;
     public EngineSnapshot Snapshot => Volatile.Read(ref snapshot);
     public bool OwnsEngine => lease is not null;
     /// <summary>The last start ended because the engine could not prepare its database.</summary>
@@ -68,7 +70,7 @@ public sealed class EngineSession : IAsyncDisposable
 
     private void Publish(EngineState state, string? diagnostic = null)
     {
-        var next = new EngineSnapshot(state, diagnostic, process is { HasExited: false } ? process.Id : null, preparation);
+        var next = new EngineSnapshot(state, diagnostic, process is { HasExited: false } ? process.Id : null, preparation, port);
         Volatile.Write(ref snapshot, next);
         Changed?.Invoke(next);
     }
@@ -88,6 +90,7 @@ public sealed class EngineSession : IAsyncDisposable
             PreparationFailed = false;
             GaveUp = false;
             preparation = null;
+            port = null;
             lease = PrivateStorage.Lease(configuration.State, "desktop.lock");
             PrivateStorage.EnsureDirectory(Path.Combine(configuration.State, "logs"));
             RecoveryGuard.RequireLaunchable(configuration.State);
@@ -175,6 +178,7 @@ public sealed class EngineSession : IAsyncDisposable
             {
                 RecoveryGuard.RequireLaunchable(configuration.State);
                 var marker = Guid.NewGuid().ToString("N");
+                port = null;
                 var engine = Spawn(marker);
                 lock (signalGate) { process = engine; stopSignal = null; }
                 drains = Task.WhenAll(DrainAsync(engine.StandardOutput), DrainAsync(engine.StandardError));
@@ -228,6 +232,7 @@ public sealed class EngineSession : IAsyncDisposable
         var wasReady = false;
         var failures = 0;
         string? lastFailure = null;
+        string? workspace = null;
         try
         {
             while (!engine.HasExited)
@@ -246,14 +251,24 @@ public sealed class EngineSession : IAsyncDisposable
                         || identity.GetProperty("api_origin").GetString() != client.Origin.GetLeftPart(UriPartial.Authority))
                         throw new IOException("The authenticated engine identity does not match this app.");
                     preparation = EnginePreparation.Read(root.GetProperty("preparation"));
-                    if (preparation is null || preparation.Ready)
+                    port = BrowserPortState.Read(root, marker, client.Origin.Port);
+                    if (port is not null)
+                    {
+                        if (workspace is not null && workspace != port.WorkspaceId)
+                            throw new IOException("The engine's workspace changed during port adoption.");
+                        workspace = port.WorkspaceId;
+                        if (port.Ready && port.Phase == "published") await SendAsync(engine, port.Command("accept-port"), cancellation);
+                        if (port.Ready && port.Phase == "committed") await SendAsync(engine, port.Command("acknowledge-port"), cancellation);
+                        if (port.Conflict) lastProgress = AwakeSeconds();
+                    }
+                    if ((preparation is null || preparation.Ready) && (port is null || port.Ready && port.Phase is "committed" or "acknowledged"))
                     {
                         wasReady = true;
                         failures = 0;
                         lastFailure = null;
                         Publish(EngineState.Ready);
                     }
-                    else if (preparation.Failed)
+                    else if (preparation?.Failed == true)
                     {
                         return Outcome.PreparationFailed;
                     }
@@ -302,10 +317,12 @@ public sealed class EngineSession : IAsyncDisposable
             if (engine is null) return true;
             signal = stopSignal ??= engine.HasExited ? Task.CompletedTask : SignalAsync(engine);
         }
-        try { await signal; }
-        catch (IOException) { }
+        // One timeout covers the request and the exit: an engine that stopped reading its input cannot take it.
         using (var timeout = new CancellationTokenSource(options.StopTimeout))
         {
+            try { await signal.WaitAsync(timeout.Token); }
+            catch (IOException) { }
+            catch (OperationCanceledException) { return false; }
             try { await engine.WaitForExitAsync(timeout.Token); }
             catch (OperationCanceledException) { return false; }
         }
@@ -323,10 +340,37 @@ public sealed class EngineSession : IAsyncDisposable
         return true;
     }
 
-    private static async Task SignalAsync(Process engine)
+    private Task SignalAsync(Process engine) => SendAsync(engine, "stop", CancellationToken.None);
+
+    /// <summary>Writes one command line. A pipe the engine no longer reads holds the write until the engine reads or
+    /// exits, and no cancellation ends it; the caller stops waiting at its own, and the write keeps the input lock
+    /// until it ends, so no other command interleaves with it. The write runs on the pool: the engine's input is a
+    /// synchronous pipe, whose "async" write can block the thread that starts it.</summary>
+    private Task SendAsync(Process engine, string command, CancellationToken cancellation)
     {
-        await engine.StandardInput.WriteLineAsync("stop");
-        await engine.StandardInput.FlushAsync();
+        return Task.Run(Write, CancellationToken.None).WaitAsync(cancellation);
+
+        async Task Write()
+        {
+            await input.WaitAsync();
+            try
+            {
+                await engine.StandardInput.WriteLineAsync(command);
+                await engine.StandardInput.FlushAsync();
+            }
+            finally { input.Release(); }
+        }
+    }
+
+    public async Task ChoosePortAsync(int choice)
+    {
+        var state = Snapshot.Port;
+        if (!BrowserPort.Usable(choice) || state is not { Conflict: true }) throw new IOException("No valid port choice is pending.");
+        Process engine;
+        lock (signalGate) engine = process is { HasExited: false } running ? running : throw new IOException("The engine is not running.");
+        using var timeout = new CancellationTokenSource(options.StopTimeout);
+        try { await SendAsync(engine, state.Command("choose-port", choice), timeout.Token); }
+        catch (OperationCanceledException) { throw new IOException("The engine did not take the port choice."); }
     }
 
     private void VerifyOwnedRecord(Process engine, string marker)

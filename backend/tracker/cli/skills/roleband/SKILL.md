@@ -2,7 +2,7 @@
 name: roleband
 description: Read and update the person's job search in RoleBand (opportunities, pursuits, companies they follow, recipes, radar) through the `roleband` command. Use when the person asks about roles, companies, pay or applications they track in RoleBand, or asks to follow or stop following a company.
 ---
-<!-- roleband skill, version 8. `roleband connect` installed this file and `roleband capabilities` keeps it current; once you edit it, neither changes it. -->
+<!-- roleband skill, version 9. `roleband connect` installed this file and `roleband capabilities` keeps it current; once you edit it, neither changes it. -->
 
 # RoleBand
 
@@ -16,10 +16,14 @@ description: Read and update the person's job search in RoleBand (opportunities,
 
 ## Changing data
 
+Read `roleband status --json` first. `WORKSPACE` in write examples means its envelope's
+`workspace_id`; pass that exact value as `--expected-workspace`. Keep it and the
+original key when retrying, even if discovery or the answering workspace changes.
+
 1. Read the item first: `roleband pursuits get ID --json`. Pass its `data.revision` as `--if-revision` (0 when the role has no pursuit yet).
-2. Pass `--idempotency-key KEY`, a token of your own for this one change, such as `task-17-follow-up` (8 to 128 letters, digits and `_.:-`).
-3. A field you leave out stays as it is. A flag sets a value; to clear one, send an explicit null: `echo '{"next_action_due": null}' | roleband pursuits patch 4821 --input - --if-revision 12 --idempotency-key task-17-follow-up --json`.
-4. With no answer, or exit 3 or 8, run the same command again once, with the same key: a change that landed answers again with `meta.replayed` true and is never made twice. A new key could make it twice.
+2. Pass `--expected-workspace WORKSPACE` and `--idempotency-key KEY`, a token of your own for this one change, such as `task-17-follow-up` (8 to 128 letters, digits and `_.:-`).
+3. A field you leave out stays as it is. A flag sets a value; to clear one, send an explicit null: `echo '{"next_action_due": null}' | roleband pursuits patch 4821 --input - --if-revision 12 --expected-workspace WORKSPACE --idempotency-key task-17-follow-up --json`.
+4. With no answer, or exit 3 or 8, run the same command again once, with the same key and expected workspace: a change that landed answers again with `meta.replayed` true and is never made twice. A new key could make it twice.
 
 The exit status says what to do next:
 
@@ -42,9 +46,9 @@ Never repeat a change under a new key after a failure, and never reach the engin
 When the person asks you to follow a company, or to stop following one, do it here: never send them to the app for it.
 
 1. `roleband companies find --query DeepMind --json` lists the companies by that name the person can follow, followed or not, each with its `slug`, whether it is `followed`, whether it is `followable`, and whether following it `needs_agreement`. `companies list` lists only the companies already followed.
-2. `roleband companies follow SLUG --json` follows it. `first_scan` says when its roles are read: `now`, a scan starts at once and its roles arrive on the Radar when it ends; `on_schedule`, with the rest, as for a company read before or whose site is paused; `on_request`, only when the person asks. `readable` false means RoleBand cannot read its careers site yet; it stays followed and its roles arrive once it can.
-3. A company whose careers site limits automated collection, or that is read only at the person's direction, stops with exit 7, `approval_required`. Show the person `error.details.agreement` word for word, as written, and ask whether they agree. Only after a clear yes, send that text back unchanged: `echo '{"agreement": "..."}' | roleband companies follow SLUG --input - --json`. Never send it without their yes, and never agree for them. When `error.details.directed` is true, also ask whether to scan it on the regular schedule or only when they ask, and send `"scan_on_schedule": false` for the second.
-4. `roleband companies unfollow SLUG --json` stops following it. Its history is kept, and following it again brings it back.
+2. `roleband companies follow SLUG --expected-workspace WORKSPACE --json` follows it. `first_scan` says when its roles are read: `now`, a scan starts at once and its roles arrive on the Radar when it ends; `on_schedule`, with the rest, as for a company read before or whose site is paused; `on_request`, only when the person asks. `readable` false means RoleBand cannot read its careers site yet; it stays followed and its roles arrive once it can.
+3. A company whose careers site limits automated collection, or that is read only at the person's direction, stops with exit 7, `approval_required`. Show the person `error.details.agreement` word for word, as written, and ask whether they agree. Only after a clear yes, send that text back unchanged: `echo '{"agreement": "..."}' | roleband companies follow SLUG --input - --expected-workspace WORKSPACE --json`. Never send it without their yes, and never agree for them. When `error.details.directed` is true, also ask whether to scan it on the regular schedule or only when they ask, and send `"scan_on_schedule": false` for the second.
+4. `roleband companies unfollow SLUG --expected-workspace WORKSPACE --json` stops following it. Its history is kept, and following it again brings it back.
 
 These two need no `--idempotency-key`: repeating one changes nothing.
 
@@ -54,6 +58,6 @@ When the person asks you to go through their duplicates:
 
 1. `roleband duplicates queue --json` lists the pairs worth a verdict, those touching the person's own roles first (`--mine` keeps only those). Each pair carries its evidence: the fields that differ, the days between the postings, and the passages only one of them has.
 2. Decide from that evidence. `same_opening`: one role posted twice. `two_openings`: two openings for the same kind of role, such as another city or team. `different_roles`: unrelated roles. `unsure`: leave it for the person, with a reason that says what would settle it.
-3. Send up to 50 verdicts in one call, each with a one-line reason the person will read: `echo '{"verdicts": [{"pair": "lineage-12", "verdict": "same_opening", "reason": "Same text, posted again after 30 days"}]}' | roleband duplicates decide --input - --idempotency-key dup-batch-1 --json`.
+3. Send up to 50 verdicts in one call, each with a one-line reason the person will read: `echo '{"verdicts": [{"pair": "lineage-12", "verdict": "same_opening", "reason": "Same text, posted again after 30 days"}]}' | roleband duplicates decide --input - --expected-workspace WORKSPACE --idempotency-key dup-batch-1 --json`.
 4. A pair the person decided themselves comes back `refused` with `decided_by_person`: their verdict stands. The person sees your verdicts marked in the app's duplicate review, with your reasons, and can change any of them there.
 5. Tell the person how many pairs you decided and which ones you left for them.

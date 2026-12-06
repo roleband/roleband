@@ -84,6 +84,15 @@ public static class Companion
     {
         var last = status?.Presentation.LastScanAt ?? lastScanAt;
         var lastLine = last is { } at ? new FlyoutLine(LastScan(copy, at, now)) : null;
+        if (engine.State == EngineState.Preparing && engine.Port is { Conflict: true })
+        {
+            var (title, message) = SettingsPanel.Problem(engine, false, false)!.Words(copy);
+            var lines = new List<FlyoutLine>();
+            if (message is not null) lines.Add(new FlyoutLine(message));
+            if (lastLine is not null) lines.Add(lastLine);
+            return new FlyoutView(title, null, null, null, false, lines, FlyoutPrimary.OpenRadar, false, null,
+                null, null, PauseControl.None, true, TrayBadge.Attention, Tip(title));
+        }
         switch (engine.State)
         {
             case EngineState.Stopped or EngineState.Attention:
@@ -203,7 +212,8 @@ public static class Companion
     /// <summary>Setup while it is unfinished; Settings, which holds the problem and Restart, while scanning has
     /// stopped; otherwise the Radar, which an engine still starting opens once it answers.</summary>
     public static DefaultCommand Default(EngineSnapshot engine, bool setupComplete) =>
-        !setupComplete ? DefaultCommand.Setup
+        engine.State == EngineState.Preparing && engine.Port is { Conflict: true } ? DefaultCommand.Settings
+        : !setupComplete ? DefaultCommand.Setup
         : engine.State is EngineState.Stopped or EngineState.Attention ? DefaultCommand.Settings
         : DefaultCommand.OpenRadar;
 
@@ -236,6 +246,7 @@ public static class Companion
             case DefaultCommand.Setup:
                 return [new MenuEntry(MenuCommand.FinishSetup, copy["setup-finish"], Default: true), settings, MenuEntry.Separator, quit];
             case DefaultCommand.Settings:
+                if (engine.State == EngineState.Preparing) return [settings with { Default = true }, MenuEntry.Separator, quit];
                 return [settings with { Default = true }, new MenuEntry(MenuCommand.Restart, copy["windows-restart-scanning"]), MenuEntry.Separator, quit];
         }
         // Before the engine first answers, Open Radar has nothing to open yet.
@@ -279,14 +290,20 @@ public static class Companion
 /// <param name="Newer">A newer release that can replace a failed update, offered beside Undo.</param>
 /// <param name="Percent">Windows' percentage of what is under way, when it reports one.</param>
 public sealed record SettingsProblem(string TitleKey, string? BodyKey, bool Undo, bool Restart, string? Version = null, bool Busy = false,
-                                     bool Notice = false, string? Newer = null, int? Percent = null)
+                                     bool Notice = false, string? Newer = null, int? Percent = null, BrowserPortState? Port = null)
 {
     /// <summary>The banner's title and message in the copy's words, the version filled in where the words name it: a
     /// message that names none would refuse it, and one that names it without a version to fill is an error.</summary>
     public (string Title, string? Message) Words(NativeCopy copy) => (Say(copy, TitleKey), BodyKey is { } body ? Say(copy, body) : null);
 
-    private string Say(NativeCopy copy, string key) =>
-        !copy.Takes(key, "version") ? copy[key] : copy.Format(key, Version is { } version ? [("version", version)] : []);
+    private string Say(NativeCopy copy, string key)
+    {
+        var values = new List<(string, string)>();
+        if (copy.Takes(key, "version") && Version is { } version) values.Add(("version", version));
+        if (copy.Takes(key, "port") && Port?.Blocked is { } port) values.Add(("port", port.ToString(copy.Culture)));
+        if (copy.Takes(key, "free") && Port?.Suggested is { } free) values.Add(("free", free.ToString(copy.Culture)));
+        return copy.Format(key, values.ToArray());
+    }
 }
 
 public static class SettingsPanel
@@ -317,6 +334,8 @@ public static class SettingsPanel
         // A failed update keeps the engine closed until it is undone or replaced, so Restart would do nothing.
         if (updateFailed && engine.State != EngineState.Ready)
             return new("update-stopped-title", "update-stopped-body", true, false, Newer: newer);
+        if (engine.Port is { Conflict: true } port && engine.State == EngineState.Preparing)
+            return new("host-port-title", port.Suggested is null ? "host-port-body" : "host-port-move-body", false, false, Port: port);
         return engine.State switch
         {
             EngineState.Attention => new("host-stopped", "host-attention-body", false, true),

@@ -26,7 +26,7 @@ def digest(path):
 
 #: What the bundle copies from the checkout besides the dashboard build.
 ENGINE_SOURCES = ("backend/tracker", "backend/alembic", "backend/constraints", "backend/scripts",
-                  "backend/desktop.py", "backend/alembic.ini")
+                  "backend/desktop.py", "backend/packaged.py", "backend/alembic.ini")
 
 
 def run(*arguments, cwd=ROOT, env=None):
@@ -110,8 +110,11 @@ def assemble(destination, cache, trial_id=None, channel="trial", rehearsal=False
     run("dotnet", "restore", ROOT / "launcher/windows/RoleBand.App", "--locked-mode", "-p:Platform=x64")
     run("dotnet", "publish", ROOT / "launcher/windows/RoleBand.App", "--no-restore", "-c", "Release",
         "-p:Platform=x64", "-o", destination)
+    run("dotnet", "restore", ROOT / "launcher/windows/RoleBand.Command", "--locked-mode", "-p:SelfContained=true")
+    run("dotnet", "publish", ROOT / "launcher/windows/RoleBand.Command", "--no-restore", "-c", "Release",
+        "--self-contained", "true", "-o", destination / "Command")
     for required in ("RoleBand.App.exe", "RoleBand.App.pri", "App.xbf", "FlyoutWindow.xbf", "SettingsWindow.xbf",
-                     "SetupWindow.xbf", "RoleBand.ico", "Images/AppMark.png"):
+                     "SetupWindow.xbf", "RoleBand.ico", "Images/AppMark.png", "Command/roleband.exe"):
         if not (destination / required).is_file():
             raise ValueError(f"Published host is missing {required}")
     resources = destination / "Resources"
@@ -135,7 +138,7 @@ def assemble(destination, cache, trial_id=None, channel="trial", rehearsal=False
     for name in ("tracker", "alembic", "constraints", "scripts"):
         shutil.copytree(ROOT / "backend" / name, engine / name,
                         ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-    for name in ("desktop.py", "alembic.ini"):
+    for name in ("desktop.py", "packaged.py", "alembic.ini"):
         shutil.copyfile(ROOT / "backend" / name, engine / name)
     version = json.loads((ROOT / "dashboard/package.json").read_text())["version"]
     (engine / "release.json").write_text(json.dumps({"version": version}) + "\n")

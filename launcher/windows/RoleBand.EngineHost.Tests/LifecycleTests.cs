@@ -115,6 +115,30 @@ public sealed class LifecycleTests
                 return answer
 
             prepare.health = flaky
+        if mode == "port-conflict":
+            real = prepare.health
+
+            def conflict(**arguments):
+                answer = real(**arguments)
+                answer["preparation"]["service"] = "starting"
+                answer["browser_port"] = {"format": 1, "marker": marker, "workspace_id": "ws_" + "b" * 32,
+                    "selected": 8010, "attempt_id": None, "candidate": None, "phase": None,
+                    "blocked": 8010, "suggested": 8011, "ready": False}
+                return answer
+
+            prepare.health = conflict
+        if mode == "deaf-published":
+            real = prepare.health
+
+            def published(**arguments):
+                answer = real(**arguments)
+                answer["preparation"]["service"] = "starting"
+                answer["browser_port"] = {"format": 1, "marker": marker, "workspace_id": "ws_" + "b" * 32,
+                    "selected": None, "attempt_id": "c" * 32, "candidate": arguments["port"], "phase": "published",
+                    "blocked": None, "suggested": None, "ready": True}
+                return answer
+
+            prepare.health = published
         for _ in range(behaviour["noise"]):
             print("x" * 100, flush=True)
         note("started")
@@ -129,6 +153,9 @@ public sealed class LifecycleTests
                     preparation.update(DATA_DIR, downloaded_bytes=received)
                 preparation.update(DATA_DIR, database="ready", service="ready", model="ready")
                 note("prepared")
+            if mode == "deaf-published":
+                # Answers health, never reads its input, and ignores the stop it cannot read.
+                time.sleep(600)
             for line in sys.stdin:
                 note("stdin " + line.strip())
                 if line.strip() == "stop" and mode != "ignore-stop":
@@ -195,6 +222,48 @@ public sealed class LifecycleTests
         {
             if (watch.Elapsed > limit) Assert.Fail($"Timed out waiting for {what}.");
             await Task.Delay(50);
+        }
+    }
+
+    [TestMethod]
+    public async Task APortConflictCanWaitBeyondThePreparationDeadlineWithoutRestarting()
+    {
+        var fixture = new StandIn("port-conflict");
+        await using var session = new EngineSession(fixture.Configuration, Quick with { PreparationDeadline = TimeSpan.FromMilliseconds(500) });
+        await session.StartAsync();
+        await Until(() => session.Snapshot.Port is { Conflict: true }, TimeSpan.FromSeconds(15), "port conflict");
+        var pid = session.Snapshot.ProcessId;
+        await Task.Delay(2500);
+        Assert.AreEqual(EngineState.Preparing, session.Snapshot.State);
+        Assert.AreEqual(pid, session.Snapshot.ProcessId);
+        Assert.AreEqual(1, fixture.Events().Count(line => line == "started"));
+        await session.StopAsync();
+        Assert.AreEqual(EngineState.Stopped, session.Snapshot.State);
+    }
+
+    [TestMethod]
+    public async Task StoppingAnEngineThatNoLongerReadsItsInputEndsWithinTheStopTimeout()
+    {
+        var fixture = new StandIn("deaf-published");
+        var session = new EngineSession(fixture.Configuration, Quick with { PreparationDeadline = TimeSpan.FromMinutes(5) });
+        int? pid = null;
+        try
+        {
+            await session.StartAsync();
+            await Until(() => session.Snapshot.Port is { Phase: "published" }, TimeSpan.FromSeconds(30), "a published port");
+            pid = session.Snapshot.ProcessId;
+            // One accept-port a second: the unread pipe fills and the next write waits for a reader that never comes.
+            await Task.Delay(TimeSpan.FromSeconds(40));
+            var clock = Stopwatch.StartNew();
+            await session.StopAsync().WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.IsTrue(clock.Elapsed < Quick.StopTimeout + TimeSpan.FromSeconds(5), $"Stopping took {clock.Elapsed}");
+            Assert.AreEqual(EngineState.Attention, session.Snapshot.State, "the engine that could not be stopped is kept");
+            Assert.IsTrue(pid is { } kept && Running(kept), "the kept engine is left running for the person to inspect");
+        }
+        finally
+        {
+            if (pid is { } stand && Running(stand)) Process.GetProcessById(stand).Kill(entireProcessTree: true);
+            await session.DisposeAsync();
         }
     }
 

@@ -1,8 +1,8 @@
 """The `app` context: the entry in the `roleband` context file that names the app's own engine.
 
 The client reaches an engine only through a named context, and never guesses one
-(`tracker/cli/contexts.py`). The Mac app keeps one context for itself: each time it starts its
-own engine it writes `app` with that engine's loopback address, and makes it current when the
+(`tracker/cli/contexts.py`). The installed app keeps one context for itself: each time it starts its
+own engine it writes `app` with its address or discovery selector, and makes it current when the
 file names no current context. A person's other contexts and their choice of current one are
 kept as they are, and so is a `workspace_id` the person pinned to `app`. A file that is not a
 context file the client can read, or a link, is left alone, so a hand-kept file is never
@@ -16,9 +16,13 @@ import json
 import os
 import re
 import tempfile
-from collections.abc import Mapping
+import time
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
+
+from tracker.platform import filelock
 
 #: Overrides where the context file lives, for the client and for the app.
 CONFIG_ENV = "ROLEBAND_CLI_CONFIG"
@@ -85,7 +89,7 @@ def _readable(document: object) -> bool:
     if not (
         isinstance(document, dict)
         and set(document) <= FILE_KEYS
-        and document.get("format") == FORMAT
+        and document.get("format") in (1, 2)
         and isinstance(document.get("contexts", {}), dict)
     ):
         return False
@@ -97,6 +101,11 @@ def _readable(document: object) -> bool:
     # The entry about to be replaced: one the client refuses is the person's to fix, so a
     # field it would drop is never dropped here.
     entry = document["contexts"][APP]
+    if document.get("format") == 2 and isinstance(entry, dict) and "state_dir" in entry:
+        return (not set(entry) - {"state_dir", "workspace_id"}
+                and isinstance(entry["state_dir"], str) and Path(entry["state_dir"]).is_absolute()
+                and (entry.get("workspace_id") is None or isinstance(entry["workspace_id"], str)
+                     and WORKSPACE.fullmatch(entry["workspace_id"]) is not None))
     if not isinstance(entry, dict) or not set(entry) <= ENTRY_KEYS or not isinstance(entry.get("url"), str):
         return False
     try:
@@ -108,9 +117,50 @@ def _readable(document: object) -> bool:
     return workspace is None or (isinstance(workspace, str) and WORKSPACE.fullmatch(workspace) is not None)
 
 
+@contextmanager
+def _writer(path: Path) -> Iterator[None]:
+    lock_path = path.with_name(path.name + ".lock")
+    if os.name == "nt":
+        from tracker.platform.windows_fs import checked_path
+
+        checked_path(path)
+        checked_path(lock_path)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    descriptor = os.open(lock_path, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    try:
+        deadline = time.monotonic() + 2
+        while True:
+            try:
+                filelock.lock(descriptor, blocking=False)
+                break
+            except filelock.LockHeld:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("The context file is being updated by another process") from None
+                time.sleep(0.02)
+        yield
+    finally:
+        os.close(descriptor)
+
+
 def write_app_context(path: Path, port: int) -> str:
-    """Point the `app` context in the file at `path` to `http://127.0.0.1:{port}`; one of the
-    outcome constants above.
+    if path.is_symlink():
+        return KEPT_FOREIGN
+    with _writer(path):
+        return _write_app_context(path, {"url": f"http://127.0.0.1:{port}"})
+
+
+def write_discovery_context(path: Path, state: Path) -> str:
+    """Publish the installed app's private discovery location without exporting its key."""
+    if not state.is_absolute():
+        raise ValueError("Engine state must be absolute")
+    if path.is_symlink():
+        return KEPT_FOREIGN
+    with _writer(path):
+        return _write_app_context(path, {"state_dir": str(state)})
+
+
+def _write_app_context(path: Path, entry: dict[str, object]) -> str:
+    """Merge the app entry, returning one of the outcome constants above.
 
     Raises `OSError` when the folder or file cannot be written; the caller decides whether that
     matters (an engine start goes on without it)."""
@@ -140,12 +190,13 @@ def write_app_context(path: Path, port: int) -> str:
     if not isinstance(found, dict) or not _readable(found):
         return KEPT_FOREIGN
     contexts = dict(found.get("contexts") or {})
-    entry: dict[str, object] = {"url": f"http://127.0.0.1:{port}"}
     previous = contexts.get(APP)
     if isinstance(previous, dict) and isinstance(previous.get("workspace_id"), str):
         entry["workspace_id"] = previous["workspace_id"]
     contexts[APP] = entry
     document = {**found, "contexts": contexts}
+    if "state_dir" in entry:
+        document["format"] = 2
     if document.get("current") is None:
         document["current"] = APP
     # A file that already says this keeps its own layout.
@@ -159,6 +210,18 @@ def write_app_context(path: Path, port: int) -> str:
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
             handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if path.is_symlink():
+            return KEPT_FOREIGN
+        try:
+            latest = path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            latest = None
+        except (UnicodeDecodeError, IsADirectoryError):
+            return KEPT_FOREIGN
+        if latest != current_text:
+            return KEPT_FOREIGN
         os.replace(partial, path)
     finally:
         partial.unlink(missing_ok=True)

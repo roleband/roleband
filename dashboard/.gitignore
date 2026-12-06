@@ -7,3 +7,6 @@
 # Generated from src/copy/*/*.ftl by scripts/gen-copy.mjs on install, dev, build, lint and tests.
 # Its ids are positions, so a committed copy would merge parallel additions wrong.
 /src/copy/gen/
+
+# The workbench's static build (`npm run build-storybook`), a local artifact.
+/storybook-static/

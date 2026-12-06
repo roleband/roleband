@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using System.Net;
-using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
@@ -64,6 +62,24 @@ public sealed record EngineConfiguration(string Resources, string State, string 
     /// <summary>A release's own data. Windows creates the package's kept folder, LocalAppData\RoleBand, at install with
     /// access for Administrators too, so the private data lives in a folder RoleBand creates inside it.</summary>
     public static string ReleaseState => Path.Combine(KnownFolders.LocalAppData, "RoleBand", "data");
+
+    public static string? CommandContext(string resources, string? configured, string? trialState)
+    {
+        var build = Path.Combine(resources, "build.json");
+        var trial = Path.Combine(resources, "trial.json");
+        if (File.Exists(build) && !File.Exists(trial) && IsRelease(build)) return configured;
+        if (!File.Exists(trial) || File.Exists(build)) throw new IOException("The command requires one valid release or trial identity.");
+        using var metadata = JsonDocument.Parse(File.ReadAllBytes(trial));
+        if (!metadata.RootElement.GetProperty("trial_only").GetBoolean()
+            || !Guid.TryParseExact(metadata.RootElement.GetProperty("trial_id").GetString(), "N", out var trialId))
+            throw new IOException("Invalid trial identity.");
+        if (!string.IsNullOrEmpty(configured)) return configured;
+        if (!string.IsNullOrEmpty(trialState) && !Path.IsPathFullyQualified(trialState))
+            throw new IOException("Trial state must be an absolute path.");
+        var state = string.IsNullOrEmpty(trialState)
+            ? Path.Combine(KnownFolders.LocalAppData, "RoleBandTrials", trialId.ToString("N")) : trialState;
+        return Path.Combine(state, "cli.json");
+    }
 
     private static bool IsRelease(string marker)
     {
@@ -176,7 +192,7 @@ public sealed record EngineConfiguration(string Resources, string State, string 
             ["ROLEBAND_CACHE_DIR"] = Path.Combine(State, "cache"), ["ROLEBAND_PLUGINS_DIR"] = Path.Combine(State, "plugins"),
             ["ROLEBAND_SECRET_KEY_FILE"] = Path.Combine(State, "secret.key"), ["ROLEBAND_DATABASE_URL"] = "",
             ["ROLEBAND_DB_EMBEDDED"] = "true", ["ROLEBAND_API_HOST"] = "127.0.0.1",
-            ["ROLEBAND_API_PORT"] = AvailablePort().ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["ROLEBAND_API_PORT"] = BrowserPort.Preferred.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["ROLEBAND_LOCAL_AUTH"] = "1", ["PYTHONUTF8"] = "1", ["PYTHONNOUSERSITE"] = "1",
             ["PYTHONDONTWRITEBYTECODE"] = "1",
             // Python cannot map Windows' own zone names to IANA ones, and TZ is read by the C runtime in its own
@@ -196,12 +212,5 @@ public sealed record EngineConfiguration(string Resources, string State, string 
         if (Development) start.ArgumentList.Add("--source");
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         return start;
-    }
-
-    public static int AvailablePort()
-    {
-        using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-        socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
-        return ((IPEndPoint)socket.LocalEndPoint!).Port;
     }
 }

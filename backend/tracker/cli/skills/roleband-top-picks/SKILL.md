@@ -2,9 +2,14 @@
 name: roleband-top-picks
 description: Set up, run and change RoleBand top picks, the few open roles worth the person's attention, chosen against what they want. Use when the person says "set up my top picks" or "update my top picks" in any language (such as "configura mis destacados" or "设置我的首选"), asks why a role was or was not picked, or when a scheduled task says to run the RoleBand top picks check.
 ---
-<!-- roleband-top-picks skill, version 7. `roleband connect` installed these files and `roleband picks status` keeps unedited ones current; once you edit a file, neither changes it. -->
+<!-- roleband-top-picks skill, version 8. `roleband connect` installed these files and `roleband picks status` keeps unedited ones current; once you edit a file, neither changes it. -->
 
 # RoleBand top picks
+
+`WORKSPACE` in write examples means the envelope's `workspace_id` from the first
+`picks status` call. Pass that exact value with `--expected-workspace` and retain
+it with the original idempotency key on every retry. A different workspace is
+a reason to stop the write and identify the intended engine.
 
 RoleBand scans employers and keeps the person's roles on this computer. Top
 picks is a second sieve on that feed: you read the open roles that survive the
@@ -37,7 +42,7 @@ Run `roleband picks status --json` and read `data.state` and
 Nobody is watching. Do not ask questions. If something needs the person, finish
 the run with a note; the app tells them.
 
-1. `roleband picks begin --model YOUR_MODEL_NAME --idempotency-key KEY --json`
+1. `roleband picks begin --model YOUR_MODEL_NAME --expected-workspace WORKSPACE --idempotency-key KEY --json`
    opens a run. It returns the run id in `data.run`, the brief in
    `data.brief` (its version is `data.brief.version`), the person's reactions
    since the last run, this month's picks, and the first batch of postings,
@@ -47,13 +52,13 @@ the run with a note; the app tells them.
 2. If `data.batch` is empty, go to step 4.
 3. Judge every posting in the batch as `judging.md` says. Do the second look
    before any pick. Send the batch's verdicts in one call:
-   `echo '{"run": "RUN", "brief_version": N, "verdicts": [...]}' | roleband picks decide --input - --idempotency-key KEY --json`.
+   `echo '{"run": "RUN", "brief_version": N, "verdicts": [...]}' | roleband picks decide --input - --expected-workspace WORKSPACE --idempotency-key KEY --json`.
    Read each item's outcome. If any item says `brief_changed`, go to step 6
    and close the run as stopped.
 4. Look at `data.next_cursor` in the answer
    that handed you this batch (`picks begin` or `picks next`; `picks decide`
    has none). If it is set, read the next batch with
-   `roleband picks next --run RUN --cursor CURSOR --json`. On success, repeat
+   `roleband picks next --run RUN --cursor CURSOR --expected-workspace WORKSPACE --json`. On success, repeat
    from step 2. If `error.details.reason` is `brief_changed`, go to step 6
    and close the run as stopped. If the cursor is null, go to step 5.
 5. Once all batches have been judged, apply the reactions in `data.reactions`
@@ -62,7 +67,7 @@ the run with a note; the app tells them.
    the reaction update fails, close the run as stopped so the reactions can
    be read again on the next run.
 6. Close the run:
-   `roleband picks finish --run RUN --outcome finished --idempotency-key KEY --json`.
+   `roleband picks finish --run RUN --outcome finished --expected-workspace WORKSPACE --idempotency-key KEY --json`.
    If you had to stop early (a limit, an error you could not get past), use
    `--outcome stopped --note "why"`.
 7. End with one line: how many roles you read and how many you picked.
