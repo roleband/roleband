@@ -17,7 +17,7 @@ public sealed class BrowserPortTests
 
     private static BrowserPortState Read(JsonObject frame)
     {
-        using var health = JsonDocument.Parse(new JsonObject { ["browser_port"] = frame }.ToJsonString());
+        using var health = JsonDocument.Parse(new JsonObject { ["browser_port"] = frame.DeepClone() }.ToJsonString());
         return BrowserPortState.Read(health.RootElement, Marker, 8011) ?? throw new AssertFailedException("Port state was lost.");
     }
 
@@ -91,6 +91,57 @@ public sealed class BrowserPortTests
         using var command = JsonDocument.Parse(conflict.Command("choose-port", 8012));
         Assert.AreEqual(8012, command.RootElement.GetProperty("port").GetInt32());
         Assert.AreEqual(Marker, command.RootElement.GetProperty("marker").GetString());
+    }
+
+    private static JsonObject Serving(int port = 8011)
+    {
+        var frame = Frame();
+        frame["selected"] = port;
+        frame["candidate"] = port;
+        frame["phase"] = "acknowledged";
+        return frame;
+    }
+
+    [TestMethod]
+    public void TheEnginesAnswerToAMoveNamesItsRequestAndAnyFreePortAfterIt()
+    {
+        var frame = Serving();
+        Assert.IsNull(Read(frame).Refused, "an engine that answers no move says nothing of one");
+        Assert.IsTrue(Read(frame).Settled);
+        frame["refused"] = null;
+        Assert.IsNull(Read(frame).Refused);
+        frame["refused"] = new JsonObject { ["request"] = new string('e', 32), ["port"] = 8020, ["suggested"] = 8021, ["reason"] = "busy" };
+        Assert.AreEqual(new PortRefusal(new string('e', 32), 8020, 8021, true), Read(frame).Refused);
+        frame["refused"] = new JsonObject { ["request"] = new string('e', 32), ["port"] = 8020, ["suggested"] = null, ["reason"] = "failed" };
+        var failed = Read(frame);
+        Assert.AreEqual(new PortRefusal(new string('e', 32), 8020, null, false), failed.Refused);
+        Assert.IsTrue(failed.Settled, "a refused move leaves the engine serving its port");
+    }
+
+    [TestMethod]
+    [DataRow("request", "\"short\"")]
+    [DataRow("reason", "\"other\"")]
+    [DataRow("port", "6000")]
+    [DataRow("suggested", "10080")]
+    public void AMalformedMoveAnswerIsRefused(string field, string json)
+    {
+        var frame = Serving();
+        var refused = new JsonObject { ["request"] = new string('e', 32), ["port"] = 8020, ["suggested"] = 8021, ["reason"] = "busy" };
+        refused[field] = JsonNode.Parse(json);
+        frame["refused"] = refused;
+        Assert.ThrowsExactly<IOException>(() => Read(frame));
+    }
+
+    [TestMethod]
+    public void AMoveRequestNamesTheEngineSessionThePortAndTheRequestAlone()
+    {
+        using var command = JsonDocument.Parse(Read(Serving()).MoveCommand(8020, new string('e', 32)));
+        var value = command.RootElement;
+        Assert.AreEqual("move-port", value.GetProperty("command").GetString());
+        Assert.AreEqual(Marker, value.GetProperty("marker").GetString());
+        Assert.AreEqual(8020, value.GetProperty("port").GetInt32());
+        Assert.AreEqual(new string('e', 32), value.GetProperty("request").GetString());
+        Assert.AreEqual(4, value.EnumerateObject().Count(), "a move names no adoption: the engine starts its own attempt");
     }
 
     [TestMethod]

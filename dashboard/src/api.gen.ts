@@ -5559,6 +5559,20 @@ export interface components {
             /** Ticket */
             ticket: string;
         };
+        /** BrowserPortRefusal */
+        BrowserPortRefusal: {
+            /** Port */
+            port: number;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "busy" | "failed";
+            /** Request */
+            request: string;
+            /** Suggested */
+            suggested: number | null;
+        };
         /** BrowserPortStatus */
         BrowserPortStatus: {
             /** Attempt Id */
@@ -5578,6 +5592,7 @@ export interface components {
             phase: ("bound" | "published" | "committed" | "acknowledged") | null;
             /** Ready */
             ready: boolean;
+            refused: components["schemas"]["BrowserPortRefusal"] | null;
             /** Selected */
             selected: number | null;
             /** Suggested */

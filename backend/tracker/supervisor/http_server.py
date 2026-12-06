@@ -80,11 +80,9 @@ def hand_over_all(listeners: tuple[socket.socket, ...], data: Path, pid: int) ->
 
 
 def _check_pair(listeners: tuple[socket.socket, ...], port: int) -> None:
-    if (len(listeners) != 2 or listeners[0].family != socket.AF_INET or listeners[1].family != socket.AF_INET6
-            or listeners[0].getsockname() != ("127.0.0.1", port)
-            or listeners[1].getsockname() != ("::1", port, 0, 0)
-            or listeners[1].getsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY) != 1):
-        raise ValueError("The handed-over sockets are not the engine's two loopbacks")
+    from tracker.platform.windows_ports import check_listeners
+
+    check_listeners(listeners, port)
 
 
 def _received(data: Path, host: str, port: int) -> socket.socket:

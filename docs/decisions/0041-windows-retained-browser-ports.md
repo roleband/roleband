@@ -22,9 +22,12 @@ The supervisor retains exclusive IPv4 and IPv6 loopback sockets on the same
 port. IPv6 is v6-only; neither socket binds a wildcard. An API process receives
 duplicates over the existing private, descendant-checked socket handover. API
 stop, crash and restart never release the supervisor's handles. Borrowers close
-only their duplicates. Both families are required; a disabled or unavailable
-IPv6 stack fails rather than advertising an address whose other family the
-engine does not own.
+only their duplicates. Both families are required wherever the system has an
+IPv6 loopback: a busy `::1` is a conflict like a busy `127.0.0.1`, never a reason
+to serve one family. Only a system on which `::1` cannot be bound at all, because
+the family is unsupported or the address does not exist, is served on IPv4
+alone; there no program can listen on `::1`, and browsers reach `127.0.0.1`. The
+API process applies the same rule to the sockets it receives.
 
 The supervisor starts listening before API handover. On Windows a wildcard
 listener can coexist with an exclusive specific-address bind. A merely bound
@@ -61,6 +64,20 @@ as though it had no saved port, so the engine is never stuck on a choice that
 belongs to other data. A byte lease serializes writers, and an unexpected record
 change is a refusal.
 
+A serving engine moves to another port the same way. The native host asks on the
+parent-only stdin pipe, naming the engine marker, the port and a new request
+identifier. The supervisor binds the new loopbacks beside the ones it serves and
+records an attempt whose previous port is the selection; the API process restarts on
+the new sockets, the API proves them ready, and native acceptance commits them as at
+startup. Only after that commit does the supervisor close the sockets it moved from,
+so the address that is still the selection is never free. A port in use is refused
+without writing the record, with a free port after it when one is found. A new port
+not proven and accepted within two minutes is abandoned: the supervisor restores the
+previous attempt and restarts the API on the sockets it kept. Each refusal is a
+private file of this engine session naming the request it answers, which the API
+reports in its health; it holds nothing a restart reads. A crash during a move
+restarts on the committed selection, like any unfinished attempt.
+
 ## Consequences
 
 The saved choice survives ordinary restarts and recovery, while a conflict can
@@ -72,9 +89,11 @@ an HTTP server; signed discovery and requests remain necessary.
 This changes port selection and startup conflict recovery, not the browser
 hostname or transport. The random HTTP hostname remains until the certificate
 enrollment, repair, renewal and browser acceptance work described in
-[decision 0040](0040-windows-local-tls-identity.md) is integrated. Changing a port
-while an engine is already ready requires a separate retained-socket handoff;
-these controls are offered during startup conflicts only.
+[decision 0040](0040-windows-local-tls-identity.md) is integrated. A move restarts
+the API process, so tabs open at the old address stop answering, and what the browser
+keeps per address (theme, language, saved filters) starts fresh at the new one; the
+data does not move. The native host does not count the API's restart as a failure
+while the move it asked for is unanswered.
 
 The blocked-port policy follows the [Fetch standard](https://fetch.spec.whatwg.org/#port-blocking).
 The Python desktop path and the native host consume the same file. Mac startup

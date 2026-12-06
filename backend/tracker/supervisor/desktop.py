@@ -196,7 +196,7 @@ async def run(marker: str, *, development: bool, fixture: bool, dry_run: bool) -
         api = ApiService(repo_root=REPO_ROOT, data_dir=DATA_DIR, host="127.0.0.1", port=port,
                          env={**os.environ, SESSION_ENV: "1"}, listeners=ports.listeners)
         async with asyncio.TaskGroup() as tasks:
-            tasks.create_task(adopt_port(ports, commands, stop))
+            tasks.create_task(adopt_port(ports, commands, stop, api))
             await serve(dispatcher, engine, stop, api=api, cancel_on_stop=True)
         return 0
     except Exception:

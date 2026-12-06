@@ -32,11 +32,45 @@ if sys.platform != "win32":
     raise ImportError("Windows retained ports require Windows")
 
 
-def listener_pair(port: int) -> tuple[socket.socket, socket.socket]:
+#: What Windows answers when it has no IPv6 loopback to bind: the family is not
+#: supported, or `::1` is not an address here. A `::1` someone else holds is busy.
+_ABSENT = {10047, 10049}
+
+
+def _absent(error: OSError) -> bool:
+    return getattr(error, "winerror", None) in _ABSENT or error.errno in {errno.EAFNOSUPPORT, errno.EADDRNOTAVAIL}
+
+
+def ipv6_loopback() -> bool:
+    """Whether this system has an IPv6 loopback. Without one no program can listen
+    on `::1`, and a browser that finds no `::1` connects to `127.0.0.1` alone."""
+    try:
+        probe = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+    except OSError as error:
+        if _absent(error):
+            return False
+        raise
+    with probe:
+        try:
+            probe.bind(("::1", 0))
+        except OSError as error:
+            if _absent(error):
+                return False
+            raise
+    return True
+
+
+def loopback_families() -> tuple[tuple[socket.AddressFamily, str], ...]:
+    return ((socket.AF_INET, "127.0.0.1"), *(((socket.AF_INET6, "::1"),) if ipv6_loopback() else ()))
+
+
+def loopback_listeners(port: int) -> tuple[socket.socket, ...]:
+    """Exclusive listeners on every loopback a browser may connect to: both
+    families, or IPv4 alone on a system with no IPv6 loopback."""
     _refuse_wildcard(port)
     with ExitStack() as cleanup:
         listeners = []
-        for family, address in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
+        for family, address in loopback_families():
             listener = socket.socket(family, socket.SOCK_STREAM)
             cleanup.callback(listener.close)
             listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
@@ -49,7 +83,18 @@ def listener_pair(port: int) -> tuple[socket.socket, socket.socket]:
             listeners.append(listener)
         _refuse_wildcard(port)
         cleanup.pop_all()
-        return listeners[0], listeners[1]
+        return tuple(listeners)
+
+
+def check_listeners(listeners: tuple[socket.socket, ...], port: int) -> None:
+    """Refuse anything but this system's loopback listeners on `port`: a lone IPv4
+    listener where `::1` exists would leave the IPv6 loopback to another program."""
+    expected = [("127.0.0.1", port), *((("::1", port, 0, 0),) if ipv6_loopback() else ())]
+    if ([listener.getsockname() for listener in listeners] != expected
+            or listeners[0].family != socket.AF_INET
+            or any(listener.family != socket.AF_INET6
+                   or listener.getsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY) != 1 for listener in listeners[1:])):
+        raise ValueError("The handed-over sockets are not the engine's loopbacks")
 
 
 def _refuse_wildcard(port: int) -> None:
@@ -69,7 +114,7 @@ def suggestion(after: int) -> int | None:
         if not usable(port):
             continue
         try:
-            listeners = listener_pair(port)
+            listeners = loopback_listeners(port)
         except OSError as error:
             if not _busy(error):
                 raise
@@ -86,6 +131,32 @@ def record_path(data: Path) -> Path:
 
 def foreign_record_path(data: Path, workspace_id: str) -> Path:
     return data / "launcher" / f"browser-port.{workspace_id}.json"
+
+
+def refusal_path(data: Path) -> Path:
+    return data / "launcher" / "browser-port-move.json"
+
+
+REFUSALS = frozenset({"busy", "failed"})
+
+
+def read_refusal(data: Path, marker: str) -> dict[str, Any] | None:
+    """Why this engine session did not make the last move the native host asked for.
+
+    It only answers a request, so a file that cannot be read, or one from another
+    engine session, answers nothing rather than stopping the engine's health.
+    """
+    try:
+        value = json.loads(read_private(refusal_path(data), 1024), object_pairs_hook=_unique)
+    except (OSError, ValueError, UnicodeError, PortError):
+        return None
+    if (not isinstance(value, dict) or set(value) != {"format", "marker", "request", "port", "suggested", "reason"}
+            or type(value["format"]) is not int or value["format"] != 1 or value["marker"] != marker
+            or not isinstance(value["request"], str) or not IDENTIFIER.fullmatch(value["request"])
+            or not usable(value["port"]) or value["suggested"] is not None and not usable(value["suggested"])
+            or value["reason"] not in REFUSALS):
+        return None
+    return {"request": value["request"], "port": value["port"], "suggested": value["suggested"], "reason": value["reason"]}
 
 
 def _unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -139,6 +210,8 @@ class PortSession:
         self.raw: bytes | None = None
         self.listeners: tuple[socket.socket, ...] = ()
         self.active_id: str | None = None
+        # While a move is unproven: the listeners, attempt id and attempt the engine served before it.
+        self._settled: tuple[tuple[socket.socket, ...], str | None, dict[str, Any]] | None = None
         self.open = False
 
     def __enter__(self) -> PortSession:
@@ -162,9 +235,9 @@ class PortSession:
 
     def __exit__(self, *_: Any) -> None:
         self.open = False
-        for listener in self.listeners:
+        for listener in (*self.listeners, *(self._settled[0] if self._settled else ())):
             listener.close()
-        self.listeners = ()
+        self.listeners, self._settled = (), None
         self.held.close()
 
     def _raw(self) -> bytes | None:
@@ -176,6 +249,10 @@ class PortSession:
     @property
     def selected(self) -> int | None:
         return self.record["selected"] if self.record else None
+
+    @property
+    def moving(self) -> bool:
+        return self._settled is not None
 
     @property
     def phase(self) -> str | None:
@@ -204,7 +281,7 @@ class PortSession:
         choices = [target, *(port for port in candidates(target) if usable(port))] if self.selected is None and requested is None else [target]
         for port in choices:
             try:
-                self.listeners = listener_pair(port)
+                self.listeners = loopback_listeners(port)
             except OSError as error:
                 if not _busy(error):
                     raise
@@ -231,7 +308,7 @@ class PortSession:
     def _expect(self, proof: ReadyProof) -> dict[str, Any]:
         if (not self.open or not self.record or proof.marker != self.marker or proof.workspace_id != self.workspace_id
                 or proof.attempt_id != self.active_id or self.record["attempt"] is None
-                or self.record["attempt"]["candidate"] != proof.port or len(self.listeners) != 2):
+                or self.record["attempt"]["candidate"] != proof.port or not self.listeners):
             raise PortError("The acceptance does not name this live port adoption")
         if any(listener.getsockname()[1] != proof.port for listener in self.listeners):
             raise PortError("The candidate is no longer owned")
@@ -252,6 +329,11 @@ class PortSession:
         if attempt["phase"] != "published":
             raise PortError("Readiness must be verified before native acceptance")
         self._write({**self.record, "selected": proof.port, "attempt": {**attempt, "phase": "committed"}})
+        if self._settled is not None:
+            # The new port is the selection now; the one the engine moved from is let go only after that.
+            for listener in self._settled[0]:
+                listener.close()
+            self._settled = None
 
     def acknowledge(self, proof: ReadyProof) -> None:
         attempt = self._expect(proof)
@@ -261,3 +343,55 @@ class PortSession:
         if attempt["phase"] != "committed":
             raise PortError("The port must commit before acknowledgment")
         self._write({**self.record, "attempt": {**attempt, "phase": "acknowledged"}})
+
+    def move(self, requested: int, request: str) -> int:
+        """Bind `requested` beside the port the engine serves, as an attempt like
+        any other: the selection changes only when the new port commits, and until
+        then the engine keeps holding the port it moves from."""
+        attempt = self.record["attempt"] if self.record else None
+        if (not self.open or not self.listeners or self._settled is not None or attempt is None
+                or attempt["id"] != self.active_id or attempt["phase"] not in {"committed", "acknowledged"}):
+            raise PortError("Only the committed port of a serving engine can move")
+        if not usable(requested) or not IDENTIFIER.fullmatch(request):
+            raise PortError("The requested port is not browser usable")
+        if requested == self.selected:
+            raise PortError("The engine already serves that port")
+        try:
+            listeners = loopback_listeners(requested)
+        except OSError as error:
+            if not _busy(error):
+                raise
+            offered = suggestion(requested)
+            self.refuse(request, requested, offered, "busy")
+            raise PortConflict(requested, offered) from None
+        assert self.record is not None
+        moving = uuid.uuid4().hex
+        try:
+            self._write({**self.record, "attempt": {"id": moving, "previous": self.selected, "candidate": requested,
+                                                    "phase": "bound"}, "conflict": None})
+        except BaseException:
+            for listener in listeners:
+                listener.close()
+            raise
+        self._settled = (self.listeners, self.active_id, attempt)
+        self.listeners, self.active_id = listeners, moving
+        return requested
+
+    def abandon_move(self) -> None:
+        """Return to the port the engine served before a move that never committed."""
+        if self._settled is None:
+            return
+        assert self.record is not None
+        listeners, active_id, attempt = self._settled
+        self._write({**self.record, "attempt": attempt, "conflict": None})
+        for listener in self.listeners:
+            listener.close()
+        self.listeners, self.active_id, self._settled = listeners, active_id, None
+
+    def refuse(self, request: str, port: int, suggested: int | None, reason: str) -> None:
+        """Answer the native host's move request `request`: the engine stays where it is."""
+        if reason not in REFUSALS or not IDENTIFIER.fullmatch(request):
+            raise PortError("Invalid move refusal")
+        publish(refusal_path(self.data), json.dumps(
+            {"format": 1, "marker": self.marker, "request": request, "port": port, "suggested": suggested,
+             "reason": reason}, sort_keys=True, separators=(",", ":")).encode())

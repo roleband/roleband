@@ -37,6 +37,10 @@ public sealed class EngineSession : IAsyncDisposable
     /// <summary>How long an exited engine's output is still read: a process it started can hold its pipes open.</summary>
     private static readonly TimeSpan DrainGrace = TimeSpan.FromSeconds(5);
 
+    /// <summary>How long a port move may leave the engine unanswering: its API process restarts on the new port, and the
+    /// engine itself returns to the old one if the new one is not proven and accepted within two minutes.</summary>
+    public static readonly TimeSpan MoveGrace = TimeSpan.FromSeconds(150);
+
     private readonly EngineConfiguration configuration;
     private readonly EngineSessionOptions options;
     private readonly DesktopLog log;
@@ -52,6 +56,10 @@ public sealed class EngineSession : IAsyncDisposable
     private EngineSnapshot snapshot = new(EngineState.Stopped);
     private EnginePreparation? preparation;
     private BrowserPortState? port;
+    private sealed record AskedMove(string Marker, string Request, int Port);
+    // The move asked of the engine that has not been answered yet, and until when its restart is not a failure.
+    private AskedMove? move;
+    private double moveUntil;
     public EngineSnapshot Snapshot => Volatile.Read(ref snapshot);
     public bool OwnsEngine => lease is not null;
     /// <summary>The last start ended because the engine could not prepare its database.</summary>
@@ -252,6 +260,7 @@ public sealed class EngineSession : IAsyncDisposable
                         throw new IOException("The authenticated engine identity does not match this app.");
                     preparation = EnginePreparation.Read(root.GetProperty("preparation"));
                     port = BrowserPortState.Read(root, marker, client.Origin.Port);
+                    if (Volatile.Read(ref moveUntil) > 0 && Answered(port, marker)) Volatile.Write(ref moveUntil, 0);
                     if (port is not null)
                     {
                         if (workspace is not null && workspace != port.WorkspaceId)
@@ -291,7 +300,9 @@ public sealed class EngineSession : IAsyncDisposable
                     if (failure != lastFailure) log.Append(failure);
                     lastFailure = failure;
                     failures++;
-                    if ((wasReady && failures >= 3) || (!wasReady && AwakeSeconds() - lastAnswer > options.SilentPreparation.TotalSeconds))
+                    // A move restarts the engine's API on the new port: its silence then is the move, not a failure.
+                    var moving = AwakeSeconds() < Volatile.Read(ref moveUntil);
+                    if ((wasReady && failures >= 3 && !moving) || (!wasReady && AwakeSeconds() - lastAnswer > options.SilentPreparation.TotalSeconds))
                         return Outcome.Unhealthy;
                 }
                 if (!wasReady && previous is not null && AwakeSeconds() - lastProgress > options.PreparationDeadline.TotalSeconds)
@@ -372,6 +383,32 @@ public sealed class EngineSession : IAsyncDisposable
         try { await SendAsync(engine, state.Command("choose-port", choice), timeout.Token); }
         catch (OperationCanceledException) { throw new IOException("The engine did not take the port choice."); }
     }
+
+    /// <summary>Asks the serving engine to move to <paramref name="choice"/>, keeping its current port until the new one is
+    /// proven and accepted. Returns the request the engine's refusal names, if it refuses.</summary>
+    public async Task<string> MovePortAsync(int choice)
+    {
+        var current = Snapshot;
+        if (!BrowserPort.Usable(choice) || current.State != EngineState.Ready || current.Port is not { Settled: true } state
+            || state.Selected == choice)
+            throw new IOException("The engine cannot move to that port now.");
+        Process engine;
+        lock (signalGate) engine = process is { HasExited: false } running ? running : throw new IOException("The engine is not running.");
+        var request = Guid.NewGuid().ToString("N");
+        Volatile.Write(ref move, new AskedMove(state.Marker, request, choice));
+        Volatile.Write(ref moveUntil, AwakeSeconds() + MoveGrace.TotalSeconds);
+        using var timeout = new CancellationTokenSource(options.StopTimeout);
+        try { await SendAsync(engine, state.MoveCommand(choice, request), timeout.Token); }
+        catch (OperationCanceledException)
+        {
+            Volatile.Write(ref moveUntil, 0);
+            throw new IOException("The engine did not take the port choice.");
+        }
+        return request;
+    }
+
+    private bool Answered(BrowserPortState? state, string marker) => Volatile.Read(ref move) is not { } asked || asked.Marker != marker
+        || state is not null && (state.Refused?.Request == asked.Request || state.Settled && state.Selected == asked.Port);
 
     private void VerifyOwnedRecord(Process engine, string marker)
     {

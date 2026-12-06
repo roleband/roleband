@@ -192,9 +192,9 @@ def test_a_restarted_api_keeps_the_engines_browser_address_and_open_tabs(databas
         port = reservation.getsockname()[1]
     listeners = ()
     if both_loopbacks:
-        from tracker.platform.windows_ports import listener_pair
+        from tracker.platform.windows_ports import loopback_listeners
 
-        listeners = listener_pair(0)
+        listeners = loopback_listeners(0)
         port = listeners[0].getsockname()[1]
     begin_engine_session(root)
     startup_budget = 60
@@ -274,4 +274,58 @@ def test_a_restarted_api_keeps_the_engines_browser_address_and_open_tabs(databas
 
     asyncio.run(exercise())
     assert can_bind(port), "the engine releases its port when it ends"
+    assert not list((root / "launcher").glob("api-listener-*")), "every handed-over socket was taken"
+
+
+def test_a_moved_api_serves_the_new_port_while_its_supervisor_still_holds_the_old_one(database):
+    from tracker.platform.local_http import SESSION_ENV, begin_engine_session, end_engine_session
+    from tracker.platform.windows_ports import loopback_listeners
+
+    root, _server, env = database
+    old, new = loopback_listeners(0), loopback_listeners(0)
+    port, moved = old[0].getsockname()[1], new[0].getsockname()[1]
+    begin_engine_session(root)
+    startup_budget = 60
+    service = ApiService(repo_root=REPO_ROOT, data_dir=root, host="127.0.0.1", port=port,
+                         env={**env, "ROLEBAND_API_PORT": str(port), SESSION_ENV: "1"},
+                         start_grace_seconds=startup_budget, listeners=old)
+
+    async def running():
+        began = time.monotonic()
+        await service.tend(0)
+        while service.state != RUNNING and time.monotonic() - began < startup_budget:
+            await asyncio.sleep(.1)
+            await service.tend(time.monotonic() - began)
+        assert service.state == RUNNING, not_running(service, time.monotonic() - began)
+
+    def health(client, address):
+        signed = authorization(client.secret, "control", "GET", "/api/health", client.endpoint)
+        return raw(moved, "GET", "/api/health", None,
+                   {"Host": client.endpoint.removeprefix("http://"), "Authorization": signed}, address=address)[0]
+
+    async def exercise():
+        try:
+            await running()
+            first = Client(root)
+            assert first.endpoint.endswith(f".localhost:{port}")
+            service.move(moved, new)
+            assert service.asked.is_set(), "a move asks its supervisor for a look at once"
+            await running()
+            assert not service.asked.is_set()
+            second = Client(root)
+            # The engine keeps its browser address name; only the port the API serves changed.
+            assert second.endpoint == first.endpoint.removesuffix(f":{port}") + f":{moved}"
+            assert service.status().detail["port"] == moved
+            for address in ("127.0.0.1", "::1"):
+                assert await asyncio.to_thread(health, second, address) == 200
+            assert not can_bind(port), "the API does not let go of the port it moved from; its supervisor does"
+        finally:
+            await service.stop(grace_seconds=5)
+            service.close()
+            for listener in (*old, *new):
+                listener.close()
+            end_engine_session(root)
+
+    asyncio.run(exercise())
+    assert can_bind(port) and can_bind(moved)
     assert not list((root / "launcher").glob("api-listener-*")), "every handed-over socket was taken"

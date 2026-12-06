@@ -276,7 +276,9 @@ async def _supervise(
         )
         if not busy:
             full = True
-        await _first(stop, wake, busy_seconds if busy else idle_seconds)
+        # Only a look that tends the API answers its request; in maintenance the request would end every wait at once.
+        asked = (api.asked,) if api is not None and standing is None else ()
+        await _first(stop, wake, busy_seconds if busy else idle_seconds, *asked)
     return STOPPED
 
 
@@ -349,8 +351,8 @@ async def _wait(event: asyncio.Event, seconds: float) -> bool:
     return True
 
 
-async def _first(stop: asyncio.Event, wake: asyncio.Event, seconds: float) -> None:
-    waiters = [asyncio.create_task(stop.wait()), asyncio.create_task(wake.wait())]
+async def _first(stop: asyncio.Event, wake: asyncio.Event, seconds: float, *more: asyncio.Event) -> None:
+    waiters = [asyncio.create_task(event.wait()) for event in (stop, wake, *more)]
     try:
         await asyncio.wait(waiters, timeout=seconds, return_when=asyncio.FIRST_COMPLETED)
     finally:

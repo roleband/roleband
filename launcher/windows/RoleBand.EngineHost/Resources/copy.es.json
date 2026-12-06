@@ -286,6 +286,7 @@
   "windows-tray-hint": "El radar del área de notificación muestra cada escaneo en curso y te permite abrir tu Radar cuando quieras.",
   "windows-later-help": "La preparación continúa.\nPuedes retomar el resto aquí desde el área de notificación.",
   "windows-on-pc": "En este PC",
+  "windows-port-caption": "Radar se abre en el puerto {port}.",
   "windows-updates-unavailable": "Esta copia no se actualiza sola",
   "windows-roles-so-far": "{count} puestos encontrados hasta ahora",
   "windows-reading": "Leyendo {companies}",

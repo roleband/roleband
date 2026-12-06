@@ -193,9 +193,12 @@ owns private, atomic certificate/key snapshots and leaf renewal. It is independe
 of startup and trust enrollment; the Windows app continues using its current HTTP
 origin. Its profile, key storage, repair refusals and activation boundary are in
 [decision 0040](decisions/0040-windows-local-tls-identity.md).
-Windows desktop startup retains its selected browser port and both exclusive
-loopback sockets across API restarts. An occupied saved port waits, with native
-Settings controls for a replacement. A choice commits only after authenticated
+Windows desktop startup retains its selected browser port and exclusive loopback
+sockets across API restarts: both families, or IPv4 alone where the system has no
+IPv6 loopback. An occupied saved port waits, with native
+Settings controls for a replacement, and Settings moves a running engine to another
+port: the API restarts on new sockets while the old ones stay held until the new port
+commits. A choice commits only after authenticated
 workspace readiness and parent-pipe native acceptance; the browser waits for that
 commit ([decision 0041](decisions/0041-windows-retained-browser-ports.md)).
 

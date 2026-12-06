@@ -46,16 +46,24 @@ storage tests use real private ACLs, exclusive leases, rename denial and publish
 termination around the atomic commit. Storage exhaustion is fault-injected; these
 tests do not fill the disk, enroll OS trust, or enable the new browser origin.
 
-`test_windows_ports.py` checks real exclusive IPv4/IPv6 ownership, saved-choice
-recovery, invalid and stale acceptance, another workspace's saved port set aside,
+`test_windows_ports.py` checks real exclusive IPv4/IPv6 ownership, IPv4 alone only
+where `::1` cannot be bound (simulated) and never where it is merely busy,
+saved-choice recovery, invalid and stale acceptance, another workspace's saved port set aside,
 a failed record write retried without stopping the engine, and private record
-refusals. `test_windows_http_engine.py` restarts the actual API on borrowed dual
-listeners and checks IPv6 requests and continued reservation. Native
-`BrowserPortTests` check proof parsing and localized conflict controls;
+refusals; a move of a serving engine that commits only on acceptance and only then
+lets the old port go, a busy target refused with nothing durable written, and an
+unaccepted move returned to the old port and reported. `test_windows_http_engine.py`
+restarts the actual API on borrowed dual listeners and checks IPv6 requests and
+continued reservation, and moves it to new listeners while the old ones stay held. Native
+`BrowserPortTests` check proof parsing, move answers and localized conflict controls;
+`PortSettingTests` the Settings port card and how a move is answered; a
+`LifecycleTests` stand-in moves while its server is silent for four seconds, which is not
+a failure;
 `EngineTrialTests` occupy a saved port, race its suggestion, select another and
 crash/recover the source engine without losing its accepted choice. Native Settings
 also needs a real-window check of the suggestion, manual input, invalid and
-browser-blocked values, keyboard focus and recovery after the conflict clears.
+browser-blocked values, keyboard focus and recovery after the conflict clears, and of the
+port card: Change, a move that lands, a port in use and Back to port 8010.
 
 The source-engine tests read the native interpreter from `pyvenv.cfg`; create the
 virtual environment directly with the base Python.
