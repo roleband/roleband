@@ -109,7 +109,7 @@ taking a role down.
   concludes nothing: the sweep waits rather than closing on a provider's word
   where the company's own state is in doubt.
 - Enforced by `tests/test_posting_claims.py`. Which providers answer about one
-  posting is owned by [decision 0038](0038-a-tracked-posting-is-asked-about-directly.md);
+  posting is owned by [decision 0044](0044-a-tracked-posting-is-asked-about-directly.md);
   a company at any other provider is closed by listings alone.
 
 ## Alternatives considered
