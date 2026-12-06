@@ -13,7 +13,8 @@ The identity library is separate from certificate-store enrollment. An engine
 uses it only when the native host names a hostname in `ROLEBAND_TLS_HOST`; without
 one it serves plain HTTP at its random origin ([decision 0003](0003-windows-local-http.md)).
 The hostname is `roleband.localhost` or `roleband-trial-<32-hex>.localhost`, and
-native integration derives it from the package's validated release/trial identity.
+native integration must derive it from the package's validated release/trial identity.
+The native host sets neither the variable nor reads format-2 discovery yet.
 The identity lives in the account's retained state (`tls/`), so updates and
 reinstalls keep the issuer the account trusted.
 
@@ -45,9 +46,11 @@ Uncommitted private staging files may remain after process death.
 TLS contexts load a committed leaf/key snapshot through a unique private PEM file,
 which is removed after OpenSSL loads it.
 
-Desktop startup creates the identity on the account's first start, when its
-directory does not exist, and otherwise renews a due leaf before the API starts. A
-record missing or damaged inside an existing directory needs repair. Each API
+Desktop startup creates the identity when its `tls/` directory does not exist, as
+on the account's first start, and otherwise renews a due leaf before the API starts.
+A record missing or damaged inside an existing directory needs repair. Removing the
+whole directory makes the next start create a new issuer, which a browser trusting
+the old one refuses until trust is enrolled again. Each API
 process loads the leaf into one server context on the retained sockets. Every six
 hours it renews a due leaf and loads it into that same context: handshakes after
 the load present it, existing sessions keep theirs. It does not restart for a
@@ -63,9 +66,9 @@ and stays readable.
 
 ## Consequences
 
-First creation refuses any existing record, including corruption, and happens only
-at the account's first start. Read, renewal and context loading never create a new
-issuer or modify OS trust.
+Creation refuses any existing record, including corruption, and happens only when
+the identity directory is absent. Read, renewal and context loading never create a
+new issuer or modify OS trust.
 Native setup/repair must check the exact issuer fingerprint in the interactive
 account's trust store, obtain deliberate enrollment/repair consent, and track
 owned trust separately. Ordinary package uninstall may retain that trust.
@@ -81,8 +84,8 @@ installed-browser and signed-package acceptance before production activation.
 Tests cover offline renewal across a year, inactivity, expiry and clock refusal,
 actual fresh TLS handshakes, broad/child/IP/purpose rejection, account and hostname
 binding, concurrent-writer refusal, storage failure, real Windows rename denial
-and process termination on either side of publication. They also cover creation on
-the first start only, a live context taking a renewed leaf, and the real API serving
+and process termination on either side of publication. They also cover creation only
+where no identity directory exists, a live context taking a renewed leaf, and the real API serving
 HTTPS to clients pinning the issuer, refused by a client pinning another, and
 falling back to plain HTTP. Power loss, actual full
 disk, two standard accounts, trust repair and live native/engine integration remain
