@@ -11,12 +11,11 @@ import hashlib
 import json
 import math
 import os
+import sys
 from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
-
-from tracker.platform.memory import total_memory_bytes
 
 #: The fewest workers a run gets: what a four-CPU CI runner can give.
 MIN_WORKERS = 4
@@ -34,9 +33,47 @@ def worker_budget(cpus: int, memory_gib: float) -> int:
     return max(MIN_WORKERS, min(MAX_WORKERS, cpus - SPARE_CPUS, int(memory_gib // GIB_PER_WORKER)))
 
 
+def _windows_memory_bytes() -> int:
+    """Physical memory as `GlobalMemoryStatusEx` reports it; Windows has no `os.sysconf`.
+
+    The standard library only: this file is loaded before the test tree, and
+    copied alone into a scratch folder by the shard tests, so it cannot import `tracker`.
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    class MemoryStatusEx(ctypes.Structure):
+        _fields_ = [
+            ("dwLength", wintypes.DWORD),
+            ("dwMemoryLoad", wintypes.DWORD),
+            ("ullTotalPhys", ctypes.c_ulonglong),
+            ("ullAvailPhys", ctypes.c_ulonglong),
+            ("ullTotalPageFile", ctypes.c_ulonglong),
+            ("ullAvailPageFile", ctypes.c_ulonglong),
+            ("ullTotalVirtual", ctypes.c_ulonglong),
+            ("ullAvailVirtual", ctypes.c_ulonglong),
+            ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+        ]
+
+    status = MemoryStatusEx()
+    # The call fails unless the struct states its own size.
+    status.dwLength = ctypes.sizeof(MemoryStatusEx)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.GlobalMemoryStatusEx.argtypes = [ctypes.POINTER(MemoryStatusEx)]
+    kernel32.GlobalMemoryStatusEx.restype = wintypes.BOOL
+    if not kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return status.ullTotalPhys
+
+
 def _memory_gib() -> float:
     """Physical memory in GiB, or 0.0 when the platform will not say."""
-    return (total_memory_bytes() or 0) / 2**30
+    try:
+        if sys.platform == "win32":
+            return _windows_memory_bytes() / 2**30
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
+    except (AttributeError, OSError, ValueError):
+        return 0.0
 
 
 def pytest_xdist_auto_num_workers(config) -> int | None:  # noqa: ARG001 - pytest hook signature
