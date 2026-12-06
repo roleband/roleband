@@ -156,7 +156,7 @@ public sealed class TransportTests
     [DataRow(2)]
     public async Task ForeignListenerCannotAuthenticateOrCaptureReusableCredentials(int mode)
     {
-        var state = Path.Combine(Path.GetTempPath(), "roleband-transport-tests", Guid.NewGuid().ToString("N"));
+        var state = Scratch("roleband-transport-tests");
         PrivateStorage.EnsureDirectory(state);
         PrivateStorage.EnsureDirectory(Path.Combine(state, "launcher"));
         using var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -201,9 +201,9 @@ public sealed class TransportTests
         Assert.IsFalse(wire.Any(line => line.StartsWith("Cookie:", StringComparison.OrdinalIgnoreCase)));
     }
 
-    private static string Discovery(string origin, string instance)
+    private string Discovery(string origin, string instance)
     {
-        var state = Path.Combine(Path.GetTempPath(), "roleband-transport-tests", Guid.NewGuid().ToString("N"));
+        var state = Scratch("roleband-transport-tests");
         PrivateStorage.EnsureDirectory(state);
         PrivateStorage.EnsureDirectory(Path.Combine(state, "launcher"));
         var secret = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
@@ -279,9 +279,9 @@ public sealed class TransportTests
 
     /// <summary>A listener that answers one request with <paramref name="status"/> after <paramref name="delay"/>,
     /// proving the reply as the engine would when <paramref name="proven"/>.</summary>
-    private static async Task<T> Scripted<T>(int status, bool proven, TimeSpan delay, Func<EngineClient, Task<T>> request)
+    private async Task<T> Scripted<T>(int status, bool proven, TimeSpan delay, Func<EngineClient, Task<T>> request)
     {
-        var state = Path.Combine(Path.GetTempPath(), "roleband-transport-tests", Guid.NewGuid().ToString("N"));
+        var state = Scratch("roleband-transport-tests");
         PrivateStorage.EnsureDirectory(state);
         PrivateStorage.EnsureDirectory(Path.Combine(state, "launcher"));
         using var listener = new TcpListener(IPAddress.Loopback, 0);
