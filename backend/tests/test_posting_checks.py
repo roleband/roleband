@@ -456,7 +456,12 @@ async def test_a_board_that_answers_nothing_still_backs_its_postings_off(db_sess
     job = _job("openai", "no-answer", "a", provider="ashby")
     await _tracked(db_session, job)
 
-    counts = await sweep_postings(db_session, limit=10, now=NOW)
+    # The sweep stamps its answers with the clock of the moment, so this pass
+    # runs on that clock too. Given a fixed one, the deadline the pass sets
+    # falls before the answer it is set from, and the question below stops
+    # being about the back-off at all.
+    began = datetime.now(UTC)
+    counts = await sweep_postings(db_session, limit=10, now=began)
     assert (counts["asked"], counts["unanswered"]) == (0, 1)
     row = await db_session.get(PostingCheck, job.id)
     assert (row.failures, row.gone_streak) == (1, 0)
