@@ -159,10 +159,14 @@ describe("a crossing", () => {
   it("counts only a posting change after the person applied, and says how many days after", () => {
     const lifecycle = [
       { event_type: "changed", detail: { disclosed_base: {} }, at: days(-12) },
-      { event_type: "closed", detail: {}, at: days(-6) },
+      { event_type: "reopened", detail: {}, at: days(-6) },
     ];
-    expect(latestCrossing(lifecycle, reached)).toEqual({ kind: "closed", at: days(-6), days: 4 });
+    expect(latestCrossing(lifecycle, reached)).toEqual({ kind: "reopened", at: days(-6), days: 4 });
     expect(latestCrossing(lifecycle.slice(0, 1), reached)).toBeNull();
+  });
+
+  it("is never a closing: that is the posting's own state, not a meeting of the two records", () => {
+    expect(latestCrossing([{ event_type: "closed", detail: {}, at: days(-6) }], reached)).toBeNull();
   });
 
   it("is a pay change only when the change moved the posted band", () => {
@@ -173,7 +177,7 @@ describe("a crossing", () => {
   });
 
   it("does not exist before the person applied", () => {
-    expect(latestCrossing([{ event_type: "closed", detail: {}, at: days(-1) }], [])).toBeNull();
+    expect(latestCrossing([{ event_type: "reopened", detail: {}, at: days(-1) }], [])).toBeNull();
   });
 });
 

@@ -1,13 +1,18 @@
-/* Where the posting's own history crosses the application's: the posting
- * closed, reopened or changed its pay after the person applied. The posting
- * and the application are two separate records; the facts worth a line are
- * where they meet. */
+/* Where the posting's own history crosses the application's: the posting was
+ * reposted or changed its pay after the person applied. The posting and the
+ * application are two separate records; the facts worth a line are where they
+ * meet.
+ *
+ * A closing is not one of them. It is a fact about the posting alone, true
+ * whether or not the person ever applied and whatever they do with the card,
+ * so it is read from the posting's state (`postingNotice`) and cannot be put
+ * away. */
 
 import type { ApplicationDetail, JobDetail } from "../../api";
 import { setViewChoice, viewChoice } from "../../hooks/viewChoices";
 import { DAY } from "./board";
 
-export type CrossingKind = "closed" | "reopened" | "pay";
+export type CrossingKind = "reopened" | "pay";
 
 export interface Crossing {
   kind: CrossingKind;
@@ -30,11 +35,9 @@ export function latestCrossing(
   for (const entry of lifecycle) {
     const at = new Date(entry.at).getTime();
     if (at <= from) continue;
-    const kind: CrossingKind | null = entry.event_type === "closed"
-      ? "closed"
-      : entry.event_type === "reopened"
-        ? "reopened"
-        : entry.event_type === "changed" && "disclosed_base" in entry.detail ? "pay" : null;
+    const kind: CrossingKind | null = entry.event_type === "reopened"
+      ? "reopened"
+      : entry.event_type === "changed" && "disclosed_base" in entry.detail ? "pay" : null;
     if (!kind) continue;
     if (!latest || at >= new Date(latest.at).getTime()) {
       latest = { kind, at: entry.at, days: Math.floor((at - from) / DAY) };

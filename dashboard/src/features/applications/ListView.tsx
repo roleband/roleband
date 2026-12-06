@@ -19,6 +19,7 @@ import {
   jobsHeadLocation,
   jobsHeadPay,
   jobsHeadRole,
+  jobsUnfollowedBadge,
 } from "../../copy/gen/jobs";
 import { sharedNotForMe } from "../../copy/gen/shared";
 import {
@@ -189,7 +190,9 @@ function Row({ row, now, columns, actions, match }: {
     level: () => band && (BAND_LABEL[band] ?? band),
     next: () => <NextStep card={card} now={now} />,
     posting: () => card.posting_status === "closed"
-      ? <Badge tone="warning" variant="tint" size="sm">{applicationsCardPostingClosed()}</Badge>
+      ? <Badge tone="danger" variant="tint" size="sm">{applicationsCardPostingClosed()}</Badge>
+      : card.company_unfollowed
+      ? <Badge tone="neutral" variant="soft" shape="tag">{jobsUnfollowedBadge()}</Badge>
       : job && <span className="app-list-age">{relDays(job.listed_days)}</span>,
     priority: () => (
       priorityOf(card) !== "none" && (
