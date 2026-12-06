@@ -48,11 +48,18 @@ export interface AsyncResource<T> {
  * part of the name; a function among them keeps nothing. `retry` never paints a
  * kept answer: it is the reload from scratch.
  *
- * `hold` guards what the screen painted ahead of a write still in flight: an
- * answer to a preserve-data read that arrives while it returns true is dropped
- * and the painted data stays, since the read may have been answered before the
- * write landed. Whoever holds owes the read again once the write settles. A
- * load with nothing on screen takes its answer whatever `hold` says.
+ * `hold` guards what the screen painted ahead of a write still in flight: a
+ * preserve-data answer is dropped and the painted data stays, since the read
+ * may have been answered from before the write landed. A write anywhere across
+ * the read counts, so `hold` is asked as the read begins as well as when it
+ * answers, and a paint in between drops the answer too. The case the answer
+ * alone misses is a write in flight as the read begins: it can land before the
+ * answer comes, leaving nothing to say a write was ever there. Each of them
+ * owes the read again, and asking marks it owed: the write announces when it
+ * lands, and the read that follows carries it. An update that leaves the same
+ * data paints nothing and counts for none of this. A screen with nothing on it
+ * takes the answer whatever `hold` or a paint says: there is nothing to
+ * protect, and the answer is all that could fill it.
  */
 export function useAsyncResource<T>(
   request: (signal: AbortSignal) => Promise<T>,
@@ -102,9 +109,18 @@ export function useAsyncResource<T>(
   };
   const [state, setState] = useState<State>(() => seeded<T>(requestKey, seed));
 
+  // What the screen shows. Kept beside the state because an answer reads it
+  // from a settled promise, which runs before the render that a write queued
+  // just now would cause, so the state itself may still be a step behind. The
+  // rule it serves: an answer is dropped only to protect painted data.
+  const shown = useRef<T | null>(state.data);
+
   // The generation every write is checked against. A ref, not state: it must be
   // readable and writable synchronously from inside a settled promise.
   const generation = useRef(0);
+  // Paints counted, so an answer can say whether the screen was painted while
+  // it was out. A ref for the same reason as the generation.
+  const paints = useRef(0);
   const mounted = useRef(true);
   const inFlight = useRef<AbortController | null>(null);
   // The key a refresh belongs to. A refresh that resolves after the inputs
@@ -127,6 +143,14 @@ export function useAsyncResource<T>(
     seed?: { value: unknown },
   ): Promise<void> => {
     const mine = ++generation.current;
+    // A seeded read shows data too, so every rule about what may undo it is
+    // this one's as well.
+    const preserve = preserveData || seed !== undefined;
+    const paintedAt = paints.current;
+    // Asked as the read begins, not only when it answers: a write in flight
+    // now may land before the answer comes, and then nothing holds reads any
+    // more. Asking marks the read owed, so the run's end sets off another.
+    const heldAtStart = preserve && (holdRef.current?.() ?? false);
     const since = writesSettled();
     inFlight.current?.abort();
     const controller = new AbortController();
@@ -136,7 +160,8 @@ export function useAsyncResource<T>(
     // so it covers a request that was already in flight when the newer one began.
     const isCurrent = () => mounted.current && generation.current === mine && keyForWrites.current === key;
 
-    const preserve = preserveData || seed !== undefined;
+    if (seed) shown.current = seed.value as T;
+    else if (!preserve) shown.current = null;
     setState((prev) =>
       seed
         ? seeded<T>(key, seed)
@@ -156,16 +181,23 @@ export function useAsyncResource<T>(
     return settled.then(
       (data) => {
         if (!isCurrent()) return;
-        if (preserve && holdRef.current?.()) {
-          setState((prev) => ({ ...prev, refreshing: false }));
+        // A write at either end of the read, or a paint while it was out. With
+        // nothing painted there is nothing to protect, so the answer is taken,
+        // as a load's is. The read is over either way: a screen that was still
+        // loading when the refresh began stops loading here.
+        const protecting = preserve && shown.current !== null;
+        if (protecting && (heldAtStart || holdRef.current?.() || paints.current !== paintedAt)) {
+          setState((prev) => ({ ...prev, loading: false, refreshing: false }));
           return;
         }
+        shown.current = data;
         if (keptAs !== null) keepAnswer(keptAs, data, since);
         setState({ requestKey: key, data, error: null, loading: false, refreshing: false, refreshError: null });
       },
       (error: unknown) => {
         if (!isCurrent()) return;
         if (controller.signal.aborted) return;
+        if (!preserve) shown.current = null;
         setState((prev) =>
           preserve
             ? { ...prev, refreshing: false, refreshError: toError(error) }
@@ -190,7 +222,14 @@ export function useAsyncResource<T>(
   }, [requestKey, kept, seed, start]);
 
   const mutate = useCallback((update: (current: T | null) => T | null) => {
-    setState((current) => ({ ...current, data: update(current.data) }));
+    const next = update(shown.current);
+    // An update that leaves the same data paints nothing. Counting it would
+    // make a read's answer stale on a screen with nothing to protect, and that
+    // answer is the one thing that could have filled it.
+    if (next === shown.current) return;
+    shown.current = next;
+    paints.current += 1;
+    setState((current) => ({ ...current, data: next }));
   }, []);
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
   const refresh = useCallback(

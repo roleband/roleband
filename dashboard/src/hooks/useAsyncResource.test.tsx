@@ -145,6 +145,93 @@ describe("useAsyncResource — latest request wins across every start", () => {
     expect(result.current.data).toBe("fresh rows");
   });
 
+  it("a preserve-data answer that left before the screen was painted leaves the paint standing", async () => {
+    const pending = deferred<string>();
+    const load = vi.fn().mockResolvedValueOnce("rows").mockReturnValueOnce(pending.promise);
+    const { result } = renderHook(() => useAsyncResource(load, []));
+    await waitFor(() => expect(result.current.data).toBe("rows"));
+
+    act(() => void result.current.refresh({ preserveData: true }));
+    // The screen is painted ahead of a write while the read is still out, so
+    // the answer on its way describes what stood before that change.
+    act(() => result.current.mutate(() => "painted rows"));
+    await act(async () => pending.resolve("rows"));
+
+    expect(result.current.data).toBe("painted rows");
+    expect(result.current.refreshing).toBe(false);
+  });
+
+  it("a preserve-data answer with nothing painted while it was out is taken", async () => {
+    const pending = deferred<string>();
+    const load = vi.fn().mockResolvedValueOnce("rows").mockReturnValueOnce(pending.promise);
+    const { result } = renderHook(() => useAsyncResource(load, []));
+    await waitFor(() => expect(result.current.data).toBe("rows"));
+    // A paint before the read starts is what the read is sent to confirm.
+    act(() => result.current.mutate(() => "painted rows"));
+
+    act(() => void result.current.refresh({ preserveData: true }));
+    await act(async () => pending.resolve("fresh rows"));
+
+    expect(result.current.data).toBe("fresh rows");
+  });
+
+  it("a preserve-data answer is dropped when a write was in flight as the read began, though it has settled since", async () => {
+    let held = true;
+    const pending = deferred<string>();
+    const load = vi.fn().mockResolvedValueOnce("rows").mockReturnValueOnce(pending.promise);
+    const { result } = renderHook(() => useAsyncResource(load, [], { hold: () => held }));
+    await waitFor(() => expect(result.current.data).toBe("rows"));
+    act(() => result.current.mutate(() => "painted rows"));
+
+    // The read begins while the write it would contradict is still in flight,
+    // so it may be answered from before that write.
+    act(() => void result.current.refresh({ preserveData: true }));
+    // The write settles before the answer comes, so by then nothing says a
+    // write is in flight: what holds this answer is where the read began.
+    held = false;
+    await act(async () => pending.resolve("rows"));
+
+    expect(result.current.data).toBe("painted rows");
+    expect(result.current.refreshing).toBe(false);
+  });
+
+  it("a paint while the first load is out leaves the screen showing it, not loading", async () => {
+    // The first load never answers: the refresh below supersedes it.
+    const first = deferred<string>();
+    const answer = deferred<string>();
+    const load = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(answer.promise);
+    const { result } = renderHook(() => useAsyncResource(load, []));
+    expect(result.current.loading).toBe(true);
+
+    // A preserve-data refresh over a load that has not answered keeps loading
+    // true, and the paint that follows is the only thing on screen.
+    act(() => void result.current.refresh({ preserveData: true }));
+    act(() => result.current.mutate(() => "painted rows"));
+    await act(async () => answer.resolve("rows"));
+
+    expect(result.current.data).toBe("painted rows");
+    // The read is over: a screen left loading would show a skeleton for ever,
+    // since no request remains to end it.
+    expect(result.current.loading).toBe(false);
+    expect(result.current.refreshing).toBe(false);
+  });
+
+  it("an update that paints nothing lets the answer fill an empty screen", async () => {
+    const first = deferred<string>();
+    const answer = deferred<string>();
+    const load = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(answer.promise);
+    const { result } = renderHook(() => useAsyncResource(load, [], { hold: () => false }));
+
+    act(() => void result.current.refresh({ preserveData: true }));
+    // Nothing is on screen, so this update paints nothing: it must not cost
+    // the screen the one answer that could fill it.
+    act(() => result.current.mutate(() => null));
+    await act(async () => answer.resolve("rows"));
+
+    expect(result.current.data).toBe("rows");
+    expect(result.current.loading).toBe(false);
+  });
+
   it("a load with nothing on screen takes its answer whatever the hold says", async () => {
     const load = vi.fn().mockResolvedValueOnce("rows").mockResolvedValueOnce("reloaded");
     const { result } = renderHook(() => useAsyncResource(load, [], { hold: () => true }));
