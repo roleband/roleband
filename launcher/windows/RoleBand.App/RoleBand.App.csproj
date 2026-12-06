@@ -17,7 +17,7 @@
     <EnableMsixTooling>false</EnableMsixTooling>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.6.5" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
     <ProjectReference Include="../RoleBand.EngineHost/RoleBand.EngineHost.csproj" />
     <EmbeddedResource Include="Tray/*.ico" LogicalName="RoleBand.Tray.%(Filename)%(Extension)" />
     <Content Include="RoleBand.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

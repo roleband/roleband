@@ -315,7 +315,7 @@
 }
 
 .app-tile[data-posting-closed] {
-  border-color: var(--app-warning);
+  border-color: var(--app-danger);
 }
 
 .app-tile-head {
@@ -1621,6 +1621,15 @@
   border-radius: var(--app-radius-md);
   background: var(--app-warning-soft);
   font-size: var(--app-type-body);
+}
+
+/* A closed posting is the one state that ends the work on a role, so its
+   line carries the danger tone the Badge primitive gives the same fact on the
+   card. The edge is mixed from the tone as Badge mixes its own: the palette
+   has no danger line of its own. */
+.app-alert[data-tone="danger"] {
+  border-color: color-mix(in srgb, var(--app-danger) 32%, transparent);
+  background: var(--app-danger-soft);
 }
 
 .app-alert-text {

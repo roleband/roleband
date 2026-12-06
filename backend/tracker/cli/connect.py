@@ -33,6 +33,8 @@ import copy
 import json
 import os
 import re
+import shutil
+import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -330,6 +332,10 @@ def _as_planned(item: FilePlan) -> bool:
         return False
 
 
+def _trial() -> bool:
+    return os.environ.get("ROLEBAND_PACKAGED") == "1" and (Path(__file__).resolve().parents[3] / "trial.json").is_file()
+
+
 def refresh_installed_skills() -> list[dict[str, str]]:
     """Bring each skill `connect` installed up to this client's version, and
     return a notice for each one it updated or could not.
@@ -340,6 +346,8 @@ def refresh_installed_skills() -> list[dict[str, str]]:
     it, and so does one they deleted; a file new in this version is added.
     A skill `connect` never installed is left to `connect`. Nothing here
     fails the call it runs in."""
+    if _trial():
+        return []
     notices: list[dict[str, str]] = []
     for host, base in (("claude-code", claude_dir), ("codex", codex_dir)):
         for skill in SKILLS:
@@ -454,6 +462,18 @@ def _diff(change: FileChange) -> list[str]:
 
 
 def _shim() -> dict[str, Any]:
+    if sys.platform == "win32":
+        found = shutil.which("roleband")
+        return {
+            "path": found or "roleband.exe", "present": found is not None, "on_path": found is not None,
+            "notes": [
+                "PATH lookup does not verify that this command belongs to RoleBand. If the reported path is unexpected, "
+                "review PATH and Windows App execution aliases before connecting."
+            ] if found else [
+                "Enable RoleBand's roleband.exe in Windows Settings > Apps > Advanced app settings > App execution aliases, "
+                "then open a new terminal. If another app owns that alias, choose RoleBand there."
+            ],
+        }
     home = _home()
     path = command_shim.shim_path(home)
     on_path = command_shim.directory_on_path(path.parent, os.environ.get("PATH"))
@@ -487,6 +507,8 @@ def _host(named: str | None, environ: Mapping[str, str]) -> tuple[str, bool]:
 
 
 def run(args: argparse.Namespace, environ: Mapping[str, str] | None = None) -> dict[str, Any]:
+    if _trial():
+        raise ClientError("invalid_arguments", "Trial commands use explicit synthetic contexts and do not configure assistant hosts.")
     host, detected = _host(args.host, os.environ if environ is None else environ)
     if host not in HOSTS:
         untested = host in UNTESTED

@@ -65,6 +65,7 @@ class ApiService:
         python: str = sys.executable,
         command: Sequence[str] | None = None,
         env: Mapping[str, str] | None = None,
+        listeners: tuple[socket.socket, ...] = (),
         start_grace_seconds: float = 60.0,
         probe_every_seconds: float = 30.0,
         failures_to_restart: int = 3,
@@ -89,6 +90,9 @@ class ApiService:
         # never free between API processes, so no other account's process can take the engine's address.
         self.shares_listener = sys.platform == "win32" and self.authenticated and command is None
         self._listener: socket.socket | None = None
+        if listeners and not self.shares_listener:
+            raise ValueError("Borrowed listeners require the authenticated Windows API")
+        self._borrowed = listeners
         self._handoff: asyncio.Task[None] | None = None
         self._handed_to: int | None = None
         self.state = STOPPED
@@ -132,7 +136,7 @@ class ApiService:
                 from tracker.supervisor.http_server import exclusive_socket
 
                 private_directory(self.data_dir / "launcher")
-                if self._listener is None:
+                if self._listener is None and not self._borrowed:
                     self._listener = exclusive_socket(self.host, self.port)
         self.process = runner.start_service(
             self.command, cwd=backend_dir(self.repo_root), env=self._env(), log=self.log
@@ -151,12 +155,13 @@ class ApiService:
 
         It waits as long as the trampoline lives: `stop` cancels it, and an API that never asks is never healthy.
         """
-        from tracker.supervisor.http_server import hand_over
+        from tracker.supervisor.http_server import hand_over_all
 
         while process.poll() is None:
             pid = _requesting(process.pid, self.data_dir)
-            if pid is not None and self._listener is not None:
-                hand_over(self._listener, self.data_dir, pid)
+            listeners = self._borrowed or ((self._listener,) if self._listener is not None else ())
+            if pid is not None and listeners:
+                hand_over_all(listeners, self.data_dir, pid)
                 self._handed_to = pid
                 return
             await asyncio.sleep(0.05)

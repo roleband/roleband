@@ -991,6 +991,10 @@
       "type": "string",
       "x-text": "code"
      },
+     "company_unfollowed": {
+      "title": "Company Unfollowed",
+      "type": "boolean"
+     },
      "ended_at_stage": {
       "anyOf": [
        {
@@ -1158,6 +1162,7 @@
      "title",
      "level_band",
      "posting_status",
+     "company_unfollowed",
      "next_action",
      "next_action_due",
      "steps",
@@ -2292,6 +2297,10 @@
       "type": "string",
       "x-text": "identifier"
      },
+     "company_unfollowed": {
+      "title": "Company Unfollowed",
+      "type": "boolean"
+     },
      "ended_at_stage": {
       "anyOf": [
        {
@@ -2865,6 +2874,118 @@
      "ticket"
     ],
     "title": "BrowserExchange",
+    "type": "object"
+   },
+   "BrowserPortStatus": {
+    "additionalProperties": false,
+    "properties": {
+     "attempt_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Attempt Id",
+      "x-text": "identifier"
+     },
+     "blocked": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Blocked"
+     },
+     "candidate": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Candidate"
+     },
+     "format": {
+      "const": 1,
+      "title": "Format",
+      "type": "integer"
+     },
+     "marker": {
+      "title": "Marker",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "phase": {
+      "anyOf": [
+       {
+        "enum": [
+         "bound",
+         "published",
+         "committed",
+         "acknowledged"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Phase",
+      "x-text": "code"
+     },
+     "ready": {
+      "title": "Ready",
+      "type": "boolean"
+     },
+     "selected": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Selected"
+     },
+     "suggested": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Suggested"
+     },
+     "workspace_id": {
+      "title": "Workspace Id",
+      "type": "string",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "format",
+     "marker",
+     "workspace_id",
+     "selected",
+     "attempt_id",
+     "candidate",
+     "phase",
+     "blocked",
+     "suggested",
+     "ready"
+    ],
+    "title": "BrowserPortStatus",
     "type": "object"
    },
    "BrowserSession": {
@@ -23199,6 +23320,16 @@
    "LauncherHealthResponse": {
     "additionalProperties": false,
     "properties": {
+     "browser_port": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/BrowserPortStatus"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "launcher": {
       "$ref": "#/components/schemas/LauncherIdentity"
      },

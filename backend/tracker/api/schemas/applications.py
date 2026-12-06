@@ -68,6 +68,9 @@ class ApplicationCard(Built):
     title: str = Field(json_schema_extra=text("content"))
     level_band: str | None = Field(json_schema_extra=text("code"))
     posting_status: str = Field(json_schema_extra=text("code"))
+    #: The posting's company is tracked and not followed: nothing checks it
+    #: any more, so `posting_status` is only as current as its last sighting.
+    company_unfollowed: bool
     #: The first of `steps`, for a reader that shows one step.
     next_action: str | None = Field(json_schema_extra=text("content"))
     next_action_due: datetime | None

@@ -20,12 +20,13 @@ import re
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, NoReturn, TextIO, cast
 
 from tracker.agents.operations.index import VIEWS, capabilities_summary, describe_view, resource_of
 from tracker.agents.operations.outcomes import CONTRACT_VERSION, EXIT_OK, outcome
-from tracker.cli import commands, connect, output, tools
+from tracker.cli import commands, connect, interrupt, output, tools
 from tracker.cli.errors import (
     PARSE_OPERATION,
     ClientError,
@@ -34,6 +35,7 @@ from tracker.cli.errors import (
     success_envelope,
 )
 from tracker.cli.render import write_human, write_json
+from tracker.platform.cli_context import WORKSPACE
 
 AGENT_ENV = "ROLEBAND_AGENT"
 FORMATS = ("human", "json", "ndjson")
@@ -44,9 +46,9 @@ BUNDLE = Path(__file__).with_name("operations.json")
 _DURATION = re.compile(r"^(\d+(?:\.\d+)?)(ms|s|m)?$")
 #: The engine's own rule for an operation id (`descriptor.OPERATION_ID`).
 _OPERATION_ID = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$")
-_GLOBALS = ("format", "non_interactive", "context", "timeout")
+_GLOBALS = ("format", "non_interactive", "context", "timeout", "expected_workspace")
 #: The global options whose value is the next token.
-_VALUED_GLOBALS = frozenset({"--format", "--context", "--timeout"})
+_VALUED_GLOBALS = frozenset({"--format", "--context", "--timeout", "--expected-workspace"})
 
 EPILOG = """\
 Contexts: --context NAME selects an engine from the context file
@@ -109,6 +111,8 @@ def _add_globals(parser: argparse.ArgumentParser, prefix: str) -> None:
                        help="the named engine to call")
     group.add_argument("--timeout", dest=f"{prefix}timeout", action=_Once, type=_duration, default=None,
                        metavar="DURATION", help="total deadline, such as 15s (default 15s)")
+    group.add_argument("--expected-workspace", dest=f"{prefix}expected_workspace", action=_Once, default=None,
+                       metavar="WORKSPACE", help="require this workspace; retain it when retrying a write")
 
 
 def build_parser(bundle: dict[str, Any] | None = None) -> Parser:
@@ -322,8 +326,18 @@ def _live(args: argparse.Namespace, request_id: str) -> dict[str, Any]:
         path = transport.path_for("operations", args.operation,
                                   query={"view": args.view} if args.view != "summary" else None)
     context = contexts.resolve(args.context)
+    if args.expected_workspace is not None:
+        if not WORKSPACE.fullmatch(args.expected_workspace):
+            raise ClientError("invalid_arguments", "--expected-workspace needs a workspace id such as ws_<32 hex digits>.")
+        if context.workspace_id is not None and context.workspace_id != args.expected_workspace:
+            raise ClientError("workspace_mismatch", "--expected-workspace conflicts with the context's workspace pin.",
+                              details={"expected": context.workspace_id, "given": args.expected_workspace})
+        context = replace(context, workspace_id=args.expected_workspace)
     deadline = time.monotonic() + (args.timeout or DEFAULT_TIMEOUT)
     user_agent = f"roleband/{_version()}"
+    if generated is not None and generated.access == "write" and not generated.keyed:
+        context = transport.pin_workspace(context, deadline=deadline, request_id=request_id, user_agent=user_agent)
+        path = transport.workspace_target(path, context)
     if generated is not None and generated.keyed:
         from tracker.cli import writes
 
@@ -331,20 +345,29 @@ def _live(args: argparse.Namespace, request_id: str) -> dict[str, Any]:
                                      deadline=deadline, request_id=request_id, user_agent=user_agent,
                                      idempotency_key=key)
     else:
-        envelope = transport.send(context, method, path, operation=operation, deadline=deadline,
-                                  request_id=request_id, user_agent=user_agent, body=body)
+        try:
+            envelope = transport.send(context, method, path, operation=operation, deadline=deadline,
+                                      request_id=request_id, user_agent=user_agent, body=body)
+        except ClientError as error:
+            if generated is not None and generated.access == "write":
+                error.details.update({"workspace_id": context.workspace_id, "operation": operation})
+            raise
     answered = envelope.get("workspace_id")
     # A pinned context accepts a success only from its own workspace; an
     # engine that cannot name one yet may still answer with a failure.
     if context.workspace_id is not None and answered != context.workspace_id and (
         answered is not None or envelope["ok"] is True
     ):
-        raise ClientError(
+        mismatch = ClientError(
             "workspace_mismatch",
             f"Context {context.name!r} is pinned to another workspace than the one that answered.",
-            details={"context": context.name, "expected": context.workspace_id,
+            details={"context": context.name, "expected": context.workspace_id, "workspace_id": context.workspace_id,
                      "answered": answered},
         )
+        if isinstance(retained_key := envelope["meta"].get("idempotency_key"), str):
+            mismatch.idempotency_key = retained_key
+            mismatch.details["idempotency_key"] = retained_key
+        raise mismatch
     if target is not None and generated is not None and envelope["ok"] is True:
         command = generated
 
@@ -362,6 +385,8 @@ def _live(args: argparse.Namespace, request_id: str) -> dict[str, Any]:
     meta = envelope.get("meta")
     if isinstance(meta, dict):
         meta["context"] = {"name": context.name, "url": context.url, "discovery": "configured"}
+        if generated is not None and generated.access == "write" and not generated.keyed:
+            meta["expected_workspace"] = context.workspace_id
     return envelope
 
 
@@ -453,7 +478,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     # argparse prints --help to sys.stdout itself.
     sys.stdout = guarded
     try:
-        status = run(arguments, stdout=cast(TextIO, guarded), stderr=sys.stderr, environ=dict(os.environ))
+        with interrupt.install():
+            status = run(arguments, stdout=cast(TextIO, guarded), stderr=sys.stderr, environ=dict(os.environ))
     except SystemExit as exit_:
         status = exit_.code if isinstance(exit_.code, int) else EXIT_OK
     finally:
