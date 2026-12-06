@@ -88,7 +88,10 @@ Before a write, the client establishes the expected workspace and includes
 `_roleband_workspace=ws_...` in the signed request target. The engine checks it
 before dispatch or receipt lookup, including natural-key operations. Signed
 writes require it; unsigned legacy integrations may omit it. An older engine
-rejects the unfamiliar query field instead of performing the write.
+rejects the unfamiliar query field instead of performing the write; the client
+reports that refusal as `contract_incompatible` and asks for the app to be
+reopened, so its engine matches the command. The command and the engine ship
+together in the app, and no version check stands between them.
 `--expected-workspace WORKSPACE` pins one invocation and cannot override a
 different context pin. When retrying an uncertain keyed write, keep both its
 `meta.idempotency_key` and its expected workspace (`meta.expected_workspace` on
