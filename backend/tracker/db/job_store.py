@@ -20,7 +20,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import case, delete, func, select, text, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.db.models import JobRequest, JobRun, JobStatus
@@ -317,7 +317,7 @@ async def latest_runs(session: AsyncSession) -> dict[str, JobRun]:
     """The most recently started run of every key."""
     rows = await session.scalars(
         select(JobRun)
-        .distinct(JobRun.key)
+        .ext(distinct_on(JobRun.key))
         .order_by(JobRun.key, JobRun.started_at.desc(), JobRun.id.desc())
     )
     return {row.key: row for row in rows}
@@ -347,7 +347,7 @@ async def oldest_triggers(session: AsyncSession) -> dict[str, str | None]:
     scheduled evaluation asked for waits for mains, one the user asked for does not."""
     rows = await session.execute(
         select(JobRequest.key, JobRequest.args["trigger"].astext)
-        .distinct(JobRequest.key)
+        .ext(distinct_on(JobRequest.key))
         .where(JobRequest.state == QUEUED)
         .order_by(JobRequest.key, JobRequest.id)
     )

@@ -63,7 +63,7 @@ class PromotionResult:
 
 async def candidates_stmt(
     session: AsyncSession, *, now: datetime | None = None,
-) -> Select[tuple[PostingInventory]]:
+) -> Select[PostingInventory]:
     """Inventory rows the saved scope admits that `jobs` does not hold, newest
     sighting first, unlimited. The one query promotion and the save preview
     read, so the preview counts what the save admits.
@@ -82,7 +82,7 @@ async def candidates_stmt(
 
 def not_held_stmt(
     gate: ColumnElement[bool], *, now: datetime | None = None,
-) -> Select[tuple[PostingInventory]]:
+) -> Select[PostingInventory]:
     """Inventory rows `gate` admits, by the rules `candidates_stmt` admits
     by, that `jobs` does not hold. `gate` reads `PostingInventory`."""
     return (

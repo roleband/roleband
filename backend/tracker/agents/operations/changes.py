@@ -762,6 +762,7 @@ async def _due(session: AsyncSession, position: _Position, cluster: str, *, limi
             ),
         )
         for step_id, job_id, due, company in (await session.execute(statement)).all()
+        if due is not None
     ]
 
 

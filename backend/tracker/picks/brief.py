@@ -22,10 +22,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from math import ceil
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 
 from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, field_validator
-from sqlalchemy import delete, func, select
+from sqlalchemy import CursorResult, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.db.models import PickBrief, PickRun
@@ -505,4 +505,4 @@ async def remove_all(session: AsyncSession) -> int:
     Only the person's own Remove calls this."""
     await lock_picks(session)
     removed = await session.execute(delete(PickBrief))
-    return removed.rowcount or 0
+    return cast(CursorResult[Any], removed).rowcount or 0
