@@ -59,7 +59,7 @@ from tracker.config import get_settings
 from tracker.db.session import get_session_factory
 from tracker.platform import preparation
 from tracker.platform.browser_port import SESSION_ENV as PORT_SESSION_ENV
-from tracker.platform.local_http import SESSION_ENV, Authority, origin, required
+from tracker.platform.local_http import SESSION_ENV, Authority, origin, required, serving_tls
 from tracker.platform.paths import DASHBOARD_DIST, DATA_DIR, PACING_DIR, PACKAGED
 from tracker.platform.ratelimit import enable_shared_pacing
 from tracker.profiles.seed import ensure_company_profiles
@@ -122,7 +122,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
             raise ValueError("Authenticated Windows startup requires the exclusive HTTP server")
         settings = get_settings()
         authority = Authority(DATA_DIR, origin(settings.api_host, settings.api_port),
-                              engine_session=os.environ.get(SESSION_ENV) == "1")
+                              engine_session=os.environ.get(SESSION_ENV) == "1", tls=serving_tls())
     app.state.local_authority = authority
     try:
         async with _engine_lifespan(app):
