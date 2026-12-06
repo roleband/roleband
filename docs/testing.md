@@ -151,7 +151,10 @@ Packaging tool changes run `python -m unittest discover -s launcher/windows/Tool
 assembly refuses tracked edits, untracked files and ignored files in the engine
 sources, a release identity that is not RoleBand's own package and publisher on the
 shared feed with a spare key, and a trial identity for that feed or another package,
-and never gives a trial the release identity. `Package.ps1` refuses a bundle edited,
+and never gives a trial the release identity. `runtime-lock.txt` must agree, name for
+name and version for version, with `backend/requirements.txt` and
+`backend/constraints/windows-x86_64.txt`, and hash every wheel; the lock resolves only on
+Windows, so a backend pin change also reruns `Tools/lock_runtime.py` there. `Package.ps1` refuses a bundle edited,
 extended or trimmed after assembly, one naming no channel or two, and a release
 without its publisher, and can package the same bundle again. `identity.py check`
 refuses a certificate that is not the committed one, lacks its private key, names
