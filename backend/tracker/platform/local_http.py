@@ -37,7 +37,8 @@ BROWSER_SESSIONS = 32
 #: Set by the desktop supervisor for its API: adopt the engine's browser address and keys.
 SESSION_ENV = "ROLEBAND_ENGINE_SESSION"
 #: The exact hostname a Windows engine serves HTTPS for, given by the native host. Without it, or with an identity
-#: that cannot be served, the engine serves plain HTTP at a random address as before.
+#: that cannot be served, the engine serves plain HTTP: at `RELEASE_HOST` for an installed release, at its random
+#: instance host for trials and source runs.
 TLS_HOST_ENV = "ROLEBAND_TLS_HOST"
 _ISSUER_LIMIT = 4096
 _CERTIFICATE = re.compile(r"-----BEGIN CERTIFICATE-----\n[A-Za-z0-9+/=\n]+-----END CERTIFICATE-----\n")
