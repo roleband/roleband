@@ -9,18 +9,39 @@ as the engine's own address.
 from __future__ import annotations
 
 import argparse
+import asyncio
 import base64
 import json
+import logging
 import os
 import socket
+import ssl
 import sys
 import time
 from contextlib import ExitStack
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Protocol
 
 import uvicorn
 
-from tracker.platform.local_http import origin
+from tracker.platform.local_http import TLS_HOST_ENV, Tls, origin, serve_tls
+
+logger = logging.getLogger(__name__)
+
+
+class ServedIdentity(Protocol):
+    """A TLS identity as this server uses it (`windows_tls.ServingIdentity`, which exists only on Windows)."""
+
+    host: str
+    context: ssl.SSLContext
+
+    def issuer_pem(self) -> str: ...
+
+    def refresh(self, now: datetime) -> None: ...
+
+    def reload(self, now: datetime) -> bool: ...
+
 
 #: Set by the supervisor: wait for its socket instead of binding the port.
 SHARED_ENV = "ROLEBAND_HTTP_SHARED_LISTENER"
@@ -28,6 +49,8 @@ SHARED_ENV = "ROLEBAND_HTTP_SHARED_LISTENER"
 HANDOFF_SECONDS = 30.0
 #: WSAPROTOCOL_INFOW, which `socket.share` produces, is well under this.
 _HANDOFF_LIMIT = 4096
+#: How often a serving API renews its leaf if due and takes it. Renewal starts a month before expiry.
+RENEW_EVERY_SECONDS = 6 * 3600.0
 _PAIR_PREFIX = b"RoleBand sockets 1\n"
 
 
@@ -175,6 +198,49 @@ def server_config(host: str, port: int) -> uvicorn.Config:
     return uvicorn.Config("tracker.api.app:app", host=host, port=port, access_log=False, proxy_headers=False)
 
 
+def tls_directory(data: Path) -> Path:
+    """The account's TLS identity, kept with its retained state so updates and reinstalls keep the issuer it trusts."""
+    return data / "tls"
+
+
+def serving_identity(data: Path, now: datetime) -> ServedIdentity | None:
+    """The identity this API process serves HTTPS with, or None for plain HTTP: when the native host asks for none, or
+    the one it asks for cannot be served now. Whatever the reason, the engine keeps answering."""
+    host = os.environ.get(TLS_HOST_ENV)
+    if not host or sys.platform != "win32":
+        return None
+    from tracker.platform.windows_tls import ServingIdentity, Store
+
+    try:
+        return ServingIdentity(Store(tls_directory(data), host), now)
+    except (OSError, ValueError, ssl.SSLError) as error:
+        # The reasons are codes or paths, never key material.
+        logger.warning("The engine serves plain HTTP: its TLS identity cannot be served (%s)", error)
+        return None
+
+
+async def keep_renewed(identity: ServedIdentity, every: float = RENEW_EVERY_SECONDS) -> None:
+    """Renew the leaf when due and serve it from the same context, so no client sees the engine stop answering."""
+    while True:
+        await asyncio.sleep(every)
+        try:
+            now = datetime.now(UTC)
+            await asyncio.to_thread(identity.refresh, now)
+            # On the loop's own thread, between handshakes, which read the context.
+            if identity.reload(now):
+                logger.info("The engine serves its renewed TLS certificate")
+        except (OSError, ValueError, ssl.SSLError):
+            logger.warning("The engine's TLS certificate could not be renewed; it serves the current one", exc_info=True)
+
+
+async def _serve(server: uvicorn.Server, listeners: list[socket.socket], identity: ServedIdentity) -> None:
+    renewal = asyncio.create_task(keep_renewed(identity))
+    try:
+        await server.serve(sockets=listeners)
+    finally:
+        renewal.cancel()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1")
@@ -197,7 +263,17 @@ def main() -> None:
         if os.environ.get(SESSION_ENV):
             _check_pair(listeners, args.port)
         os.environ["ROLEBAND_HTTP_EXCLUSIVE"] = "1"
-        uvicorn.Server(server_config(args.host, args.port)).run(sockets=list(listeners))
+        config = server_config(args.host, args.port)
+        identity = serving_identity(DATA_DIR, datetime.now(UTC))
+        if identity is None:
+            uvicorn.Server(config).run(sockets=list(listeners))
+            return
+        serve_tls(Tls(identity.host, identity.issuer_pem()))
+        # Once loaded, the context is uvicorn's own: every listener serves it, and a renewal changes it in place.
+        config.load()
+        config.ssl = identity.context
+        config.setup_event_loop()
+        asyncio.run(_serve(uvicorn.Server(config), list(listeners), identity))
 
 
 if __name__ == "__main__":

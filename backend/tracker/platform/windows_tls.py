@@ -84,6 +84,13 @@ class Store:
         identity.require_current(now)
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.minimum_version = ssl.TLSVersion.TLSv1_2
+        self.load_chain(context, identity)
+        return context
+
+    def load_chain(self, context: ssl.SSLContext, identity: Identity) -> None:
+        """Load the identity's leaf and key into `context` through a private file that goes once OpenSSL has read it.
+
+        A live server context takes them too: handshakes after the load present the new leaf."""
         path = self.directory / (".server-" + uuid.uuid4().hex + ".pem")
         try:
             with path.open("xb") as stream:
@@ -94,4 +101,47 @@ class Store:
             context.load_cert_chain(path)
         finally:
             path.unlink(missing_ok=True)
-        return context
+
+
+def prepare(store: Store, now: datetime) -> Identity:
+    """The identity an engine starts with: created on the account's first start, otherwise renewed if due.
+
+    The directory marks that creation began. A record missing or damaged inside it needs explicit repair, so a
+    browser that trusts the issuer is never handed a new one silently."""
+    if not store.directory.exists():
+        return store.create(now)
+    return store.refresh(now)
+
+
+class ServingIdentity:
+    """The TLS context one API process serves with, and the identity loaded into it. A renewed leaf is taken into the
+    same context, so the engine keeps answering through a renewal."""
+
+    def __init__(self, store: Store, now: datetime) -> None:
+        self.store = store
+        self.host = store.host
+        self.identity = store.load()
+        self.identity.require_current(now)
+        self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        self.context.minimum_version = ssl.TLSVersion.TLSv1_2
+        store.load_chain(self.context, self.identity)
+
+    def reload(self, now: datetime) -> bool:
+        """Take the committed leaf if it is not the one served; whether it changed. Clients pin the issuer, so a
+        different one is refused rather than served."""
+        identity = self.store.load()
+        identity.require_current(now)
+        if identity.issuer_fingerprint != self.identity.issuer_fingerprint:
+            raise IdentityUnavailable("issuer_changed")
+        if identity.leaf_fingerprint == self.identity.leaf_fingerprint:
+            return False
+        self.store.load_chain(self.context, identity)
+        self.identity = identity
+        return True
+
+    def refresh(self, now: datetime) -> None:
+        """Renew the committed leaf if due; `reload` serves it."""
+        self.store.refresh(now)
+
+    def issuer_pem(self) -> str:
+        return self.identity.material()["issuer_certificate"]

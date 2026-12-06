@@ -9,14 +9,17 @@ silently would also lose the connection to the person's existing browser trust.
 
 ## Decision
 
-The identity library is separate from application startup and certificate-store
-enrollment. It changes neither the current HTTP transport nor its random browser
-origin. A caller supplies an explicit absolute private directory and either
-`roleband.localhost` or `roleband-trial-<32-hex>.localhost`. Native integration must
-derive that choice from the package's validated release/trial identity.
+The identity library is separate from certificate-store enrollment. An engine
+uses it only when the native host names a hostname in `ROLEBAND_TLS_HOST`; without
+one it serves plain HTTP at its random origin ([decision 0003](0003-windows-local-http.md)).
+The hostname is `roleband.localhost` or `roleband-trial-<32-hex>.localhost`, and
+native integration derives it from the package's validated release/trial identity.
+The identity lives in the account's retained state (`tls/`), so updates and
+reinstalls keep the issuer the account trusted.
 
 An identity uses a separate RSA-2048/SHA-256 issuer and server key. The issuer is
-valid for 1825 days, has CA path length zero, server-authentication-only EKU and
+valid for 7300 days (20 years), so an account is asked to trust it once and the
+issuer-expiry repair does not arise in an install's life. It has CA path length zero, server-authentication-only EKU and
 critical name constraints permitting its DNS name, excluding child names and
 excluding every IPv4/IPv6 address. Leaves contain exactly that DNS SAN, server-only
 EKU and no CA capability. They last at most 90 days and never outlive their issuer.
@@ -40,14 +43,29 @@ failure after rename can have committed, so the next attempt rereads the snapsho
 Uncommitted private staging files may remain after process death.
 
 TLS contexts load a committed leaf/key snapshot through a unique private PEM file,
-which is removed after OpenSSL loads it. Existing contexts retain their snapshot;
-creating a fresh context reads the latest committed identity. This does not revoke
-existing TLS sessions or rotate a live server's context automatically.
+which is removed after OpenSSL loads it.
+
+Desktop startup creates the identity on the account's first start, when its
+directory does not exist, and otherwise renews a due leaf before the API starts. A
+record missing or damaged inside an existing directory needs repair. Each API
+process loads the leaf into one server context on the retained sockets. Every six
+hours it renews a due leaf and loads it into that same context: handshakes after
+the load present it, existing sessions keep theirs. It does not restart for a
+renewal, which the native host's health watch would read as a failed engine. A
+committed record naming another issuer is refused, not served. An identity that
+cannot be served leaves that API process on plain HTTP at its random origin.
+
+Discovery format 2 names the `https://<hostname>:<port>` origin and the issuer
+certificate. Clients dial the numeric loopback with the hostname as SNI, verify the
+chain against that issuer alone (not the system store) and the exact hostname, then
+the request and response proofs of decision 0003. Format 1 is a plain-HTTP engine
+and stays readable.
 
 ## Consequences
 
-First creation is explicit and refuses any existing record, including corruption.
-Read, renewal and context loading never create a new issuer or modify OS trust.
+First creation refuses any existing record, including corruption, and happens only
+at the account's first start. Read, renewal and context loading never create a new
+issuer or modify OS trust.
 Native setup/repair must check the exact issuer fingerprint in the interactive
 account's trust store, obtain deliberate enrollment/repair consent, and track
 owned trust separately. Ordinary package uninstall may retain that trust.
@@ -63,7 +81,10 @@ installed-browser and signed-package acceptance before production activation.
 Tests cover offline renewal across a year, inactivity, expiry and clock refusal,
 actual fresh TLS handshakes, broad/child/IP/purpose rejection, account and hostname
 binding, concurrent-writer refusal, storage failure, real Windows rename denial
-and process termination on either side of publication. Power loss, actual full
+and process termination on either side of publication. They also cover creation on
+the first start only, a live context taking a renewed leaf, and the real API serving
+HTTPS to clients pinning the issuer, refused by a client pinning another, and
+falling back to plain HTTP. Power loss, actual full
 disk, two standard accounts, trust repair and live native/engine integration remain
 separate acceptance checks.
 

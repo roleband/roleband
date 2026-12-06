@@ -219,6 +219,33 @@ def test_discovery_refuses_external_or_malformed_endpoints(tmp_path):
         authority.close()
 
 
+def test_https_discovery_names_the_exact_engine_hostname_and_the_issuer_to_pin(tmp_path):
+    from datetime import UTC, datetime
+
+    from tracker.platform.local_http import Tls
+    from tracker.platform.local_tls import Identity
+
+    issuer = Identity.create("roleband.localhost", datetime.now(UTC)).material()["issuer_certificate"]
+    authority = Authority(tmp_path / "state", "http://127.0.0.1:58329", tls=Tls("roleband.localhost", issuer))
+    try:
+        client = Client(tmp_path / "state")
+        assert (client.endpoint, client.host) == ("https://roleband.localhost:58329", "roleband.localhost")
+        assert authority.issue_ticket()["url"].startswith("https://roleband.localhost:58329/#roleband=")
+        path = authority.path
+        record = json.loads(path.read_bytes())
+        assert (record["format"], record["issuer"]) == (2, issuer)
+        undecodable = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"
+        for change in ({"origin": "https://example.localhost:58329"}, {"origin": "http://roleband.localhost:58329"},
+                       {"origin": "https://roleband.localhost:58329/"}, {"origin": "https://a.roleband.localhost:58329"},
+                       {"issuer": None}, {"issuer": "not a certificate"}, {"issuer": undecodable},
+                       {"issuer": issuer * 4}, {"instance": None}, {"format": 3}):
+            path.write_text(json.dumps({**record, **change}), encoding="utf-8")
+            with pytest.raises(ValueError):
+                Client(tmp_path / "state")
+    finally:
+        authority.close()
+
+
 @pytest.mark.parametrize("forged_body", [False, True])
 def test_native_client_refuses_a_foreign_listener_without_sending_a_reusable_secret(tmp_path, forged_body):
     seen = []

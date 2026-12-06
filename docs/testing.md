@@ -43,8 +43,12 @@ checks installed-file permissions, publisher trust and the release lifecycle.
 Local TLS identity tests exercise offline key renewal, expiry and clock refusal,
 fresh verified OpenSSL handshakes and negative DNS/IP/purpose certificates. Windows
 storage tests use real private ACLs, exclusive leases, rename denial and publisher
-termination around the atomic commit. Storage exhaustion is fault-injected; these
-tests do not fill the disk, enroll OS trust, or enable the new browser origin.
+termination around the atomic commit. A served context is checked to present a
+renewed leaf without a new server, and `test_windows_http_engine.py` starts the real
+API asked for HTTPS: issuer-pinned clients reach it, a client pinning another issuer
+is refused, and an identity it cannot serve leaves it on plain HTTP. Storage
+exhaustion is fault-injected; these tests do not fill the disk, enroll OS trust, or
+open the HTTPS origin in a browser.
 
 `test_windows_ports.py` checks real exclusive IPv4/IPv6 ownership, IPv4 alone only
 where `::1` cannot be bound (simulated) and never where it is merely busy,

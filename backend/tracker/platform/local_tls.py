@@ -13,7 +13,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID, SignatureAlgorithmOID
 
-ISSUER_LIFETIME = timedelta(days=5 * 365)
+#: Long enough that the issuer the account trusted once is never due for repair in an install's life.
+ISSUER_LIFETIME = timedelta(days=20 * 365)
 LEAF_LIFETIME = timedelta(days=90)
 RENEW_BEFORE = timedelta(days=30)
 CLOCK_ALLOWANCE = timedelta(minutes=5)

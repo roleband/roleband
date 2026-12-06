@@ -296,3 +296,71 @@ def test_process_death_cannot_publish_half_a_certificate_and_key(store, tmp_path
             process.wait(timeout=5)
         process.stdout.close()
         process.stderr.close()
+
+
+def test_an_engine_creates_its_identity_on_the_first_start_only(store):
+    from tracker.platform.local_tls import IdentityUnavailable
+    from tracker.platform.windows_tls import prepare
+
+    now = datetime.now(UTC)
+    first = prepare(store, now)
+    assert prepare(store, now + timedelta(days=1)).issuer_fingerprint == first.issuer_fingerprint
+    renewed = prepare(store, now + timedelta(days=61))
+    assert (renewed.issuer_fingerprint, renewed.leaf_fingerprint != first.leaf_fingerprint) == (first.issuer_fingerprint, True)
+    # A record gone from a directory that held one is repair: a new issuer would not be the one the browser trusts.
+    store.record.unlink()
+    with pytest.raises(IdentityUnavailable, match="identity_missing"):
+        prepare(store, now + timedelta(days=62))
+    assert not store.record.exists()
+
+
+def served_leaf(context):
+    """The SHA-256 of the leaf a fresh handshake on `context` presents."""
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen()
+    listener.settimeout(5)
+
+    def answer():
+        try:
+            tcp, _ = listener.accept()
+            with context.wrap_socket(tcp, server_side=True) as stream:
+                stream.recv(1)
+        except (OSError, ssl.SSLError):
+            pass
+
+    thread = threading.Thread(target=answer)
+    thread.start()
+    client = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    client.check_hostname, client.verify_mode = False, ssl.CERT_NONE
+    try:
+        with socket.create_connection(listener.getsockname(), timeout=5) as tcp, \
+                client.wrap_socket(tcp, server_hostname=HOST) as stream:
+            return hashlib.sha256(stream.getpeercert(binary_form=True)).hexdigest()
+    finally:
+        thread.join(5)
+        listener.close()
+
+
+def test_a_serving_context_takes_a_renewed_leaf_without_a_new_server(store, tmp_path):
+    from tracker.platform import windows_fs
+    from tracker.platform.local_tls import IdentityUnavailable
+    from tracker.platform.windows_tls import ServingIdentity, Store
+
+    now = datetime.now(UTC)
+    first = store.create(now)
+    serving = ServingIdentity(store, now)
+    assert served_leaf(serving.context) == first.leaf_fingerprint
+    assert serving.reload(now) is False
+    later = now + timedelta(days=61)
+    serving.refresh(later)
+    renewed = store.load()
+    assert serving.reload(later) is True
+    assert served_leaf(serving.context) == renewed.leaf_fingerprint != first.leaf_fingerprint
+    # Clients pin the issuer, so a record naming another is refused and the served leaf stays.
+    other = Store(tmp_path / "other", HOST)
+    other.create(now)
+    windows_fs.publish(store.record, windows_fs.read_private(other.record, 32768))
+    with pytest.raises(IdentityUnavailable, match="issuer_changed"):
+        serving.reload(later)
+    assert served_leaf(serving.context) == renewed.leaf_fingerprint
