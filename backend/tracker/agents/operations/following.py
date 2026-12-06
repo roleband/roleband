@@ -34,6 +34,7 @@ nothing is recorded as agreed that the person was not shown.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field
@@ -60,6 +61,7 @@ from tracker.company_store import (
 )
 from tracker.db.models import TrackedCompany
 from tracker.db.queries.companies import open_counts_by_company
+from tracker.workflows import scheduler
 from tracker.workflows.company_follow import Applied, apply_selection
 
 _IDENTIFIER: JsonDict = {"x-text": "identifier"}
@@ -225,11 +227,16 @@ def _found(slug: str, name: str, row: TrackedCompany | None, rank: int, open_rol
 
 
 async def find(session: AsyncSession, params: CompanyFindInput) -> CompanyFindResult:
+    return await search(session, params.query, limit=params.limit)
+
+
+async def search(session: AsyncSession, query: str, *, limit: int) -> CompanyFindResult:
     """Best match first (`_match`); at the same match, a company RoleBand
     names (the catalog and the tracked rows) before the directory's, followed
     before not, then names A to Z and the directory in its own order, most
-    linked first."""
-    needle = fold(params.query)
+    linked first. Takes any words, not only what `companies.find` accepts:
+    preflight reads the brief's company names through it."""
+    needle = fold(query)
     if len(needle) < 2:
         return CompanyFindResult(total=0, companies=[])
     tracked = {row.slug: row for row in await get_tracked_companies(session)}
@@ -253,7 +260,7 @@ async def find(session: AsyncSession, params: CompanyFindInput) -> CompanyFindRe
     named.sort(key=lambda hit: hit[1].name.casefold())
 
     seen = {hit.slug for _, hit in named} | hidden
-    listed, listed_total = search_directory(params.query, limit=params.limit + len(seen))
+    listed, listed_total = search_directory(query, limit=limit + len(seen))
     others: list[tuple[int, FoundCompany]] = []
     for entry in listed:
         if entry.slug in seen:
@@ -270,7 +277,7 @@ async def find(session: AsyncSession, params: CompanyFindInput) -> CompanyFindRe
     # The directory counts the companies it shares with the named ones too.
     shared = sum(1 for company in listed if company.slug in seen)
     total = len(named) + max(listed_total - shared, len(others))
-    return CompanyFindResult(total=total, companies=[entry[4] for entry in ranked[: params.limit]])
+    return CompanyFindResult(total=total, companies=[entry[4] for entry in ranked[:limit]])
 
 
 # --- companies.follow ------------------------------------------------------- #
@@ -304,10 +311,11 @@ class CompanyFollowResult(Shape):
     #: changed but a scan choice the call named; `needs_source`: followed, but
     #: RoleBand has no reader for its careers site yet, so no scan starts.
     status: Literal["followed", "already_followed", "needs_source"] = Field(json_schema_extra=_CODE)
-    #: When its roles are first read: `now` (a scan is asked as this call
-    #: commits), `on_schedule` (it was already followed and is read with the
-    #: rest), `on_request` (it was already followed and is read only when the
-    #: person asks), `when_readable` (once a reader exists for its site).
+    #: When its roles are next read: `now` (a read of it starts as this call
+    #: commits), `on_schedule` (with the rest: it was followed or read before,
+    #: or its source is paused or cooling down), `on_request` (only when the
+    #: person asks),
+    #: `when_readable` (once a reader exists for its site).
     first_scan: Literal["now", "on_schedule", "on_request", "when_readable"] = Field(json_schema_extra=_CODE)
     #: False when it was already followed.
     changed: bool
@@ -503,8 +511,9 @@ async def follow(session: AsyncSession, params: CompanyFollowInput, outcome: Fol
         followed=True,
         status=status,
         first_scan=(
-            "when_readable" if not readable else "now" if not was_followed
-            else "on_request" if directed and not followed.scan_on_schedule else "on_schedule"
+            "when_readable" if not readable
+            else await _next_read(session, followed, directed=directed, started=not was_followed,
+                                  agreed=bool(agreements))
         ),
         changed=not was_followed or rescheduled,
         agreement=agreements[0].text if agreements else None,
@@ -519,6 +528,30 @@ async def follow(session: AsyncSession, params: CompanyFollowInput, outcome: Fol
         ),
     )
     return outcome.result
+
+
+async def _next_read(
+    session: AsyncSession, row: TrackedCompany, *, directed: bool, started: bool, agreed: bool,
+) -> Literal["now", "on_schedule", "on_request"]:
+    """When the scans the route asks for after the commit
+    (`tracker.api.follow_scans.start_collecting`) read this readable company.
+
+    A directed company is read through the read a follow or a new agreement
+    queues: at once, or when its provider's cooldown ends; a refused provider
+    queues none. Any other company is read at once only through the
+    first-scan drain, which takes it only while it has never been read, and
+    not while its provider waits; an agreement just recorded can let in one
+    that was followed before it."""
+    now = datetime.now(UTC)
+    waits = await scheduler.reads_wait(
+        session, row.adapter or "", now, company=row.slug, consent=row.consent_fingerprint,
+    )
+    if directed and (started or agreed) and waits != "refused":
+        return "now" if waits is None else "on_schedule"
+    if (not directed and (started or agreed) and waits is None
+            and await scheduler.in_first_scan_drain(session, row.slug, now)):
+        return "now"
+    return "on_request" if directed and not row.scan_on_schedule else "on_schedule"
 
 
 def _build_a_reader(row: TrackedCompany) -> list[NextAction]:

@@ -582,10 +582,9 @@ async def _suggestions(
 
 async def _resolved(session: AsyncSession, name: str) -> tuple[FoundCompany | None, list[FoundCompany]]:
     """The one company `name` names by its name or an alias, else None with
-    the nearest candidates."""
-    if len(following.fold(name)) < 2:
-        return None, []
-    found = (await following.find(session, following.CompanyFindInput(query=name, limit=CANDIDATES))).companies
+    the nearest candidates. Any name the brief takes is searched, even one
+    `companies.find` would refuse."""
+    found = (await following.search(session, name, limit=CANDIDATES)).companies
     exact = [company for company in found if company.match in following.EXACT]
     named = [company for company in exact if company.match == "name"] or exact
     if len(named) == 1:
