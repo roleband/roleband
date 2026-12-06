@@ -500,7 +500,10 @@ async def upsert_job(
         # whatever the sighting carries: the posting sweep can close a posting
         # the listing never held, and a listing that sees it must reopen what is
         # closed now, not what was closed when the company was loaded.
-        locked = ["status"]
+        # The closure fields too: a copy loaded open holds them as None, and
+        # assigning None to an attribute already None writes nothing, which
+        # would leave the stored closing's date and basis on a reopened row.
+        locked = ["status", "closed_at", "closure_basis", "closure_run_id"]
         if e.raw.source_facts is not None:
             # A posting-page read may also have written the form, pay tiers or
             # a failure since, and the merge below writes the whole field, so it

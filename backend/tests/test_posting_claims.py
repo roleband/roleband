@@ -713,6 +713,8 @@ async def test_a_sighting_without_source_facts_still_reopens_a_posting_the_sweep
     run = ScrapeRun(started_at=_now(), status="running")
     db_session.add(run)
     await db_session.commit()
+    # Loaded whole, as the scan loads a company: the closing's fields are None.
+    await db_session.refresh(job)
 
     # The scan loaded the company while the posting was open; the sweep, in
     # its own session, closes it and commits before the scan's write reaches it.
@@ -721,10 +723,17 @@ async def test_a_sighting_without_source_facts_still_reopens_a_posting_the_sweep
     async with async_sessionmaker(bind=db_session.bind, expire_on_commit=False, class_=AsyncSession)() as sweep:
         stored = await sweep.get(Job, job.id)
         stored.status, stored.closed_at = "closed", _now()
+        stored.closure_basis = ClosureBasis.PROVIDER_STATED_NOT_LISTED.value
         await sweep.commit()
     assert job.status == "open", "the scan's copy is stale"
 
     reopened, _ = await upsert_job(db_session, run, enriched, {job.dedupe_key: job})
+    await db_session.commit()
     assert reopened.status == "open" and reopened.closed_at is None
+    async with async_sessionmaker(bind=db_session.bind, expire_on_commit=False, class_=AsyncSession)() as fresh:
+        stored = await fresh.get(Job, job.id)
+        assert (stored.status, stored.closed_at, stored.closure_basis) == ("open", None, None), (
+            "the committed row carries no closing's date or basis"
+        )
     events = (await db_session.scalars(select(JobLifecycleEvent).where(JobLifecycleEvent.job_id == job.id))).all()
     assert "reopened" in {event.event_type for event in events}
