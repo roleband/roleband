@@ -35,6 +35,7 @@ from tracker.notifications.store import (
     generate_notifications,
     generate_sync_result_notification,
     generate_sync_started_notification,
+    notify_closings,
     update_sync_progress,
 )
 from tracker.notifications.top_picks import generate_top_pick_notifications, reconcile_picks_stalled
@@ -58,6 +59,7 @@ __all__ = [
     "generate_daily_digest",
     "generate_notifications",
     "generate_pursuit_due_notifications",
+    "notify_closings",
     "overdue_pursuit_clause",
     "reconcile_picks_stalled",
     "generate_sync_result_notification",

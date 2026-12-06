@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from sqlalchemy import delete, select, text
@@ -162,6 +163,96 @@ async def update_sync_progress(session: AsyncSession, run_id: int, progress: dic
     )
 
 
+async def _notify_events(
+    session: AsyncSession,
+    selector,
+    *,
+    tracked: set[int],
+    names: dict[str, str],
+    run_id: int | None,
+) -> int:
+    """Classify the lifecycle events `selector` picks, and write a notification
+    for each one a tracked role earns. The one place an event becomes a row,
+    whichever way it was reached: a scan run's events (`generate_notifications`)
+    or the closings a run did not see (`notify_closings`).
+
+    Per-role events are for tracked roles only (`classify_event`), so only
+    theirs load, with only the columns a notification names: a first scan
+    after Follow all opens thousands of roles and tracks a handful.
+    """
+    if not tracked:
+        return 0
+    rows = (
+        await session.execute(
+            select(JobLifecycleEvent, Job)
+            .join(Job, Job.id == JobLifecycleEvent.job_id)
+            .where(selector, JobLifecycleEvent.job_id.in_(sorted(tracked)))
+            .options(load_only(Job.id, Job.company, Job.title, Job.total_days_open, Job.lineage_role))
+            .order_by(JobLifecycleEvent.id.asc())
+        )
+    ).all()
+    # A tracked posting that closed while its role stays listed at other places
+    # is not a closed role. Asked once for the closings read.
+    elsewhere = await still_listed_elsewhere(
+        session,
+        (job.id for event, job in rows if event.event_type == "closed" and job.id in tracked),
+    )
+    attempted = 0
+    for event, job in rows:
+        classified = classify_event(
+            event.event_type,
+            event.detail or {},
+            job,
+            job.id in tracked,
+            lineage_role=job.lineage_role,
+            listed_elsewhere=[
+                (p.id, (p.cities or p.locations or ("",))[0])
+                for p in elsewhere.get(job.id, ())
+            ]
+            if event.event_type == "closed"
+            else (),
+            names=names,
+        )
+        if classified is None:
+            continue
+        attempted += 1
+        await _insert_notification(
+            session,
+            {
+                "created_at": event.created_at,
+                "priority": classified.priority,
+                "category": classified.category,
+                "title": classified.title,
+                "body": classified.body,
+                "job_id": classified.job_id or job.id,
+                "run_id": run_id,
+                "source_type": "event",
+                "source_id": event.id,
+                "meta": classified.meta or {},
+            },
+        )
+    return attempted
+
+
+async def notify_closings(session: AsyncSession, event_ids: Sequence[int]) -> int:
+    """Notify the closings that no scan run saw: the events a settled claim
+    wrote (`repo.close_provider_stated`), which carry no `run_id`.
+
+    The same classification a scan's closing gets, including the rule that a
+    posting closing while its role stays listed elsewhere is not a closed role.
+    Only closing events are taken, so no other kind can ride in on an id.
+    """
+    if not event_ids:
+        return 0
+    return await _notify_events(
+        session,
+        (JobLifecycleEvent.id.in_(list(event_ids))) & (JobLifecycleEvent.event_type == "closed"),
+        tracked=await tracked_job_ids(session),
+        names=await display_names(session),
+        run_id=None,
+    )
+
+
 async def generate_notifications(
     session: AsyncSession,
     run: ScrapeRun,
@@ -191,69 +282,14 @@ async def generate_notifications(
     # Every row this pass writes names a company as the user follows it
     # (`tracked_company.display`), read once for the whole pass.
     names = await display_names(session)
-    # Per-role events are for tracked roles only (`classify_event`), so only
-    # theirs load, with only the columns a notification names: a first scan
-    # after Follow all opens thousands of roles and tracks a handful.
-    rows = (
-        (
-            await session.execute(
-                select(JobLifecycleEvent, Job)
-                .join(Job, Job.id == JobLifecycleEvent.job_id)
-                .where(JobLifecycleEvent.run_id == run.id, JobLifecycleEvent.job_id.in_(sorted(tracked)))
-                .options(load_only(Job.id, Job.company, Job.title, Job.total_days_open, Job.lineage_role))
-                .order_by(JobLifecycleEvent.id.asc())
-            )
-        ).all()
-        if tracked
-        else []
+    attempted = await _notify_events(
+        session, JobLifecycleEvent.run_id == run.id, tracked=tracked, names=names, run_id=run.id
     )
     # Every event's time, tracked or not: the digest covers each local day the
     # run touched.
     touched_at = (
         await session.scalars(select(JobLifecycleEvent.created_at).where(JobLifecycleEvent.run_id == run.id))
     ).all()
-
-    # A tracked posting that closed while its role stays listed at other places
-    # is not a closed role. Asked once for the run's closings.
-    elsewhere = await still_listed_elsewhere(
-        session,
-        (job.id for event, job in rows if event.event_type == "closed" and job.id in tracked),
-    )
-
-    attempted = 0
-    for event, job in rows:
-        classified = classify_event(
-            event.event_type,
-            event.detail or {},
-            job,
-            job.id in tracked,
-            lineage_role=job.lineage_role,
-            listed_elsewhere=[
-                (p.id, (p.cities or p.locations or ("",))[0])
-                for p in elsewhere.get(job.id, ())
-            ]
-            if event.event_type == "closed"
-            else (),
-            names=names,
-        )
-        if classified is None:
-            continue
-        attempted += 1
-        await _insert_notification(
-            session,
-            {
-                "created_at": event.created_at,
-                "priority": classified.priority,
-                "category": classified.category,
-                "title": classified.title,
-                "body": classified.body,
-                "job_id": classified.job_id or job.id,
-                "run_id": run.id,
-                "source_type": "event",
-                "source_id": event.id,
-                "meta": classified.meta or {},
-            },
-        )
 
     # Discovery. Recomputed from the whole day, so this converges rather than
     # accumulating across the scheduler's runs of a day, and for every

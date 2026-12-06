@@ -62,6 +62,7 @@ from tracker.schema import (
     LevelConfidence,
     RawJob,
     RoleTrack,
+    SettledClaim,
     WorkplaceType,
     merge_source_facts,
     parse_band,
@@ -1080,6 +1081,47 @@ async def close_missing(
         _add_event(session, run, job, "closed", detail)
         closed += 1
     return closed
+
+
+async def close_provider_stated(session: AsyncSession, job: Job, claim: SettledClaim) -> JobLifecycleEvent | None:
+    """Close one open posting on its provider's own settled word.
+
+    The second writer of `status="closed"`, for the postings no complete
+    listing can speak for (`ClosureBasis.PROVIDER_STATED_NOT_LISTED`). Its only
+    caller is the posting sweep (`workflows/posting_checks`), which decides
+    that none can; this function decides nothing about that and only records
+    what it is handed. A test holds the sole-caller rule.
+
+    No scan run saw this: the event and the row carry no run, so a header's
+    "last scan" is never moved by a read that listed nothing. The evidence goes
+    on the event, where "why was it closed" stays answerable for every closing
+    of a posting that is re-listed and closed again. Returns the event, flushed
+    so it has an id, or None for a posting that is not open (a scan closed it
+    first), which is left exactly as it is.
+    """
+    if job.status != "open":
+        return None
+    now = _now()
+    try:
+        roles = await closing_role_notes(session, [job.id], company=job.company)
+    except Exception:
+        log.warning("closing %s without role notes: the place-set read failed", job.company, exc_info=True)
+        roles = {}
+    detail: dict = {
+        "basis": ClosureBasis.PROVIDER_STATED_NOT_LISTED.value,
+        **claim.as_detail(),
+        **roles.get(job.id, {}),
+    }
+    job.status = "closed"
+    job.closed_at = now
+    job.closure_basis = ClosureBasis.PROVIDER_STATED_NOT_LISTED.value
+    job.closure_run_id = None
+    job.last_seen = job.last_seen or now
+    reset_absence([job])
+    event = JobLifecycleEvent(job_id=job.id, run_id=None, event_type="closed", detail=detail, created_at=now)
+    session.add(event)
+    await session.flush()
+    return event
 
 
 def _add_event(session: AsyncSession, run: ScrapeRun, job: Job, event_type: str, detail: dict) -> None:
