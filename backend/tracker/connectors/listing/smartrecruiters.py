@@ -927,10 +927,13 @@ class SmartRecruitersApiAdapter(_SmartRecruitersBase):
                 continue
             data = resp.json()
             active = data.get("active") if isinstance(data, dict) else None
-            if active is None:
-                # The field the ask rests on is not there: a payload we do not
-                # recognise says nothing about the posting.
-                self.drift.note("posting detail states no 'active'", req=posting.posting_id)
+            if not isinstance(active, bool):
+                # The field the ask rests on is missing, or is not the boolean
+                # the API documents: a payload we do not recognise says nothing
+                # about the posting. A string "false" is truthy in Python, so
+                # reading it loosely would answer LISTED for a posting the
+                # provider just called inactive.
+                self.drift.note("posting detail states no boolean 'active'", req=posting.posting_id)
                 answers[posting.job_id] = PostingAnswer.unknown(at)
             elif active:
                 answers[posting.job_id] = PostingAnswer(

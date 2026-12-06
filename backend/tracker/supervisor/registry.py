@@ -127,10 +127,11 @@ JOBS: tuple[JobSpec, ...] = (
         "posting_checks",
         ("{python}", "-m", "tracker.supervisor.entries", "posting_checks"),
         Every(6 * HOUR),
-        # Nothing the person does starts a read: no `OnRequest`. A pass that a
-        # sleep made it miss is simply the next one, six hours later; nothing
-        # waits on this pass's answer, and a read across a sleep would date its
-        # answers to a moment nobody was watching.
+        # Nothing the person does starts a read: no `OnRequest`. `Every` counts
+        # from the last start, so a slot that passed while the machine slept
+        # runs once on waking rather than being caught up several times over,
+        # and `Power.AWAKE` keeps it out of a maintenance wake, where an answer
+        # would be dated to a moment nobody was watching.
         power=Power.AWAKE,
         gated=True,
         timeout_seconds=30 * MINUTE,

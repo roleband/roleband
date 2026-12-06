@@ -172,12 +172,20 @@ class AshbyAdapter(BaseAdapter):
                         self._deadline.progress()
             tmp.flush()
             tmp.seek(0)
-            served = {
-                str(posting.get("id") or "")
-                for posting in ijson.items(tmp, "jobs.item")
-                if isinstance(posting, dict)
-            }
-            if not served:
+            served: set[str] = set()
+            unreadable = 0
+            for posting in ijson.items(tmp, "jobs.item"):
+                ident = str(posting.get("id") or "") if isinstance(posting, dict) else ""
+                if ident:
+                    served.add(ident)
+                else:
+                    unreadable += 1
+            if unreadable:
+                # A row we could not read could be any posting, so absence from
+                # what we did read is not evidence. What we found is still
+                # there, so presence still answers.
+                self.drift.note("board rows unreadable on check", count=unreadable)
+            if not served and not unreadable:
                 # Positive evidence of an empty board, as `fetch` reads it: the
                 # array present and empty. Anything else is a body we did not
                 # understand, and says nothing about one posting.
@@ -186,22 +194,21 @@ class AshbyAdapter(BaseAdapter):
                     self.drift.note("no 'jobs' array on check")
                     return {}
         at = datetime.now(UTC)
-        return {
-            posting.job_id: PostingAnswer(
-                liveness=(
-                    PostingLiveness.LISTED
-                    if posting.posting_id in served
-                    else PostingLiveness.GONE
-                ),
-                evidence=(
-                    CheckEvidence.LISTED_IN_FEED
-                    if posting.posting_id in served
-                    else CheckEvidence.ABSENT_FROM_FEED
-                ),
-                observed_at=at,
-            )
-            for posting in postings
-        }
+        answers: dict[int, PostingAnswer] = {}
+        for posting in postings:
+            if posting.posting_id in served:
+                answers[posting.job_id] = PostingAnswer(
+                    liveness=PostingLiveness.LISTED,
+                    evidence=CheckEvidence.LISTED_IN_FEED,
+                    observed_at=at,
+                )
+            elif not unreadable:
+                answers[posting.job_id] = PostingAnswer(
+                    liveness=PostingLiveness.GONE,
+                    evidence=CheckEvidence.ABSENT_FROM_FEED,
+                    observed_at=at,
+                )
+        return answers
 
     def _to_rawjob(self, posting: dict) -> RawJob | None:
         if posting.get("isListed") is False:

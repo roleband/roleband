@@ -327,6 +327,13 @@ async def sweep_postings(
                     failures=0,
                 )
                 session.add(row)
+            elif row.provider != item.provider:
+                # The posting is answered for by a different source than the
+                # one its record was built from (a rebinding). A streak is one
+                # provider's evidence about one route: it does not carry over,
+                # and leaving it would also misattribute the measurement.
+                row.provider = item.provider
+                row.gone_streak, row.gone_since, row.failures = 0, None, 0
             apply_answer(row, answer, settings)
             await session.commit()
     logger.info("posting checks: %s", counts)

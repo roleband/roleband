@@ -8,8 +8,10 @@ measurement a closing path has to justify itself against:
   gone, still open     the provider says the posting is not there and the
                        roster still has the row open. The hours since the
                        first such answer is what a settled claim would save.
-  gone, since closed   the roster caught up. The hours it took is the lag the
-                       asks would remove.
+  gone, since closed   the roster caught up after the answer. The hours it took
+                       is the lag the asks would remove. A row the roster closed
+                       BEFORE the first gone answer is counted apart: the asks
+                       would have saved nothing there.
   gone, unreachable    the row's company is not on the scan roster (not
                        followed, or paused), so no listing read will ever close
                        it. These are the postings only this pass can speak for.
@@ -24,6 +26,7 @@ from __future__ import annotations
 import asyncio
 from collections import defaultdict
 from datetime import UTC, datetime
+from statistics import median
 
 from sqlalchemy import select
 
@@ -73,7 +76,11 @@ async def main() -> int:
                 waiting.append((provider, hours))
         elif closed_at is not None:
             hours = _hours(gone_since, closed_at)
-            if hours is not None:
+            if hours is None:
+                continue
+            if hours < 0:
+                counts["closed_before_the_answer"] += 1
+            else:
                 lags.append((provider, hours))
 
     if not rows:
@@ -89,13 +96,17 @@ async def main() -> int:
             f"{counts['roster_behind']} gone while the roster has them open, "
             f"{counts['unreachable_by_roster']} of those at a company no listing reads"
         )
+        if counts["closed_before_the_answer"]:
+            print(
+                f"  {counts['closed_before_the_answer']} were closed by the roster "
+                "before the first gone answer: the asks would have saved nothing there"
+            )
     for name, values in (("still open", waiting), ("closed later", lags)):
         if values:
             hours = sorted(value for _, value in values)
-            middle = hours[len(hours) // 2]
             print(
                 f"hours since the first gone answer, {name}: "
-                f"median {middle}, worst {hours[-1]}, over {len(hours)} postings"
+                f"median {median(hours)}, worst {hours[-1]}, over {len(hours)} postings"
             )
     return 0
 

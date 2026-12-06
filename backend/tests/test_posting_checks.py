@@ -36,6 +36,10 @@ from tracker.workflows.posting_checks import (
     sweep_postings,
 )
 
+#: Several tests build a real adapter. The transport is mocked, and this
+#: refuses an outbound request if ever one is not (`docs/testing.md`).
+pytestmark = pytest.mark.usefixtures("no_escape")
+
 NOW = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
 
 
@@ -236,12 +240,30 @@ async def test_greenhouse_reads_its_posting_route(status, liveness, evidence, mo
     assert (answers[7].liveness, answers[7].evidence) == (liveness, evidence)
 
 
+@pytest.mark.asyncio
+async def test_greenhouse_answers_nothing_when_the_body_is_not_the_posting(monkeypatch):
+    async def handler(request):
+        # A proxy's 200, or a board answering some other posting: neither says
+        # this posting is still there, and reading it as LISTED would clear a
+        # genuine streak.
+        return httpx.Response(200, json={"id": 9999})
+
+    adapter = _adapter("figma", "greenhouse", handler, monkeypatch)
+    async with adapter:
+        answers = await adapter.check_postings([CheckRequest(job_id=7, posting_id="1001")])
+    assert answers[7].liveness is PostingLiveness.UNKNOWN
+
+
 @pytest.mark.parametrize(
     ("body", "liveness", "evidence"),
     [
         ({"active": False}, PostingLiveness.GONE, CheckEvidence.ACTIVE_FALSE),
         ({"active": True}, PostingLiveness.LISTED, CheckEvidence.ACTIVE_TRUE),
         ({"id": "x"}, PostingLiveness.UNKNOWN, CheckEvidence.NO_ANSWER),
+        # "false" is truthy in Python: read loosely it would answer LISTED for
+        # a posting the provider just called inactive.
+        ({"active": "false"}, PostingLiveness.UNKNOWN, CheckEvidence.NO_ANSWER),
+        ({"active": 0}, PostingLiveness.UNKNOWN, CheckEvidence.NO_ANSWER),
     ],
 )
 @pytest.mark.asyncio
@@ -281,6 +303,21 @@ async def test_ashby_answers_for_a_whole_board_from_one_request(monkeypatch):
     assert (answers[3].liveness, answers[3].evidence) == (
         PostingLiveness.GONE, CheckEvidence.ABSENT_FROM_FEED,
     )
+
+
+@pytest.mark.asyncio
+async def test_a_board_row_we_cannot_read_leaves_absence_unanswered(monkeypatch):
+    async def handler(request):
+        return httpx.Response(200, json={"jobs": [{"id": "a", "title": "One"}, None]})
+
+    adapter = _adapter("openai", "ashby", handler, monkeypatch)
+    async with adapter:
+        answers = await adapter.check_postings([
+            CheckRequest(job_id=1, posting_id="a"),
+            CheckRequest(job_id=2, posting_id="b"),
+        ])
+    assert answers[1].liveness is PostingLiveness.LISTED, "what we read is still there"
+    assert 2 not in answers, "the row we could not read could have been this posting"
 
 
 @pytest.mark.parametrize("body", [{"nothing": []}, {}])
@@ -417,6 +454,28 @@ async def test_a_board_that_answers_nothing_still_backs_its_postings_off(db_sess
     # Without a row the posting would be due again at once, and a provider
     # having a bad day would take every pass's whole budget.
     assert await due_postings(db_session, limit=10, now=row.checked_at) == []
+
+
+@pytest.mark.asyncio
+async def test_a_posting_answered_for_by_another_source_starts_its_record_again(db_session, board):
+    db_session.add(_company("figma"))
+    job = _job("figma", "rebound", "2001")
+    await _tracked(db_session, job)
+    # A streak gathered while the posting was read at another source.
+    db_session.add(PostingCheck(
+        job_id=job.id, provider="ashby", checked_at=NOW - timedelta(days=1),
+        liveness=PostingLiveness.GONE.value, evidence=CheckEvidence.ABSENT_FROM_FEED.value,
+        gone_streak=2, gone_since=NOW - timedelta(days=2), failures=0,
+        next_due_at=NOW - timedelta(hours=1),
+    ))
+    await db_session.commit()
+
+    await sweep_postings(db_session, limit=10, now=NOW)
+    row = await db_session.get(PostingCheck, job.id, populate_existing=True)
+    assert row.provider == "greenhouse"
+    assert (row.gone_streak, row.gone_since) == (1, row.checked_at), (
+        "a streak is one source's evidence about one route and does not carry over"
+    )
 
 
 def test_a_pass_with_nothing_due_says_so_rather_than_reading_as_work():

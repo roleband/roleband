@@ -638,7 +638,9 @@ TABLE_OWNERS: dict[str, TableOwnership] = {
         claim="infra",
         lifecycle="operational",
         writers=("tracker/workflows/posting_checks.py",),
-        readers=("scripts/check_posting_checks.py",),
+        # The sweep selects the due rows and loads each one it writes; the
+        # script reads them against the roster's verdict.
+        readers=("tracker/workflows/posting_checks.py", "scripts/check_posting_checks.py"),
     ),
     "directory_checks": TableOwnership(
         claim="infra",

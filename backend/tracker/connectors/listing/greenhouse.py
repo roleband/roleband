@@ -59,6 +59,13 @@ _TENANTS = TenantMap(BOARD_TOKENS)
 _BOARD_ROOT = "https://boards-api.greenhouse.io/v1/boards/{token}"
 
 
+def _is_posting(payload: object, posting_id: str) -> bool:
+    """Is this body the posting we asked for? A proxy's 200, or a board that
+    answers some other posting, must not read as this one still being there.
+    The id is a JSON number; `posting_id` holds it as text, as `fetch` does."""
+    return isinstance(payload, dict) and str(payload.get("id") or "") == posting_id
+
+
 def _posting_url(token: str, posting_id: str) -> str:
     """One posting on its board, the route both the posting page and a stored
     posting's text read."""
@@ -271,7 +278,7 @@ class GreenhouseAdapter(BaseAdapter):
                 answers[posting.job_id] = PostingAnswer(
                     liveness=PostingLiveness.GONE, evidence=CheckEvidence.API_GONE, observed_at=at
                 )
-            elif resp.status == 200:
+            elif resp.status == 200 and _is_posting(resp.json(), posting.posting_id):
                 answers[posting.job_id] = PostingAnswer(
                     liveness=PostingLiveness.LISTED,
                     evidence=CheckEvidence.API_SERVED,
