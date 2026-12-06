@@ -1107,17 +1107,26 @@ is `ok`, `capped` or `empty`; `error` when none produced usable data; else
   `platform.paging.expand_saturated`, only on facets verified to fail closed.
 - **Scope is not closure.** Leaving scope flips `jobs.in_scope`; it never closes,
   reopens or reposts a posting.
-- **Asking a posting directly closes nothing.** A sweep asks the postings a
-  person tracks at their own provider, up to `posting_checks_per_run` whose turn
-  has come (`workflows/posting_checks`, decision 0038). Two controls, not one:
-  the supervisor starts the lane every six hours (`Every(6 * HOUR)` in
-  `supervisor/registry`), and `posting_check_cadence_seconds` decides when an
-  answered posting is due again, so shortening the cadence makes postings due
-  sooner without making the sweep run more often. A slot that passed while the
-  machine slept is not caught up. The queue includes postings at a company no
-  longer followed, which no listing read reaches. Those answers live in
-  `posting_check` and grant no authority: `close_missing` behind a complete
-  listing remains the only writer of `status="closed"`.
+- **Asking a posting directly closes only what no listing can.** A sweep asks
+  the postings a person tracks at their own provider, up to
+  `posting_checks_per_run` whose turn has come (`workflows/posting_checks`).
+  Two controls, not one: the supervisor starts the lane every six hours
+  (`Every(6 * HOUR)` in `supervisor/registry`), and
+  `posting_check_cadence_seconds` decides when an answered posting is due again,
+  so shortening the cadence makes postings due sooner without making the sweep
+  run more often. A slot that passed while the machine slept is not caught up.
+  The queue includes postings at a company no longer followed, which no listing
+  read reaches. Two gone answers from two sweeps at least
+  `posting_check_settle_hours` apart settle a claim
+  ([decision 0043](decisions/0043-a-settled-provider-claim-closes-only-where-no-listing-can.md)).
+  Where a complete listing can speak for the posting, the claim asks the
+  scheduler for that company's next read and `close_missing` closes; only where
+  none can does the sweep close it, under `ClosureBasis.PROVIDER_STATED_NOT_LISTED`.
+  A flagged board and an answer we did not get conclude nothing; a provider-wide
+  burst of gone answers concludes nothing for a posting until
+  `posting_check_burst_hours` after it first held that posting back. A posting
+  the sweep closed is asked until `posting_check_horizon_days` and reopened by
+  the sweep if its provider serves it again.
 
 ### Time bounds and tuning
 

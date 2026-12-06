@@ -9,12 +9,36 @@ working on are few, and three providers answer about a single posting
 directly, so those can be asked about several times a day for a fraction of a
 listing read.
 
-This pass asks, and records the answer. It has no authority over a posting's
-status: `jobs.status` has one writer (`close_missing`, behind a complete
-listing), and nothing here touches it, nor the scan's bookkeeping, nor a
-notification. What it writes is `posting_check`, one row per posting, so the
-streak a later closing would rest on is already being gathered and measured
-while a mistake is invisible to the person.
+This pass asks, records the answer, and, once two answers from two different
+sweeps agree that a posting is gone, acts on the claim. The claim never closes
+a posting that a complete listing can speak for: it asks the scheduler to read
+that company's listing next, and `close_missing` behind `scan_may_close`, the
+one authority over a listing's postings, closes it. Only where no complete
+listing reaches the posting (a company the person does not follow, a board
+whose binding has not earned authority to close, a posting the binding does
+not own) does the sweep close it itself, on the provider's own word
+(`ClosureBasis.PROVIDER_STATED_NOT_LISTED`, `repo.close_provider_stated`).
+Either way the person is told as a scan's closing tells them.
+
+A provider's bad few hours must never reach the person as a closing, so the
+safety rules are separate functions, each of which stops a claim alone:
+nothing is acted on before it is settled (`is_settled`: two answers, two
+sweeps, `posting_check_settle_hours` apart), a provider whose tracked postings
+mostly answer gone at once is a provider's bad hour (`burst_providers`), a
+company whose own board is flagged gone, empty or stale concludes nothing
+(`flagged_companies`), and an answer we did not get never counts
+(`apply_answer`). A withheld answer leaves the streak as it was; a burst
+withholds a posting's answers only for `posting_check_burst_hours`, so a
+provider that keeps answering gone is believed (`burst_expired`).
+
+The closed ladder keeps the sweep from asking forever. A posting leaves the
+queue when its ladder ends: closed by the roster and the provider agrees, or
+a claim no listing has answered for two weeks. A posting the sweep itself
+closed is asked about until two weeks after it closed, because it rests on one
+provider's word: the same provider serving it again reopens it
+(`repo.reopen_contradicted`). A posting a listing closed whose provider still
+lists it is never reopened by this pass; its company is queued for a listing
+read, the only authority that may reopen it.
 
 The queue is the person's tracked postings (`notifications/tracked`), not the
 follow roster. A posting at a company they no longer follow is in it: nothing
@@ -24,18 +48,22 @@ decides every ask (`collection_access`), so a walled provider is asked only
 with the user's consent and a denied one never.
 
 Transactions: as the posting-page drain, no ask holds one. The due rows are
-selected, the transaction ends, each company is asked, and each posting's row
-is written and committed on its own.
+selected, the transaction ends, each company is asked, and its answers are
+written and committed as they arrive. The conclusions are committed one
+posting at a time, and a closing with its notification, so one never exists
+without the other.
 """
 
 from __future__ import annotations
 
 import logging
-from collections import defaultdict
+from collections import Counter, defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from enum import Enum
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.config import Settings, get_settings
@@ -46,10 +74,28 @@ from tracker.connectors import (
     RateLimiterPool,
     build_adapter,
 )
+from tracker.db.binding import get_active_binding, resolve_closure_scope
 from tracker.db.models import Job, PostingCheck, TrackedCompany
+from tracker.db.queries.binding_attention import (
+    attention_item,
+    flagged,
+    followed_bindings,
+    is_outage_share,
+)
+from tracker.db.queries.companies import display_names
+from tracker.db.repo import close_provider_stated, reopen_contradicted
+from tracker.notifications.store import notify_sweep_events
 from tracker.notifications.tracked import tracked_job_ids
-from tracker.schema import CheckEvidence, CheckRequest, PostingAnswer, PostingLiveness
-from tracker.source_policy import collection_access
+from tracker.schema import (
+    CheckEvidence,
+    CheckRequest,
+    ClosureBasis,
+    PostingAnswer,
+    PostingLiveness,
+    SettledClaim,
+)
+from tracker.source_policy import collection_access, scanned_automatically
+from tracker.workflows.scheduler import queue_manual_reconciliation
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +109,17 @@ CHECK_PROVIDERS: tuple[str, ...] = tuple(
         if cls.check_postings is not BaseAdapter.check_postings
     )
 )
+
+
+#: How a posting's ladder ended (`PostingCheck.settled_as`).
+SETTLED_CLOSED = "closed"
+SETTLED_AGREED = "agreed"
+SETTLED_LAPSED = "lapsed"
+
+
+def _horizon(settings: Settings) -> timedelta:
+    """How long after a closing, or after a claim began, nothing is asked."""
+    return timedelta(days=settings.posting_check_horizon_days)
 
 
 def check_company(row: TrackedCompany | None) -> bool:
@@ -166,6 +223,7 @@ async def due_postings(
     instead of the same head being asked every time.
     """
     at = now or datetime.now(UTC)
+    settings = get_settings()
     tracked = await tracked_job_ids(session)
     if not tracked:
         return []
@@ -215,6 +273,23 @@ async def due_postings(
                     Job.source_facts["tenant_identity"].astext == TrackedCompany.board_token,
                 ),
                 or_(PostingCheck.next_due_at.is_(None), PostingCheck.next_due_at <= at),
+                # The ladder: a posting whose ladder ended is not asked again,
+                # unless a listing has since reopened it, which starts it over.
+                # A lapsed claim stays out whatever the posting does next. A
+                # posting the sweep itself closed stays in until the horizon:
+                # its closing rests on one provider's word, so the same
+                # provider's next live answer is the one thing that undoes it.
+                or_(
+                    PostingCheck.settled_at.is_(None),
+                    and_(Job.status == "open", PostingCheck.settled_as != SETTLED_LAPSED),
+                    and_(Job.status == "closed", PostingCheck.settled_as == SETTLED_CLOSED),
+                ),
+                # Nothing is asked about a closing after the horizon.
+                or_(
+                    Job.status != "closed",
+                    Job.closed_at.is_(None),
+                    Job.closed_at > at - _horizon(settings),
+                ),
             )
             .order_by(PostingCheck.next_due_at.asc().nulls_first(), Job.id)
             .limit(limit)
@@ -298,7 +373,12 @@ def _next_due(
 
 
 def apply_answer(
-    row: PostingCheck, answer: PostingAnswer, settings: Settings, *, pass_began: datetime
+    row: PostingCheck,
+    answer: PostingAnswer,
+    settings: Settings,
+    *,
+    pass_began: datetime,
+    withheld: bool = False,
 ) -> None:
     """Write one answer into the posting's row.
 
@@ -306,8 +386,19 @@ def apply_answer(
     leaves the streak exactly as it was: UNKNOWN is a fact about us, and a
     streak is what a closing would rest on. A LISTED answer ends a streak,
     which is how a posting that came back is not closed by a stale one.
+
+    A `withheld` answer is a GONE one the pass-wide rules refuse to count (a
+    provider-wide burst, a company whose own board is flagged): it moves the
+    posting's next ask and leaves the streak, the liveness and the failures as
+    they were, so it is neither a step toward a closing nor a failure. Its
+    evidence says so (`CheckEvidence.WITHHELD`): the provider answered, which
+    is not what a missing answer is.
     """
     row.checked_at = answer.observed_at
+    if withheld:
+        row.evidence = CheckEvidence.WITHHELD.value
+        row.next_due_at = _next_due(answer, row.failures, settings, pass_began=pass_began)
+        return
     row.evidence = answer.evidence.value
     if answer.liveness is PostingLiveness.UNKNOWN:
         row.failures += 1
@@ -326,15 +417,388 @@ def apply_answer(
     row.next_due_at = _next_due(answer, row.failures, settings, pass_began=pass_began)
 
 
+# --------------------------------------------------------------------------- #
+# The safety rules. Each stops a claim by itself, so each is a function that is
+# tested on its own, and the sweep composes them.
+# --------------------------------------------------------------------------- #
+
+
+def is_settled(
+    *, streak: int, first_gone_at: datetime | None, last_gone_at: datetime, settings: Settings
+) -> bool:
+    """Whether the gone answers say it twice, from two different sweeps.
+
+    One answer is a counter and nothing more. Two settle only when they are at
+    least `posting_check_settle_hours` apart, which is longer than a provider's
+    bad few hours: a posting is asked once per sweep, so a streak of two is two
+    sweeps, and the gap is what keeps two sweeps run close together from being
+    one stretch of one outage. A pass that began a few minutes short of the
+    gap waits for the next one.
+    """
+    if streak < 2 or first_gone_at is None:
+        return False
+    return last_gone_at - first_gone_at >= timedelta(hours=settings.posting_check_settle_hours)
+
+
+def burst_providers(answers: Iterable[tuple[str, bool]]) -> frozenset[str]:
+    """The providers whose answers this pass are a provider's bad hour.
+
+    From (provider, gone) for each posting a provider answered (listed or
+    gone, never unknown) that the roster still calls open: a provider that
+    answers gone for `OUTAGE_MIN` or more of them, and for at least half, is
+    more likely failing than the employer closing that many tracked roles on
+    one day, as `binding_attention._burst` reads a run of missing boards. The
+    pass then concludes nothing for that provider: its gone answers are
+    withheld (`apply_answer`), so no streak moves.
+    """
+    answered: Counter[str] = Counter()
+    gone: Counter[str] = Counter()
+    for provider, is_gone in answers:
+        answered[provider] += 1
+        gone[provider] += is_gone
+    return frozenset(p for p, n in gone.items() if is_outage_share(n, answered[p]))
+
+
+def burst_expired(since: datetime | None, at: datetime, settings: Settings) -> bool:
+    """Whether a posting's gone answers have been held back by a burst for
+    longer than an outage lasts (`posting_check_burst_hours`).
+
+    A provider's bad hour ends; a provider that answers gone for the same
+    posting after two days is not having one, and a person who tracks exactly
+    the postings an employer filled in one week (five of five gone, every
+    pass) would otherwise read them as open for ever. From then on the answers
+    count like any other, and a LISTED answer or a pass with no burst starts
+    the clock over (`sweep_postings`).
+    """
+    return since is not None and at - since >= timedelta(hours=settings.posting_check_burst_hours)
+
+
+def is_withheld(
+    *, in_burst: bool, flagged: bool, held_since: datetime | None, at: datetime, settings: Settings
+) -> bool:
+    """Whether a GONE answer is refused: its company's own board is flagged, or
+    its provider is in a burst that has not outlasted an outage."""
+    return flagged or (in_burst and not burst_expired(held_since, at, settings))
+
+
+async def flagged_companies(session: AsyncSession, now: datetime) -> frozenset[str]:
+    """The followed companies whose own board is in trouble: its address gone,
+    its listing proven empty, or no full read for `coverage_stale_after_days`.
+    What a provider says about a posting of such a company is as likely to be
+    the trouble as the posting, so the pass concludes nothing for it. A company
+    the person does not follow has no board to be flagged and is never here."""
+    stale_after = timedelta(days=get_settings().coverage_stale_after_days)
+    rows = await followed_bindings(session, automatic=scanned_automatically)
+    return frozenset(
+        row.company_slug for row in rows if flagged(attention_item(row, now, stale_after=stale_after))
+    )
+
+
+class Route(str, Enum):
+    """What a settled claim does: ask the listing, close, or wait."""
+
+    #: A complete listing can speak for the posting: ask the scheduler for that
+    #: company's read, and let the single authority close.
+    ESCALATE = "escalate"
+    #: No complete listing reaches the posting.
+    CLOSE = "close"
+    #: The company is mid-change (a binding being reconciled): conclude nothing.
+    HOLD = "hold"
+
+
+@dataclass(frozen=True)
+class _Binding:
+    status: str
+    may_close: bool
+
+
+class _Bindings:
+    """Each company's active binding, read once for the pass: what routing a
+    claim and asking for a listing read both need of it."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+        self._memo: dict[str, _Binding | None] = {}
+
+    async def of(self, company: str) -> _Binding | None:
+        if company not in self._memo:
+            binding = await get_active_binding(self._session, company)
+            self._memo[company] = None if binding is None else _Binding(binding.status, binding.may_close)
+        return self._memo[company]
+
+
+async def route_claim(session: AsyncSession, job: Job, *, on_roster: bool, bindings: _Bindings) -> Route:
+    """Where a settled claim about `job` goes.
+
+    A listing speaks for a posting only through a stable binding that has
+    earned closure authority and owns the posting (`resolve_closure_scope`,
+    the scope `close_missing` is held to). A company outside the roster is read
+    by nothing. Everything else, a binding withheld from closing or a posting
+    another binding owns, is a posting no complete listing reaches.
+    """
+    if not on_roster:
+        return Route.CLOSE
+    binding = await bindings.of(job.company)
+    if binding is None:
+        # No binding row: the listing closes company-wide.
+        return Route.ESCALATE
+    if binding.status != "stable":
+        return Route.HOLD
+    if not binding.may_close:
+        return Route.CLOSE
+    scope = await resolve_closure_scope(
+        session, job.company, open_jobs=[job], listing_is_authoritative=True
+    )
+    return Route.ESCALATE if scope.may_close and job.id in scope.closable_job_ids else Route.CLOSE
+
+
+async def listing_reads(job: Job, *, on_roster: bool, bindings: _Bindings) -> bool:
+    """Whether a listing read of the company can reopen this posting.
+
+    Reopening needs only a listing that sees the posting, not the authority to
+    close by absence, so a stable binding withheld from closing still counts.
+    A company outside the roster and a binding being reconciled are not read.
+    """
+    if not on_roster:
+        return False
+    binding = await bindings.of(job.company)
+    return binding is None or binding.status == "stable"
+
+
+@dataclass(frozen=True)
+class Answered:
+    """One posting's answer the pass counted, for `conclude_claims` to act on."""
+
+    item: DuePosting
+    answer: PostingAnswer
+
+
+def _settle(row: PostingCheck, how: str, at: datetime) -> None:
+    row.settled_at = at
+    row.settled_as = how
+
+
+def _restart(row: PostingCheck) -> None:
+    """Start a posting's ladder over: what a reopened posting begins with."""
+    row.settled_at = row.settled_as = row.escalated_at = row.withheld_since = None
+    row.gone_streak, row.gone_since = 0, None
+
+
+class _Conclusion:
+    """One conclusion pass: what it reads once instead of per posting, and what
+    it has decided so far."""
+
+    def __init__(self, session: AsyncSession, settings: Settings, now: datetime) -> None:
+        self.session = session
+        self.settings = settings
+        self.now = now
+        self.counts = {"settled_closed": 0, "agreed": 0, "reopened": 0, "held": 0, "escalated": 0, "declined": 0}
+        #: company -> the postings whose settled claim wants its listing read.
+        self.wanting: dict[str, list[int]] = defaultdict(list)
+        self.bindings = _Bindings(session)
+        self._may_ask: dict[str, bool] = {}
+        self._tracked: set[int] | None = None
+        self._names: dict[str, str] | None = None
+
+    async def may_ask_again(self, company: str) -> bool:
+        """Whether the company's listing may be asked for again: not while any
+        of its postings was escalated inside the window, so a board is read
+        once per closing window however its postings settle across passes."""
+        if company not in self._may_ask:
+            latest = await self.session.scalar(
+                select(func.max(PostingCheck.escalated_at))
+                .join(Job, Job.id == PostingCheck.job_id)
+                .where(Job.company == company)
+            )
+            window = timedelta(hours=self.settings.closure_second_miss_min_hours)
+            self._may_ask[company] = latest is None or self.now - latest >= window
+        return self._may_ask[company]
+
+    async def want_listing(self, job: Job) -> None:
+        if await self.may_ask_again(job.company):
+            self.wanting[job.company].append(job.id)
+
+    async def notify(self, event_id: int) -> None:
+        if self._tracked is None or self._names is None:
+            self._tracked = await tracked_job_ids(self.session)
+            self._names = await display_names(self.session)
+        await notify_sweep_events(self.session, [event_id], tracked=self._tracked, names=self._names)
+
+    async def conclude(self, entry: Answered) -> None:
+        """Act on one posting's answer, from the posting and the row as they are
+        now (locked), not the snapshot the sweep took: another sweep may have
+        recorded a later answer since. Commits nothing; the caller does."""
+        item, answer = entry.item, entry.answer
+        job = await self.session.get(Job, item.job_id, with_for_update=True, populate_existing=True)
+        row = await self.session.get(PostingCheck, item.job_id, with_for_update=True, populate_existing=True)
+        if job is None or row is None:
+            return
+        gone = answer.liveness is PostingLiveness.GONE
+        if job.status == "closed":
+            await self._closed(job, row, entry, gone=gone)
+            return
+        first = row.gone_since
+        if job.status != "open" or not gone or first is None or row.liveness != PostingLiveness.GONE.value:
+            return
+        if not is_settled(
+            streak=row.gone_streak, first_gone_at=first, last_gone_at=answer.observed_at, settings=self.settings
+        ):
+            return
+        route = await route_claim(self.session, job, on_roster=item.on_roster, bindings=self.bindings)
+        if route is Route.ESCALATE:
+            await self.want_listing(job)
+        elif route is Route.HOLD or (job.last_seen is not None and job.last_seen > first):
+            # A binding being reconciled, or a listing that saw the posting
+            # after the provider first said it was gone: the two disagree, and
+            # a closing needs one of them to be wrong in the person's disfavour.
+            self.counts["held"] += 1
+        else:
+            claim = SettledClaim(
+                job_id=job.id,
+                provider=item.provider,
+                evidence=answer.evidence,
+                first_gone_at=first,
+                last_gone_at=answer.observed_at,
+                answers=row.gone_streak,
+            )
+            event = await close_provider_stated(self.session, job, claim)
+            if event is not None:
+                await self.notify(event.id)
+                _settle(row, SETTLED_CLOSED, self.now)
+                self.counts["settled_closed"] += 1
+
+    async def _closed(self, job: Job, row: PostingCheck, entry: Answered, *, gone: bool) -> None:
+        if row.settled_as == SETTLED_CLOSED and job.closure_basis == ClosureBasis.PROVIDER_STATED_NOT_LISTED.value:
+            # The sweep's own closing, on one provider's word. The same provider
+            # serving the posting again undoes it, wherever the company is read
+            # by a listing or not; a gone answer repeats what it rested on and
+            # changes nothing.
+            if not gone:
+                event = await reopen_contradicted(
+                    self.session, job, evidence=entry.answer.evidence, observed_at=entry.answer.observed_at
+                )
+                if event is not None:
+                    await self.notify(event.id)
+                    _restart(row)
+                    self.counts["reopened"] += 1
+            return
+        if gone:
+            _settle(row, SETTLED_AGREED, self.now)
+            self.counts["agreed"] += 1
+        elif await listing_reads(job, on_roster=entry.item.on_roster, bindings=self.bindings):
+            await self.want_listing(job)
+
+    async def ask_listings(self) -> None:
+        """One request per company per pass, however many of its postings
+        settled: a board is never read twice for the same reason. A company the
+        scheduler declines (its provider paused or denied) is counted apart and
+        not stamped, so the request is made again as soon as it can be."""
+        if not self.wanting:
+            return
+        queued = set(await queue_manual_reconciliation(self.session, sorted(self.wanting), now=self.now))
+        for company, job_ids in self.wanting.items():
+            if company not in queued:
+                self.counts["declined"] += 1
+                logger.warning("posting checks: the listing of %s was not queued; its claims wait", company)
+                continue
+            for job_id in job_ids:
+                row = await self.session.get(PostingCheck, job_id, with_for_update=True, populate_existing=True)
+                if row is not None:
+                    row.escalated_at = self.now
+            self.counts["escalated"] += 1
+        await self.session.commit()
+
+
+async def conclude_claims(
+    session: AsyncSession, answered: list[Answered], settings: Settings, *, now: datetime
+) -> dict[str, int]:
+    """Act on this pass's answers, one posting at a time, each committed alone.
+
+    The ladder: a posting the roster closed whose provider agrees leaves the
+    queue; a claim that two sweeps settled closes (where no listing reaches the
+    posting) or asks for the company's listing (where one does), at most once
+    per company; a posting the sweep closed that its provider serves again is
+    reopened; a closed posting the provider still lists is otherwise never
+    reopened here and its company is queued for a listing read. Nothing here
+    runs for an answer the pass withheld or did not get.
+
+    Every path out of a posting commits, so no row lock outlives its posting.
+    """
+    conclusion = _Conclusion(session, settings, now)
+    for entry in answered:
+        await conclusion.conclude(entry)
+        await session.commit()
+    await conclusion.ask_listings()
+    return conclusion.counts
+
+
+async def _row_for(session: AsyncSession, item: DuePosting, answer: PostingAnswer) -> PostingCheck:
+    """The posting's row, locked: made if it has none, and brought into line
+    with what the posting is now."""
+    row = await session.get(PostingCheck, item.job_id, with_for_update=True, populate_existing=True)
+    if row is None:
+        row = PostingCheck(
+            job_id=item.job_id,
+            provider=item.provider,
+            liveness=PostingLiveness.UNKNOWN.value,
+            evidence=CheckEvidence.NO_ANSWER.value,
+            checked_at=answer.observed_at,
+            next_due_at=answer.observed_at,
+            # Written before the row is flushed, so the column defaults have
+            # not run: `apply_answer` counts from here.
+            gone_streak=0,
+            failures=0,
+        )
+        session.add(row)
+    elif row.provider != item.provider:
+        # The posting is answered for by a different source than the one its
+        # record was built from (a rebinding). A streak is one provider's
+        # evidence about one route: it does not carry over, and leaving it
+        # would also misattribute the measurement. The last liveness goes too,
+        # so an answer the new source did not give is not reported under its
+        # name.
+        row.provider = item.provider
+        row.gone_streak, row.gone_since, row.failures = 0, None, 0
+        row.liveness = PostingLiveness.UNKNOWN.value
+    if row.settled_at is not None and item.status == "open":
+        # A listing reopened a posting this pass had finished with: its ladder
+        # starts over, and the old streak says nothing about it.
+        _restart(row)
+    return row
+
+
+def _lapse(row: PostingCheck, item: DuePosting, settings: Settings, began: datetime) -> bool:
+    """End the ladder of a claim no listing answered for the whole horizon,
+    whatever the latest answer was: the horizon is about the claim's age, and a
+    failed ask is not evidence either way."""
+    if (
+        item.status == "open"
+        and row.gone_since is not None
+        and began - row.gone_since >= _horizon(settings)
+    ):
+        _settle(row, SETTLED_LAPSED, began)
+        return True
+    return False
+
+
 async def sweep_postings(
     session: AsyncSession, *, limit: int | None = None, now: datetime | None = None
 ) -> dict[str, int]:
-    """Ask about the due tracked postings, committing each row on its own.
+    """Ask about the due tracked postings, then conclude what two answers say.
 
-    Answers nothing about any posting's status. The counts it returns are the
-    measurement this stage exists for: how many postings a provider says are
-    gone while the roster still has them open, and how many of those sit at a
-    company no listing read reaches at all.
+    Each company's answers are written as they arrive, in one commit per
+    company, except a GONE answer: the rules that need the whole pass (a
+    provider-wide burst, a flagged board) have to see every answer before one
+    of them is counted, so a GONE answer moves only the posting's next ask
+    until then. A pass killed mid-way keeps every answer it wrote, and loses
+    only the gone answers of the companies it had asked, which are asked again
+    in the next pass. The pass-wide rules then judge the gone answers, each
+    posting's row is written and committed on its own, and what two answers say
+    is acted on.
+
+    The counts it returns include the measurement the sweep began with: how
+    many postings a provider says are gone while the roster still has them
+    open, and how many of those sit at a company no listing read reaches.
     """
     settings = get_settings()
     budget = settings.posting_checks_per_run if limit is None else limit
@@ -346,6 +810,14 @@ async def sweep_postings(
         "unanswered": 0,
         "gone_while_open": 0,
         "gone_off_roster": 0,
+        "withheld": 0,
+        "settled_closed": 0,
+        "agreed": 0,
+        "reopened": 0,
+        "lapsed": 0,
+        "held": 0,
+        "escalated": 0,
+        "declined": 0,
     }
     if budget <= 0:
         return counts
@@ -357,12 +829,19 @@ async def sweep_postings(
     by_company: dict[str, list[DuePosting]] = defaultdict(list)
     for item in due:
         by_company[item.company].append(item)
+    flagged_boards = await flagged_companies(session, began)
     # Nothing is held across the asks below (see the module docstring).
     await session.commit()
     # One pacer and one breaker per host for the whole sweep, as the scans and
     # the page drain: a streak of failures at one provider stops the sweep
     # asking it instead of spending every posting's retries on it.
     limiter_pool, breaker_pool = RateLimiterPool(), BreakerPool()
+    answered: list[Answered] = []
+    #: The gone answers the pass-wide rules have yet to judge.
+    pending: list[Answered] = []
+    #: (provider, gone) for each posting a provider answered that the roster
+    #: still calls open: what a burst is read from.
+    tally: list[tuple[str, bool]] = []
     for company, items in by_company.items():
         target = targets.get(company)
         if target is None:
@@ -376,18 +855,16 @@ async def sweep_postings(
         board = _board_of(target)
         asking = [item for item in items if _asks_for(item, target, board)]
         counts["unanswered"] += len(items) - len(asking)
-        items = asking
-        if not items:
+        if not asking:
             continue
-        answers = await _ask(
+        replies = await _ask(
             target,
-            [CheckRequest(job_id=item.job_id, posting_id=item.posting_id) for item in items],
+            [CheckRequest(job_id=item.job_id, posting_id=item.posting_id) for item in asking],
             limiter_pool=limiter_pool,
             breaker_pool=breaker_pool,
         )
-        asked_at = datetime.now(UTC)
-        for item in items:
-            answer = answers.get(item.job_id)
+        for item in asking:
+            answer = replies.get(item.job_id)
             if answer is None:
                 # The company was asked and this posting was not among the
                 # answers (a whole batch that failed, or a provider that left
@@ -395,40 +872,55 @@ async def sweep_postings(
                 # backs off: without it a provider having a bad day would take
                 # the whole budget on the same postings every pass.
                 counts["unanswered"] += 1
-                answer = PostingAnswer.unknown(asked_at)
+                answer = PostingAnswer.unknown(began)
             else:
                 counts["asked"] += 1
                 counts[answer.liveness.value] += 1
+                if answer.liveness is not PostingLiveness.UNKNOWN and item.status == "open":
+                    tally.append((item.provider, answer.liveness is PostingLiveness.GONE))
                 if answer.liveness is PostingLiveness.GONE and item.status == "open":
                     counts["gone_while_open"] += 1
                     if not item.on_roster:
                         counts["gone_off_roster"] += 1
-            row = await session.get(PostingCheck, item.job_id, with_for_update=True)
-            if row is None:
-                row = PostingCheck(
-                    job_id=item.job_id,
-                    provider=item.provider,
-                    liveness=PostingLiveness.UNKNOWN.value,
-                    evidence=CheckEvidence.NO_ANSWER.value,
-                    checked_at=answer.observed_at,
-                    next_due_at=answer.observed_at,
-                    # Written before the row is flushed, so the column
-                    # defaults have not run: `apply_answer` counts from here.
-                    gone_streak=0,
-                    failures=0,
-                )
-                session.add(row)
-            elif row.provider != item.provider:
-                # The posting is answered for by a different source than the
-                # one its record was built from (a rebinding). A streak is one
-                # provider's evidence about one route: it does not carry over,
-                # and leaving it would also misattribute the measurement. The
-                # last liveness goes too, so an answer the new source did not
-                # give is not reported under its name.
-                row.provider = item.provider
-                row.gone_streak, row.gone_since, row.failures = 0, None, 0
-                row.liveness = PostingLiveness.UNKNOWN.value
+            row = await _row_for(session, item, answer)
+            if answer.liveness is PostingLiveness.GONE:
+                row.checked_at = answer.observed_at
+                row.next_due_at = _next_due(answer, row.failures, settings, pass_began=began)
+                pending.append(Answered(item, answer))
+                continue
+            if answer.liveness is PostingLiveness.LISTED:
+                row.withheld_since = None
             apply_answer(row, answer, settings, pass_began=began)
-            await session.commit()
+            if _lapse(row, item, settings, began):
+                counts["lapsed"] += 1
+            elif answer.liveness is PostingLiveness.LISTED:
+                answered.append(Answered(item, answer))
+        await session.commit()
+    burst = burst_providers(tally)
+    if burst:
+        logger.warning("posting checks: %s answered gone in a burst", sorted(burst))
+    for entry in pending:
+        item, answer = entry.item, entry.answer
+        row = await _row_for(session, item, answer)
+        in_burst = item.provider in burst
+        if in_burst:
+            row.withheld_since = row.withheld_since or answer.observed_at
+        else:
+            row.withheld_since = None
+        withheld = is_withheld(
+            in_burst=in_burst,
+            flagged=item.company in flagged_boards,
+            held_since=row.withheld_since,
+            at=answer.observed_at,
+            settings=settings,
+        )
+        counts["withheld"] += withheld
+        apply_answer(row, answer, settings, pass_began=began, withheld=withheld)
+        if _lapse(row, item, settings, began):
+            counts["lapsed"] += 1
+        elif not withheld:
+            answered.append(entry)
+        await session.commit()
+    counts.update(await conclude_claims(session, answered, settings, now=began))
     logger.info("posting checks: %s", counts)
     return counts

@@ -195,13 +195,14 @@ class ClosureBasis(str, Enum):
     filled or withdrawn the role. Boards legitimately unpublish and re-publish,
     so an unrecorded closure reason is a conclusion nobody can audit later.
 
-    One member, because one closure path exists. `close_missing` is the only
-    writer of `status="closed"` in the codebase and it runs only behind
-    `scan_may_close` — uncapped, error-free, `list_complete` — so absence from a
-    complete listing is the meaning of the function, not one basis among
-    several. Members are added when a path is, not in anticipation; evidence of
-    an employer outcome would be a separate column, not a value slipped into
-    this one.
+    Two members, because two closure paths exist, and the second is narrow.
+    `close_missing` runs only behind `scan_may_close` (uncapped, error-free,
+    `list_complete`), so absence from a complete listing is the meaning of that
+    function, not one basis among several. `repo.close_provider_stated` is the
+    other, and it exists only for the postings no complete listing can speak
+    for. Members are added when a path is, not in anticipation; evidence of an
+    employer outcome would be a separate column, not a value slipped into this
+    one.
 
     NULL is not a member and never becomes one. On an open row it means the job
     has never closed; on a closed row it means unknown: closed before a basis
@@ -210,6 +211,21 @@ class ClosureBasis(str, Enum):
     """
 
     ABSENT_FROM_COMPLETE_LISTING = "absent_from_complete_listing"
+    #: The posting's own provider said, in two answers from two different
+    #: sweeps at least `posting_check_settle_hours` apart, that it no longer
+    #: has the posting. The evidence is the provider's own word and the event
+    #: names it (`CheckEvidence`): Greenhouse's posting route answering 404 or
+    #: 410 (`api_gone`), SmartRecruiters' Posting API stating `active: false`
+    #: (`active_false`), Ashby's board feed no longer holding it
+    #: (`absent_from_feed`). Scoped to the postings no complete listing can
+    #: speak for: a company outside the roster, a board whose listing the
+    #: binding has not earned authority to close by, and a posting that
+    #: board's listing never held. Where a complete listing can speak, a
+    #: settled claim asks for that listing and `ABSENT_FROM_COMPLETE_LISTING`
+    #: closes it, so this basis is never a second opinion on a posting the
+    #: first authority covers. No scan run saw the closing: the event carries
+    #: no `run_id`, and the row's `closure_run_id` stays NULL.
+    PROVIDER_STATED_NOT_LISTED = "provider_stated_not_listed"
 
 
 class Arrival(str, Enum):
@@ -390,7 +406,9 @@ class CheckEvidence(str, Enum):
     `ACTIVE_FALSE` and `ACTIVE_TRUE`: the route answered 200 and said whether
     the posting is active. `ABSENT_FROM_FEED` and `LISTED_IN_FEED`: the
     provider answers for a whole board, and this posting was or was not in it.
-    `NO_ANSWER`: we did not get one.
+    `NO_ANSWER`: we did not get one. `WITHHELD`: the provider answered gone
+    and the pass refused to count it (a provider-wide burst, a flagged board),
+    which is a different fact from no answer.
     """
 
     API_GONE = "api_gone"
@@ -400,6 +418,7 @@ class CheckEvidence(str, Enum):
     ABSENT_FROM_FEED = "absent_from_feed"
     LISTED_IN_FEED = "listed_in_feed"
     NO_ANSWER = "no_answer"
+    WITHHELD = "withheld"
 
 
 @dataclass(frozen=True)
@@ -425,6 +444,33 @@ class PostingAnswer:
     @classmethod
     def unknown(cls, at: datetime, evidence: CheckEvidence = CheckEvidence.NO_ANSWER) -> PostingAnswer:
         return cls(liveness=PostingLiveness.UNKNOWN, evidence=evidence, observed_at=at)
+
+
+@dataclass(frozen=True)
+class SettledClaim:
+    """A provider's "this posting is gone", once two answers have said it.
+
+    What `repo.close_provider_stated` takes: the evidence of the answer that
+    settled it, when the streak of gone answers began and when it was last
+    said, and how many answers say it. Built only by the sweep, from rows it
+    has just written.
+    """
+
+    job_id: int
+    provider: str
+    evidence: CheckEvidence
+    first_gone_at: datetime
+    last_gone_at: datetime
+    answers: int
+
+    def as_detail(self) -> dict:
+        return {
+            "provider": self.provider,
+            "evidence": self.evidence.value,
+            "first_gone_at": self.first_gone_at.isoformat(),
+            "last_gone_at": self.last_gone_at.isoformat(),
+            "answers": self.answers,
+        }
 
 
 #: What reading a posting page because someone opened it came to,
