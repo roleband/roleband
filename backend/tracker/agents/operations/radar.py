@@ -8,6 +8,7 @@ notification clause, so this answer and the dashboard's cannot drift apart.
 from __future__ import annotations
 
 from datetime import datetime
+from typing import cast
 
 from pydantic import Field
 from pydantic.experimental.missing_sentinel import MISSING
@@ -74,5 +75,5 @@ async def radar_summary(session: AsyncSession, *, now: datetime, pursuits: bool 
         saved_opportunities=saved_count or 0,
         active_pursuits=pursuit_count or 0,
         overdue_next_actions=overdue_count or 0,
-        pursuits_by_stage={stage: count for stage, count in stages},
+        pursuits_by_stage={cast(PursuitStage, stage): count for stage, count in stages},
     )

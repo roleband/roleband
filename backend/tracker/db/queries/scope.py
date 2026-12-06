@@ -37,7 +37,7 @@ def _place_clause(included: list[str], excepted: list[str], model=Job):
         *[
             and_(
                 groups.op("@>")([place]),
-                not_(func.coalesce(groups.op("&&")(blockers), false())),
+                not_(func.coalesce(groups.op("&&", is_comparison=True)(blockers), false())),
             )
             for place, blockers in guarded
         ],
@@ -160,7 +160,7 @@ def job_scope_expr(
         # or the NOT would write a NULL `in_scope`.
         expr = and_(
             expr,
-            not_(func.coalesce(model.domains.op("&&")(excluded), false())),
+            not_(func.coalesce(model.domains.op("&&", is_comparison=True)(excluded), false())),
         )
     if exclusions:
         expr = and_(expr, not_(scope_exclusion_expr(exclusions, model)))

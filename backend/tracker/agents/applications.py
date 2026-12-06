@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import Select, and_, exists, func, literal, or_, select, union
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -49,7 +50,7 @@ ALL_DAY_SPAN = timedelta(days=1)
 #: grid, those six weeks are an hour longer than 42 days of 24 hours.
 CALENDAR_SPAN_MAX = timedelta(days=42, hours=1)
 
-def _next_interview(now: datetime) -> Select[tuple[PursuitInterview]]:
+def _next_interview(now: datetime) -> Select[PursuitInterview]:
     """Each pursuit's soonest round with no outcome, kept until twelve hours
     after it began (an all-day round: until its day is over)."""
     return (
@@ -61,12 +62,12 @@ def _next_interview(now: datetime) -> Select[tuple[PursuitInterview]]:
                 and_(PursuitInterview.all_day.is_(True), PursuitInterview.scheduled_at >= now - ALL_DAY_SPAN),
             ),
         )
-        .distinct(PursuitInterview.pursuit_id)
+        .ext(distinct_on(PursuitInterview.pursuit_id))
         .order_by(PursuitInterview.pursuit_id, PursuitInterview.scheduled_at, PursuitInterview.id)
     )
 
 
-def _awaiting_outcome(now: datetime) -> Select[tuple[PursuitInterview]]:
+def _awaiting_outcome(now: datetime) -> Select[PursuitInterview]:
     """Each pursuit's latest round that has taken place with no outcome given:
     a timed round once it has begun, an all-day round once its day is over. A
     timed round is also the next one for its first twelve hours, so the two
@@ -80,7 +81,7 @@ def _awaiting_outcome(now: datetime) -> Select[tuple[PursuitInterview]]:
                 and_(PursuitInterview.all_day.is_(True), PursuitInterview.scheduled_at <= now - ALL_DAY_SPAN),
             ),
         )
-        .distinct(PursuitInterview.pursuit_id)
+        .ext(distinct_on(PursuitInterview.pursuit_id))
         .order_by(PursuitInterview.pursuit_id, PursuitInterview.scheduled_at.desc(), PursuitInterview.id.desc())
     )
 
@@ -139,7 +140,7 @@ async def board(session: AsyncSession, *, now: datetime, job_id: int | None = No
     last_change = (
         select(PursuitEvent.pursuit_id, PursuitEvent.created_at)
         .where(_stage_changes())
-        .distinct(PursuitEvent.pursuit_id)
+        .ext(distinct_on(PursuitEvent.pursuit_id))
         .order_by(PursuitEvent.pursuit_id, PursuitEvent.created_at.desc(), PursuitEvent.id.desc())
         .subquery()
     )
@@ -151,7 +152,7 @@ async def board(session: AsyncSession, *, now: datetime, job_id: int | None = No
             PursuitEvent.from_stage.not_in(sorted(ENDED_STAGES)),
             PursuitEvent.to_stage.in_(sorted(ENDED_STAGES)),
         )
-        .distinct(PursuitEvent.pursuit_id)
+        .ext(distinct_on(PursuitEvent.pursuit_id))
         .order_by(PursuitEvent.pursuit_id, PursuitEvent.created_at.desc(), PursuitEvent.id.desc())
         .subquery()
     )
