@@ -195,6 +195,43 @@ describe("useAsyncResource — latest request wins across every start", () => {
     expect(result.current.refreshing).toBe(false);
   });
 
+  it("a paint while the first load is out leaves the screen showing it, not loading", async () => {
+    // The first load never answers: the refresh below supersedes it.
+    const first = deferred<string>();
+    const answer = deferred<string>();
+    const load = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(answer.promise);
+    const { result } = renderHook(() => useAsyncResource(load, []));
+    expect(result.current.loading).toBe(true);
+
+    // A preserve-data refresh over a load that has not answered keeps loading
+    // true, and the paint that follows is the only thing on screen.
+    act(() => void result.current.refresh({ preserveData: true }));
+    act(() => result.current.mutate(() => "painted rows"));
+    await act(async () => answer.resolve("rows"));
+
+    expect(result.current.data).toBe("painted rows");
+    // The read is over: a screen left loading would show a skeleton for ever,
+    // since no request remains to end it.
+    expect(result.current.loading).toBe(false);
+    expect(result.current.refreshing).toBe(false);
+  });
+
+  it("an update that paints nothing lets the answer fill an empty screen", async () => {
+    const first = deferred<string>();
+    const answer = deferred<string>();
+    const load = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(answer.promise);
+    const { result } = renderHook(() => useAsyncResource(load, [], { hold: () => false }));
+
+    act(() => void result.current.refresh({ preserveData: true }));
+    // Nothing is on screen, so this update paints nothing: it must not cost
+    // the screen the one answer that could fill it.
+    act(() => result.current.mutate(() => null));
+    await act(async () => answer.resolve("rows"));
+
+    expect(result.current.data).toBe("rows");
+    expect(result.current.loading).toBe(false);
+  });
+
   it("a load with nothing on screen takes its answer whatever the hold says", async () => {
     const load = vi.fn().mockResolvedValueOnce("rows").mockResolvedValueOnce("reloaded");
     const { result } = renderHook(() => useAsyncResource(load, [], { hold: () => true }));
