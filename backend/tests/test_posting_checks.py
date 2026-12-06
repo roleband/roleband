@@ -570,9 +570,14 @@ async def test_a_posting_from_a_board_the_company_no_longer_names_is_not_asked(d
     assert await db_session.get(PostingCheck, job.id) is None
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("board_token", "figma-new"), ("adapter", "ashby")],
+    ids=["another board of the same provider", "another provider"],
+)
 @pytest.mark.asyncio
-async def test_a_board_move_between_the_sweeps_two_reads_is_not_asked(
-    db_session, board, monkeypatch
+async def test_a_move_between_the_sweeps_two_reads_is_not_asked(
+    db_session, board, monkeypatch, field, value
 ):
     db_session.add(_company("figma"))
     job = _job("figma", "moving", "1001")
@@ -585,11 +590,11 @@ async def test_a_board_move_between_the_sweeps_two_reads_is_not_asked(
         nonlocal reads
         reads += 1
         if reads == 2:
-            # The company moves to another board of the same provider between
-            # selecting the rows and reading the targets, so the rows were
-            # admitted against the old board and the ask would use the new one.
+            # The company moves between selecting the rows and reading the
+            # targets, so the rows were admitted against where it was and the
+            # ask would be made against where it now is.
             company = await session.get(TrackedCompany, "figma")
-            company.board_token = "figma-new"
+            setattr(company, field, value)
             await session.commit()
         return await real(session)
 
