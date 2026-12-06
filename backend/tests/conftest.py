@@ -187,8 +187,12 @@ async def _reset(conn) -> None:
         names = ", ".join(f'"{name}"' for name in truncate)
         await conn.execute(text(f"TRUNCATE {names} RESTART IDENTITY CASCADE"))
     # One statement, also unsorted: a foreign key is checked when the whole
-    # statement ends, by which time every table it joins is empty.
+    # statement ends, by which time every table it joins is empty. The lock
+    # first waits out a writer that began after the probe, as TRUNCATE would,
+    # so the DELETE also removes what that writer commits.
     if delete:
+        locked = ", ".join(f'"{name}"' for name in delete)
+        await conn.execute(text(f"LOCK TABLE {locked} IN SHARE ROW EXCLUSIVE MODE"))
         *first, last = [f'DELETE FROM "{name}"' for name in delete]
         steps = ", ".join(f'"_{index}" AS ({statement})' for index, statement in enumerate(first))
         await conn.execute(text(f"WITH {steps} {last}" if first else last))
