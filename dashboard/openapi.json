@@ -32588,6 +32588,14 @@
       "type": "array",
       "x-text": "content"
      },
+     "rules_to_read": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Rules To Read",
+      "type": "array",
+      "x-text": "code"
+     },
      "signals": {
       "$ref": "#/components/schemas/PostingSignals"
      },
