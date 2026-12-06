@@ -191,14 +191,190 @@ describe("local browser authentication", () => {
       return new Response(reply, { headers: { "X-RoleBand-Proof": mac(`response-v1\n${authorization}\n200\n${digest(reply)}`) } });
     });
     vi.stubGlobal("fetch", network);
-    const { localFetch, LocalAuthenticationError } = await import("./localAuthentication");
+    const { engineLocked, localFetch, LocalAuthenticationError } = await import("./localAuthentication");
+    expect(engineLocked()).toBe(false);
     await expect(settle(localFetch("/api/read"))).rejects.toBeInstanceOf(LocalAuthenticationError);
     expect(signedWith).toEqual([staleId, staleId]);
+    expect(engineLocked()).toBe(true);
     enterThroughHandoff();
     const response = await settle(localFetch("/api/read"));
+    expect(engineLocked()).toBe(false);
     expect(await response.json()).toEqual({ sentinel: "account-private-history" });
     expect(signedWith.slice(2)).toEqual([keyId]);
     expect(JSON.parse(window.sessionStorage.getItem(storage)!).key_id).toBe(keyId);
+  });
+
+  it("locks the tab when the engine refuses its handoff, and tells whoever listens once", async () => {
+    enterThroughHandoff();
+    const network = vi.fn(async () => new Response('{"detail":"refused"}', { status: 403 }));
+    vi.stubGlobal("fetch", network);
+    const { engineLocked, localFetch, subscribeEngineLock } = await import("./localAuthentication");
+    const heard = vi.fn();
+    const stop = subscribeEngineLock(heard);
+    await expect(localFetch("/api/read")).rejects.toThrow("browser-handoff-refused");
+    await expect(localFetch("/api/read")).rejects.toThrow("browser-handoff-refused");
+    expect(engineLocked()).toBe(true);
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(network).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it("keeps a tab open when a refused handoff was already replaced by a fresh one", async () => {
+    enterThroughHandoff();
+    let refuse!: (response: Response) => void;
+    const network = vi.fn((url: string, init?: RequestInit) => {
+      if (url !== "/api/local-auth/browser-session") {
+        const authorization = new Headers(init?.headers).get("Authorization")!;
+        return Promise.resolve(new Response("{}", { headers: { "X-RoleBand-Proof": mac(`response-v1
+${authorization}
+200
+${digest("{}")}`) } }));
+      }
+      if (network.mock.calls.length === 1) return new Promise<Response>((resolve) => { refuse = resolve; });
+      return Promise.resolve(exchanged());
+    });
+    vi.stubGlobal("fetch", network);
+    const { engineLocked, localFetch } = await import("./localAuthentication");
+    const first = localFetch("/api/read");
+    await vi.waitFor(() => expect(network).toHaveBeenCalledTimes(1));
+    enterThroughHandoff();
+    const second = settle(localFetch("/api/read"));
+    refuse(new Response("{}", { status: 403 }));
+    await expect(first).rejects.toThrow("browser-handoff-refused");
+    expect((await second).status).toBe(200);
+    expect(engineLocked()).toBe(false);
+  });
+
+  it("offers the ticket again when nothing answered its exchange, and does not lock the tab", async () => {
+    enterThroughHandoff();
+    const offered: string[] = [];
+    const network = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/local-auth/browser-session") {
+        offered.push(JSON.parse(init!.body as string).ticket);
+        if (offered.length === 1) throw new TypeError("Failed to fetch");
+        return exchanged();
+      }
+      const authorization = new Headers(init?.headers).get("Authorization")!;
+      return new Response("{}", { headers: { "X-RoleBand-Proof": mac(`response-v1
+${authorization}
+200
+${digest("{}")}`) } });
+    });
+    vi.stubGlobal("fetch", network);
+    const { engineLocked, localFetch, LocalAuthenticationError } = await import("./localAuthentication");
+    const unreached = await localFetch("/api/read").catch((error: unknown) => error);
+    expect(unreached).toBeInstanceOf(TypeError);
+    expect(unreached).not.toBeInstanceOf(LocalAuthenticationError);
+    expect(engineLocked()).toBe(false);
+    expect((await localFetch("/api/read")).status).toBe(200);
+    expect(offered).toEqual([ticket, ticket]);
+    expect(JSON.parse(window.sessionStorage.getItem(storage)!).key_id).toBe(keyId);
+  });
+
+  it("keeps the key a handoff brought when a request signed before it fails its proof afterwards", async () => {
+    const staleId = "d6".repeat(16);
+    window.sessionStorage.setItem(storage, JSON.stringify({ key_id: staleId, secret: "e8".repeat(32), origin: window.location.origin }));
+    let answerStale!: (response: Response) => void;
+    const network = vi.fn((url: string, init?: RequestInit) => {
+      if (url === "/api/local-auth/browser-session") return Promise.resolve(exchanged());
+      const authorization = new Headers(init?.headers).get("Authorization")!;
+      if (authorization.includes(staleId)) return new Promise<Response>((resolve) => { answerStale = resolve; });
+      return Promise.resolve(new Response("{}", { headers: { "X-RoleBand-Proof": mac(`response-v1
+${authorization}
+200
+${digest("{}")}`) } }));
+    });
+    vi.stubGlobal("fetch", network);
+    const { engineLocked, localFetch } = await import("./localAuthentication");
+    const stale = localFetch("/api/stale");
+    await vi.waitFor(() => expect(answerStale).toBeDefined());
+    enterThroughHandoff();
+    expect((await localFetch("/api/fresh")).status).toBe(200);
+    // A 200 without a proof is refused at once, after the handoff has landed.
+    answerStale(new Response('{"sentinel":"foreign"}'));
+    await expect(stale).rejects.toThrow("engine-identity-unverified");
+    expect(engineLocked()).toBe(false);
+    expect(JSON.parse(window.sessionStorage.getItem(storage)!).key_id).toBe(keyId);
+    expect((await localFetch("/api/after")).status).toBe(200);
+  });
+
+  it("keeps a newer handoff's key when a key from an exchange it overtook is refused", async () => {
+    const olderTicket = "a1".repeat(32);
+    const olderId = "f2".repeat(16);
+    window.history.replaceState(null, "", `/#roleband=${olderTicket}`);
+    const answers = new Map<string, (response: Response) => void>();
+    const network = vi.fn((url: string, init?: RequestInit) => {
+      if (url === "/api/local-auth/browser-session") {
+        const offered = JSON.parse(init!.body as string).ticket as string;
+        return new Promise<Response>((resolve) => { answers.set(offered, resolve); });
+      }
+      const authorization = new Headers(init?.headers).get("Authorization")!;
+      // The engine that issued the newer key does not know the older one.
+      if (authorization.includes(olderId)) return Promise.resolve(new Response('{"sentinel":"foreign"}'));
+      return Promise.resolve(new Response("{}", { headers: { "X-RoleBand-Proof": mac(`response-v1
+${authorization}
+200
+${digest("{}")}`) } }));
+    });
+    vi.stubGlobal("fetch", network);
+    const { engineLocked, localFetch } = await import("./localAuthentication");
+    const older = localFetch("/api/older");
+    await vi.waitFor(() => expect(answers.has(olderTicket)).toBe(true));
+    enterThroughHandoff();
+    const newer = localFetch("/api/newer");
+    await vi.waitFor(() => expect(answers.has(ticket)).toBe(true));
+    answers.get(ticket)!(exchanged());
+    expect((await newer).status).toBe(200);
+    answers.get(olderTicket)!(new Response(JSON.stringify({ key_id: olderId, secret: "f3".repeat(32), origin: window.location.origin })));
+    await expect(older).rejects.toThrow("engine-identity-unverified");
+    expect(engineLocked()).toBe(false);
+    expect(JSON.parse(window.sessionStorage.getItem(storage)!).key_id).toBe(keyId);
+    expect((await localFetch("/api/after")).status).toBe(200);
+  });
+
+  it.each([
+    ["once its key is stored", 200, 1],
+    ["not at all when the engine refuses the ticket", 403, 0],
+  ])("loads the page again after a request took the ticket before the fragment's event, %s", async (_case, status, reloads) => {
+    const network = vi.fn(async (url: string) => {
+      if (url === "/api/local-auth/browser-session") return status === 200 ? exchanged() : new Response("{}", { status });
+      return new Response("{}");
+    });
+    vi.stubGlobal("fetch", network);
+    const { localFetch, watchBrowserHandoff } = await import("./localAuthentication");
+    const reload = vi.fn(() => expect(window.sessionStorage.getItem(storage) !== null).toBe(status === 200));
+    const stop = watchBrowserHandoff(reload);
+    const navigated = new Promise((resolve) => window.addEventListener("hashchange", resolve, { once: true }));
+    window.location.hash = `roleband=${ticket}`;
+    // A poll that runs before the queued event: it takes the ticket and clears the fragment.
+    const took = localFetch("/api/poll").catch(() => undefined);
+    expect(window.location.hash).toBe("");
+    await navigated;
+    await took;
+    await vi.waitFor(() => expect(network).toHaveBeenCalled());
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(reload).toHaveBeenCalledTimes(reloads);
+    stop();
+  });
+
+  it("loads the page again when the app hands a ticket to a tab already open at this address, and only then", async () => {
+    const { watchBrowserHandoff } = await import("./localAuthentication");
+    const reload = vi.fn();
+    const stop = watchBrowserHandoff(reload);
+    const navigated = () => new Promise((resolve) => window.addEventListener("hashchange", resolve, { once: true }));
+    let arrived = navigated();
+    window.location.hash = "main-content";
+    await arrived;
+    expect(reload).not.toHaveBeenCalled();
+    arrived = navigated();
+    window.location.hash = `roleband=${ticket}`;
+    await arrived;
+    expect(reload).toHaveBeenCalledTimes(1);
+    stop();
+    arrived = navigated();
+    window.location.hash = `roleband=${"f9".repeat(32)}`;
+    await arrived;
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it("does not send a write again when the reply without a proof is not a refusal", async () => {
