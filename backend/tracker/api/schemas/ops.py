@@ -301,10 +301,24 @@ class PreparationStatus(Built):
     format: Literal[1]
 
 
+class BrowserPortStatus(Built):
+    format: Literal[1]
+    marker: str = Field(json_schema_extra=text("identifier"))
+    workspace_id: str = Field(json_schema_extra=text("identifier"))
+    selected: int | None
+    attempt_id: str | None = Field(json_schema_extra=text("identifier"))
+    candidate: int | None
+    phase: Literal["bound", "published", "committed", "acknowledged"] | None = Field(json_schema_extra=text("code"))
+    blocked: int | None
+    suggested: int | None
+    ready: bool
+
+
 class LauncherHealthResponse(Built):
     status: Literal["ok"] = Field(json_schema_extra=text("code"))
     launcher: LauncherIdentity
     preparation: PreparationStatus | None
+    browser_port: BrowserPortStatus | None = None
 
 class LauncherScanCompany(Built):
     name: str = Field(json_schema_extra=text("content"))

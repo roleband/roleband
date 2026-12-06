@@ -6,5 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Resources/copy.*.json" WithCulture="false" LogicalName="RoleBand.Copy.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../../backend/tracker/platform/browser_ports.json" LogicalName="RoleBand.BrowserPorts" />
   </ItemGroup>
 </Project>

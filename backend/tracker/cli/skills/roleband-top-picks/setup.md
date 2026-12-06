@@ -264,7 +264,7 @@ fifteen rows:
 
 The steps from `situation` to `budget` each save their part of the brief with
 one command:
-`echo '{"urgency": "open", "baseline": {...}, "reason": "Where they stand today"}' | roleband brief patch --input - --if-revision N --idempotency-key KEY --json`.
+`echo '{"urgency": "open", "baseline": {...}, "reason": "Where they stand today"}' | roleband brief patch --input - --if-revision N --expected-workspace WORKSPACE --idempotency-key KEY --json`.
 `N` is the revision you last read: `data.revision` of `roleband brief get --json`,
 0 before the first save. Every save answers the new one in `data.revision`.
 Exit 6 means the brief changed since you read it: read it again.
@@ -305,7 +305,7 @@ and take as long as you like."
 
 Three ways in, one result: a reading the person has confirmed.
 
-**A file.** Store it: `roleband background add-document --file PATH --idempotency-key KEY --json`,
+**A file.** Store it: `roleband background add-document --file PATH --expected-workspace WORKSPACE --idempotency-key KEY --json`,
 and keep `data.document.id`. Read it yourself. Convert a Word file to text
 first (on a Mac: `textutil -convert txt FILE`). For a Pages file, ask for a PDF
 export. If a PDF is a scan you cannot read, say so and ask for another file or
@@ -328,7 +328,7 @@ to eight), `scope`, `places`, `education`, `languages`, `gaps`.
 
 Show it in at most eight lines and ask: "Anything wrong or out of date?"
 Apply corrections, then save:
-`echo '{"reading": {...}, "source": "document", "document_id": 12, "confirmed": true}' | roleband background set --input - --idempotency-key KEY --json`.
+`echo '{"reading": {...}, "source": "document", "document_id": 12, "confirmed": true}' | roleband background set --input - --expected-workspace WORKSPACE --idempotency-key KEY --json`.
 `source` is `document`, `spoken` or `minimal`; `document_id` goes only with a
 stored file. Only send `confirmed: true` after the person agreed.
 
@@ -425,7 +425,7 @@ fits has `check: null`, and you judge it by reading each posting.
 
 A level taken only on a condition is two rules. For "director and above;
 senior only with a base above [amount]":
-`echo '{"rules": [{"text": "Never below senior", "check": {"form": "min_level", "level": "senior"}}, {"text": "Senior roles only with a base of AMOUNT or more", "check": null}], "reason": "Hard rules"}' | roleband brief patch --input - --if-revision N --idempotency-key KEY --json`,
+`echo '{"rules": [{"text": "Never below senior", "check": {"form": "min_level", "level": "senior"}}, {"text": "Senior roles only with a base of AMOUNT or more", "check": null}], "reason": "Hard rules"}' | roleband brief patch --input - --if-revision N --expected-workspace WORKSPACE --idempotency-key KEY --json`,
 with the amount written in full in place of `AMOUNT`.
 
 5. Check the volume yourself. Read `roleband picks status --json` again and
@@ -497,13 +497,13 @@ Save `targets` (`companies`, `kinds`, `avoid`) and, for a change of direction,
 this step or an earlier one, spelled as RoleBand spells it (see "Save answers
 in forms RoleBand reads"). For a person who said engineering management is
 fine too:
-`echo '{"targets": {"companies": ["COMPANY"], "kinds": ["Engineering Management"], "avoid": []}, "reason": "Companies"}' | roleband brief patch --input - --if-revision N --idempotency-key KEY --json`.
+`echo '{"targets": {"companies": ["COMPANY"], "kinds": ["Engineering Management"], "avoid": []}, "reason": "Companies"}' | roleband brief patch --input - --if-revision N --expected-workspace WORKSPACE --idempotency-key KEY --json`.
 
 Then run `roleband picks preflight --json` and raise, right away, any
 `filter_excludes_wanted`, `target_not_followed`, `target_unresolved` or
 `avoid_unresolved` issue, as the final check says. For a company they do not
 follow yet, offer to follow it so RoleBand reads its roles, and on a yes follow
-it yourself: `roleband companies follow SLUG --json`, with the slug the issue
+it yourself: `roleband companies follow SLUG --expected-workspace WORKSPACE --json`, with the slug the issue
 names in `company`. When that stops with `approval_required`, show them
 `error.details.agreement` word for word and send it back as `agreement` only
 after they agree. A company that is not `followable` cannot be read: say so
@@ -525,7 +525,7 @@ rather?"**
 
 **If they decline**, save the step as asked and answered, say nothing more
 about it, and go to `budget`:
-`echo '{"examples": [], "reason": "They went straight to the trial"}' | roleband brief patch --input - --if-revision N --idempotency-key KEY --json`.
+`echo '{"examples": [], "reason": "They went straight to the trial"}' | roleband brief patch --input - --if-revision N --expected-workspace WORKSPACE --idempotency-key KEY --json`.
 An empty list is what ends this step, so a decline is never asked again, here
 or in a later chat. Do not offer it a second time, and do not bring it back at
 `confirm`.
@@ -562,7 +562,7 @@ saved at `situation`):
 a few a week, a few a month. Whatever you will actually read."**
 
 Save the rate and its period:
-`echo '{"budget": {"count": 10, "per": "day"}, "reason": "How often"}' | roleband brief patch --input - --if-revision N --idempotency-key KEY --json`.
+`echo '{"budget": {"count": 10, "per": "day"}, "reason": "How often"}' | roleband brief patch --input - --if-revision N --expected-workspace WORKSPACE --idempotency-key KEY --json`.
 `per` is `day`, `week` or `month`, and `count` is at most 100 in one period.
 Say back only the rate, and only if you changed the period they said.
 
@@ -613,7 +613,7 @@ earlier): "Top picks has its own filters, so your Board stays as you set it."
 
 Each filter issue carries `fix`: the change, as a dry run. Send its
 `fix.arguments` as they are, for example
-`echo '{"if_revision": N, "add_levels": ["senior", "staff"], "dry_run": true}' | roleband picks scope patch --input - --idempotency-key KEY --json`.
+`echo '{"if_revision": N, "add_levels": ["senior", "staff"], "dry_run": true}' | roleband picks scope patch --input - --expected-workspace WORKSPACE --idempotency-key KEY --json`.
 The answer saves nothing and says how many more open roles the change lets
 through (`more_open_roles`). Show the filter against what they said, and the
 count:
@@ -632,7 +632,7 @@ Adding [values] lets through [more_open_roles] more open jobs today.
 
 On their yes, and only then, send the same change without `dry_run`, under a
 new key:
-`echo '{"if_revision": N, "add_levels": ["senior", "staff"]}' | roleband picks scope patch --input - --idempotency-key KEY --json`.
+`echo '{"if_revision": N, "add_levels": ["senior", "staff"]}' | roleband picks scope patch --input - --expected-workspace WORKSPACE --idempotency-key KEY --json`.
 Exit 6 means the scope changed since it was read: run preflight again. A
 no stays a no: leave the filter, and do not raise it again.
 
@@ -689,7 +689,7 @@ Then the one simple question: **Shall I try this on everything open today?**
 If the person asks to see the whole brief, show it as "The brief, on request"
 says. Then save and activate, with a `summary` of the brief in a few lines
 (not shown as a read-back):
-`echo '{"summary": "...", "reason": "Setup"}' | roleband brief patch --input - --activate --if-revision N --idempotency-key KEY --json`.
+`echo '{"summary": "...", "reason": "Setup"}' | roleband brief patch --input - --activate --if-revision N --expected-workspace WORKSPACE --idempotency-key KEY --json`.
 
 ## `trial`
 
@@ -698,7 +698,7 @@ Skip when deferred. Before the trial, say, in these words or close to them:
 picks once the regular checks are running."
 
 Read `judging.md`. Open a trial run:
-`roleband picks begin --trial --model YOUR_MODEL_NAME --idempotency-key KEY --json`.
+`roleband picks begin --trial --model YOUR_MODEL_NAME --expected-workspace WORKSPACE --idempotency-key KEY --json`.
 It hands up to 30 open roles. Judge them, send the verdicts, finish the run.
 
 Show the results:
@@ -756,7 +756,7 @@ it. What they get is one line at `done`.
    point to the app's setting that archives them.
 3. Turn the mode on, naming this assistant (`claude-code` or `codex`) and the
    times:
-   `roleband picks switch --state on --routine-host claude-code --schedule "daily 09:30 and 17:30" --idempotency-key KEY --json`.
+   `roleband picks switch --state on --routine-host claude-code --schedule "daily 09:30 and 17:30" --expected-workspace WORKSPACE --idempotency-key KEY --json`.
 4. Run the routine once now, for real. It must end with a finished run. Setup
    is not complete until `picks status` shows that run.
 5. In Claude Code, check whether `ANTHROPIC_API_KEY` is set in the environment.
@@ -821,7 +821,7 @@ and send it only after their yes, as "Changing where top picks looks" (under
 
 **How many picks they want.** The ceiling is theirs and changes whenever they
 ask, in either direction, up to a hundred in one period:
-`echo '{"budget": {"count": 10, "per": "day"}, "target": "active", "reason": "They asked for more"}' | roleband brief patch --input - --if-revision N --idempotency-key KEY --json`.
+`echo '{"budget": {"count": 10, "per": "day"}, "target": "active", "reason": "They asked for more"}' | roleband brief patch --input - --if-revision N --expected-workspace WORKSPACE --idempotency-key KEY --json`.
 Someone who says they are hearing too little, or who has started looking in
 earnest, is asking for this. Raising it never lowers the bar: it only stops
 good roles waiting behind a ceiling.
@@ -829,7 +829,7 @@ good roles waiting behind a ceiling.
 **The daily limit.** This is the reading limit, not the picks. You read at most
 1,000 roles a day unless the person changes it, from 1 to 5,000. When they ask,
 change it:
-`roleband picks switch --daily-cap 300 --idempotency-key KEY --json`. A lower
+`roleband picks switch --daily-cap 300 --expected-workspace WORKSPACE --idempotency-key KEY --json`. A lower
 limit uses less of their plan; the roles over it wait for the next day.
 
 **Why a role was or was not picked.** `roleband picks list --json` lists the

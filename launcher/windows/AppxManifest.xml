@@ -38,6 +38,20 @@
         </uap5:Extension>
       </Extensions>
     </Application>
+    <Application Id="Command" Executable="Command\roleband.exe" EntryPoint="Windows.FullTrustApplication"
+                 uap10:RuntimeBehavior="packagedClassicApp" uap10:TrustLevel="mediumIL"
+                 uap10:Subsystem="console" uap10:SupportsMultipleInstances="true">
+      <uap:VisualElements DisplayName="RoleBand command" Description="RoleBand command"
+                          AppListEntry="none" Square150x150Logo="Assets\Square150x150Logo.png"
+                          Square44x44Logo="Assets\Square44x44Logo.png" BackgroundColor="transparent" />
+      <Extensions>
+        <uap5:Extension Category="windows.appExecutionAlias">
+          <uap5:AppExecutionAlias>
+            <uap5:ExecutionAlias Alias="roleband-trial.exe" />
+          </uap5:AppExecutionAlias>
+        </uap5:Extension>
+      </Extensions>
+    </Application>
   </Applications>
   <Capabilities>
     <rescap:Capability Name="runFullTrust" />

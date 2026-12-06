@@ -8,5 +8,16 @@
   <ItemGroup>
     <PackageReference Include="MSTest" Version="4.5.3" />
     <ProjectReference Include="../RoleBand.EngineHost/RoleBand.EngineHost.csproj" />
+    <ProjectReference Include="../RoleBand.Command/RoleBand.Command.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="ConsoleProbe/ConsoleProbe.csproj" ReferenceOutputAssembly="false" />
+    <Compile Remove="ConsoleProbe/**/*.cs" />
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>CommandBuild</_Parameter1>
+      <_Parameter2>$(MSBuildProjectDirectory)/../RoleBand.Command/bin/$(Configuration)/$(TargetFramework)/win-x64</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>ConsoleProbeBuild</_Parameter1>
+      <_Parameter2>$(MSBuildProjectDirectory)/ConsoleProbe/bin/$(Configuration)/$(TargetFramework)</_Parameter2>
+    </AssemblyAttribute>
   </ItemGroup>
 </Project>

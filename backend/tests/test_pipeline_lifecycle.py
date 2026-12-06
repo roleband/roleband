@@ -514,17 +514,19 @@ async def test_a_long_run_makes_what_it_has_read_searchable_before_it_ends(db_se
     settings = get_settings()
     monkeypatch.setattr(settings, "scraper_max_concurrent_sources", 1)
     monkeypatch.setattr(settings, "scan_refresh_minutes", 0)
-    board.plans["apple"] = (["one", "two"], "complete")
-    board.plans["amazon"] = (["a1"], "hang")
+    # Neither company has a measured cost, so the run reads them in slug
+    # order: Amazon first, then Apple, which never ends.
+    board.plans["amazon"] = (["one", "two"], "complete")
+    board.plans["apple"] = (["a1"], "hang")
     run_task = asyncio.create_task(pipeline.run_pipeline(companies=["apple", "amazon"], hydrate=False))
     try:
         await asyncio.wait_for(board.hanging.wait(), timeout=PLANTED_POINT_WAIT)
         vectors = await _poll(
-            db_session, select(Job.search_vector).where(Job.company == "apple"),
+            db_session, select(Job.search_vector).where(Job.company == "amazon"),
             until=lambda rows: len(rows) == 2 and all(vector is not None for vector in rows),
         )
         assert len(vectors) == 2 and all(vector is not None for vector in vectors)
-        assert not board.closed.count("amazon"), "the run is still reading amazon"
+        assert not board.closed.count("apple"), "the run is still reading apple"
     finally:
         run_task.cancel()
         with pytest.raises(asyncio.CancelledError):
@@ -547,13 +549,16 @@ async def test_a_company_asked_for_during_a_run_is_read_next(db_session, board, 
     async with pipeline.session_scope() as session:
         await scheduler.queue_manual_reconciliation(session, [])  # seeds schedule rows
     board.opened.clear()
-    board.plans["apple"] = (["one"], "gated-complete")
+    # Neither company has a measured cost, so the run starts them in slug
+    # order: Amazon is read first and Apple waits behind it.
+    board.plans["amazon"] = (["a1"], "gated-complete")
 
     run_task = asyncio.create_task(
         pipeline.run_pipeline(companies=["apple", "amazon"], hydrate=False, join_requests=True)
     )
     try:
         await asyncio.wait_for(board.waiting.wait(), timeout=PLANTED_POINT_WAIT)
+        assert board.opened == ["amazon"]
         async with pipeline.session_scope() as session:
             assert await scheduler.queue_manual_reconciliation(session, [asked]) == [asked]
         deadline = asyncio.get_running_loop().time() + PLANTED_POINT_WAIT
@@ -567,7 +572,7 @@ async def test_a_company_asked_for_during_a_run_is_read_next(db_session, board, 
         if not run_task.done():
             run_task.cancel()
 
-    assert board.opened == ["apple", asked, "amazon"]
+    assert board.opened == ["amazon", asked, "apple"]
     run = (await db_session.scalars(select(ScrapeRun).order_by(ScrapeRun.id.desc()))).first()
     assert run.per_source[asked]["outcome"] == "ok"
 

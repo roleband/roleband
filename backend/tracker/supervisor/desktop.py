@@ -18,13 +18,14 @@ from pathlib import Path
 
 import psutil
 
+from tracker.agents.operations.workspace import get_workspace_id
 from tracker.config import get_settings
 from tracker.db.session import get_engine, get_session_factory
-from tracker.platform import preparation
+from tracker.platform import browser_port, cli_context, preparation
 from tracker.platform.embedded_db import claim_cluster, stop_server
 from tracker.platform.local_http import SESSION_ENV, begin_engine_session, end_engine_session
 from tracker.platform.local_zone import local_zone
-from tracker.platform.paths import BACKEND_DIR, DATA_DIR, PACKAGED, REPO_ROOT
+from tracker.platform.paths import BACKEND_DIR, DATA_DIR, PACKAGED, RELEASE, REPO_ROOT
 from tracker.supervisor import runner
 from tracker.supervisor.api import ApiService
 from tracker.supervisor.clock import awake_seconds
@@ -114,12 +115,21 @@ async def run(marker: str, *, development: bool, fixture: bool, dry_run: bool) -
     server = None
     engine = None
     stop = asyncio.Event()
+    commands: asyncio.Queue[dict] = asyncio.Queue()
     loop = asyncio.get_running_loop()
 
     def listen() -> None:
         for line in sys.stdin:
             if line.strip() == "stop":
                 break
+            if len(line) > 4096:
+                continue
+            try:
+                command = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(command, dict):
+                loop.call_soon_threadsafe(commands.put_nowait, command)
         loop.call_soon_threadsafe(stop.set)
 
     threading.Thread(target=listen, name="desktop-parent", daemon=True).start()
@@ -133,6 +143,11 @@ async def run(marker: str, *, development: bool, fixture: bool, dry_run: bool) -
         _write_record(record, marker)
         begin_engine_session(DATA_DIR)
         claim_cluster(settings.embedded_pgdata(), "app")
+        if RELEASE and not development and not fixture:
+            try:
+                cli_context.write_discovery_context(cli_context.context_file(os.environ), DATA_DIR)
+            except OSError:
+                logger.warning("The app's command context could not be published", exc_info=True)
         preparation.update(DATA_DIR, database="creating", service="starting", model="waiting", reason=None)
         with PreparationServer("127.0.0.1", 0):
             # The database is owned here, outside every cancellable trampoline.
@@ -154,9 +169,23 @@ async def run(marker: str, *, development: bool, fixture: bool, dry_run: bool) -
             if fixture and not stop.is_set():
                 if not await _prepare_process(stop, development, "seed"):
                     return 0
+            from tracker.platform.windows_ports import PortSession
+            from tracker.supervisor.ports import adopt_port, select_port
+
+            engine = get_engine()
+            async with get_session_factory()() as session:
+                workspace_id = await get_workspace_id(session)
+            if workspace_id is None:
+                raise browser_port.PortError("The prepared database has no workspace identity")
+            ports = held.enter_context(PortSession(DATA_DIR, marker, workspace_id))
+            # The preparation responder stays available while a saved port is occupied.
+            os.environ[browser_port.SESSION_ENV] = marker
+            port = await select_port(ports, commands, stop)
+            if port is None:
+                return 0
+            os.environ["ROLEBAND_API_PORT"] = str(port)
         if stop.is_set():
             return 0
-        engine = get_engine()
         jobs = tuple(
             replace(job, command=("{python}", "-m", "tracker.supervisor.entries", "backup"), cwd="backend")
             if job.name == "backup" else job
@@ -164,9 +193,11 @@ async def run(marker: str, *, development: bool, fixture: bool, dry_run: bool) -
         )
         dispatcher = Dispatcher(get_session_factory(), REPO_ROOT, DATA_DIR, zone=local_zone(), jobs=jobs,
                                 read_gate=None, dry_run_network=dry_run)
-        api = ApiService(repo_root=REPO_ROOT, data_dir=DATA_DIR, host="127.0.0.1", port=settings.api_port,
-                         env={**os.environ, SESSION_ENV: "1"})
-        await serve(dispatcher, engine, stop, api=api, cancel_on_stop=True)
+        api = ApiService(repo_root=REPO_ROOT, data_dir=DATA_DIR, host="127.0.0.1", port=port,
+                         env={**os.environ, SESSION_ENV: "1"}, listeners=ports.listeners)
+        async with asyncio.TaskGroup() as tasks:
+            tasks.create_task(adopt_port(ports, commands, stop))
+            await serve(dispatcher, engine, stop, api=api, cancel_on_stop=True)
         return 0
     except Exception:
         logger.exception("desktop engine stopped")

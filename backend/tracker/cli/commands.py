@@ -41,7 +41,7 @@ HANDSHAKE = frozenset({"status", "capabilities", "describe"})
 #: Options every command or the client itself takes; no input field may claim one.
 RESERVED = frozenset({
     "format", "json", "non_interactive", "context", "timeout", "help", "version", "input",
-    "idempotency_key", "offline", "output", "overwrite", "file",
+    "idempotency_key", "offline", "output", "overwrite", "file", "expected_workspace",
 })
 #: The most `--input` may hold, as the engine accepts.
 MAX_INPUT_BYTES = 1024 * 1024

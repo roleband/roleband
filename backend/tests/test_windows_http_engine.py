@@ -78,8 +78,8 @@ def can_bind(port):
         return True
 
 
-def raw(port, method, path, body=None, headers=None):
-    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+def raw(port, method, path, body=None, headers=None, *, address="127.0.0.1"):
+    connection = http.client.HTTPConnection(address, port, timeout=5)
     try:
         connection.request(method, path, body=body, headers=headers or {})
         response = connection.getresponse()
@@ -176,7 +176,8 @@ def test_real_api_signs_control_and_browser_responses_and_keeps_committed_state_
     asyncio.run(exercise())
 
 
-def test_a_restarted_api_keeps_the_engines_browser_address_and_open_tabs(database):
+@pytest.mark.parametrize("both_loopbacks", [False, True])
+def test_a_restarted_api_keeps_the_engines_browser_address_and_open_tabs(database, both_loopbacks):
     from tracker.platform.local_http import (
         PROOF_HEADER,
         SESSION_ENV,
@@ -189,11 +190,17 @@ def test_a_restarted_api_keeps_the_engines_browser_address_and_open_tabs(databas
     with socket.socket() as reservation:
         reservation.bind(("127.0.0.1", 0))
         port = reservation.getsockname()[1]
+    listeners = ()
+    if both_loopbacks:
+        from tracker.platform.windows_ports import listener_pair
+
+        listeners = listener_pair(0)
+        port = listeners[0].getsockname()[1]
     begin_engine_session(root)
     startup_budget = 60
     service = ApiService(repo_root=REPO_ROOT, data_dir=root, host="127.0.0.1", port=port,
                          env={**env, "ROLEBAND_API_PORT": str(port), SESSION_ENV: "1"},
-                         start_grace_seconds=startup_budget)
+                         start_grace_seconds=startup_budget, listeners=listeners)
 
     async def running():
         began = time.monotonic()
@@ -231,6 +238,11 @@ def test_a_restarted_api_keeps_the_engines_browser_address_and_open_tabs(databas
         try:
             await running()
             first = Client(root)
+            if both_loopbacks:
+                signed = authorization(first.secret, "control", "GET", "/api/health", first.endpoint)
+                status, _ = await asyncio.to_thread(raw, port, "GET", "/api/health", None,
+                                                    {"Host": first.endpoint.removeprefix("http://"), "Authorization": signed}, address="::1")
+                assert status == 200
             ticket = (await asyncio.to_thread(first.browser_url)).split("#roleband=")[1]
             status, content = await asyncio.to_thread(raw, port, "POST", SESSION_PATH, json.dumps({"ticket": ticket}).encode(),
                                                      {"Content-Type": "application/json", "Host": first.endpoint.removeprefix("http://")})
@@ -241,6 +253,11 @@ def test_a_restarted_api_keeps_the_engines_browser_address_and_open_tabs(databas
             # Between API processes the tab's address must stay the engine's: another account's process that
             # bound the port now would be served the tab's next request, and its stored browser key.
             assert not can_bind(port), "the engine's port is free while its API restarts"
+            if both_loopbacks:
+                assert all(listener.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN) == 1 for listener in listeners)
+                with socket.socket(socket.AF_INET6) as foreign:
+                    with pytest.raises(OSError):
+                        foreign.bind(("::1", port))
             await running()
             second = Client(root)
             assert second.endpoint == first.endpoint, "the tab's address survives the API restart"
@@ -249,6 +266,10 @@ def test_a_restarted_api_keeps_the_engines_browser_address_and_open_tabs(databas
         finally:
             await service.stop(grace_seconds=5)
             service.close()
+            if both_loopbacks:
+                assert not can_bind(port), "the API must not close its supervisor's borrowed sockets"
+            for listener in listeners:
+                listener.close()
             end_engine_session(root)
 
     asyncio.run(exercise())

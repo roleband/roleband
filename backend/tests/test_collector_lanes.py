@@ -7,7 +7,9 @@ import asyncio
 import pytest
 
 from tests.factories import scope_filter
+from tracker.company_store import get_active_targets
 from tracker.connectors.listing.base import SchemaDriftDetector
+from tracker.db.models import TrackedCompany
 from tracker.provider_pacing import pacing_for
 from tracker.workflows.collection import collect_sources, collector_lanes
 from tracker.workflows.collection_types import RunLookups, SourceCost
@@ -170,6 +172,28 @@ def test_tenant_hosts_are_spread_by_scan_time_not_by_count():
 def test_without_costs_every_lane_keeps_target_order():
     targets = {"shopify": {"adapter": "shopify", "board_token": None}, "anthropic": _gh("anthropic")}
     assert list(collector_lanes(targets, None, slots=1)) == ["shopify", "greenhouse"]
+
+
+@pytest.mark.asyncio
+async def test_target_order_is_slug_order_whatever_order_the_rows_were_written_in(db_session):
+    """The run's targets are the roster (`get_active_targets`), so the roster's
+    order is the order a run with nothing measured starts its companies in. A
+    query without an order returns rows as the table stores them, which every
+    update moves."""
+    for slug in ("zeta-labs", "acme-labs", "mid-labs"):
+        db_session.add(TrackedCompany(
+            slug=slug, display=slug.title(), adapter="greenhouse", board_token=slug,
+            careers_url=f"https://{slug}.example/careers", status="active", enabled=True,
+            visible=True, source="url", role_catalog_status="pending",
+        ))
+        await db_session.flush()
+    (await db_session.get(TrackedCompany, "acme-labs")).display = "Acme Labs Inc"
+    await db_session.flush()
+
+    roster = list(await get_active_targets(db_session))
+
+    assert [slug for slug in roster if slug.endswith("-labs")] == ["acme-labs", "mid-labs", "zeta-labs"]
+    assert roster == sorted(roster)
 
 
 @pytest.mark.asyncio

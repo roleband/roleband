@@ -65,7 +65,7 @@ from tracker.agents.operations.envelope import (
     request_id_or_new,
     success,
 )
-from tracker.agents.operations.outcomes import outcome
+from tracker.agents.operations.outcomes import EXPECTED_WORKSPACE_QUERY, outcome
 from tracker.agents.operations.policy import admit, shared
 from tracker.agents.operations.workspace import get_workspace_id
 from tracker.agents.receipts import (
@@ -324,6 +324,17 @@ def admitted(descriptor: OperationDescriptor) -> Callable[..., Awaitable[Operati
         if workspace_id is None:
             raise OperationError("engine_not_ready", "The engine has not finished preparing the workspace.")
         request.state.agent_workspace_id = workspace_id
+        expected = request.query_params.getlist(EXPECTED_WORKSPACE_QUERY)
+        if expected and (len(expected) != 1 or not re.fullmatch(r"ws_[0-9a-f]{32}", expected[0])):
+            raise OperationError("invalid_input", "The expected workspace must be one workspace identifier.")
+        if expected and expected[0] != workspace_id:
+            raise OperationError(
+                "workspace_mismatch", "This request belongs to another workspace; nothing was changed.",
+                details={"expected": expected[0], "answered": workspace_id},
+            )
+        if (descriptor.access == "write" and not expected
+                and getattr(request.app.state, "local_authority", None) is not None):
+            raise OperationError("invalid_input", "A signed write needs its expected workspace.")
         key: str | None = None
         if descriptor.idempotency == "required_key":
             key = request.state.agent_idempotency_key
@@ -403,6 +414,8 @@ def list_fields(descriptor: OperationDescriptor) -> frozenset[str]:
 async def _input(descriptor: OperationDescriptor, request: Request, lists: frozenset[str]) -> BaseModel:
     raw: dict[str, Any] = await _body(request, descriptor.max_body_bytes or MAX_BODY_BYTES)
     for key in request.query_params:
+        if key == EXPECTED_WORKSPACE_QUERY:
+            continue
         if key in raw:
             raise OperationError("invalid_input", f"{key!r} is given twice.", details={"field": key})
         values = request.query_params.getlist(key)
