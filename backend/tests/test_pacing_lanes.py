@@ -276,10 +276,13 @@ def test_the_file_holds_no_more_free_instants_than_the_declared_few(tmp_path):
 
 #: Claims nothing of the clock: every `now` it passes is a fixed timestamp, and
 #: it never waits for an instant it was granted. The barrier is a file each
-#: process touches and then spins on, so the three contend for the lock instead
+#: process touches and then waits on, so the three contend for the lock instead
 #: of running one after another; nothing is asserted about the order they win in.
+#: It waits for its peers to arrive rather than for a duration, and a peer that
+#: never arrives ends this process non-zero: a barrier that gave up quietly
+#: would leave a test that still passed with no contention at all.
 _CLAIMER = textwrap.dedent("""
-    import json, sys
+    import json, sys, time
     from pathlib import Path
     from tracker.platform.ratelimit import SharedSlot, WatchLane
     path, lane, count = sys.argv[1], sys.argv[2], int(sys.argv[3])
@@ -287,9 +290,11 @@ _CLAIMER = textwrap.dedent("""
     watch = WatchLane(0.5, 15.0) if lane == "watch" else None
     slot, granted = SharedSlot(Path(path)), []
     (gate / f"{lane}-{count}").touch()
-    for _ in range(50_000_000):
-        if len(list(gate.iterdir())) >= peers:
-            break
+    deadline = time.monotonic() + 30.0
+    while len(list(gate.iterdir())) < peers:
+        if time.monotonic() > deadline:
+            raise SystemExit(f"barrier: {len(list(gate.iterdir()))} of {peers} arrived")
+        time.sleep(0.005)
     for n in range(count):
         start = slot.reserve(0.05, 1_000.0 + 0.001 * n, watch)
         granted.append(start)
@@ -300,8 +305,10 @@ _CLAIMER = textwrap.dedent("""
 def test_real_processes_in_both_lanes_agree_on_what_was_claimed(tmp_path):
     """Three OS processes on one slot file, two lanes, one flock: no instant
     granted twice, none closer than the delay, and every process got all it
-    asked for. The clock is fixed and nothing sleeps; what the processes
-    actually share is the file, which is the thing under test."""
+    asked for. The clock each passes is fixed and none waits for an instant it
+    was granted; what the processes actually share is the file, which is the
+    thing under test. Each must exit 0, so a process that never reached the
+    barrier fails the test rather than leaving it to pass without contention."""
     backend = Path(__file__).resolve().parents[1]
     gate = tmp_path / "gate"
     gate.mkdir()
@@ -310,11 +317,13 @@ def test_real_processes_in_both_lanes_agree_on_what_was_claimed(tmp_path):
         subprocess.Popen(
             [sys.executable, "-c", _CLAIMER, str(_slot(tmp_path)), lane, str(count),
              str(gate), str(len(plan))],
-            cwd=backend, stdout=subprocess.PIPE, text=True,
+            cwd=backend, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         )
         for lane, count in plan
     ]
-    granted = [json.loads(p.communicate(timeout=60)[0]) for p in procs]
+    said = [proc.communicate(timeout=60) for proc in procs]
+    assert [proc.returncode for proc in procs] == [0] * len(plan), said
+    granted = [json.loads(out) for out, _ in said]
     assert [len(g) for g in granted] == [count for _, count in plan]
     starts = sorted(t for g in granted for t in g)
     assert len(set(starts)) == len(starts), "an instant was granted twice"
