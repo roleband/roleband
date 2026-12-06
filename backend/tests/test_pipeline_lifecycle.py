@@ -547,13 +547,16 @@ async def test_a_company_asked_for_during_a_run_is_read_next(db_session, board, 
     async with pipeline.session_scope() as session:
         await scheduler.queue_manual_reconciliation(session, [])  # seeds schedule rows
     board.opened.clear()
-    board.plans["apple"] = (["one"], "gated-complete")
+    # Neither company has a measured cost, so the run starts them in slug
+    # order: Amazon is read first and Apple waits behind it.
+    board.plans["amazon"] = (["a1"], "gated-complete")
 
     run_task = asyncio.create_task(
         pipeline.run_pipeline(companies=["apple", "amazon"], hydrate=False, join_requests=True)
     )
     try:
         await asyncio.wait_for(board.waiting.wait(), timeout=PLANTED_POINT_WAIT)
+        assert board.opened == ["amazon"]
         async with pipeline.session_scope() as session:
             assert await scheduler.queue_manual_reconciliation(session, [asked]) == [asked]
         deadline = asyncio.get_running_loop().time() + PLANTED_POINT_WAIT
@@ -567,7 +570,7 @@ async def test_a_company_asked_for_during_a_run_is_read_next(db_session, board, 
         if not run_task.done():
             run_task.cancel()
 
-    assert board.opened == ["apple", asked, "amazon"]
+    assert board.opened == ["amazon", asked, "apple"]
     run = (await db_session.scalars(select(ScrapeRun).order_by(ScrapeRun.id.desc()))).first()
     assert run.per_source[asked]["outcome"] == "ok"
 
