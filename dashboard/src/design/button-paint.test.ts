@@ -294,6 +294,65 @@ describe("the button scan can see a repaint", () => {
     ]);
   });
 
+  it("resolves a variant or size the module declares, so a same-module constant is not unread", () => {
+    const named = `
+      import { buttonClasses } from "../../ui/Button";
+      const RANK = "primary" as const;
+      const SIZE = wide ? "lg" : "md";
+      export const Probe = () => (
+        <>
+          <a className={buttonClasses(RANK, SIZE, "probe-apply")} href={url}>Apply</a>
+          <a className={buttonClasses(ROGUE, "sm")} href={url}>Go</a>
+        </>
+      );`;
+    const { classes, unread, painted } = classesOnButtons(named);
+    expect(classes.sort()).toEqual([
+      "probe-apply", "ui-btn", "ui-btn-lg", "ui-btn-md", "ui-btn-primary", "ui-btn-sm",
+    ]);
+    // A name the module does not declare stays unread, as it does on a Button.
+    expect(unread).toEqual(["ROGUE"]);
+    expect(painted).toEqual([]);
+  });
+
+  it("reads the same constant for every tag, whichever tag reads it first", () => {
+    const shared = `
+      const LOOK = "ui-btn ui-btn-primary";
+      export const Probe = () => (
+        <>
+          <Button className={LOOK}>First</Button>
+          <a className={LOOK} href={url}>Second</a>
+        </>
+      );`;
+    expect(classesOnButtons(shared).painted).toEqual(['<a class="ui-btn ui-btn-primary">']);
+  });
+
+  it("names the vocabulary a tag writes itself even when it also calls the recipe", () => {
+    const both = `
+      import { buttonClasses } from "../../ui/Button";
+      export const Probe = () => (
+        <a className={\`ui-btn ui-btn-primary \${buttonClasses("ghost", "sm")}\`} href={url}>Apply</a>
+      );`;
+    const { classes, painted } = classesOnButtons(both);
+    expect(painted).toEqual(['<a class="ui-btn ui-btn-primary">']);
+    expect(classes.sort()).toEqual(["ui-btn", "ui-btn-ghost", "ui-btn-primary", "ui-btn-sm"]);
+  });
+
+  it("reports a recipe call whose variant it cannot read, since the call hands over ui-btn itself", () => {
+    const opaque = `
+      import { buttonClasses } from "../../ui/Button";
+      export const Probe = ({ variant, size }: Props) => (
+        <a className={buttonClasses(variant, size)} href={url}>Go</a>
+      );`;
+    const { classes, unread, painted } = classesOnButtons(opaque);
+    expect(classes).toEqual(["ui-btn"]);
+    expect(unread.sort()).toEqual(["size", "variant"]);
+    expect(painted).toEqual([]);
+    expect([...repaints("", opaque).keys()].sort()).toEqual([
+      "features/probe/Probe.tsx :: className={size}",
+      "features/probe/Probe.tsx :: className={variant}",
+    ]);
+  });
+
   it("leaves a parent that only places its buttons, a button with a class of its own, and other elements", () => {
     const open = `
       .probe-bar button { margin-inline-start: auto; opacity: 0; }

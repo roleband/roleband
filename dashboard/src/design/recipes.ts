@@ -213,12 +213,18 @@ export function classesOnButtons(tsx: string): ButtonClasses {
   const sf = ts.createSourceFile("module.tsx", tsx, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const classes = new Set<string>();
   const unread = new Set<string>();
+  const hand = new Set<string>();
   const painted = new Set<string>();
   /* A tag that is not a primitive is read into a sink of its own first: its
    * classes only join the module's once the vocabulary is actually there, so
    * every `<div className={someProp}>` in the tree is not reported as a
-   * button's unreadable class. */
-  let into = { classes, unread };
+   * button's unreadable class. `hand` holds the names the tag's OWN text
+   * writes, apart from the ones `buttonClasses()` hands it. */
+  let into = { classes, unread, hand };
+  /** True while a `buttonClasses(...)` call is naming the primitive's own
+   *  classes: those are the primitive's, never the tag's own text. */
+  let helper = false;
+  /** True once the tag being read has asked `buttonClasses()` for its look. */
   let asked = false;
 
   const declared = new Map<string, (ts.Expression | ts.FunctionDeclaration)[]>();
@@ -233,7 +239,11 @@ export function classesOnButtons(tsx: string): ButtonClasses {
 
   const text = (node: ts.Node) => node.getText(sf).replace(/\s+/g, " ");
   const words = (value: string) => {
-    for (const part of value.split(/\s+/)) if (CLASS_WORD.test(part)) into.classes.add(part);
+    for (const part of value.split(/\s+/)) {
+      if (!CLASS_WORD.test(part)) continue;
+      into.classes.add(part);
+      if (!helper) into.hand.add(part);
+    }
   };
   /** Every string an expression made only of literals and choices between
    *  them can be, or null when it is made of anything else. With `holes`, a
@@ -264,6 +274,31 @@ export function classesOnButtons(tsx: string): ButtonClasses {
   };
   const isFunction = (node: ts.Node): node is ts.FunctionLikeDeclaration =>
     ts.isFunctionDeclaration(node) || ts.isArrowFunction(node) || ts.isFunctionExpression(node);
+
+  /** The strings a `buttonClasses` variant or size argument can be. `strings`
+   *  reads literals and choices between them; a name the module declares is
+   *  resolved here, so the same-module constant the gate's rule allows is not
+   *  taken for a value it cannot read. Null when anything else reaches it. */
+  const rankNames = (node: ts.Expression, guard = new Set<ts.Node>()): string[] | null => {
+    if (
+      ts.isParenthesizedExpression(node) || ts.isAsExpression(node) ||
+      ts.isNonNullExpression(node) || ts.isSatisfiesExpression(node)
+    ) return rankNames(node.expression, guard);
+    const literal = strings(node);
+    if (literal) return literal;
+    if (!ts.isIdentifier(node)) return null;
+    const nodes = declared.get(node.text) ?? [];
+    const all: string[] = [];
+    for (const declaration of nodes) {
+      if (guard.has(declaration)) continue;
+      guard.add(declaration);
+      if (isFunction(declaration)) return null;
+      const names = rankNames(declaration, guard);
+      if (!names) return null;
+      all.push(...names);
+    }
+    return all.length ? all : null;
+  };
 
   const seen = new Set<ts.Node>();
   /** What a function can return, read as class values. */
@@ -344,15 +379,20 @@ export function classesOnButtons(tsx: string): ButtonClasses {
       // and is read as any other.
       if (ts.isIdentifier(callee) && callee.text === BUTTON_CLASSES && !declared.has(BUTTON_CLASSES)) {
         asked = true;
+        const outer = helper;
+        helper = true;
         words("ui-btn");
-        node.arguments.forEach((argument, i) => {
+        for (const [i, argument] of node.arguments.entries()) {
+          if (i > 1) break;
           const arg = ts.isSpreadElement(argument) ? argument.expression : argument;
-          if (i > 1) return read(arg);
-          const names = strings(arg);
+          const names = rankNames(arg);
           // An argument that can also be empty (`big && "lg"`) names nothing.
           if (names) for (const name of names) { if (name) words(`ui-btn-${name}`); }
           else into.unread.add(text(arg));
-        });
+        }
+        helper = outer;
+        // The third argument on is the caller's OWN class, read as it stands.
+        for (const rest of node.arguments.slice(2)) read(ts.isSpreadElement(rest) ? rest.expression : rest);
         return;
       }
       // A function of this module gives what it returns; any other helper is
@@ -389,28 +429,37 @@ export function classesOnButtons(tsx: string): ButtonClasses {
   };
 
   /** A tag that is not a primitive, read into a sink of its own. It is kept
-   *  only when the vocabulary is there: `ui-btn` with a variant or a size. */
+   *  when the vocabulary is there: `ui-btn` with a variant or a size, or a
+   *  `buttonClasses()` call, which hands over `ui-btn` itself. */
   const probeTag = (node: ts.JsxOpeningLikeElement, tag: string) => {
-    const probe = { classes: new Set<string>(), unread: new Set<string>() };
+    const probe = { classes: new Set<string>(), unread: new Set<string>(), hand: new Set<string>() };
     const outer = into;
     const before = [...seen];
     const spelled = asked;
     into = probe;
     asked = false;
+    /* Read with cycle state of its own: a name another tag has already read is
+     * read again here, so one constant on a `Button` and on an anchor gets the
+     * same reading whichever tag comes first. The reading is idempotent, and
+     * the state goes back afterwards, so a discarded probe consumes no name. */
+    seen.clear();
     readTag(node);
-    const byHand = !asked;
+    const helped = asked;
     into = outer;
     asked = spelled;
-    // A name read for the probe is read again for the tag that keeps it: the
-    // reading is idempotent, and a discarded probe must not consume a name.
     seen.clear();
     for (const kept of before) seen.add(kept);
     if (!probe.classes.has("ui-btn")) return;
-    const rank = [...probe.classes].filter((name) => BUTTON_RANK.test(name)).sort();
-    if (!rank.length) return;
+    /* A call whose variant or size the reading cannot follow still makes the
+     * tag a button, so its unreadable value is reported rather than dropped
+     * with the probe. */
+    if (!helped && ![...probe.classes].some((name) => BUTTON_RANK.test(name))) return;
     for (const name of probe.classes) classes.add(name);
     for (const name of probe.unread) unread.add(name);
-    if (byHand) painted.add(`<${tag} class="${["ui-btn", ...rank].join(" ")}">`);
+    /* The finding is what the tag's OWN text writes, so a call beside a
+     * hand-written `ui-btn ui-btn-primary` does not cover for it. */
+    const written = [...probe.hand].filter((name) => name === "ui-btn" || BUTTON_RANK.test(name)).sort();
+    if (written.length) painted.add(`<${tag} class="${written.join(" ")}">`);
   };
 
   const visit = (node: ts.Node) => {
