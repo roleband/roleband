@@ -714,14 +714,14 @@ async def test_a_sighting_without_source_facts_still_reopens_a_posting_the_sweep
     db_session.add(run)
     await db_session.commit()
 
-    # The scan loaded the company while the posting was open; the sweep closes
-    # it before the scan's write reaches it.
-    from sqlalchemy import update
+    # The scan loaded the company while the posting was open; the sweep, in
+    # its own session, closes it and commits before the scan's write reaches it.
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-    await db_session.execute(
-        update(Job).where(Job.id == job.id).values(status="closed", closed_at=_now()).execution_options(synchronize_session=False)
-    )
-    await db_session.commit()
+    async with async_sessionmaker(bind=db_session.bind, expire_on_commit=False, class_=AsyncSession)() as sweep:
+        stored = await sweep.get(Job, job.id)
+        stored.status, stored.closed_at = "closed", _now()
+        await sweep.commit()
     assert job.status == "open", "the scan's copy is stale"
 
     reopened, _ = await upsert_job(db_session, run, enriched, {job.dedupe_key: job})
