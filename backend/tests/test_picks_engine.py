@@ -252,6 +252,8 @@ async def test_a_checked_rule_names_the_postings_it_keeps_only_for_want_of_what_
 
 async def test_a_places_rule_leaves_a_posting_with_no_place_or_elsewhere_with_no_work_mode(db_session, board):
     board["nopay"].workplace_type = "unknown"
+    # Remote, and naming no place.
+    board["senior"].workplace_type, board["senior"].location_groups = "remote", []
     await db_session.commit()
     here = {"form": "places", "places": ["silicon_valley"]}
 
@@ -262,6 +264,8 @@ async def test_a_places_rule_leaves_a_posting_with_no_place_or_elsewhere_with_no
     assert "nopay" not in strict, "remote not accepted: New York rules it out"
     assert "nopay" in with_remote, "placed elsewhere, and it may be remote"
     assert "principal" not in with_remote, "it states it is remote"
+    assert "senior" in strict, "it names no place, and remote is not accepted"
+    assert "senior" not in with_remote, "it states it is remote, which is accepted wherever it is"
 
 
 async def test_a_posting_names_every_checked_rule_it_leaves_open_in_the_briefs_order(db_session, board):

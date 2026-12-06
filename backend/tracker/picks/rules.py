@@ -98,8 +98,9 @@ def _settles(check: Any, entity: Any) -> ColumnElement[Any]:
         if not check.remote_ok:
             return placed
         inside = entity.location_groups.op("&&", is_comparison=True)(list(check.places))
-        # Placed elsewhere, it is in or out by its work mode, which it may not state.
-        return and_(placed, or_(inside, entity.workplace_type != "unknown"))
+        # Placed elsewhere, it is in or out by its work mode, which it may not
+        # state; stated remote, it is in wherever it is placed, or with no place.
+        return or_(entity.workplace_type == "remote", and_(placed, or_(inside, entity.workplace_type != "unknown")))
     if isinstance(check, WorkModes):
         return entity.workplace_type != "unknown"
     if isinstance(check, MinLevel):
