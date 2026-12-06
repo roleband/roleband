@@ -24,6 +24,7 @@ passed as no better than what the person holds.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from statistics import median
@@ -39,7 +40,7 @@ from tracker.db.queries.jobs import apply_job_filters, listed_since
 from tracker.lineage.counts import is_new_job_clause, place_set_member_in
 from tracker.picks import scope as picks_scope
 from tracker.picks.brief import BriefBody, Rule, checkable_rules
-from tracker.picks.rules import excludes, ruled_out
+from tracker.picks.rules import excludes, ruled_out, unsettled
 from tracker.picks.scope import PicksScope
 from tracker.platform.local_zone import local_zone
 from tracker.search.fit import fit_expr
@@ -200,6 +201,20 @@ async def best_first(session: AsyncSession, stmt: Select[Any], body: BriefBody, 
     intent = await build_intent_vector(session, stored["vector"] if stored else None)
     order = [fit_expr(intent).desc().nullslast()] if intent is not None else []
     return list((await session.scalars(kept.order_by(*order, listed_since().desc(), Job.id.desc()).limit(limit))).all())
+
+
+async def rules_to_read(session: AsyncSession, body: BriefBody, job_ids: Collection[int]) -> dict[int, list[str]]:
+    """For each posting of `job_ids`, the checkable rules of `body` it does not
+    state enough to decide (`rules.unsettled`), by id in the brief's order: the
+    judge reads its text against them. A posting every rule decided is left out."""
+    rules = checkable_rules(body)
+    if not rules or not job_ids:
+        return {}
+    rows = await session.execute(
+        select(Job.id, *(unsettled(rule) for rule in rules)).where(Job.id.in_(list(job_ids)))
+    )
+    found = {row[0]: [str(rule.id) for rule, open_ in zip(rules, row[1:], strict=True) if open_] for row in rows}
+    return {job_id: ids for job_id, ids in found.items() if ids}
 
 
 @dataclass(frozen=True)
