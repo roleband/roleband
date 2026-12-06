@@ -142,35 +142,84 @@ async def _sequences_of_the_tables(conn) -> dict[str, int]:
     return {sequence: start for sequence, start, table in rows if table in Base.metadata.tables}
 
 
+#: Past this size, counting dead rows and indexes, a table is truncated rather than deleted from.
+_TRUNCATE_FROM_BYTES = 1 << 20
+
+
 async def _reset(conn) -> None:
     """Leave what `TRUNCATE <every table> RESTART IDENTITY CASCADE` leaves: every
     model table empty and every sequence they own restarted.
 
-    TRUNCATE does catalog work for every table it names, empty or not, so only
-    tables holding a committed row and sequences that moved are reset. That reading is only complete when nothing
-    else can still commit: while another session on this database is inside a
-    transaction, everything is truncated, and TRUNCATE waits for its locks."""
+    Only tables holding a committed row and sequences that moved are reset. A
+    table is emptied with DELETE: TRUNCATE gives it and each of its indexes new
+    files, and where creating a file is slow (an antivirus scans each one) that
+    dominates a small test. A table past `_TRUNCATE_FROM_BYTES` is truncated
+    instead, which also returns the dead rows DELETE leaves behind, so none
+    grows without bound.
+
+    That reading is only complete when nothing else can still commit: while
+    another session on this database is inside a transaction, everything is
+    truncated, because TRUNCATE waits for that transaction and then removes what
+    it committed, and DELETE would miss those rows."""
     tables = list(Base.metadata.tables)
     probes = [
         "SELECT 'busy', '' FROM pg_stat_activity WHERE datname = current_database()"
         " AND pid <> pg_backend_pid() AND backend_type = 'client backend' AND xact_start IS NOT NULL",
         *(f"(SELECT 'table', '{name}' FROM \"{name}\" LIMIT 1)" for name in tables),
-        *(f"SELECT 'sequence', '{name}' FROM \"{name}\" WHERE is_called OR last_value <> {start}"
-          for name, start in _owned_sequences.items()),
     ]
     found = (await conn.execute(text(" UNION ALL ".join(probes)))).all()
     if any(kind == "busy" for kind, _ in found):
-        dirty = tables
+        truncate, delete = tables, []
     else:
         dirty = [name for kind, name in found if kind == "table"]
+        large = set((await conn.execute(
+            text("SELECT name FROM unnest(CAST(:names AS text[])) AS name"
+                 " WHERE pg_total_relation_size(quote_ident(name)::regclass) > :limit"),
+            {"names": dirty, "limit": _TRUNCATE_FROM_BYTES},
+        )).scalars()) if dirty else set()
+        truncate = [name for name in dirty if name in large]
+        # With every table that refers to one being emptied, empty or not: a
+        # row a writer adds there before the lock would otherwise make the
+        # DELETE fail, where TRUNCATE ... CASCADE would have taken it too.
+        delete = _with_referrers([name for name in dirty if name not in large], exclude=set(truncate))
     # Unsorted: TRUNCATE ... CASCADE resolves order itself, and asking for a
     # topological sort only surfaces a warning about the job/job_lineage cycle.
-    if dirty:
-        names = ", ".join(f'"{name}"' for name in dirty)
+    if truncate:
+        names = ", ".join(f'"{name}"' for name in truncate)
         await conn.execute(text(f"TRUNCATE {names} RESTART IDENTITY CASCADE"))
-    for kind, name in found:
-        if kind == "sequence":
-            await conn.execute(text(f'ALTER SEQUENCE "{name}" RESTART'))
+    # One statement, also unsorted: a foreign key is checked when the whole
+    # statement ends, by which time every table it joins is empty. The lock
+    # first waits out a writer that began after the probe, as TRUNCATE would,
+    # so the DELETE also removes what that writer commits.
+    if delete:
+        locked = ", ".join(f'"{name}"' for name in delete)
+        await conn.execute(text(f"LOCK TABLE {locked} IN SHARE ROW EXCLUSIVE MODE"))
+        *first, last = [f'DELETE FROM "{name}"' for name in delete]
+        steps = ", ".join(f'"_{index}" AS ({statement})' for index, statement in enumerate(first))
+        await conn.execute(text(f"WITH {steps} {last}" if first else last))
+    # Read once the tables are emptied, so a sequence a writer moved after the
+    # probe, in a row the DELETE has removed, is restarted too.
+    moved = (await conn.execute(text(" UNION ALL ".join(
+        f"SELECT '{name}' FROM \"{name}\" WHERE is_called OR last_value <> {start}"
+        for name, start in _owned_sequences.items()
+    )))).scalars().all() if _owned_sequences else []
+    for name in moved:
+        await conn.execute(text(f'ALTER SEQUENCE "{name}" RESTART'))
+
+
+def _with_referrers(names: list[str], *, exclude: set[str]) -> list[str]:
+    """`names` and every model table whose foreign keys lead to one of them, at any depth."""
+    referrers: dict[str, set[str]] = {}
+    for table in Base.metadata.tables.values():
+        for key in table.foreign_keys:
+            referrers.setdefault(key.column.table.name, set()).add(table.name)
+    closure, pending = list(names), list(names)
+    while pending:
+        for referrer in sorted(referrers.get(pending.pop(), ())):
+            if referrer not in closure and referrer not in exclude:
+                closure.append(referrer)
+                pending.append(referrer)
+    return closure
 
 
 @pytest_asyncio.fixture
