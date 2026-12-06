@@ -5,7 +5,7 @@ complete listings `closure_second_miss_min_hours` apart, so a posting that came
 down is noticed between twenty and forty-eight hours later, and later still
 when a scan fails: a failed listing read resets the miss count, so two further
 complete readings have to miss the posting. The postings a person is actually
-working on are few, and three providers answer about a single posting
+working on are few, and several providers answer about a single posting
 directly, so those can be asked about several times a day for a fraction of a
 listing read.
 

@@ -26,6 +26,14 @@ employer ("GitHub, Inc."; Booking's board carries "Booking.com" and "Booking
 Holdings"). `salary_*` are zero: pay sits in the description text. `apply_url`
 is the iCIMS tenant, never requested.
 
+**One posting.** The JSON route has no per-posting form (`/api/jobs/{id}`
+answers 404 for a live posting too), so the sweep asks the posting's page,
+`GET https://{host}/jobs/{req_id}`, and reads only its status: the tenant's site
+redirects it to its own path (`/careers-home/jobs/{id}`, `/booking/jobs/{id}`;
+SIG serves it in place) and that page answers 200 while the posting is up and
+404 once it is not. The status of the page the redirect lands on is the whole
+signal; no word on a page is ever read as closure.
+
 Tenant robots files allow `/` with `crawl-delay: 5`.
 """
 
@@ -33,9 +41,9 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Sequence
 from datetime import UTC, datetime
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from tracker.connectors.extract.payload import text_of
 from tracker.connectors.listing.base import BaseAdapter, BoardProbe, TenantMap, require_tenant_host
@@ -43,8 +51,12 @@ from tracker.connectors.sdk import Capabilities, FetchRequest
 from tracker.platform.util import clean_location, parse_datetime
 from tracker.schema import (
     AccessSurface,
+    CheckEvidence,
+    CheckRequest,
     CompensationFacts,
     EmploymentType,
+    PostingAnswer,
+    PostingLiveness,
     RawJob,
     RetrievalState,
     SourceJobFacts,
@@ -70,6 +82,12 @@ def jobs_url(host: str) -> str:
     if not host or "/" in host or "|" in host:
         raise ValueError(f"jibe board_token must be the careers host, got {host!r}")
     return f"https://{host}/api/jobs"
+
+
+def _names_posting(url: str, ident: str) -> bool:
+    """Is this the page of posting `ident`: its path ends `/jobs/{ident}`? The
+    tenant's own path prefix is not ours to know."""
+    return urlsplit(url).path.rstrip("/").endswith(f"/jobs/{ident}")
 
 
 def _payload(text: str) -> dict | None:
@@ -125,6 +143,36 @@ class JibeAdapter(BaseAdapter):
 
     def validate_destination(self, url: str) -> None:
         require_tenant_host(url, self.host)
+
+    async def check_postings(self, postings: Sequence[CheckRequest]) -> dict[int, PostingAnswer]:
+        """Ask the tenant's page for each posting, one paced request each.
+
+        The redirect from `/jobs/{id}` is followed inside the tenant's host
+        (`validate_destination`). An answer counts only when the page it landed
+        on still names the posting: a redirect to the board's root or a login
+        page says nothing about this posting, whatever its status.
+        """
+        answers: dict[int, PostingAnswer] = {}
+        host = self.host
+        for posting in postings:
+            ident = quote(posting.posting_id, safe="")
+            resp = await self.context.fetch(
+                FetchRequest(url=f"https://{host}/jobs/{ident}", source_key=self.company)
+            )
+            at = datetime.now(UTC)
+            if resp.status not in (200, 404) or not _names_posting(resp.final_url, ident):
+                answers[posting.job_id] = PostingAnswer.unknown(at)
+            elif resp.status == 404:
+                answers[posting.job_id] = PostingAnswer(
+                    liveness=PostingLiveness.GONE, evidence=CheckEvidence.API_GONE, observed_at=at
+                )
+            else:
+                answers[posting.job_id] = PostingAnswer(
+                    liveness=PostingLiveness.LISTED,
+                    evidence=CheckEvidence.API_SERVED,
+                    observed_at=at,
+                )
+        return answers
 
     async def fetch(self) -> AsyncIterator[RawJob]:
         # Policy before configuration: a refused company is refused as such.
@@ -224,7 +272,10 @@ class JibeAdapter(BaseAdapter):
             source_facts=SourceJobFacts(
                 provider=self.name,
                 access_surface=AccessSurface.UNDOCUMENTED_ENDPOINT,
-                tenant_identity=text_of(data.get("client_code")) or host,
+                # The careers host is the board's token and the host the one-posting
+                # ask is built on, so the tracked-posting sweep can tell a posting
+                # recorded against another host from this company's own.
+                tenant_identity=host,
                 posting_id=req_id,
                 source_updated_at=parse_datetime(data.get("update_date")),
                 employment_type_raw=employment,

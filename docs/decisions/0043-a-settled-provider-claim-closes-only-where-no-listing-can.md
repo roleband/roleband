@@ -108,9 +108,10 @@ taking a role down.
 - A board that is flagged stale, including one a listing can never read in full,
   concludes nothing: the sweep waits rather than closing on a provider's word
   where the company's own state is in doubt.
-- Enforced by `tests/test_posting_claims.py`. The providers that answer are still
-  Greenhouse, Ashby and SmartRecruiters' walled API; a company at any other
-  provider is closed by listings alone.
+- Enforced by `tests/test_posting_claims.py`. The providers that answer are
+  Greenhouse, Ashby, SmartRecruiters' walled API, and Lever, Amazon and Jibe,
+  which answer by the status of a posting's own address alone (404 once it is
+  gone); a company at any other provider is closed by listings alone.
 
 ## Alternatives considered
 

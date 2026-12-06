@@ -19,7 +19,8 @@ which keeps no text) is read alone, from the same API:
     GET https://api.lever.co/v0/postings/{site}/{posting_id}?mode=json
 
 It answers the listing's own posting object, or 404 once the posting is gone.
-Only the description backfill and a person opening the posting ask it.
+The description backfill, a person opening the posting and the tracked-posting
+sweep (`check_postings`) ask it.
 
 Pagination has no declared total, so a **short page is the termination signal**:
 Lever answers `limit` exactly until the board runs out. That is a natural stop,
@@ -34,19 +35,24 @@ over title + description text — never this field.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Sequence
 from datetime import UTC, datetime
 from urllib.parse import quote
 
 from tracker.connectors.listing.base import BaseAdapter, BoardProbe, TenantMap
+from tracker.connectors.sdk import FetchRequest, FetchResponse
 from tracker.platform.util import clean_location, parse_datetime
 from tracker.schema import (
     AccessSurface,
     BoardRegion,
+    CheckEvidence,
+    CheckRequest,
     CompComponent,
     CompensationFacts,
     CompTier,
     EmploymentType,
+    PostingAnswer,
+    PostingLiveness,
     RawJob,
     RetrievalState,
     SourceJobFacts,
@@ -197,6 +203,41 @@ class LeverAdapter(BaseAdapter):
             else:
                 self.drift.invalidate_listing("parsed zero postings (schema drift?)", site=site)
 
+    async def check_postings(self, postings: Sequence[CheckRequest]) -> dict[int, PostingAnswer]:
+        """Ask the posting's own route about each posting, one paced request each.
+
+        The route answers the posting object while the board serves it and a
+        plain 404 once it does not. That 404 is the same body a site that no
+        longer exists returns, so it can mean the whole board went: the pass's
+        burst and flagged-board rules are what keep that from reading as a
+        closing, and the ask itself only reports the status.
+        """
+        answers: dict[int, PostingAnswer] = {}
+        site = self._site()
+        root = f"https://{self._host()}{_POSTINGS_PATH}/{site}"
+        for posting in postings:
+            resp = await self.context.fetch(FetchRequest(
+                url=f"{root}/{quote(posting.posting_id, safe='')}",
+                query={"mode": "json"},
+                source_key=self.company,
+            ))
+            at = datetime.now(UTC)
+            if resp.status == 404:
+                answers[posting.job_id] = PostingAnswer(
+                    liveness=PostingLiveness.GONE, evidence=CheckEvidence.API_GONE, observed_at=at
+                )
+            elif resp.status == 200 and _is_posting(resp, posting.posting_id):
+                answers[posting.job_id] = PostingAnswer(
+                    liveness=PostingLiveness.LISTED,
+                    evidence=CheckEvidence.API_SERVED,
+                    observed_at=at,
+                )
+            else:
+                # A 429, a 5xx, or a 200 that is not this posting says nothing
+                # about the employer's board.
+                answers[posting.job_id] = PostingAnswer.unknown(at)
+        return answers
+
     async def hydrate(self, job: RawJob) -> None:
         """Read one posting by its id when its row carries no text.
 
@@ -335,6 +376,18 @@ class LeverAdapter(BaseAdapter):
             ),
             observed_at=now,
         )
+
+
+def _is_posting(resp: FetchResponse, posting_id: str) -> bool:
+    """Is this body the posting we asked for? A proxy's 200, or a board that
+    answers some other posting, must not read as this one still being there. A
+    body that cannot be decoded is one posting's bad answer, never an error that
+    loses the answers already gathered in the batch."""
+    try:
+        payload = resp.json()
+    except Exception:  # noqa: BLE001 - any undecodable body is the same answer
+        return False
+    return isinstance(payload, dict) and str(payload.get("id") or "") == posting_id
 
 
 def _salary(item: dict) -> list[CompComponent]:

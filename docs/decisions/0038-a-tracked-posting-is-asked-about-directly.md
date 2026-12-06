@@ -63,8 +63,14 @@ anything.
 - A person sees nothing new from this alone. A closing that cites a settled
   claim is a separate decision, with the evidence this pass produces behind it.
 - `docs/architecture.md` (Completeness and closure) states that the pass holds
-  no authority. `docs/sources.md` owns the register the asks are gated by; the
-  routes used here were already recorded surfaces.
+  no authority. `docs/sources.md` owns the register the asks are gated by; each
+  route used here is recorded there as its provider's one-posting surface, with
+  robots evidence that `scripts/check_source_review.py` re-reads.
+- Lever, Amazon and Jibe answer by status alone: the posting's own address
+  returns the posting, or a page that stands for it, while it is up and a plain
+  404 once it is not. Nothing on a page is ever read as closure: every textual
+  "gone" marker measured on a live page was a false positive. An answer counts
+  only when the address it landed on is still the posting's.
 - The published SmartRecruiters board (`smartrecruiters`) has no measured
   per-posting signal of its own and stays out: its posting page answers 200 for
   a posting that is gone. Only the walled Posting API

@@ -164,6 +164,11 @@ class RobotsEvidence:
     sha256: str | None = None
     #: The path + query evaluated — operators write rules against query strings.
     target: str | None = None
+    #: The path + query of the one-posting route (`SourceReview.detail_surface`),
+    #: evaluated against the same file, for a source whose listing and posting
+    #: routes sit under different rules. None where the listing's `target`
+    #: already speaks for both.
+    detail_target: str | None = None
     #: `"disallow: /pattern"`, verbatim, or None when no rule matched. No rule
     #: means permitted by absence, which is not the same as an explicit `Allow`.
     winning_rule: str | None = None
@@ -279,6 +284,7 @@ def _robots(
     *,
     sha256: str | None = None,
     target: str | None = None,
+    detail_target: str | None = None,
     rule: str | None = None,
     crawl_delay: float | None = None,
     note: str = "",
@@ -289,6 +295,7 @@ def _robots(
         robots_url=url,
         sha256=sha256,
         target=target,
+        detail_target=detail_target,
         winning_rule=rule,
         crawl_delay_seconds=crawl_delay,
         note=note,
@@ -357,14 +364,16 @@ SOURCE_REVIEWS: dict[str, SourceReview] = {
             "GET https://api.lever.co/v0/postings/{site}?mode=json&limit=50&skip=N"
             " (EU tenants: api.eu.lever.co, same path)"
         ),
-        # Only for a stored posting with no text: the listing inlines every
-        # posting's text, so a scan never sends it.
+        # A stored posting with no text (the listing inlines every posting's
+        # text, so a scan never sends it) and the tracked-posting sweep, which
+        # reads the status alone: 404 once the posting is gone.
         detail_surface="GET https://api.lever.co/v0/postings/{site}/{posting_id}?mode=json",
         robots=_robots(
             RobotsStatus.ALLOWED,
             "https://api.lever.co/robots.txt",
             sha256="6aa3556bd611889c4480a143bb6186f9d0c5e919c6b4c9901f3a6a8141549a1b",
             target="/v0/postings/spotify?mode=json&limit=50&skip=0",
+            detail_target="/v0/postings/spotify/6ed76ce8-4156-4b60-b120-403538bd66cd?mode=json",
             rule="allow: /",
             crawl_delay=1.0,
             note="the adapter's docstring claim, independently confirmed; our"
@@ -416,12 +425,16 @@ SOURCE_REVIEWS: dict[str, SourceReview] = {
         access_class=AccessClass.UNDOCUMENTED_ENDPOINT,
         review=ReviewResult.UNREVIEWED,
         listing_surface="GET https://www.amazon.jobs/en/search.json",
-        detail_surface="GET https://www.amazon.jobs/{locale}/jobs/{id} (HTML)",
+        # The tracked-posting sweep asks `/en/jobs/{id_icims}`, which redirects
+        # a posting the site holds to its canonical path and answers 404 for
+        # one it does not; only the status is read.
+        detail_surface="GET https://www.amazon.jobs/{locale}/jobs/{id} (HTML, status only)",
         robots=_robots(
             RobotsStatus.ALLOWED,
             "https://www.amazon.jobs/robots.txt",
             sha256="23a665abcf5da6674c3d6ba3242dd651febd0d21ed7b50487f5060f53cdfb24e",
             target="/en/search.json?base_query=&offset=0",
+            detail_target="/en/jobs/10621664",
             rule=None,
             note="disallows only `/internal` and its locale variants",
         ),
@@ -770,12 +783,17 @@ SOURCE_REVIEWS: dict[str, SourceReview] = {
         access_class=AccessClass.UNDOCUMENTED_ENDPOINT,
         review=ReviewResult.UNREVIEWED,
         listing_surface="GET https://{host}/api/jobs?page=N&limit=100 (tenant careers host)",
-        detail_surface=None,
+        # The tracked-posting sweep only: the listing inlines every posting's
+        # text, and `/api/jobs/{id}` answers 404 for a live posting. The tenant
+        # redirects this to its own path, and that page's status (200 or 404)
+        # is the whole answer.
+        detail_surface="GET https://{host}/jobs/{req_id} (HTML, redirected within the tenant host, status only)",
         robots=_robots(
             RobotsStatus.ALLOWED,
             "https://www.github.careers/robots.txt",
             sha256="3df3aa523e1ace5efb8f2343e347ecbdb13834a47d723d3bb90c540c34429d13",
             target="/api/jobs?page=1&limit=100",
+            detail_target="/jobs/5478",
             rule="allow: /",
             crawl_delay=5.0,
             note="GitHub's tenant host (P6: one row per provider). Booking's"

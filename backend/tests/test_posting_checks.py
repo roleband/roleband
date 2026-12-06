@@ -83,7 +83,9 @@ async def _tracked(session, *jobs: Job) -> None:
 
 
 def test_the_sweep_asks_only_sources_that_answer_about_one_posting():
-    assert CHECK_PROVIDERS == ("ashby", "greenhouse", "smartrecruiters_api")
+    assert CHECK_PROVIDERS == (
+        "amazon", "ashby", "greenhouse", "jibe", "lever", "smartrecruiters_api",
+    )
 
 
 def test_no_user_directed_source_is_asked_in_the_background():

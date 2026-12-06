@@ -1,0 +1,566 @@
+"""Lever, Amazon and Jibe answer about one posting by status alone.
+
+Each provider's own address for a posting returns it, or a page that stands for
+it, while it is up and a plain 404 once it is not. The contracts, each on what a
+person would get wrong if it broke:
+
+* **A posting is gone only on a 404 of its own address.** A throttle, a server
+  fault, a bot wall, a redirect that lands elsewhere, or a body that is not the
+  posting says nothing, and a page that talks about closure while it answers 200
+  is still a live page.
+* **An answer we did not get never moves a streak**, a timeout included.
+* **A posting is asked only where its own id and board apply**, which for these
+  three depends on what each adapter records: Amazon records nothing for a
+  posting keyed by anything but the id its page takes, and Jibe records the
+  careers host, which is the board the ask is built on.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from urllib.parse import quote
+
+import httpx
+import pytest
+from sqlalchemy import select
+
+from tests.factories import make_job
+from tracker.config import get_settings
+from tracker.connectors import build_adapter
+from tracker.connectors.listing.amazon import AmazonAdapter
+from tracker.connectors.listing.jibe import JibeAdapter
+from tracker.connectors.listing.lever import LeverAdapter
+from tracker.db.models import Favorite, Job, JobLifecycleEvent, PostingCheck, TrackedCompany
+from tracker.schema import CheckEvidence, CheckRequest, PostingLiveness
+from tracker.workflows.posting_checks import due_postings, sweep_postings
+
+pytestmark = pytest.mark.usefixtures("no_escape")
+
+NOW = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
+FIXTURES = Path(__file__).parent / "fixtures" / "listings"
+LEVER_ROW = json.loads((FIXTURES / "lever" / "page1.json").read_text())[0]
+AMAZON_HIT = json.loads((FIXTURES / "amazon" / "page1.json").read_text())["jobs"][0]
+JIBE_ROW = json.loads((FIXTURES / "jibe" / "page1.json").read_text())["jobs"][0]["data"]
+JIBE_BOOKING_ROW = json.loads((FIXTURES / "jibe" / "booking_page1.json").read_text())["jobs"][0]["data"]
+
+LIVE, GONE = "1001", "2002"
+#: What a page that has come down still says, in the words the provider's own
+#: pages use. Reading any of these as closure was wrong on every sample that
+#: carried one: a live page's script and stylesheet carry the same words.
+PAGE_TALKING_ABOUT_CLOSURE = (
+    "<html><body><h1>Senior Engineer</h1><script>var e = 'Object Not Found Matching Id';"
+    "</script><p>Position closed. 404. This job is no longer available.</p></body></html>"
+)
+NOT_FOUND_PAGE = "<html><body><h1>Page not found</h1></body></html>" + "<!-- -->" * 400
+
+
+@pytest.fixture(autouse=True)
+def _no_pacing(monkeypatch):
+    """The providers' own spacing (five seconds for Jibe) is not under test."""
+    for cls in (LeverAdapter, AmazonAdapter, JibeAdapter):
+        monkeypatch.setattr(cls, "min_delay", 0.0)
+    monkeypatch.setattr(get_settings(), "scraper_min_delay_seconds", 0)
+    monkeypatch.setattr(get_settings(), "scraper_max_retries", 0)
+
+
+def _serve(monkeypatch, handler) -> list[httpx.Request]:
+    """Route every adapter client to `handler`, shaped as production shapes it:
+    a client that follows redirects, except for a source that pins its
+    destinations (`public_only`), which follows them itself, hop by hop."""
+    asked: list[httpx.Request] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        asked.append(request)
+        return handler(request)
+
+    monkeypatch.setattr(
+        "tracker.connectors.listing.base.make_tier_client",
+        lambda *a, public_only=False, **k: httpx.AsyncClient(
+            transport=httpx.MockTransport(respond), follow_redirects=not public_only
+        ),
+    )
+    return asked
+
+
+# --------------------------------------------------------------------------- #
+# Each provider as it answers
+# --------------------------------------------------------------------------- #
+
+
+class Provider:
+    """One provider's address scheme, as a handler that serves it."""
+
+    def __init__(self, name, company, token, host):
+        self.name, self.company, self.token, self.host = name, company, token, host
+
+    def handler(self, *, final_status: int | None = None, final_body: str | None = None,
+                first_status: int | None = None):
+        raise NotImplementedError
+
+    def landing(self, posting_id: str) -> str:
+        """The path the ask lands on for a posting the provider holds."""
+        raise NotImplementedError
+
+
+class Lever(Provider):
+    def __init__(self):
+        super().__init__("lever", "spotify", "spotify", "api.lever.co")
+
+    def handler(self, *, final_status=None, final_body=None, first_status=None):
+        def handle(request: httpx.Request) -> httpx.Response:
+            posting_id = request.url.path.rsplit("/", 1)[-1]
+            if first_status is not None:
+                return httpx.Response(first_status, json={})
+            if posting_id == LIVE:
+                if final_status not in (None, 200):
+                    return httpx.Response(final_status, json={})
+                if final_body is not None:
+                    return httpx.Response(200, text=final_body)
+                return httpx.Response(200, json={**LEVER_ROW, "id": LIVE})
+            # Lever's own 404: the body a site that does not exist returns too.
+            return httpx.Response(404, json={"ok": False, "error": "Document not found"})
+
+        return handle
+
+
+class Amazon(Provider):
+    def __init__(self):
+        super().__init__("amazon", "amazon", None, "www.amazon.jobs")
+
+    def handler(self, *, final_status=None, final_body=None, first_status=None):
+        def handle(request: httpx.Request) -> httpx.Response:
+            parts = request.url.path.split("/")
+            if first_status is not None:
+                return httpx.Response(first_status, text="")
+            if request.url.path == f"/en/jobs/{LIVE}":
+                return httpx.Response(
+                    302, headers={"location": f"https://www.amazon.jobs/en/jobs/{LIVE}/senior-engineer"}
+                )
+            if request.url.path == f"/en/jobs/{LIVE}/senior-engineer":
+                if final_status not in (None, 200):
+                    return httpx.Response(final_status, text="")
+                return httpx.Response(200, text=final_body or "<html>Senior Engineer</html>")
+            assert parts[1:3] == ["en", "jobs"], request.url
+            return httpx.Response(404, text=NOT_FOUND_PAGE)
+
+        return handle
+
+
+class Jibe(Provider):
+    def __init__(self, host="www.github.careers", prefix="/careers-home"):
+        super().__init__("jibe", "github", host, host)
+        self.prefix = prefix
+
+    def handler(self, *, final_status=None, final_body=None, first_status=None):
+        def handle(request: httpx.Request) -> httpx.Response:
+            path = request.url.path
+            if first_status is not None:
+                return httpx.Response(first_status, text="")
+            if path.startswith("/jobs/"):
+                # The tenant's site redirects for any id, held or not.
+                return httpx.Response(302, headers={"location": f"{self.prefix}{path}"})
+            if path == f"{self.prefix}/jobs/{LIVE}":
+                if final_status not in (None, 200):
+                    return httpx.Response(final_status, text="")
+                return httpx.Response(200, text=final_body or "<html><div id='app'></div></html>")
+            return httpx.Response(404, text=NOT_FOUND_PAGE)
+
+        return handle
+
+
+class JibeServedInPlace(Jibe):
+    """A tenant (SIG's) that serves `/jobs/{id}` itself, with no redirect."""
+
+    def handler(self, *, final_status=None, final_body=None, first_status=None):
+        def handle(request: httpx.Request) -> httpx.Response:
+            if first_status is not None:
+                return httpx.Response(first_status, text="")
+            if request.url.path == f"/jobs/{LIVE}":
+                if final_status not in (None, 200):
+                    return httpx.Response(final_status, text="")
+                return httpx.Response(200, text=final_body or "<html>Senior Engineer</html>")
+            return httpx.Response(404, text=NOT_FOUND_PAGE)
+
+        return handle
+
+
+PROVIDERS = [
+    pytest.param(Lever(), id="lever"),
+    pytest.param(Amazon(), id="amazon"),
+    pytest.param(Jibe(), id="jibe"),
+    pytest.param(JibeServedInPlace("careers.sig.com"), id="jibe-served-in-place"),
+]
+
+
+def _adapter(provider: Provider, **over):
+    return build_adapter(
+        provider.company, provider.name, provider.token, consent="robots:agreed", **over
+    )
+
+
+async def _ask(provider: Provider, *postings: str, monkeypatch, **handler_options):
+    asked = _serve(monkeypatch, provider.handler(**handler_options))
+    adapter = _adapter(provider)
+    async with adapter:
+        answers = await adapter.check_postings(
+            [CheckRequest(job_id=i, posting_id=p) for i, p in enumerate(postings, start=1)]
+        )
+    return answers, asked
+
+
+@pytest.mark.parametrize("provider", PROVIDERS)
+@pytest.mark.asyncio
+async def test_a_posting_the_provider_holds_is_listed_and_one_it_removed_is_gone(provider, monkeypatch):
+    answers, _ = await _ask(provider, LIVE, GONE, monkeypatch=monkeypatch)
+
+    assert (answers[1].liveness, answers[1].evidence) == (
+        PostingLiveness.LISTED, CheckEvidence.API_SERVED
+    )
+    assert (answers[2].liveness, answers[2].evidence) == (
+        PostingLiveness.GONE, CheckEvidence.API_GONE
+    )
+    assert answers[2].observed_at.tzinfo is not None
+
+
+@pytest.mark.parametrize("provider", PROVIDERS)
+@pytest.mark.asyncio
+async def test_a_page_that_talks_about_closure_is_still_a_live_page(provider, monkeypatch):
+    # Every textual "gone" marker measured on a live page was a false positive:
+    # script strings, a dictionary of outcome labels, a job id with 404 in it.
+    # Lever's route is JSON, with no page to read, so it takes the body as a
+    # malformed answer in the test below.
+    if provider.name == "lever":
+        pytest.skip("a JSON route has no page text")
+    answers, _ = await _ask(
+        provider, LIVE, monkeypatch=monkeypatch, final_body=PAGE_TALKING_ABOUT_CLOSURE
+    )
+    assert answers[1].liveness is PostingLiveness.LISTED
+
+
+@pytest.mark.parametrize(
+    "status", [400, 401, 403, 408, 410, 429, 500, 502, 503],
+    ids=lambda s: f"first-{s}",
+)
+@pytest.mark.parametrize("provider", PROVIDERS)
+@pytest.mark.asyncio
+async def test_a_status_that_is_not_the_providers_answer_says_nothing(provider, status, monkeypatch):
+    # 410 is a status none of the three was measured to send for a removed
+    # posting, so it is no more an answer than a bot wall's 403.
+    answers, _ = await _ask(provider, LIVE, GONE, monkeypatch=monkeypatch, first_status=status)
+    assert {a.liveness for a in answers.values()} == {PostingLiveness.UNKNOWN}
+    assert {a.evidence for a in answers.values()} == {CheckEvidence.NO_ANSWER}
+
+
+@pytest.mark.parametrize("status", [403, 429, 500, 503], ids=lambda s: f"landing-{s}")
+@pytest.mark.parametrize("provider", PROVIDERS)
+@pytest.mark.asyncio
+async def test_a_landing_page_that_fails_says_nothing(provider, status, monkeypatch):
+    # The redirect worked and the page it led to broke: still no answer about
+    # the posting, and above all not a gone one.
+    answers, _ = await _ask(provider, LIVE, monkeypatch=monkeypatch, final_status=status)
+    assert answers[1].liveness is PostingLiveness.UNKNOWN
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "<html><body>Maintenance</body></html>",
+        "",
+        "[]",
+        "{}",
+        json.dumps({"ok": False, "error": "Document not found"}),
+        # Another posting's object: a proxy, or a board answering the wrong id.
+        json.dumps({"id": "00000000-0000-0000-0000-000000000000", "text": "Other"}),
+    ],
+    ids=["html", "empty", "list", "empty-object", "error-envelope", "another-posting"],
+)
+@pytest.mark.asyncio
+async def test_a_lever_body_that_is_not_the_posting_never_reads_as_listed_or_gone(body, monkeypatch):
+    answers, _ = await _ask(Lever(), LIVE, monkeypatch=monkeypatch, final_body=body)
+    assert answers[1].liveness is PostingLiveness.UNKNOWN
+
+
+@pytest.mark.parametrize(
+    "where",
+    ["/en/search", "/en/jobs/9999/other-posting", "/sign-in"],
+    ids=["search", "another-posting", "sign-in"],
+)
+@pytest.mark.parametrize("status", [200, 404])
+@pytest.mark.asyncio
+async def test_amazon_page_it_landed_on_must_be_the_posting_asked_about(where, status, monkeypatch):
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path == f"/en/jobs/{LIVE}":
+            return httpx.Response(302, headers={"location": where})
+        return httpx.Response(status, text=NOT_FOUND_PAGE if status == 404 else "<html>Search</html>")
+
+    _serve(monkeypatch, handle)
+    adapter = _adapter(Amazon())
+    async with adapter:
+        answers = await adapter.check_postings([CheckRequest(job_id=1, posting_id=LIVE)])
+    assert answers[1].liveness is PostingLiveness.UNKNOWN, (
+        "a 404 on a search page is not a posting taken down"
+    )
+
+
+@pytest.mark.asyncio
+async def test_amazon_page_on_another_host_is_not_the_posting(monkeypatch):
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "www.amazon.jobs":
+            return httpx.Response(302, headers={"location": f"https://careers.example.net/en/jobs/{LIVE}"})
+        return httpx.Response(404, text=NOT_FOUND_PAGE)
+
+    _serve(monkeypatch, handle)
+    adapter = _adapter(Amazon())
+    async with adapter:
+        answers = await adapter.check_postings([CheckRequest(job_id=1, posting_id=LIVE)])
+    assert answers[1].liveness is PostingLiveness.UNKNOWN
+
+
+@pytest.mark.parametrize("status", [200, 404])
+@pytest.mark.parametrize("where", ["/", "/careers-home", "/careers-home/jobs/9999"])
+@pytest.mark.asyncio
+async def test_jibe_page_it_landed_on_must_be_the_posting_asked_about(where, status, monkeypatch):
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path == f"/jobs/{LIVE}":
+            return httpx.Response(302, headers={"location": where})
+        return httpx.Response(status, text=NOT_FOUND_PAGE if status == 404 else "<html></html>")
+
+    _serve(monkeypatch, handle)
+    adapter = _adapter(Jibe())
+    async with adapter:
+        answers = await adapter.check_postings([CheckRequest(job_id=1, posting_id=LIVE)])
+    assert answers[1].liveness is PostingLiveness.UNKNOWN
+
+
+@pytest.mark.asyncio
+async def test_jibe_never_follows_a_redirect_off_the_tenants_host(monkeypatch):
+    asked = _serve(monkeypatch, lambda request: (
+        httpx.Response(302, headers={"location": f"https://elsewhere.example/jobs/{LIVE}"})
+        if request.url.host == "www.github.careers" else httpx.Response(404, text=NOT_FOUND_PAGE)
+    ))
+    adapter = _adapter(Jibe())
+    async with adapter:
+        with pytest.raises(Exception, match="host"):
+            await adapter.check_postings([CheckRequest(job_id=1, posting_id=LIVE)])
+    assert {r.url.host for r in asked} == {"www.github.careers"}
+
+
+# --------------------------------------------------------------------------- #
+# The shape of the request
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.asyncio
+async def test_lever_asks_the_regions_own_host_one_request_per_posting(monkeypatch):
+    asked = _serve(monkeypatch, Lever().handler())
+    adapter = build_adapter("spotify", "lever", "spotify", board_region="eu", consent="robots:agreed")
+    async with adapter:
+        answers = await adapter.check_postings([
+            CheckRequest(1, LIVE), CheckRequest(2, GONE), CheckRequest(3, "3003"),
+        ])
+
+    assert [(r.url.host, r.url.path, r.url.query) for r in asked] == [
+        ("api.eu.lever.co", f"/v0/postings/spotify/{pid}", b"mode=json") for pid in (LIVE, GONE, "3003")
+    ]
+    assert [answers[i].liveness for i in (1, 2, 3)] == [
+        PostingLiveness.LISTED, PostingLiveness.GONE, PostingLiveness.GONE
+    ]
+
+
+@pytest.mark.parametrize("provider", PROVIDERS)
+@pytest.mark.asyncio
+async def test_an_id_with_path_characters_stays_one_path_segment(provider, monkeypatch):
+    hostile = "../../search?q=1#x"
+    asked = _serve(monkeypatch, lambda request: httpx.Response(404, text=NOT_FOUND_PAGE))
+    adapter = _adapter(provider)
+    async with adapter:
+        await adapter.check_postings([CheckRequest(job_id=1, posting_id=hostile)])
+
+    # One request, with the id as a single escaped segment of the posting's own
+    # route: it cannot reach another route of the provider's.
+    assert len(asked) == 1
+    path = asked[0].url.raw_path.decode().split("?")[0]
+    assert path.rsplit("/", 1)[-1] == quote(hostile, safe="")
+
+
+# --------------------------------------------------------------------------- #
+# What each adapter records, and whether the sweep can then ask
+# --------------------------------------------------------------------------- #
+
+
+def _company(slug: str, adapter: str, token: str | None, **over) -> TrackedCompany:
+    row = {
+        "slug": slug, "display": slug.title(), "adapter": adapter, "board_token": token,
+        "status": "active", "enabled": True,
+    }
+    row.update(over)
+    return TrackedCompany(**row)
+
+
+def _recorded(provider: Provider, posting_id: str) -> dict:
+    """What the provider's own adapter stores for a posting it listed."""
+    if provider.name == "lever":
+        adapter = LeverAdapter(provider.company, board_token=provider.token)
+        job = adapter._to_rawjob({**LEVER_ROW, "id": posting_id})
+    elif provider.name == "amazon":
+        job = AmazonAdapter("amazon")._to_rawjob({**AMAZON_HIT, "id_icims": posting_id})
+    else:
+        adapter = JibeAdapter(provider.company, board_token=provider.token)
+        job = adapter._job({**JIBE_ROW, "req_id": posting_id, "slug": posting_id}, provider.host)
+    assert job is not None and job.source_facts is not None
+    return job.source_facts.as_dict()
+
+
+async def _track(session, provider: Provider, *posting_ids: str, **company_over) -> list[Job]:
+    session.add(_company(provider.company, provider.name, provider.token, **company_over))
+    jobs = [
+        make_job(
+            f"{provider.name}-{pid}", company=provider.company,
+            dedupe_key=f"{provider.company}:{pid}", source_facts=_recorded(provider, pid),
+        )
+        for pid in posting_ids
+    ]
+    session.add_all(jobs)
+    await session.flush()
+    session.add_all([Favorite(job_id=job.id) for job in jobs])
+    await session.commit()
+    return jobs
+
+
+@pytest.mark.parametrize("provider", PROVIDERS[:3])
+@pytest.mark.asyncio
+async def test_what_the_adapter_recorded_is_what_the_queue_selects(provider, db_session):
+    await _track(db_session, provider, LIVE)
+    due = await due_postings(db_session, limit=10, now=NOW)
+    assert [(d.posting_id, d.provider) for d in due] == [(LIVE, provider.name)]
+
+
+@pytest.mark.parametrize("provider", [Lever(), Jibe()])
+@pytest.mark.asyncio
+async def test_a_posting_recorded_against_another_board_is_left_for_a_listing_read(provider, db_session):
+    # The company moved to another board of the same provider. The new board
+    # answers 404 for an id it never issued, and that would read as gone.
+    await _track(db_session, provider, LIVE, board_token="moved-" + (provider.token or ""))
+    assert await due_postings(db_session, limit=10, now=NOW) == []
+
+
+def test_amazon_records_a_posting_only_by_the_id_its_page_takes():
+    adapter = AmazonAdapter("amazon")
+    keyed_by_page_id = adapter._to_rawjob(AMAZON_HIT)
+    assert keyed_by_page_id.source_facts is not None
+    assert keyed_by_page_id.source_facts.posting_id == AMAZON_HIT["id_icims"]
+    assert keyed_by_page_id.source_facts.provider == "amazon"
+
+    # Without `id_icims` the row is keyed by the listing's UUID, which the site
+    # has no page for: it would answer 404 for a posting that is up.
+    uuid_only = {k: v for k, v in AMAZON_HIT.items() if k != "id_icims"}
+    uuid_only["id"] = "46366275-a0e9-49db-87c6-f54a73a86738"
+    fallback = adapter._to_rawjob(uuid_only)
+    assert fallback is not None and fallback.req_id == uuid_only["id"]
+    assert fallback.source_facts is None
+
+
+@pytest.mark.asyncio
+async def test_a_posting_recorded_without_facts_is_never_asked(db_session):
+    db_session.add(_company("amazon", "amazon", None))
+    job = make_job("no-facts", company="amazon", dedupe_key="amazon:no-facts", source_facts=None)
+    db_session.add(job)
+    await db_session.flush()
+    db_session.add(Favorite(job_id=job.id))
+    await db_session.commit()
+    assert await due_postings(db_session, limit=10, now=NOW) == []
+
+
+@pytest.mark.parametrize(
+    ("row", "host"),
+    [(JIBE_ROW, "www.github.careers"), (JIBE_BOOKING_ROW, "jobs.booking.com")],
+    ids=["github", "booking"],
+)
+def test_jibe_records_the_careers_host_not_the_ats_client_code(row, host):
+    # Each tenant's rows carry a `client_code` of the ATS behind the site
+    # ("workingatbooking"), which is not the board the ask is built on.
+    assert row["client_code"] not in (host, "")
+    job = JibeAdapter("x", board_token=host)._job(row, host)
+    assert job.source_facts.tenant_identity == host
+
+
+# --------------------------------------------------------------------------- #
+# Through the sweep
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize("provider", PROVIDERS[:3])
+@pytest.mark.asyncio
+async def test_the_sweep_records_what_each_provider_answers_and_closes_nothing(
+    provider, db_session, monkeypatch
+):
+    _serve(monkeypatch, provider.handler())
+    live, gone = await _track(db_session, provider, LIVE, GONE)
+
+    counts = await sweep_postings(db_session, limit=10, now=NOW)
+
+    assert (counts["asked"], counts["listed"], counts["gone"]) == (2, 1, 1)
+    rows = {
+        row.job_id: row for row in (await db_session.scalars(select(PostingCheck))).all()
+    }
+    assert (rows[live.id].liveness, rows[live.id].gone_streak) == ("listed", 0)
+    assert (rows[gone.id].liveness, rows[gone.id].gone_streak, rows[gone.id].evidence) == (
+        "gone", 1, "api_gone"
+    )
+    for job in (live, gone):
+        row = await db_session.get(Job, job.id, populate_existing=True)
+        assert (row.status, row.closed_at) == ("open", None), "one answer closes nothing"
+    assert (await db_session.scalars(select(JobLifecycleEvent))).all() == []
+
+
+@pytest.mark.parametrize("fault", ["timeout", "refused", "server-error"])
+@pytest.mark.parametrize("provider", PROVIDERS[:3])
+@pytest.mark.asyncio
+async def test_a_failed_ask_never_moves_a_streak(provider, fault, db_session, monkeypatch):
+    def handle(request: httpx.Request) -> httpx.Response:
+        if fault == "timeout":
+            raise httpx.ReadTimeout("no answer", request=request)
+        if fault == "refused":
+            raise httpx.ConnectError("refused", request=request)
+        return httpx.Response(500, text="oops")
+
+    _serve(monkeypatch, handle)
+    (job,) = await _track(db_session, provider, GONE)
+    since = NOW - timedelta(hours=6)
+    db_session.add(PostingCheck(
+        job_id=job.id, provider=provider.name, checked_at=since,
+        liveness=PostingLiveness.GONE.value, evidence=CheckEvidence.API_GONE.value,
+        gone_streak=1, gone_since=since, failures=0, next_due_at=NOW,
+    ))
+    await db_session.commit()
+
+    began = datetime.now(UTC)
+    await sweep_postings(db_session, limit=10, now=began)
+
+    row = await db_session.get(PostingCheck, job.id, populate_existing=True)
+    assert (row.gone_streak, row.gone_since, row.liveness) == (1, since, "gone"), (
+        "the streak is what a closing would rest on, and we learned nothing"
+    )
+    assert row.failures == 1
+    assert row.next_due_at > began, "and the posting is not asked again at once"
+
+
+@pytest.mark.parametrize("provider", PROVIDERS[:3])
+@pytest.mark.asyncio
+async def test_a_posting_the_provider_serves_again_ends_its_streak(provider, db_session, monkeypatch):
+    _serve(monkeypatch, provider.handler())
+    (job,) = await _track(db_session, provider, LIVE)
+    since = NOW - timedelta(hours=6)
+    db_session.add(PostingCheck(
+        job_id=job.id, provider=provider.name, checked_at=since,
+        liveness=PostingLiveness.GONE.value, evidence=CheckEvidence.API_GONE.value,
+        gone_streak=1, gone_since=since, failures=0, next_due_at=NOW,
+    ))
+    await db_session.commit()
+
+    await sweep_postings(db_session, limit=10, now=NOW)
+
+    row = await db_session.get(PostingCheck, job.id, populate_existing=True)
+    assert (row.gone_streak, row.gone_since, row.liveness) == (0, None, "listed")
