@@ -79,19 +79,23 @@
    arms, the same shape tokens.css uses, because the app's default state has
    no data-theme attribute and a base holding the dark ink would paint it on a
    light page. */
+/* Their ink is fixed, unlike every tone above: those grounds are tokens that
+   flip light in dark theme, so a flipping ink stays readable on them, while a
+   band's ground is the same dark hue in both themes. An ink that followed the
+   theme would paint dark on dark in one of them. */
 .ui-badge-principal {
   --ui-badge-color: #6c35aa;
   --ui-badge-text: #6c35aa;
   --ui-badge-soft: rgba(161, 101, 255, 0.1);
   --ui-badge-line: rgba(161, 101, 255, 0.18);
-  --ui-badge-ink: var(--app-canvas);
+  --ui-badge-ink: #ffffff;
 }
 .ui-badge-director {
   --ui-badge-color: #b12d36;
   --ui-badge-text: #b12d36;
   --ui-badge-soft: var(--app-danger-soft);
   --ui-badge-line: rgba(255, 132, 132, 0.18);
-  --ui-badge-ink: var(--app-canvas);
+  --ui-badge-ink: #ffffff;
 }
 :root[data-theme="dark"] .ui-badge-principal {
   --ui-badge-text: #cba7ff;
