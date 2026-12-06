@@ -20,9 +20,11 @@ import pytest
 from sqlalchemy import select
 
 from tests.factories import make_job
+from tracker.company_store import ensure_builtins
 from tracker.config import get_settings
 from tracker.connectors import build_adapter
 from tracker.db.models import Favorite, Job, PostingCheck, TrackedCompany
+from tracker.platform.breaker import BreakerPool
 from tracker.schema import (
     AccessSurface,
     CheckEvidence,
@@ -144,6 +146,35 @@ async def test_a_pipeline_position_is_asked_by_its_number_not_its_prefixed_id(mo
 
 
 @pytest.mark.asyncio
+async def test_the_route_serves_a_position_for_a_requisition_too_and_only_the_position_matches(
+    monkeypatch,
+):
+    # The route is lenient: it serves the position's body for the requisition a
+    # listing row carries. The body names the position and its own `PIPE-` id,
+    # never that requisition, so an ask made with one cannot be checked against
+    # its answer. Asking by requisition therefore answers nothing at all, which
+    # is why the facts record the position. It never reads as a posting gone.
+    apple = Apple(answer=lambda pid: httpx.Response(200, json=_position(ENGINEER["positionId"])))
+    answers = await _ask(apple, monkeypatch, ENGINEER["reqId"])
+
+    assert _outcome(answers[0]) == (PostingLiveness.UNKNOWN, CheckEvidence.NO_ANSWER)
+
+
+@pytest.mark.asyncio
+async def test_rows_sharing_one_position_are_answered_for_alike(monkeypatch):
+    # A position is posted per location, so several tracked rows carry one
+    # `positionId`. The route speaks for the position, so each row's ask gets
+    # the same answer: no row is closed while a sibling advertisement is up.
+    live = Apple(live={ENGINEER["positionId"]})
+    listed = await _ask(live, monkeypatch, ENGINEER["positionId"], ENGINEER["positionId"])
+    assert {a.liveness for a in listed.values()} == {PostingLiveness.LISTED}
+    assert len(live.detail) == 2, "one ask per row, as the sweep makes them"
+
+    gone = await _ask(Apple(live=set()), monkeypatch, ENGINEER["positionId"], ENGINEER["positionId"])
+    assert {a.liveness for a in gone.values()} == {PostingLiveness.GONE}
+
+
+@pytest.mark.asyncio
 async def test_a_position_the_route_does_not_know_answers_gone(monkeypatch):
     answers = await _ask(Apple(live=set()), monkeypatch, ENGINEER["positionId"])
     assert _outcome(answers[0]) == (PostingLiveness.GONE, CheckEvidence.API_GONE)
@@ -226,6 +257,37 @@ async def test_a_timeout_answers_nothing_and_the_next_posting_is_still_asked(mon
 
     assert _outcome(answers[0]) == (PostingLiveness.UNKNOWN, CheckEvidence.NO_ANSWER)
     assert answers[1].liveness is PostingLiveness.GONE
+
+
+@pytest.mark.asyncio
+async def test_an_open_circuit_keeps_the_answers_already_given_and_asks_no_further(monkeypatch):
+    # The pacer refuses to send once a backend has failed its threshold, and it
+    # refuses by raising, not by answering. Were that raise to leave the batch,
+    # the sweep would lose every answer the ask had already collected for this
+    # company and re-ask them all next pass. A posting never asked is left out
+    # of the answers, which is not the same fact as an ask that failed.
+    live = ENGINEER["positionId"]
+
+    def answer(position_id: str) -> httpx.Response:
+        return httpx.Response(200, json=_position(live)) if position_id == live else httpx.Response(503)
+
+    apple = Apple(answer=answer)
+    _use(apple, monkeypatch)
+    monkeypatch.setattr(get_settings(), "scraper_breaker_threshold", 1)
+    adapter = build_adapter("apple", "apple", breaker_pool=BreakerPool())
+    async with adapter:
+        answers = await adapter.check_postings([
+            CheckRequest(job_id=1, posting_id=live),
+            CheckRequest(job_id=2, posting_id="200000002"),
+            CheckRequest(job_id=3, posting_id="200000003"),
+            CheckRequest(job_id=4, posting_id="200000004"),
+        ])
+
+    assert answers[1].liveness is PostingLiveness.LISTED, "a real answer survives the refusal"
+    assert _outcome(answers[2]) == (PostingLiveness.UNKNOWN, CheckEvidence.NO_ANSWER)
+    assert 3 not in answers and 4 not in answers, "never asked, so nothing is reported for them"
+    # And the refusal cost no request: the breaker was not asked to send again.
+    assert [pid for pid, _ in apple.detail] == [live, "200000002"]
 
 
 @pytest.mark.asyncio
@@ -351,6 +413,21 @@ async def _stored(session, raw) -> Job:
     session.add(Favorite(job_id=job.id))
     await session.commit()
     return job
+
+
+@pytest.mark.asyncio
+async def test_the_row_the_app_seeds_for_apple_names_no_board(db_session):
+    # What the recorded tenant rests on. `due_postings` admits a posting whose
+    # tenant is null or exactly the company's `board_token`, and Apple's is
+    # neither declared in the blueprint nor held in the catalog. Were one ever
+    # given to Apple, this constant would stop matching it and the sweep would
+    # quietly skip every Apple posting, so the assumption is asserted rather
+    # than left to be discovered that way.
+    await ensure_builtins(db_session)
+    row = (await db_session.scalars(
+        select(TrackedCompany).where(TrackedCompany.slug == "apple")
+    )).one()
+    assert (row.adapter, row.board_token) == ("apple", None)
 
 
 def test_apple_is_one_of_the_sources_the_sweep_asks():

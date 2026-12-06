@@ -21,6 +21,8 @@ import httpx
 from tracker.connectors.detail import structure_job_detail
 from tracker.connectors.listing.apple_places import APPLE_COUNTRY_CODES
 from tracker.connectors.listing.base import BaseAdapter
+from tracker.platform.breaker import CircuitOpenError
+from tracker.platform.http import RetryDeadlineExceeded
 from tracker.platform.util import clean_location, parse_datetime
 from tracker.schema import (
     AccessSurface,
@@ -97,10 +99,14 @@ def _requisition(item: object) -> str | None:
 
 
 def _is_position(resp: httpx.Response, position_id: str) -> bool:
-    """Is this 200 the position we asked for? The route states it as
-    `res.positionId`, the bare number the route takes. A proxy's 200, an
-    undecodable body or another position's must not read as this one still
-    being up, which would end a genuine streak of gone answers."""
+    """Is this 200 the position we asked for?
+
+    The body states `res.positionId`, the position's own number. Its `res.reqId`
+    is a `PIPE-` form of that number and never the requisition a listing row
+    carries, so the position number is the only id an answer can be matched to.
+    A proxy's 200, an undecodable body or another position's must not read as
+    this one still being up, which would end a genuine streak of gone answers.
+    """
     try:
         body = resp.json()
     except ValueError:
@@ -333,12 +339,21 @@ class AppleAdapter(BaseAdapter):
         )
 
     def _facts(self, position_id: str) -> SourceJobFacts:
-        """The id the detail route takes, which is what the sweep asks about.
+        """The id the sweep asks the detail route about.
 
-        `posting_id` is the bare `positionId`, never `req_id`: one position is
-        posted per location under several reqIds, and the route answers 404 for
-        a reqId. No `source_job_id` is recorded, so the sweep's guard that the
-        posting id differ from the underlying job's has nothing to compare.
+        `positionId`, not `req_id`. The route serves the position's body for
+        either, but the body names only the position, so an answer can be
+        checked against the ask for no other id.
+
+        A position is posted per location, so several rows share one
+        `positionId` and the route speaks for all of them at once: it answers
+        while any of them is up. A row whose own advertisement came down while
+        a sibling stayed therefore still reads as listed, which leaves a
+        posting open too long rather than closing one that is live.
+
+        No `source_job_id` is recorded. The position IS the job Apple names,
+        and recording it twice would match the sweep's guard against asking by
+        the underlying job's id and take Apple back out of the queue.
         """
         return SourceJobFacts(
             provider=self.name,
@@ -374,16 +389,28 @@ class AppleAdapter(BaseAdapter):
         posting under `res` for one the listing serves, while the posting's HTML
         page answers 200 for any address. The 404 body is one generic error
         string, so only the status is read: an error text must never be able to
-        read as a closed posting. Everything but a 404 or a recognisable posting
-        is an answer we did not get, a blocked or refused route included.
+        read as a closed posting. Everything else a request comes back with is
+        an answer we did not get, a route that refused us included.
+
+        A posting the pacer would not let us send for at all is another matter:
+        it is left out, not answered, so the sweep can tell a failed ask from
+        one never made.
         """
         answers: dict[int, PostingAnswer] = {}
         for posting in postings:
             try:
                 resp = await self._detail(posting.posting_id, req=posting.posting_id)
+            except (CircuitOpenError, RetryDeadlineExceeded):
+                # Nothing was sent, and nothing will be for the rest of this
+                # read: an open circuit admits no request until its cooldown,
+                # and a passed deadline does not come back. The postings left
+                # were never asked, so they are left out of the answers rather
+                # than reported as asks that failed, and the answers already
+                # gathered stand rather than leaving with the exception.
+                break
             except httpx.HTTPError:
-                # One posting's timeout or dropped connection: the asks after it
-                # are still made, and the circuit breaker ends a run of them.
+                # This posting was asked and did not answer: a timeout, or a
+                # connection dropped under us. The asks after it are still made.
                 resp = None
             at = datetime.now(UTC)
             if resp is not None and resp.status_code == 404:
