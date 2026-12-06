@@ -69,7 +69,7 @@ def _excludes(check: Any, entity: Any) -> ColumnElement[Any]:
     if isinstance(check, Places):
         elsewhere = and_(
             func.cardinality(entity.location_groups) > 0,
-            not_(entity.location_groups.op("&&")(list(check.places))),
+            not_(entity.location_groups.op("&&", is_comparison=True)(list(check.places))),
         )
         # With remote allowed, only a posting that states it is not remote is out.
         stated_not_remote = entity.workplace_type.notin_(["remote", "unknown"])

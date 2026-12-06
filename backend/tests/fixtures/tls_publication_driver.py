@@ -20,14 +20,10 @@ def pause(source, destination):
     identity = Identity.from_material(host, json.loads(windows_fs.read_private(source, 32768))["material"])
     if boundary == "after":
         original(source, destination)
-    # The parent waits for this path to appear and then kills this process and
-    # reads it, so the path must appear with its content: writing in place
-    # creates an empty file first, and a kill inside that window leaves the
-    # parent reading nothing.
-    marker = Path(ready)
-    pending = marker.with_name(marker.name + ".part")
-    pending.write_text(identity.issuer_fingerprint, encoding="ascii")
-    os.replace(pending, marker)
+    # The parent polls for the ready file, then reads it: it must appear complete.
+    staged = Path(ready).with_name(Path(ready).name + ".tmp")
+    staged.write_text(identity.issuer_fingerprint, encoding="ascii")
+    os.replace(staged, ready)
     while True:
         time.sleep(0.1)
 

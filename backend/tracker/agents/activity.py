@@ -31,10 +31,10 @@ import json
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, cast
 
 from pydantic import BaseModel
-from sqlalchemy import and_, delete, func, or_, select
+from sqlalchemy import CursorResult, and_, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.operations.descriptor import DataClass, OperationDescriptor
@@ -219,7 +219,7 @@ async def forget(session: AsyncSession, operations: Collection[str]) -> int:
     removed = await session.execute(
         delete(AgentActivity).where(AgentActivity.operation.in_(list(operations)))
     )
-    return removed.rowcount or 0
+    return cast(CursorResult[Any], removed).rowcount or 0
 
 
 async def last_calls(session: AsyncSession) -> dict[str, datetime]:

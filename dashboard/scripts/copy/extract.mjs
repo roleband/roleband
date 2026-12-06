@@ -21,7 +21,11 @@ export function sourceFiles(src) {
         if (!["test", "__tests__", "gen", "__golden__"].includes(e.name)) walk(p);
         continue;
       }
-      if (/\.tsx?$/.test(e.name) && !/\.test\.|\.d\.ts$|\.gen\.ts$|\.fixture\.ts$/.test(e.name)) files.push(p);
+      /* `.stories.` with the tests: a story is the component workbench, and its
+         labels are addressed to whoever is building the component, never to a
+         person using the app. Counting them would put workbench text in the
+         catalog and hand it to translators. */
+      if (/\.tsx?$/.test(e.name) && !/\.test\.|\.stories\.|\.d\.ts$|\.gen\.ts$|\.fixture\.ts$/.test(e.name)) files.push(p);
     }
   })(src);
   return files.sort();

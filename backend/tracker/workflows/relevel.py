@@ -50,7 +50,7 @@ _COLUMNS = (
 )
 
 
-def stored_raw(row: Row[Any], description: str | None = None) -> RawJob:
+def stored_raw(row: Row[*tuple[Any, ...]], description: str | None = None) -> RawJob:
     """What `read_level` reads, rebuilt from a stored row.
 
     `raw_level` falls back to the stored description: an older row may never
@@ -78,7 +78,7 @@ def stored_raw(row: Row[Any], description: str | None = None) -> RawJob:
     )
 
 
-def stored_reading(row: Row[Any]) -> LevelReading:
+def stored_reading(row: Row[*tuple[Any, ...]]) -> LevelReading:
     """The reading the row holds. A NULL basis is an older
     row: its band was read as a level, so it compares as generic."""
     basis = LevelBasis(row.level_basis) if row.level_basis else LevelBasis.GENERIC
@@ -105,7 +105,7 @@ class Relevel:
         return self.band_moved or was_placed != (self.reading.basis not in UNPLACED_BASES)
 
 
-def _differs(row: Row[Any], reading: LevelReading) -> bool:
+def _differs(row: Row[*tuple[Any, ...]], reading: LevelReading) -> bool:
     return (
         reading.band.value != row.level_band
         or reading.confidence.value != row.level_confidence
@@ -131,7 +131,7 @@ async def pending_relevels(
     if needs_text:
         texts = dict((await session.execute(
             select(Job.id, Job.description_text).where(among(Job.id, needs_text))
-        )).tuples().all())
+        )).all())
     pending = []
     for row in rows:
         reading = read_level(stored_raw(row, texts.get(row.id)), row.family)

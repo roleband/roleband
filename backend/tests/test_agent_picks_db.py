@@ -1482,6 +1482,37 @@ async def test_a_reaction_stays_in_the_next_run_until_a_run_applies_it(api_clien
     assert (await _begin(api_client))["reactions"] == [], "a finished run closes the reaction window"
 
 
+async def test_a_judgement_remove_ended_never_comes_back_with_a_later_reaction(api_client, db_session, workspace):
+    """Remove ends every verdict and clears what it said. A role judged again
+    under the next brief is relayed with that brief's verdict, or not at all,
+    never with the judgement Remove ended."""
+    staff = workspace["jobs"]["staff"]
+    first = await _begin(api_client)
+    assert await _outcomes(api_client, first, [_pick(staff)]) == {staff: None}
+    _data(*await _write(api_client, "POST", "/picks/runs/finish", {"run": first["run"], "outcome": "finished"}))
+    assert (await api_client.delete("/api/picks/setup")).status_code == 200
+    async with _fresh(db_session) as session:
+        await briefs.patch(session, Patch(
+            parts=BRIEF, reason="Setup again.", if_revision=0, summary="Not looking. Wants a whole product.",
+            activate=True,
+        ))
+        await update_top_picks_settings(session, state="on", enabled_at=datetime.now(UTC))
+        await session.commit()
+
+    second = await _begin(api_client)
+    assert staff in {posting["job"] for posting in second["batch"]}, "the ended pick leaves the role to judge again"
+    assert await _outcomes(api_client, second, [
+        {"job": staff, "verdict": "pass", "pass_code": "not_better"},
+    ]) == {staff: None}
+    _data(*await _write(api_client, "POST", "/picks/runs/finish", {"run": second["run"], "outcome": "finished"}))
+    # The person saves the role on the Board after that run began.
+    assert (await api_client.put(f"/api/jobs/{staff}/favorite")).status_code == 200
+
+    third = await _begin(api_client)
+
+    assert third["reactions"] == [], "a pass was never shown, and the pick it followed was removed"
+
+
 async def test_passed_over_reads_the_weeks_near_misses_passes_by_why_and_what_the_rules_ruled_out(
     api_client, db_session, workspace,
 ):

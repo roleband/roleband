@@ -46,6 +46,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Final, Literal, Protocol, get_args
 
 from sqlalchemy import DateTime, and_, case, func, literal, or_, select, true
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -327,7 +328,7 @@ async def followed_bindings(session: AsyncSession, *, automatic: Automatic) -> l
     active = (
         select(ranked.id)
         .where(ranked.status != "retired")
-        .distinct(ranked.company_slug)
+        .ext(distinct_on(ranked.company_slug))
         .order_by(ranked.company_slug, (ranked.status == "stable").desc(), ranked.id.desc())
     )
 

@@ -879,7 +879,7 @@ async def row_context(
                     select(Pursuit.job_id, Pursuit.stage).where(Pursuit.job_id.in_(ids)),
                 )
             )
-        ).tuples().all()
+        ).all()
         if ids
         else []
     )
