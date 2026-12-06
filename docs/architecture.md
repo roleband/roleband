@@ -193,9 +193,12 @@ owns private, atomic certificate/key snapshots and leaf renewal. It is independe
 of startup and trust enrollment; the Windows app continues using its current HTTP
 origin. Its profile, key storage, repair refusals and activation boundary are in
 [decision 0040](decisions/0040-windows-local-tls-identity.md).
-Windows desktop startup retains its selected browser port and both exclusive
-loopback sockets across API restarts. An occupied saved port waits, with native
-Settings controls for a replacement. A choice commits only after authenticated
+Windows desktop startup retains its selected browser port and exclusive loopback
+sockets across API restarts: both families, or IPv4 alone where the system has no
+IPv6 loopback. An occupied saved port waits, with native
+Settings controls for a replacement, and Settings moves a running engine to another
+port: the API restarts on new sockets while the old ones stay held until the new port
+commits. A choice commits only after authenticated
 workspace readiness and parent-pipe native acceptance; the browser waits for that
 commit ([decision 0041](decisions/0041-windows-retained-browser-ports.md)).
 
@@ -1401,7 +1404,11 @@ floor, a total floor, places, work modes, a level floor, companies to avoid),
 and judged otherwise. `picks/rules.py` turns each checkable form into a SQL
 condition that is true or false, never NULL, and rules a posting out only on
 a field it states: no pay band, no placed level, an unknown work mode or no
-place keeps the posting for the judge. A pay floor reads the employer's stated
+place keeps the posting for the judge, and `rules.unsettled` names it: in a
+run, the posting carries the ids of those rules in `rules_to_read` (a sample
+of `picks.samples` carries none), and the judge reads
+its text against them as against a judged rule. The run's brief lists every
+rule, each marked judged or checked. A pay floor reads the employer's stated
 band on its basis (base or total), in the rule's currency and per year (a band
 with no stored period counts as yearly only when only a year can hold it),
 and only its top: a band with no top rules nothing out, and an estimate is

@@ -170,8 +170,10 @@ class FakeApi:
         self.log = tmp_path / "api.log"
         self.state = "running"
         self.events: list[str] = []
+        self.asked = asyncio.Event()
 
     async def tend(self, now) -> None:
+        self.asked.clear()
         self.events.append("tend")
 
     async def stop(self, grace_seconds: float = 30.0) -> None:

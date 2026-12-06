@@ -610,6 +610,8 @@ launcher-windows-later-help = Getting ready carries on.
     The rest picks up here from the notification area.
 # kind=label
 launcher-windows-on-pc = On this PC
+# kind=sentence
+launcher-windows-port-caption = Radar opens on port { $port }.
 # kind=status
 launcher-windows-updates-unavailable = This copy doesn't update itself
 # kind=status

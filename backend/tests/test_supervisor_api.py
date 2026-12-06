@@ -289,3 +289,14 @@ async def test_neither_server_lets_a_forwarded_header_name_the_peer():
     config.load()
     assert config.proxy_headers is False
     assert not isinstance(config.loaded_app, ProxyHeadersMiddleware)
+
+
+async def test_a_look_the_api_asks_for_ends_the_supervisors_idle_wait():
+    from tracker.supervisor.service import _first
+
+    stop, wake, asked = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    loop = asyncio.get_running_loop()
+    loop.call_later(0.05, asked.set)
+    began = loop.time()
+    await _first(stop, wake, 30, asked)
+    assert loop.time() - began < 5

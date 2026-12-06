@@ -1351,8 +1351,9 @@ def test_the_dashboard_check_before_its_aggregate_is_reported():
     del data["jobs"]["result"]
     data["jobs"]["checks"]["name"] = "dashboard"
     gaps = aggregate_gaps(data, "dashboard")
-    assert gaps[:2] == [
+    assert gaps[:3] == [
         "does not wait on ux",
+        "does not wait on workbench",
         "runs if ${{ !cancelled() && needs.changes.outputs.dashboard != 'false' }}: skipped, it would count as passed",
     ]
 
@@ -1410,30 +1411,36 @@ def _locked_playwright() -> str:
     return lock["packages"]["node_modules/@playwright/test"]["version"]
 
 
-def browser_image_gaps(data: dict, local_image: str, locked: str) -> list[str]:
-    """How the UX shards' browsers can differ from the ones the local Docker run uses."""
-    ux = (data.get("jobs") or {}).get("ux") or {}
+#: Every job that runs a browser, each pinned to the image of the locked Playwright
+#: version: the `ux` shards and the `workbench` sweep.
+BROWSER_JOBS = ("ux", "workbench")
+
+
+def browser_image_gaps(data: dict, local_image: str, locked: str, job_id: str = "ux") -> list[str]:
+    """How a browser job's browsers can differ from the ones the local Docker run uses."""
+    job = (data.get("jobs") or {}).get(job_id) or {}
     gaps = []
-    image = str((ux.get("container") or {}).get("image", ""))
+    image = str((job.get("container") or {}).get("image", ""))
     name, _, digest = image.partition("@")
     if name != local_image.format(version=locked):
-        gaps.append(f"ux runs in {name or 'no container'}, not {local_image.format(version=locked)}")
+        gaps.append(f"{job_id} runs in {name or 'no container'}, not {local_image.format(version=locked)}")
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
-        gaps.append(f"ux pins no digest: {image or 'no container'}")
-    for step in ux.get("steps") or []:
+        gaps.append(f"{job_id} pins no digest: {image or 'no container'}")
+    for step in job.get("steps") or []:
         run = str(step.get("run") or "")
         if re.search(r"playwright install|apt-get|ms-playwright", run + str(step.get("with") or "")):
             gaps.append(f"{step.get('name') or run}: installs what the image already holds")
     return gaps
 
 
-def test_the_ux_shards_run_the_browsers_the_local_run_uses():
-    """Each shard runs in the Playwright image of the locked version, as
-    `check_local.py ux --docker-browsers` does, and installs nothing over it: a
-    per-shard install from the Ubuntu mirror can stall a shard before any test.
-    A Playwright upgrade fails here until the image's tag and digest move with it."""
+@pytest.mark.parametrize("job_id", BROWSER_JOBS)
+def test_the_browser_jobs_run_the_browsers_the_local_run_uses(job_id):
+    """Each shard and the workbench sweep run in the Playwright image of the locked
+    version, as `check_local.py ux --docker-browsers` does, and install nothing over
+    it: a per-job install from the Ubuntu mirror can stall it before any test.
+    A Playwright upgrade fails here until every image's tag and digest move with it."""
     data = yaml.safe_load((WORKFLOWS / "dashboard.yml").read_text())
-    assert browser_image_gaps(data, _local_browser_image(), _locked_playwright()) == []
+    assert browser_image_gaps(data, _local_browser_image(), _locked_playwright(), job_id) == []
 
 
 def test_a_ux_shard_off_the_local_image_is_reported():

@@ -286,6 +286,7 @@
   "windows-tray-hint": "通知区域中的雷达会显示正在进行的扫描，并可随时打开你的雷达。",
   "windows-later-help": "准备工作会继续。\n你可以从通知区域返回此处完成剩余设置。",
   "windows-on-pc": "此电脑",
+  "windows-port-caption": "雷达在端口 {port} 打开。",
   "windows-updates-unavailable": "此副本不会自动更新",
   "windows-roles-so-far": "目前已找到 {count} 个职位",
   "windows-reading": "正在读取 {companies}",

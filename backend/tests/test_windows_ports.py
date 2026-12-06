@@ -24,12 +24,12 @@ def tmp_path(tmp_path):
 
 
 def pair():
-    from tracker.platform.windows_ports import listener_pair
+    from tracker.platform.windows_ports import loopback_listeners
 
     # Keep suggestions away from Windows' dynamic client ports while other tests connect to PostgreSQL.
     for _ in range(100):
         try:
-            return listener_pair(20000 + uuid.uuid4().int % 28000)
+            return loopback_listeners(20000 + uuid.uuid4().int % 28000)
         except OSError as error:
             if error.winerror not in {10013, 10048}:
                 raise
@@ -42,6 +42,13 @@ def free_port():
     for item in sockets:
         item.close()
     return port
+
+
+def served(answer):
+    """The port state as the API's response model takes it: a key it does not name fails every health read."""
+    from tracker.api.schemas.ops import BrowserPortStatus
+
+    return BrowserPortStatus.model_validate(answer["browser_port"])
 
 
 def proof(session):
@@ -125,6 +132,57 @@ def test_occupied_saved_port_does_not_move_and_is_retried_after_release(tmp_path
         assert read_record(tmp_path)["attempt"] is None
         foreign.close()
         assert session.begin() == port
+
+
+@pytest.fixture
+def no_ipv6_loopback(monkeypatch):
+    """A system whose IPv6 stack has no loopback: binding `::1` answers as Windows does there."""
+
+    class Absent(socket.socket):
+        def bind(self, address):
+            if self.family == socket.AF_INET6:
+                raise OSError(errno.EADDRNOTAVAIL, "The requested address is not valid in its context", None, 10049)
+            return super().bind(address)
+
+    monkeypatch.setattr(socket, "socket", Absent)
+
+
+def test_without_an_ipv6_loopback_the_engine_owns_ipv4_alone(tmp_path, no_ipv6_loopback):
+    from tracker.platform.windows_ports import (
+        PortSession,
+        check_listeners,
+        ipv6_loopback,
+        read_record,
+    )
+
+    assert not ipv6_loopback()
+    with PortSession(tmp_path, MARKER, WORKSPACE) as session:
+        port = session.begin(preferred=free_port())
+        assert [(item.family, item.getsockname()) for item in session.listeners] == [(socket.AF_INET, ("127.0.0.1", port))]
+        check_listeners(session.listeners, port)
+        with socket.create_connection(("127.0.0.1", port), timeout=2):
+            pass
+        session.published(proof(session))
+        session.commit(proof(session))
+        assert read_record(tmp_path)["selected"] == port
+
+
+def test_a_lone_ipv4_listener_is_refused_where_the_ipv6_loopback_exists():
+    from tracker.platform.windows_ports import check_listeners, ipv6_loopback
+
+    if not ipv6_loopback():
+        pytest.skip("this check needs a system with an IPv6 loopback")
+    listeners = pair()
+    port = listeners[0].getsockname()[1]
+    try:
+        check_listeners(listeners, port)
+        with pytest.raises(ValueError, match="loopbacks"):
+            check_listeners(listeners[:1], port)
+        with pytest.raises(ValueError, match="loopbacks"):
+            check_listeners(listeners[::-1], port)
+    finally:
+        for item in listeners:
+            item.close()
 
 
 @pytest.mark.parametrize("race_address", ["127.0.0.1", "0.0.0.0"])
@@ -285,6 +343,7 @@ def test_readiness_comes_from_the_serving_port_and_actual_workspace(tmp_path, mo
         answer = decorate_health(body, tmp_path, port, WORKSPACE)
         assert answer["browser_port"]["ready"] is True
         assert answer["preparation"]["service"] == "starting"
+        assert served(answer).refused is None
         session.published(ReadyProof.read(answer["browser_port"]))
         session.commit(ReadyProof.read(answer["browser_port"]))
         assert decorate_health(body, tmp_path, port, WORKSPACE)["preparation"]["service"] == "ready"
@@ -422,3 +481,246 @@ def test_preparation_health_answers_before_this_sessions_first_adoption_write(tm
     assert "browser_port" not in prepare.health(port=free_port())
     monkeypatch.setenv(SESSION_ENV, MARKER)
     assert prepare.health(port=free_port())["browser_port"]["marker"] == MARKER
+
+
+def settled(session, port):
+    session.begin(requested=port)
+    session.published(proof(session))
+    session.commit(proof(session))
+    session.acknowledge(proof(session))
+    return session.listeners
+
+
+def taken(port):
+    """Whether this port is held, as an ordinary socket of another program would find it."""
+    with socket.socket() as probe:
+        try:
+            probe.bind(("127.0.0.1", port))
+        except OSError:
+            return True
+        return False
+
+
+@pytest.mark.parametrize("accepted", [True, False])
+def test_a_serving_port_moves_only_when_the_new_port_commits(tmp_path, accepted):
+    from tracker.platform.windows_ports import PortSession, read_record
+
+    old, new = free_port(), free_port()
+    with PortSession(tmp_path, MARKER, WORKSPACE) as session:
+        serving = settled(session, old)
+        assert session.move(new, "e" * 32) == new
+        assert session.moving and session.phase == "bound"
+        assert [item.getsockname()[1] for item in session.listeners] == [new] * len(serving)
+        record = read_record(tmp_path)
+        assert (record["selected"], record["attempt"]["previous"], record["attempt"]["candidate"]) == (old, old, new)
+        assert taken(old) and taken(new), "the engine keeps the port it moves from until the new one commits"
+        session.published(proof(session))
+        if accepted:
+            session.commit(proof(session))
+            assert not session.moving and read_record(tmp_path)["selected"] == new
+            assert not taken(old) and taken(new)
+            assert all(item.fileno() == -1 for item in serving)
+    with PortSession(tmp_path, "c" * 32, WORKSPACE) as restarted:
+        # A restart trusts the committed selection alone, never the unaccepted move.
+        assert restarted.begin() == (new if accepted else old)
+
+
+def test_a_move_starts_only_from_a_committed_serving_port(tmp_path):
+    from tracker.platform.windows_ports import PortSession
+
+    with PortSession(tmp_path, MARKER, WORKSPACE) as session:
+        with pytest.raises(PortError, match="committed"):
+            session.move(free_port(), "e" * 32)
+        old = session.begin(preferred=free_port())
+        with pytest.raises(PortError, match="committed"):
+            session.move(free_port(), "e" * 32)
+        session.published(proof(session))
+        session.commit(proof(session))
+        with pytest.raises(PortError, match="already serves"):
+            session.move(old, "e" * 32)
+        with pytest.raises(PortError, match="usable"):
+            session.move(sorted(BLOCKED)[-1], "e" * 32)
+        session.move(free_port(), "e" * 32)
+        with pytest.raises(PortError, match="committed"):
+            session.move(free_port(), "f" * 32)
+
+
+def test_a_busy_move_leaves_the_engine_serving_and_answers_that_request(tmp_path, monkeypatch):
+    from tracker.platform.browser_port import SESSION_ENV, decorate_health
+    from tracker.platform.windows_fs import read_private
+    from tracker.platform.windows_ports import PortSession, read_refusal, record_path
+
+    monkeypatch.setenv(SESSION_ENV, MARKER)
+    old = free_port()
+    with PortSession(tmp_path, MARKER, WORKSPACE) as session:
+        serving = settled(session, old)
+        before = read_private(record_path(tmp_path), 8192)
+        foreign = socket.socket()
+        foreign.bind(("127.0.0.1", 0))
+        busy = foreign.getsockname()[1]
+        try:
+            with pytest.raises(PortConflict) as conflict:
+                session.move(busy, "e" * 32)
+        finally:
+            foreign.close()
+        assert conflict.value.port == busy and conflict.value.suggestion not in {None, old, busy}
+        assert read_private(record_path(tmp_path), 8192) == before, "a refused move writes nothing durable"
+        assert session.listeners == serving and not session.moving and session.phase == "acknowledged"
+        assert read_refusal(tmp_path, MARKER) == {"request": "e" * 32, "port": busy,
+                                                   "suggested": conflict.value.suggestion, "reason": "busy"}
+        assert read_refusal(tmp_path, "c" * 32) is None, "another engine session's refusal answers nothing"
+        answer = decorate_health({"preparation": {"database": "ready", "service": "ready"}}, tmp_path, old, WORKSPACE)
+        assert answer["browser_port"]["refused"]["request"] == "e" * 32
+        assert answer["browser_port"]["ready"] and answer["preparation"]["service"] == "ready"
+        assert served(answer).refused is not None and served(answer).refused.reason == "busy"
+
+
+def test_a_damaged_refusal_answers_nothing(tmp_path):
+    from tracker.platform.windows_fs import publish
+    from tracker.platform.windows_ports import PortSession, read_refusal, refusal_path
+
+    with PortSession(tmp_path, MARKER, WORKSPACE):
+        pass
+    valid = {"format": 1, "marker": MARKER, "request": "e" * 32, "port": free_port(), "suggested": None, "reason": "failed"}
+    for damaged in [b"{", json.dumps({**valid, "reason": "other"}).encode(), json.dumps({**valid, "port": 80}).encode(),
+                    json.dumps({**valid, "extra": 1}).encode(), b'{"format":1,"format":1}',
+                    json.dumps({**valid, "reason": []}).encode(), json.dumps({**valid, "request": None}).encode()]:
+        publish(refusal_path(tmp_path), damaged)
+        assert read_refusal(tmp_path, MARKER) is None
+    publish(refusal_path(tmp_path), json.dumps(valid).encode())
+    assert read_refusal(tmp_path, MARKER)["reason"] == "failed"
+
+
+def test_an_abandoned_move_returns_to_the_port_it_left(tmp_path):
+    from tracker.platform.windows_ports import PortSession, read_record
+
+    old, new = free_port(), free_port()
+    with PortSession(tmp_path, MARKER, WORKSPACE) as session:
+        serving = settled(session, old)
+        settled_record = read_record(tmp_path)
+        session.move(new, "e" * 32)
+        moved = proof(session)
+        session.published(moved)
+        session.abandon_move()
+        assert read_record(tmp_path) == settled_record
+        assert session.listeners == serving and session.phase == "acknowledged" and not session.moving
+        assert taken(old) and not taken(new)
+        with pytest.raises(PortError):
+            session.commit(moved)
+        # The engine can move again from where it returned to.
+        session.move(new, "f" * 32)
+        session.published(proof(session))
+        session.commit(proof(session))
+        assert read_record(tmp_path)["selected"] == new
+
+
+class MovingApi:
+    """The API service's side of a move: which address it was told to serve next."""
+
+    def __init__(self):
+        self.moves = []
+
+    def move(self, port, listeners):
+        self.moves.append((port, listeners))
+
+
+def test_the_adoption_task_moves_a_serving_engine_and_lets_the_old_port_go_after_acceptance(tmp_path, monkeypatch):
+    import asyncio
+
+    from tracker.platform import windows_ports
+    from tracker.supervisor import ports
+
+    old, new = free_port(), free_port()
+
+    async def exercise():
+        with windows_ports.PortSession(tmp_path, MARKER, WORKSPACE) as session:
+            serving = settled(session, old)
+            monkeypatch.setattr(ports, "_ready", lambda live: proof(live))
+            api, commands, stop = MovingApi(), asyncio.Queue(), asyncio.Event()
+            task = asyncio.create_task(ports.adopt_port(session, commands, stop, api))
+            request = {"command": "move-port", "marker": MARKER, "port": new, "request": "e" * 32}
+            for ignored in [{**request, "marker": "c" * 32}, {**request, "request": "short"}, {**request, "port": 80}]:
+                await commands.put(ignored)
+            await commands.put(request)
+            for _ in range(200):
+                if session.phase == "published":
+                    break
+                await asyncio.sleep(0.02)
+            assert session.phase == "published"
+            assert api.moves == [(new, session.listeners)], "only the valid request moves the API"
+            assert windows_ports.read_refusal(tmp_path, MARKER) is None
+            assert taken(old)
+            await commands.put({"command": "accept-port", "marker": MARKER, "workspace_id": WORKSPACE,
+                                "attempt_id": session.active_id, "candidate": new, "ready": True})
+            for _ in range(200):
+                if session.phase == "committed":
+                    break
+                await asyncio.sleep(0.02)
+            assert session.phase == "committed" and windows_ports.read_record(tmp_path)["selected"] == new
+            assert not taken(old) and all(item.fileno() == -1 for item in serving)
+            stop.set()
+            await asyncio.wait_for(task, 2)
+
+    asyncio.run(exercise())
+
+
+def test_an_unaccepted_move_returns_the_api_to_its_port_and_says_it_failed(tmp_path, monkeypatch):
+    import asyncio
+
+    from tracker.platform import windows_ports
+    from tracker.supervisor import ports
+
+    old, new = free_port(), free_port()
+    monkeypatch.setattr(ports, "MOVE_SECONDS", 0.3)
+
+    async def exercise():
+        with windows_ports.PortSession(tmp_path, MARKER, WORKSPACE) as session:
+            serving = settled(session, old)
+            # The new API never proves itself ready, as one that cannot start would.
+            monkeypatch.setattr(ports, "_ready", lambda live: (_ for _ in ()).throw(ConnectionRefusedError()))
+            api, commands, stop = MovingApi(), asyncio.Queue(), asyncio.Event()
+            task = asyncio.create_task(ports.adopt_port(session, commands, stop, api))
+            await commands.put({"command": "move-port", "marker": MARKER, "port": new, "request": "e" * 32})
+            for _ in range(200):
+                if len(api.moves) == 2:
+                    break
+                await asyncio.sleep(0.02)
+            assert [port for port, _ in api.moves] == [new, old]
+            assert api.moves[1][1] == serving and session.listeners == serving and not session.moving
+            assert windows_ports.read_record(tmp_path)["selected"] == old
+            assert windows_ports.read_refusal(tmp_path, MARKER) == {"request": "e" * 32, "port": new,
+                                                                     "suggested": None, "reason": "failed"}
+            assert taken(old) and not taken(new)
+            stop.set()
+            await asyncio.wait_for(task, 2)
+
+    asyncio.run(exercise())
+
+
+def test_a_move_to_a_busy_port_is_answered_without_moving_the_api(tmp_path):
+    import asyncio
+
+    from tracker.platform import windows_ports
+    from tracker.supervisor import ports
+
+    old = free_port()
+
+    async def exercise():
+        with windows_ports.PortSession(tmp_path, MARKER, WORKSPACE) as session:
+            settled(session, old)
+            api, commands, stop = MovingApi(), asyncio.Queue(), asyncio.Event()
+            task = asyncio.create_task(ports.adopt_port(session, commands, stop, api))
+            with socket.socket() as foreign:
+                foreign.bind(("127.0.0.1", 0))
+                busy = foreign.getsockname()[1]
+                await commands.put({"command": "move-port", "marker": MARKER, "port": busy, "request": "e" * 32})
+                for _ in range(200):
+                    if windows_ports.read_refusal(tmp_path, MARKER):
+                        break
+                    await asyncio.sleep(0.02)
+            assert windows_ports.read_refusal(tmp_path, MARKER)["reason"] == "busy"
+            assert api.moves == [] and session.phase == "acknowledged" and session.selected == old
+            stop.set()
+            await asyncio.wait_for(task, 2)
+
+    asyncio.run(exercise())

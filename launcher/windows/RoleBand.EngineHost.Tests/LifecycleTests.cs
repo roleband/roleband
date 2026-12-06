@@ -139,6 +139,45 @@ public sealed class LifecycleTests
                 return answer
 
             prepare.health = published
+        if mode == "moving":
+            real = prepare.health
+            moving = {"first": None, "attempt": "c" * 32, "phase": "acknowledged"}
+
+            def served(**arguments):
+                answer = real(**arguments)
+                port = arguments["port"]
+                moving["first"] = moving["first"] or port
+                settled = moving["phase"] in ("committed", "acknowledged")
+                if not settled:
+                    answer["preparation"]["service"] = "starting"
+                answer["browser_port"] = {"format": 1, "marker": marker, "workspace_id": "ws_" + "b" * 32,
+                    "selected": port if settled else moving["first"], "attempt_id": moving["attempt"], "candidate": port,
+                    "phase": moving["phase"], "blocked": None, "suggested": None, "ready": True, "refused": None}
+                return answer
+
+            prepare.health = served
+            note("started")
+            server = prepare.PreparationServer("127.0.0.1", 0)
+            server.__enter__()
+            for line in sys.stdin:
+                note("stdin " + line.strip())
+                if line.strip() == "stop":
+                    break
+                command = json.loads(line)
+                if command["command"] == "move-port":
+                    # The engine's API restarts on the new port: for a while nothing answers at all.
+                    server.__exit__(None, None, None)
+                    time.sleep(behaviour["bad"])
+                    moving.update(attempt="d" * 32, phase="published")
+                    server = prepare.PreparationServer("127.0.0.1", command["port"])
+                    server.__enter__()
+                elif command["command"] == "accept-port" and command["attempt_id"] == moving["attempt"]:
+                    moving["phase"] = "committed"
+                elif command["command"] == "acknowledge-port" and moving["phase"] == "committed":
+                    moving["phase"] = "acknowledged"
+            server.__exit__(None, None, None)
+            note("exited")
+            sys.exit(0)
         for _ in range(behaviour["noise"]):
             print("x" * 100, flush=True)
         note("started")
@@ -239,6 +278,32 @@ public sealed class LifecycleTests
         Assert.AreEqual(1, fixture.Events().Count(line => line == "started"));
         await session.StopAsync();
         Assert.AreEqual(EngineState.Stopped, session.Snapshot.State);
+    }
+
+    [TestMethod]
+    public async Task AMovedEngineIsNotRestartedWhileItsApiRestartsOnTheNewPort()
+    {
+        // Four silent seconds: three failed reads would otherwise restart an engine that has been ready.
+        var fixture = new StandIn("moving", bad: 4);
+        await using var session = new EngineSession(fixture.Configuration, Quick);
+        await session.StartAsync();
+        await Until(() => session.Snapshot is { State: EngineState.Ready, Port.Settled: true }, TimeSpan.FromSeconds(30), "a served port");
+        var pid = session.Snapshot.ProcessId;
+        var old = session.Snapshot.Port!.Selected;
+        await Assert.ThrowsExactlyAsync<IOException>(() => session.MovePortAsync(old!.Value), "the port it serves is no move");
+        var target = TestPorts.Free();
+        var request = await session.MovePortAsync(target);
+        // The session tracks one move: a second would replace the first one's answer.
+        await Assert.ThrowsExactlyAsync<IOException>(() => session.MovePortAsync(TestPorts.Free()), "one move at a time");
+        await Until(() => session.Snapshot is { State: EngineState.Ready, Port: { Settled: true } moved } && moved.Selected == target,
+            TimeSpan.FromSeconds(60), "the engine to serve the new port");
+        Assert.AreEqual(pid, session.Snapshot.ProcessId, "the engine kept running through its API's restart");
+        Assert.AreEqual(1, fixture.Events().Count(line => line == "started"));
+        var asked = fixture.Events().Single(line => line.StartsWith("stdin {\"command\":\"move-port\"", StringComparison.Ordinal));
+        StringAssert.Contains(asked, request);
+        await Until(() => fixture.Events().Any(line => line.Contains("acknowledge-port", StringComparison.Ordinal) && line.Contains("dddd", StringComparison.Ordinal)),
+            TimeSpan.FromSeconds(10), "the native acknowledgement of the new port");
+        await session.StopAsync();
     }
 
     [TestMethod]

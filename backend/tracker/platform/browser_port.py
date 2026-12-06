@@ -60,7 +60,7 @@ def decorate_health(body: dict[str, Any], data: Path, port: int, workspace_id: s
     marker = os.environ.get(SESSION_ENV)
     if sys.platform != "win32" or not marker:
         return body
-    from tracker.platform.windows_ports import read_record
+    from tracker.platform.windows_ports import read_record, read_refusal
 
     record = read_record(data)
     if record is None:
@@ -75,7 +75,7 @@ def decorate_health(body: dict[str, Any], data: Path, port: int, workspace_id: s
              "attempt_id": attempt["id"] if attempt else None, "candidate": attempt["candidate"] if attempt else None,
              "phase": attempt["phase"] if attempt else None,
              "blocked": conflict["port"] if conflict else None, "suggested": conflict["suggested"] if conflict else None,
-             "ready": ready}
+             "ready": ready, "refused": read_refusal(data, marker)}
     body = {**body, "browser_port": state}
     if preparation and (not ready or attempt["phase"] not in {"committed", "acknowledged"}):
         body["preparation"] = {**preparation, "service": "starting" if preparation["service"] != "failed" else "failed"}

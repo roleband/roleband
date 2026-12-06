@@ -81,6 +81,7 @@ public sealed class EngineTrialTests
         Assert.IsTrue(browser.Host.EndsWith(".localhost", StringComparison.Ordinal));
         Assert.IsTrue(browser.Fragment.StartsWith("#roleband=", StringComparison.Ordinal));
         await ExerciseScanTab(session);
+        firstPort = await ExerciseMove(session, state, firstPort, total);
         await session.StopAsync();
         Assert.IsFalse(File.Exists(Path.Combine(state, "db", "postmaster.pid")));
         Assert.IsTrue(File.Exists(Path.Combine(state, "db", "PG_VERSION")));
@@ -155,6 +156,53 @@ public sealed class EngineTrialTests
         while (session.Snapshot.State != EngineState.Ready && deadline.Elapsed < TimeSpan.FromSeconds(30)) await Task.Delay(100);
         Assert.AreEqual(EngineState.Ready, session.Snapshot.State, ReadLog(state));
         Assert.AreEqual(replacement, session.Snapshot.Port?.Candidate, "Releasing the saved port resumes without another choice.");
+    }
+
+    /// <summary>A serving engine moves to a free port without restarting, keeps the old one until the new one is accepted, and
+    /// answers a move to a port in use by staying where it is. Returns the port it serves.</summary>
+    private static async Task<int> ExerciseMove(EngineSession session, string state, int from, int total)
+    {
+        var engine = session.Snapshot.ProcessId;
+        var target = TestPorts.Free();
+        var request = await session.MovePortAsync(target);
+        var deadline = Stopwatch.StartNew();
+        while (!(session.Snapshot is { State: EngineState.Ready, Port: { Settled: true } served } && served.Selected == target)
+               && deadline.Elapsed < TimeSpan.FromSeconds(120))
+        {
+            Assert.AreNotEqual(EngineState.Attention, session.Snapshot.State, session.Snapshot.Diagnostic);
+            Assert.AreNotEqual(request, session.Snapshot.Port?.Refused?.Request, ReadLog(state));
+            await Task.Delay(100);
+        }
+        Assert.AreEqual(target, SelectedPort(state), ReadLog(state));
+        Assert.AreEqual(engine, session.Snapshot.ProcessId, "the engine keeps running through a move");
+        using (var released = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { ExclusiveAddressUse = true })
+            released.Bind(new IPEndPoint(IPAddress.Loopback, from));
+        using (var client = session.Connect())
+        {
+            Assert.AreEqual(target, client.Origin.Port);
+            using var jobs = await client.RequestAsync(HttpMethod.Get, "/api/jobs?limit=20");
+            Assert.AreEqual(total, jobs.RootElement.GetProperty("total").GetInt32(), "the data moves with the port");
+        }
+        Assert.AreEqual(target, (await session.BrowserUriAsync()).Port);
+
+        using var held = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { ExclusiveAddressUse = true };
+        held.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        var busy = ((IPEndPoint)held.LocalEndPoint!).Port;
+        var refused = await session.MovePortAsync(busy);
+        deadline.Restart();
+        while (session.Snapshot.Port?.Refused?.Request != refused && deadline.Elapsed < TimeSpan.FromSeconds(30)) await Task.Delay(100);
+        var answer = session.Snapshot.Port?.Refused ?? throw new AssertFailedException("The busy port was not answered. " + ReadLog(state));
+        Assert.IsTrue(answer.Busy);
+        Assert.AreEqual(busy, answer.Port);
+        Assert.AreEqual(EngineState.Ready, session.Snapshot.State);
+        Assert.AreEqual(target, SelectedPort(state), "a refused move keeps the port the engine serves");
+        using (var client = session.Connect())
+        {
+            Assert.AreEqual(target, client.Origin.Port);
+            using var jobs = await client.RequestAsync(HttpMethod.Get, "/api/jobs?limit=20");
+            Assert.AreEqual(total, jobs.RootElement.GetProperty("total").GetInt32(), "a refused move leaves the engine serving");
+        }
+        return target;
     }
 
     /// <summary>The Scan tab against the engine itself: its status reply, a pause and resume through the

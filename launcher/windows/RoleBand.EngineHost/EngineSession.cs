@@ -37,6 +37,11 @@ public sealed class EngineSession : IAsyncDisposable
     /// <summary>How long an exited engine's output is still read: a process it started can hold its pipes open.</summary>
     private static readonly TimeSpan DrainGrace = TimeSpan.FromSeconds(5);
 
+    /// <summary>How long a port move may leave the engine unanswering: its API process restarts on the new port, and the
+    /// engine itself returns to the old one if the new one is not proven and accepted within two minutes. The return
+    /// restarts the API once more: up to 30 seconds to stop it and 60 for the new process to answer, then a margin.</summary>
+    public static readonly TimeSpan MoveGrace = TimeSpan.FromSeconds(240);
+
     private readonly EngineConfiguration configuration;
     private readonly EngineSessionOptions options;
     private readonly DesktopLog log;
@@ -52,6 +57,12 @@ public sealed class EngineSession : IAsyncDisposable
     private EngineSnapshot snapshot = new(EngineState.Stopped);
     private EnginePreparation? preparation;
     private BrowserPortState? port;
+    private sealed record AskedMove(string Marker, string Request, int Port);
+    // The move asked of the engine that has not been answered yet, and until when its restart is not a failure.
+    private AskedMove? move;
+    private double moveUntil;
+    // 1 while a move is being handed to the engine: the session tracks one move at a time.
+    private int asking;
     public EngineSnapshot Snapshot => Volatile.Read(ref snapshot);
     public bool OwnsEngine => lease is not null;
     /// <summary>The last start ended because the engine could not prepare its database.</summary>
@@ -252,6 +263,7 @@ public sealed class EngineSession : IAsyncDisposable
                         throw new IOException("The authenticated engine identity does not match this app.");
                     preparation = EnginePreparation.Read(root.GetProperty("preparation"));
                     port = BrowserPortState.Read(root, marker, client.Origin.Port);
+                    if (Volatile.Read(ref moveUntil) > 0 && Answered(port, marker)) Volatile.Write(ref moveUntil, 0);
                     if (port is not null)
                     {
                         if (workspace is not null && workspace != port.WorkspaceId)
@@ -291,7 +303,9 @@ public sealed class EngineSession : IAsyncDisposable
                     if (failure != lastFailure) log.Append(failure);
                     lastFailure = failure;
                     failures++;
-                    if ((wasReady && failures >= 3) || (!wasReady && AwakeSeconds() - lastAnswer > options.SilentPreparation.TotalSeconds))
+                    // A move restarts the engine's API on the new port: its silence then is the move, not a failure.
+                    var moving = AwakeSeconds() < Volatile.Read(ref moveUntil);
+                    if ((wasReady && failures >= 3 && !moving) || (!wasReady && AwakeSeconds() - lastAnswer > options.SilentPreparation.TotalSeconds))
                         return Outcome.Unhealthy;
                 }
                 if (!wasReady && previous is not null && AwakeSeconds() - lastProgress > options.PreparationDeadline.TotalSeconds)
@@ -345,8 +359,9 @@ public sealed class EngineSession : IAsyncDisposable
     /// <summary>Writes one command line. A pipe the engine no longer reads holds the write until the engine reads or
     /// exits, and no cancellation ends it; the caller stops waiting at its own, and the write keeps the input lock
     /// until it ends, so no other command interleaves with it. The write runs on the pool: the engine's input is a
-    /// synchronous pipe, whose "async" write can block the thread that starts it.</summary>
-    private Task SendAsync(Process engine, string command, CancellationToken cancellation)
+    /// synchronous pipe, whose "async" write can block the thread that starts it. <paramref name="begin"/>, given, is
+    /// asked once the command holds the input lock, and a false answer drops the command unsent.</summary>
+    private Task SendAsync(Process engine, string command, CancellationToken cancellation, Func<bool>? begin = null)
     {
         return Task.Run(Write, CancellationToken.None).WaitAsync(cancellation);
 
@@ -355,6 +370,7 @@ public sealed class EngineSession : IAsyncDisposable
             await input.WaitAsync();
             try
             {
+                if (begin is not null && !begin()) return;
                 await engine.StandardInput.WriteLineAsync(command);
                 await engine.StandardInput.FlushAsync();
             }
@@ -372,6 +388,52 @@ public sealed class EngineSession : IAsyncDisposable
         try { await SendAsync(engine, state.Command("choose-port", choice), timeout.Token); }
         catch (OperationCanceledException) { throw new IOException("The engine did not take the port choice."); }
     }
+
+    /// <summary>Asks the serving engine to move to <paramref name="choice"/>, keeping its current port until the new one is
+    /// proven and accepted. Returns the request the engine's refusal names, if it refuses. A move is refused while an
+    /// earlier one is still being handed over or unanswered within its grace.</summary>
+    public async Task<string> MovePortAsync(int choice)
+    {
+        if (Interlocked.Exchange(ref asking, 1) == 1) throw new IOException("A port move is already under way.");
+        try { return await AskMoveAsync(choice); }
+        finally { Volatile.Write(ref asking, 0); }
+    }
+
+    private async Task<string> AskMoveAsync(int choice)
+    {
+        var current = Snapshot;
+        if (!BrowserPort.Usable(choice) || current.State != EngineState.Ready || current.Port is not { Settled: true } state
+            || state.Selected == choice)
+            throw new IOException("The engine cannot move to that port now.");
+        if (AwakeSeconds() < Volatile.Read(ref moveUntil)) throw new IOException("A port move is already under way.");
+        Process engine;
+        lock (signalGate) engine = process is { HasExited: false } running ? running : throw new IOException("The engine is not running.");
+        var request = Guid.NewGuid().ToString("N");
+        Volatile.Write(ref move, new AskedMove(state.Marker, request, choice));
+        // 0 waiting for the input, 1 written, 2 given up. A move still waiting when its caller gives up is never sent; one
+        // whose write has begun can still arrive after the timeout, so the grace starts with the write and stays for it.
+        var sending = 0;
+        using var timeout = new CancellationTokenSource(options.StopTimeout);
+        try
+        {
+            await SendAsync(engine, state.MoveCommand(choice, request), timeout.Token, () =>
+            {
+                if (Interlocked.CompareExchange(ref sending, 1, 0) != 0) return false;
+                Volatile.Write(ref moveUntil, AwakeSeconds() + MoveGrace.TotalSeconds);
+                return true;
+            });
+        }
+        // A write already begun still reaches the engine, so its answer is awaited like any other.
+        catch (OperationCanceledException) when (Interlocked.CompareExchange(ref sending, 2, 0) == 0)
+        {
+            throw new IOException("The engine did not take the port choice.");
+        }
+        catch (OperationCanceledException) { }
+        return request;
+    }
+
+    private bool Answered(BrowserPortState? state, string marker) => Volatile.Read(ref move) is not { } asked || asked.Marker != marker
+        || state is not null && (state.Refused?.Request == asked.Request || state.Settled && state.Selected == asked.Port);
 
     private void VerifyOwnedRecord(Process engine, string marker)
     {
@@ -477,7 +539,8 @@ public sealed class EngineSession : IAsyncDisposable
         operations.Dispose();
     }
 
-    private static double AwakeSeconds()
+    /// <summary>Seconds of time the PC has been awake, the clock a move's grace runs on: sleep does not use it up.</summary>
+    public static double AwakeSeconds()
     {
         if (!QueryUnbiasedInterruptTime(out var count)) throw new Win32Exception(Marshal.GetLastWin32Error());
         return count / 10_000_000.0;
