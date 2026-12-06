@@ -40,6 +40,7 @@ function provisionalCard(job: Job): ApplicationCard {
     title: job.title,
     level_band: job.level_band,
     posting_status: job.status,
+    company_unfollowed: job.company_unfollowed ?? false,
     next_action: pursuit?.next_action ?? null,
     next_action_due: pursuit?.next_action_due ?? null,
     // The posting's read names the soonest step only; the application's read
