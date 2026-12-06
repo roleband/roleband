@@ -172,17 +172,20 @@ Radar, the one gold action, then Scan now or Stop scan and Pause or Resume; a st
 Restart in the gold place and Details, which opens Settings, beside it. An engine on its way keeps
 Open Radar off with the reason as its tooltip. The one link is the Settings gear. A request's
 outcome shows as a line until the flyout is next opened. Every target is at least 40 by 40, for
-touch. Before setup finishes the icon opens setup, and the flyout never shows a setup card.
+touch. While another program holds the port the engine is waiting for, the title says so, a line
+says what to do, the icon shows needs attention, and Open Radar stays off. Before setup finishes the icon opens setup, and the flyout never shows a setup card.
 Without an icon the flyout keeps a frame and stays open, and closing it quits.
 
 **The menu.** Windows' order for tray menus: the default command first and bold, the scan's tasks,
 Pause scans with its durations in a submenu, Settings, and Quit RoleBand last. A pause shows as
 Pause scans checked, whose submenu offers Resume scans alone, since a pause can only be lifted.
 Items that don't apply are left out, never greyed: a stopped engine's menu is Settings (bold),
-Restart scanning and Quit; before the engine first answers it is Settings and Quit; before setup
-finishes it leads with Finish setup. The default command, run by the bold item, a double-click and a
-second start, is setup while setup is unfinished, Settings while scanning has stopped, and otherwise
-the Radar, which an engine still starting opens once it answers. A launch from Start, before the
+Restart scanning and Quit; before the engine first answers, and while another program holds its
+port, it is Settings and Quit, Settings bold in the second case; before setup finishes it leads with
+Finish setup. The default command, run by the bold item, a double-click and a second start, is
+Settings while another program holds the port the engine is waiting for, whether or not setup has
+finished; otherwise setup while setup is unfinished, Settings while scanning has stopped, and
+otherwise the Radar, which an engine still starting opens once it answers. A launch from Start, before the
 engine has started, opens the Radar once it answers, or Settings if it stops with a reason; a launch
 by the startup task opens quietly.
 
@@ -190,7 +193,11 @@ by the startup task opens quietly.
 there is one: Scanning has stopped with Restart, Open logs folder and the engine's last lines, or an
 update the previous run could not finish with Undo the update in the gold place, Update to a newer
 release beside it when one is offered, and no Restart, since a failed update keeps the engine closed
-until it is undone or replaced; such an update opens Settings by itself. Setup holding the engine at Welcome is not a stop, so it shows no problem and no Restart.
+until it is undone or replaced; such an update opens Settings by itself. Another program holding
+the engine's port is a problem too, and not a stop: the engine waits and scans once that program
+lets go. Its title names the port, its message what to do, a free port offered as Use port in the
+gold place when one is found, and a Port number field with Use this port; no Restart. Each new such
+conflict opens Settings by itself. Setup holding the engine at Welcome is not a stop, so it shows no problem and no Restart.
 Updates follow the rules at the top of this page in one card: the status as its title, the version
 and the last check the feed answered as its caption, Check for updates, and the automatic choice,
 labelled with its pinned English words in every language and recording them with their language; it

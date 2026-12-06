@@ -50,8 +50,9 @@ PLACEHOLDERS = {
     "COMPANY": "acme", "YOUR_MODEL_NAME": "claude-opus-5-5",
     "WORKSPACE": "ws_" + "a" * 32,
 }
-#: The envelope every command prints, around `data`.
-ENVELOPE = set(Envelope.model_fields) | set(EnvelopeError.model_fields)
+#: The envelope names the files may use around `data`: the ones an assistant
+#: reads, not every field the envelope has.
+ENVELOPE = {"ok", "data", "error", "meta", "warnings", "code", "message", "details", "workspace_id"}
 
 
 def _spans(text: str) -> list[str]:
@@ -240,6 +241,11 @@ def _known() -> tuple[dict[str, bool], frozenset[str]]:
     names |= {"roleband", *WRITTEN} | set(OUTCOMES) | set(STEPS) | set(FEEDBACK_REASONS) | ENVELOPE
     names |= set(typing.get_args(Refusal))
     return paths, frozenset(names)
+
+
+def test_every_envelope_name_the_files_may_use_is_one_the_engine_prints():
+    """An envelope field the engine dropped or renamed is not a name the files may lean on."""
+    assert ENVELOPE <= set(Envelope.model_fields) | set(EnvelopeError.model_fields)
 
 
 def test_every_data_path_the_files_name_is_in_an_answer():
