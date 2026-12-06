@@ -55,6 +55,7 @@ class FakeSession:
 
     def __init__(self) -> None:
         self.added: list[object] = []
+        self.statements: list[object] = []
         self._next_id = 1
 
     def add(self, obj: object) -> None:
@@ -68,6 +69,10 @@ class FakeSession:
 
     async def refresh(self, obj, attribute_names=None, with_for_update=None) -> None:
         """The in-memory row is the stored one: nothing newer to read."""
+
+    async def execute(self, statement) -> None:
+        """The statements a writer sends beside the rows: recorded, not run."""
+        self.statements.append(statement)
 
     def of_type(self, cls):
         return [o for o in self.added if isinstance(o, cls)]
@@ -773,12 +778,16 @@ async def test_a_job_outside_the_binding_scope_is_neither_closed_nor_evidenced()
 def test_the_basis_vocabulary_has_exactly_the_paths_that_exist():
     """A vocabulary is a claim about the system, so it grows with the system.
 
-    One closure path exists (`close_missing`, behind `scan_may_close`), so one
-    member exists. A confirmed-empty board and an employer-reported outcome are
-    not observed; adding their names would make the register of what RoleBand
-    can observe read as larger than it is.
+    Two closure paths exist: `close_missing`, behind `scan_may_close`, and
+    `close_provider_stated`, for the postings no complete listing can speak for.
+    A confirmed-empty board and an employer-reported outcome are not observed;
+    adding their names would make the register of what RoleBand can observe
+    read as larger than it is.
     """
-    assert [b.value for b in ClosureBasis] == ["absent_from_complete_listing"]
+    assert [b.value for b in ClosureBasis] == [
+        "absent_from_complete_listing",
+        "provider_stated_not_listed",
+    ]
 
 
 # --------------------------------------------------------------------------- #

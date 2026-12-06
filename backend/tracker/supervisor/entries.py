@@ -112,8 +112,8 @@ async def prices() -> dict[str, Any]:
 
 
 async def posting_checks() -> dict[str, Any]:
-    """One sweep of the tracked postings. Records what each provider answered
-    and nothing else: no closing, no notification (`workflows/posting_checks`)."""
+    """One sweep of the tracked postings: records what each provider answered
+    and acts on a claim two sweeps have settled (`workflows/posting_checks`)."""
     from tracker.db.session import session_scope
     from tracker.platform.paths import PACING_DIR
     from tracker.platform.ratelimit import enable_shared_pacing

@@ -842,13 +842,14 @@ class ProviderPressureState(Base):
 class PostingCheck(Base):
     """What asking one posting's own provider about it came to, per posting.
 
-    The sweep's whole state, and the only thing it writes. A row here says
-    nothing about the posting's status: `jobs.status` has one writer
-    (`close_missing`, behind a complete listing), and a GONE answer recorded
-    here does not touch it. The streak is kept because one answer is not
-    evidence: a provider's bad few hours must not read as an employer taking a
-    role down, so what a later closing would rest on is two answers from two
-    passes, with `gone_since` saying when the first of them arrived.
+    The sweep's whole state. A row here says nothing about the posting's
+    status on its own: `jobs.status` has two writers, `close_missing` behind a
+    complete listing and `close_provider_stated` for a settled claim no
+    listing can speak for, and a GONE answer recorded here is neither. The
+    streak is kept because one answer is not evidence: a provider's bad few
+    hours must not read as an employer taking a role down, so what a closing
+    rests on is two answers from two passes, with `gone_since` saying when the
+    first of them arrived.
 
     `failures` counts consecutive answers we did not get, which paces the next
     ask; any answer at all clears it. `next_due_at` is the pass's own queue
@@ -875,10 +876,29 @@ class PostingCheck(Base):
     gone_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     failures: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     next_due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    #: When the scheduler was last asked to read this posting's company because
+    #: a settled claim could not be written here (`workflows/posting_checks`):
+    #: the throttle that keeps a board from being read for the same reason
+    #: twice in one closing window.
+    escalated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: When the ladder ended for this posting, and how. Both NULL while the
+    #: posting is still asked about. `settled_as` is `closed` (the sweep closed
+    #: it), `agreed` (the roster had closed it and the provider says so too) or
+    #: `lapsed` (the claim outlived `posting_check_horizon_days` unanswered by
+    #: any listing). A reopened posting clears both.
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    settled_as: Mapped[str | None] = mapped_column(String(8), nullable=True)
 
     __table_args__ = (
         CheckConstraint(
             "liveness IN ('listed', 'gone', 'unknown')", name="ck_posting_check_liveness"
+        ),
+        CheckConstraint(
+            "(settled_at IS NULL) = (settled_as IS NULL)", name="ck_posting_check_settled"
+        ),
+        CheckConstraint(
+            "settled_as IS NULL OR settled_as IN ('closed', 'agreed', 'lapsed')",
+            name="ck_posting_check_settled_as",
         ),
         CheckConstraint("gone_streak >= 0", name="ck_posting_check_gone_streak"),
         CheckConstraint("failures >= 0", name="ck_posting_check_failures"),
