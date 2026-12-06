@@ -2,10 +2,12 @@
 
 The roster reads a company's whole listing once a day, and a closing needs two
 complete listings `closure_second_miss_min_hours` apart, so a posting that came
-down is noticed between twenty and forty-eight hours later. The postings a
-person is actually working on are few, and three providers answer about a
-single posting directly, so those can be asked about four times a day for a
-fraction of a listing read.
+down is noticed between twenty and forty-eight hours later, and later still
+when a scan fails: a failed listing read resets the miss count, so two further
+complete readings have to miss the posting. The postings a person is actually
+working on are few, and three providers answer about a single posting
+directly, so those can be asked about several times a day for a fraction of a
+listing read.
 
 This pass asks, and records the answer. It has no authority over a posting's
 status: `jobs.status` has one writer (`close_missing`, behind a complete
@@ -105,12 +107,44 @@ class DuePosting:
     company: str
     posting_id: str
     provider: str
+    #: The board this posting was read from, as the listing read recorded it.
+    #: A posting id belongs to that board, so it is asked for only where the
+    #: ask would reach it again.
+    tenant: str | None
     #: The row's status when it was selected, so a GONE answer about a posting
     #: the roster still calls open is counted as the gap it measures.
     status: str
     #: Whether a listing read reaches this company at all. False is the case
     #: no closure path can ever close, however long it waits.
     on_roster: bool
+
+
+def _board_of(target: _Target) -> str | None:
+    """The board an ask would really reach, or None where the source has no
+    board to speak of.
+
+    Resolved through the adapter's own `TenantMap` (`board_probe.tenants`, the
+    same object the adapter resolves through), because a stored `board_token`
+    is not the answer on its own: with none, resolution falls back to the
+    adapter's module map and then to the company slug, and a posting recorded
+    against a board the company has since left matches none of those.
+    """
+    probe = getattr(ADAPTER_REGISTRY[target.adapter], "board_probe", None)
+    return None if probe is None else probe.tenants.resolve(target.slug, target.board_token)
+
+
+def _asks_for(item: DuePosting, target: _Target, board: str | None) -> bool:
+    """Whether the ask this target would make is an ask about this posting.
+
+    A posting id belongs to the source and the board that issued it. A company
+    rebound to another provider, or moved to another board of the same one,
+    leaves its postings for a later pass: the new route answers 404 for an id
+    it never issued, and that reads as a posting taken down. Where either side
+    names no board there is nothing to compare, and the provider alone decides.
+    """
+    if item.provider != target.adapter:
+        return False
+    return board is None or item.tenant is None or item.tenant == board
 
 
 async def _targets(session: AsyncSession) -> dict[str, _Target]:
@@ -145,6 +179,7 @@ async def due_postings(
                 Job.company,
                 Job.source_facts["posting_id"].astext,
                 Job.source_facts["provider"].astext,
+                Job.source_facts["tenant_identity"].astext,
                 Job.status,
                 TrackedCompany.enabled,
                 TrackedCompany.status,
@@ -191,10 +226,13 @@ async def due_postings(
             company=company,
             posting_id=posting_id,
             provider=provider,
+            tenant=tenant,
             status=status,
             on_roster=bool(enabled) and company_status == "active",
         )
-        for job_id, company, posting_id, provider, status, enabled, company_status, _ in rows
+        for job_id, company, posting_id, provider, tenant, status, enabled, company_status, _ in (
+            rows
+        )
     ]
 
 
@@ -228,6 +266,16 @@ async def _ask(
         return {}
 
 
+# A deadline a whole cadence after this pass can land just after the next pass
+# started, and the posting then waits a further cycle. Two reasons it can: the
+# answer arrives later in the pass than the selection, and the pass itself
+# begins after the instant the supervisor scheduled, by whatever its child
+# process spends on start-up, which need not be the same twice. So the deadline
+# sits short of the next pass by more than either gap, and by a tenth of the
+# cadence where that is less, so a short cadence keeps a deadline in the future.
+_PASS_START_SLACK = timedelta(minutes=5)
+
+
 def _next_due(
     answer: PostingAnswer, failures: int, settings: Settings, *, pass_began: datetime
 ) -> datetime:
@@ -235,16 +283,18 @@ def _next_due(
     a failure's own backoff after none, so a source having a bad hour is not
     asked sixty times in it.
 
-    The cadence counts from the pass, not from the instant the provider
-    answered. The lane starts every `posting_check_cadence_seconds` from its
-    own last start, so a posting answered two seconds into one pass would not
-    be due at the next pass's start, and would wait a whole further cycle.
+    Two controls, not one. The supervisor starts the lane every six hours
+    (`supervisor/registry`), measured from its own last start;
+    `posting_check_cadence_seconds` is this deadline, and shortening it makes a
+    posting due sooner without making the lane run more often. The deadline
+    counts from the pass rather than from the answer, less `_PASS_START_SLACK`.
     """
     cadence = timedelta(seconds=settings.posting_check_cadence_seconds)
+    ceiling = pass_began + cadence - min(_PASS_START_SLACK, cadence / 10)
     if answer.liveness is not PostingLiveness.UNKNOWN:
-        return pass_began + cadence
+        return ceiling
     backoff = timedelta(hours=settings.posting_check_retry_hours) * max(1, failures)
-    return answer.observed_at + min(backoff, cadence)
+    return min(answer.observed_at + backoff, ceiling)
 
 
 def apply_answer(
@@ -318,11 +368,15 @@ async def sweep_postings(
         if target is None:
             counts["unanswered"] += len(items)
             continue
-        # The company may have been rebound between selecting the rows and
-        # reading the targets. A posting id belongs to the source that issued
-        # it, so anything the new source would not recognise waits for a later
-        # pass rather than being asked with the wrong id.
-        items = [item for item in items if item.provider == target.adapter]
+        # The rows were selected against an earlier read of the targets, so a
+        # company rebound or moved since then is caught here rather than asked
+        # with an id its new route never issued. The query's own guards keep
+        # such a posting out of the budget in the ordinary case; this is the
+        # race, and the resolution a query cannot do (`_board_of`).
+        board = _board_of(target)
+        asking = [item for item in items if _asks_for(item, target, board)]
+        counts["unanswered"] += len(items) - len(asking)
+        items = asking
         if not items:
             continue
         answers = await _ask(

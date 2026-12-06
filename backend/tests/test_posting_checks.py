@@ -28,6 +28,7 @@ from tracker.schema import (
 )
 from tracker.source_review import SOURCE_REVIEWS
 from tracker.supervisor.results import summarize
+from tracker.workflows import posting_checks
 from tracker.workflows.posting_checks import (
     CHECK_PROVIDERS,
     apply_answer,
@@ -201,10 +202,13 @@ def test_an_answer_we_did_not_get_touches_no_streak_and_backs_off():
 
 
 def test_the_backoff_never_passes_the_cadence():
+    # Twenty failures at an hour each would be twenty hours. A backoff is a
+    # source's bad hour, not a reason to stop asking for a day, so it never
+    # outlasts one cadence from the pass.
     row = _row(failures=20)
     apply_answer(row, PostingAnswer.unknown(NOW), get_settings(), pass_began=NOW)
     cadence = timedelta(seconds=get_settings().posting_check_cadence_seconds)
-    assert row.next_due_at == NOW + cadence
+    assert NOW + cadence - timedelta(minutes=10) < row.next_due_at < NOW + cadence
 
 
 # --------------------------------------------------------------------------- #
@@ -409,8 +413,8 @@ async def test_the_sweep_records_answers_and_changes_no_posting(db_session, boar
     assert checks[gone.id].gone_streak == 1 and checks[gone.id].gone_since == checks[gone.id].checked_at
     assert checks[listed.id].liveness == "listed" and checks[listed.id].gone_streak == 0
     # The cadence counts from the pass, not from the instant the provider
-    # answered, so the next pass six hours on still finds this one due.
-    assert checks[listed.id].next_due_at == NOW + timedelta(hours=6)
+    # answered, and lands short of the next pass so that one finds it due.
+    assert NOW + timedelta(hours=5) < checks[listed.id].next_due_at < NOW + timedelta(hours=6)
 
 
 @pytest.mark.asyncio
@@ -484,11 +488,12 @@ async def test_a_posting_answered_for_by_another_source_starts_its_record_again(
     )
 
 
-def test_the_cadence_counts_from_the_pass_so_the_next_one_still_finds_it_due():
+@pytest.mark.parametrize("startup_lead", [timedelta(0), timedelta(minutes=4, seconds=30)])
+def test_a_posting_answered_in_one_pass_is_due_in_the_next(startup_lead):
     row = _row()
-    # The provider answered two seconds into the pass. Counting from that
-    # instant would leave the posting a hair short of due at the next pass's
-    # start, and it would wait a whole further cycle.
+    # The provider answered two seconds into the pass, and the next pass's own
+    # start-up was quicker than this one's by `startup_lead`, so it began that
+    # much earlier than a cadence after this pass's clock.
     began = NOW
     apply_answer(
         row,
@@ -496,7 +501,9 @@ def test_the_cadence_counts_from_the_pass_so_the_next_one_still_finds_it_due():
         get_settings(),
         pass_began=began,
     )
-    assert row.next_due_at == began + timedelta(hours=6)
+    next_pass = began + timedelta(hours=6) - startup_lead
+    assert row.next_due_at <= next_pass, "the posting would wait a whole further cycle"
+    assert row.next_due_at > began + timedelta(hours=5), "and it is not asked again early"
 
 
 @pytest.mark.asyncio
@@ -541,6 +548,57 @@ async def test_a_company_rebound_mid_pass_is_not_asked_with_the_old_id(db_sessio
 
     counts = await sweep_postings(db_session, limit=10, now=NOW)
     assert counts["asked"] == 0 and board.asked == []
+    assert await db_session.get(PostingCheck, job.id) is None
+
+
+@pytest.mark.asyncio
+async def test_a_posting_from_a_board_the_company_no_longer_names_is_not_asked(db_session, board):
+    # No stored token, so the ask resolves the board from the slug, and the
+    # query's own guard (which compares against the stored token) cannot see
+    # this. The posting was read from another board, which issued its id.
+    db_session.add(_company("figma", board_token=None))
+    job = make_job(
+        "elsewhere", company="figma", dedupe_key="figma:elsewhere",
+        source_facts=_facts("1001", tenant="figma-old"),
+    )
+    await _tracked(db_session, job)
+    assert len(await due_postings(db_session, limit=10, now=NOW)) == 1, "the query admits it"
+
+    counts = await sweep_postings(db_session, limit=10, now=NOW)
+    assert (counts["asked"], counts["unanswered"]) == (0, 1)
+    assert board.asked == []
+    assert await db_session.get(PostingCheck, job.id) is None
+
+
+@pytest.mark.asyncio
+async def test_a_board_move_between_the_sweeps_two_reads_is_not_asked(
+    db_session, board, monkeypatch
+):
+    db_session.add(_company("figma"))
+    job = _job("figma", "moving", "1001")
+    await _tracked(db_session, job)
+
+    real = posting_checks._targets
+    reads = 0
+
+    async def moving(session):
+        nonlocal reads
+        reads += 1
+        if reads == 2:
+            # The company moves to another board of the same provider between
+            # selecting the rows and reading the targets, so the rows were
+            # admitted against the old board and the ask would use the new one.
+            company = await session.get(TrackedCompany, "figma")
+            company.board_token = "figma-new"
+            await session.commit()
+        return await real(session)
+
+    monkeypatch.setattr(posting_checks, "_targets", moving)
+    counts = await sweep_postings(db_session, limit=10, now=NOW)
+
+    assert reads == 2, "the sweep reads the targets again after selecting the rows"
+    assert (counts["asked"], counts["unanswered"]) == (0, 1)
+    assert board.asked == []
     assert await db_session.get(PostingCheck, job.id) is None
 
 
