@@ -17,6 +17,9 @@ from dataclasses import dataclass
 #: major version is refused as incompatible.
 CONTRACT_VERSION = "1.0"
 
+# The query is covered by local request signatures and kept out of operation input.
+EXPECTED_WORKSPACE_QUERY = "_roleband_workspace"
+
 #: Exit statuses by category.
 EXIT_OK = 0
 EXIT_INTERNAL = 1

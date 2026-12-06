@@ -13,6 +13,13 @@
         <InfoBar.Content>
           <StackPanel Spacing="8" Margin="0,0,0,12">
           <ProgressBar x:Name="ProblemProgress" IsIndeterminate="True" Visibility="Collapsed" AutomationProperties.AutomationId="ProblemProgress" />
+          <StackPanel x:Name="PortControls" Spacing="8" Visibility="Collapsed">
+            <Button x:Name="PortSuggestion" Style="{StaticResource AccentButtonStyle}" AutomationProperties.AutomationId="PortSuggestion" />
+            <TextBox x:Name="PortField" MaxLength="5" MaxWidth="180" HorizontalAlignment="Left" AutomationProperties.AutomationId="PortField" />
+            <Button x:Name="PortSave" AutomationProperties.AutomationId="PortSave" />
+            <TextBlock x:Name="PortError" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive"
+                       AutomationProperties.AutomationId="PortError" />
+          </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="8">
             <Button x:Name="RestartButton" Style="{StaticResource AccentButtonStyle}" AutomationProperties.AutomationId="SettingsRestart" />
             <!-- A failed update offers no Restart, so Undo, the way back, is the gold press; a newer release sits beside it. -->

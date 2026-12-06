@@ -21,6 +21,7 @@ from typing import Any
 import pytest
 
 from tests.picks_scope_contract_seed import agent_read, agent_write, ok_data, seed_roles
+from tracker.agents.operations.envelope import Envelope, EnvelopeError
 from tracker.agents.operations.outcomes import OUTCOMES
 from tracker.agents.operations.picks_preflight import Issue
 from tracker.cli import commands
@@ -47,9 +48,11 @@ FILES = {name: (FOLDER / name).read_text(encoding="utf-8") for name in TOP_PICKS
 PLACEHOLDERS = {
     "RUN": "run_8f3k2a91c0de", "KEY": "picks-run-2026-11-26", "N": "4", "CURSOR": "50", "ID": "4821",
     "COMPANY": "acme", "YOUR_MODEL_NAME": "claude-opus-5-5",
+    "WORKSPACE": "ws_" + "a" * 32,
 }
-#: The envelope every command prints, around `data`.
-ENVELOPE = {"ok", "data", "error", "meta", "warnings", "code", "message", "details"}
+#: The envelope names the files may use around `data`: the ones an assistant
+#: reads, not every field the envelope has.
+ENVELOPE = {"ok", "data", "error", "meta", "warnings", "code", "message", "details", "workspace_id"}
 
 
 def _spans(text: str) -> list[str]:
@@ -177,6 +180,10 @@ def test_every_command_names_an_operation_the_client_takes_with_flags_it_has(fil
     assert set(schema.get("required", [])) <= set(sent), (file, line)
     if generated.keyed:
         assert args.idempotency_key, f"{file}: {line} is a write and names no --idempotency-key"
+    if generated.access == "write":
+        # A write changes the workspace `status` named, not whichever answers now.
+        assert any(value for key, value in vars(args).items() if key.endswith("expected_workspace")), \
+            f"{file}: {line} is a write without its expected workspace"
 
 
 # --------------------------------------------------------------------------- #
@@ -236,6 +243,11 @@ def _known() -> tuple[dict[str, bool], frozenset[str]]:
     names |= {"roleband", *WRITTEN} | set(OUTCOMES) | set(STEPS) | set(FEEDBACK_REASONS) | ENVELOPE
     names |= set(typing.get_args(Refusal))
     return paths, frozenset(names)
+
+
+def test_every_envelope_name_the_files_may_use_is_one_the_engine_prints():
+    """An envelope field the engine dropped or renamed is not a name the files may lean on."""
+    assert ENVELOPE <= set(Envelope.model_fields) | set(EnvelopeError.model_fields)
 
 
 def test_every_data_path_the_files_name_is_in_an_answer():

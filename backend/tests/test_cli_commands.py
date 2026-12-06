@@ -600,6 +600,7 @@ def test_a_keyed_write_runs_once_under_its_key_against_a_real_engine(home, seede
     idempotency key; the same key again replays, and the receipt reads back."""
     home.contexts(current="dev", dev={"url": seeded_engine.url})
     listed = cli(home, "opportunities", "search", "--limit", "1", "--json")
+    home.contexts(current="dev", dev={"url": seeded_engine.url, "workspace_id": listed.envelope["workspace_id"]})
     first = listed.envelope["data"]["rows"][0][0]
     key = "idk_cli_commands_test_0001"
 
@@ -628,6 +629,9 @@ def test_the_documented_patch_call_clears_a_due_date_with_input_and_control_flag
     written all in JSON works the same, and a flag naming a field the file
     also gives is refused before anything is sent."""
     home.contexts(current="dev", dev={"url": seeded_engine.url})
+
+    workspace = cli(home, "status", "--json").envelope["workspace_id"]
+    home.contexts(current="dev", dev={"url": seeded_engine.url, "workspace_id": workspace})
 
     def run(*args: str) -> dict:
         result = cli(home, *args)

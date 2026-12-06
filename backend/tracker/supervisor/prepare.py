@@ -14,8 +14,11 @@ from pathlib import Path
 from typing import Any
 
 from tracker import __version__
+from tracker.agents.operations.envelope import OperationError, failure, request_id_or_new
+from tracker.agents.operations.outcomes import outcome
 from tracker.config import get_settings
 from tracker.platform import cli_context, command_shim, preparation
+from tracker.platform.browser_port import PortError, decorate_health
 from tracker.platform.embedded_db import claim_cluster
 from tracker.platform.launcher import installation_identity
 from tracker.platform.local_http import (
@@ -42,7 +45,13 @@ def health(*, port: int | None = None, endpoint: str | None = None) -> dict[str,
     )
     if endpoint:
         identity["api_origin"] = endpoint
-    return preparation.payload(DATA_DIR, identity)
+    body = preparation.payload(DATA_DIR, identity)
+    try:
+        return decorate_health(body, DATA_DIR, port or settings.api_port)
+    except PortError:
+        # Until the session's first adoption write, the record is absent or the
+        # previous engine's; the responder still reports its own preparation.
+        return body
 
 
 class PreparationServer:
@@ -62,7 +71,7 @@ class PreparationServer:
                 if self.headers.get("Host") not in allowed_hosts:
                     self.send_error(400)
                     return
-                if self.path != "/api/launcher-health":
+                if self.path not in {"/api/launcher-health", "/api/agent/v1/status"}:
                     self.send_error(404)
                     return
                 signed = self.headers.get("Authorization", "")
@@ -78,14 +87,21 @@ class PreparationServer:
                     except AuthenticationError:
                         self.send_error(401)
                         return
-                body = health(port=actual_port, endpoint=authority.endpoint if authority else None)
+                status = 200
+                if self.path == "/api/agent/v1/status":
+                    error = OperationError("engine_not_ready", "The engine is preparing its workspace. Try again shortly.")
+                    status = outcome(error.code).http_status
+                    body = failure("status", error, request_id=request_id_or_new(self.headers.get("X-RoleBand-Request-Id")),
+                                   workspace_id=None).model_dump(mode="json")
+                else:
+                    body = health(port=actual_port, endpoint=authority.endpoint if authority else None)
                 content = json.dumps(body).encode()
-                self.send_response(200)
+                self.send_response(status)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("Content-Length", str(len(content)))
                 if authority is not None:
-                    self.send_header(PROOF_HEADER, response_proof(authority.secret, signed, 200, content))
+                    self.send_header(PROOF_HEADER, response_proof(authority.secret, signed, status, content))
                 self.end_headers()
                 self.wfile.write(content)
 

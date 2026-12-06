@@ -177,6 +177,28 @@ importing configuration. Its supervisor owns PostgreSQL outside cancellable jobs
 and shuts down through a parent-only pipe. These boundaries are owned by
 [the native host decision](decisions/0004-windows-native-engine-host.md).
 
+After claiming its state, a production Windows engine publishes its private
+discovery location as the CLI's `app` context. Discovery and workspace admission
+are owned by [the CLI discovery decision](decisions/0038-cli-discovery-and-workspace-preconditions.md)
+and [cli.md](cli.md).
+
+`launcher/windows/RoleBand.Command` is the package's independent console entry
+point. It launches the shared `packaged.py client` with isolated Python, inherited
+streams and caller directory, and owns its process tree through a Windows job.
+Its execution aliases and package-context boundary are recorded in
+[decision 0039](decisions/0039-windows-console-command.md).
+
+The offline TLS identity library (`platform/local_tls.py`, `platform/windows_tls.py`)
+owns private, atomic certificate/key snapshots and leaf renewal. It is independent
+of startup and trust enrollment; the Windows app continues using its current HTTP
+origin. Its profile, key storage, repair refusals and activation boundary are in
+[decision 0040](decisions/0040-windows-local-tls-identity.md).
+Windows desktop startup retains its selected browser port and both exclusive
+loopback sockets across API restarts. An occupied saved port waits, with native
+Settings controls for a replacement. A choice commits only after authenticated
+workspace readiness and parent-pipe native acceptance; the browser waits for that
+commit ([decision 0041](decisions/0041-windows-retained-browser-ports.md)).
+
 The host reads the engine's health every second. A ready engine restarts after three
 failed reads in a row. One still preparing restarts after a minute without an answer, or
 when its preparation has not changed for the preparation deadline (1920 seconds); the

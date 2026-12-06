@@ -137,7 +137,7 @@ differs from the run's `data.brief.version`, close the run as stopped. Use
 `data.revision` as `N` and send the changed parts in one patch, with a one-line
 `reason`. A part given replaces the whole part, so keep its unchanged entries.
 
-`echo '{"examples": [...], "reason": "Learned from their saved roles"}' | roleband brief patch --run RUN --target active --if-revision N --input - --idempotency-key KEY --json`.
+`echo '{"examples": [...], "reason": "Learned from their saved roles"}' | roleband brief patch --run RUN --target active --if-revision N --input - --expected-workspace WORKSPACE --idempotency-key KEY --json`.
 
 In a run you may change only `pulls`, `tradeoffs`, `examples` and
 `proposed_rules`; anything else exits 7 with `needs_the_person`.
