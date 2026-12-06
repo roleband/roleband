@@ -11,8 +11,9 @@ page through a bounded set rather than all of Apple.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -21,9 +22,21 @@ from tracker.connectors.detail import structure_job_detail
 from tracker.connectors.listing.apple_places import APPLE_COUNTRY_CODES
 from tracker.connectors.listing.base import BaseAdapter
 from tracker.platform.util import clean_location, parse_datetime
-from tracker.schema import RawJob, WorkplaceType
+from tracker.schema import (
+    AccessSurface,
+    CheckEvidence,
+    CheckRequest,
+    PostingAnswer,
+    PostingLiveness,
+    RawJob,
+    SourceJobFacts,
+    WorkplaceType,
+)
 
 _ORIGIN = "https://jobs.apple.com"
+#: The one board Apple has, recorded as the facts' tenant. A company row carries
+#: no `board_token` for it, which is what lets `due_postings` reach the posting.
+_TENANT = "jobs.apple.com"
 _CSRF_URL = f"{_ORIGIN}/api/v1/csrfToken"
 _SEARCH_URL = f"{_ORIGIN}/api/v1/search"
 
@@ -81,6 +94,19 @@ def _requisition(item: object) -> str | None:
         return None
     key = item.get("reqId") or item.get("positionId")
     return str(key) if key else None
+
+
+def _is_position(resp: httpx.Response, position_id: str) -> bool:
+    """Is this 200 the position we asked for? The route states it as
+    `res.positionId`, the bare number the route takes. A proxy's 200, an
+    undecodable body or another position's must not read as this one still
+    being up, which would end a genuine streak of gone answers."""
+    try:
+        body = resp.json()
+    except ValueError:
+        return False
+    res = body.get("res") if isinstance(body, dict) else None
+    return isinstance(res, dict) and str(res.get("positionId") or "") == position_id
 
 
 @dataclass
@@ -303,19 +329,85 @@ class AppleAdapter(BaseAdapter):
             workplace_type=workplace,
             posted_at=parse_datetime(item.get("postDateInGMT")),
             raw_level=item.get("jobLevel"),
+            source_facts=self._facts(position_id) if position_id else None,
+        )
+
+    def _facts(self, position_id: str) -> SourceJobFacts:
+        """The id the detail route takes, which is what the sweep asks about.
+
+        `posting_id` is the bare `positionId`, never `req_id`: one position is
+        posted per location under several reqIds, and the route answers 404 for
+        a reqId. No `source_job_id` is recorded, so the sweep's guard that the
+        posting id differ from the underlying job's has nothing to compare.
+        """
+        return SourceJobFacts(
+            provider=self.name,
+            access_surface=AccessSurface.UNDOCUMENTED_ENDPOINT,
+            tenant_identity=_TENANT,
+            posting_id=position_id,
+            observed_at=datetime.now(UTC),
         )
 
     async def hydrate(self, job: RawJob) -> None:
-        # A repeated auth failure is a backend block, not a per-job data error.
-        # Preserve the list summary and stop making paid/paced detail requests
-        # for the rest of this run rather than repeatedly challenging Apple.
-        if self._detail_access_blocked:
-            return
         # positionId is embedded in the detail URL we built.
         try:
             position_id = job.url.rstrip("/").split("/details/")[1].split("/")[0]
         except (IndexError, ValueError):
             return
+        resp = await self._detail(position_id, req=job.req_id)
+        if resp is None:
+            return
+        if resp.status_code != 200:
+            # The short jobSummary already populated description_html, so the full
+            # detail is a best-effort bonus. Only flag drift if we have nothing.
+            if not job.description_html:
+                self.drift.note("non-200 detail (no summary)", status=resp.status_code, req=job.req_id)
+            return
+        structure_job_detail(job, self.drift, payload=resp.json(), source=self.name)
+        if not job.description_sections and not job.description_html:
+            self.drift.note("detail had no description fields", req=job.req_id)
+
+    async def check_postings(self, postings: Sequence[CheckRequest]) -> dict[int, PostingAnswer]:
+        """Ask the detail route about each posting, one paced request each.
+
+        The route answers 404 for an id that is not a posting and 200 with the
+        posting under `res` for one the listing serves, while the posting's HTML
+        page answers 200 for any address. The 404 body is one generic error
+        string, so only the status is read: an error text must never be able to
+        read as a closed posting. Everything but a 404 or a recognisable posting
+        is an answer we did not get, a blocked or refused route included.
+        """
+        answers: dict[int, PostingAnswer] = {}
+        for posting in postings:
+            try:
+                resp = await self._detail(posting.posting_id, req=posting.posting_id)
+            except httpx.HTTPError:
+                # One posting's timeout or dropped connection: the asks after it
+                # are still made, and the circuit breaker ends a run of them.
+                resp = None
+            at = datetime.now(UTC)
+            if resp is not None and resp.status_code == 404:
+                answers[posting.job_id] = PostingAnswer(
+                    liveness=PostingLiveness.GONE, evidence=CheckEvidence.API_GONE, observed_at=at
+                )
+            elif resp is not None and resp.status_code == 200 and _is_position(resp, posting.posting_id):
+                answers[posting.job_id] = PostingAnswer(
+                    liveness=PostingLiveness.LISTED, evidence=CheckEvidence.API_SERVED, observed_at=at
+                )
+            else:
+                answers[posting.job_id] = PostingAnswer.unknown(at)
+        return answers
+
+    async def _detail(self, position_id: str, *, req: str) -> httpx.Response | None:
+        """One position's detail answer behind the CSRF handshake, or None where
+        the route is closed to us for the rest of the run.
+
+        A repeated auth failure is a backend block, not a per-job data error:
+        the run stops making paced detail requests rather than repeatedly
+        challenging Apple, and keeps what the listing already read.
+        """
+        if self._detail_access_blocked:
+            return None
         if not self._csrf:
             await self._ensure_csrf()
         resp = await self._get_detail(position_id)
@@ -328,26 +420,18 @@ class AppleAdapter(BaseAdapter):
                 self.drift.note(
                     "detail access blocked after CSRF refresh; hydration disabled for run",
                     status=401,
-                    req=job.req_id,
+                    req=req,
                 )
-                return
+                return None
         elif resp.status_code == 403:
             self._detail_access_blocked = True
             self.drift.note(
                 "detail access forbidden; hydration disabled for run",
                 status=403,
-                req=job.req_id,
+                req=req,
             )
-            return
-        if resp.status_code != 200:
-            # The short jobSummary already populated description_html, so the full
-            # detail is a best-effort bonus. Only flag drift if we have nothing.
-            if not job.description_html:
-                self.drift.note("non-200 detail (no summary)", status=resp.status_code, req=job.req_id)
-            return
-        structure_job_detail(job, self.drift, payload=resp.json(), source=self.name)
-        if not job.description_sections and not job.description_html:
-            self.drift.note("detail had no description fields", req=job.req_id)
+            return None
+        return resp
 
     async def _get_detail(self, position_id: str) -> httpx.Response:
         return await self.get(
