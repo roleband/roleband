@@ -233,12 +233,20 @@ async def keep_renewed(identity: ServedIdentity, every: float = RENEW_EVERY_SECO
             logger.warning("The engine's TLS certificate could not be renewed; it serves the current one", exc_info=True)
 
 
-async def _serve(server: uvicorn.Server, listeners: list[socket.socket], identity: ServedIdentity) -> None:
-    renewal = asyncio.create_task(keep_renewed(identity))
-    try:
-        await server.serve(sockets=listeners)
-    finally:
-        renewal.cancel()
+class RenewingServer(uvicorn.Server):
+    """Uvicorn's server, which keeps its leaf renewed while it serves. `run` stays uvicorn's own, with the event loop
+    it chooses."""
+
+    def __init__(self, config: uvicorn.Config, identity: ServedIdentity) -> None:
+        super().__init__(config)
+        self.identity = identity
+
+    async def serve(self, sockets: list[socket.socket] | None = None) -> None:
+        renewal = asyncio.create_task(keep_renewed(self.identity))
+        try:
+            await super().serve(sockets=sockets)
+        finally:
+            renewal.cancel()
 
 
 def main() -> None:
@@ -272,8 +280,7 @@ def main() -> None:
         # Once loaded, the context is uvicorn's own: every listener serves it, and a renewal changes it in place.
         config.load()
         config.ssl = identity.context
-        config.setup_event_loop()
-        asyncio.run(_serve(uvicorn.Server(config), list(listeners), identity))
+        RenewingServer(config, identity).run(sockets=list(listeners))
 
 
 if __name__ == "__main__":

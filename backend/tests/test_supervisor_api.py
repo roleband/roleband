@@ -300,3 +300,32 @@ async def test_a_look_the_api_asks_for_ends_the_supervisors_idle_wait():
     began = loop.time()
     await _first(stop, wake, 30, asked)
     assert loop.time() - began < 5
+
+
+async def test_a_failed_renewal_keeps_serving_and_a_later_one_is_still_taken(caplog):
+    from tracker.supervisor.http_server import keep_renewed
+
+    class Identity:
+        def __init__(self):
+            self.refreshes, self.reloads = 0, 0
+
+        def refresh(self, now):
+            self.refreshes += 1
+            if self.refreshes == 1:
+                raise OSError("the record could not be written")
+
+        def reload(self, now):
+            self.reloads += 1
+            return True
+
+    identity = Identity()
+    renewal = asyncio.create_task(keep_renewed(identity, every=0.01))
+    try:
+        for _ in range(500):
+            if identity.reloads >= 2:
+                break
+            await asyncio.sleep(0.01)
+    finally:
+        renewal.cancel()
+    assert identity.refreshes >= 3 and identity.reloads >= 2, "renewal goes on after a failure"
+    assert "could not be renewed" in caplog.text
