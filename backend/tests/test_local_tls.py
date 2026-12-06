@@ -118,7 +118,7 @@ def test_a_current_leaf_is_not_rotated_on_each_poll(identity):
     assert identity.renew(NOW + timedelta(days=60)).leaf_fingerprint != identity.leaf_fingerprint
 
 
-@pytest.mark.parametrize("day", [5 * 365 - 30, 5 * 365, 5 * 365 + 1])
+@pytest.mark.parametrize("day", [ISSUER_LIFETIME.days - 30, ISSUER_LIFETIME.days, ISSUER_LIFETIME.days + 1])
 def test_issuer_expiry_requires_explicit_repair_without_a_new_issuer(identity, day):
     before = identity.material()
     with pytest.raises(IdentityUnavailable, match="issuer_expiring"):

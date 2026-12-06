@@ -331,3 +331,91 @@ def test_a_moved_api_serves_the_new_port_while_its_supervisor_still_holds_the_ol
     asyncio.run(exercise())
     assert can_bind(port) and can_bind(moved)
     assert not list((root / "launcher").glob("api-listener-*")), "every handed-over socket was taken"
+
+
+TLS_HOST = "roleband.localhost"
+
+
+async def run_until_running(service, budget=60):
+    began = time.monotonic()
+    await service.tend(0)
+    while service.state != RUNNING and time.monotonic() - began < budget:
+        await asyncio.sleep(.1)
+        await service.tend(time.monotonic() - began)
+    assert service.state == RUNNING, not_running(service, time.monotonic() - began)
+
+
+def free_port():
+    with socket.socket() as reservation:
+        reservation.bind(("127.0.0.1", 0))
+        return reservation.getsockname()[1]
+
+
+def test_an_engine_asked_for_https_serves_its_identity_to_clients_that_pin_its_issuer(database):
+    import ssl
+    from datetime import UTC, datetime
+
+    from tracker.platform import windows_fs
+    from tracker.platform.local_tls import Identity
+    from tracker.platform.windows_tls import Store, prepare
+
+    root, _server, env = database
+    port = free_port()
+    identity = prepare(Store(root / "tls", TLS_HOST), datetime.now(UTC))
+    service = ApiService(repo_root=REPO_ROOT, data_dir=root, host="127.0.0.1", port=port,
+                         env={**env, "ROLEBAND_API_PORT": str(port), "ROLEBAND_TLS_HOST": TLS_HOST},
+                         start_grace_seconds=60)
+
+    async def exercise():
+        try:
+            # Running means the supervisor's own health probe already verified the engine over TLS.
+            await run_until_running(service)
+            client = Client(root)
+            assert client.endpoint == f"https://{TLS_HOST}:{port}"
+            record = json.loads(windows_fs.read_private(record_path(root), 8192))
+            assert record["format"] == 2
+            assert record["issuer"] == identity.material()["issuer_certificate"]
+            status, content = await asyncio.to_thread(client.request, "GET", "/api/health")
+            assert status == 200 and json.loads(content)["status"] == "ok"
+            assert (await asyncio.to_thread(client.browser_url)).startswith(f"https://{TLS_HOST}:{port}/#roleband=")
+            # The port no longer speaks plain HTTP.
+            with pytest.raises((http.client.HTTPException, OSError)):
+                await asyncio.to_thread(raw, port, "GET", "/api/health", None, {"Host": f"{TLS_HOST}:{port}"})
+            # A client pinning another issuer refuses the listener before it signs anything.
+            other = Identity.create(TLS_HOST, datetime.now(UTC)).material()["issuer_certificate"]
+            windows_fs.publish(record_path(root), json.dumps({**record, "issuer": other}).encode())
+            with pytest.raises(ssl.SSLCertVerificationError):
+                await asyncio.to_thread(Client(root).request, "GET", "/api/health")
+        finally:
+            await service.stop(grace_seconds=5)
+            service.close()
+
+    asyncio.run(exercise())
+
+
+def test_an_identity_that_cannot_be_served_leaves_the_engine_on_plain_http(database):
+    from datetime import UTC, datetime
+
+    from tracker.platform.windows_tls import Store, prepare
+
+    root, _server, env = database
+    port = free_port()
+    prepare(Store(root / "tls", TLS_HOST), datetime.now(UTC))
+    # The record is bound to another hostname than the one asked for, as a damaged or foreign identity would be.
+    trial = "roleband-trial-" + "c" * 32 + ".localhost"
+    service = ApiService(repo_root=REPO_ROOT, data_dir=root, host="127.0.0.1", port=port,
+                         env={**env, "ROLEBAND_API_PORT": str(port), "ROLEBAND_TLS_HOST": trial},
+                         start_grace_seconds=60)
+
+    async def exercise():
+        try:
+            await run_until_running(service)
+            client = Client(root)
+            assert client.endpoint.startswith("http://") and client.endpoint.endswith(f".localhost:{port}")
+            assert (await asyncio.to_thread(client.request, "GET", "/api/health"))[0] == 200
+            assert "serves plain HTTP" in service.log.read_text(encoding="utf-8")
+        finally:
+            await service.stop(grace_seconds=5)
+            service.close()
+
+    asyncio.run(exercise())

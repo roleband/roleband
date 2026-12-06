@@ -14,6 +14,7 @@ import sys
 import threading
 from contextlib import ExitStack
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 
 import psutil
@@ -23,7 +24,12 @@ from tracker.config import get_settings
 from tracker.db.session import get_engine, get_session_factory
 from tracker.platform import browser_port, cli_context, preparation
 from tracker.platform.embedded_db import claim_cluster, stop_server
-from tracker.platform.local_http import SESSION_ENV, begin_engine_session, end_engine_session
+from tracker.platform.local_http import (
+    SESSION_ENV,
+    TLS_HOST_ENV,
+    begin_engine_session,
+    end_engine_session,
+)
 from tracker.platform.local_zone import local_zone
 from tracker.platform.paths import BACKEND_DIR, DATA_DIR, PACKAGED, RELEASE, REPO_ROOT
 from tracker.supervisor import runner
@@ -49,6 +55,19 @@ def _write_record(path: Path, marker: str) -> None:
               "state": str(DATA_DIR.resolve()), "marker": marker}
     # The native host polls this record while the engine starts.
     publish(path, json.dumps(record).encode())
+
+
+def _prepare_tls(host: str) -> None:
+    """Create the account's TLS identity on its first start, or renew a due leaf, before any API process serves it.
+    An identity that needs repair leaves the API serving plain HTTP (`http_server.serving_identity`)."""
+    from tracker.platform.windows_tls import Store, prepare
+    from tracker.supervisor.http_server import tls_directory
+
+    try:
+        prepare(Store(tls_directory(DATA_DIR), host), datetime.now(UTC))
+    except (OSError, ValueError) as error:
+        # The reasons are codes or paths, never key material.
+        logger.warning("The engine's TLS identity needs repair; the engine serves plain HTTP (%s)", error)
 
 
 async def _prepare_process(stop: asyncio.Event, development: bool, action: str) -> bool:
@@ -184,6 +203,8 @@ async def run(marker: str, *, development: bool, fixture: bool, dry_run: bool) -
             if port is None:
                 return 0
             os.environ["ROLEBAND_API_PORT"] = str(port)
+            if host := os.environ.get(TLS_HOST_ENV):
+                await asyncio.to_thread(_prepare_tls, host)
         if stop.is_set():
             return 0
         jobs = tuple(

@@ -189,9 +189,12 @@ Its execution aliases and package-context boundary are recorded in
 [decision 0039](decisions/0039-windows-console-command.md).
 
 The offline TLS identity library (`platform/local_tls.py`, `platform/windows_tls.py`)
-owns private, atomic certificate/key snapshots and leaf renewal. It is independent
-of startup and trust enrollment; the Windows app continues using its current HTTP
-origin. Its profile, key storage, repair refusals and activation boundary are in
+owns private, atomic certificate/key snapshots and leaf renewal. An engine serves
+HTTPS with it only when the native host names a hostname (`ROLEBAND_TLS_HOST`), and
+publishes discovery format 2 with the issuer its clients pin; otherwise, or when the
+identity cannot be served, it keeps its plain HTTP origin. It is independent of
+trust enrollment. Its profile, key storage, serving, repair refusals and activation
+boundary are in
 [decision 0040](decisions/0040-windows-local-tls-identity.md).
 Windows desktop startup retains its selected browser port and exclusive loopback
 sockets across API restarts: both families, or IPv4 alone where the system has no
