@@ -18,6 +18,7 @@ import {
   applicationsMenuRemove,
 } from "../../copy/gen/applications";
 import { jobsUnfollowedBadge } from "../../copy/gen/jobs";
+import { cardNoticeKind } from "./postingNotice";
 import { cardDay } from "./dayWords";
 import { dueText } from "./DueBadge";
 import { useRoleLink } from "./roleLink";
@@ -114,11 +115,11 @@ export function ApplicationTile({ card, now, onMove, onRemove, drag, dragged, ma
   const role = useRoleLink();
   const company = companyName(card.company);
   const ending = endingName(card);
-  const closed = card.posting_status === "closed";
+  const closed = cardNoticeKind(card) === "closed";
   // A role at a company the person stopped following reads as listed only
   // because nothing has checked it since; the card says so where it would
   // otherwise say nothing.
-  const unscanned = !closed && card.company_unfollowed;
+  const unscanned = cardNoticeKind(card) === "unscanned";
   const level = priorityOf(card);
 
   /* A drag surface (src/ui/dragSurface.ts): a drag that starts on the card

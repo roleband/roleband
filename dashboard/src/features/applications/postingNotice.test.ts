@@ -31,6 +31,18 @@ describe("the posting's state", () => {
     expect(notice?.text).toBe(msg("applications-posting-closed", { ago: "today" }));
   });
 
+  it("reads the reader's calendar day, so a closing last night is yesterday's", () => {
+    // Two hours apart, one midnight between them: counting elapsed time would
+    // call this one today's.
+    const lastNight = new Date(2026, 11, 3, 23, 0);
+    const thisMorning = new Date(2026, 11, 4, 1, 0);
+    const notice = postingNotice(
+      jobDetailFixture({ status: "closed", closed_at: lastNight.toISOString() }),
+      thisMorning,
+    );
+    expect(notice?.text).toBe(msg("applications-posting-closed", { ago: "yesterday" }));
+  });
+
   it("qualifies a role nobody checks any more instead of letting it read as listed", () => {
     const notice = postingNotice(
       jobDetailFixture({ status: "open", company: "openai", company_unfollowed: true, last_seen: "2026-11-20T00:00:00Z" }),

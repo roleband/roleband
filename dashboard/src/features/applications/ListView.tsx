@@ -68,6 +68,7 @@ import {
   type ListSort,
 } from "./listRows";
 import { PipelineToolbar } from "./PipelineToolbar";
+import { cardNoticeKind } from "./postingNotice";
 import { StageMenu } from "./StageMenu";
 import type { useBoardController } from "./useBoardController";
 import { usePostings } from "./usePostings";
@@ -153,6 +154,7 @@ function Row({ row, now, columns, actions, match }: {
   const base = job ? baseShown(job, cover) : null;
   const where = job ? primaryLocation(job.locations) : null;
   const band = placedBand(job);
+  const mark = cardNoticeKind(card);
   // In Considering the stage began when the role was saved.
   const savedFor = card.stage_since
     ? Math.max(0, Math.floor((now.getTime() - new Date(card.stage_since).getTime()) / 86_400_000))
@@ -189,9 +191,9 @@ function Row({ row, now, columns, actions, match }: {
     ),
     level: () => band && (BAND_LABEL[band] ?? band),
     next: () => <NextStep card={card} now={now} />,
-    posting: () => card.posting_status === "closed"
+    posting: () => mark === "closed"
       ? <Badge tone="danger" variant="tint" size="sm">{applicationsCardPostingClosed()}</Badge>
-      : card.company_unfollowed
+      : mark === "unscanned"
       ? <Badge tone="neutral" variant="soft" shape="tag">{jobsUnfollowedBadge()}</Badge>
       : job && <span className="app-list-age">{relDays(job.listed_days)}</span>,
     priority: () => (

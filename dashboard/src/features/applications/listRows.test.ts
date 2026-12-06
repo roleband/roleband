@@ -70,6 +70,19 @@ describe("sorting the List", () => {
     expect(order(sortRows(rows, "role", "asc", NOW, name))).toEqual([2, 4, 3, 1]);
   });
 
+  it("by the posting's age, keeping a row that shows no age at the end", () => {
+    const rows = [
+      row({ job_id: 1 }, { listed_days: 4 }),
+      row({ job_id: 2, posting_status: "closed" }, { listed_days: 1 }),
+      row({ job_id: 3 }, { listed_days: 20 }),
+      row({ job_id: 4, company_unfollowed: true }, { listed_days: 2 }),
+    ];
+    // The closed row and the unscanned one say so in place of their age, so
+    // neither takes the place its hidden number would give it.
+    expect(order(sortRows(rows, "posting", "asc", NOW, name))).toEqual([1, 3, 2, 4]);
+    expect(order(sortRows(rows, "posting", "desc", NOW, name))).toEqual([3, 1, 2, 4]);
+  });
+
   it("by next step, the soonest due first, a row with nothing due last", () => {
     const rows = [
       row({ job_id: 1, next_action: "Later", next_action_due: days(5) }),
