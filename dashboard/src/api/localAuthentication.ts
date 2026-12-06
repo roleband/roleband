@@ -7,16 +7,51 @@ const hex32 = /^[0-9a-f]{32}$/;
 let ticket: string | null = null;
 let current: Session | null = null;
 let exchange: Promise<Session> | null = null;
+let locked = false;
+const lockListeners = new Set<() => void>();
 
 export class LocalAuthenticationError extends Error {}
+
+/** Whether this tab holds a refusal that only a fresh app handoff clears. */
+export function engineLocked(): boolean {
+  return locked;
+}
+
+export function subscribeEngineLock(listener: () => void): () => void {
+  lockListeners.add(listener);
+  return () => { lockListeners.delete(listener); };
+}
+
+function setLocked(value: boolean): void {
+  if (locked === value) return;
+  locked = value;
+  for (const listener of lockListeners) listener();
+}
+
+function hold(refusal: Promise<Session>): Promise<Session> {
+  exchange = refusal;
+  // A handoff that replaced this exchange while it ran decides the lock now.
+  void refusal.catch(() => { if (exchange === refusal) setLocked(true); });
+  return refusal;
+}
 
 export function captureBrowserHandoff(): void {
   if (!window.location.hash.startsWith("#roleband=")) return;
   ticket = window.location.hash.slice("#roleband=".length);
   current = null;
   exchange = null;
+  setLocked(false);
   forgetStored();
   window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+}
+
+/** The app reopening this address in a tab that already shows it changes only the fragment, which
+ * loads nothing and leaves every screen holding the refusal it last read. Loading the page again
+ * lets startup take the ticket, as it does in a new tab. */
+export function watchBrowserHandoff(reload: () => void = () => window.location.reload()): () => void {
+  const changed = () => { if (window.location.hash.startsWith("#roleband=")) reload(); };
+  window.addEventListener("hashchange", changed);
+  return () => window.removeEventListener("hashchange", changed);
 }
 
 function forgetStored(): void {
@@ -36,7 +71,7 @@ async function session(): Promise<Session | null> {
   if (ticket !== null && exchange === null) {
     const handoff = ticket;
     ticket = null;
-    exchange = (async () => {
+    hold((async () => {
       if (!hex64.test(handoff)) throw new LocalAuthenticationError("invalid-browser-handoff");
       const response = await fetch("/api/local-auth/browser-session", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ticket: handoff }),
@@ -48,7 +83,7 @@ async function session(): Promise<Session | null> {
       current = received;
       try { window.sessionStorage.setItem(STORAGE, JSON.stringify(received)); } catch { /* Keep the in-memory session. */ }
       return received;
-    })();
+    })());
   }
   if (exchange !== null) return exchange;
   if (current !== null) return current;
@@ -150,8 +185,7 @@ export async function localFetch(url: string, init?: RequestInit): Promise<Respo
     current = null;
     forgetStored();
     // Hold the refusal until a fresh app handoff instead of falling back to an unsigned request.
-    exchange = Promise.reject(new LocalAuthenticationError("engine-identity-unverified"));
-    void exchange.catch(() => {});
+    hold(Promise.reject(new LocalAuthenticationError("engine-identity-unverified")));
     throw new LocalAuthenticationError("engine-identity-unverified");
   }
   return response;

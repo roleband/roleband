@@ -191,14 +191,78 @@ describe("local browser authentication", () => {
       return new Response(reply, { headers: { "X-RoleBand-Proof": mac(`response-v1\n${authorization}\n200\n${digest(reply)}`) } });
     });
     vi.stubGlobal("fetch", network);
-    const { localFetch, LocalAuthenticationError } = await import("./localAuthentication");
+    const { engineLocked, localFetch, LocalAuthenticationError } = await import("./localAuthentication");
+    expect(engineLocked()).toBe(false);
     await expect(settle(localFetch("/api/read"))).rejects.toBeInstanceOf(LocalAuthenticationError);
     expect(signedWith).toEqual([staleId, staleId]);
+    expect(engineLocked()).toBe(true);
     enterThroughHandoff();
     const response = await settle(localFetch("/api/read"));
+    expect(engineLocked()).toBe(false);
     expect(await response.json()).toEqual({ sentinel: "account-private-history" });
     expect(signedWith.slice(2)).toEqual([keyId]);
     expect(JSON.parse(window.sessionStorage.getItem(storage)!).key_id).toBe(keyId);
+  });
+
+  it("locks the tab when the engine refuses its handoff, and tells whoever listens once", async () => {
+    enterThroughHandoff();
+    const network = vi.fn(async () => new Response('{"detail":"refused"}', { status: 403 }));
+    vi.stubGlobal("fetch", network);
+    const { engineLocked, localFetch, subscribeEngineLock } = await import("./localAuthentication");
+    const heard = vi.fn();
+    const stop = subscribeEngineLock(heard);
+    await expect(localFetch("/api/read")).rejects.toThrow("browser-handoff-refused");
+    await expect(localFetch("/api/read")).rejects.toThrow("browser-handoff-refused");
+    expect(engineLocked()).toBe(true);
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(network).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it("keeps a tab open when a refused handoff was already replaced by a fresh one", async () => {
+    enterThroughHandoff();
+    let refuse!: (response: Response) => void;
+    const network = vi.fn((url: string, init?: RequestInit) => {
+      if (url !== "/api/local-auth/browser-session") {
+        const authorization = new Headers(init?.headers).get("Authorization")!;
+        return Promise.resolve(new Response("{}", { headers: { "X-RoleBand-Proof": mac(`response-v1
+${authorization}
+200
+${digest("{}")}`) } }));
+      }
+      if (network.mock.calls.length === 1) return new Promise<Response>((resolve) => { refuse = resolve; });
+      return Promise.resolve(exchanged());
+    });
+    vi.stubGlobal("fetch", network);
+    const { engineLocked, localFetch } = await import("./localAuthentication");
+    const first = localFetch("/api/read");
+    await vi.waitFor(() => expect(network).toHaveBeenCalledTimes(1));
+    enterThroughHandoff();
+    const second = settle(localFetch("/api/read"));
+    refuse(new Response("{}", { status: 403 }));
+    await expect(first).rejects.toThrow("browser-handoff-refused");
+    expect((await second).status).toBe(200);
+    expect(engineLocked()).toBe(false);
+  });
+
+  it("loads the page again when the app hands a ticket to a tab already open at this address, and only then", async () => {
+    const { watchBrowserHandoff } = await import("./localAuthentication");
+    const reload = vi.fn();
+    const stop = watchBrowserHandoff(reload);
+    const navigated = () => new Promise((resolve) => window.addEventListener("hashchange", resolve, { once: true }));
+    let arrived = navigated();
+    window.location.hash = "main-content";
+    await arrived;
+    expect(reload).not.toHaveBeenCalled();
+    arrived = navigated();
+    window.location.hash = `roleband=${ticket}`;
+    await arrived;
+    expect(reload).toHaveBeenCalledTimes(1);
+    stop();
+    arrived = navigated();
+    window.location.hash = `roleband=${"f9".repeat(32)}`;
+    await arrived;
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it("does not send a write again when the reply without a proof is not a refusal", async () => {
