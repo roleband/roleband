@@ -1,4 +1,4 @@
-"""Private discovery and request-bound authentication for an account's HTTP engine."""
+"""Private discovery and request-bound authentication for an account's HTTP or HTTPS engine."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ import logging
 import os
 import re
 import secrets
+import ssl
 import stat
 import sys
 import tempfile
@@ -35,6 +36,11 @@ _NONCE_RETENTION = 2 * WINDOW_SECONDS + TOLERATED_STEP_SECONDS
 BROWSER_SESSIONS = 32
 #: Set by the desktop supervisor for its API: adopt the engine's browser address and keys.
 SESSION_ENV = "ROLEBAND_ENGINE_SESSION"
+#: The exact hostname a Windows engine serves HTTPS for, given by the native host. Without it, or with an identity
+#: that cannot be served, the engine serves plain HTTP at a random address as before.
+TLS_HOST_ENV = "ROLEBAND_TLS_HOST"
+_ISSUER_LIMIT = 4096
+_CERTIFICATE = re.compile(r"-----BEGIN CERTIFICATE-----\n[A-Za-z0-9+/=\n]+-----END CERTIFICATE-----\n")
 _SESSION_LIMIT = 64 * 1024
 _HEX = re.compile(r"^[0-9a-f]{64}$")
 _NONCE = re.compile(r"^[0-9a-f]{32}$")
@@ -69,15 +75,73 @@ def stable_host() -> bool:
     return sys.platform == "win32" and RELEASE
 
 
-def _endpoint(value: str, instance: object) -> int:
-    """The port of a discovered origin, which names the engine's own random host or the release host."""
+def _endpoint(value: str, instance: object) -> tuple[str, int]:
+    """The host and port of a plain-HTTP discovered origin, which names the engine's own random host or the
+    release host."""
     parsed = urlsplit(value)
     host, port = parsed.hostname or "", parsed.port or 0
     if (not isinstance(instance, str) or not _NONCE.fullmatch(instance)
             or host not in {RELEASE_HOST, f"{instance}.localhost"}
             or not 1 <= port <= 65535 or value != f"http://{host}:{port}"):
         raise AuthenticationError("Invalid engine discovery origin")
-    return port
+    return host, port
+
+
+def _tls_endpoint(value: str) -> tuple[str, int]:
+    from tracker.platform.local_tls import hostname
+
+    parsed = urlsplit(value)
+    host, port = parsed.hostname or "", parsed.port or 0
+    try:
+        hostname(host)
+    except ValueError:
+        raise AuthenticationError("Invalid engine discovery origin") from None
+    if not 1 <= port <= 65535 or value != f"https://{host}:{port}":
+        raise AuthenticationError("Invalid engine discovery origin")
+    return host, port
+
+
+@dataclass(frozen=True)
+class Tls:
+    """What an engine serving HTTPS tells its clients: the exact hostname, and the issuer they verify it against."""
+
+    host: str
+    issuer: str
+
+
+_serving: Tls | None = None
+
+
+def serve_tls(tls: Tls | None) -> None:
+    """Set by the API process before its app starts, once its server context holds the identity."""
+    global _serving
+    _serving = tls
+
+
+def serving_tls() -> Tls | None:
+    return _serving
+
+
+def _pinned(issuer: str) -> ssl.SSLContext:
+    """Trust the engine's own issuer and nothing else: not the system store, where a browser trust enrolment may or may
+    not be."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.load_verify_locations(cadata=issuer)
+    return context
+
+
+class _TlsConnection(http.client.HTTPConnection):
+    """HTTPS to the numeric loopback, verified as the engine's exact hostname: a name resolver never chooses the
+    address, and the certificate is checked for the name the browser uses."""
+
+    def __init__(self, port: int, server_name: str, context: ssl.SSLContext, timeout: float) -> None:
+        super().__init__("127.0.0.1", port, timeout=timeout)
+        self._server_name, self._context = server_name, context
+
+    def connect(self) -> None:
+        super().connect()
+        self.sock = self._context.wrap_socket(self.sock, server_hostname=self._server_name)
 
 
 def _private(path: Path, *, directory: bool = False) -> None:
@@ -190,7 +254,7 @@ class Authority:
     """One process owns discovery, ephemeral browser keys and replay memory."""
 
     def __init__(self, data: Path, endpoint: str, *, engine_session: bool = False,
-                 stable: bool | None = None) -> None:
+                 stable: bool | None = None, tls: Tls | None = None) -> None:
         parsed = urlsplit(endpoint)
         if endpoint != origin(parsed.hostname or "", parsed.port or 0):
             raise ValueError("Invalid authenticated engine origin")
@@ -201,8 +265,12 @@ class Authority:
             self.instance, adopted = _session(self._session_path)
         else:
             self.instance = secrets.token_hex(16)
-        host = RELEASE_HOST if (stable_host() if stable is None else stable) else f"{self.instance}.localhost"
-        self.endpoint = f"http://{host}:{parsed.port}"
+        self.tls = tls
+        if tls is not None:
+            self.endpoint = f"https://{tls.host}:{parsed.port}"
+        else:
+            host = RELEASE_HOST if (stable_host() if stable is None else stable) else f"{self.instance}.localhost"
+            self.endpoint = f"http://{host}:{parsed.port}"
         self._guard = threading.RLock()
         born = int(time.time())
         self._keys = {"control": Credential(self.secret, float("inf")),
@@ -233,9 +301,13 @@ class Authority:
             raise
 
     def _publish(self, secret: str) -> None:
-        # The native host reads discovery before every request.
-        _write(self.path, json.dumps({"format": 1, "origin": self.endpoint, "instance": self.instance,
-                                      "secret": secret, "pid": os.getpid()}).encode())
+        # The native host reads discovery before every request. Format 2 is an HTTPS engine: its clients verify the
+        # issuer named here; format 1 is plain HTTP, which every client still reads.
+        record: dict[str, object] = {"format": 1, "origin": self.endpoint, "instance": self.instance,
+                                     "secret": secret, "pid": os.getpid()}
+        if self.tls is not None:
+            record.update(format=2, issuer=self.tls.issuer)
+        _write(self.path, json.dumps(record).encode())
 
     def _remember(self, keys: dict[str, Credential]) -> None:
         """Record the browser keys a later API process of this engine adopts, before using them."""
@@ -376,24 +448,37 @@ class Client:
         value = json.loads(payload)
         if not isinstance(value, dict):
             raise AuthenticationError("Invalid engine discovery")
-        endpoint, secret = value.get("origin", ""), value.get("secret", "")
-        if not isinstance(endpoint, str):
+        endpoint, secret, form = value.get("origin", ""), value.get("secret", ""), value.get("format")
+        if not isinstance(endpoint, str) or type(form) is not int or form not in (1, 2):
             raise AuthenticationError("Invalid engine discovery")
-        port = _endpoint(endpoint, value.get("instance"))
-        if (type(value.get("format")) is not int or value["format"] != 1
-                or not isinstance(secret, str) or not _HEX.fullmatch(secret)):
+        self.context: ssl.SSLContext | None = None
+        if form == 1:
+            host, port = _endpoint(endpoint, value.get("instance"))
+            instance_valid = True
+        else:
+            host, port = _tls_endpoint(endpoint)
+            issuer, instance = value.get("issuer"), value.get("instance")
+            if not isinstance(issuer, str) or len(issuer) > _ISSUER_LIMIT or not _CERTIFICATE.fullmatch(issuer):
+                raise AuthenticationError("Invalid engine discovery")
+            try:
+                self.context = _pinned(issuer)
+            except (ssl.SSLError, ValueError) as error:
+                raise AuthenticationError("Invalid engine discovery") from error
+            instance_valid = isinstance(instance, str) and bool(_NONCE.fullmatch(instance))
+        if not isinstance(secret, str) or not _HEX.fullmatch(secret) or not instance_valid:
             raise AuthenticationError("Invalid engine discovery")
-        self.endpoint, self.secret, self.port = endpoint, secret, port
+        self.endpoint, self.secret, self.port, self.host = endpoint, secret, port, host
 
     def request(self, method: str, target: str, body: bytes = b"", *, timeout: float = 3) -> tuple[int, bytes]:
         if not target.startswith("/") or target.startswith("//") or "\r" in target or "\n" in target:
             raise ValueError("Engine requests require an origin-relative target")
         signed = authorization(self.secret, "control", method, target, self.endpoint, body)
-        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=timeout)
+        connection = (http.client.HTTPConnection("127.0.0.1", self.port, timeout=timeout) if self.context is None
+                      else _TlsConnection(self.port, self.host, self.context, timeout))
         try:
             connection.request(method, target, body=body,
                                headers={"Authorization": signed, "Content-Type": "application/json",
-                                        "Host": self.endpoint.removeprefix("http://")})
+                                        "Host": urlsplit(self.endpoint).netloc})
             response = connection.getresponse()
             content = response.read(MAX_BODY + 1)
             if len(content) > MAX_BODY:

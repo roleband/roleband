@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from urllib.parse import urlsplit
 
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import JSONResponse
@@ -41,7 +42,7 @@ class LocalAuthentication:
         if authority is None:
             await refuse(503)
             return
-        expected_host = authority.endpoint.removeprefix("http://")
+        expected_host = urlsplit(authority.endpoint).netloc
         if (headers.getlist("host") != [expected_host]
                 or len(headers.getlist("origin")) > 1
                 or headers.get("origin", authority.endpoint) != authority.endpoint):
