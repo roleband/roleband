@@ -222,8 +222,7 @@ class MicrosoftAdapter(BaseAdapter):
         two that can say a posting is gone, and only its status is read: the
         body's error text is the same for a service fault as for a removal.
         """
-        answers: dict[int, PostingAnswer] = {}
-        for posting in postings:
+        async def ask(posting: CheckRequest) -> PostingAnswer:
             resp = await self.context.fetch(FetchRequest(
                 url=_DETAIL_URL,
                 query={"position_id": posting.posting_id, "domain": _DOMAIN, "hl": "en"},
@@ -231,20 +230,20 @@ class MicrosoftAdapter(BaseAdapter):
             ))
             at = datetime.now(UTC)
             if resp.status in (404, 410):
-                answers[posting.job_id] = PostingAnswer(
+                return PostingAnswer(
                     liveness=PostingLiveness.GONE, evidence=CheckEvidence.API_GONE, observed_at=at
                 )
-            elif resp.status == 200 and is_position(resp, posting.posting_id):
-                answers[posting.job_id] = PostingAnswer(
+            if resp.status == 200 and is_position(resp, posting.posting_id):
+                return PostingAnswer(
                     liveness=PostingLiveness.LISTED,
                     evidence=CheckEvidence.API_SERVED,
                     observed_at=at,
                 )
-            else:
-                # A 429, a 5xx, an undecodable body or some other posting's:
-                # about us or about the route, never about the employer.
-                answers[posting.job_id] = PostingAnswer.unknown(at)
-        return answers
+            # A 429, a 5xx, an undecodable body or some other posting's:
+            # about us or about the route, never about the employer.
+            return PostingAnswer.unknown(at)
+
+        return await self.check_one_by_one(postings, ask)
 
     async def hydrate(self, job: RawJob) -> None:
         params = {"position_id": job.req_id, "domain": _DOMAIN, "hl": "en"}

@@ -14,7 +14,7 @@ import httpx
 import pytest
 
 from tracker.config import get_settings
-from tracker.connectors import build_adapter
+from tracker.connectors import BreakerPool, build_adapter
 from tracker.connectors.listing.eightfold import is_position
 from tracker.schema import (
     AccessSurface,
@@ -28,15 +28,19 @@ MS_ID = "1970393557053102"
 V2_ID = "790318993870"
 PCSX_ID = "446716962794"
 
+pytestmark = pytest.mark.usefixtures("no_escape")
 
-def _adapter(slug: str, adapter: str, token: str, handler, monkeypatch):
+
+def _adapter(slug: str, adapter: str, token: str, handler, monkeypatch, breaker_pool=None):
     monkeypatch.setattr(
         "tracker.connectors.listing.base.make_tier_client",
         lambda *a, **k: httpx.AsyncClient(transport=httpx.MockTransport(handler)),
     )
     monkeypatch.setattr(get_settings(), "scraper_min_delay_seconds", 0)
     monkeypatch.setattr(get_settings(), "scraper_max_retries", 0)
-    return build_adapter(slug, adapter, token, consent="robots:agreed")
+    return build_adapter(
+        slug, adapter, token, consent="robots:agreed", breaker_pool=breaker_pool
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -285,3 +289,49 @@ def test_the_facts_posting_id_is_the_id_the_detail_route_takes(monkeypatch):
     adapter = _adapter("qualcomm", "eightfold", "careers.qualcomm.com|qualcomm.com|pcsx",
                        handler, monkeypatch)
     assert facts.posting_id in adapter._detail_url(adapter.tenant, facts.posting_id)
+
+
+# --------------------------------------------------------------------------- #
+# What a pacer refusing to send costs the batch
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize(
+    ("slug", "adapter", "token", "served"),
+    [
+        ("microsoft", "microsoft", "microsoft", {"data": {"id": MS_ID}}),
+        ("netflix", "eightfold", "explore.jobs.netflix.net|netflix.com", {"id": V2_ID}),
+    ],
+)
+@pytest.mark.asyncio
+async def test_an_open_circuit_keeps_the_answers_already_given_and_asks_no_further(
+    slug, adapter, token, served, monkeypatch
+):
+    # One breaker per host serves the whole sweep and refuses to send by
+    # raising. Were that raise to leave the batch, the answers this company had
+    # already given would be discarded and asked for again next pass, and a
+    # posting the pacer never sent for would be recorded as an ask that failed,
+    # which is a different fact about a different thing.
+    asked: list[str] = []
+
+    async def handler(request):
+        asked.append(str(request.url))
+        if len(asked) == 1:
+            return httpx.Response(200, json=served)
+        return httpx.Response(503, json={})
+
+    monkeypatch.setattr(get_settings(), "scraper_breaker_threshold", 1)
+    built = _adapter(slug, adapter, token, handler, monkeypatch, breaker_pool=BreakerPool())
+    first = MS_ID if adapter == "microsoft" else V2_ID
+
+    async with built:
+        answers = await built.check_postings([
+            CheckRequest(job_id=1, posting_id=first),
+            CheckRequest(job_id=2, posting_id="2002"),
+            CheckRequest(job_id=3, posting_id="3003"),
+        ])
+
+    assert answers[1].liveness is PostingLiveness.LISTED, "a real answer survives the refusal"
+    assert answers[2].liveness is PostingLiveness.UNKNOWN, "asked, and gave no answer"
+    assert 3 not in answers, "never asked, so nothing is reported for it"
+    assert len(asked) == 2, "the refusal cost no request of its own"

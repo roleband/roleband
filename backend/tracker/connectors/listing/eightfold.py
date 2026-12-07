@@ -357,28 +357,28 @@ class EightfoldAdapter(BaseAdapter):
         the posting exists. So the route is the only one of the two that can
         say a posting is gone, and only its status is read.
         """
-        answers: dict[int, PostingAnswer] = {}
         tenant = self.tenant
-        for posting in postings:
+
+        async def ask(posting: CheckRequest) -> PostingAnswer:
             resp = await self.context.fetch(FetchRequest(
                 url=self._detail_url(tenant, posting.posting_id), source_key=self.company
             ))
             at = datetime.now(UTC)
             if resp.status in (404, 410):
-                answers[posting.job_id] = PostingAnswer(
+                return PostingAnswer(
                     liveness=PostingLiveness.GONE, evidence=CheckEvidence.API_GONE, observed_at=at
                 )
-            elif resp.status == 200 and is_position(resp, posting.posting_id):
-                answers[posting.job_id] = PostingAnswer(
+            if resp.status == 200 and is_position(resp, posting.posting_id):
+                return PostingAnswer(
                     liveness=PostingLiveness.LISTED,
                     evidence=CheckEvidence.API_SERVED,
                     observed_at=at,
                 )
-            else:
-                # A 429, a 5xx, an undecodable body or some other position's:
-                # about us or about the route, never about the employer.
-                answers[posting.job_id] = PostingAnswer.unknown(at)
-        return answers
+            # A 429, a 5xx, an undecodable body or some other position's:
+            # about us or about the route, never about the employer.
+            return PostingAnswer.unknown(at)
+
+        return await self.check_one_by_one(postings, ask)
 
     async def hydrate(self, job: RawJob) -> None:
         tenant = self.tenant
