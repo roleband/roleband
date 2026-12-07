@@ -18,6 +18,7 @@ from tests.factories import make_job
 from tracker.config import get_settings
 from tracker.connectors import BreakerPool, build_adapter
 from tracker.db.models import Favorite, Job, JobLifecycleEvent, PostingCheck, TrackedCompany
+from tracker.platform.clock import SourceClock
 from tracker.schema import (
     AccessSurface,
     CheckEvidence,
@@ -216,7 +217,7 @@ def test_the_backoff_never_passes_the_cadence():
 # --------------------------------------------------------------------------- #
 
 
-def _adapter(slug: str, adapter: str, handler, monkeypatch, breaker_pool=None):
+def _adapter(slug: str, adapter: str, handler, monkeypatch, breaker_pool=None, deadline=None):
     monkeypatch.setattr(
         "tracker.connectors.listing.base.make_tier_client",
         lambda *a, **k: httpx.AsyncClient(transport=httpx.MockTransport(handler)),
@@ -224,21 +225,34 @@ def _adapter(slug: str, adapter: str, handler, monkeypatch, breaker_pool=None):
     monkeypatch.setattr(get_settings(), "scraper_min_delay_seconds", 0)
     monkeypatch.setattr(get_settings(), "scraper_max_retries", 0)
     return build_adapter(
-        slug, adapter, slug, consent="robots:agreed", breaker_pool=breaker_pool
+        slug, adapter, slug, consent="robots:agreed",
+        breaker_pool=breaker_pool, deadline=deadline,
     )
 
 
-def _one_then_pressure(served: object):
+def _stalled_clock(stall_seconds: float, *, silent_for: float = 0.0) -> SourceClock:
+    """A read's own clock, so a deadline assertion never races the wall."""
+    now = [1000.0]
+    clock = SourceClock(
+        stall_seconds=stall_seconds, hard_deadline=1_000_000.0, clock=lambda: now[0]
+    )
+    now[0] += silent_for
+    return clock
+
+
+def _one_then_pressure(served: object, *, retry_after: str | None = None):
     """A route that answers the first ask and applies pressure to every ask
     after it: with the breaker threshold at one, the second ask trips the
-    circuit and the third is refused before it is sent."""
+    circuit and the third is refused before it is sent. A `retry_after` the
+    read's deadline cannot hold stops it at that second ask instead."""
     asked: list[str] = []
+    headers = {"Retry-After": retry_after} if retry_after else {}
 
     async def handler(request):
         asked.append(str(request.url))
         if len(asked) == 1:
             return httpx.Response(200, json=served)
-        return httpx.Response(503, json={})
+        return httpx.Response(503, json={}, headers=headers)
 
     return asked, handler
 
@@ -415,6 +429,47 @@ async def test_an_open_circuit_keeps_the_answers_already_given_and_asks_no_furth
     ), "asked under pressure and did not answer"
     assert 3 not in answers and 4 not in answers, "never asked, so nothing is reported for them"
     assert len(asked) == 2, "the refusal cost no request of its own"
+
+
+@pytest.mark.asyncio
+async def test_a_deadline_that_stops_a_retry_records_the_posting_it_asked_about(monkeypatch):
+    # The read's deadline refuses by raising as the circuit does, but it can
+    # refuse with an answer already in hand: this posting was asked and came
+    # back 503 with no time left to back off, which is a failed ask, not an ask
+    # that never happened. Only the postings behind it were never sent for.
+    asked, handler = _one_then_pressure({"id": 1001}, retry_after="30")
+    built = _adapter(
+        "figma", "greenhouse", handler, monkeypatch,
+        deadline=_stalled_clock(10.0),
+    )
+    monkeypatch.setattr(get_settings(), "scraper_max_retries", 2)
+
+    async with built:
+        answers = await built.check_postings(_batch(1, 2, 3, 4))
+
+    assert answers[1].liveness is PostingLiveness.LISTED
+    assert (answers[2].liveness, answers[2].evidence) == (
+        PostingLiveness.UNKNOWN, CheckEvidence.NO_ANSWER,
+    ), "asked, and the deadline ran out before its retry"
+    assert 3 not in answers and 4 not in answers
+    assert len(asked) == 2
+
+
+@pytest.mark.asyncio
+async def test_a_deadline_already_gone_records_nothing_for_anyone(monkeypatch):
+    # The other half of the same stop: the read is out of time before it sends
+    # anything, so every posting is one that was never asked about.
+    asked, handler = _one_then_pressure({"id": 1001})
+    built = _adapter(
+        "figma", "greenhouse", handler, monkeypatch,
+        deadline=_stalled_clock(10.0, silent_for=30.0),
+    )
+
+    async with built:
+        answers = await built.check_postings(_batch(1, 2))
+
+    assert answers == {}, "nothing was asked, so nothing is reported"
+    assert asked == []
 
 
 @pytest.mark.asyncio

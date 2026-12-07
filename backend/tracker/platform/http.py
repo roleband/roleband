@@ -133,7 +133,18 @@ class RetryDeadlineExceeded(Exception):
     coroutine and discards its return value even when the inner code suppresses
     the cancel, so a slow source cut that way would take its partial data down
     with it.
+
+    ``attempted`` says whether this call issued a request before the deadline
+    stopped it. Both are reachable: the deadline can pass before the first
+    attempt, and it can pass with a retryable answer already in hand. A caller
+    that records one fact per thing it asked about needs them apart, since an
+    attempt that failed is a question put to the backend and an unattempted one
+    is not. It defaults to False, so a hand-built instance claims no attempt.
     """
+
+    def __init__(self, *args: object, attempted: bool = False) -> None:
+        super().__init__(*args)
+        self.attempted = attempted
 
 
 def deadline_allows(deadline: float | SourceClock | None, backoff: float) -> bool:
@@ -292,15 +303,22 @@ async def request_with_retry(
     issuing a request does not — so a source failing every attempt still stalls.
     """
     attempts = _Attempts(retry, breaker)
+    #: Whether a request has left this call, which outlives the loop pass that
+    #: issued it: the deadline check below runs before every attempt, so on a
+    #: later pass it stops a RETRY rather than a first request.
+    attempted = False
     while True:
         if breaker is not None:
             breaker.check()
         if not deadline_allows(deadline, 0):
-            raise RetryDeadlineExceeded(f"{log_name}: deadline reached before request")
+            raise RetryDeadlineExceeded(
+                f"{log_name}: deadline reached before request", attempted=attempted
+            )
         if limiter is not None:
             await limiter.wait()
             # Pacing is time we chose to spend; it must not read as silence.
             _note_progress(deadline)
+        attempted = True
         try:
             resp = await client.request(
                 method, url, **{**kwargs, "timeout": _clip_timeout(deadline, kwargs.get("timeout"))}
@@ -312,7 +330,7 @@ async def request_with_retry(
                 raise
             if not deadline_allows(deadline, backoff):
                 raise RetryDeadlineExceeded(
-                    f"{log_name}: transport error, no time left to retry ({exc})"
+                    f"{log_name}: transport error, no time left to retry ({exc})", attempted=True
                 ) from exc
             logger.warning("%s transport error (%s); retry in %ss", log_name, exc, backoff)
             await asyncio.sleep(backoff)
@@ -328,7 +346,7 @@ async def request_with_retry(
             return resp
         if not deadline_allows(deadline, backoff):
             raise RetryDeadlineExceeded(
-                f"{log_name}: got {resp.status_code}, no time left to back off"
+                f"{log_name}: got {resp.status_code}, no time left to back off", attempted=True
             )
         logger.warning("%s got %s; backing off %ss", log_name, resp.status_code, backoff)
         await asyncio.sleep(backoff)
@@ -358,14 +376,19 @@ async def stream_with_retry(
     take every retry and breaker decision from the same ``_Attempts``.
     """
     attempts = _Attempts(retry, breaker)
+    # As in `request_with_retry`: a request already issued outlives the pass.
+    attempted = False
     while True:
         if breaker is not None:
             breaker.check()
         if not deadline_allows(deadline, 0):
-            raise RetryDeadlineExceeded(f"{log_name}: deadline reached before request")
+            raise RetryDeadlineExceeded(
+                f"{log_name}: deadline reached before request", attempted=attempted
+            )
         if limiter is not None:
             await limiter.wait()
             _note_progress(deadline)
+        attempted = True
         stream_cm = client.stream(
             method, url, **{**kwargs, "timeout": _clip_timeout(deadline, kwargs.get("timeout"))}
         )
@@ -378,7 +401,7 @@ async def stream_with_retry(
                 raise
             if not deadline_allows(deadline, backoff):
                 raise RetryDeadlineExceeded(
-                    f"{log_name}: transport error, no time left to retry ({exc})"
+                    f"{log_name}: transport error, no time left to retry ({exc})", attempted=True
                 ) from exc
             logger.warning("%s transport error (%s); retry in %ss", log_name, exc, backoff)
             await asyncio.sleep(backoff)
@@ -398,7 +421,7 @@ async def stream_with_retry(
         await stream_cm.__aexit__(None, None, None)
         if not deadline_allows(deadline, backoff):
             raise RetryDeadlineExceeded(
-                f"{log_name}: got {resp.status_code}, no time left to back off"
+                f"{log_name}: got {resp.status_code}, no time left to back off", attempted=True
             )
         logger.warning("%s got %s; backing off %ss", log_name, resp.status_code, backoff)
         await asyncio.sleep(backoff)

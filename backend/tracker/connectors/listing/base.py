@@ -1119,15 +1119,27 @@ class BaseAdapter(ABC):
         The postings it never sent for are left out rather than answered, which
         is how the sweep counts an ask never made apart from one that failed.
 
-        A transport error that outlived its retries is the other case, and the
-        opposite one. That posting was asked and did not answer, which is
-        UNKNOWN, and the postings after it are still asked about.
+        Which the posting in hand is depends on the refusal. An open circuit is
+        checked before the request, so nothing was sent for it. A deadline can
+        stop either a first request or a retry, and a retry means a retryable
+        answer is already in hand (`RetryDeadlineExceeded.attempted`): that
+        posting was asked and did not answer, so it is recorded UNKNOWN and only
+        the ones behind it are left out.
+
+        A transport error that outlived its retries is the same case, reached by
+        its own route. That posting was asked and did not answer, which is
+        UNKNOWN, and the postings after it are still asked about, because
+        nothing about that error says the next request cannot be sent.
         """
         answers: dict[int, PostingAnswer] = {}
         for posting in postings:
             try:
                 answers[posting.job_id] = await ask(posting)
-            except (CircuitOpenError, RetryDeadlineExceeded):
+            except CircuitOpenError:
+                break
+            except RetryDeadlineExceeded as exc:
+                if exc.attempted:
+                    answers[posting.job_id] = PostingAnswer.unknown(datetime.now(UTC))
                 break
             except httpx.HTTPError:
                 answers[posting.job_id] = PostingAnswer.unknown(datetime.now(UTC))

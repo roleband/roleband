@@ -8,7 +8,12 @@ import httpx
 import pytest
 
 from tracker.platform.clock import SourceClock
-from tracker.platform.http import RetryPolicy, make_client, request_with_retry
+from tracker.platform.http import (
+    RetryDeadlineExceeded,
+    RetryPolicy,
+    make_client,
+    request_with_retry,
+)
 from tracker.platform.locks import AlreadyRunning, run_lock
 from tracker.platform.paging import expand_saturated, paginate
 
@@ -290,6 +295,58 @@ async def test_a_retry_after_inside_the_cap_is_still_honored_exactly(monkeypatch
         )
 
     assert sleeps == [5.0]
+
+
+# --- a stopped retry says whether it asked ---------------------------------- #
+
+
+@pytest.mark.asyncio
+async def test_a_deadline_that_stops_a_retry_reports_the_request_it_made(monkeypatch):
+    # A caller that records one fact per thing it asked about cannot tell the
+    # two stops apart from the exception alone, and they are opposite facts: a
+    # backend asked and silent, or a backend never asked.
+    monkeypatch.setattr(asyncio, "sleep", _noop_sleep)
+    clock = _FakeClock(1000.0)
+    # The window cannot hold the 15s the backend asked for, so the answer in
+    # hand is the last one this call gets.
+    sc = SourceClock(stall_seconds=10.0, hard_deadline=1_000_000.0, clock=clock)
+    transport = _transport([httpx.Response(503, headers={"Retry-After": "15"})])
+
+    async with httpx.AsyncClient(transport=transport) as client:
+        with pytest.raises(RetryDeadlineExceeded) as stopped:
+            await request_with_retry(
+                client, "GET", "https://x.test/", retry=RetryPolicy(max_retries=2), deadline=sc
+            )
+
+    assert stopped.value.attempted is True
+
+
+@pytest.mark.asyncio
+async def test_a_deadline_already_gone_reports_no_request(monkeypatch):
+    monkeypatch.setattr(asyncio, "sleep", _noop_sleep)
+    clock = _FakeClock(1000.0)
+    sc = SourceClock(stall_seconds=10.0, hard_deadline=1_000_000.0, clock=clock)
+    clock.advance(30)  # silent past the window before this call starts
+    asked: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(str(request.url))
+        return httpx.Response(200, json={"ok": True})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(RetryDeadlineExceeded) as stopped:
+            await request_with_retry(
+                client, "GET", "https://x.test/", retry=RetryPolicy(), deadline=sc
+            )
+
+    assert stopped.value.attempted is False
+    assert asked == [], "nothing was sent, which is what the flag reports"
+
+
+def test_a_hand_built_stop_claims_no_request():
+    # Several suites raise this themselves to stand in for a bound; those stand-ins
+    # must not read as asks that were made.
+    assert RetryDeadlineExceeded("a bound stopped us").attempted is False
 
 
 # --- progress feeds the sliding deadline ----------------------------------- #
