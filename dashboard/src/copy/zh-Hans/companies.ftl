@@ -300,6 +300,7 @@ companies-company-register-rows-waiting-to-scan = 等待扫描
 
 companies-setup-followed-now = 当前已关注
 companies-setup-and-more = 以及另外 { $count } 家
+companies-setup-named = 另加你提到的 { $names }。
 companies-setup-well-known = 知名公司
 companies-setup-well-known-detail = { $count ->
    *[other] { $count } 家{ -company(num: "other") }，几分钟内出现第一批{ -role(num: "other") }

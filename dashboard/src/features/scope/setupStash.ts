@@ -1,4 +1,5 @@
 import type { PayFloor } from "../../api";
+import type { NamedCompany } from "../../routing/setupMode";
 import type { ScopeSelection } from "./scopeDraftModel";
 import type { AnswerRoles } from "./walk/walkModel";
 
@@ -25,6 +26,8 @@ export interface SetupStash {
   floor?: PayFloor | null;
   /** The companies step's choice. */
   companies?: string;
+  /** The companies the person named to their assistant. */
+  named?: NamedCompany[];
 }
 
 function storage(): Storage | null {
@@ -98,6 +101,20 @@ function decodeFloor(value: unknown): PayFloor | null | undefined {
   return typeof amount === "number" && Number.isFinite(amount) && typeof currency === "string" ? { amount, currency } : undefined;
 }
 
+function decodeNamed(value: unknown): NamedCompany[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const named: NamedCompany[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") return undefined;
+    const { slug, name, walled, directed } = item as Record<string, unknown>;
+    if (typeof slug !== "string" || typeof name !== "string" || typeof walled !== "boolean" || typeof directed !== "boolean") {
+      return undefined;
+    }
+    named.push({ slug, name, walled, directed });
+  }
+  return named;
+}
+
 function readRaw(): Record<string, unknown> {
   try {
     const raw = storage()?.getItem(KEY);
@@ -116,6 +133,8 @@ export function readSetupStash(): SetupStash {
   const floor = "floor" in raw ? decodeFloor(raw.floor) : undefined;
   if (floor !== undefined) stash.floor = floor;
   if (typeof raw.companies === "string") stash.companies = raw.companies;
+  const named = decodeNamed(raw.named);
+  if (named) stash.named = named;
   return stash;
 }
 
@@ -126,6 +145,7 @@ export function keepSetupStash(part: SetupStash): void {
     if (part.draft) next.draft = encodeDraft(part.draft);
     if (part.floor !== undefined) next.floor = part.floor;
     if (part.companies !== undefined) next.companies = part.companies;
+    if (part.named !== undefined) next.named = part.named;
     storage()?.setItem(KEY, JSON.stringify(next));
   } catch {
     /* Not kept: a reload starts setup over, as it did before. */

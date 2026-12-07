@@ -1217,7 +1217,11 @@ setting it writes nothing, and Start writes it after the scope, so a failed scop
 save leaves no floor. The last step names the companies the install follows (a
 fresh install follows the whole curated list, `company_store.ensure_builtins`)
 and asks which to scan, through the same bulk follows and confirmations as
-Settings > Followed companies; its Start is the one commit. That step belongs to
+Settings > Followed companies; its Start is the one commit. Companies the
+person named to their assistant are not asked for again: the step names them,
+and Start follows each after the set's question, asking first, one at a time,
+about each whose site needs the person's agreement; a no to one leaves it
+unfollowed and Start goes on. That step belongs to
 the Companies feature and `routes/ProfileRoute.tsx` composes it, so neither
 feature imports the other. Each step is a history entry: Back steps through
 setup and from its first step to the two ways in, then to the welcome, never out
@@ -1240,8 +1244,8 @@ assistant screen. When no assistant is found on the computer
 (`assistants_found` in `GET /api/setup/state`), the door stays open and says
 what it needs in place of the time, since the search can miss one. Once an
 assistant has saved answers, both doors say so, and By hand carries them into
-the walk through the setup stash (`firstSetup/handOff.ts`) and opens on the
-first step they leave open.
+the walk through the setup stash (`firstSetup/handOff.ts`), the companies named
+among them, and opens on the first step they leave open.
 
 **The assistant screen** (`/welcome/assistant`) is the
 [Onboarding](#onboarding) pattern with two steps: one sentence to say, then the

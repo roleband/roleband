@@ -54,6 +54,12 @@ export function handOff(state: FirstSetupState, catalog: ScopeCatalog): SetupSta
   if (pay) stash.floor = pay.amount !== null && pay.currency ? ({ amount: pay.amount, currency: pay.currency } satisfies PayFloor) : null;
   const companies = draft.company_set ? COMPANIES[draft.company_set] : undefined;
   if (companies) stash.companies = companies;
+  // Only the ones still to follow: one followed already needs nothing at Start.
+  if (draft.named) {
+    stash.named = draft.named
+      .filter((company) => !company.followed)
+      .map(({ slug, name, walled, directed }) => ({ slug, name, walled, directed }));
+  }
   return stash;
 }
 

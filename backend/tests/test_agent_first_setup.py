@@ -461,6 +461,25 @@ async def test_the_app_reads_the_answers_the_walk_carries_on_from(engine, api_cl
     }
 
 
+async def test_the_app_reads_the_companies_named_so_the_walk_asks_for_none_again(engine, api_client, db_session):
+    """Each named company comes with its name and what following it needs, so
+    the walk's companies step can follow it without asking for the name
+    again; with the companies not answered there is no list at all."""
+    assert (await api_client.get("/api/setup/state")).json()["draft"]["named"] is None
+    _data(*await _patch(api_client, companies=["stripe", WALLED]))
+    draft = (await api_client.get("/api/setup/state")).json()["draft"]
+    assert draft["company_set"] == "well_known"
+    # Stripe is on the curated list a fresh install follows; the walled one is not followed.
+    assert [(item["slug"], item["walled"], item["followed"]) for item in draft["named"]] == [
+        ("stripe", False, True), (WALLED, True, False),
+    ]
+    assert draft["named"][1]["name"] == "Google DeepMind"
+    assert draft["named"][0]["name"] and draft["named"][0]["name"] != "stripe"
+    # A set alone answers the companies with nobody named.
+    _data(*await _patch(api_client, companies=[], company_set="listed"))
+    assert (await api_client.get("/api/setup/state")).json()["draft"]["named"] == []
+
+
 async def test_an_assistant_is_found_by_its_folder_on_this_computer(engine, api_client, monkeypatch, tmp_path):
     claude = tmp_path / "claude"
     claude.mkdir()

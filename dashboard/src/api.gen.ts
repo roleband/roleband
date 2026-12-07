@@ -17595,6 +17595,8 @@ export interface components {
             /** Discipline */
             discipline: string[] | null;
             level: components["schemas"]["SetupLevel"] | null;
+            /** Named */
+            named: components["schemas"]["SetupNamed"][] | null;
             pay_floor: components["schemas"]["SetupPay"] | null;
             places: components["schemas"]["SetupPlaces"] | null;
             /** Track */
@@ -17607,6 +17609,23 @@ export interface components {
             aim: string;
             /** Now */
             now: string;
+        };
+        /**
+         * SetupNamed
+         * @description A company the person named, as the companies step of the walk follows
+         *     it.
+         */
+        SetupNamed: {
+            /** Directed */
+            directed: boolean;
+            /** Followed */
+            followed: boolean;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            /** Walled */
+            walled: boolean;
         };
         /** SetupPay */
         SetupPay: {

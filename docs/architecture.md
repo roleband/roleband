@@ -2067,9 +2067,10 @@ pixels converts between the window and the magnified page. The rules are in
 assistant screen are routes outside the tab table (`DOORS_PATH` and
 `ASSISTANT_SETUP_PATH` in `routing/setupMode.ts`), on the welcome's ground.
 `GET /api/setup/state` answers where first setup stands: the draft the
-assistant saved (`tracker/scope/first_setup.py`), which of the seven answers
-are saved, the last assistant call, and the assistant apps whose folder is on
-the computer. The assistant screen reads it and assistant access while the
+assistant saved (`tracker/scope/first_setup.py`), each company named with its
+name, whether it is followed and whether following it needs the person's
+agreement, which of the seven answers are saved, the last assistant call, and
+the assistant apps whose folder is on the computer. The assistant screen reads it and assistant access while the
 window is visible, a newer answer of each kind winning, and writes nothing but
 access. By hand turns the draft into the walk's selection in the browser
 (`features/scope/firstSetup/handOff.ts`) and leaves it in the setup stash, so

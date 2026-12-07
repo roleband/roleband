@@ -72,3 +72,16 @@ it("storage that fails reads as nothing kept and drops a write without throwing"
   expect(() => keepSetupStash({ draft: DRAFT })).not.toThrow();
   expect(() => forgetSetupStash()).not.toThrow();
 });
+
+it("keeps the companies named to the assistant, and reads a list of another shape as none", () => {
+  const named = [{ slug: "monzo", name: "Monzo", walled: false, directed: false }];
+  keepSetupStash({ named });
+  expect(readSetupStash().named).toEqual(named);
+  keepSetupStash({ companies: "listed" });
+  expect(readSetupStash()).toEqual({ named, companies: "listed" });
+
+  window.sessionStorage.setItem(KEY, JSON.stringify({ named: [{ slug: "monzo", name: "Monzo", walled: "no" }] }));
+  expect(readSetupStash().named).toBeUndefined();
+  window.sessionStorage.setItem(KEY, JSON.stringify({ named: "monzo" }));
+  expect(readSetupStash().named).toBeUndefined();
+});

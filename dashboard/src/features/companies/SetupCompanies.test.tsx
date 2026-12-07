@@ -8,6 +8,7 @@ import { api } from "../../api";
 import { statsFixture, statusFixture } from "../../test/fixtures";
 import { AppProviders } from "../../context/AppProviders";
 import { ToastProvider } from "../../ui/Toast";
+import type { NamedCompany } from "../../routing/setupMode";
 import { SetupCompanies } from "./SetupCompanies";
 
 /* First-run setup's companies step. Its two wider answers are the register's
@@ -80,7 +81,7 @@ const DIRECTORY: CompanyDirectoryStatus = {
 let onStart: ReturnType<typeof vi.fn<() => Promise<void>>>;
 let onBack: ReturnType<typeof vi.fn<() => void>>;
 
-function renderStep(kept: { keptChoice?: string; onChoice?: (choice: string) => void } = {}) {
+function renderStep(kept: { keptChoice?: string; onChoice?: (choice: string) => void; named?: NamedCompany[] } = {}) {
   return render(
     <MemoryRouter>
       <AppProviders>
@@ -228,6 +229,92 @@ describe("SetupCompanies", () => {
     await waitFor(() => expect(api.followCompanyDirectory).toHaveBeenCalledWith(true));
     expect(api.setCompanySelection).not.toHaveBeenCalled();
     await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
+  });
+
+  /* The companies the person named to their assistant are not asked for
+     again: the step names them and Start follows them, asking first about a
+     site that needs the person's agreement. */
+  const NAMED = (slug: string, name: string, walled = false): NamedCompany => ({ slug, name, walled, directed: false });
+  const followedBy = () => vi.mocked(api.setCompanySelection).mock.calls.flatMap(([sent]) => [...sent.follow]).sort();
+
+  it("names the companies named to the assistant and follows them at Start, one in the register and one beyond it", async () => {
+    renderStep({ named: [NAMED("databricks", "Databricks"), NAMED("monzo", "Monzo"), NAMED("stripe", "Stripe")] });
+    await screen.findByText("Apple");
+    // Stripe is followed already: it is not named again, nor followed twice.
+    expect(screen.getByText(msg("companies-setup-named", { names: "Databricks and Monzo" }))).toBeVisible();
+
+    await start();
+
+    await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
+    expect(followedBy()).toEqual(["databricks", "monzo"]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(api.followCompanyDirectory).not.toHaveBeenCalled();
+  });
+
+  it("with nothing named, says nothing of it and follows nothing at Start", async () => {
+    renderStep({ named: [] });
+    await screen.findByText("Apple");
+    expect(screen.queryByText(/which you named/)).toBeNull();
+    await start();
+    await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
+    expect(api.setCompanySelection).not.toHaveBeenCalled();
+  });
+
+  it("asks for the agreement a named company's site needs, records its words, then starts", async () => {
+    renderStep({ named: [NAMED("google", "Google", true), NAMED("monzo", "Monzo")] });
+    await screen.findByText("Apple");
+    await start();
+
+    const ask = await screen.findByRole("dialog");
+    // Monzo needs no agreement and is followed; Start waits on Google's answer.
+    await waitFor(() => expect(followedBy()).toEqual(["monzo"]));
+    expect(onStart).not.toHaveBeenCalled();
+    const shown = dialogText(ask);
+    expect(shown).toContain(msg("companies-follow-copy-follow", { display: "Google" }));
+    await userEvent.click(within(ask).getByRole("button", { name: msg("companies-follow-copy-follow-company", { display: "Google" }) }));
+
+    await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
+    expect(followedBy()).toEqual(["google", "monzo"]);
+    const google = vi.mocked(api.setCompanySelection).mock.calls.find(([sent]) => sent.follow.includes("google"))!;
+    expect(google[1]).toEqual([expect.objectContaining({ slug: "google", locale: "en" })]);
+  });
+
+  it("a no to a named company's agreement leaves it unfollowed and still starts", async () => {
+    renderStep({ named: [NAMED("google", "Google", true)] });
+    await screen.findByText("Apple");
+    await start();
+
+    const ask = await screen.findByRole("dialog");
+    await userEvent.click(within(ask).getByRole("button", { name: msg("companies-follow-copy-cancel") }));
+
+    await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
+    expect(api.setCompanySelection).not.toHaveBeenCalled();
+  });
+
+  it("asks the set's question first, and follows the named companies only after its yes", async () => {
+    renderStep({ named: [NAMED("monzo", "Monzo")] });
+    await screen.findByText("Apple");
+    await choose("Every listed company");
+    await start();
+
+    const ask = await screen.findByRole("dialog");
+    expect(api.setCompanySelection).not.toHaveBeenCalled();
+    await userEvent.click(within(ask).getByRole("button", { name: msg("companies-follow-copy-follow-all", { count: 3 }) }));
+
+    await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
+    expect(followedBy()).toEqual(["databricks", "datadog", "google", "monzo"]);
+  });
+
+  it("a cancelled set question follows no named company either", async () => {
+    renderStep({ named: [NAMED("monzo", "Monzo")] });
+    await screen.findByText("Apple");
+    await choose("Every listed company");
+    await start();
+    const ask = await screen.findByRole("dialog");
+    await userEvent.click(within(ask).getByRole("button", { name: msg("companies-follow-copy-keep", { curatedList: msg("shared-curated-list") }) }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(api.setCompanySelection).not.toHaveBeenCalled();
+    expect(onStart).not.toHaveBeenCalled();
   });
 
   /* A reload of setup's last step keeps the answer: the walk hands back the

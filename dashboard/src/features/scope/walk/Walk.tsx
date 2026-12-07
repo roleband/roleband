@@ -363,6 +363,7 @@ export function Walk({ setup }: { setup?: WalkSetup } = {}) {
                   onBack: back,
                   onStart: finishSetup,
                   keptChoice: readSetupStash().companies,
+                  named: readSetupStash().named,
                   onChoice: (companies) => keepSetupStash({ companies }),
                 })}
               </div>

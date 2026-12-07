@@ -41503,6 +41503,20 @@
        }
       ]
      },
+     "named": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/SetupNamed"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Named"
+     },
      "pay_floor": {
       "anyOf": [
        {
@@ -41556,7 +41570,8 @@
      "discipline",
      "world",
      "pay_floor",
-     "company_set"
+     "company_set",
+     "named"
     ],
     "title": "SetupDraft",
     "type": "object"
@@ -41580,6 +41595,43 @@
      "aim"
     ],
     "title": "SetupLevel",
+    "type": "object"
+   },
+   "SetupNamed": {
+    "additionalProperties": false,
+    "description": "A company the person named, as the companies step of the walk follows\nit.",
+    "properties": {
+     "directed": {
+      "title": "Directed",
+      "type": "boolean"
+     },
+     "followed": {
+      "title": "Followed",
+      "type": "boolean"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string",
+      "x-text": "content"
+     },
+     "slug": {
+      "title": "Slug",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "walled": {
+      "title": "Walled",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "slug",
+     "name",
+     "walled",
+     "directed",
+     "followed"
+    ],
+    "title": "SetupNamed",
     "type": "object"
    },
    "SetupPay": {

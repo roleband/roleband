@@ -5,18 +5,21 @@ from __future__ import annotations
 import typing
 
 from fastapi import APIRouter
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from tracker.agents.operations import first_setup
+from tracker.agents.operations import first_setup, following
 from tracker.api.deps import SessionDep
 from tracker.api.schemas.setup import (
     SetupCall,
     SetupDraft,
     SetupLevel,
+    SetupNamed,
     SetupPay,
     SetupPlaces,
     SetupStateResponse,
     SetupWorld,
 )
+from tracker.company_store import get_tracked_companies
 from tracker.platform.agent_hosts import Host, host_dir
 
 router = APIRouter(tags=["setup"])
@@ -44,10 +47,27 @@ async def setup_state(session: SessionDep) -> SetupStateResponse:
                 if draft.pay_floor else None
             ),
             company_set=draft.companies.set if draft.companies else None,
+            named=await _named(session, draft.companies.named) if draft.companies else None,
         ),
         last_call=SetupCall(host=call.host, at=call.at) if call is not None else None,
         assistants_found=[host for host in typing.get_args(Host) if _found(host)],
     )
+
+
+async def _named(session: AsyncSession, slugs: list[str]) -> list[SetupNamed]:
+    tracked = {row.slug: row for row in await get_tracked_companies(session)} if slugs else {}
+    named = []
+    for slug in slugs:
+        row = tracked.get(slug)
+        needs = following.needs_of(slug, row)
+        named.append(SetupNamed(
+            slug=slug,
+            name=following.display_of(slug, row),
+            walled=needs.walled,
+            directed=needs.directed,
+            followed=row is not None and row.enabled,
+        ))
+    return named
 
 
 def _found(host: Host) -> bool:

@@ -117,7 +117,9 @@ export function aboutCount(n: number): string {
  *  `ready`, because that is what it is: a board RoleBand can read that nobody
  *  follows yet. Once followed the roster answers with the stored row, which
  *  replaces this one (the provider drops a hit whose slug the roster holds). */
-export function directoryHitCompany(match: CompanyDirectoryMatch): CompanyDiscoveryCompany {
+export function directoryHitCompany(
+  match: Pick<CompanyDirectoryMatch, "slug" | "display" | "tracked" | "enabled"> & Partial<CompanyDirectoryMatch>,
+): CompanyDiscoveryCompany {
   return {
     slug: match.slug,
     display: match.display,

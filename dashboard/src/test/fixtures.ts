@@ -1490,6 +1490,7 @@ export function firstSetupStateFixture(
     saved: [...saved],
     draft: {
       track: null, level: null, places: null, discipline: null, world: null, pay_floor: null, company_set: null,
+      named: null,
       ...draft,
     },
     last_call: minutes === null ? null : { host, at: new Date(now - minutes * 60_000).toISOString() },

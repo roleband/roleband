@@ -91,6 +91,15 @@ export function useSetupMode(): SetupMode {
 
 /** What the walk hands the companies step it does not own: the step body
  *  comes from the Companies feature, composed in by the Profile route. */
+/** A company the person named to their assistant, carried into the walk. */
+export interface NamedCompany {
+  slug: string;
+  name: string;
+  /** Following it needs the person's agreement first. */
+  walled: boolean;
+  directed: boolean;
+}
+
 export interface SetupCompaniesProps {
   /** The walk's step-foot class, so the step's Back and Start sit where every
    *  other step's buttons do. */
@@ -103,4 +112,7 @@ export interface SetupCompaniesProps {
    *  kept (features/scope/setupStash). */
   keptChoice?: string;
   onChoice?: (choice: string) => void;
+  /** The companies the person named to their assistant, followed at Start
+   *  beside the set chosen. */
+  named?: readonly NamedCompany[];
 }

@@ -184,6 +184,34 @@ describe("the two doors", () => {
     expect([...draft.tracks]).toEqual(["management"]);
     expect([...draft.locations]).toEqual(["city_2643743"]);
     expect(draft.targetStage).toBe("vp_plus");
+    // The companies are not answered: nothing named is carried, and nothing chosen.
+    expect(readSetupStash().named).toBeUndefined();
+    expect(readSetupStash().companies).toBeUndefined();
+  });
+
+  it("carries the companies named to the assistant into the walk, all but the ones followed already", async () => {
+    firstSetupState.mockResolvedValue(firstSetupStateFixture([...DECIDING, "companies"], {
+      draft: {
+        track: ["management"],
+        level: { now: "director_plus", aim: "vp_plus" },
+        places: { include: ["uk"], exclude: [] },
+        company_set: "listed",
+        named: [
+          { slug: "stripe", name: "Stripe", walled: false, directed: false, followed: true },
+          { slug: "monzo", name: "Monzo", walled: false, directed: false, followed: false },
+          { slug: "google-deepmind", name: "Google DeepMind", walled: true, directed: false, followed: false },
+        ],
+      },
+    }));
+    renderAt(DOORS_PATH);
+    await settle();
+    await userEvent.click(door(msg("profile-setup-door-hand")));
+    await settle();
+    expect(readSetupStash().companies).toBe("listed");
+    expect(readSetupStash().named).toEqual([
+      { slug: "monzo", name: "Monzo", walled: false, directed: false },
+      { slug: "google-deepmind", name: "Google DeepMind", walled: true, directed: false },
+    ]);
   });
 
   it("goes back to the sharing question, or leaves setup for later", async () => {

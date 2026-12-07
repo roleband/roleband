@@ -32,6 +32,21 @@ class SetupPay(Built):
     currency: str | None = Field(json_schema_extra=text("code"))
 
 
+class SetupNamed(Built):
+    """A company the person named, as the companies step of the walk follows
+    it."""
+
+    slug: str = Field(json_schema_extra=text("identifier"))
+    name: str = Field(json_schema_extra=text("content"))
+    #: Its careers site limits automated collection: following it needs the
+    #: person's agreement, unless it is followed already.
+    walled: bool
+    #: It is scanned only at the person's direction: following it needs their
+    #: agreement too.
+    directed: bool
+    followed: bool
+
+
 class SetupDraft(Built):
     """The answers saved, as values the scope catalog names; null is not
     answered yet. The screen draws the first five; the walk by hand carries
@@ -44,9 +59,11 @@ class SetupDraft(Built):
     discipline: list[str] | None = Field(json_schema_extra=text("code"))
     world: SetupWorld | None
     pay_floor: SetupPay | None
-    #: `well_known`, `listed` or `everything`; the companies the person
-    #: named are followed only by the assistant's start.
+    #: `well_known`, `listed` or `everything`.
     company_set: str | None = Field(json_schema_extra=text("code"))
+    #: The companies the person named, in the order named; null while the
+    #: companies are not answered.
+    named: list[SetupNamed] | None
 
 
 class SetupCall(Built):

@@ -45,6 +45,13 @@
   border: 0;
 }
 
+/* The companies the person named to their assistant, read as a sentence. */
+.setup-companies-named {
+  margin: 0;
+  color: var(--app-text);
+  font-size: var(--app-type-body);
+}
+
 .setup-companies-note {
   display: flex;
   align-items: center;
