@@ -454,7 +454,8 @@ async def test_a_board_save_by_hand_waits_for_first_setups_lock(engine, api_clie
 
 async def test_the_first_scan_is_asked_for_with_the_start_itself(engine, api_client, db_session, monkeypatch):
     """The request for the first scan commits with the start: work after the
-    commit that fails leaves it asked for, and a retry with the key replays."""
+    commit that fails leaves it asked for. A retry with the key replays the
+    stored answer and asks for no second scan."""
     await _deciding(api_client)
 
     async def broken(_session, _promotion):
@@ -469,6 +470,10 @@ async def test_the_first_scan_is_asked_for_with_the_start_itself(engine, api_cli
     assert len(asked) == 1
     replay = _data(*await _start(api_client, key="idk_setup_first_scan"))
     assert replay["first_scan"] is True
+    db_session.expire_all()
+    assert len((await db_session.scalars(
+        select(JobRequest).where(JobRequest.requested_by == scan_requests.FIRST_SCAN)
+    )).all()) == 1
 
 
 # --------------------------------------------------------------------------- #
