@@ -23,12 +23,27 @@ list omits descriptions; `hydrate()` fetches them per job for keepers.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
+from tracker.connectors.extract.payload import text_of
 from tracker.connectors.listing.base import BaseAdapter, BoardProbe, TenantMap
+from tracker.connectors.sdk import FetchRequest
 from tracker.platform.util import clean_location, parse_datetime
-from tracker.schema import RawJob, WorkplaceType
+from tracker.schema import (
+    AccessSurface,
+    CheckEvidence,
+    CheckRequest,
+    CompensationFacts,
+    PostingAnswer,
+    PostingLiveness,
+    RawJob,
+    RetrievalState,
+    SourceJobFacts,
+    SourceLocation,
+    WorkplaceType,
+)
 
 #: Built-in Eightfold companies: slug -> tenant token. A DB-added company
 #: overrides it through `board_token` without a code change.
@@ -58,6 +73,26 @@ _WORKPLACE_MAP = {
     "remote": WorkplaceType.REMOTE,
     "hybrid": WorkplaceType.HYBRID,
 }
+
+
+def is_position(resp: object, posting_id: str) -> bool:
+    """Is this detail answer the position we asked about?
+
+    Shared with the tenants that run this template under their own name
+    (`listing/microsoft.py`). PCSX wraps the position in `data`, v2 serves it
+    bare, and both carry `id` as a JSON number while `posting_id` holds it as
+    text. A proxy's 200, or a board answering some other position, must not
+    read as this one still being there. A body that cannot be decoded is one
+    posting's bad answer: raising would lose the answers already gathered in
+    the batch and the asks after it.
+    """
+    try:
+        payload = resp.json()  # type: ignore[attr-defined]
+    except Exception:  # noqa: BLE001 - any undecodable body is the same answer
+        return False
+    if isinstance(payload, dict) and isinstance(payload.get("data"), dict):
+        payload = payload["data"]
+    return isinstance(payload, dict) and str(payload.get("id") or "") == posting_id
 
 
 @dataclass(frozen=True)
@@ -265,7 +300,85 @@ class EightfoldAdapter(BaseAdapter):
             posted_at=parse_datetime(
                 pos.get("t_create") or pos.get("postedTs") or pos.get("creationTs")
             ),
+            source_facts=self._facts(pos, tenant, locations) if pos.get("id") else None,
         )
+
+    def _facts(
+        self, pos: dict, tenant: EightfoldTenant, locations: list[str]
+    ) -> SourceJobFacts:
+        """What the tenant's API states about the posting, beside our identity.
+
+        `id` is the position and the only id the detail route takes, which is
+        why a row served without one carries no facts at all: `req_id` falls
+        back to the employer's requisition label, and asking the detail route
+        for that would answer 404 for a posting still up.
+
+        `ats_job_id` is the employer's own label, the same value the row's
+        `display_job_id` carries, so neither is a second job to key on and
+        `source_job_id` stays unset.
+        """
+        return SourceJobFacts(
+            provider=self.name,
+            access_surface=AccessSurface.UNDOCUMENTED_ENDPOINT,
+            # The tenant token as the company holds it, so the sweep's own
+            # check that a posting's board is still its company's board
+            # compares like with like.
+            tenant_identity=_TENANTS.resolve(self.company, self.board_token),
+            posting_id=str(pos["id"]),
+            requisition_label=text_of(
+                pos.get("ats_job_id") or pos.get("atsJobId")
+                or pos.get("display_job_id") or pos.get("displayJobId")
+            ),
+            first_published_at=parse_datetime(
+                pos.get("t_create") or pos.get("postedTs") or pos.get("creationTs")
+            ),
+            locations=[SourceLocation(label=name, is_primary=i == 0)
+                       for i, name in enumerate(locations)],
+            # Pay, where the tenant states it, is inside the description HTML
+            # the detail route serves, and the listing does not call it. Not
+            # asking is its own answer and must not read as the employer
+            # disclosing nothing.
+            compensation=CompensationFacts(state=RetrievalState.NOT_REQUESTED),
+            observed_at=datetime.now(UTC),
+        )
+
+    def _detail_url(self, tenant: EightfoldTenant, posting_id: str) -> str:
+        if tenant.pcsx:
+            return (f"https://{tenant.host}/api/pcsx/position_details"
+                    f"?position_id={posting_id}&domain={tenant.domain}&hl=en")
+        return f"{tenant.list_url}/{posting_id}?domain={tenant.domain}"
+
+    async def check_postings(self, postings: Sequence[CheckRequest]) -> dict[int, PostingAnswer]:
+        """Ask the tenant's detail route about each posting, one paced request each.
+
+        Both routes answer 404 for a position id the tenant does not serve,
+        while the posting's own page answers 200 for any address at all,
+        because it is a single-page app that renders before it knows whether
+        the posting exists. So the route is the only one of the two that can
+        say a posting is gone, and only its status is read.
+        """
+        tenant = self.tenant
+
+        async def ask(posting: CheckRequest) -> PostingAnswer:
+            resp = await self.context.fetch(FetchRequest(
+                url=self._detail_url(tenant, posting.posting_id), source_key=self.company
+            ))
+            at = datetime.now(UTC)
+            if resp.status in (404, 410):
+                return PostingAnswer(
+                    liveness=PostingLiveness.GONE, evidence=CheckEvidence.API_GONE, observed_at=at
+                )
+            if resp.status == 200 and is_position(resp, posting.posting_id):
+                return PostingAnswer(
+                    liveness=PostingLiveness.LISTED,
+                    evidence=CheckEvidence.API_SERVED,
+                    observed_at=at,
+                )
+            # A 429, a 5xx, an undecodable body or some other position's:
+            # about us or about the route, never about the employer.
+            return PostingAnswer.unknown(at)
+
+        return await self.check_one_by_one(postings, ask)
 
     async def hydrate(self, job: RawJob) -> None:
         tenant = self.tenant

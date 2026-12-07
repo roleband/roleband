@@ -12,12 +12,23 @@ For a role the person is working on, that window is the one where they write a
 follow-up, prepare for an interview or wait for a reply on an opportunity that
 no longer exists.
 
-Three of the providers answer about a single posting directly: Greenhouse's
-posting route 404s for a posting its board no longer serves, SmartRecruiters'
-Posting API states the posting's own `active` field, and Ashby answers for a
-whole board in one request, where absence is the answer. The postings a person
-tracks are tens, not thousands, so asking about all of them costs a fraction of
-one company's listing read.
+Several providers answer about a single posting directly, each in its own way:
+Greenhouse's posting route 404s for a posting its board no longer serves,
+SmartRecruiters' Posting API states the posting's own `active` field, Ashby
+answers for a whole board in one request, where absence is the answer, and the
+Eightfold template, which Microsoft's careers site also runs under its own
+name, answers 404 on its detail API for a position id it does not serve. The
+postings a person tracks are tens, not thousands, so asking about all of them
+costs a fraction of one company's listing read.
+
+Which providers these are is a measurement, not a choice, and no document holds
+the list: `CHECK_PROVIDERS` is derived from the adapters that override
+`check_postings`, and a provider joins by being measured. Those named above are
+the ones that decided this; the providers added since are under Consequences. A
+page is asked only where its status distinguishes a posting that is gone, which
+is why Amazon's and Jibe's are and the rest are not: a careers site built as a
+single-page app renders before it knows whether the posting exists, and answers
+200 for any address at all.
 
 Two further facts shaped this. Following a company is what puts it on the scan
 roster (`is_followed()` is `get_active_targets`), so a tracked posting at a
@@ -66,11 +77,13 @@ anything.
   no authority. `docs/sources.md` owns the register the asks are gated by; each
   route used here is recorded there as its provider's one-posting surface, with
   robots evidence that `scripts/check_source_review.py` re-reads.
-- Lever, Amazon and Jibe answer by status alone: the posting's own address
-  returns the posting, or a page that stands for it, while it is up and a plain
-  404 once it is not. Nothing on a page is ever read as closure: every textual
-  "gone" marker measured on a live page was a false positive. An answer counts
-  only when the address it landed on is still the posting's.
+- Lever, Amazon and Jibe answer from the posting's own address: it returns the
+  posting, or a page that stands for it, while it is up and a plain 404 once it
+  is not. Amazon's and Jibe's pages are read for their status and nothing else;
+  Lever serves JSON, so a 200 counts only when the body carries the posting we
+  asked about. Nothing on a page is ever read as closure: every textual "gone"
+  marker measured on a live page was a false positive. An answer counts only
+  when the address it landed on is still the posting's.
 - The published SmartRecruiters board (`smartrecruiters`) has no measured
   per-posting signal of its own and stays out: its posting page answers 200 for
   a posting that is gone. Only the walled Posting API

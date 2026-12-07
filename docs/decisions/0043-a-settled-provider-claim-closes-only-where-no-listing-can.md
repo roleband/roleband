@@ -110,7 +110,9 @@ taking a role down.
   where the company's own state is in doubt.
 - Enforced by `tests/test_posting_claims.py`. The providers that answer are the
   ones whose adapter implements the ask (`CHECK_PROVIDERS`, derived from who
-  overrides `check_postings`); a company at any other provider is closed by
+  overrides `check_postings`), and
+  [decision 0044](0044-a-tracked-posting-is-asked-about-directly.md) owns why a
+  posting is asked about at all; a company at any other provider is closed by
   listings alone. Most of them answer from the posting's own address, where a
   404 reads as gone and every other status as no answer; Ashby answers for a
   whole board and SmartRecruiters' API states the posting's own `active` field.
