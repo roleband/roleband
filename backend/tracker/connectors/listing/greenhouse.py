@@ -277,27 +277,27 @@ class GreenhouseAdapter(BaseAdapter):
         while the board's HTML page for the same posting answers 200, so the
         route is the only one of the two that can say a posting is gone.
         """
-        answers: dict[int, PostingAnswer] = {}
         token = self._board_token()
-        for posting in postings:
+
+        async def ask(posting: CheckRequest) -> PostingAnswer:
             resp = await self.context.fetch(
                 FetchRequest(url=_posting_url(token, posting.posting_id), source_key=self.company)
             )
             at = datetime.now(UTC)
             if resp.status in (404, 410):
-                answers[posting.job_id] = PostingAnswer(
+                return PostingAnswer(
                     liveness=PostingLiveness.GONE, evidence=CheckEvidence.API_GONE, observed_at=at
                 )
-            elif resp.status == 200 and _is_posting(_body(resp), posting.posting_id):
-                answers[posting.job_id] = PostingAnswer(
+            if resp.status == 200 and _is_posting(_body(resp), posting.posting_id):
+                return PostingAnswer(
                     liveness=PostingLiveness.LISTED,
                     evidence=CheckEvidence.API_SERVED,
                     observed_at=at,
                 )
-            else:
-                # A 429, a 5xx or anything else is about us, not the employer.
-                answers[posting.job_id] = PostingAnswer.unknown(at)
-        return answers
+            # A 429, a 5xx or anything else is about us, not the employer.
+            return PostingAnswer.unknown(at)
+
+        return await self.check_one_by_one(postings, ask)
 
     async def read_posting_page(self, posting_id: str) -> PostingPage | None:
         """One paced request for the posting's form and structured pay."""

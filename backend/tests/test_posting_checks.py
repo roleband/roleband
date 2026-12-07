@@ -16,8 +16,9 @@ from sqlalchemy import select
 
 from tests.factories import make_job
 from tracker.config import get_settings
-from tracker.connectors import build_adapter
+from tracker.connectors import BreakerPool, build_adapter
 from tracker.db.models import Favorite, Job, JobLifecycleEvent, PostingCheck, TrackedCompany
+from tracker.platform.clock import SourceClock
 from tracker.schema import (
     AccessSurface,
     CheckEvidence,
@@ -84,7 +85,8 @@ async def _tracked(session, *jobs: Job) -> None:
 
 def test_the_sweep_asks_only_sources_that_answer_about_one_posting():
     assert CHECK_PROVIDERS == (
-        "ashby", "eightfold", "greenhouse", "microsoft", "smartrecruiters_api",
+        "amazon", "ashby", "eightfold", "greenhouse", "jibe", "lever",
+        "microsoft", "smartrecruiters_api",
     )
 
 
@@ -218,14 +220,48 @@ def test_the_backoff_never_passes_the_cadence():
 # --------------------------------------------------------------------------- #
 
 
-def _adapter(slug: str, adapter: str, handler, monkeypatch):
+def _adapter(slug: str, adapter: str, handler, monkeypatch, breaker_pool=None, deadline=None):
     monkeypatch.setattr(
         "tracker.connectors.listing.base.make_tier_client",
         lambda *a, **k: httpx.AsyncClient(transport=httpx.MockTransport(handler)),
     )
     monkeypatch.setattr(get_settings(), "scraper_min_delay_seconds", 0)
     monkeypatch.setattr(get_settings(), "scraper_max_retries", 0)
-    return build_adapter(slug, adapter, slug, consent="robots:agreed")
+    return build_adapter(
+        slug, adapter, slug, consent="robots:agreed",
+        breaker_pool=breaker_pool, deadline=deadline,
+    )
+
+
+def _stalled_clock(stall_seconds: float, *, silent_for: float = 0.0) -> SourceClock:
+    """A read's own clock, so a deadline assertion never races the wall."""
+    now = [1000.0]
+    clock = SourceClock(
+        stall_seconds=stall_seconds, hard_deadline=1_000_000.0, clock=lambda: now[0]
+    )
+    now[0] += silent_for
+    return clock
+
+
+def _one_then_pressure(served: object, *, retry_after: str | None = None):
+    """A route that answers the first ask and applies pressure to every ask
+    after it: with the breaker threshold at one, the second ask trips the
+    circuit and the third is refused before it is sent. A `retry_after` the
+    read's deadline cannot hold stops it at that second ask instead."""
+    asked: list[str] = []
+    headers = {"Retry-After": retry_after} if retry_after else {}
+
+    async def handler(request):
+        asked.append(str(request.url))
+        if len(asked) == 1:
+            return httpx.Response(200, json=served)
+        return httpx.Response(503, json={}, headers=headers)
+
+    return asked, handler
+
+
+def _batch(*job_ids: int) -> list[CheckRequest]:
+    return [CheckRequest(job_id=job_id, posting_id=str(1000 + job_id)) for job_id in job_ids]
 
 
 @pytest.mark.parametrize(
@@ -360,6 +396,209 @@ async def test_a_board_that_does_not_answer_concludes_nothing(monkeypatch):
     adapter = _adapter("openai", "ashby", handler, monkeypatch)
     async with adapter:
         assert await adapter.check_postings([CheckRequest(job_id=1, posting_id="a")]) == {}
+
+
+# --------------------------------------------------------------------------- #
+# What a pacer that refuses to send does to a batch
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize(
+    ("slug", "adapter", "served"),
+    [
+        ("figma", "greenhouse", {"id": 1001}),
+        ("servicenow", "smartrecruiters_api", {"id": "1001", "active": True}),
+    ],
+)
+@pytest.mark.asyncio
+async def test_an_open_circuit_keeps_the_answers_already_given_and_asks_no_further(
+    slug, adapter, served, monkeypatch
+):
+    # One breaker per host serves the whole sweep, and it refuses to send by
+    # raising. Were that raise to leave the batch, the sweep would lose every
+    # answer this company had already given and ask for them all again next
+    # pass; and a posting the pacer never sent for would be reported as an ask
+    # that failed, which is a different fact.
+    asked, handler = _one_then_pressure(served)
+    monkeypatch.setattr(get_settings(), "scraper_breaker_threshold", 1)
+    built = _adapter(slug, adapter, handler, monkeypatch, breaker_pool=BreakerPool())
+
+    async with built:
+        answers = await built.check_postings(_batch(1, 2, 3, 4))
+
+    assert answers[1].liveness is PostingLiveness.LISTED, "a real answer survives the refusal"
+    assert (answers[2].liveness, answers[2].evidence) == (
+        PostingLiveness.UNKNOWN, CheckEvidence.NO_ANSWER,
+    ), "asked under pressure and did not answer"
+    assert 3 not in answers and 4 not in answers, "never asked, so nothing is reported for them"
+    assert len(asked) == 2, "the refusal cost no request of its own"
+
+
+@pytest.mark.asyncio
+async def test_a_deadline_that_stops_a_retry_records_the_posting_it_asked_about(monkeypatch):
+    # The read's deadline refuses by raising as the circuit does, but it can
+    # refuse with an answer already in hand: this posting was asked and came
+    # back 503 with no time left to back off, which is a failed ask, not an ask
+    # that never happened. Only the postings behind it were never sent for.
+    asked, handler = _one_then_pressure({"id": 1001}, retry_after="30")
+    built = _adapter(
+        "figma", "greenhouse", handler, monkeypatch,
+        deadline=_stalled_clock(10.0),
+    )
+    monkeypatch.setattr(get_settings(), "scraper_max_retries", 2)
+
+    async with built:
+        answers = await built.check_postings(_batch(1, 2, 3, 4))
+
+    assert answers[1].liveness is PostingLiveness.LISTED
+    assert (answers[2].liveness, answers[2].evidence) == (
+        PostingLiveness.UNKNOWN, CheckEvidence.NO_ANSWER,
+    ), "asked, and the deadline ran out before its retry"
+    assert 3 not in answers and 4 not in answers
+    assert len(asked) == 2
+
+
+@pytest.mark.asyncio
+async def test_a_deadline_already_gone_records_nothing_for_anyone(monkeypatch):
+    # The other half of the same stop: the read is out of time before it sends
+    # anything, so every posting is one that was never asked about.
+    asked, handler = _one_then_pressure({"id": 1001})
+    built = _adapter(
+        "figma", "greenhouse", handler, monkeypatch,
+        deadline=_stalled_clock(10.0, silent_for=30.0),
+    )
+
+    async with built:
+        answers = await built.check_postings(_batch(1, 2))
+
+    assert answers == {}, "nothing was asked, so nothing is reported"
+    assert asked == []
+
+
+@pytest.mark.asyncio
+async def test_a_dropped_connection_answers_for_its_own_posting_only(monkeypatch):
+    # A connection that dies under us is the opposite case to a refusal: this
+    # posting was asked and did not answer, and the postings after it are still
+    # worth asking about. Letting the error leave the batch would spend the
+    # whole company's budget and record nothing.
+    asked: list[str] = []
+
+    async def handler(request):
+        asked.append(str(request.url))
+        if len(asked) == 1:
+            raise httpx.ConnectError("reset")
+        return httpx.Response(200, json={"id": 1002})
+
+    built = _adapter("figma", "greenhouse", handler, monkeypatch)
+    async with built:
+        answers = await built.check_postings(_batch(1, 2))
+
+    assert (answers[1].liveness, answers[1].evidence) == (
+        PostingLiveness.UNKNOWN, CheckEvidence.NO_ANSWER,
+    )
+    assert answers[2].liveness is PostingLiveness.LISTED
+
+
+@pytest.mark.asyncio
+async def test_a_board_read_the_pacer_refuses_answers_nothing_about_any_posting(
+    db_session, monkeypatch
+):
+    # Ashby asks once for a whole board, so a refusal can never land mid-batch:
+    # it arrives before any posting has an answer, and there is nothing to keep.
+    # What matters is the other half, which the whole lane rests on: neither the
+    # board that answered nothing nor the company the breaker then refused may
+    # read as a board with none of its postings on it.
+    asked: list[str] = []
+
+    async def handler(request):
+        asked.append(str(request.url))
+        return httpx.Response(503, json={})
+
+    monkeypatch.setattr(
+        "tracker.connectors.listing.base.make_tier_client",
+        lambda *a, **k: httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    monkeypatch.setattr(get_settings(), "scraper_min_delay_seconds", 0)
+    monkeypatch.setattr(get_settings(), "scraper_max_retries", 0)
+    monkeypatch.setattr(get_settings(), "scraper_breaker_threshold", 1)
+    db_session.add_all([
+        _company("openai", adapter="ashby"), _company("notion", adapter="ashby"),
+    ])
+    await _tracked(
+        db_session,
+        _job("openai", "one", "a", provider="ashby"),
+        _job("notion", "two", "b", provider="ashby"),
+    )
+
+    counts = await sweep_postings(db_session, limit=10, now=NOW)
+
+    # The host is shared, so the second company's board is never read at all.
+    assert len(asked) == 1
+    assert (counts["gone"], counts["unanswered"]) == (0, 2)
+    rows = (await db_session.execute(select(PostingCheck))).scalars().all()
+    assert [(row.liveness, row.gone_streak, row.failures) for row in rows] == [
+        ("unknown", 0, 1), ("unknown", 0, 1),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_posting_the_pacer_never_sent_for_keeps_the_streak_it_had(db_session, monkeypatch):
+    # A partial batch is the ordinary case now, so what the sweep does with the
+    # answers it did not get has to hold for a streak already under way: the
+    # posting nobody asked about must come back with its streak intact, because
+    # a streak is what a closing rests on, while the posting that did answer
+    # records its answer rather than being thrown away with the refusal.
+    # The queue is ordered by `next_due_at`, nulls first, so the asks below run
+    # in the order the postings are written here.
+    asked: list[str] = []
+
+    async def handler(request):
+        posting_id = request.url.path.rsplit("/", 1)[-1]
+        asked.append(posting_id)
+        if posting_id == "1001":
+            return httpx.Response(404, json={})
+        return httpx.Response(503, json={})
+
+    monkeypatch.setattr(
+        "tracker.connectors.listing.base.make_tier_client",
+        lambda *a, **k: httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    monkeypatch.setattr(get_settings(), "scraper_min_delay_seconds", 0)
+    monkeypatch.setattr(get_settings(), "scraper_max_retries", 0)
+    monkeypatch.setattr(get_settings(), "scraper_breaker_threshold", 1)
+    db_session.add(_company("figma"))
+    answers_first = _job("figma", "answers", "1001")
+    under_pressure = _job("figma", "pressure", "2001")
+    never_sent = _job("figma", "refused", "3001")
+    await _tracked(db_session, answers_first, under_pressure, never_sent)
+    db_session.add_all([
+        _row(job_id=under_pressure.id, next_due_at=NOW - timedelta(hours=2)),
+        _row(
+            job_id=never_sent.id, next_due_at=NOW - timedelta(hours=1),
+            liveness=PostingLiveness.GONE.value, evidence=CheckEvidence.API_GONE.value,
+            gone_streak=1, gone_since=NOW - timedelta(days=1),
+        ),
+    ])
+    await db_session.commit()
+
+    await sweep_postings(db_session, limit=10, now=NOW)
+
+    assert asked == ["1001", "2001"], "the third posting was refused before it was sent"
+    answered = await db_session.get(PostingCheck, answers_first.id)
+    assert (answered.liveness, answered.gone_streak) == ("gone", 1), (
+        "the provider's own answer survived the refusal that followed it"
+    )
+    pressed = await db_session.get(PostingCheck, under_pressure.id)
+    assert (pressed.liveness, pressed.gone_streak, pressed.failures) == ("listed", 0, 1)
+    refused = await db_session.get(PostingCheck, never_sent.id)
+    assert (refused.gone_streak, refused.gone_since) == (1, NOW - timedelta(days=1)), (
+        "never asked, so the streak it had is neither advanced nor cleared"
+    )
+    # Recorded as an ask we did not get, which is all the count does: its one
+    # reader is the backoff, clamped to this pass's cadence
+    # (`test_the_backoff_never_passes_the_cadence`), so a refused posting is due
+    # again by the next pass however often the pacer has refused it.
+    assert refused.failures == 1
 
 
 # --------------------------------------------------------------------------- #

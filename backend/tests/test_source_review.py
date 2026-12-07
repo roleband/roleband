@@ -394,6 +394,28 @@ async def test_a_changed_rule_with_the_same_verdict_is_still_drift(evidence_prob
     assert "rule None ->" in result["detail"]
 
 
+@pytest.mark.parametrize("provider", ["lever", "amazon", "jibe"])
+def test_the_status_only_providers_record_their_one_posting_route(provider):
+    """The tracked-posting sweep reads these three by the status of a posting's
+    own address, so each records that route and the path robots is read against."""
+    entry = SOURCE_REVIEWS[provider]
+    assert entry.detail_surface, "the posting route is a request surface of its own"
+    assert entry.robots.detail_target, "and robots is evaluated against it, not only the listing"
+
+
+@pytest.mark.asyncio
+async def test_a_rule_that_walls_the_posting_route_under_an_open_listing_is_drift(evidence_probe):
+    """A listing the operator leaves open while it disallows `/jobs/` is a host
+    whose per-posting asks the register no longer describes."""
+    from scripts.check_source_review import exit_code
+
+    result = await evidence_probe("jibe", "User-agent: *\nAllow: /\nDisallow: /jobs/\n")
+
+    assert result["state"] == "drifted"
+    assert "/jobs/5478" in result["detail"] and "disallowed" in result["detail"]
+    assert exit_code([result]) == 1
+
+
 @pytest.mark.asyncio
 async def test_a_robots_file_appearing_where_none_was_served_is_drift(evidence_probe):
     """`ashby` answers 401 today. A file appearing there is new information about
