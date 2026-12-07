@@ -11,7 +11,7 @@ import {
   agentAccessFixture, firstSetupStateFixture, notificationsFixture, statsFixture, statusFixture,
 } from "../../src/test/fixtures";
 import { msg } from "../../src/test/msg";
-import { expect, mockGet, test } from "./fixtures";
+import { expect, mockApi, mockGet, test } from "./fixtures";
 import { expectFullyVisible, laidOut, overlapping } from "./geometry";
 import { scopeCatalog } from "./scopeFixtures";
 
@@ -43,14 +43,14 @@ test.beforeEach(({ page }, testInfo) => {
 /** A fresh install on the setup screens, with the assistant's draft and
  *  access read from what the spec holds, so it can change them mid-visit. */
 async function install(page: Page, held: { state: FirstSetupState; access: AgentAccessState }) {
-  await page.route("/api/profile", (route) => route.fulfill({ json: FRESH }));
-  await page.route("/api/stats", (route) => route.fulfill({ json: statsFixture }));
-  await page.route("/api/status", (route) => route.fulfill({ json: statusFixture }));
-  await page.route("/api/notifications**", (route) => route.fulfill({ json: notificationsFixture }));
-  await page.route("/api/scope/catalog**", (route) => route.fulfill({ json: scopeCatalog }));
+  await mockGet(page, "/api/profile", (route) => route.fulfill({ json: FRESH }));
+  await mockGet(page, "/api/stats", (route) => route.fulfill({ json: statsFixture }));
+  await mockGet(page, "/api/status", (route) => route.fulfill({ json: statusFixture }));
+  await mockGet(page, "/api/notifications**", (route) => route.fulfill({ json: notificationsFixture }));
+  await mockGet(page, "/api/scope/catalog**", (route) => route.fulfill({ json: scopeCatalog }));
   await mockGet(page, "/api/companies/directory/status", (route) => route.fulfill({ json: { size: 12_480, following: false } }));
   await mockGet(page, "/api/setup/state", (route) => route.fulfill({ json: held.state }));
-  await page.route("/api/intelligence/agents", (route) => {
+  await mockApi(page, ["GET", "PUT"], "/api/intelligence/agents", (route) => {
     if (route.request().method() === "PUT") held.access = { ...held.access, ...route.request().postDataJSON() };
     return route.fulfill({ json: held.access });
   });
@@ -59,7 +59,7 @@ async function install(page: Page, held: { state: FirstSetupState; access: Agent
 
 async function language(page: Page, code: string) {
   const saved = { language: code, region: null };
-  await page.route("/api/settings/locale", (route) => route.fulfill({ json: saved }));
+  await mockGet(page, "/api/settings/locale", (route) => route.fulfill({ json: saved }));
   await page.addInitScript((value) => localStorage.setItem("roleband.locale", value), JSON.stringify(saved));
 }
 
@@ -204,7 +204,12 @@ test.describe("the assistant screen", () => {
     const tip = where.getByRole("tooltip");
     // The tip is drawn at full strength under the pointer, and not at all otherwise.
     await expect(tip).toHaveCSS("opacity", "1");
-    await expect(tip).toHaveText("In the Bay Area or anywhere in the UK or Singapore");
+    // The Summary's own words for these places; the place names are the fixture's.
+    const where2 = msg("profile-walk-model-or-3", {
+      parts: msg("profile-walk-model-in", { display: "the Bay Area" }),
+      parts2: msg("profile-walk-model-anywhere-in-2", { wide: msg("profile-walk-model-or-3", { parts: "the UK", parts2: "Singapore" }) }),
+    });
+    await expect(tip).toHaveText(where2.charAt(0).toUpperCase() + where2.slice(1));
     expect(await strays(card(page), ".setup-radar-tip"), "the tip stays inside the card").toEqual([]);
     await expectFullyVisible(tip, "the tip");
     const [said, name] = [await box(tip), await box(where.locator(".setup-radar-name"))];
@@ -259,5 +264,17 @@ test.describe("the assistant screen", () => {
       return `${style.color} ${style.fontWeight} ${style.opacity}`;
     });
     expect(await looks(set)).not.toBe(await looks(open));
+    // Every outline is drawn in the system ink, a saved level's included.
+    const ink = await page.evaluate(() => getComputedStyle(document.body).color);
+    const strokes = await page.locator(".walk-pyramid-funnel polygon").evaluateAll(
+      (polygons) => [...new Set(polygons.map((polygon) => getComputedStyle(polygon).stroke))],
+    );
+    expect(strokes).toEqual([ink]);
+    // The doors' small funnel too.
+    await page.goto("/welcome/setup");
+    const small = page.locator(".walk-pyramid-funnel.is-small polygon");
+    await expect(small.first()).toBeAttached();
+    expect(await small.evaluateAll((polygons) => [...new Set(polygons.map((polygon) => getComputedStyle(polygon).stroke))]))
+      .toEqual([ink]);
   });
 });

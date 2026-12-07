@@ -451,6 +451,7 @@ profile-stage-dimmer-see-every-company = 查看所有公司
 profile-suggestions-companies-you-follow = 你关注的 { $sectors } 公司
 
 profile-setup-doors-line = 两种方式，得到同一个雷达。之后可以随时在个人资料中修改任何回答。
+profile-setup-doors-read-failed = 无法加载你的助手保存的回答。请重试。
 profile-setup-doors-question = 你的下一份工作应该是什么？
 profile-setup-door-assistant = 和你的助手一起
 profile-setup-door-assistant-line = 用你自己的话说出你在找什么。你的助手会把它变成你的雷达。

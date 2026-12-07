@@ -1219,9 +1219,13 @@ fresh install follows the whole curated list, `company_store.ensure_builtins`)
 and asks which to scan, through the same bulk follows and confirmations as
 Settings > Followed companies; its Start is the one commit. Companies the
 person named to their assistant are not asked for again: the step names them,
-and Start follows each after the set's question, asking first, one at a time,
-about each whose site needs the person's agreement; a no to one leaves it
-unfollowed and Start goes on. That step belongs to
+and Start follows each the set did not already follow, after the set's
+question, asking first, one at a time, about each whose site needs the
+person's agreement; a no to one leaves it unfollowed and Start goes on. A
+named company the set covers is followed with the set, under the set's one
+agreement, and asked about no further. Setup goes on once every follow has
+saved: a failed one is said on the step, which stays, and Start again follows
+what is still unfollowed. With names to follow, Start waits for the register. That step belongs to
 the Companies feature and `routes/ProfileRoute.tsx` composes it, so neither
 feature imports the other. Each step is a history entry: Back steps through
 setup and from its first step to the two ways in, then to the welcome, never out
@@ -1275,7 +1279,8 @@ and `firstSetup/setupView.ts` decides what it shows:
 
 A saved level's value shows over it under the pointer or the focus, and a press
 keeps it until the focus leaves; a level not saved has none. The mark never
-moves back, and the arrow marches only while an assistant works; reduced motion
+moves back while an answer is saved; with every answer taken back it starts
+over from the first step. The arrow marches only while an assistant works; reduced motion
 holds it still. Once the Board has its filters, by either way, the screen opens
 the Board.
 

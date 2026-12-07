@@ -721,6 +721,8 @@ profile-suggestions-companies-you-follow = { $sectors } companies you follow
 
 # kind=sentence note="Under the doors page's title, Set up your radar"
 profile-setup-doors-line = Two ways to the same radar. You can change any answer later in Profile.
+# kind=error note="On the doors page when By hand cannot read what the assistant saved, beside a Try again button"
+profile-setup-doors-read-failed = Couldn't load the answers your assistant saved. Try again.
 # kind=status note="In the first door's drawing: an assistant's first question in a chat"
 profile-setup-doors-question = What should your next job be?
 # kind=heading note="The first door"

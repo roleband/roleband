@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { firstSetupStateFixture, scopeCatalogFixture } from "../../../test/fixtures";
-import { handOff } from "./handOff";
+import { handOff, radarValues } from "./handOff";
 import {
   ANSWERS,
   LIVE_WINDOW_MS,
@@ -166,6 +166,17 @@ describe("the walk by hand carries on from the assistant's answers", () => {
     expect(stash.floor).toBeNull();
     expect(stash.companies).toBe("curated");
     expect(stash.draft!.answers).toBeNull();
+  });
+
+  it("names a world wanted and a world ruled out on lines of their own, not joined into one sentence", () => {
+    const state = setupStateFixture(["world"], { draft: { world: { include: ["fintech"], exclude: ["health"] } } });
+    const wider = scopeCatalogFixture({ ...catalog, domains: [{ slug: "fintech" }, { slug: "health" }, { slug: "climate" }] as never });
+    const rows = radarValues(state, wider).subjects!.split("\n");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatch(/fintech/i);
+    expect(rows[0]).not.toMatch(/health/i);
+    expect(rows[1]).toMatch(/health/i);
+    expect(rows[1]).not.toMatch(/fintech/i);
   });
 
   it("drops a track the walk does not know rather than inventing an answer for it", () => {

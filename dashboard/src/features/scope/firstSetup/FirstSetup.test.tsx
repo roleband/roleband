@@ -7,8 +7,8 @@ import { ASSISTANT_SETUP_PATH, DOORS_PATH } from "../../../routing/setupMode";
 import { agentAccessFixture, agentAppFixture, firstSetupStateFixture, scopeCatalogFixture } from "../../../test/fixtures";
 import { msg } from "../../../test/msg";
 import { ToastProvider } from "../../../ui";
-import { readSetupStash, forgetSetupStash } from "../setupStash";
-import { AssistantSetup, SetupDoors } from "./FirstSetup";
+import { keepSetupStash, readSetupStash, forgetSetupStash } from "../setupStash";
+import { AssistantSetup, SETUP_POLL_MS, SetupDoors } from "./FirstSetup";
 import { ROLE_QUESTIONS } from "../walk/walkModel";
 import { ANSWERS, FIELD_DOTS, linePosition, thinnedDots, type Answer } from "./setupView";
 
@@ -215,6 +215,92 @@ describe("the two doors", () => {
     ]);
   });
 
+  const ASSISTANT_SAID = firstSetupStateFixture(DECIDING, {
+    draft: {
+      track: ["technical"],
+      level: { now: "senior", aim: "staff" },
+      places: { include: ["uk"], exclude: [] },
+    },
+  });
+
+  it("goes nowhere after Back, though the assistant door was chosen just before", async () => {
+    let answer: (value: AgentAccessState) => void = () => {};
+    agentAccess.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    renderAt(DOORS_PATH);
+    await settle();
+    await userEvent.click(door(msg("profile-setup-door-assistant")));
+    await userEvent.click(screen.getByRole("button", { name: msg("profile-welcome-wizard-back") }));
+    expect(where()).toHaveTextContent("/welcome");
+    await act(async () => answer(access()));
+    expect(where()).toHaveTextContent("/welcome");
+  });
+
+  it("waits for the assistant's answers before opening the walk by hand", async () => {
+    let answer: (value: FirstSetupState) => void = () => {};
+    firstSetupState.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    renderAt(DOORS_PATH);
+    await userEvent.click(door(msg("profile-setup-door-hand")));
+    expect(screen.queryByTestId("where")).toBeNull();
+    await act(async () => answer(ASSISTANT_SAID));
+    await settle();
+    expect(JSON.parse(where().dataset.state!)).toEqual({ setupStep: "roles" });
+    expect([...readSetupStash().draft!.tracks]).toEqual(["technical"]);
+  });
+
+  it("stays on the doors with Try again when the answers cannot be read, and carries them on once they are", async () => {
+    // The read on arrival fails, and so does the one By hand asks again.
+    firstSetupState.mockRejectedValueOnce(new Error("offline")).mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue(ASSISTANT_SAID);
+    renderAt(DOORS_PATH);
+    await settle();
+    await userEvent.click(door(msg("profile-setup-door-hand")));
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent(msg("profile-setup-doors-read-failed"));
+    expect(screen.queryByTestId("where")).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: msg("common-try-again") }));
+    await settle();
+    expect(JSON.parse(where().dataset.state!)).toEqual({ setupStep: "roles" });
+    expect([...readSetupStash().draft!.locations]).toEqual(["uk"]);
+  });
+
+  it("stays on the doors with Try again when the places cannot be read for the walk", async () => {
+    firstSetupState.mockResolvedValue(ASSISTANT_SAID);
+    scopeCatalog.mockRejectedValueOnce(new Error("offline"));
+    renderAt(DOORS_PATH);
+    await settle();
+    await userEvent.click(door(msg("profile-setup-door-hand")));
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent(msg("profile-setup-doors-read-failed"));
+    expect(readSetupStash()).toEqual({});
+
+    await userEvent.click(screen.getByRole("button", { name: msg("common-try-again") }));
+    await settle();
+    expect(JSON.parse(where().dataset.state!)).toEqual({ setupStep: "roles" });
+    expect([...readSetupStash().draft!.tracks]).toEqual(["technical"]);
+  });
+
+  it("keeps the answers changed by hand when By hand is chosen again, and fills only what they left open", async () => {
+    firstSetupState.mockResolvedValue(ASSISTANT_SAID);
+    renderAt(DOORS_PATH);
+    await settle();
+    await userEvent.click(door(msg("profile-setup-door-hand")));
+    await settle();
+    // In the walk the person changes the kind of work and clears the places.
+    const walked = readSetupStash().draft!;
+    keepSetupStash({ draft: { ...walked, tracks: new Set(["management"]), answers: new Map([["management", "any"]]), locations: new Set() } });
+
+    renderAt(DOORS_PATH);
+    await settle();
+    const hands = screen.getAllByRole("button", { name: msg("profile-setup-door-hand") });
+    await userEvent.click(hands[hands.length - 1]);
+    await settle();
+    const kept = readSetupStash().draft!;
+    expect([...kept.tracks]).toEqual(["management"]);
+    expect([...kept.locations]).toEqual(["uk"]);
+    expect(kept.targetStage).toBe("staff");
+  });
+
   it("goes back to the sharing question, or leaves setup for later", async () => {
     renderAt(DOORS_PATH);
     await settle();
@@ -407,11 +493,20 @@ describe("setup in the assistant", () => {
   });
 
   it("hands over to the Board once the person says yes in the chat", async () => {
-    calling(DECIDING, 0);
-    firstSetupState.mockResolvedValue(firstSetupStateFixture([...ANSWERS], { minutes: 0, state: "finished" }));
-    renderAt(ASSISTANT_SETUP_PATH);
-    await settle();
-    expect(where().textContent).toBe("/");
+    vi.useFakeTimers();
+    try {
+      calling(DECIDING, 0);
+      renderAt(ASSISTANT_SETUP_PATH);
+      await settle();
+      expect(screen.queryByTestId("where")).toBeNull();
+      // The yes lands between two reads; the next one opens the Board.
+      firstSetupState.mockResolvedValue(firstSetupStateFixture([...ANSWERS], { minutes: 0, state: "finished" }));
+      await act(async () => { vi.advanceTimersByTime(SETUP_POLL_MS); });
+      await settle();
+      expect(where().textContent).toBe("/");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("goes back to the two doors", async () => {

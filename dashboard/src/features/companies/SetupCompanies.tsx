@@ -1,8 +1,9 @@
 import "./SetupCompanies.css";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, CompanyIcon, Icon } from "../../ui";
 import type { CompanyDiscoveryCompany } from "../../api";
 import { list as copyList } from "../../copy/format";
+import { commonTryAgain } from "../../copy/gen/common";
 import type { NamedCompany, SetupCompaniesProps } from "../../routing/setupMode";
 import { CompaniesDataProvider, useCompanies, useCompanyDirectory } from "./CompaniesData";
 import { FollowConfirmDialog } from "./CuratedList";
@@ -39,9 +40,12 @@ import {
    on this step with nothing followed.
 
    The companies the person named to their assistant are not asked again:
-   the step names them, and Start follows each one after the set's question,
-   asking first, one at a time, about each whose site needs the person's
-   agreement. A no to one of those leaves it unfollowed and goes on.
+   the step names them, and Start follows each one the set did not already
+   follow, after the set's question, asking first, one at a time, about each
+   whose site needs the person's agreement. A no to one of those leaves it
+   unfollowed and goes on. Setup goes on only once every follow has saved: a
+   failed one is said here and the step stays, and Start again follows what
+   is still unfollowed. With names to follow, Start waits for the register.
  */
 
 type Choice = "curated" | "listed" | "everything";
@@ -63,13 +67,17 @@ function namedRow(company: NamedCompany, known: readonly CompanyDiscoveryCompany
 }
 
 function SetupCompaniesBody({ footClassName, saving, onBack, onStart, keptChoice, onChoice, named = [] }: SetupCompaniesProps) {
-  const { resource, listAction, requestListAction, requestEverything, toggleCompany } = useCompanies();
+  const { resource, listAction, requestListAction, requestEverything, toggleCompany, busy, failures } = useCompanies();
   const { status } = useCompanyDirectory();
   const [chosen, setChosen] = useState<Choice>(() => (keptChoice && CHOICES.includes(keptChoice) ? keptChoice as Choice : "curated"));
   // Which question is open: the set's, or one named company's agreement.
   const [asking, setAsking] = useState<"set" | "named" | null>(null);
   // The named companies still to ask about, in the order named.
   const toAsk = useRef<CompanyDiscoveryCompany[]>([]);
+  // Every question answered: setup goes on once the writes it started have
+  // saved. The failures already on screen when it began are not this Start's.
+  const [finishing, setFinishing] = useState<ReadonlySet<string> | null>(null);
+  const [failed, setFailed] = useState<string[]>([]);
 
   const state = resource.data ?? null;
   const followed = state?.companies.filter((company) => company.enabled) ?? [];
@@ -86,23 +94,37 @@ function SetupCompaniesBody({ footClassName, saving, onBack, onStart, keptChoice
     const next = toAsk.current.shift();
     if (!next) {
       setAsking(null);
-      void onStart();
+      setFinishing(new Set(failures.map((failure) => failure.key)));
       return;
     }
     setAsking("named");
     toggleCompany(next);
   };
 
+  useEffect(() => {
+    if (finishing === null || busy.size > 0) return;
+    const fresh = failures.filter((failure) => !finishing.has(failure.key));
+    setFinishing(null);
+    if (fresh.length > 0) {
+      setFailed(fresh.map((failure) => failure.text));
+      return;
+    }
+    void onStart();
+  }, [finishing, busy, failures, onStart]);
+
   // Those that need no agreement are followed at once; each that does is
-  // asked about in turn, and Start goes on after the last answer.
-  const followNamed = () => {
-    const waiting = awaitingConsent(unfollowedNamed);
-    for (const company of unfollowedNamed) if (!waiting.includes(company)) toggleCompany(company);
+  // asked about in turn, and Start goes on once the last is answered and
+  // saved. `covered` are the companies the set's yes follows already.
+  const followNamed = (covered: ReadonlySet<string> = new Set()) => {
+    const left = unfollowedNamed.filter((company) => !covered.has(company.slug));
+    const waiting = awaitingConsent(left);
+    for (const company of left) if (!waiting.includes(company)) toggleCompany(company);
     toAsk.current = waiting;
     askNext();
   };
 
   const start = () => {
+    setFailed([]);
     if (choice === "everything") {
       setAsking("set");
       requestEverything();
@@ -122,7 +144,7 @@ function SetupCompaniesBody({ footClassName, saving, onBack, onStart, keptChoice
       return;
     }
     setAsking(null);
-    if (yes) followNamed();
+    if (yes) followNamed(new Set(listedCompanies(state).filter((company) => !followedSlugs.has(company.slug)).map((company) => company.slug)));
   };
 
   const options: { id: Choice; label: string; detail: string | null; available: boolean }[] = [
@@ -169,7 +191,13 @@ function SetupCompaniesBody({ footClassName, saving, onBack, onStart, keptChoice
           {companiesSetupNamed({ names: copyList(unfollowedNamed.map((company) => company.display)) })}
         </p>
       )}
-      {resource.error && !state && <p className="setup-companies-note" role="status">{companiesSetupLoadFailed()}</p>}
+      {resource.error && !state && (
+        <p className="setup-companies-note" role="status">
+          {companiesSetupLoadFailed()}
+          {named.length > 0 && <Button variant="link" onClick={resource.retry}>{commonTryAgain()}</Button>}
+        </p>
+      )}
+      {failed.map((text) => <p key={text} className="setup-companies-note" role="alert">{text}</p>)}
 
       <fieldset className="setup-companies-choice">
         <legend className="sr-only">{companiesSetupChoiceAria()}</legend>
@@ -199,7 +227,11 @@ function SetupCompaniesBody({ footClassName, saving, onBack, onStart, keptChoice
 
       <footer className={footClassName}>
         <Button variant="ghost" onClick={onBack}>{companiesSetupBack()}</Button>
-        <Button variant="primary" onClick={start} disabled={saving || asking !== null}>
+        <Button
+          variant="primary"
+          onClick={start}
+          disabled={saving || asking !== null || finishing !== null || (named.length > 0 && !state)}
+        >
           {companiesSetupStart({ choice: saving ? "yes" : "no" })}
         </Button>
       </footer>

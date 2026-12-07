@@ -84,7 +84,8 @@
    their shape in system colours (docs/ui.md › Forced colours). The field and
    the arrow are the pattern's (patterns/assistantInvite). */
 @media (forced-colors: active) {
-  .picks-picture-bar {
+  .picks-picture-bar,
+  .picks-picture-bar.is-title {
     forced-color-adjust: none;
     background: CanvasText;
   }

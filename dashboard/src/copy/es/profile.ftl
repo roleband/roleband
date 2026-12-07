@@ -472,6 +472,7 @@ profile-stage-dimmer-see-every-company = Ver todas las empresas
 profile-suggestions-companies-you-follow = empresas de { $sectors } que sigues
 
 profile-setup-doors-line = Dos caminos al mismo radar. Puedes cambiar cualquier respuesta más tarde en Perfil.
+profile-setup-doors-read-failed = No se pudieron cargar las respuestas que guardó tu asistente. Inténtalo de nuevo.
 profile-setup-doors-question = ¿Cuál debería ser tu próximo trabajo?
 profile-setup-door-assistant = Con tu asistente
 profile-setup-door-assistant-line = Di lo que buscas con tus propias palabras. Tu asistente lo convierte en tu radar.

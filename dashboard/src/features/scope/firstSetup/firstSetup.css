@@ -33,6 +33,13 @@
   max-width: 64ch;
 }
 
+/* By hand could not read what an assistant saved: said under the doors, with Try again. */
+.setup-doors-failed {
+  margin: var(--app-space-3) 0 0;
+  text-align: center;
+  color: var(--app-text-muted);
+}
+
 .setup-doors {
   width: 100%;
   display: grid;
@@ -417,6 +424,7 @@
   box-sizing: border-box;
   width: max-content;
   max-width: calc(var(--setup-funnel-room) - var(--app-space-2));
+  white-space: pre-line;
   padding: var(--app-space-1) var(--app-space-2);
   border: 1px solid var(--app-border-strong);
   border-radius: var(--app-radius-sm);

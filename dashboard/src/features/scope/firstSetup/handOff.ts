@@ -63,6 +63,33 @@ export function handOff(state: FirstSetupState, catalog: ScopeCatalog): SetupSta
   return stash;
 }
 
+/** What the walk keeps after a hand-off: the answers it holds already win,
+ *  as the person gave them by hand after the assistant's; the assistant's
+ *  fill what the walk left open. An answer the walk holds: a kind of work, a
+ *  level, a place, a world narrowed or ruled out, a pay floor, a companies
+ *  choice. */
+export function carryOn(kept: SetupStash, imported: SetupStash, catalog: ScopeCatalog): SetupStash {
+  const mine = kept.draft;
+  const theirs = imported.draft;
+  if (!mine || !theirs) return { ...imported, ...kept, draft: mine ?? theirs };
+  const everyWorld = catalog.domains.length;
+  const worldHeld = mine.excluded.size > 0 || (mine.domains.size > 0 && mine.domains.size < everyWorld);
+  const draft: ScopeSelection = {
+    ...theirs,
+    ...(mine.tracks.size > 0 ? { roles: mine.roles, tracks: mine.tracks, answers: mine.answers } : {}),
+    ...(mine.experienceStage !== null ? { experienceStage: mine.experienceStage, targetStage: mine.targetStage, bands: mine.bands } : {}),
+    ...(mine.locations.size > 0 ? { locations: mine.locations, excepted: mine.excepted } : {}),
+    ...(worldHeld ? { domains: mine.domains, excluded: mine.excluded } : {}),
+    includeUnstatedLevel: mine.includeUnstatedLevel,
+  };
+  return {
+    ...imported,
+    draft,
+    ...(kept.floor !== undefined ? { floor: kept.floor } : {}),
+    ...(kept.companies !== undefined ? { companies: kept.companies } : {}),
+  };
+}
+
 /** The cities the draft names, for the catalog read that prices them. */
 export function draftCities(state: FirstSetupState): string[] {
   const places = state.draft.places;
@@ -87,7 +114,8 @@ export function radarValues(state: FirstSetupState, catalog: ScopeCatalog): Part
   const out: Partial<Record<StepId, string>> = {};
   for (const { step, answer } of FUNNEL) {
     if (!state.saved.includes(answer)) continue;
-    out[step] = step === "subjects" ? said.subjects.join(", ") : said[step];
+    // The world's two rows (wanted, ruled out) each on a line of their own, as the Summary shows them.
+    out[step] = step === "subjects" ? said.subjects.join("\n") : said[step];
   }
   return out;
 }

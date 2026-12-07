@@ -55,12 +55,14 @@
     forced-color-adjust: none;
   }
 
-  .walk-pyramid-funnel-open {
+  .walk-pyramid-funnel-open,
+  .walk-pyramid-funnel.is-small .walk-pyramid-funnel-open {
     fill: Canvas;
     stroke: CanvasText;
   }
 
   .walk-pyramid-funnel-fill {
     fill: Highlight;
+    stroke: CanvasText;
   }
 }

@@ -35,6 +35,7 @@ import {
   profileSetupDoorHandTime,
   profileSetupDoorsLine,
   profileSetupDoorsQuestion,
+  profileSetupDoorsReadFailed,
   profileSetupLater,
   profileSetupRadarCard,
   profileSetupReachCaption,
@@ -65,12 +66,13 @@ import {
   forgetSetupProbe,
 } from "../../../routing/setupMode";
 import { AssistantMark, Button, CopyField, Icon, Msg } from "../../../ui";
-import { keepSetupStash } from "../setupStash";
+import { commonTryAgain } from "../../../copy/gen/common";
+import { keepSetupStash, readSetupStash } from "../setupStash";
 import { useSetupZoom } from "../setupZoom";
 import { SHARING_REVIEW } from "../sharingReview";
 import { RadarPyramid } from "../walk/RadarPyramid";
 import { STEPS } from "../walk/walkSteps";
-import { draftCities, handOff, radarValues } from "./handOff";
+import { carryOn, draftCities, handOff, radarValues } from "./handOff";
 import {
   ANSWERS,
   FIELD_DOTS,
@@ -121,6 +123,18 @@ export function SetupDoors() {
   const setup = useAsyncResource((signal) => api.firstSetupState(signal), []);
   const view = doorsView(setup.data ?? null);
   const [leaving, setLeaving] = useState(false);
+  // By hand was chosen before the read of what an assistant saved answered.
+  const [handWaits, setHandWaits] = useState(false);
+  const [handFailed, setHandFailed] = useState(false);
+  // A choice still on its way when the person leaves the doors goes nowhere.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => { here.current = false; };
+  }, []);
+  const go = useCallback((path: string, options?: { state: unknown }) => {
+    if (here.current) navigate(path, options);
+  }, [navigate]);
 
   // Choosing the assistant lets assistant apps connect and make the setup's
   // changes; a refusal leaves its switch on the next screen.
@@ -130,25 +144,51 @@ export function SetupDoors() {
     api.agentAccess()
       .then((access) => (setupRefused(access) ? allowSetup(access) : access))
       .catch(() => null)
-      .finally(() => navigate(ASSISTANT_SETUP_PATH));
+      .finally(() => go(ASSISTANT_SETUP_PATH));
   };
   // By hand carries on from what an assistant saved: the walk keeps its
-  // answers in the setup stash, so they are written there, and the walk opens
-  // on the first step they leave open.
-  const byHand = () => {
-    const state = setup.data;
-    const saved = state ? savedAnswers(state) : [];
-    if (!state || saved.length === 0) {
-      navigate(SETUP_PATH);
+  // answers in the setup stash, so they are written there, beside the ones
+  // the walk holds already, and the walk opens on the first step they leave
+  // open. It goes only once they are written: a failed read stays here with
+  // Try again, so no saved answer is dropped on the way.
+  const handOver = useCallback((state: FirstSetupState) => {
+    const saved = savedAnswers(state);
+    if (saved.length === 0) {
+      go(SETUP_PATH);
       return;
     }
-    if (leaving) return;
     setLeaving(true);
     api.scopeCatalog(draftCities(state))
-      .then((catalog) => keepSetupStash(handOff(state, catalog)))
-      .catch(() => { /* the walk opens blank, as it would without an assistant */ })
-      .finally(() => navigate(SETUP_PATH, { state: { setupStep: firstOpenStep(saved) } }));
+      .then((catalog) => {
+        keepSetupStash(carryOn(readSetupStash(), handOff(state, catalog), catalog));
+        go(SETUP_PATH, { state: { setupStep: firstOpenStep(saved) } });
+      })
+      .catch(() => {
+        if (!here.current) return;
+        setLeaving(false);
+        setHandFailed(true);
+      });
+  }, [go]);
+  const byHand = () => {
+    if (leaving) return;
+    setHandFailed(false);
+    if (setup.data) {
+      handOver(setup.data);
+      return;
+    }
+    if (setup.error) setup.retry();
+    setHandWaits(true);
   };
+  useEffect(() => {
+    if (!handWaits) return;
+    if (setup.data) {
+      setHandWaits(false);
+      handOver(setup.data);
+    } else if (setup.error) {
+      setHandWaits(false);
+      setHandFailed(true);
+    }
+  }, [handWaits, setup.data, setup.error, handOver]);
 
   return (
     <main className="main settings-view welcome-main setup-first">
@@ -162,6 +202,12 @@ export function SetupDoors() {
           <AssistantDoor view={view.assistant} onChoose={withAssistant} />
           <HandDoor view={view.hand} onChoose={byHand} />
         </div>
+        {handFailed && (
+          <p className="setup-doors-failed" role="alert">
+            {profileSetupDoorsReadFailed()}
+            <Button variant="link" onClick={byHand}>{commonTryAgain()}</Button>
+          </p>
+        )}
       </section>
     </main>
   );

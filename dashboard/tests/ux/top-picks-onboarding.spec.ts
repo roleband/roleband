@@ -388,9 +388,11 @@ test.describe("layout", () => {
         dot: style(".invite-dots > i:not(.is-lit)").backgroundColor,
         lit: style(".invite-dots > i.is-lit").boxShadow,
         bar: style(".picks-picture-bar").backgroundColor,
+        title: style(".picks-picture-bar.is-title").backgroundColor,
         arrow: style(".invite-arrow").stroke,
       };
     });
+    expect(paint.title, "the title bar paints the system ink, as the other bars do").toBe(paint.bar);
     const blank = (color: string) => color === paint.ground || color === "rgba(0, 0, 0, 0)" || color === "transparent";
     expect(blank(paint.dot), `a dot paints ${paint.dot} on ${paint.ground}`).toBe(false);
     expect(blank(paint.bar), `a bar paints ${paint.bar} on ${paint.ground}`).toBe(false);

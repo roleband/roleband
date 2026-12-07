@@ -491,6 +491,31 @@ test("first-run setup is dark even for a light theme, and the theme comes back a
   expect(await page.evaluate(() => localStorage.getItem("theme"))).toBe("light");
 });
 
+/* A reload on a page under the welcome (the doors, the assistant screen)
+   paints dark on the plain ground from its first frame, as the welcome does,
+   for a person who chose light. */
+test("a reload on the setup doors paints them dark from the first frame", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("theme", "light");
+    const first = window as unknown as { firstTheme?: string; firstGround?: string | null };
+    new MutationObserver((records, observer) => {
+      const html = records[0].target as Element;
+      first.firstTheme = html.getAttribute("data-theme") ?? "";
+      first.firstGround = html.getAttribute("data-ground");
+      observer.disconnect();
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-theme"] });
+  });
+  await install(page, FRESH);
+  await page.goto("/welcome/setup");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  // What the boot script set, before the app ran.
+  const first = await page.evaluate(() => {
+    const seen = window as unknown as { firstTheme?: string; firstGround?: string | null };
+    return { theme: seen.firstTheme, ground: seen.firstGround };
+  });
+  expect(first).toEqual({ theme: "dark", ground: "plain" });
+});
+
 /* The planet turns when the reader drags it, and only when they grab the
    planet itself. Reduced motion holds one frame, so pictures compare. */
 test("the welcome planet holds still under reduced motion and turns when dragged", async ({ page, isMobile }) => {
