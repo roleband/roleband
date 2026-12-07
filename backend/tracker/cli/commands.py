@@ -502,7 +502,9 @@ def read_input(source: str, *, stdin: Any = None, limit: int = MAX_INPUT_BYTES) 
         mib = f"{limit / (1024 * 1024):.1f}".removesuffix(".0")
         raise ClientError("invalid_arguments", f"--input is larger than the engine accepts here ({mib} MiB).")
     try:
-        document = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique)
+        # Windows PowerShell 5.1 starts what it pipes to a program, and Out-File starts a file,
+        # with a UTF-8 byte order mark; it is not part of the JSON.
+        document = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=_unique)
     except (UnicodeDecodeError, ValueError):
         raise ClientError("invalid_arguments", "--input is not one JSON object with unique keys in UTF-8.") from None
     if not isinstance(document, dict):
