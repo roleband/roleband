@@ -160,7 +160,8 @@ class KnownFromFirstSetup(Shape):
 
     #: First setup ended in the chat: the assistant started the radar.
     started: bool
-    #: The place question was answered: where, and remote, hybrid or on-site.
+    #: Where the person would work, and remote, hybrid or on-site, were
+    #: answered. First setup never asks whether they would move.
     places_answered: bool
     #: Remote, hybrid or on-site, as said; null when nothing was said.
     work_modes: list[str] | None = Field(json_schema_extra=_CODE)

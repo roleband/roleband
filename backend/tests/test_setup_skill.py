@@ -423,9 +423,12 @@ def _offer_faults(skill: str) -> list[str]:
     return faults
 
 
-def _asked_again_in_top_picks(top_picks_setup: str) -> list[str]:
-    """Top picks' place and pay questions are the ones first setup asks; its
-    branch for a person arriving from first setup skips exactly those steps."""
+def _first_setup_faults(top_picks_setup: str) -> list[str]:
+    """First setup asks the pay question, where the person would work and
+    whether remote, hybrid or on-site; it never asks whether they would move.
+    Top picks' branch for a person arriving from it skips exactly what it
+    asked: the pay step whole, and only the remote-or-office half of the
+    place step, so the move question is still asked."""
     situation = _section(top_picks_setup, "## `situation`")
     branch = _words(_section(top_picks_setup, "## Opening").split("### Starting fresh", 1)[0])
 
@@ -433,11 +436,15 @@ def _asked_again_in_top_picks(top_picks_setup: str) -> list[str]:
         item = next(item for item in re.split(r"^(?=\d+\. )", situation, flags=re.MULTILINE) if question in _words(item))
         return item.split(".", 1)[0]
 
-    asked = []
-    for question in ("Would you move for the right job?", "Roughly what do you earn now"):
-        if f"skip step {number(question)}" not in branch:
-            asked.append(question)
-    return asked
+    pay, place = number("Roughly what do you earn now"), number("Would you move for the right job?")
+    faults = []
+    if f"skip step {pay}" not in branch:
+        faults.append("the pay question is asked again")
+    if f"skip step {place}" in branch:
+        faults.append("the move question is skipped")
+    if f"ask step {place} without its remote-or-office half" not in branch:
+        faults.append("the remote-or-office question is asked again")
+    return faults
 
 
 def test_the_opening_leads_with_the_next_job_and_offers_a_cv_only_in_passing():
@@ -475,7 +482,10 @@ def test_top_picks_is_offered_in_the_same_chat():
     assert _offer_faults(later) == ["the offer waits for another message"]
 
 
-def test_top_picks_skips_the_questions_first_setup_asked():
-    assert _asked_again_in_top_picks(TOP_PICKS_SETUP) == []
-    renumbered = TOP_PICKS_SETUP.replace("skip step 4", "skip step 5")
-    assert _asked_again_in_top_picks(renumbered) == ["Would you move for the right job?"]
+def test_top_picks_skips_what_first_setup_asked_and_asks_what_it_did_not():
+    assert _first_setup_faults(TOP_PICKS_SETUP) == []
+    whole = re.sub(r"ask\s+step\s+4\s+without\s+its\s+remote-or-office\s+half", "skip step 4", TOP_PICKS_SETUP)
+    assert whole != TOP_PICKS_SETUP
+    assert _first_setup_faults(whole) == ["the move question is skipped", "the remote-or-office question is asked again"]
+    renumbered = TOP_PICKS_SETUP.replace("skip step 3", "skip step 5")
+    assert _first_setup_faults(renumbered) == ["the pay question is asked again"]

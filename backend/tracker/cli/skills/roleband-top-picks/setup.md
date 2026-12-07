@@ -309,8 +309,10 @@ and still skip what was answered.
   saved: take the `background` step as written. When one was saved in their
   own words and is not confirmed yet, show it as `background` says and ask
   "Anything wrong or out of date?"; ask nothing else about their work.
-- At `situation`, `places_answered` true means where and how they would work
-  were asked and answered: skip step 4. Save `work_mode` from `work_modes`
+- At `situation`, `places_answered` true means where they would work and
+  whether remote, hybrid or on-site were asked and answered: ask step 4
+  without its remote-or-office half. Whether they would move, and where they
+  are based, were never asked there. Save `work_mode` from `work_modes`
   when it holds one mode; with more than one, leave `work_mode` empty and keep
   their words ("remote or hybrid") in `keep`. `pay_answered` true means the
   pay question was asked: skip step 3. The number is `data.known.pay_floor`,
