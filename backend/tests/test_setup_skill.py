@@ -357,3 +357,120 @@ def test_the_sentences_first_setup_hands_the_person_carry_a_phrase_the_skill_ans
     assert "RoleBand" in connected and radar in connected, connected
     whole = _message(locale, "profile.ftl", "profile-setup-assistant-sentence")
     assert "`roleband connect --apply`" in whole and radar in whole, whole
+
+
+# --------------------------------------------------------------------------- #
+# The conversation as the person hears it. Each rule is a function over the
+# file's text, checked on the file and on a plausible way of breaking it.
+# --------------------------------------------------------------------------- #
+
+_CV_DEMAND = re.compile(r"\b(share|send|upload|attach|paste|give me|i need) (me )?(your|a) cv\b", re.IGNORECASE)
+
+
+def _opening_faults(skill: str) -> list[str]:
+    """The opening leads with what the person wants next, and a CV comes up
+    only after that question, as a shortcut they may take."""
+    said = re.findall(r'^"(.*?)(?:"$|$)|\*\*(.+?)\*\*', _section(skill, "## The opening"), re.MULTILINE | re.DOTALL)
+    speech = _words(" ".join(part for pair in said for part in pair))
+    faults = []
+    question = speech.find("What kind of work do you do, and what should the next job be?")
+    cv = speech.find("CV")
+    if question < 0:
+        faults.append("no question about the work and the next job")
+    if cv >= 0 and (question < 0 or cv < question):
+        faults.append("the CV comes up before the question")
+    if _CV_DEMAND.search(_words(skill)):
+        faults.append("a CV is asked for")
+    return faults
+
+
+_GATES = ("Only when", "Whatever the answers so far left open", "Once")
+
+
+def _ungated_questions(skill: str) -> list[str]:
+    """Every question first setup asks names when it is asked, so nothing the
+    person already said is asked again."""
+    items = re.split(r"^\d+\. ", _section(skill, "## The questions"), flags=re.MULTILINE)[1:]
+    assert len(items) == 4, items
+    return [item.split("\n", 1)[0] for item in items if not _words(item).startswith(_GATES)]
+
+
+def _started_before_the_yes(skill: str) -> bool:
+    """The radar is shown, from a dry run, and approved before anything starts it."""
+    starts = [match.start() for match in re.finditer(r"`roleband radar start (?!--dry-run)", skill)]
+    dry_run = skill.find("`roleband radar start --dry-run")
+    question = skill.find("**Shall I start the scan?**")
+    return not starts or dry_run < 0 or question < 0 or min(starts) < max(dry_run, question)
+
+
+def _offer_faults(skill: str) -> list[str]:
+    after = _words(_section(skill, "## After the yes"))
+    offer = re.search(r"\*\*(.+?)\*\*", after)
+    faults = []
+    if "in the same message" not in after:
+        faults.append("the offer waits for another message")
+    if offer is None or not offer.group(1).endswith("?"):
+        faults.append("no offer is put to the person")
+    if "none of that comes up again" not in after:
+        faults.append("the offer does not say what will not be asked again")
+    if "`roleband picks status --json`" not in after:
+        faults.append("no hand-over to top picks")
+    return faults
+
+
+def _asked_again_in_top_picks(top_picks_setup: str) -> list[str]:
+    """Top picks' place and pay questions are the ones first setup asks; its
+    branch for a person arriving from first setup skips exactly those steps."""
+    situation = _section(top_picks_setup, "## `situation`")
+    branch = _words(_section(top_picks_setup, "## Opening").split("### Starting fresh", 1)[0])
+
+    def number(question: str) -> str:
+        item = next(item for item in re.split(r"^(?=\d+\. )", situation, flags=re.MULTILINE) if question in _words(item))
+        return item.split(".", 1)[0]
+
+    asked = []
+    for question in ("Would you move for the right job?", "Roughly what do you earn now"):
+        if f"skip step {number(question)}" not in branch:
+            asked.append(question)
+    return asked
+
+
+def test_the_opening_leads_with_the_next_job_and_offers_a_cv_only_in_passing():
+    assert _opening_faults(SKILL) == []
+    demanding = SKILL.replace("**What kind of work do you do", "**Please share your CV first. What kind of work do you do")
+    assert _opening_faults(demanding) == ["the CV comes up before the question", "a CV is asked for"]
+
+
+def test_every_question_says_when_it_is_asked_so_nothing_said_is_asked_again():
+    assert _ungated_questions(SKILL) == []
+    eager = SKILL.replace("4. Only when nothing said so far names a company or a kind of place:\n", "4. Then ask:\n")
+    assert eager != SKILL
+    assert _ungated_questions(eager) == ["Then ask:"]
+
+
+def test_what_the_person_said_in_passing_or_saved_is_never_asked():
+    stand = _words(_section(SKILL, "## Where things stand"))
+    assert "Never ask again what is saved" in stand
+    assert "`data.said` holds what the person already said in passing. Never ask it again." in stand
+    companies = _words(_section(SKILL, "## Companies"))
+    assert companies.startswith("## Companies Use what you heard. Never ask them to choose between sets.")
+
+
+def test_the_radar_is_shown_for_a_yes_before_it_starts():
+    assert not _started_before_the_yes(SKILL)
+    approve, start = _section(SKILL, "## The radar to approve"), _section(SKILL, "## Starting")
+    hasty = SKILL.replace(approve, "").replace(start, start + approve)
+    assert _started_before_the_yes(hasty)
+
+
+def test_top_picks_is_offered_in_the_same_chat():
+    assert _offer_faults(SKILL) == []
+    after = _section(SKILL, "## After the yes")
+    later = SKILL.replace(after, after.replace("Then offer top picks in the same message:", "Then wait. When they come back, offer top picks:"))
+    assert _offer_faults(later) == ["the offer waits for another message"]
+
+
+def test_top_picks_skips_the_questions_first_setup_asked():
+    assert _asked_again_in_top_picks(TOP_PICKS_SETUP) == []
+    renumbered = TOP_PICKS_SETUP.replace("skip step 4", "skip step 5")
+    assert _asked_again_in_top_picks(renumbered) == ["Would you move for the right job?"]
