@@ -83,6 +83,20 @@ def bundle_identity(root, channel, rehearsal=False):
     return path
 
 
+def missing_files(python, resources):
+    """What the bundle lacks of what an assistant and the browser read from it, as the bundled engine's own
+    `bundle_probe.missing_files` names it: every skill `roleband connect` installs, the command's operations
+    index and the dashboard's shell. Asked of the bundle's interpreter and engine, so the list is the one the
+    installed command reads."""
+    script = ("import json, sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); "
+              "from tracker.supervisor.bundle_probe import missing_files; "
+              "print(json.dumps(missing_files(Path(sys.argv[1]), Path(sys.argv[2]))))")
+    result = subprocess.run([str(python), "-I", "-B", "-c", script, str(resources / "engine"),
+                             str(resources / "dashboard")], check=True, capture_output=True, text=True,
+                            env=dict(os.environ, PYTHONUTF8="1"))
+    return json.loads(result.stdout)
+
+
 def assemble(destination, cache, trial_id=None, channel="trial", rehearsal=False):
     if sys.platform != "win32":
         raise ValueError("Build Windows bundles on Windows")
@@ -154,6 +168,8 @@ def assemble(destination, cache, trial_id=None, channel="trial", rehearsal=False
         env.pop(name, None)
     # Installing a checked extension only writes immutable runtime resources.
     run(python, "-m", "scripts.install_pg_contrib", cwd=engine, env=env)
+    if missing := missing_files(python, resources):
+        raise ValueError("The bundle lacks files assistants or the browser read: " + ", ".join(missing))
     if clean_revision(ROOT) != revision:
         raise ValueError("The checkout changed during assembly; assemble again from one commit")
     metadata = {**pin, "version": version, "source_revision": revision, "dirty_paths": [],

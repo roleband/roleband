@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from assemble import bundle_identity, clean_revision
+from assemble import ROOT, bundle_identity, clean_revision, missing_files
 from identity import FEED, PACKAGE_NAME, PUBLISHER, REHEARSAL_FEED
 
 PACKAGE = Path(__file__).resolve().parents[1] / "Package.ps1"
@@ -142,6 +142,37 @@ class BundleIdentityTests(unittest.TestCase):
         (self.root / "launcher/windows/trial-identity.json").write_text("{}")
         with self.assertRaisesRegex(ValueError, "damaged"):
             bundle_identity(self.root, "trial")
+
+
+class MissingFilesTests(unittest.TestCase):
+    # Assembly copies whole folders, so the check that matters reads the bundle itself:
+    # a skill missing from it would fail only when a person connects an assistant.
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.resources = Path(self.directory.name) / "Resources"
+        shutil.copytree(ROOT / "backend/tracker", self.resources / "engine/tracker",
+                        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        (self.resources / "dashboard").mkdir()
+        (self.resources / "dashboard/index.html").write_text("<!doctype html>")
+
+    def tearDown(self):
+        self.directory.cleanup()
+
+    def test_a_bundle_with_every_file_assistants_read_passes(self):
+        self.assertEqual(missing_files(sys.executable, self.resources), [])
+
+    def test_a_missing_skill_operations_index_or_dashboard_page_is_named(self):
+        cli = self.resources / "engine/tracker/cli"
+        shutil.rmtree(cli / "skills/roleband-setup")
+        (cli / "skills/roleband-top-picks/judging.md").unlink()
+        (cli / "operations.json").unlink()
+        (self.resources / "dashboard/index.html").unlink()
+        self.assertEqual(missing_files(sys.executable, self.resources), [
+            str(cli / "skills/roleband-top-picks/judging.md"),
+            str(cli / "skills/roleband-setup/SKILL.md"),
+            str(cli / "operations.json"),
+            str(self.resources / "dashboard/index.html"),
+        ])
 
 
 @unittest.skipUnless(sys.platform == "win32", "Package.ps1 runs on Windows")

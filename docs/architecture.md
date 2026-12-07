@@ -253,7 +253,9 @@ read `launcher/windows/contracts/engine-alerts.json`.
 
 `launcher/windows/Tools/assemble.py` builds a bundle from one clean commit: it
 refuses local changes, builds the dashboard itself and records the revision, so
-every bundled byte traces to that commit. A pinned standalone Python and hashed
+every bundled byte traces to that commit. It refuses a bundle whose engine lacks a skill
+`roleband connect` installs, the command's operations index or the dashboard's
+shell, as the Mac bundle probe does. A pinned standalone Python and hashed
 Windows wheels keep development Python out of the runtime layout. A bundle names
 one channel. A trial (`trial.json`) runs synthetic data with network jobs off in
 its own `LocalAppData\RoleBandTrials` folder and never opens installed data. It

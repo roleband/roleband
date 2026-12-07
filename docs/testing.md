@@ -166,7 +166,8 @@ Check generated native
 copy with `node dashboard/scripts/export-launcher-copy.mjs --windows --check`.
 Packaging tool changes run `python -m unittest discover -s launcher/windows/Tools -p "test_*.py"`:
 assembly refuses tracked edits, untracked files and ignored files in the engine
-sources, a release identity that is not RoleBand's own package and publisher on the
+sources, a bundle that lacks a skill `roleband connect` installs, the command's operations
+index or the dashboard's shell, a release identity that is not RoleBand's own package and publisher on the
 shared feed with a spare key, and a trial identity for that feed or another package,
 and never gives a trial the release identity. `runtime-lock.txt` must agree, name for
 name and version for version, with `backend/requirements.txt` and
