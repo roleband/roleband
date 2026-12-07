@@ -77,7 +77,7 @@ export const ROUTE_COMPONENTS: Record<string, Screen> = {
   "/features": preloadable(() => import("./features/menu/FeaturesScreen").then((m) => ({ default: m.FeaturesScreen }))),
 };
 
-/** The routes outside the tab table. The position overlay is lazy too — it
+/** The routes outside the tab table. The position overlay is lazy too: it
  *  is the largest single screen (comp panels, requirements, lineage, twins) and
  *  it opens over a page that is already painted, so its chunk arrives during a
  *  transition the reader is already watching. */
