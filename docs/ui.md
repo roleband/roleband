@@ -1245,7 +1245,9 @@ assistant screen. When no assistant is found on the computer
 what it needs in place of the time, since the search can miss one. Once an
 assistant has saved answers, both doors say so, and By hand carries them into
 the walk through the setup stash (`firstSetup/handOff.ts`), the companies named
-among them, and opens on the first step they leave open.
+among them, and opens on the first step they leave open. A discipline saved as
+one family of a Discipline card (Engineering Management of Engineers) shows that
+card partly chosen, its hint naming the family, and a click takes the card whole.
 
 **The assistant screen** (`/welcome/assistant`) is the
 [Onboarding](#onboarding) pattern with two steps: one sentence to say, then the

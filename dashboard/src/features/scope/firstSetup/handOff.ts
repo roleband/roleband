@@ -2,8 +2,8 @@ import type { FirstSetupState, PayFloor, ScopeCatalog } from "../../../api";
 import { INCLUDE_UNSTATED_LEVEL_DEFAULT } from "../scopeCells";
 import type { ScopeSelection } from "../scopeDraftModel";
 import type { SetupStash } from "../setupStash";
-import { domainName, roleName } from "../../../copy/vocab";
-import { ROLE_QUESTIONS, isTrackSlug, linesFrom, namedThenCounted, projectAnswers, rowsPicked, tunedFor, type AnswerRoles, type Answers } from "../walk/walkModel";
+import { domainName } from "../../../copy/vocab";
+import { ROLE_QUESTIONS, isTrackSlug, linesFrom, projectAnswers, tunedFor, type AnswerRoles } from "../walk/walkModel";
 import type { StepId } from "../walk/walkSteps";
 import { FUNNEL } from "./setupView";
 
@@ -87,26 +87,8 @@ export function radarValues(state: FirstSetupState, catalog: ScopeCatalog): Part
   const out: Partial<Record<StepId, string>> = {};
   for (const { step, answer } of FUNNEL) {
     if (!state.saved.includes(answer)) continue;
-    out[step] = step === "subjects" ? said.subjects.join(", ")
-      : step === "roles" ? rolesSaid(selection.answers, said.roles)
-      : said[step];
+    out[step] = step === "subjects" ? said.subjects.join(", ") : said[step];
   }
   return out;
 }
 
-/** The roles level's value. The walk ticks whole rows, but a discipline the
- *  assistant saved can be one family of a row ("Engineering Management" of
- *  Engineers), which the walk's phrase cannot name and would call any role.
- *  Then each family outside a whole row is named on its own. */
-function rolesSaid(answers: Answers | null, phrase: string): string {
-  const rows: string[] = [];
-  const loose: string[] = [];
-  for (const [track, roles] of answers ?? []) {
-    if (roles === "any" || !isTrackSlug(track)) continue;
-    const picked = rowsPicked(track, roles);
-    const covered = new Set(picked.flatMap((row) => row.families));
-    rows.push(...picked.map((row) => row.label));
-    loose.push(...[...roles].filter((family) => !covered.has(family)).map(roleName));
-  }
-  return loose.length === 0 ? phrase : namedThenCounted([...new Set([...rows, ...loose])], "or");
-}

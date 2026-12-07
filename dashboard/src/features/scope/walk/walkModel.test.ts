@@ -8,7 +8,7 @@ import {
   childNoun, childState, coveredBy, exceptedIn, exceptPhrase, exceptionsUnder, membersPhrase, unionOf, withChildPlaces,
   withChildToggled,
   domainsOf, excludedOf, interestsRows, joinOr, levelPhrase, linesFrom, namedThenCounted, placeProse, projectAnswers, reachesOf,
-  rowOn, rowsPicked, sameAnswers, wherePhrase, whichRolesPhrase, withAnswer, withBase, withLine, withReach, withRow, withoutBase, withoutLine,
+  rowOn, rowPart, rowsPicked, sameAnswers, wherePhrase, whichRolesPhrase, withAnswer, withBase, withLine, withReach, withRow, withoutBase, withoutLine,
   type AnswerRoles, type TrackSlug,
 } from "./walkModel";
 import { buildScopeIndex, countUnderScope, type ScopeAxesSelection } from "../scopeCells";
@@ -520,6 +520,21 @@ describe("the sentence", () => {
     // Every answer narrowed: two named, the rest counted.
     const every = new Map<string, AnswerRoles>(TRACK_SLUGS.map((track) => [track, families(track, 2)]));
     expect(whichRolesPhrase(every)).toMatch(/^engineers, designers, or \d+ more$/);
+  });
+
+  it("names a family the answer holds without its whole row, beside the rows it holds whole", () => {
+    const engineers = ROLE_QUESTIONS.management.rows[0];
+    const designers = ROLE_QUESTIONS.management.rows[1];
+    const one = new Set(["engineering_management"]);
+    expect(rowPart(one, engineers)).toEqual(["engineering_management"]);
+    expect(rowPart(one, designers)).toEqual([]);
+    expect(rowPart("any", engineers)).toEqual([]);
+    expect(rowPart(new Set(engineers.families), engineers)).toEqual([]);
+    expect(whichRolesPhrase(new Map([["management", one]]))).toBe("Engineering Management");
+    expect(whichRolesPhrase(new Map([["management", new Set([...designers.families, "engineering_management"])]])))
+      .toBe("designers or Engineering Management");
+    // A row held whole reads as the row, never family by family.
+    expect(whichRolesPhrase(new Map([["management", new Set(engineers.families)]]))).toBe("engineers");
   });
 
   it("keeps an acronym's capitals when a role is said mid-sentence", () => {

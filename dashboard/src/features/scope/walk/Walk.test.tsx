@@ -1006,6 +1006,37 @@ it("narrowing one answer never changes another's cards or count", async () => {
   expect(fact("Discipline")).toHaveTextContent(/^Product management/);
 });
 
+it("shows a row the answer holds only part of as partly chosen, names that part, and a click takes the whole row", async () => {
+  /* The assistant's first setup saved one family, Engineering Management,
+     of the Engineers row. Step 4 ticks whole rows, so the card must not read
+     as unticked (every role) nor as ticked (all six families). */
+  load.mockResolvedValue(catalog({
+    ...RETURNING,
+    enabled_role_tracks: ["management"],
+    enabled_role_groups: ["engineering_management"],
+    role_answers: [{ track: "management", roles: ["engineering_management"] }],
+  }));
+  const user = userEvent.setup();
+  renderWalk();
+  await screen.findByRole("complementary", { name: "Your progress" });
+  await user.click(stripButton("Summary"));
+  expect(fact("Discipline")).toHaveTextContent(/^Engineering Management/);
+  expect(fact("Discipline")).not.toHaveTextContent(msg("profile-summary-step-any-role-that-fits"));
+  await user.click(stripButton("Discipline"));
+  const card = (label: string) => screen.getByLabelText(`${label} (Leading a team)`) as HTMLInputElement;
+  expect(card("Engineers")).not.toBeChecked();
+  expect(card("Engineers")).toBePartiallyChecked();
+  expect(card("Engineers").closest("label")).toHaveTextContent(msg("profile-walk-model-only", { names: "Engineering Management" }));
+  expect(card("Designers")).not.toBePartiallyChecked();
+  expect(card("Designers")).not.toBeChecked();
+  // A click ticks the row whole: every family of Engineers, said as the row.
+  await user.click(card("Engineers"));
+  expect(card("Engineers")).toBeChecked();
+  expect(card("Engineers")).not.toBePartiallyChecked();
+  await user.click(stripButton("Summary"));
+  expect(fact("Discipline")).toHaveTextContent(/^Engineers/);
+});
+
 it("counts the funnel once per draft change, however many parts of the screen show it", async () => {
   /* The Summary, the World step and the rail all read the funnel. Mounted
      together, one change to the draft is one count, not one per reader. */
