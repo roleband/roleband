@@ -17,17 +17,17 @@ Greenhouse's posting route 404s for a posting its board no longer serves,
 SmartRecruiters' Posting API states the posting's own `active` field, Ashby
 answers for a whole board in one request, where absence is the answer, and the
 Eightfold template, which Microsoft's careers site also runs under its own
-name, answers 404 on its detail API for a position id it does not serve, and
-Lever, Amazon and Jibe answer by the status of the posting's own address alone.
-The postings a person tracks are tens, not thousands, so asking about all of
-them costs a fraction of one company's listing read.
+name, answers 404 on its detail API for a position id it does not serve. The
+postings a person tracks are tens, not thousands, so asking about all of them
+costs a fraction of one company's listing read.
 
-Which providers these are is a measurement, not a choice, and this record owns
-it: `CHECK_PROVIDERS` is derived from the adapters that override
-`check_postings`, and one joins them by being measured. A provider's own page
-is never the question asked, because an employer's careers site commonly
-renders before it knows whether the posting exists and answers 200 for any
-address at all.
+Which providers these are is a measurement, not a choice, and no document holds
+the list: `CHECK_PROVIDERS` is derived from the adapters that override
+`check_postings`, and a provider joins by being measured. Those named above are
+the ones that decided this; the providers added since are under Consequences. A
+provider's own page is never the question asked, because an employer's careers
+site commonly renders before it knows whether the posting exists and answers
+200 for any address at all.
 
 Two further facts shaped this. Following a company is what puts it on the scan
 roster (`is_followed()` is `get_active_targets`), so a tracked posting at a

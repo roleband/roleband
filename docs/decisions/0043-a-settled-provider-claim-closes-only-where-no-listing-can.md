@@ -109,8 +109,11 @@ taking a role down.
   concludes nothing: the sweep waits rather than closing on a provider's word
   where the company's own state is in doubt.
 - Enforced by `tests/test_posting_claims.py`. Which providers answer about one
-  posting is owned by [decision 0044](0044-a-tracked-posting-is-asked-about-directly.md);
-  a company at any other provider is closed by listings alone.
+  posting is `CHECK_PROVIDERS`, derived from the adapters that override
+  `check_postings`, so it stays true as providers join;
+  [decision 0044](0044-a-tracked-posting-is-asked-about-directly.md) owns why a
+  posting is asked about at all. A company at any other provider is closed by
+  listings alone.
 - Several of those providers answer by status, a 404 from the posting's own
   address standing for gone. What that proves is narrower than "the employer
   took the posting down", which is the reason a settled claim needs two passes
