@@ -133,6 +133,17 @@ async def check_evidence(client: httpx.AsyncClient, provider: str) -> dict:
         return {**result, "state": DRIFTED,
                 "detail": f"verdict {robots.status.value} -> {now.value}"
                           f" (rule {robots.winning_rule!r} -> {rule_text!r})"}
+    # The one-posting route is a second request surface under the same file,
+    # recorded only where it is read under the listing's verdict: a rule that
+    # splits the two is drift, whichever way it splits.
+    if robots.detail_target is not None:
+        detail_allowed, _ = path_allowed(body, robots.detail_target)
+        if detail_allowed is not allowed:
+            return {**result, "state": DRIFTED,
+                    "detail": f"posting route {robots.detail_target} is"
+                              f" {'allowed' if detail_allowed else 'disallowed'}, the listing route is"
+                              f" {now.value}"}
+
     if digest != robots.sha256:
         return {**result, "state": MOVED,
                 "detail": "file changed, same verdict for our route"}
