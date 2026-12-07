@@ -10,6 +10,10 @@ public sealed record EngineConfiguration(string Resources, string State, string 
                                          string Version, bool Development, bool SyntheticFixture)
 {
     public string EngineDirectory => Path.Combine(Resources, Development ? "backend" : "engine");
+
+    /// <summary>An installed release: a packaged build whose marker names the release channel. Trials always run a
+    /// synthetic fixture and source runs are development, so neither is one.</summary>
+    public bool Release => !Development && !SyntheticFixture;
     public string Bootstrap => Path.Combine(EngineDirectory, "desktop.py");
 
     public static EngineConfiguration Source(string checkout, string state, bool fixture = false)

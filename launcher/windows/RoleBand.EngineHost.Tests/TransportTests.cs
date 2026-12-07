@@ -190,7 +190,7 @@ public sealed class TransportTests
             }
             return lines;
         });
-        using var client = new EngineClient(state);
+        using var client = new EngineClient(state, release: false);
         if (mode == 2)
             await Assert.ThrowsAsync<OperationCanceledException>(() => client.RequestAsync(HttpMethod.Get, "/api/launcher-health"));
         else
@@ -213,14 +213,44 @@ public sealed class TransportTests
     }
 
     [TestMethod]
-    [DataRow("http://{0}.localhost:51234")]
-    [DataRow("http://roleband.localhost:51234")]
-    public void DiscoveryNamesTheEnginesOwnHostOrTheReleaseHost(string template)
+    [DataRow("http://{0}.localhost:51234", false, DisplayName = "a trial or source engine's own host")]
+    [DataRow("http://roleband.localhost:51234", true, DisplayName = "the release host of an installed release")]
+    public void DiscoveryNamesTheHostItsKindOfEngineServes(string template, bool release)
     {
         var instance = Guid.NewGuid().ToString("N");
         var origin = string.Format(System.Globalization.CultureInfo.InvariantCulture, template, instance);
-        using var client = new EngineClient(Discovery(origin, instance));
+        using var client = new EngineClient(Discovery(origin, instance), release);
         Assert.AreEqual(origin, client.Origin.GetLeftPart(UriPartial.Authority));
+    }
+
+    [TestMethod]
+    [DataRow("http://roleband.localhost:51234", false, DisplayName = "the release host named to a trial or source engine")]
+    [DataRow("http://{0}.localhost:51234", true, DisplayName = "an engine's own host named to an installed release")]
+    public void DiscoveryRefusesTheHostOfTheOtherKindOfEngine(string template, bool release)
+    {
+        // A trial or source engine never serves the address a person keeps for their release, and a release never serves
+        // another: either in discovery is not this app's engine.
+        var instance = Guid.NewGuid().ToString("N");
+        var origin = string.Format(System.Globalization.CultureInfo.InvariantCulture, template, instance);
+        Assert.ThrowsExactly<IOException>(() => new EngineClient(Discovery(origin, instance), release));
+    }
+
+    [TestMethod]
+    public void OnlyAnInstalledReleaseIsAReleaseConfiguration()
+    {
+        var resources = Bundle("roleband-release-kind");
+        File.WriteAllText(Path.Combine(resources, "build.json"), "{\"format\":1,\"channel\":\"release\"}");
+        Assert.IsTrue(EngineConfiguration.Packaged(resources).Release);
+        File.Delete(Path.Combine(resources, "build.json"));
+        File.WriteAllText(Path.Combine(resources, "trial.json"),
+            JsonSerializer.Serialize(new { trial_only = true, trial_id = Guid.NewGuid().ToString("N") }));
+        var trial = Path.Combine(KnownFolders.LocalAppData, "RoleBandTrials", Guid.NewGuid().ToString("N"));
+        Assert.IsFalse(EngineConfiguration.Packaged(resources, trial).Release);
+        var checkout = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(checkout.FullName, "backend", "desktop.py")))
+            checkout = checkout.Parent ?? throw new IOException("Source checkout not found.");
+        Assert.IsFalse(EngineConfiguration.Source(checkout.FullName, trial).Release);
+        Assert.IsFalse(Path.Exists(trial), "reading the configuration creates nothing");
     }
 
     [TestMethod]
@@ -239,7 +269,8 @@ public sealed class TransportTests
     {
         var instance = Guid.NewGuid().ToString("N");
         var origin = string.Format(System.Globalization.CultureInfo.InvariantCulture, template, instance, Guid.NewGuid().ToString("N"));
-        Assert.ThrowsExactly<IOException>(() => new EngineClient(Discovery(origin, instance)));
+        foreach (var release in new[] { false, true })
+            Assert.ThrowsExactly<IOException>(() => new EngineClient(Discovery(origin, instance), release), $"release: {release}");
     }
 
     [TestMethod]
@@ -271,7 +302,7 @@ public sealed class TransportTests
                 $"HTTP/1.1 {status} Status\r\nContent-Length: {content.Length}\r\nX-RoleBand-Proof: {proof}\r\nConnection: close\r\n\r\n{content}"), timeout.Token);
             return lines;
         });
-        using var client = new EngineClient(state);
+        using var client = new EngineClient(state, release: true);
         using var answer = await client.RequestAsync(HttpMethod.Get, "/api/status");
         Assert.IsTrue(answer.RootElement.GetProperty("ok").GetBoolean(), "the signature names the release origin");
         Assert.IsTrue((await server).Contains($"Host: {EngineClient.ReleaseHost}:{port}"));
@@ -308,7 +339,7 @@ public sealed class TransportTests
             await stream.WriteAsync(Encoding.UTF8.GetBytes(
                 $"HTTP/1.1 {status} Status\r\nContent-Length: {content.Length}\r\n{header}Connection: close\r\n\r\n{content}"), timeout.Token);
         });
-        using var client = new EngineClient(state);
+        using var client = new EngineClient(state, release: false);
         try { return await request(client); }
         finally { await server.ContinueWith(_ => { }); }
     }

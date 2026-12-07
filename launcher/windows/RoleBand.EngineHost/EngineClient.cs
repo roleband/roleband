@@ -30,7 +30,9 @@ public sealed class EngineClient : IEngineRequests, IDisposable
     private readonly HttpClient http;
     public Uri Origin { get; }
 
-    public EngineClient(string state)
+    /// <param name="release">Whether the engine is an installed release (<see cref="EngineConfiguration.Release"/>). The
+    /// engine derives its hostname from the same identity, so discovery naming the other kind's host is refused.</param>
+    public EngineClient(string state, bool release)
     {
         PrivateStorage.Verify(state, true);
         using var record = JsonDocument.Parse(PrivateStorage.Read(Path.Combine(state, "launcher", "http-engine.json")));
@@ -41,7 +43,7 @@ public sealed class EngineClient : IEngineRequests, IDisposable
         var endpoint = root.GetProperty("origin").GetString() ?? "";
         if (!Regex.IsMatch(instance, "\\A[0-9a-f]{32}\\z") || !Regex.IsMatch(value, "\\A[0-9a-f]{64}\\z")
             || !Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) || uri.Scheme != "http"
-            || (uri.Host != instance + ".localhost" && uri.Host != ReleaseHost) || uri.UserInfo != ""
+            || uri.Host != (release ? ReleaseHost : instance + ".localhost") || uri.UserInfo != ""
             || uri.Port is < 1 or > 65535 || endpoint != $"http://{uri.Host}:{uri.Port}")
             throw new IOException("Invalid private HTTP discovery.");
         Origin = uri;

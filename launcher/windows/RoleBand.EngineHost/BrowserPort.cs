@@ -10,13 +10,15 @@ public static class BrowserPort
         typeof(BrowserPort).Assembly.GetManifestResourceStream("RoleBand.BrowserPorts")
         ?? throw new IOException("Browser port policy is missing."));
     public static int Preferred => Policy.RootElement.GetProperty("preferred").GetInt32();
-    public static bool Usable(int port) => port >= Policy.RootElement.GetProperty("minimum").GetInt32()
-        && port <= Policy.RootElement.GetProperty("maximum").GetInt32()
+    public static int Minimum => Policy.RootElement.GetProperty("minimum").GetInt32();
+    public static int Maximum => Policy.RootElement.GetProperty("maximum").GetInt32();
+    public static bool Usable(int port) => port >= Minimum && port <= Maximum
         && !Policy.RootElement.GetProperty("blocked").EnumerateArray().Any(item => item.GetInt32() == port);
 }
 
-/// <summary>The engine's answer to a move it did not make: the port was in use (with a free one after it, if found),
-/// or the new port was not proven and accepted in time and the engine returned to the port it serves.</summary>
+/// <summary>The engine's answer to a move it did not make. Busy: the port was in use, with a free one after it if one was
+/// found. Otherwise the move failed: at once, when the engine could not begin it or another move was not yet proven, or
+/// after the new port was not proven and accepted in time and the engine returned to the port it serves.</summary>
 public sealed record PortRefusal(string Request, int Port, int? Suggested, bool Busy);
 
 public sealed record BrowserPortState(string Marker, string WorkspaceId, int? Selected, string? AttemptId, int? Candidate,

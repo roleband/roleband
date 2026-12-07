@@ -59,7 +59,7 @@ if ($release) {
     $packageManifest.Package.Identity.Version = "$($marker.version).0"
     $packageManifest.SelectSingleNode('/m:Package/m:Properties/m:DisplayName', $namespaces).InnerText = 'RoleBand'
     $packageManifest.SelectSingleNode('//virtualization:ExcludedDirectory', $namespaces).InnerText = '$(KnownFolder:LocalAppData)\RoleBand'
-    $visual = $packageManifest.SelectSingleNode('//uap:VisualElements', $namespaces)
+    $visual = $packageManifest.SelectSingleNode('//m:Application[@Id="App"]/uap:VisualElements', $namespaces)
     $visual.DisplayName = 'RoleBand'
     $visual.Description = 'RoleBand'
     $packageManifest.SelectSingleNode('//m:Application[@Id="Command"]//uap5:ExecutionAlias', $namespaces).Alias = 'roleband.exe'
