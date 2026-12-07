@@ -28,10 +28,22 @@ def snapshot(root: Path) -> dict[str, str]:
             for path in root.rglob('*') if path.is_file() and not path.is_symlink()}
 
 
+def missing_files(engine: Path, dashboard: Path) -> list[str]:
+    """What the assembled app lacks of what an assistant and the browser read
+    from it: every file of every skill `roleband connect` installs, the
+    command's operations index, and the dashboard's shell."""
+    from tracker.platform.agent_hosts import SKILLS
+
+    cli = engine / 'tracker/cli'
+    wanted = [cli / 'skills' / skill.name / name for skill in SKILLS for name in skill.files]
+    wanted += [cli / 'operations.json', dashboard / 'index.html']
+    return [str(path) for path in wanted if not path.is_file()]
+
+
 def probe(scratch: Path) -> dict[str, object]:
     from tracker import __version__
     from tracker.platform.embedded_db import ensure_server, run_psql, stop_server
-    from tracker.platform.paths import DATA_DIR, REPO_ROOT
+    from tracker.platform.paths import BACKEND_DIR, DASHBOARD_DIST, DATA_DIR, REPO_ROOT
 
     pgdata = Path(os.environ.get('ROLEBAND_PGDATA', ''))
     validate_paths(scratch, REPO_ROOT, pgdata, DATA_DIR, Path(sys.prefix))
@@ -50,6 +62,8 @@ def probe(scratch: Path) -> dict[str, object]:
     for name in ('playwright', 'apple_fm_sdk'):
         if importlib.util.find_spec(name) is not None:
             raise ValueError(f'Unexpected optional runtime package: {name}')
+    if missing := missing_files(BACKEND_DIR, DASHBOARD_DIST):
+        raise ValueError(f'The app lacks files assistants or the browser read: {", ".join(missing)}')
     metadata = json.loads((REPO_ROOT / 'runtime.json').read_text())
     if __version__ != metadata['version']:
         raise ValueError('Engine and bundle release versions differ')
