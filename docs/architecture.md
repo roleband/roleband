@@ -2063,6 +2063,19 @@ pixels converts between the window and the magnified page. The rules are in
 [ui.md](ui.md#first-run-setup-magnification), and why zoom over a re-layout is
 [decision 0001](decisions/0001-setup-magnification.md).
 
+**First setup through an assistant.** The two ways into setup and the
+assistant screen are routes outside the tab table (`DOORS_PATH` and
+`ASSISTANT_SETUP_PATH` in `routing/setupMode.ts`), on the welcome's ground.
+`GET /api/setup/state` answers where first setup stands: the draft the
+assistant saved (`tracker/scope/first_setup.py`), which of the seven answers
+are saved, the last assistant call, and the assistant apps whose folder is on
+the computer. The assistant screen reads it and assistant access while the
+window is visible, a newer answer of each kind winning, and writes nothing but
+access. By hand turns the draft into the walk's selection in the browser
+(`features/scope/firstSetup/handOff.ts`) and leaves it in the setup stash, so
+the walk's Start stays its one commit. The engine's side is in
+[cli.md](cli.md) and [decision 0045](decisions/0045-an-assistant-sets-the-radar-once-at-first-setup.md).
+
 ## What can leave the computer
 
 Everything that can leave the machine, and when, is listed in

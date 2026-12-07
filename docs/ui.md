@@ -1187,9 +1187,10 @@ heading is a real `h2` or `h3`.
 
 ### First-run setup
 
-A fresh install runs the welcome intro and then Profile's own walk in setup
-mode (`routing/setupMode.ts`). There is no other copy of the steps, so a change
-to Profile's steps changes setup with it.
+A fresh install runs the welcome intro, then asks how to set up
+(`/welcome/setup`): with the person's assistant, or by hand through Profile's
+own walk in setup mode (`routing/setupMode.ts`). There is no other copy of the
+steps, so a change to Profile's steps changes setup with it.
 While it runs, setup has the window to itself: the rail and the top bar are not
 drawn (`App.tsx`, while setup mode is not off), and the palette and global keys
 do not open. The walk draws its own header, an eyebrow with the step ("Setup,
@@ -1219,12 +1220,57 @@ and asks which to scan, through the same bulk follows and confirmations as
 Settings > Followed companies; its Start is the one commit. That step belongs to
 the Companies feature and `routes/ProfileRoute.tsx` composes it, so neither
 feature imports the other. Each step is a history entry: Back steps through
-setup and from its first step to the welcome, never out of the app, and a reload
-opens the step it left. The answers, the held floor and the companies choice stay
+setup and from its first step to the two ways in, then to the welcome, never out
+of the app, and a reload opens the step it left. The answers, the held floor and the companies choice stay
 in the tab (`features/scope/setupStash.ts`, sessionStorage) until a save takes
 them; nothing reaches the server before Start. Set up later leaves without saving
 and keeps them; until a save configures the install, the empty board and Profile
 offer Finish setting up, and the next launch offers setup again.
+
+**The two ways in** (`features/scope/firstSetup/FirstSetup.tsx`) are two doors
+of one size, side by side in the middle of the window, the assistant's first.
+Back, to the welcome's sharing question, and Set up later stand in the window's
+top corners, where the walk keeps its own. Each door is a quiet card with a
+small drawing of its path, a title, a line and one fact: the time it takes, or
+how far setup has come. The whole door is the control: one unseen button lies
+over it, named by the title and described by the line and the fact, and the
+door wears the focus ring while that button has the focus. Choosing the
+assistant turns on assistant access, with writes, when it is off, and opens the
+assistant screen. When no assistant is found on the computer
+(`assistants_found` in `GET /api/setup/state`), the door stays open and says
+what it needs in place of the time, since the search can miss one. Once an
+assistant has saved answers, both doors say so, and By hand carries them into
+the walk through the setup stash (`firstSetup/handOff.ts`) and opens on the
+first step they leave open.
+
+**The assistant screen** (`/welcome/assistant`) is the
+[Onboarding](#onboarding) pattern with two steps: one sentence to say, then the
+first scan. Its picture is every company within reach (the welcome's figure
+over the field of dots), an arrow, and the radar card: a funnel with the walk's
+five step names, the same width and height as the field. It reads
+`GET /api/setup/state` and assistant access again while the window is visible,
+and `firstSetup/setupView.ts` decides what it shows:
+
+- **First.** Nothing saved and no assistant at setup: the sentence that
+  connects the assistant and starts setup, or the short one for an assistant
+  already connected, with Terminal as the quiet fallback.
+- **Starting.** An assistant called first setup in the last ten minutes and
+  nothing is saved: the mark at the line's start, the sentence gone.
+- **Getting to know you.** Each saved answer moves the mark one seventh of the
+  way, short of step 2. Each of the five the funnel draws fills its level and
+  brightens its name, and every answer dims a share of the field. The pay floor
+  and the companies only move the mark and thin the field: their values are in
+  the chat's table, where the person approves them.
+- **Ready.** All seven saved: the card's edge brightens once, what is left of
+  the field turns gold, and the status says to answer yes in the chat.
+- **Waiting in the chat.** No call for ten minutes with answers saved:
+  everything stops and the connected sentence returns for that assistant.
+
+A saved level's value shows over it under the pointer or the focus, and a press
+keeps it until the focus leaves; a level not saved has none. The mark never
+moves back, and the arrow marches only while an assistant works; reduced motion
+holds it still. Once the Board has its filters, by either way, the screen opens
+the Board.
 
 The first pass ends when every followed company has been read once (`ever_read`
 of `required` in `/api/status`). Until then an empty board shows the radar mark
@@ -1330,6 +1376,10 @@ stay the app's.
   as a field does.
 - The screen asks nothing of its own. It mirrors what was saved elsewhere, read
   again while it is on screen, and never promises when something will arrive.
+- When setup happens in the person's assistant, the action and the picture's
+  parts come from `patterns/assistantInvite`: the sentence with its Terminal
+  fallback, the access switch's line, the field of dots and the arrow. Top
+  picks' onboarding and first setup's assistant screen both use them.
 
 Top picks' onboarding (`features/opportunities/TopPicksOnboarding.tsx`) has two
 steps. Step 1 is one sentence that connects the person's assistant and starts
@@ -1761,6 +1811,7 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | A posting steps by its box's width alone: frame, columns and type together, the text across its column, the bar, menus and pop-ups at their size, nothing zoomed | `job-detail-steps.spec.ts` |
 | A posting that opened with no text reads it once and says so under a running line, offers the posting when the site is slow and Try again when the read failed, and asks nothing when nothing can read it; text that came in leaves its held headings' ground on the page's own pixels | `job-detail.spec.ts`, `features/job-detail/postingText.test.tsx` |
 | First-run setup | `routing/setupMode.test.tsx`, `features/scope/walk/Walk.test.tsx`, `features/companies/SetupCompanies.test.tsx`, `welcome.spec.ts` |
+| First setup's two ways in and the assistant screen | `features/scope/firstSetup/setupView.test.ts`, `features/scope/firstSetup/FirstSetup.test.tsx`, `first-setup.spec.ts` |
 | Top picks offers a pick that arrives while it is open as the list's update, and taking it puts the dot out; the Radar is not offered it | `features/opportunities/picksUpdate.test.tsx` |
 | Top picks' Showing: its picks or the picks marked Not for me, each with both voices and Put it back, counted as a list of its own; Passed over lists only the assistant's passes; the end line names Passed over every week; long words, rings and contrast at 1440 and 2000 | `features/opportunities/topPicksNotForMe.test.tsx`, `features/opportunities/TopPicksScreen.test.tsx`, `top-picks.spec.ts`, `passed-over.spec.ts` |
 | Onboarding: the copy control; Top picks' onboarding follows the setup conversation and gives way to the list | `ui/CopyField.test.tsx`, `features/opportunities/setupProgress.test.ts`, `features/opportunities/TopPicksOnboarding.test.tsx`, `top-picks-onboarding.spec.ts` |
