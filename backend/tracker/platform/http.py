@@ -23,7 +23,7 @@ from dataclasses import dataclass
 
 import httpx
 
-from tracker.platform.breaker import CircuitBreaker
+from tracker.platform.breaker import CircuitBreaker, CircuitOpenError
 from tracker.platform.clock import SourceClock, deadline_of
 from tracker.platform.ratelimit import RateLimiter
 from tracker.platform.transport_tally import note_bytes, note_response, note_retry
@@ -309,7 +309,15 @@ async def request_with_retry(
     attempted = False
     while True:
         if breaker is not None:
-            breaker.check()
+            try:
+                breaker.check()
+            except CircuitOpenError as exc:
+                # The breaker is consulted before every attempt, so it usually
+                # refuses a first request; a half-open probe refused on its own
+                # retry has already sent one. The loop is the only party that
+                # knows which, so it says so on the way out.
+                exc.attempted = attempted
+                raise
         if not deadline_allows(deadline, 0):
             raise RetryDeadlineExceeded(
                 f"{log_name}: deadline reached before request", attempted=attempted
@@ -380,7 +388,15 @@ async def stream_with_retry(
     attempted = False
     while True:
         if breaker is not None:
-            breaker.check()
+            try:
+                breaker.check()
+            except CircuitOpenError as exc:
+                # The breaker is consulted before every attempt, so it usually
+                # refuses a first request; a half-open probe refused on its own
+                # retry has already sent one. The loop is the only party that
+                # knows which, so it says so on the way out.
+                exc.attempted = attempted
+                raise
         if not deadline_allows(deadline, 0):
             raise RetryDeadlineExceeded(
                 f"{log_name}: deadline reached before request", attempted=attempted

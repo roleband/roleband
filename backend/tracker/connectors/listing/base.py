@@ -1119,12 +1119,13 @@ class BaseAdapter(ABC):
         The postings it never sent for are left out rather than answered, which
         is how the sweep counts an ask never made apart from one that failed.
 
-        Which the posting in hand is depends on the refusal. An open circuit is
-        checked before the request, so nothing was sent for it. A deadline can
-        stop either a first request or a retry, and a retry means a retryable
-        answer is already in hand (`RetryDeadlineExceeded.attempted`): that
-        posting was asked and did not answer, so it is recorded UNKNOWN and only
-        the ones behind it are left out.
+        Which of the two the posting in hand is, the refusal itself says
+        (`attempted`). Both are usually raised before anything is sent, a
+        circuit being consulted before every attempt and a deadline commonly
+        running out before a first request. Both can also refuse a RETRY, a
+        half-open probe on its own second attempt or a retryable answer with no
+        time left to back off, and then that posting was asked: it is recorded
+        UNKNOWN and only the ones behind it are left out.
 
         A transport error that outlived its retries is the same case, reached by
         its own route. That posting was asked and did not answer, which is
@@ -1135,9 +1136,7 @@ class BaseAdapter(ABC):
         for posting in postings:
             try:
                 answers[posting.job_id] = await ask(posting)
-            except CircuitOpenError:
-                break
-            except RetryDeadlineExceeded as exc:
+            except (CircuitOpenError, RetryDeadlineExceeded) as exc:
                 if exc.attempted:
                     answers[posting.job_id] = PostingAnswer.unknown(datetime.now(UTC))
                 break
