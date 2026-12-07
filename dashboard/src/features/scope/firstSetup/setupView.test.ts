@@ -3,7 +3,9 @@ import { firstSetupStateFixture, scopeCatalogFixture } from "../../../test/fixtu
 import { handOff } from "./handOff";
 import {
   ANSWERS,
+  LIVE_WINDOW_MS,
   READY_AT,
+  THINNED_AT_READY,
   assistantView,
   doorsView,
   firstOpenStep,
@@ -30,8 +32,9 @@ describe("assistantView", () => {
 
   it("is starting once an assistant calls and has saved nothing, and not after the live window", () => {
     expect(assistantView({ state: setupStateFixture([], { minutes: 1 }), now: NOW })).toEqual({ state: "starting", at: 0 });
-    expect(assistantView({ state: setupStateFixture([], { minutes: 9 }), now: NOW }).state).toBe("starting");
-    expect(assistantView({ state: setupStateFixture([], { minutes: 11 }), now: NOW })).toEqual({ state: "first" });
+    const windowMinutes = LIVE_WINDOW_MS / 60_000;
+    expect(assistantView({ state: setupStateFixture([], { minutes: windowMinutes }), now: NOW }).state).toBe("starting");
+    expect(assistantView({ state: setupStateFixture([], { minutes: windowMinutes + 1 / 60 }), now: NOW })).toEqual({ state: "first" });
   });
 
   it("moves the mark one seventh of the way to rest per answer, the pay floor and companies included", () => {
@@ -80,6 +83,7 @@ describe("the field thins as answers land", () => {
     expect(thinnedDots(0, 180)).toBe(0);
     expect(thinnedDots(3, 180)).toBeGreaterThan(thinnedDots(2, 180));
     const ready = thinnedDots(7, 180);
+    expect(ready).toBe(Math.round(180 * THINNED_AT_READY));
     expect(ready).toBeGreaterThan(90);
     expect(ready).toBeLessThan(180);
     expect(thinnedDots(9, 180)).toBe(ready);

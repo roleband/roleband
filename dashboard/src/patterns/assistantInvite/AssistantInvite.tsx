@@ -27,7 +27,7 @@ type App = AgentAccessState["apps"][number];
 /** The assistants `roleband connect` sets up. */
 export type Host = AgentAccessState["connect"][number]["host"];
 
-export const HOSTS: readonly Host[] = ["claude-code", "codex"];
+const HOSTS: readonly Host[] = ["claude-code", "codex"];
 
 export function isHost(app: string | null | undefined): app is Host {
   return HOSTS.some((host) => host === app);
@@ -36,7 +36,7 @@ export function isHost(app: string | null | undefined): app is Host {
 /** The assistant whose own files say it is connected, in the order Settings
  *  lists them. The files are all it reads: a host stays installed while
  *  assistant apps may not connect, so this is no answer to whether one can. */
-export function connectedHost(access: AgentAccessState | null): Host | null {
+function connectedHost(access: AgentAccessState | null): Host | null {
   return HOSTS.find((host) => access?.apps.some((app: App) => app.app === host && app.connection === "connected")) ?? null;
 }
 
@@ -147,7 +147,7 @@ export function AccessLine({ access, onAccess, line }: {
 
 /** The fallback: the command in Terminal for the chosen assistant, then the
  *  sentence's second half in it. */
-export function TerminalLines({ access, sentence, onBack }: {
+function TerminalLines({ access, sentence, onBack }: {
   access: AgentAccessState | null;
   sentence: string;
   onBack: () => void;
