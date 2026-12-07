@@ -26,10 +26,16 @@ class SetupWorld(Built):
     exclude: list[str] = Field(json_schema_extra=text("code"))
 
 
+class SetupPay(Built):
+    #: Null when the person would rather not say.
+    amount: int | None
+    currency: str | None = Field(json_schema_extra=text("code"))
+
+
 class SetupDraft(Built):
     """The answers saved, as values the scope catalog names; null is not
-    answered yet. The pay floor and the companies are not drawn, so only
-    whether they are answered is told (`saved`)."""
+    answered yet. The screen draws the first five; the walk by hand carries
+    on from all of them."""
 
     track: list[str] | None = Field(json_schema_extra=text("code"))
     level: SetupLevel | None
@@ -37,6 +43,10 @@ class SetupDraft(Built):
     #: Role families; empty keeps every role.
     discipline: list[str] | None = Field(json_schema_extra=text("code"))
     world: SetupWorld | None
+    pay_floor: SetupPay | None
+    #: `well_known`, `listed` or `everything`; the companies the person
+    #: named are followed only by the assistant's start.
+    company_set: str | None = Field(json_schema_extra=text("code"))
 
 
 class SetupCall(Built):
@@ -57,3 +67,7 @@ class SetupStateResponse(Built):
     draft: SetupDraft
     #: The assistant that last called first setup, and when; null when none has.
     last_call: SetupCall | None
+    #: The assistants `roleband connect` sets up whose folder is on this
+    #: computer. A search that can miss one: the screen never closes a way
+    #: in on it.
+    assistants_found: list[str] = Field(json_schema_extra=text("code"))

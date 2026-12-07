@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { shellApi } from "../api/shell";
 
-/* First-run setup: the welcome screen, then Profile's walk, with the window to
+/* First-run setup: the welcome screen, then the two ways into setup (with
+   the person's assistant, or Profile's walk by hand), with the window to
    itself: the rest of the app is not drawn.
 
    In Profile it is a query flag on the Direction tab, so a reload in the
@@ -14,6 +15,16 @@ import { shellApi } from "../api/shell";
 
 const SETUP_PARAM = "setup";
 export const SETUP_PATH = `/profile/direction?${SETUP_PARAM}=1`;
+/** The two ways into setup, after the welcome: with an assistant or by hand. */
+export const DOORS_PATH = "/welcome/setup";
+/** Setup in the person's assistant, followed on screen. */
+export const ASSISTANT_SETUP_PATH = "/welcome/assistant";
+
+/** Whether a path is the welcome or one of the setup screens after it, which
+ *  have the window to themselves on the welcome's plain dark ground. */
+export function isWelcomePath(pathname: string): boolean {
+  return pathname === "/welcome" || pathname.startsWith("/welcome/");
+}
 
 export type SetupMode = "off" | "pending" | "on";
 
@@ -60,7 +71,7 @@ export function useSetupMode(): SetupMode {
   const { pathname, search } = useLocation();
   /* The welcome screen is setup's front door, so it has the window too, from
      a fresh install's first screen. */
-  const flagged = pathname === "/welcome"
+  const flagged = isWelcomePath(pathname)
     || (pathname.startsWith("/profile") && new URLSearchParams(search).has(SETUP_PARAM));
   const [unconfigured, setUnconfigured] = useState<boolean | null>(answered);
 

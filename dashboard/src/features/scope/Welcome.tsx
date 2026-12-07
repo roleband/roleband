@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { useLocation, useNavigate } from "react-router-dom";
 import { api } from "../../api";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
-import { SETUP_PATH } from "../../routing/setupMode";
+import { DOORS_PATH } from "../../routing/setupMode";
 import { useSetupZoom } from "./setupZoom";
 import { SHARING_REVIEW, isSharingReview } from "./sharingReview";
 import { ConsentPane } from "../../patterns/privacy/ConsentPane";
@@ -13,8 +13,9 @@ import { sharingAnswered } from "../../diagnostics/sharingAnswered";
 import { MotionStage } from "./motion/primitives";
 
 /* The front door of first-run setup: the radar intro (the product narrative
-   as a scene, not a form), then the usage-sharing question, then Profile's
-   own walk in setup mode (routing/setupMode.ts). Setup is the walk every
+   as a scene, not a form), then the usage-sharing question, then the two ways
+   into setup (firstSetup/): the person's assistant, or Profile's own walk in
+   setup mode (routing/setupMode.ts). Setup is the walk every
    configured install edits later, so there is no second copy of its steps
    here to drift from it.
 
@@ -25,9 +26,9 @@ import { MotionStage } from "./motion/primitives";
    has turned sharing off, or when the state cannot be read (a failed read
    never blocks setup).
 
-   The question has a way back. Before the walk is opened, the welcome's own
-   history entry is marked (routing/setupMode.ts), and setup's first step has
-   a Back to it: coming back to a marked entry opens the question at once, on
+   The question has a way back. Before the two ways are opened, the
+   welcome's own history entry is marked (routing/setupMode.ts), and their
+   page has a Back to it: coming back to a marked entry opens the question at once, on
    every kind, on the answer given, marked "Your answer". With nothing to ask
    (sharing switched off here, or the state unreadable) it opens the intro,
    whose button goes on to the walk, so Back never bounces straight forward.
@@ -73,12 +74,12 @@ function WelcomeBody({ page }: { page: RefObject<HTMLElement | null> }) {
   useEffect(() => {
     if (asking) safe.current?.focus({ preventScroll: true });
   }, [asking]);
-  // Pushed, not replaced: Back from setup's first step comes back here
+  // Pushed, not replaced: Back from the two ways into setup comes back here
   // rather than leaving RoleBand. This entry is marked first, so coming back
   // to it asks again.
   const toWalk = useCallback(() => {
     navigate("/welcome", { replace: true, state: SHARING_REVIEW });
-    navigate(SETUP_PATH);
+    navigate(DOORS_PATH);
   }, [navigate]);
   useEffect(() => {
     if (walkNext) toWalk();

@@ -1,0 +1,534 @@
+/* First setup after the welcome (FirstSetup.tsx), on the welcome's plain
+   ground: the two doors, and setup in the person's assistant in the
+   Onboarding pattern (patterns/onboarding), its field and arrow the assistant
+   invite's (patterns/assistantInvite). */
+
+/* The two quiet ways out, at the page's top corners, placed by their insets
+   alone. */
+.main.welcome-main > .setup-ways {
+  position: absolute;
+  width: auto;
+  max-width: none;
+  margin: 0;
+  top: calc(var(--app-space-6) + var(--app-space-3));
+  left: calc(var(--app-space-6) + var(--app-space-4));
+  right: calc(var(--app-space-6) + var(--app-space-4));
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.setup-ways > * {
+  pointer-events: auto;
+}
+
+/* ---- the doors ---------------------------------------------------------- */
+
+/* The doors stand in the middle of the window. */
+.onboard.setup-doors-page {
+  margin-block: auto;
+}
+
+.setup-doors-page .onboard-line {
+  max-width: 64ch;
+}
+
+.setup-doors {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 432px));
+  justify-content: center;
+  gap: var(--app-space-4);
+}
+
+/* The whole door is the target: its one control lies over it unseen
+   (FirstSetup.tsx), so the door shows the press and wears the ring. */
+.setup-door {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  overflow: hidden;
+  border: 1px solid var(--app-border-strong);
+  border-radius: var(--app-radius-lg);
+  background: var(--app-surface);
+  text-align: left;
+  transition:
+    border-color var(--app-duration-fast),
+    background-color var(--app-duration-fast);
+}
+
+.setup-door:hover {
+  border-color: var(--app-action-edge);
+  background: var(--app-surface-hover);
+}
+
+.setup-door:has(.setup-door-go:focus-visible) {
+  outline: var(--app-ring-width) solid var(--app-action);
+  outline-offset: calc(-1 * var(--app-ring-offset));
+}
+
+.setup-door-picture {
+  box-sizing: border-box;
+  display: grid;
+  align-content: center;
+  height: 184px;
+  padding: var(--app-space-4);
+  border-bottom: 1px solid var(--app-border);
+  background: var(--app-surface-subtle);
+}
+
+/* No assistant was found: the door stays open, its drawing quieter. */
+.setup-door.is-off .setup-door-picture > *,
+.setup-door.is-off .setup-door-marks {
+  opacity: 0.45;
+}
+
+.setup-door-body {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: var(--app-space-2);
+  padding: var(--app-space-4) var(--app-space-4) var(--app-space-3);
+}
+
+.setup-door-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-2);
+  font-size: var(--app-type-screen);
+  font-weight: var(--app-weight-name);
+  color: var(--app-text);
+}
+
+/* The door's control and a level's: over their box, unseen. */
+.setup-door-go,
+.setup-radar-hit {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  opacity: 0;
+}
+
+.setup-door-title > svg {
+  flex: none;
+  color: var(--app-text-muted);
+  transition:
+    color var(--app-duration-fast),
+    transform var(--app-duration-fast) var(--app-ease);
+}
+
+.setup-door:hover .setup-door-title > svg,
+.setup-door:has(.setup-door-go:focus-visible) .setup-door-title > svg {
+  color: var(--app-action-text);
+  transform: translateX(3px);
+}
+
+.setup-door-line {
+  min-height: 3em;
+  font-size: var(--app-type-body);
+  line-height: 1.5;
+  color: var(--app-text-muted);
+  text-wrap: pretty;
+}
+
+.setup-door-fact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-2);
+  min-height: 18px;
+  margin-top: var(--app-space-2);
+}
+
+.setup-door-marks {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+
+/* The drawings' blank bars, in place of words. */
+.setup-bar {
+  display: block;
+  width: 100%;
+  height: 7px;
+  border-radius: 3px;
+  background: var(--app-border);
+}
+
+/* The first door's drawing: a chat. */
+.setup-chat {
+  display: grid;
+  gap: var(--app-space-2);
+}
+
+.setup-bubble {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+
+.setup-bubble.is-mine {
+  justify-content: flex-end;
+}
+
+.setup-bubble > span:last-child {
+  padding: var(--app-space-2) var(--app-space-3);
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-md);
+  background: var(--app-surface);
+  font-size: var(--app-type-label);
+  line-height: 1.4;
+  color: var(--app-text);
+}
+
+.setup-bubble > .setup-bubble-words {
+  display: grid;
+  gap: var(--app-space-1);
+  width: 168px;
+  border-color: var(--app-action-line);
+}
+
+.setup-bubble-words > .setup-bar:last-child {
+  width: 62%;
+}
+
+.setup-bubble > .setup-bubble-table {
+  display: grid;
+  grid-template-columns: 52px 126px;
+  gap: var(--app-space-1) var(--app-space-3);
+  border-color: var(--app-action-line);
+}
+
+/* The second door's drawing: the walk in small. */
+.setup-walk {
+  display: grid;
+  gap: var(--app-space-3);
+}
+
+.setup-walk-tabs {
+  position: relative;
+  display: flex;
+  gap: var(--app-space-2);
+  padding-bottom: var(--app-space-2);
+  border-bottom: 1px solid var(--app-border);
+}
+
+.setup-walk-tabs::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  width: var(--setup-walk-share);
+  height: 1px;
+  background: var(--app-action);
+}
+
+.setup-walk-tabs > i {
+  width: 38px;
+  height: 7px;
+  border-radius: 3px;
+  background: var(--app-border);
+}
+
+.setup-walk-tabs > i.is-lit {
+  background: var(--app-action);
+}
+
+.setup-walk-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px;
+  align-items: center;
+  gap: var(--app-space-4);
+}
+
+.setup-walk-card {
+  display: grid;
+  gap: var(--app-space-2);
+  padding: var(--app-space-3);
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-md);
+  background: var(--app-surface);
+}
+
+.setup-walk-card > .setup-bar {
+  width: 44%;
+}
+
+.setup-walk-cells {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--app-space-1);
+}
+
+.setup-walk-cells > i {
+  height: 30px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-sm);
+}
+
+.setup-walk-cells > i.is-lit {
+  border-color: var(--app-action-edge);
+  background: var(--app-action-soft);
+}
+
+.setup-walk-foot {
+  display: flex;
+  justify-content: space-between;
+}
+
+.setup-walk-foot > i {
+  width: 44px;
+  height: 16px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-sm);
+}
+
+.setup-walk-foot > i.is-go {
+  border-color: var(--app-border-strong);
+  background: var(--app-surface-subtle);
+}
+
+/* ---- the funnel --------------------------------------------------------- */
+
+.setup-funnel {
+  display: block;
+  width: 192px;
+  height: 184px;
+  overflow: visible;
+}
+
+.setup-funnel.is-small {
+  width: 76px;
+  height: auto;
+}
+
+.setup-funnel polygon {
+  stroke-width: 1;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+/* A level before its answer: a dashed outline. */
+.setup-funnel-open {
+  fill: var(--app-surface-subtle);
+  stroke: var(--app-border-strong);
+  stroke-dasharray: 3 3;
+}
+
+.setup-funnel.is-small .setup-funnel-open {
+  fill: none;
+  stroke: var(--app-decor);
+  stroke-dasharray: 2 2;
+}
+
+/* Its answer saved, the level fills. */
+.setup-funnel-fill {
+  stroke: var(--app-action-line);
+  opacity: 0;
+  transition: opacity var(--app-duration-slow) var(--app-ease);
+}
+
+.setup-funnel-layer.is-filled .setup-funnel-fill {
+  opacity: 1;
+}
+
+/* ---- the assistant screen ---------------------------------------------- */
+
+/* The field and the card are one size; the progress line takes the
+   picture's whole width. */
+.setup-onboard {
+  --setup-side: 343px;
+  --onboard-picture-width: calc(2 * var(--setup-side) + 72px + 2 * var(--app-space-4));
+}
+
+/* The field and the card stand one size: the row is as tall as the taller,
+   and the field's dots take what its figure leaves, fading at their foot. */
+.setup-picture {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, var(--setup-side)) 72px minmax(0, var(--setup-side));
+  justify-content: center;
+  align-items: stretch;
+  gap: var(--app-space-4);
+  text-align: left;
+}
+
+.setup-picture > .invite-field {
+  display: flex;
+  flex-direction: column;
+}
+
+.setup-picture > .invite-field > .invite-dots {
+  flex: 1;
+  align-content: start;
+}
+
+.setup-picture > .invite-arrow {
+  align-self: center;
+}
+
+/* The house card (.panel), edged in the action's line as Top picks' card is. */
+.panel.setup-radar {
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--app-space-3);
+  padding: var(--app-space-3) var(--app-space-4) var(--app-space-4);
+  border-color: var(--app-action-line);
+  box-shadow: none;
+  transition:
+    border-color var(--app-duration-slow),
+    box-shadow var(--app-duration-slow);
+}
+
+/* Every answer saved: the card's edge brightens once. */
+.panel.setup-radar.is-lit {
+  border-color: var(--app-action-text);
+  box-shadow:
+    0 0 0 0.5px var(--app-action-text),
+    0 0 4px var(--app-action-glow);
+}
+
+.setup-radar-head {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+
+.setup-radar-label {
+  color: var(--app-action-text);
+}
+
+/* The funnel and its five names; each name's row reaches across the funnel,
+   so the pointer on a level shows its value. */
+.setup-radar-body {
+  --setup-funnel-room: calc(192px + var(--app-space-4));
+  position: relative;
+  display: grid;
+}
+
+.setup-radar-body > .setup-funnel,
+.setup-radar-levels {
+  grid-area: 1 / 1;
+}
+
+.setup-radar-levels {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-rows: repeat(5, 1fr);
+  height: 184px;
+}
+
+.setup-radar-levels > li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding-left: var(--setup-funnel-room);
+  border-radius: var(--app-radius-sm);
+}
+
+.setup-radar-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--app-type-meta);
+  font-weight: var(--app-weight-name);
+  color: var(--app-text-faint);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  transition: color var(--app-duration-slow);
+}
+
+.setup-radar-levels > li:has(.setup-radar-hit:focus-visible) {
+  outline: var(--app-ring-width) solid var(--app-action);
+  outline-offset: calc(-1 * var(--app-ring-offset));
+}
+
+.setup-radar-levels > li.is-set .setup-radar-name {
+  color: var(--app-text);
+}
+
+/* A saved level's value, over the funnel beside that level's name while the
+   pointer or the focus is on it, ending short of the name and growing left.
+   In the page, not the top layer: it stays inside the card. */
+.setup-radar-tip {
+  position: absolute;
+  right: calc(100% - var(--setup-funnel-room) + var(--app-space-2));
+  top: 50%;
+  z-index: 2;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(var(--setup-funnel-room) - var(--app-space-2));
+  padding: var(--app-space-1) var(--app-space-2);
+  border: 1px solid var(--app-border-strong);
+  border-radius: var(--app-radius-sm);
+  background: var(--app-surface-raised);
+  box-shadow: var(--app-shadow-pop);
+  font-size: var(--app-type-meta);
+  line-height: 1.35;
+  color: var(--app-text);
+  overflow-wrap: anywhere;
+  opacity: 0;
+  transform: translateY(-50%);
+  pointer-events: none;
+  transition: opacity var(--app-duration-fast);
+}
+
+.setup-radar-levels > li:hover .setup-radar-tip,
+.setup-radar-levels > li.is-shown .setup-radar-tip,
+.setup-radar-hit:focus-visible + .setup-radar-tip {
+  opacity: 1;
+}
+
+/* Reduced motion: every change is instant. */
+@media (prefers-reduced-motion: reduce) {
+  .setup-door,
+  .setup-door-title > svg,
+  .setup-funnel-fill,
+  .setup-radar,
+  .setup-radar-name,
+  .setup-radar-tip {
+    transition: none;
+  }
+
+  .setup-door:hover .setup-door-title > svg,
+  .setup-door:has(.setup-door-go:focus-visible) .setup-door-title > svg {
+    transform: none;
+  }
+}
+
+/* Contrast themes repaint backgrounds, which would blank the bars and the
+   funnel: they keep their shape in system colours (docs/ui.md › Forced
+   colours). */
+@media (forced-colors: active) {
+  .setup-bar,
+  .setup-walk-tabs > i,
+  .setup-funnel {
+    forced-color-adjust: none;
+  }
+
+  .setup-bar,
+  .setup-walk-tabs > i {
+    background: CanvasText;
+  }
+
+  .setup-funnel-open {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+
+  .setup-funnel-fill {
+    fill: Highlight;
+  }
+
+  .panel.setup-radar.is-lit {
+    border-color: Highlight;
+  }
+
+  /* A level not saved yet reads as disabled text, as its faint ink does. */
+  .setup-radar-levels > li:not(.is-set) .setup-radar-name {
+    color: GrayText;
+  }
+}

@@ -131,7 +131,7 @@ test.describe("before the setup conversation saves anything", () => {
     await expect(copyField(page, SHORT)).toBeVisible();
     await expect(copyField(page, SENTENCE)).toHaveCount(0);
     await expect(page.getByRole("button", { name: msg("picks-onboard-terminal") })).toHaveCount(0);
-    const live = onboarding(page).locator("p.picks-onboard-live");
+    const live = onboarding(page).locator("p.invite-live");
     await expect(live).toHaveText(msg("picks-onboard-waiting"));
     await expect(live).not.toHaveClass(/is-connected/);
   });
@@ -192,7 +192,7 @@ test.describe("while setup goes on in the assistant", () => {
       msg("picks-onboard-reading", { lead: msg("picks-onboard-reading-lead", { host: CLAUDE }) }), { timeout: 10_000 },
     );
     await expect(page.getByText(msg("picks-onboard-reading-count", { total: 50 }))).toBeVisible();
-    await expect(onboarding(page).locator(".picks-picture-figure")).toHaveText("21");
+    await expect(onboarding(page).locator(".invite-figure")).toHaveText("21");
     await expect(page.getByText(msg("picks-onboard-footnote"))).toHaveCount(0);
 
     held.access = connected(11);
@@ -222,7 +222,7 @@ test.describe("while setup goes on in the assistant", () => {
     await page.goto("/top-picks");
     await expect(status(page)).toContainText(msg("picks-onboard-reading-lead", { host: CLAUDE }));
     await expect.poll(() => looping(page)).toEqual(
-      expect.arrayContaining(["onboard-track-pulse", "picks-arrow-march", "picks-dot-read"]),
+      expect.arrayContaining(["onboard-track-pulse", "invite-arrow-march", "invite-dot-read"]),
     );
     held.access = connected(11);
     await expect(status(page)).toHaveText(msg("picks-onboard-quiet"), { timeout: 10_000 });
@@ -264,7 +264,7 @@ test.describe("layout", () => {
       expect(Math.abs(box.x - main.x - (main.x + main.width - box.x - box.width))).toBeLessThanOrEqual(2);
       // The picture's field, arrow and card side by side, in that order.
       const [field, arrow, card] = await Promise.all(
-        [".picks-picture-field", ".picks-picture-arrow", ".picks-picture-card"].map(async (sel) => (await section.locator(sel).boundingBox())!),
+        [".invite-field", ".invite-arrow", ".picks-picture-card"].map(async (sel) => (await section.locator(sel).boundingBox())!),
       );
       expect(field.x + field.width).toBeLessThanOrEqual(arrow.x + 0.5);
       expect(arrow.x + arrow.width).toBeLessThanOrEqual(card.x + 0.5);
@@ -284,11 +284,11 @@ test.describe("layout", () => {
       const section = onboarding(page);
       await expect(section.locator(".onboard-headline")).not.toHaveText(msg("picks-onboard-headline"));
       const column = (await section.boundingBox())!;
-      for (const box of await laidOut(section, ".onboard-headline, .onboard-line, .ui-copy-field, .picks-onboard-access, .picks-onboard-foot, .onboard-footnote, .picks-picture-reasons li")) {
+      for (const box of await laidOut(section, ".onboard-headline, .onboard-line, .ui-copy-field, .invite-access, .invite-foot, .onboard-footnote, .picks-picture-reasons li")) {
         expect(box.left, box.what).toBeGreaterThanOrEqual(column.x - 0.5);
         expect(box.right, box.what).toBeLessThanOrEqual(column.x + column.width + 0.5);
       }
-      expect(overlapping(await laidOut(section, ".picks-onboard-access, .picks-onboard-say, .ui-copy-field, .picks-onboard-foot"))).toEqual([]);
+      expect(overlapping(await laidOut(section, ".invite-access, .invite-say, .ui-copy-field, .invite-foot"))).toEqual([]);
     });
   }
 
@@ -307,7 +307,7 @@ test.describe("layout", () => {
         await expect(progressLine(page)).toBeVisible();
         const box = async (selector: string) => (await section.locator(selector).first().boundingBox())!;
         const [row, field, card, line, said] = await Promise.all(
-          [".onboard-steps", ".picks-picture-field", ".picks-picture-card", ".onboard-track", ".onboard-status"].map(box),
+          [".onboard-steps", ".invite-field", ".picks-picture-card", ".onboard-track", ".onboard-status"].map(box),
         );
         expect(Math.abs(row.x - field.x), "left edges").toBeLessThanOrEqual(1);
         expect(Math.abs(row.x + row.width - (card.x + card.width)), "right edges").toBeLessThanOrEqual(1);
@@ -365,7 +365,7 @@ test.describe("layout", () => {
         const steps = await laidOut(section, ".onboard-steps.is-progress > li");
         expect(new Set(steps.map((step) => Math.round((step.top + step.bottom) / 2))).size, "one line").toBe(1);
         expect(overlapping(steps)).toEqual([]);
-        for (const box of await laidOut(section, ".onboard-steps, .onboard-status, .ui-copy-field, .picks-onboard-say, .picks-onboard-access, .onboard-footnote")) {
+        for (const box of await laidOut(section, ".onboard-steps, .onboard-status, .ui-copy-field, .invite-say, .invite-access, .onboard-footnote")) {
           expect(box.left, box.what).toBeGreaterThanOrEqual(column.x - 0.5);
           expect(box.right, box.what).toBeLessThanOrEqual(column.x + column.width + 0.5);
         }
@@ -385,10 +385,10 @@ test.describe("layout", () => {
       const ground = getComputedStyle(document.querySelector(".onboard")!.closest(".main") ?? document.body).backgroundColor;
       return {
         ground,
-        dot: style(".picks-picture-dots > i:not(.is-lit)").backgroundColor,
-        lit: style(".picks-picture-dots > i.is-lit").boxShadow,
+        dot: style(".invite-dots > i:not(.is-lit)").backgroundColor,
+        lit: style(".invite-dots > i.is-lit").boxShadow,
         bar: style(".picks-picture-bar").backgroundColor,
-        arrow: style(".picks-picture-arrow").stroke,
+        arrow: style(".invite-arrow").stroke,
       };
     });
     const blank = (color: string) => color === paint.ground || color === "rgba(0, 0, 0, 0)" || color === "transparent";

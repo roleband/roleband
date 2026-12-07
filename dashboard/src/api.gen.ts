@@ -17586,13 +17586,16 @@ export interface components {
         /**
          * SetupDraft
          * @description The answers saved, as values the scope catalog names; null is not
-         *     answered yet. The pay floor and the companies are not drawn, so only
-         *     whether they are answered is told (`saved`).
+         *     answered yet. The screen draws the first five; the walk by hand carries
+         *     on from all of them.
          */
         SetupDraft: {
+            /** Company Set */
+            company_set: string | null;
             /** Discipline */
             discipline: string[] | null;
             level: components["schemas"]["SetupLevel"] | null;
+            pay_floor: components["schemas"]["SetupPay"] | null;
             places: components["schemas"]["SetupPlaces"] | null;
             /** Track */
             track: string[] | null;
@@ -17604,6 +17607,13 @@ export interface components {
             aim: string;
             /** Now */
             now: string;
+        };
+        /** SetupPay */
+        SetupPay: {
+            /** Amount */
+            amount: number | null;
+            /** Currency */
+            currency: string | null;
         };
         /** SetupPlaces */
         SetupPlaces: {
@@ -17634,6 +17644,8 @@ export interface components {
         SetupStateResponse: {
             /** Answers */
             answers: string[];
+            /** Assistants Found */
+            assistants_found: string[];
             draft: components["schemas"]["SetupDraft"];
             last_call: components["schemas"]["SetupCall"] | null;
             /** Saved */

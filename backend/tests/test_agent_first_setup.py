@@ -445,3 +445,27 @@ async def test_the_app_reads_the_draft_and_the_assistant_that_called_last(engine
     # A Top picks call is not a setup call.
     await api_client.get(f"{PREFIX}/picks/status", headers={"X-RoleBand-Host": "codex"})
     assert (await api_client.get("/api/setup/state")).json()["last_call"]["host"] == "claude-code"
+
+
+async def test_the_app_reads_the_answers_the_walk_carries_on_from(engine, api_client, db_session):
+    """The walk by hand takes over the pay floor and the set as well as the
+    five answers the screen draws; a declined number is answered with no
+    amount."""
+    _data(*await _patch(api_client, pay_floor_amount=140_000, pay_floor_currency="GBP", company_set="listed"))
+    draft = (await api_client.get("/api/setup/state")).json()["draft"]
+    assert draft["pay_floor"] == {"amount": 140_000, "currency": "GBP"}
+    assert draft["company_set"] == "listed"
+    _data(*await _patch(api_client, pay_floor_declined=True))
+    assert (await api_client.get("/api/setup/state")).json()["draft"]["pay_floor"] == {
+        "amount": None, "currency": None,
+    }
+
+
+async def test_an_assistant_is_found_by_its_folder_on_this_computer(engine, api_client, monkeypatch, tmp_path):
+    claude = tmp_path / "claude"
+    claude.mkdir()
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(claude))
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "no-codex"))
+    assert (await api_client.get("/api/setup/state")).json()["assistants_found"] == ["claude-code"]
+    claude.rmdir()
+    assert (await api_client.get("/api/setup/state")).json()["assistants_found"] == []

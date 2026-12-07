@@ -1,10 +1,12 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, mockGet, test, viewChoices } from "./fixtures";
+import { DOORS_URL, backThroughDoors, byHand } from "./setupDoors";
 import { msg } from "../../src/test/msg";
 import type { Page } from "./fixtures";
 import type { Request } from "@playwright/test";
 import {
-  facetsFixture, jobListFixture, notificationsFixture, picksStateFixture, statsFixture, statusFixture, usageStateFixture,
+  facetsFixture, firstSetupStateFixture, jobListFixture, notificationsFixture, picksStateFixture, statsFixture, statusFixture,
+  usageStateFixture,
 } from "../../src/test/fixtures";
 import type { UsageConsent, UsageState } from "../../src/api";
 import { scopeCatalog, scopePreview } from "./scopeFixtures";
@@ -35,6 +37,8 @@ test.beforeEach(async ({ page }) => {
   await viewChoices(page);
   // The rail's Top picks item reads its state on every page.
   await mockGet(page, "/api/picks/state", (route) => route.fulfill({ json: picksStateFixture() }));
+  // The two ways into setup read where setup in an assistant stands.
+  await mockGet(page, "/api/setup/state", (route) => route.fulfill({ json: firstSetupStateFixture() }));
   await page.route("/api/companies/names", (route) => route.fulfill({ json: { names: {} } }));
   await page.route("/api/compare-selection**", (route) => route.fulfill({ json: { job_ids: [] } }));
   await page.route("/api/settings/locale", (route) => route.fulfill({ json: { language: "en", region: null } }));
@@ -126,6 +130,7 @@ test("a fresh install is asked before the walk, and the record is the words it s
   await expect(question.getByRole("checkbox")).toHaveCount(0);
   await question.getByRole("button", { name: msg("privacy-happy-to-help") }).click();
 
+  await byHand(page);
   await expect(page).toHaveURL(/\/profile\/direction\?setup=1$/);
   await expect(page.getByRole("heading", { name: msg("profile-walk-steps-what-kind-of-role-are") })).toBeVisible();
   expect(usage.answers).toHaveLength(1);
@@ -151,6 +156,7 @@ test("declining on the welcome walk shares nothing and the walk goes on", async 
   await page.goto("/welcome");
   await page.getByRole("button", { name: msg("welcome-intro-begin") }).click();
   await page.getByRole("button", { name: msg("privacy-no-thanks") }).click();
+  await byHand(page);
   await expect(page).toHaveURL(/\/profile\/direction\?setup=1$/);
   await expect(page.getByRole("heading", { name: msg("profile-walk-steps-what-kind-of-role-are") })).toBeVisible();
   expect(usage.answers.map((a) => a.answers)).toEqual([
@@ -166,6 +172,7 @@ test("an answered install goes straight from the intro to the walk", async ({ pa
   await usageServer(page, usageStateFixture("declined"));
   await page.goto("/welcome");
   await page.getByRole("button", { name: msg("welcome-intro-begin") }).click();
+  await byHand(page);
   await expect(page).toHaveURL(/\/profile\/direction\?setup=1$/);
   await expect(page.getByRole("heading", { name: msg("profile-walk-steps-what-kind-of-role-are") })).toBeVisible();
   await expect(page.getByRole("region", { name: msg("privacy-consent-title") })).toHaveCount(0);
@@ -185,6 +192,7 @@ test("an answer given on the welcome is the shell's too: leaving setup does not 
   await page.goto("/welcome");
   await page.getByRole("button", { name: msg("welcome-intro-begin") }).click();
   await page.getByRole("button", { name: msg("privacy-no-thanks") }).click();
+  await byHand(page);
   await expect(firstStep(page)).toBeVisible();
   await page.getByRole("button", { name: msg("profile-setup-later") }).click();
   await expect(page).toHaveURL(/\/$/);
@@ -217,6 +225,7 @@ test("a startup read that answers after the welcome's answer does not ask again"
   await page.goto("/welcome");
   await page.getByRole("button", { name: msg("welcome-intro-begin") }).click();
   await page.getByRole("button", { name: msg("privacy-no-thanks") }).click();
+  await byHand(page);
   await expect(firstStep(page)).toBeVisible();
   expect(holding, "the shell's read was held").toHaveLength(shellReads);
   release();
@@ -238,10 +247,12 @@ test("Back from setup's first step asks again on the answer given, marked, and E
   await page.goto("/welcome");
   await page.getByRole("button", { name: msg("welcome-intro-begin") }).click();
   await page.getByRole("button", { name: msg("privacy-no-thanks") }).click();
+  await byHand(page);
   await expect(firstStep(page)).toBeVisible();
   await page.getByLabel(msg("profile-walk-model-leading-a-team")).check();
 
   await page.getByRole("button", { name: msg("profile-welcome-wizard-back") }).click();
+  await backThroughDoors(page);
   await expect(page).toHaveURL(/\/welcome$/);
   const question = page.getByRole("region", { name: msg("privacy-consent-title") });
   const no = question.getByRole("button", { name: msg("privacy-no-thanks") });
@@ -264,6 +275,7 @@ test("Back from setup's first step asks again on the answer given, marked, and E
   await expect(no).toBeFocused();
   await page.keyboard.press("Enter");
 
+  await byHand(page);
   await expect(page).toHaveURL(WALK);
   await expect(page.getByLabel(msg("profile-walk-model-leading-a-team"))).toBeChecked();
   expect(usage.answers.map((a) => a.answers)).toEqual([{ usage: false, crashes: false, questions: false }]);
@@ -275,8 +287,11 @@ test("the browser's Back from the walk asks again too, and a changed answer reco
   await page.goto("/welcome");
   await page.getByRole("button", { name: msg("welcome-intro-begin") }).click();
   await page.getByRole("button", { name: msg("privacy-happy-to-help") }).click();
+  await byHand(page);
   await expect(firstStep(page)).toBeVisible();
 
+  await page.goBack();
+  await expect(page).toHaveURL(DOORS_URL);
   await page.goBack();
   const question = page.getByRole("region", { name: msg("privacy-consent-title") });
   await expect(question.getByRole("button", { name: msg("privacy-happy-to-help") })).toHaveAccessibleDescription(msg("privacy-your-answer"));
@@ -290,6 +305,7 @@ test("the browser's Back from the walk asks again too, and a changed answer reco
   await question.getByRole("checkbox", { name: msg("privacy-group-usage") }).uncheck();
   await question.getByRole("checkbox", { name: msg("privacy-group-questions") }).uncheck();
   await question.getByRole("button", { name: msg("privacy-happy-to-help") }).click();
+  await byHand(page);
   await expect(firstStep(page)).toBeVisible();
 
   expect(usage.answers.map((a) => a.answers)).toEqual([
@@ -300,6 +316,7 @@ test("the browser's Back from the walk asks again too, and a changed answer reco
 
   // Asked a third time, it opens on exactly that choice.
   await page.getByRole("button", { name: msg("profile-welcome-wizard-back") }).click();
+  await backThroughDoors(page);
   await expect(question.getByRole("button", { name: msg("privacy-happy-to-help") })).toHaveAccessibleDescription(msg("privacy-your-answer"));
   await expect(question.getByRole("checkbox", { name: msg("privacy-group-crashes") })).toBeChecked();
   await expect(question.getByRole("checkbox", { name: msg("privacy-group-usage") })).not.toBeChecked();
@@ -311,13 +328,16 @@ test("with sharing switched off on this computer, Back from the walk opens the i
   const usage = await usageServer(page, usageStateFixture("undecided", { blocked_by: "DO_NOT_TRACK" }));
   await page.goto("/welcome");
   await page.getByRole("button", { name: msg("welcome-intro-begin") }).click();
+  await byHand(page);
   await expect(firstStep(page)).toBeVisible();
   await page.getByRole("button", { name: msg("profile-welcome-wizard-back") }).click();
+  await backThroughDoors(page);
   await expect(page).toHaveURL(/\/welcome$/);
   // No bounce straight back to the walk, and no question to ask.
   await expect(page.getByRole("button", { name: msg("welcome-intro-begin") })).toBeVisible();
   await expect(page.getByRole("region", { name: msg("privacy-consent-title") })).toHaveCount(0);
   await page.getByRole("button", { name: msg("welcome-intro-begin") }).click();
+  await byHand(page);
   await expect(firstStep(page)).toBeVisible();
   expect(usage.answers).toEqual([]);
 });

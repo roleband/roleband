@@ -41464,8 +41464,20 @@
    },
    "SetupDraft": {
     "additionalProperties": false,
-    "description": "The answers saved, as values the scope catalog names; null is not\nanswered yet. The pay floor and the companies are not drawn, so only\nwhether they are answered is told (`saved`).",
+    "description": "The answers saved, as values the scope catalog names; null is not\nanswered yet. The screen draws the first five; the walk by hand carries\non from all of them.",
     "properties": {
+     "company_set": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Company Set",
+      "x-text": "code"
+     },
      "discipline": {
       "anyOf": [
        {
@@ -41485,6 +41497,16 @@
       "anyOf": [
        {
         "$ref": "#/components/schemas/SetupLevel"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "pay_floor": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SetupPay"
        },
        {
         "type": "null"
@@ -41532,7 +41554,9 @@
      "level",
      "places",
      "discipline",
-     "world"
+     "world",
+     "pay_floor",
+     "company_set"
     ],
     "title": "SetupDraft",
     "type": "object"
@@ -41556,6 +41580,40 @@
      "aim"
     ],
     "title": "SetupLevel",
+    "type": "object"
+   },
+   "SetupPay": {
+    "additionalProperties": false,
+    "properties": {
+     "amount": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Amount"
+     },
+     "currency": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Currency",
+      "x-text": "code"
+     }
+    },
+    "required": [
+     "amount",
+     "currency"
+    ],
+    "title": "SetupPay",
     "type": "object"
    },
    "SetupPlaces": {
@@ -41639,6 +41697,14 @@
       "type": "array",
       "x-text": "code"
      },
+     "assistants_found": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Assistants Found",
+      "type": "array",
+      "x-text": "code"
+     },
      "draft": {
       "$ref": "#/components/schemas/SetupDraft"
      },
@@ -41677,7 +41743,8 @@
      "answers",
      "saved",
      "draft",
-     "last_call"
+     "last_call",
+     "assistants_found"
     ],
     "title": "SetupStateResponse",
     "type": "object"

@@ -313,7 +313,7 @@ describe("TopPicksOnboarding while setup goes on in the assistant", () => {
     expect(screen.queryByText("534")).toBeNull();
     expect(screen.queryByText(msg("picks-onboard-footnote"))).toBeNull();
     // The dots are read in order: those behind the one read now dim, the picks among them lit.
-    const dots = [...container.querySelectorAll(".picks-picture-dots > i")];
+    const dots = [...container.querySelectorAll(".invite-dots > i")];
     const now = dots.findIndex((dot) => dot.classList.contains("is-now"));
     expect(now).toBe(Math.round((21 / 50) * dots.length));
     expect(dots.slice(0, now).every((dot) => dot.classList.contains("is-read") || dot.classList.contains("is-lit"))).toBe(true);

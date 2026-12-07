@@ -46,9 +46,9 @@ import { NotificationBell } from "./features/notifications/NotificationBell";
 import { SyncButton } from "./shell/SyncButton";
 import { ACTIVITY_ROUTE, PASSED_OVER_ROUTE, POSITION_ROUTE, positionKey } from "./routing/paths";
 import { ScreenProvider } from "./routing/screen";
-import { readUnconfigured, useSetupMode } from "./routing/setupMode";
+import { ASSISTANT_SETUP_PATH, DOORS_PATH, isWelcomePath, readUnconfigured, useSetupMode } from "./routing/setupMode";
 import { FEATURES_PATH, NAV_TABS } from "./navigation";
-import { ActivityRoute, CompareRoute, PassedOverRoute, PositionRoute, ROUTE_COMPONENTS, SettingsItemRoute, WelcomeRoute, preloadProfile, preloadScreens } from "./routeRegistry";
+import { ActivityRoute, AssistantSetupRoute, CompareRoute, PassedOverRoute, PositionRoute, ROUTE_COMPONENTS, SettingsItemRoute, SetupDoorsRoute, WelcomeRoute, preloadProfile, preloadScreens } from "./routeRegistry";
 import { AppProviders } from "./context/AppProviders";
 import { CopyBoundary } from "./copy/CopyBoundary";
 import { useMissionActions, useMissionState, useMissionStats } from "./context/MissionState";
@@ -123,6 +123,8 @@ const RoutedScreens = memo(function RoutedScreens({ location }: { location: Loca
       <Route path={PASSED_OVER_ROUTE} element={<PassedOverRoute />} />
       <Route path="/settings/:tab/:pluginId" element={<SettingsItemRoute />} />
       <Route path="/welcome" element={<WelcomeRoute />} />
+      <Route path={DOORS_PATH} element={<SetupDoorsRoute />} />
+      <Route path={ASSISTANT_SETUP_PATH} element={<AssistantSetupRoute />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
@@ -157,7 +159,7 @@ function Shell() {
   const holding = launching && location.pathname === "/";
   // The plain ground (no ambient wash) holds through the launch hold and on
   // the welcome; public/theme-boot.js sets it before the first paint.
-  const plainGround = holding || location.pathname === "/welcome";
+  const plainGround = holding || isWelcomePath(location.pathname);
   useLayoutEffect(() => {
     if (plainGround) document.documentElement.setAttribute("data-ground", "plain");
     else document.documentElement.removeAttribute("data-ground");
@@ -193,7 +195,7 @@ function Shell() {
   // welcome is read, so setup does not open on a load state. Not at once: the
   // welcome's own first frame comes first.
   useEffect(() => {
-    if (location.pathname !== "/welcome") return;
+    if (!isWelcomePath(location.pathname)) return;
     const later = window.setTimeout(preloadProfile, 1000);
     return () => window.clearTimeout(later);
   }, [location.pathname]);
@@ -319,7 +321,7 @@ function Shell() {
 
   // While setup may be running (the welcome page, or the setup flag while the
   // install is probed) the page is dark; the saved choice is the person's own.
-  const shown = shownTheme(theme, location.pathname === "/welcome" || setupMode !== "off");
+  const shown = shownTheme(theme, isWelcomePath(location.pathname) || setupMode !== "off");
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", shown);
   }, [shown]);

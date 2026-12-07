@@ -1,0 +1,229 @@
+import { useState, type ReactNode } from "react";
+import { aiAccessDialogTuningTheRadar, aiAssistantsCardAllowAssistantAppsToConnect } from "../../copy/gen/ai";
+import {
+  picksHost,
+  picksOnboardBack,
+  picksOnboardInHost,
+  picksOnboardInTerminal,
+  picksOnboardSay,
+  picksOnboardTerminal,
+  picksOnboardTerminalHost,
+  picksOnboardWaiting,
+  picksOnboardWorksWith,
+} from "../../copy/gen/picks";
+import { api, type AgentAccessState } from "../../api";
+import { errorText } from "../../api/errorText";
+import { AssistantMark, Button, CopyField, Select, Switch, useToast } from "../../ui";
+import "./assistantInvite.css";
+
+/* The parts of an onboarding that hands its setup to the person's assistant
+   (patterns/onboarding): the sentence to say in it, the line that waits for
+   it, the Terminal way for a person who would rather run the command, the
+   switch that lets assistant apps connect, and the picture's field of dots
+   with its arrow. Top picks and first setup draw them alike; each screen
+   brings its own sentence and its own line under the switch. */
+
+type App = AgentAccessState["apps"][number];
+/** The assistants `roleband connect` sets up. */
+export type Host = AgentAccessState["connect"][number]["host"];
+
+export const HOSTS: readonly Host[] = ["claude-code", "codex"];
+
+export function isHost(app: string | null | undefined): app is Host {
+  return HOSTS.some((host) => host === app);
+}
+
+/** The assistant whose own files say it is connected, in the order Settings
+ *  lists them. The files are all it reads: a host stays installed while
+ *  assistant apps may not connect, so this is no answer to whether one can. */
+export function connectedHost(access: AgentAccessState | null): Host | null {
+  return HOSTS.find((host) => access?.apps.some((app: App) => app.app === host && app.connection === "connected")) ?? null;
+}
+
+/** A setup conversation saves through changes in the "Tuning the radar"
+ *  group: the engine refuses them unless assistant apps may connect, may make
+ *  changes, and that group is on (a group left out is on). */
+export function setupRefused(access: AgentAccessState): boolean {
+  return !access.enabled || !access.allow_writes || access.groups.tuning_radar === "off";
+}
+
+/** Lets assistant apps connect and make the setup's changes, as Settings › AI
+ *  saves it. On a connection that makes no changes, the engine turns on only
+ *  the group named; every other kind of change stays off. */
+export function allowSetup(access: Pick<AgentAccessState, "enabled">): Promise<AgentAccessState> {
+  const tuning = () => api.patchAgentAccess({ groups: { tuning_radar: "on" } });
+  return access.enabled
+    ? tuning()
+    : api.setAgentAccess({ enabled: true, allow_writes: true })
+      .then((opened) => (opened.groups.tuning_radar === "off" ? tuning() : opened));
+}
+
+/** The label over the sentence, with the marks of the assistants it works in. */
+export function SayLabel({ children = picksOnboardSay(), host }: { children?: ReactNode; host?: Host | null }) {
+  return (
+    <div className="invite-say">
+      <span className="eyebrow">{children}</span>
+      {host ? (
+        <span className="invite-marks" aria-hidden="true">
+          <AssistantMark app={host} display={picksHost({ host })} size={16} />
+        </span>
+      ) : host === undefined && (
+        <span className="invite-marks" role="img" aria-label={picksOnboardWorksWith()}>
+          <span aria-hidden="true"><AssistantMark app="claude-code" display={picksHost({ host: "claude-code" })} size={16} /></span>
+          <span aria-hidden="true"><AssistantMark app="codex" display={picksHost({ host: "codex" })} size={16} /></span>
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** Step 1's action: the sentence to say, or the command for Terminal, and
+ *  under it that setup waits in the assistant. `sentence` is the whole
+ *  sentence for an assistant not yet connected; `connected` its second half. */
+export function Invitation({ access, onAccess, sentence, connected: short, accessLine }: {
+  access: AgentAccessState | null;
+  onAccess: (next: AgentAccessState) => void;
+  sentence: string;
+  connected: string;
+  accessLine: string;
+}) {
+  const connected = connectedHost(access);
+  const [terminal, setTerminal] = useState(false);
+  // An assistant that is connected needs only the sentence's second half.
+  const said = connected ? short : sentence;
+  return (
+    <>
+      {access && setupRefused(access) && <AccessLine access={access} onAccess={onAccess} line={accessLine} />}
+      {terminal && !connected ? (
+        <TerminalLines access={access} sentence={short} onBack={() => setTerminal(false)} />
+      ) : (
+        <>
+          <SayLabel />
+          <CopyField key={said} text={said} />
+        </>
+      )}
+      <div className="invite-foot">
+        <p className="invite-live" role="status">
+          <i aria-hidden="true" />
+          {picksOnboardWaiting()}
+        </p>
+        {!connected && !terminal && (
+          <Button variant="link" onClick={() => setTerminal(true)}>{picksOnboardTerminal()}</Button>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** What refuses the setup's saves comes first, as a switch: Settings › AI's
+ *  own switch while assistant apps may not connect, else its "Tuning the
+ *  radar" change. `line` says what turning it on lets the assistant do. */
+export function AccessLine({ access, onAccess, line }: {
+  access: AgentAccessState;
+  onAccess: (next: AgentAccessState) => void;
+  line: string;
+}) {
+  const { toast } = useToast();
+  const [saving, setSaving] = useState(false);
+  const label = access.enabled ? aiAccessDialogTuningTheRadar() : aiAssistantsCardAllowAssistantAppsToConnect();
+  const allow = (next: boolean) => {
+    if (!next) return;
+    setSaving(true);
+    allowSetup(access)
+      .then(onAccess)
+      .catch((e: unknown) => toast({ key: "assistant-setup-access", text: errorText(e), tone: "error" }))
+      .finally(() => setSaving(false));
+  };
+  return (
+    <div className="invite-access">
+      <div>
+        <b>{label}</b>
+        <p>{line}</p>
+      </div>
+      <Switch checked={false} disabled={saving} onChange={allow} label={label} />
+    </div>
+  );
+}
+
+/** The fallback: the command in Terminal for the chosen assistant, then the
+ *  sentence's second half in it. */
+export function TerminalLines({ access, sentence, onBack }: {
+  access: AgentAccessState | null;
+  sentence: string;
+  onBack: () => void;
+}) {
+  const [host, setHost] = useState<Host>("claude-code");
+  // The engine serves the command for each assistant it sets up.
+  const command = access?.connect.find((item) => item.host === host)?.command
+    ?? /* not copy */ `roleband connect ${host} --apply`;
+  const name = picksHost({ host });
+  return (
+    <>
+      <ol className="invite-terminal">
+        <li>
+          <span className="invite-terminal-label">{picksOnboardInTerminal()}</span>
+          <Select
+            label={picksOnboardTerminalHost()}
+            value={host}
+            onChange={setHost}
+            options={HOSTS.map((value) => ({ value, label: picksHost({ host: value }) }))}
+          />
+          <CopyField key={command} text={command} className="invite-command" />
+        </li>
+        <li>
+          <span className="invite-terminal-label">{picksOnboardInHost({ host: name })}</span>
+          <CopyField text={sentence} className="invite-command" />
+        </li>
+      </ol>
+      <p className="invite-back">
+        <Button variant="link" onClick={onBack}>{picksOnboardBack()}</Button>
+      </p>
+    </>
+  );
+}
+
+/** The number of dots in the picture's field, unless a screen asks for more. */
+export const DOTS = 180;
+
+/** The picture's left side: a figure and its caption over a field of dots.
+ *  `dot` gives each dot's look (`is-lit`, `is-read`, `is-now`, `is-out`,
+ *  `is-gold`), or none for the field's grey. */
+export function DotField({ figure, caption, dot, count = DOTS }: {
+  figure?: ReactNode;
+  caption?: ReactNode;
+  dot: (index: number) => string | undefined;
+  /** Twenty to a row. */
+  count?: number;
+}) {
+  return (
+    <div className="invite-field">
+      {figure !== undefined && (
+        <p className="invite-count">
+          <span className="invite-figure">{figure}</span>
+          <span>{caption}</span>
+        </p>
+      )}
+      <div className="invite-dots" aria-hidden="true">
+        {Array.from({ length: count }, (_, i) => <i key={i} className={dot(i)} />)}
+      </div>
+    </div>
+  );
+}
+
+/** The arrow from the field to the result. While an assistant is at setup its
+ *  shaft marches toward the result. */
+export function PictureArrow({ moving }: { moving: boolean }) {
+  return (
+    <svg className={`invite-arrow${moving ? " is-moving" : ""}`} viewBox="0 0 72 24" aria-hidden="true">
+      {/* Marching, the shaft stops short of the head so no dash runs into it. */}
+      <path className="invite-shaft" d={moving ? "M2 12h60" : "M2 12h64"} />
+      <path d="m60 6 6 6-6 6" />
+    </svg>
+  );
+}
+
+/** A small round light: the picture's lit dot, a card's head, the mark of an
+ *  assistant not named. */
+export function Glow({ off = false }: { off?: boolean }) {
+  return <i className={`invite-glow${off ? " is-off" : ""}`} />;
+}

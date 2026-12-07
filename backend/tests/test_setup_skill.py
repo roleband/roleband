@@ -26,6 +26,7 @@ from tests.test_top_picks_skill import (
     WRITTEN,
     _index,
     _is_mention,
+    _message,
     _operation_of,
     _piped,
     _section,
@@ -342,3 +343,17 @@ def test_top_picks_has_a_branch_for_a_person_arriving_from_first_setup():
     assert "skip it, and never ask about their work" in _words(branch)
     assert '"Any you would never join?"' in branch
     assert "Is that a real no, or would the right job change your mind?" in _words(branch)
+
+
+@pytest.mark.parametrize(("locale", "radar"), [("en", "set up my radar"), ("es", "configura mi radar"), ("zh-Hans", "设置我的雷达")])
+def test_the_sentences_first_setup_hands_the_person_carry_a_phrase_the_skill_answers_to(locale, radar):
+    """The assistant screen gives one sentence for an assistant not yet
+    connected and one for a connected one. Each must hold the words the skill
+    is described by in that language, or the assistant never loads it."""
+    description = SKILL.split("description: ", 1)[1].split("\n", 1)[0]
+    phrases = re.findall(r'"([^"]+)"', description)
+    assert radar in phrases, (radar, phrases)
+    connected = _message(locale, "profile.ftl", "profile-setup-assistant-sentence-connected")
+    assert "RoleBand" in connected and radar in connected, connected
+    whole = _message(locale, "profile.ftl", "profile-setup-assistant-sentence")
+    assert "`roleband connect --apply`" in whole and radar in whole, whole

@@ -13,8 +13,9 @@ import { msg } from "../../src/test/msg";
 import { expect, test, type Page } from "./fixtures";
 import { installEveryRoute } from "./routesHarness";
 
-/* Every route in the tab table, plus the two outside it. `/welcome` is the
-   first thing a new user meets, so it is the last one that should be exempt. */
+/* Every route in the tab table, plus those outside it. `/welcome` and the two
+   ways into setup after it are the first things a new user meets, so they are
+   the last ones that should be exempt. */
 const ROUTES = [
   "/",
   "/pipeline/list",
@@ -36,6 +37,8 @@ const ROUTES = [
   // What assistant apps read, changed and were refused.
   "/settings/intelligence/activity",
   "/welcome",
+  "/welcome/setup",
+  "/welcome/assistant",
 ];
 
 // Text contrast is independent of the separate border-contrast design decision.
@@ -55,8 +58,9 @@ test.beforeEach(async ({ page }) => {
 for (const theme of ["light", "dark"] as const) {
   for (const path of ROUTES) {
     // First-run setup is always dark (shownTheme in src/hooks/theme.ts), so
-    // /welcome has no light page; welcome.spec.ts holds a light choice to it.
-    if (path === "/welcome" && theme === "light") continue;
+    // the welcome and setup have no light page; welcome.spec.ts holds a light
+    // choice to it.
+    if (path.startsWith("/welcome") && theme === "light") continue;
     test(`${path}: accessible contrast, heading order and names (${theme})`, async ({ page }) => {
       await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
       await page.goto(path);
