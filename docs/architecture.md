@@ -212,7 +212,7 @@ does. Trials and source runs keep a random hostname per engine
 ([decision 0042](decisions/0042-windows-release-browser-address.md)).
 
 The host reads the engine's health every second. A ready engine restarts after three
-failed reads in a row; any authenticated answer ends the row, and a port acceptance or
+failed reads in a row; a valid health answer ends the row, and a port acceptance or
 acknowledgement the engine has not taken from its input within five seconds is a failed
 read. While a move the host asked for is unanswered (until the engine serves the new port,
 refuses it as busy, or, after refusing it as failed, serves its own port again, and at most

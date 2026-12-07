@@ -108,7 +108,8 @@ command from a source checkout matches only an engine of its own version.
 different context pin. When retrying an uncertain keyed write, keep both its
 `meta.idempotency_key` and its expected workspace (`meta.expected_workspace` on
 an engine answer, or `error.details.workspace_id` on a transport failure or an
-interruption). Supply the original key and `--expected-workspace`, or use the
+interruption once the workspace was established; an interruption before that sent
+no write, and names none). Supply the original key and `--expected-workspace`, or use the
 original pinned context. The client refuses a caller-supplied key without either
 workspace binding. Within one invocation the client itself resends a keyed write
 under its key after a failure that left it unsent or its reply lost
@@ -129,7 +130,7 @@ PowerShell or Command Prompt using the package's own Python; no system Python or
 shell profile is needed. Each invocation preserves the caller directory,
 environment selectors and input/output streams and returns the CLI's exit code.
 When it cannot start the client itself (the package's runtime or engine files are
-missing or damaged, the package names no one release or trial identity, or Windows
+missing, its release identity cannot be read, the package names no one release or trial identity, or Windows
 refuses the process or its job), it exits 1, an internal error, with
 `roleband: <reason>` on standard error and nothing on standard output; it never
 exits 3, which callers retry.

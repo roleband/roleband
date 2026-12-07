@@ -56,7 +56,7 @@ Desktop startup creates the identity when its `tls/` directory does not exist, a
 on the account's first start, and otherwise renews a due leaf before the API starts.
 Creation writes the snapshot into a private sibling directory and renames that
 directory to `tls/` once the record is complete, so `tls/` exists only with a committed
-record. A first creation that fails or is killed leaves no `tls/`, and the next start
+record. A first creation that fails or is killed before that rename leaves no `tls/`, and the next start
 creates the identity again: no issuer was committed, so nothing can trust one. Its
 staging directory may remain after process death; nothing reads it.
 A record missing or damaged inside an existing directory needs repair. Removing the

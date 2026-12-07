@@ -25,7 +25,7 @@ launcher/engine-session.json, which its API processes adopt and which ends with 
 engine; any other HTTP process generates its own hostname. An installed release
 uses one fixed hostname instead ([decision 0042](0042-windows-release-browser-address.md)).
 Its exclusive sockets bind loopback addresses only, never a wildcard: 127.0.0.1, and
-::1 too for a desktop engine ([decision 0041](0041-windows-retained-browser-ports.md)).
+::1 too for a desktop engine when the system has an IPv6 loopback ([decision 0041](0041-windows-retained-browser-ports.md)).
 Windows startup refuses authenticated mode outside the exclusive-socket entry point.
 Because an engine's hostname outlives its API processes, the supervisor binds those
 sockets and holds them while API processes come and go, handing each API process

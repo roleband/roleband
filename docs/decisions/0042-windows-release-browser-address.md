@@ -19,10 +19,10 @@ validated `build.json` names the release channel (`paths.RELEASE`). Every engine
 the account uses this same hostname. Trials, source runs (`ROLEBAND_LOCAL_AUTH=1`)
 and other platforms keep decision 0003's random hostname per engine. The engine
 derives the choice from its own release identity; no environment variable or
-native argument selects it. The same identity decides when HTTPS is asked for
-(`ROLEBAND_TLS_HOST`, [decision 0040](0040-windows-local-tls-identity.md)): only a
-release serves `roleband.localhost`, so the variable cannot put a trial or source
-engine at the release address.
+native argument selects it. The same identity limits `ROLEBAND_TLS_HOST`
+([decision 0040](0040-windows-local-tls-identity.md)), which the native host does not
+set yet: the engine accepts `roleband.localhost` there only as a release, so the
+variable cannot put a trial or source engine at the release address.
 
 The rest of decision 0003 holds:
 
