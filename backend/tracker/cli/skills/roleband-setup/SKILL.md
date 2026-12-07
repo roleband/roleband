@@ -45,8 +45,9 @@ every write.
 
 Say what will happen and ask, in one message:
 
-"I will set up your radar. A few questions, about three minutes, and everything
-is kept in RoleBand on this computer. Skip anything you like.
+"I will set up your radar. A few questions, about three minutes. Skip anything
+you like. Your answers are saved on this computer, and what you say here goes
+to the AI model behind this chat.
 
 **What kind of work do you do, and what should the next job be? Say it any way
 you like, and take as long as you like. If you happen to have a CV to hand you
@@ -76,14 +77,17 @@ The app shows each answer land, and a closed chat loses nothing.
 | Leading a team, or hands-on work | `--track` | `roleband vocabulary list --kind track --json` |
 | The level they hold, and the one they aim for | `--level-now` and `--level-aim`, together | `--kind level_band` |
 | Where they would work | `--places`, and `--except-places` for places inside those they do not want | Names as they said them, or `--kind location` |
-| Remote, hybrid or on-site | `--work-modes` | `--kind workplace_type` |
+| Remote, hybrid or on-site | `--work-modes`, with `--places` until a place is saved | `--kind workplace_type` |
 | The kind of work inside the track | `--discipline`, or `all` | `--kind family` |
 | The industries they want, or will not work in | `--world`, `--world-excluded`, or `--world all` | `--kind domain` |
 | A pay floor | `--pay-floor-amount` and `--pay-floor-currency`, or `--pay-floor-declined` | Their number, yearly base, in full |
 | Companies | `--companies` and `--company-set` | The table under "Companies" |
 | Something a later top picks step needs | `--said` with `--said-about` | Their own words, at most one line |
 
-Repeat a list flag for more values. `all` is an answer: a person who wants
+A work mode alone, before any place is saved, is refused: keep it in mind,
+ask where, and send both together. The same holds for a discipline before the
+track: it narrows a track, so save the track first; taking the track back takes
+its discipline too. Repeat a list flag for more values. `all` is an answer: a person who wants
 every discipline has answered the discipline. `--clear` takes an answer back
 when the person changes their mind about it entirely.
 
@@ -120,6 +124,11 @@ each only when what they said so far leaves it open:
 The world is rarely worth its own question. Save `--world all` unless they
 named industries they want or will not touch.
 
+A skip is fine, and never a guess. The radar starts only once it knows the kind
+of work, the level and where (`data.can_start`). When one of those is skipped,
+say in one line that the scan can start once you have it, here whenever they
+like or in the app by hand, and go on with the rest.
+
 ## Companies
 
 Use what you heard. Never ask them to choose between sets.
@@ -150,14 +159,17 @@ person's language, and ask:
 |---|---|
 | Kind of work | [Track] · [Discipline] |
 | Level | [Level now] today, up to [level aimed for] |
-| 📍 Where | [Place] · [Place] |
+| 📍 Where | [Place] · [Place], not [Place] |
+| Industries | [Industry] · [Industry], not [Industry] |
 | 💵 Pay floor | [Full amount] base or more |
 | Companies | [Number] well-known companies, plus [Company] and [Company] |
 
 **Shall I start the scan?**
 ```
 
-- A row with no answer says "Any".
+- A row with no answer says "Any". "Not" names each place in
+  `data.draft.places.exclude` and each industry in `data.draft.world.exclude`;
+  leave it out when there are none.
 - The Companies line is what you understood, so a wrong reading is caught now.
   The number is `data.following` of the dry run; name each company of
   `data.named`, and say "every listed company" or "every company RoleBand can
@@ -171,15 +183,17 @@ A correction is saved with `radar draft patch` and shown again as a table.
 ## Starting
 
 After a clear yes, and only then:
-`roleband radar start --agreements TEXT --expected-workspace WORKSPACE --idempotency-key KEY --json`,
-one `--agreements` for each text of the dry run, exactly as shown. Keep the
-key for a retry.
+`roleband radar start --if-revision REVISION --agreements TEXT --expected-workspace WORKSPACE --idempotency-key KEY --json`,
+with the dry run's `data.revision`, the radar they said yes to, and one
+`--agreements` for each text of the dry run, exactly as shown. Keep the key for
+a retry.
 
 | Exit | Code | Do |
 |---|---|---|
 | 0 | | The radar is set and the first scan is running |
 | 2 | `invalid_input` | `error.details.missing` names answers still to give; `unexpected` an agreement to read again with a dry run |
 | 4 | `setup_finished` | The radar was set in the meantime, in the app or another chat. Say so, and go to the offer |
+| 6 | `revision_conflict` | The answers changed after the table was shown, in another chat. Run the dry run again, show the new table, and start only after a yes to it |
 | 7 | `approval_required` | Show `error.details.agreements` word for word, and start again only after their yes |
 
 Never send an agreement the person did not see, and never agree for them.
@@ -206,6 +220,7 @@ number, so none of that comes up again."
 - **Exit 3.** RoleBand is not running: ask the person to open the app, then
   read `radar status` again.
 - **Exit 4 with `writes_disabled`.** Changes are off in Settings, under the
-  assistant's access: say where, in one line, and wait.
+  assistant's access, or following companies is (`error.details.group`
+  `controlling_collection`): say which and where, in one line, and wait.
 - **A scheduled task.** Never run this skill in one. First setup needs the
   person, and every write is refused there.

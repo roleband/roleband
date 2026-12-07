@@ -295,20 +295,30 @@ hides those roles goes unnoticed. So:
 
 ### Arriving from first setup
 
-When `data.known.first_setup` is set, the person set up their radar in a chat
-with an assistant, often this one a moment ago. They have heard the
-introduction: skip it, and never ask about their work. Start at
-`data.setup.next_step` with one line on what comes next.
+When `data.known.first_setup` is set, the person began setting up their radar
+in a chat with an assistant, often this one a moment ago. Use what it holds at
+each step, and ask none of what it says was answered.
 
-- `background` is the next step only when the reading they gave in their own
-  words is not confirmed yet. Show it as `background` says and ask "Anything
-  wrong or out of date?"; ask nothing else about their work.
-- At `situation`, `places_answered` true means the place question was asked
-  and answered: skip step 4, and save `work_mode` from `work_modes`.
-  `pay_answered` true means the pay question was asked: skip step 3. The number
-  is `data.known.pay_floor`, and a number they declined stays declined.
-- At `targets`, `companies_named` are companies they already named and now
-  follow: ask only "Any you would never join?"
+When its `started` is true, they finished there and have heard the
+introduction: skip it, and never ask about their work beyond what `background`
+below says. Start at `data.setup.next_step` with one line on what comes next.
+When `started` is false, they stopped part way: open as "Starting fresh" says,
+and still skip what was answered.
+
+- At `background`, when `data.known.has_background` is false no reading was
+  saved: take the `background` step as written. When one was saved in their
+  own words and is not confirmed yet, show it as `background` says and ask
+  "Anything wrong or out of date?"; ask nothing else about their work.
+- At `situation`, `places_answered` true means where and how they would work
+  were asked and answered: skip step 4. Save `work_mode` from `work_modes`
+  when it holds one mode; with more than one, leave `work_mode` empty and keep
+  their words ("remote or hybrid") in `keep`. `pay_answered` true means the
+  pay question was asked: skip step 3. The number is `data.known.pay_floor`,
+  and a number they declined stays declined.
+- At `targets`, `companies_answered` true means the companies question was
+  asked: `companies_named` are the ones they named and now follow, if any, so
+  ask only "Any you would never join?" When it is false, ask `targets` as
+  written.
 - `said` keeps what they said in passing, in their words, under the step it
   belongs to. Use each at that step instead of asking. A firm no is checked
   ("Is that a real no, or would the right job change your mind?"), never asked

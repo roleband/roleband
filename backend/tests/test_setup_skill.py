@@ -33,6 +33,7 @@ from tests.test_top_picks_skill import (
     _spans,
     _walk,
 )
+from tracker.agents.operations.descriptor import ActionGroup
 from tracker.agents.operations.first_setup import State
 from tracker.agents.operations.outcomes import OUTCOMES
 from tracker.agents.operations.picks import KnownFromFirstSetup
@@ -44,7 +45,10 @@ from tracker.scope.first_setup import ANSWERS, CompanySet, SaidAbout
 SKILL = (SETUP_SKILL.source / "SKILL.md").read_text(encoding="utf-8")
 TOP_PICKS_SETUP = (TOP_PICKS_SKILL.source / "setup.md").read_text(encoding="utf-8")
 #: Stand-ins this file uses beside the ones top picks' files use.
-FILLED = {**PLACEHOLDERS, "VALUE": "management", "TEXT": "By following them, you agree.", "NAME": "Monzo"}
+FILLED = {
+    **PLACEHOLDERS, "VALUE": "management", "TEXT": "By following them, you agree.", "NAME": "Monzo",
+    "REVISION": "3f2a9c1d0b7e4a65",
+}
 
 
 def _filled(line: str) -> list[str]:
@@ -183,6 +187,7 @@ def _known() -> tuple[dict[str, bool], frozenset[str]]:
             schema = _index()[operation][kind]
             _walk(schema, schema.get("$defs", {}), prefix, paths, names)
     names |= {"roleband", "all", *WRITTEN, *OUTCOMES, *ENVELOPE, *typing.get_args(SaidAbout), *_REFUSAL_DETAILS}
+    names |= set(typing.get_args(ActionGroup))
     names |= {skill.name for skill in SKILLS}
     return paths, frozenset(names)
 
