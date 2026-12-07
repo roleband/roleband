@@ -53,6 +53,18 @@ PAGE_TALKING_ABOUT_CLOSURE = (
     "<html><body><h1>Senior Engineer</h1><script>var e = 'Object Not Found Matching Id';"
     "</script><p>Position closed. 404. This job is no longer available.</p></body></html>"
 )
+#: The same words in Lever's own shape: a well-formed posting object, served
+#: under the id that was asked for, whose own description says what a page that
+#: came down says. A JSON route has no page to read, but it has text, and the
+#: rule the others are held to applies to it unchanged.
+POSTING_TALKING_ABOUT_CLOSURE = json.dumps(
+    {
+        **LEVER_ROW,
+        "id": LIVE,
+        "text": "Senior Engineer (position closed)",
+        "description": "<p>Position closed. 404. This job is no longer available.</p>",
+    }
+)
 NOT_FOUND_PAGE = "<html><body><h1>Page not found</h1></body></html>" + "<!-- -->" * 400
 
 
@@ -92,6 +104,10 @@ def _serve(monkeypatch, handler) -> list[httpx.Request]:
 class Provider:
     """One provider's address scheme, as a handler that serves it."""
 
+    #: A 200 answer whose own words say the posting came down, in whatever shape
+    #: this provider answers in. Each provider must still read it as live.
+    talks_about_closure = PAGE_TALKING_ABOUT_CLOSURE
+
     def __init__(self, name, company, token, host):
         self.name, self.company, self.token, self.host = name, company, token, host
 
@@ -105,6 +121,8 @@ class Provider:
 
 
 class Lever(Provider):
+    talks_about_closure = POSTING_TALKING_ABOUT_CLOSURE
+
     def __init__(self):
         super().__init__("lever", "spotify", "spotify", "api.lever.co")
 
@@ -229,12 +247,11 @@ async def test_a_posting_the_provider_holds_is_listed_and_one_it_removed_is_gone
 async def test_a_page_that_talks_about_closure_is_still_a_live_page(provider, monkeypatch):
     # Every textual "gone" marker measured on a live page was a false positive:
     # script strings, a dictionary of outcome labels, a job id with 404 in it.
-    # Lever's route is JSON, with no page to read, so it takes the body as a
-    # malformed answer in the test below.
-    if provider.name == "lever":
-        pytest.skip("a JSON route has no page text")
+    # Only the status and the address decide, so a body saying the opposite of
+    # its own status changes nothing. Lever answers JSON, so its case is the
+    # same words inside a well-formed posting object.
     answers, _ = await _ask(
-        provider, LIVE, monkeypatch=monkeypatch, final_body=PAGE_TALKING_ABOUT_CLOSURE
+        provider, LIVE, monkeypatch=monkeypatch, final_body=provider.talks_about_closure
     )
     assert answers[1].liveness is PostingLiveness.LISTED
 
