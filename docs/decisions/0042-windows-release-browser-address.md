@@ -31,7 +31,10 @@ The rest of decision 0003 holds:
 
 The hostname no longer changes, so these keys are what keep out a tab, CLI or
 native client of an earlier engine. A new engine knows none of them: an open tab is
-refused without a proof and stays refused until it is opened again from the app.
+refused without a proof and stays refused until it is opened again from the app. The
+tab says so once for the whole page, since no screen's own retry can succeed. When the
+app opens the address in a tab that already shows it, only the fragment changes, so
+the dashboard loads the page again to take the new ticket.
 
 Discovery format 1 names either `http://<instance>.localhost:<port>` or
 `http://roleband.localhost:<port>`. The Python client, which the CLI uses, and the
