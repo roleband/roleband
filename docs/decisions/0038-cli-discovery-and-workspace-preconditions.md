@@ -15,11 +15,15 @@ or a cached port. The client reuses the platform discovery reader's ownership,
 permission and reparse checks, signs the exact request target and body, and
 verifies a complete response proof before interpreting it. It keeps proxy and
 redirect refusal, bounded responses and one absolute request deadline. A read
-retries at most once if verified private discovery changed. A write is resent
-to changed discovery once only after an unverified reply, which no holder of
-its key sent; it keeps the same target, so the same workspace and idempotency
-key. Keyed write retries keep the same workspace and idempotency key while
-rereading discovery.
+retries at most once if verified private discovery changed. Each send of a
+write reads discovery again and, after an unverified reply (which no holder of
+its key sent), is sent once more if discovery changed; it keeps the same
+target, so the same workspace and idempotency key. Above that, a keyed write
+is resent after a failure that left it unsent or its reply lost, up to three
+attempts within its deadline, each under the same workspace and idempotency key
+and each reading discovery again, so a resend can reach an engine whose
+discovery changed. A context that names a numeric address reads no
+discovery.
 
 The production Windows engine publishes `app` only after claiming its state.
 Source and synthetic trial engines do not publish it. Supported context writers

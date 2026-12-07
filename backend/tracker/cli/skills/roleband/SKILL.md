@@ -25,14 +25,14 @@ original key when retrying, even if discovery or the answering workspace changes
 3. A field you leave out stays as it is. A flag sets a value; to clear one, send an explicit null: `echo '{"next_action_due": null}' | roleband pursuits patch 4821 --input - --if-revision 12 --expected-workspace WORKSPACE --idempotency-key task-17-follow-up --json`.
 4. With no answer, or exit 3 or 8 with `error.retryable` true, run the same command again once, with the same key and expected workspace: a change that landed answers again with `meta.replayed` true and is never made twice. A new key could make it twice.
 
-The exit status says what to do next:
+The exit status says what to do next. When the command prints no JSON, it could not start at all: tell the person what it wrote to standard error.
 
 | Exit | Meaning | Next step |
 |---|---|---|
 | 0 | Done | Use `data` |
 | 1 | Something failed inside RoleBand or this command | Do not retry; tell the person what `error.message` says |
 | 2 | The input is wrong, or the operation does not exist | Fix the input; check `roleband capabilities`. `context_required` means no engine is set up for this command: tell the person |
-| 3 | No engine answered, or another workspace did | `workspace_mismatch`: RoleBand holds another workspace than the one you expected; do not retry, tell the person. Otherwise, when `error.retryable` is true, retry a change under its key once; then ask the person to open RoleBand |
+| 3 | No engine answered, or another workspace did | `workspace_mismatch`: the workspace you expected is not the one this context or RoleBand holds; do not retry, tell the person what `error.message` says. Otherwise, when `error.retryable` is true, retry a change under its key once; then ask the person to open RoleBand |
 | 4 | The person's settings refuse it | Tell the person which setting `error.details` names; do not work around it |
 | 5 | Not found | Look the item up again |
 | 6 | It changed since you read it | Read it again, then decide |

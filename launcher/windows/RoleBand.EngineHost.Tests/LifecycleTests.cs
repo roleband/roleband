@@ -162,7 +162,8 @@ public sealed class LifecycleTests
         if mode in ("moving", "abandoned"):
             real = prepare.health
             # "candidate" names the port the record holds while another one answers: the old one, once a move is abandoned.
-            moving = {"first": None, "attempt": "c" * 32, "phase": "acknowledged", "candidate": None, "refused": None}
+            moving = {"first": None, "attempt": "c" * 32, "phase": "acknowledged", "candidate": None, "refused": None,
+                      "told": 0}
 
             def served(**arguments):
                 answer = real(**arguments)
@@ -176,6 +177,8 @@ public sealed class LifecycleTests
                     "selected": candidate if settled else moving["first"], "attempt_id": moving["attempt"],
                     "candidate": candidate, "phase": moving["phase"], "blocked": None, "suggested": None,
                     "ready": candidate == port, "refused": moving["refused"]}
+                if moving["refused"] is not None:
+                    moving["told"] += 1
                 return answer
 
             prepare.health = served
@@ -203,7 +206,12 @@ public sealed class LifecycleTests
                                       refused={"request": command["request"], "port": command["port"], "suggested": None,
                                                "reason": "failed"})
                         note("refused")
-                        time.sleep(2)
+                        # The host must read the refusal from the new port before the API goes quiet: a refusal it
+                        # never saw would leave the grace in place under any rule for ending it.
+                        told = time.monotonic() + 30
+                        while moving["told"] < 2 and time.monotonic() < told:
+                            time.sleep(0.05)
+                        note("refusal read" if moving["told"] >= 2 else "refusal unread")
                         server.__exit__(None, None, None)
                         time.sleep(behaviour["bad"])
                         moving["candidate"] = None
@@ -405,6 +413,7 @@ public sealed class LifecycleTests
         await Until(() => fixture.Events().Contains("returned"), TimeSpan.FromSeconds(60), "the engine to return to its port");
         await Until(() => session.Snapshot is { State: EngineState.Ready, Port: { Settled: true } served } && served.Selected == old,
             TimeSpan.FromSeconds(30), "the engine to serve its old port again");
+        Assert.IsTrue(fixture.Events().Contains("refusal read"), "the host read the refusal from the new port");
         Assert.AreEqual(pid, session.Snapshot.ProcessId, "the engine kept running through both of its API's restarts");
         Assert.AreEqual(1, fixture.Events().Count(line => line == "started"));
         lock (states)
