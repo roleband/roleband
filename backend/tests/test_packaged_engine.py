@@ -379,7 +379,9 @@ def test_the_roleband_command_runs_the_bundles_client_and_writes_nothing_inside_
         answer = json.loads(connected.stdout)["data"]
         assert answer["command"]["present"] is True
         # Every skill folder ships inside the app, each file of it.
-        assert [skill["action"] for skill in answer["skills"]] == ["install", "install"]
+        assert {skill["name"]: skill["action"] for skill in answer["skills"]} == {
+            "roleband": "install", "roleband-top-picks": "install", "roleband-setup": "install",
+        }
         assert all(Path(item["path"]).is_file() for skill in answer["skills"] for item in skill["files"])
         no_engine = roleband("status", "--json")
         assert no_engine.returncode == 2 and json.loads(no_engine.stdout)["error"]["code"] == "context_required"
