@@ -86,6 +86,7 @@ from tracker.db.queries.companies import display_names
 from tracker.db.repo import close_provider_stated, reopen_contradicted
 from tracker.notifications.store import notify_sweep_events
 from tracker.notifications.tracked import tracked_job_ids
+from tracker.provider_pacing import WATCH_LANE
 from tracker.schema import (
     CheckEvidence,
     CheckRequest,
@@ -842,8 +843,10 @@ async def sweep_postings(
     await session.commit()
     # One pacer and one breaker per host for the whole sweep, as the scans and
     # the page drain: a streak of failures at one provider stops the sweep
-    # asking it instead of spending every posting's retries on it.
-    limiter_pool, breaker_pool = RateLimiterPool(), BreakerPool()
+    # asking it instead of spending every posting's retries on it. The pacer
+    # claims in the watch lane: a check takes the next free instant on a busy
+    # provider and a scan the one after (`platform.ratelimit`).
+    limiter_pool, breaker_pool = RateLimiterPool(watch=WATCH_LANE), BreakerPool()
     answered: list[Answered] = []
     #: The gone answers the pass-wide rules have yet to judge.
     pending: list[Answered] = []
