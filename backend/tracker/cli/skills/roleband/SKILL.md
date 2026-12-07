@@ -23,21 +23,23 @@ original key when retrying, even if discovery or the answering workspace changes
 1. Read the item first: `roleband pursuits get ID --json`. Pass its `data.revision` as `--if-revision` (0 when the role has no pursuit yet).
 2. Pass `--expected-workspace WORKSPACE` and `--idempotency-key KEY`, a token of your own for this one change, such as `task-17-follow-up` (8 to 128 letters, digits and `_.:-`).
 3. A field you leave out stays as it is. A flag sets a value; to clear one, send an explicit null: `echo '{"next_action_due": null}' | roleband pursuits patch 4821 --input - --if-revision 12 --expected-workspace WORKSPACE --idempotency-key task-17-follow-up --json`.
-4. With no answer, or exit 3 or 8, run the same command again once, with the same key and expected workspace: a change that landed answers again with `meta.replayed` true and is never made twice. A new key could make it twice.
+4. With no answer, or exit 3 or 8 with `error.retryable` true, run the same command again once, with the same key and expected workspace: a change that landed answers again with `meta.replayed` true and is never made twice. A new key could make it twice.
 
-The exit status says what to do next:
+The exit status says what to do next. When the command prints no JSON, it could not start at all: tell the person what it wrote to standard error.
 
 | Exit | Meaning | Next step |
 |---|---|---|
 | 0 | Done | Use `data` |
+| 1 | Something failed inside RoleBand or this command | Do not retry; tell the person what `error.message` says |
 | 2 | The input is wrong, or the operation does not exist | Fix the input; check `roleband capabilities`. `context_required` means no engine is set up for this command: tell the person |
-| 3 | No engine answered | Retry a change under its key once; otherwise ask the person to open RoleBand |
+| 3 | No engine answered, or another workspace did | `workspace_mismatch`: the workspace you expected is not the one this context or RoleBand holds; do not retry, tell the person what `error.message` says. Otherwise, when `error.retryable` is true, retry a change under its key once; then ask the person to open RoleBand |
 | 4 | The person's settings refuse it | Tell the person which setting `error.details` names; do not work around it |
 | 5 | Not found | Look the item up again |
 | 6 | It changed since you read it | Read it again, then decide |
 | 7 | The person has to decide | Show them the proposal |
-| 8 | Out of time, or too many calls | Retry once, a change under its key; then tell the person |
+| 8 | Out of time, or too many calls | When `error.retryable` is true, retry once, a change under its key; then tell the person |
 | 9 | Part of a batch answered, not a failure | Use what `data` holds; `error.message` names where the items that did not resolve are listed, such as `data.not_found` |
+| 10 | This command and the engine do not speak the same version, or the command cannot reach that engine yet | Do not retry; tell the person what `error.message` says, such as to quit and reopen RoleBand |
 
 Never repeat a change under a new key after a failure, and never reach the engine's database or web routes another way.
 

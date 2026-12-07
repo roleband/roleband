@@ -88,8 +88,9 @@ class ApiService:
         self.max_backoff = max_backoff_seconds
         self.process: subprocess.Popen | None = None
         self._process_identity: datetime | None = None
-        # An authenticated Windows API serves on a socket this supervisor holds for its whole life: the port is
-        # never free between API processes, so no other account's process can take the engine's address.
+        # An authenticated Windows API serves on sockets this supervisor holds while API processes come and go: an
+        # API restart never frees the port, so no other account's process can take the engine's address meanwhile.
+        # A move lets the old port go once the new one commits (decision 0041).
         self.shares_listener = sys.platform == "win32" and self.authenticated and command is None
         self._listener: socket.socket | None = None
         if listeners and not self.shares_listener:

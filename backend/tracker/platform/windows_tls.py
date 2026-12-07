@@ -7,6 +7,7 @@ import os
 import ssl
 import sys
 import uuid
+from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
 
@@ -50,23 +51,35 @@ class Store:
             raise IdentityUnavailable("identity_scope_mismatch")
         return Identity.from_material(self.host, value["material"])
 
-    def _save(self, identity: Identity) -> None:
+    def _save(self, identity: Identity, record: Path | None = None) -> None:
         payload = json.dumps({"format": 1, "hostname": self.host, "account_sid": account_sid(),
                               "material": identity.material()}, sort_keys=True, separators=(",", ":")).encode("utf-8")
         if len(payload) > MAX_RECORD:
             raise ValueError("TLS identity exceeds its record limit")
-        windows_fs.publish(self.record, payload)
+        windows_fs.publish(record or self.record, payload)
 
     def create(self, now: datetime) -> Identity:
-        """Explicit first setup only; an existing record, including damage, is preserved."""
+        """Explicit first setup only; an existing directory, with or without a record, is preserved.
+
+        The identity is written into a private sibling directory, which is renamed into place once its record is
+        complete: the directory exists only with a committed record. A creation that fails or is killed leaves no
+        directory, so the next start creates the identity again rather than asking for a repair."""
         windows_fs.checked_path(self.directory)
-        private_directory(self.directory)
-        with lease(self.directory / "identity.lock"):
-            if self.record.exists():
-                raise FileExistsError("A TLS identity already exists; repair must be explicit")
-            identity = Identity.create(self.host, now)
-            self._save(identity)
-            return identity
+        if self.directory.exists():
+            raise FileExistsError("A TLS identity already exists; repair must be explicit")
+        staging = self.directory.with_name(f".{self.directory.name}-{uuid.uuid4().hex}")
+        private_directory(staging, exist_ok=False)
+        try:
+            # The lease file goes into place with the record, as the one later writers take.
+            with lease(staging / "identity.lock"):
+                identity = Identity.create(self.host, now)
+                self._save(identity, staging / self.record.name)
+            # Fails, leaving the directory there untouched, if another creation committed first.
+            windows_fs.move(staging, self.directory)
+        except BaseException:
+            _discard(staging)
+            raise
+        return identity
 
     def refresh(self, now: datetime) -> Identity:
         """Renew a due leaf offline under the same issuer, or refuse for explicit repair."""
@@ -78,14 +91,6 @@ class Store:
             if renewed is not previous:
                 self._save(renewed)
             return renewed
-
-    def server_context(self, now: datetime) -> ssl.SSLContext:
-        identity = self.load()
-        identity.require_current(now)
-        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        context.minimum_version = ssl.TLSVersion.TLSv1_2
-        self.load_chain(context, identity)
-        return context
 
     def load_chain(self, context: ssl.SSLContext, identity: Identity) -> None:
         """Load the identity's leaf and key into `context` through a private file that goes once OpenSSL has read it.
@@ -103,11 +108,19 @@ class Store:
             path.unlink(missing_ok=True)
 
 
+def _discard(staging: Path) -> None:
+    """Remove an uncommitted creation. What cannot be removed stays private, and nothing reads it."""
+    with suppress(OSError):
+        for path in staging.iterdir():
+            path.unlink()
+        staging.rmdir()
+
+
 def prepare(store: Store, now: datetime) -> Identity:
     """The identity an engine starts with: created on the account's first start, otherwise renewed if due.
 
-    The directory marks that creation began. A record missing or damaged inside it needs explicit repair, so a
-    browser that trusts the issuer is never handed a new one silently."""
+    The directory exists only once a creation committed its record (`Store.create`). A record missing or damaged
+    inside it needs explicit repair, so a browser that trusts the issuer is never handed a new one silently."""
     if not store.directory.exists():
         return store.create(now)
     return store.refresh(now)

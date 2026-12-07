@@ -67,7 +67,7 @@ from tracker.notifications import classify_coverage, generate_sync_result_notifi
 from tracker.notifications.coverage import coverage_report
 from tracker.notifications.coverage import rings as coverage_rings
 from tracker.platform import preparation
-from tracker.platform.browser_port import SESSION_ENV, decorate_health
+from tracker.platform.browser_port import PORT_SESSION_ENV, decorate_health
 from tracker.platform.launcher import installation_identity
 from tracker.platform.paths import DATA_DIR, PACKAGED, REPO_ROOT
 from tracker.platform.power import read_power
@@ -179,9 +179,9 @@ async def launcher_health(request: Request) -> dict:
     authority = getattr(request.app.state, "local_authority", None)
     if authority is not None:
         identity["api_origin"] = authority.endpoint
-    body = preparation.payload(DATA_DIR, identity, packaged=PACKAGED or bool(os.environ.get(SESSION_ENV)))
+    body = preparation.payload(DATA_DIR, identity, packaged=PACKAGED or bool(os.environ.get(PORT_SESSION_ENV)))
     workspace_id = None
-    if os.environ.get(SESSION_ENV):
+    if os.environ.get(PORT_SESSION_ENV):
         async with get_session_factory()() as session:
             workspace_id = await get_workspace_id(session)
     return decorate_health(body, DATA_DIR, settings.api_port, workspace_id)

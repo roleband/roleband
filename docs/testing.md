@@ -30,13 +30,15 @@ shown, and report any check you skipped with its reason.
 
 `CommandTests` exercise the Windows console executable against a process boundary
 probe: argument boundaries, Unicode, separate streams, caller directory and
-selectors, independent concurrent commands, exit status, Ctrl+C, broken pipes,
+selectors, independent concurrent commands, exit status (including 1 when the command
+cannot start its client), Ctrl+C, broken pipes,
 absent input and cleanup of descendants when its caller ends.
 The Windows CLI console regression also interrupts real Python subprocesses
 while HTTP headers or body bytes are withheld and checks a prompt exit with the
 interrupted JSON envelope. The process probe alone does not exercise Python's
 network wait. Package tool tests execute the manifest transformation and validate
-both channel aliases with the Windows SDK. Runtime package identity and alias
+both channel aliases with the Windows SDK, and that a release names the app, not the
+command, whichever application the manifest lists first. Runtime package identity and alias
 activation need a registered synthetic package and ordinary terminals; development
 registration can exercise these without signing. Signed MSIX acceptance separately
 checks installed-file permissions, publisher trust and the release lifecycle.
@@ -63,7 +65,8 @@ continued reservation, and moves it to new listeners while the old ones stay hel
 `BrowserPortTests` check proof parsing, move answers and localized conflict controls;
 `PortSettingTests` the Settings port card and how a move is answered; a
 `LifecycleTests` stand-in moves while its server is silent for four seconds, which is not
-a failure;
+a failure, and one whose move is abandoned reports the failure from the new port and is
+silent for five seconds before serving its old port again, which is not a failure either;
 `EngineTrialTests` occupy a saved port, race its suggestion, select another and
 crash/recover the source engine without losing its accepted choice. Native Settings
 also needs a real-window check of the suggestion, manual input, invalid and
@@ -87,7 +90,8 @@ discovery and health code: one stop request per engine, a preserved engine and l
 when a stop is not confirmed, both let go once that engine exits so the next start reaches
 Ready, one-click retry after failed preparation, the restart limit, an engine that never
 answers, a preparation that stops changing (one that keeps changing outlasts the deadline),
-three failed reads in a row after Ready, a stop during the wait before a restart, a stop
+three failed reads in a row after Ready (an answer between them ends the row), an engine
+whose input is full, whose unread port acceptance is a failed read, a stop during the wait before a restart, a stop
 that a process holding the engine's output open does not hold up, recycled process IDs, a
 record that names no running engine, and a timestamped host log with one rotated copy. The same
 stand-in drives `UpdateCoordinator` with recording package-manager and command stand-ins:

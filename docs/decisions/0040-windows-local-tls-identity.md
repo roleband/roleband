@@ -15,6 +15,11 @@ one it serves plain HTTP ([decision 0003](0003-windows-local-http.md), and for a
 release [decision 0042](0042-windows-release-browser-address.md)).
 The hostname is `roleband.localhost` or `roleband-trial-<32-hex>.localhost`, and
 native integration must derive it from the package's validated release/trial identity.
+The engine checks the name against its own identity too: an installed release
+(`paths.RELEASE`) serves `roleband.localhost` and no other name, and a trial or source
+engine serves only a trial name, so one asked for the release name stays on plain HTTP
+([decision 0042](0042-windows-release-browser-address.md)). Which trial value the 32
+hexadecimal digits carry is not fixed here, so the engine checks only a trial name's form.
 The native host sets neither the variable nor reads format-2 discovery yet.
 The identity lives in the account's retained state (`tls/`), so updates and
 reinstalls keep the issuer the account trusted.
@@ -49,6 +54,11 @@ which is removed after OpenSSL loads it.
 
 Desktop startup creates the identity when its `tls/` directory does not exist, as
 on the account's first start, and otherwise renews a due leaf before the API starts.
+Creation writes the snapshot into a private sibling directory and renames that
+directory to `tls/` once the record is complete, so `tls/` exists only with a committed
+record. A first creation that fails or is killed before that rename leaves no `tls/`, and the next start
+creates the identity again: no issuer was committed, so nothing can trust one. Its
+staging directory may remain after process death; nothing reads it.
 A record missing or damaged inside an existing directory needs repair. Removing the
 whole directory makes the next start create a new issuer, which a browser trusting
 the old one refuses until trust is enrolled again. Each API
@@ -86,9 +96,10 @@ Tests cover offline renewal across a year, inactivity, expiry and clock refusal,
 actual fresh TLS handshakes, broad/child/IP/purpose rejection, account and hostname
 binding, concurrent-writer refusal, storage failure, real Windows rename denial
 and process termination on either side of publication. They also cover creation only
-where no identity directory exists, a live context taking a renewed leaf, and the real API serving
+where no identity directory exists, a first creation failing or killed before its
+directory is in place and the next start creating it, a live context taking a renewed leaf, and the real API serving
 HTTPS to clients pinning the issuer, refused by a client pinning another, and
-falling back to plain HTTP. Power loss, actual full
+falling back to plain HTTP, including when asked for a name its identity does not allow. Power loss, actual full
 disk, two standard accounts, trust repair and live native/engine integration remain
 separate acceptance checks.
 

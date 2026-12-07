@@ -190,9 +190,10 @@ Its execution aliases and package-context boundary are recorded in
 
 The offline TLS identity library (`platform/local_tls.py`, `platform/windows_tls.py`)
 owns private, atomic certificate/key snapshots and leaf renewal. An engine serves
-HTTPS with it only when the native host names a hostname (`ROLEBAND_TLS_HOST`), and
-publishes discovery format 2 with the issuer its clients pin; otherwise, or when the
-identity cannot be served, it keeps its plain HTTP origin. It is independent of
+HTTPS with it only when the native host names a hostname (`ROLEBAND_TLS_HOST`) that the
+engine's own release identity lets it claim (`roleband.localhost` for an installed release
+only, a trial hostname otherwise), and publishes discovery format 2 with the issuer its
+clients pin; otherwise, or when the identity cannot be served, it keeps its plain HTTP origin. It is independent of
 trust enrollment. Its profile, key storage, serving, repair refusals and activation
 boundary are in
 [decision 0040](decisions/0040-windows-local-tls-identity.md).
@@ -201,7 +202,8 @@ sockets across API restarts: both families, or IPv4 alone where the system has n
 IPv6 loopback. An occupied saved port waits, with native
 Settings controls for a replacement, and Settings moves a running engine to another
 port: the API restarts on new sockets while the old ones stay held until the new port
-commits. A choice commits only after authenticated
+commits. A browser key verifies only at the origin it was issued at, so a tab left at
+the old address has no key that works at the new one. A choice commits only after authenticated
 workspace readiness and parent-pipe native acceptance; the browser waits for that
 commit ([decision 0041](decisions/0041-windows-retained-browser-ports.md)).
 An installed release opens the browser at `http://roleband.localhost:<port>`: every engine
@@ -210,7 +212,11 @@ does. Trials and source runs keep a random hostname per engine
 ([decision 0042](decisions/0042-windows-release-browser-address.md)).
 
 The host reads the engine's health every second. A ready engine restarts after three
-failed reads in a row. One still preparing restarts after a minute without an answer, or
+failed reads in a row; a valid health answer ends the row, and a port acceptance or
+acknowledgement the engine has not taken from its input within five seconds is a failed
+read. While a move the host asked for is unanswered (until the engine serves the new port,
+refuses it as busy, or, after refusing it as failed, serves its own port again, and at most
+four minutes), its silence is not counted. One still preparing restarts after a minute without an answer, or
 when its preparation has not changed for the preparation deadline (1920 seconds); the
 deadline starts at the first answer and counts from the last change, so a long migration is
 waited for while its preparation keeps changing, and the engine bounds each of its own steps
@@ -1957,8 +1963,8 @@ with a form-style body. No GET commits.
 Packaged Windows and source mode with `ROLEBAND_LOCAL_AUTH=1` additionally require
 request-bound authentication for every API read, write and health response.
 Account-private `launcher/http-engine.json` discovery rotates its control key for
-each HTTP process; browser keys last for the engine, and so does the browser hostname except an installed
-release's, which every engine shares. The native client connects directly to loopback,
+each HTTP process; browser keys last for the engine at the origin they were issued at, and so does the
+browser hostname except an installed release's, which every engine shares. The native client connects directly to loopback,
 verifies signed responses and obtains a single-use browser handoff. The browser
 holds a separate key in tab storage and signs through
 `dashboard/src/api/localAuthentication.ts`.

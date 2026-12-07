@@ -150,4 +150,12 @@ public sealed class BrowserPortTests
     [DataRow(6000)]
     [DataRow(10080)]
     public void BrowserBlockedAndOutOfRangePortsAreRefused(int port) => Assert.IsFalse(BrowserPort.Usable(port));
+
+    [TestMethod]
+    public void TheRangeAPersonMayTypeIsThePolicysOwn()
+    {
+        Assert.AreEqual((1024, 65535), (BrowserPort.Minimum, BrowserPort.Maximum));
+        Assert.IsTrue(BrowserPort.Usable(BrowserPort.Minimum) && BrowserPort.Usable(BrowserPort.Maximum));
+        Assert.IsFalse(BrowserPort.Usable(BrowserPort.Minimum - 1) || BrowserPort.Usable(BrowserPort.Maximum + 1));
+    }
 }

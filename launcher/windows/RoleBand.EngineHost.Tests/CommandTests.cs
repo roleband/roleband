@@ -125,9 +125,18 @@ public sealed class CommandTests
         using var report = JsonDocument.Parse(line!);
         using var interpreter = Process.GetProcessById(report.RootElement.GetProperty("pid").GetInt32());
         using var descendant = Process.GetProcessById(report.RootElement.GetProperty("child").GetInt32());
-        process.Kill();
-        await Task.WhenAll(process.WaitForExitAsync(), interpreter.WaitForExitAsync(), descendant.WaitForExitAsync())
-            .WaitAsync(TimeSpan.FromSeconds(10));
+        try
+        {
+            process.Kill();
+            await Task.WhenAll(process.WaitForExitAsync(), interpreter.WaitForExitAsync(), descendant.WaitForExitAsync())
+                .WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            // A job that no longer ends the tree leaves both running and holding the fixture the cleanup deletes.
+            foreach (var left in new[] { interpreter, descendant })
+                if (!left.HasExited) { left.Kill(entireProcessTree: true); left.WaitForExit(); }
+        }
     }
 
     [TestMethod]
@@ -148,8 +157,23 @@ public sealed class CommandTests
         process.StandardInput.Close();
         var errors = process.StandardError.ReadToEndAsync();
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.AreEqual(3, process.ExitCode);
+        // 1 is the client's internal error. Its 3 says the engine is unavailable, which an agent retries; a broken
+        // installation never mends by retrying.
+        Assert.AreEqual(1, process.ExitCode);
         StringAssert.Contains(await errors, "incomplete");
+        Assert.AreEqual("", await process.StandardOutput.ReadToEndAsync());
+    }
+
+    [TestMethod]
+    public async Task AnInterpreterWindowsCannotStartIsAnInternalError()
+    {
+        File.WriteAllText(Path.Combine(resources, "runtime", "python.exe"), "not a program");
+        var process = Start("0");
+        process.StandardInput.Close();
+        var errors = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.AreEqual(1, process.ExitCode, "a damaged runtime is not an engine that may answer a retry");
+        StringAssert.StartsWith(await errors, "roleband: ");
         Assert.AreEqual("", await process.StandardOutput.ReadToEndAsync());
     }
 
@@ -178,7 +202,7 @@ public sealed class CommandTests
         process.StandardInput.Close();
         var errors = process.StandardError.ReadToEndAsync();
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
-        Assert.AreEqual(3, process.ExitCode);
+        Assert.AreEqual(1, process.ExitCode, "an installation that names no one channel is no engine to retry");
         Assert.AreEqual("", await process.StandardOutput.ReadToEndAsync());
         StringAssert.Contains(await errors, "trial identity");
     }

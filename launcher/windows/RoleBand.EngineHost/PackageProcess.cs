@@ -221,7 +221,7 @@ public static class PackageProcess
     [DllImport("kernel32.dll")]
     private static extern nint GetStdHandle(int standard);
     [DllImport("kernel32.dll")]
-    public static extern nint GetConsoleWindow();
+    private static extern nint GetConsoleWindow();
     [DllImport("kernel32.dll")]
     private static extern nint GetCurrentProcess();
     [DllImport("kernel32.dll", SetLastError = true)]

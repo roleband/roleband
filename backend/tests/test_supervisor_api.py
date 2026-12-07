@@ -303,19 +303,28 @@ async def test_a_look_the_api_asks_for_ends_the_supervisors_idle_wait():
 
 
 async def test_a_failed_renewal_keeps_serving_and_a_later_one_is_still_taken(caplog):
+    """The renewal writes the record off the event loop; the served context takes the new leaf on the loop's own
+    thread, between the handshakes that read it."""
+    import threading
+
     from tracker.supervisor.http_server import keep_renewed
+
+    loop_thread = threading.get_ident()
 
     class Identity:
         def __init__(self):
             self.refreshes, self.reloads = 0, 0
+            self.refreshed_on, self.reloaded_on = set(), set()
             self.second_reload = asyncio.Event()
 
         def refresh(self, now):
+            self.refreshed_on.add(threading.get_ident())
             self.refreshes += 1
             if self.refreshes == 1:
                 raise OSError("the record could not be written")
 
         def reload(self, now):
+            self.reloaded_on.add(threading.get_ident())
             self.reloads += 1
             if self.reloads == 2:
                 self.second_reload.set()
@@ -329,3 +338,5 @@ async def test_a_failed_renewal_keeps_serving_and_a_later_one_is_still_taken(cap
         renewal.cancel()
     assert identity.refreshes >= 3 and identity.reloads >= 2, "renewal goes on after a failure"
     assert "could not be renewed" in caplog.text
+    assert identity.reloaded_on == {loop_thread}
+    assert loop_thread not in identity.refreshed_on

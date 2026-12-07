@@ -18,7 +18,8 @@ write a command file or change PATH.
 The console invokes the shared `packaged.py client` with the package-relative
 Python and `-I -B`. It preserves the caller directory, environment selectors and
 argument boundaries, never consults a shell or searches PATH for an interpreter,
-and returns the Python process's exit status. The operation implementation stays
+and returns the Python process's exit status. When it cannot start that process
+it exits 1, the client's internal error, never the retryable 3. The operation implementation stays
 in the shared Python CLI.
 
 The process enters a kill-on-close Windows job before starting children and

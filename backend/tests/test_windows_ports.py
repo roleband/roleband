@@ -329,10 +329,10 @@ def test_unusable_ports_are_never_bound_or_written(tmp_path, port):
 
 
 def test_readiness_comes_from_the_serving_port_and_actual_workspace(tmp_path, monkeypatch):
-    from tracker.platform.browser_port import SESSION_ENV, decorate_health
+    from tracker.platform.browser_port import PORT_SESSION_ENV, decorate_health
     from tracker.platform.windows_ports import PortSession
 
-    monkeypatch.setenv(SESSION_ENV, MARKER)
+    monkeypatch.setenv(PORT_SESSION_ENV, MARKER)
     body = {"preparation": {"database": "ready", "service": "ready"}}
     with PortSession(tmp_path, MARKER, WORKSPACE) as session:
         port = session.begin(preferred=free_port())
@@ -469,17 +469,17 @@ def test_adoption_survives_a_failed_record_write_and_commits_on_the_next_accepta
 
 
 def test_preparation_health_answers_before_this_sessions_first_adoption_write(tmp_path, monkeypatch):
-    from tracker.platform.browser_port import SESSION_ENV
+    from tracker.platform.browser_port import PORT_SESSION_ENV
     from tracker.platform.windows_ports import PortSession
     from tracker.supervisor import prepare
 
     monkeypatch.setattr(prepare, "DATA_DIR", tmp_path)
-    monkeypatch.setenv(SESSION_ENV, "c" * 32)
+    monkeypatch.setenv(PORT_SESSION_ENV, "c" * 32)
     assert "browser_port" not in prepare.health(port=free_port())
     with PortSession(tmp_path, MARKER, WORKSPACE) as previous:
         previous.begin(preferred=free_port())
     assert "browser_port" not in prepare.health(port=free_port())
-    monkeypatch.setenv(SESSION_ENV, MARKER)
+    monkeypatch.setenv(PORT_SESSION_ENV, MARKER)
     assert prepare.health(port=free_port())["browser_port"]["marker"] == MARKER
 
 
@@ -546,11 +546,11 @@ def test_a_move_starts_only_from_a_committed_serving_port(tmp_path):
 
 
 def test_a_busy_move_leaves_the_engine_serving_and_answers_that_request(tmp_path, monkeypatch):
-    from tracker.platform.browser_port import SESSION_ENV, decorate_health
+    from tracker.platform.browser_port import PORT_SESSION_ENV, decorate_health
     from tracker.platform.windows_fs import read_private
     from tracker.platform.windows_ports import PortSession, read_refusal, record_path
 
-    monkeypatch.setenv(SESSION_ENV, MARKER)
+    monkeypatch.setenv(PORT_SESSION_ENV, MARKER)
     old = free_port()
     with PortSession(tmp_path, MARKER, WORKSPACE) as session:
         serving = settled(session, old)
@@ -691,6 +691,73 @@ def test_an_unaccepted_move_returns_the_api_to_its_port_and_says_it_failed(tmp_p
             assert windows_ports.read_refusal(tmp_path, MARKER) == {"request": "e" * 32, "port": new,
                                                                      "suggested": None, "reason": "failed"}
             assert taken(old) and not taken(new)
+            stop.set()
+            await asyncio.wait_for(task, 2)
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("live", ["another-attempt", "another-candidate", "not-ready"])
+@pytest.mark.parametrize("when", ["start", "move"])
+def test_an_acceptance_the_live_endpoint_no_longer_proves_commits_nothing(tmp_path, monkeypatch, when, live):
+    """The native host accepts what it read a moment ago; the engine commits only if a fresh authenticated answer
+    still proves that attempt and port ready."""
+    import asyncio
+
+    from tracker.platform import windows_ports
+    from tracker.supervisor import ports
+
+    old, new = free_port(), free_port()
+
+    async def exercise():
+        with windows_ports.PortSession(tmp_path, MARKER, WORKSPACE) as session:
+            api, commands, stop = MovingApi(), asyncio.Queue(), asyncio.Event()
+            if when == "start":
+                session.begin(requested=new)
+            else:
+                settled(session, old)
+            monkeypatch.setattr(ports, "_ready", lambda live: proof(live))
+            task = asyncio.create_task(ports.adopt_port(session, commands, stop, api))
+            if when == "move":
+                await commands.put({"command": "move-port", "marker": MARKER, "port": new, "request": "e" * 32})
+            for _ in range(200):
+                if session.phase == "published":
+                    break
+                await asyncio.sleep(0.02)
+            assert session.phase == "published"
+            accepted = proof(session)
+            asked = []
+
+            def answer(current):
+                asked.append(current)
+                if live == "not-ready":
+                    return ReadyProof.read({"marker": MARKER, "attempt_id": accepted.attempt_id, "candidate": new,
+                                            "workspace_id": WORKSPACE, "ready": False})
+                if live == "another-attempt":
+                    return replace(accepted, attempt_id="f" * 32)
+                return replace(accepted, port=free_port())
+
+            monkeypatch.setattr(ports, "_ready", answer)
+            accept = {"command": "accept-port", "marker": MARKER, "workspace_id": WORKSPACE,
+                      "attempt_id": accepted.attempt_id, "candidate": new, "ready": True}
+            await commands.put(accept)
+            for _ in range(200):
+                if asked and commands.empty():
+                    break
+                await asyncio.sleep(0.02)
+            await asyncio.sleep(0.1)
+            assert asked, "the acceptance was checked against the live endpoint"
+            assert session.phase == "published"
+            assert windows_ports.read_record(tmp_path)["selected"] == (None if when == "start" else old)
+            assert taken(new) and (when == "start" or taken(old))
+            # The same acceptance commits once the live endpoint proves it.
+            monkeypatch.setattr(ports, "_ready", lambda live: proof(live))
+            await commands.put(accept)
+            for _ in range(200):
+                if session.phase == "committed":
+                    break
+                await asyncio.sleep(0.02)
+            assert session.phase == "committed" and windows_ports.read_record(tmp_path)["selected"] == new
             stop.set()
             await asyncio.wait_for(task, 2)
 

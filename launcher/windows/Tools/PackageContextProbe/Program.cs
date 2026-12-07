@@ -28,7 +28,7 @@ try
             await Task.Delay(100);
         }
         if (session.Snapshot.State != EngineState.Ready) throw new TimeoutException("Engine did not become ready.");
-        using var client = new EngineClient(state);
+        using var client = session.Connect();
         using var jobs = await client.RequestAsync(HttpMethod.Get, "/api/jobs?limit=20");
         return jobs.RootElement.GetProperty("total").GetInt32();
     }

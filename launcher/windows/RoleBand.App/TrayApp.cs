@@ -401,9 +401,8 @@ internal sealed class TrayApp
                 askingMove = true;
                 try
                 {
-                    if (engine?.Snapshot.Port?.Marker is not { } marker) throw new IOException("The engine serves no port.");
-                    var request = await engine.MovePortAsync(port);
-                    portMove = new PortMove(marker, request, port, Seconds());
+                    if (engine is null) throw new IOException("The engine is not available.");
+                    portMove = await engine.MovePortAsync(port);
                     RenderSettings();
                 }
                 catch (Exception error) when (error is IOException or InvalidOperationException)
@@ -463,7 +462,8 @@ internal sealed class TrayApp
             snapshot is null ? null : PortSetting.Card(snapshot, portMove)));
     }
 
-    // The clock the engine session's move grace runs on, so both give up on a move at the same moment.
+    // The clock the engine session's move grace runs on. A move's Since is when the session's grace for it began, so the
+    // card gives up on an unanswered move when that grace ends.
     private static double Seconds() => EngineSession.AwakeSeconds();
 
     private async Task SetLoginAsync(bool enabled)

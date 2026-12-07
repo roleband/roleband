@@ -5,6 +5,7 @@ request reaches the configured address or fails. A reply is accepted only as
 an envelope of this contract's major version for the operation asked; anything
 else (an older engine, another program on the port) is `contract_incompatible`.
 Discovery contexts authenticate the complete response before interpreting it.
+Only plain HTTP is spoken: a discovery record naming an HTTPS engine is refused.
 """
 
 from __future__ import annotations
@@ -16,11 +17,10 @@ import os
 import socket
 import threading
 import time
-from dataclasses import replace
 from typing import Any
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
-from tracker.agents.operations.outcomes import EXPECTED_WORKSPACE_QUERY, compatible
+from tracker.agents.operations.outcomes import EXPECTED_WORKSPACE_QUERY, OUTCOMES, compatible
 from tracker.cli import interrupt
 from tracker.cli.contexts import Context
 from tracker.cli.errors import ClientError
@@ -42,27 +42,44 @@ MAX_REPLY_BYTES = 16 * 1024 * 1024
 #: The code an engine that accepts only signed requests refuses an unsigned one with.
 _SIGNATURE_REQUIRED = "engine-locked"
 _ENVELOPE_KEYS = {"contract_version", "request_id", "workspace_id", "operation", "ok", "data", "meta", "warnings", "error"}
+#: The failures after which a request is sent once more when discovery changed
+#: meanwhile, within its deadline. An unverified reply came from a listener
+#: that did not hold the key the request was signed with, such as an API
+#: process started since discovery was read, so any request follows it; a
+#: write goes as it was, under the same key and expected workspace, so one that
+#: did land is not made twice. A read also follows a failed connection, since
+#: reading again changes nothing.
+_FOLLOW_ANY = frozenset({"transport_unverified"})
+_FOLLOW_READ = frozenset({"engine_unavailable", "transport_error", "transport_unverified"})
 
 
-def pin_workspace(context: Context, *, deadline: float, request_id: str, user_agent: str) -> Context:
-    """Keep one store for an invocation, including all retries of its mutations."""
+def pin_workspace(context: Context, *, deadline: float, request_id: str, user_agent: str) -> str:
+    """The one workspace an invocation writes to, through every retry of its
+    mutations: the context's pin, else the one the engine's status names."""
     if context.workspace_id is not None:
-        return context
+        return context.workspace_id
     envelope = get(context, path_for("status"), operation="status", deadline=deadline,
                    request_id=request_id, user_agent=user_agent)
     if not envelope["ok"]:
-        error = envelope["error"]
-        raise ClientError(error["code"], error["message"], details=error["details"])
+        raise _refusal(envelope["error"])
     workspace = envelope.get("workspace_id")
     if not isinstance(workspace, str) or not WORKSPACE.fullmatch(workspace):
         raise ClientError("contract_incompatible", "The engine did not establish a workspace for the write.")
-    return replace(context, workspace_id=workspace)
+    return workspace
 
 
-def workspace_target(path: str, context: Context) -> str:
-    if context.workspace_id is None:
-        raise ClientError("context_invalid", "A write needs an established workspace.")
-    return path + ("&" if "?" in path else "?") + EXPECTED_WORKSPACE_QUERY + "=" + context.workspace_id
+def _refusal(error: dict[str, Any]) -> ClientError:
+    """An engine's refusal as the client's own failure. A newer engine of this
+    contract may answer a code this client's table lacks: that is an internal
+    failure naming the engine's code."""
+    code, details = error["code"], dict(error["details"])
+    if code not in OUTCOMES:
+        code, details["engine_code"] = "internal_error", code
+    return ClientError(code, error["message"], details=details, next_actions=error["next_actions"])
+
+
+def workspace_target(path: str, workspace: str) -> str:
+    return path + ("&" if "?" in path else "?") + EXPECTED_WORKSPACE_QUERY + "=" + workspace
 
 
 def path_for(*segments: str, query: dict[str, str] | None = None) -> str:
@@ -107,9 +124,7 @@ def send(
         return _send(context, method, path, operation=operation, deadline=deadline, request_id=request_id,
                      user_agent=user_agent, payload=payload, headers=headers, discovery=discovery)
     except ClientError as error:
-        if discovery is None or method != "GET" or error.code not in {
-            "engine_unavailable", "transport_error", "transport_unverified"
-        }:
+        if discovery is None or error.code not in (_FOLLOW_READ if method == "GET" else _FOLLOW_ANY):
             raise
         refreshed = _discovery(context)
         if refreshed is None or (refreshed.endpoint, refreshed.secret) == (discovery.endpoint, discovery.secret):
@@ -128,16 +143,24 @@ def encode_body(body: dict[str, Any] | None) -> bytes | None:
 
 
 def _discovery(context: Context) -> Client | None:
-    if context.state_dir is not None:
-        try:
-            return Client(context.state_dir)
-        except FileNotFoundError:
-            raise ClientError("engine_unavailable", "The app has no running engine. Open the app and try again.",
-                              details={"context": context.name}) from None
-        except (OSError, ValueError):
-            raise ClientError("transport_unverified", "Private engine discovery is missing or unsafe.",
-                              details={"context": context.name}) from None
-    return None
+    if context.state_dir is None:
+        return None
+    try:
+        discovery = Client(context.state_dir)
+    except FileNotFoundError:
+        raise ClientError("engine_unavailable", "The app has no running engine. Open the app and try again.",
+                          details={"context": context.name}) from None
+    except (OSError, ValueError):
+        raise ClientError("transport_unverified", "Private engine discovery is missing or unsafe.",
+                          details={"context": context.name}) from None
+    if urlsplit(discovery.endpoint).scheme != "http":
+        raise ClientError(
+            "contract_incompatible",
+            "The engine at this context serves HTTPS, which this command cannot reach yet; it reaches only "
+            "engines that serve plain HTTP. Use the roleband command that came with that engine.",
+            details={"context": context.name},
+        )
+    return discovery
 
 
 def _send(context: Context, method: str, path: str, *, operation: str, deadline: float,
@@ -149,7 +172,7 @@ def _send(context: Context, method: str, path: str, *, operation: str, deadline:
     signed = ""
     if discovery is not None:
         signed = authorization(discovery.secret, "control", method, path, discovery.endpoint, payload or b"")
-        signed_headers = {"Authorization": signed, "Host": discovery.endpoint.removeprefix("http://")}
+        signed_headers = {"Authorization": signed, "Host": urlsplit(discovery.endpoint).netloc}
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         raise _late(context, operation)

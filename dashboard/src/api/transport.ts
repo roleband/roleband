@@ -1,7 +1,7 @@
 /* The one request boundary: query strings, JSON encoding, and every failure
    turned into a code kept with its status. Every domain module sends through it. */
 import type { Schemas } from "./schemas";
-import { LocalAuthenticationError, localFetch } from "./localAuthentication";
+import { engineLocked, LocalAuthenticationError, localFetch } from "./localAuthentication";
 
 // `object`, not a record type: a params interface such as `Filters` has no
 // index signature, so a record parameter would need a cast at every call site.
@@ -45,7 +45,12 @@ export async function requestJSON<T>(url: string, method: HttpMethod, body?: unk
 
 /** A request that got no answer, as the code a screen says. */
 export function unanswered(caught: unknown): ApiError {
-  if (caught instanceof LocalAuthenticationError) return new ApiError(String(caught), 401, "engine-locked");
+  // Only a tab that holds a refusal is locked. Any other answer this tab could not authenticate
+  // (too large, unproven under a key a fresh handoff replaced, or a request it would not sign)
+  // explains nothing, and the next try may succeed.
+  if (caught instanceof LocalAuthenticationError) {
+    return engineLocked() ? new ApiError(String(caught), 401, "engine-locked") : new ApiError(String(caught), 0, "server");
+  }
   // The request never got an answer. The browser's own text ("Failed to
   // fetch", "Load failed") is not ours to show; the code is.
   const aborted = caught instanceof DOMException && caught.name === "AbortError";
@@ -92,7 +97,8 @@ export const postMarkJSON = <T>(url: string) => answer<T>(url, "POST", {});
  *  - `offline`: no answer at all (the API is down or the app is not running);
  *  - `aborted`: the caller cancelled it; never shown;
  *  - `server`: an answer that explained nothing (a crash page, a proxy, an
- *    unreadable body);
+ *    unreadable body, an answer this tab could not authenticate while it is
+ *    not locked);
  *  - `invalid-input`: FastAPI refused the request's shape (a 422 list), a defect;
  *  - `unknown`: an error the API sent as bare English, from before codes. */
 export type TransportErrorCode = "offline" | "aborted" | "server" | "invalid-input" | "unknown";

@@ -73,7 +73,7 @@ public sealed class EngineTrialTests
             Assert.IsFalse(second.OwnsEngine);
         }
         int total;
-        using (var client = new EngineClient(state))
+        using (var client = new EngineClient(state, configuration.Release))
         using (var jobs = await client.RequestAsync(HttpMethod.Get, "/api/jobs?limit=20"))
             total = jobs.RootElement.GetProperty("total").GetInt32();
         Assert.IsGreaterThan(0, total);
@@ -120,7 +120,7 @@ public sealed class EngineTrialTests
         Assert.AreEqual(EngineState.Ready, session.Snapshot.State, ReadLog(state));
         Assert.AreEqual(replacement, SelectedPort(state));
         Assert.AreEqual(replacement, session.Snapshot.Port?.Candidate);
-        using var resumed = new EngineClient(state);
+        using var resumed = new EngineClient(state, configuration.Release);
         using var retained = await resumed.RequestAsync(HttpMethod.Get, "/api/jobs?limit=20");
         Assert.AreEqual(total, retained.RootElement.GetProperty("total").GetInt32());
         var previous = session.Snapshot.ProcessId ?? throw new IOException("No owned engine PID.");
@@ -141,7 +141,7 @@ public sealed class EngineTrialTests
         Assert.AreEqual(replacement, session.Snapshot.Port?.Candidate, "A recovered engine keeps its last accepted port.");
         // The client closes its connection before the engine stops, so the engine's side leaves the port free to
         // bind exclusively at once instead of waiting out a closed connection.
-        using (var recovered = new EngineClient(state))
+        using (var recovered = new EngineClient(state, configuration.Release))
         using (var afterCrash = await recovered.RequestAsync(HttpMethod.Get, "/api/jobs?limit=20"))
             Assert.AreEqual(total, afterCrash.RootElement.GetProperty("total").GetInt32());
         await session.StopAsync();
@@ -164,7 +164,7 @@ public sealed class EngineTrialTests
     {
         var engine = session.Snapshot.ProcessId;
         var target = TestPorts.Free();
-        var request = await session.MovePortAsync(target);
+        var request = (await session.MovePortAsync(target)).Request;
         var deadline = Stopwatch.StartNew();
         while (!(session.Snapshot is { State: EngineState.Ready, Port: { Settled: true } served } && served.Selected == target)
                && deadline.Elapsed < TimeSpan.FromSeconds(120))
@@ -188,7 +188,7 @@ public sealed class EngineTrialTests
         using var held = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { ExclusiveAddressUse = true };
         held.Bind(new IPEndPoint(IPAddress.Loopback, 0));
         var busy = ((IPEndPoint)held.LocalEndPoint!).Port;
-        var refused = await session.MovePortAsync(busy);
+        var refused = (await session.MovePortAsync(busy)).Request;
         deadline.Restart();
         while (session.Snapshot.Port?.Refused?.Request != refused && deadline.Elapsed < TimeSpan.FromSeconds(30)) await Task.Delay(100);
         var answer = session.Snapshot.Port?.Refused ?? throw new AssertFailedException("The busy port was not answered. " + ReadLog(state));

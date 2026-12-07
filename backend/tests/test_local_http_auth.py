@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
 import pytest
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from httpx import ASGITransport, AsyncClient
 
 from tracker.api.boundary import LoopbackBoundary
@@ -50,6 +50,15 @@ def engine(tmp_path, request):
     @app.get("/")
     async def shell():
         return {"shell": True}
+
+    @app.get("/api/broken")
+    async def broken():
+        touched.append("broken")
+        raise RuntimeError("the route failed")
+
+    @app.get("/api/oversized")
+    async def oversized():
+        return Response(b"x" * (local_http.MAX_BODY + 1), media_type="application/octet-stream")
 
     app.include_router(router)
     app.add_middleware(LocalAuthentication, authority=lambda: authority, enabled=True)
@@ -596,6 +605,27 @@ async def test_a_clock_step_that_cannot_publish_its_new_key_answers_401_not_500(
     assert touched == []
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["/api/broken", "/api/oversized"])
+async def test_a_route_that_fails_answers_a_proved_500_and_the_error_still_reaches_the_server(engine, path):
+    """A reply without a proof reads as another listener's: the dashboard locks the tab. A failing route is the
+    engine's own failure, so its 500 carries a proof."""
+    app, authority, _ = engine
+    async with AsyncClient(transport=ASGITransport(app=app, raise_app_exceptions=False),
+                           base_url=authority.endpoint) as client:
+        headers = signed(authority, "GET", path)
+        response = await client.get(path, headers=headers)
+    assert response.status_code == 500
+    assert response.headers[PROOF_HEADER] == response_proof(authority.secret, headers["Authorization"], 500,
+                                                             response.content)
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json() == {"detail": "Internal Server Error"}
+    # The server still sees the failure, so it is logged.
+    async with AsyncClient(transport=ASGITransport(app=app), base_url=authority.endpoint) as client:
+        with pytest.raises((RuntimeError, ValueError)):
+            await client.get(path, headers=signed(authority, "GET", path))
+
+
 def test_a_new_engine_starts_a_new_browser_address_without_old_sessions(tmp_path):
     data = tmp_path / "state"
     local_http.begin_engine_session(data)
@@ -706,10 +736,141 @@ def test_a_large_clock_step_ends_the_stored_sessions_too(tmp_path, monkeypatch):
         second.close()
 
 
+@pytest.fixture
+def clock(monkeypatch):
+    """The wall clock the authority reads, starting at a whole second; a test moves it."""
+    now = [float(int(time.time()))]
+    monkeypatch.setattr(local_http.time, "time", lambda: now[0])
+    return now
+
+
+@pytest.mark.parametrize("move", ["port", "release-port", "scheme"])
+def test_a_browser_key_belongs_to_the_origin_it_was_issued_at(tmp_path, clock, move):
+    """After a port move, another account's listener at the old address can read an old tab's stored key. The key
+    must not verify at the address the engine serves now, nor at the old one again once the engine served elsewhere."""
+    from datetime import UTC, datetime
+
+    from tracker.platform.local_http import Tls
+    from tracker.platform.local_tls import Identity
+
+    data = tmp_path / "state"
+    local_http.begin_engine_session(data)
+    if move == "scheme":
+        issuer = Identity.create(RELEASE_HOST, datetime.now(UTC)).material()["issuer_certificate"]
+        issued_at = {"endpoint": "http://127.0.0.1:58329", "stable": True, "tls": Tls(RELEASE_HOST, issuer)}
+        elsewhere = {**issued_at, "tls": None}
+    else:
+        issued_at = {"endpoint": "http://127.0.0.1:58329", "stable": move == "release-port", "tls": None}
+        elsewhere = {**issued_at, "endpoint": "http://127.0.0.1:58330"}
+
+    def api(where):
+        clock[0] += 2
+        authority = Authority(data, where["endpoint"], engine_session=True, stable=where["stable"], tls=where["tls"])
+        # Past the second the process started in, which it refuses for every adopted key.
+        clock[0] += 1
+        return authority
+
+    first = api(issued_at)
+    try:
+        browser = _browser(first)
+        _browser_request(first, browser)
+    finally:
+        first.close()
+    restarted = api(issued_at)
+    try:
+        _browser_request(restarted, browser)
+    finally:
+        restarted.close()
+    for where in (elsewhere, issued_at):
+        serving = api(where)
+        try:
+            # The secret, as a listener at the old address read it, signing for the address this process serves.
+            with pytest.raises(AuthenticationError):
+                _browser_request(serving, browser)
+            assert json.loads(local_http.session_path(data).read_text())["browser"] == {}
+        finally:
+            serving.close()
+
+
+def test_a_signature_accepted_before_a_tolerated_clock_step_is_refused_after_an_api_restart(tmp_path, clock):
+    """The next API process has none of its predecessor's replay memory. The highest stamp the predecessor accepted,
+    recorded as it closes, bounds what the next one accepts, however far within tolerance the clock went back."""
+    data = tmp_path / "state"
+    local_http.begin_engine_session(data)
+    first = Authority(data, "http://127.0.0.1:58329", engine_session=True)
+    try:
+        browser = _browser(first)
+        captured = authorization(browser["secret"], browser["key_id"], "GET", "/api/read", first.endpoint)
+        first.authenticate(captured, "GET", "/api/read", b"")
+    finally:
+        first.close()
+    clock[0] -= 30
+    # A process that accepts nothing passes the bound on.
+    Authority(data, "http://127.0.0.1:58329", engine_session=True).close()
+    clock[0] += 1
+    later = Authority(data, "http://127.0.0.1:58329", engine_session=True)
+    try:
+        clock[0] += 1
+        with pytest.raises(AuthenticationError):
+            later.authenticate(captured, "GET", "/api/read", b"")
+        clock[0] += 30
+        _browser_request(later, browser)
+    finally:
+        later.close()
+
+
+@pytest.mark.parametrize("after", ["ended", "replaced"])
+def test_a_closing_api_process_writes_nothing_into_an_engine_session_that_is_not_its_own(tmp_path, after):
+    data = tmp_path / "state"
+    local_http.begin_engine_session(data)
+    stale = Authority(data, "http://127.0.0.1:58329", engine_session=True)
+    try:
+        browser = _browser(stale)
+        _browser_request(stale, browser)
+        local_http.end_engine_session(data)
+        if after == "replaced":
+            local_http.begin_engine_session(data)
+            fresh = local_http.session_path(data).read_bytes()
+    finally:
+        stale.close()
+    if after == "ended":
+        assert not local_http.session_path(data).exists()
+    else:
+        assert local_http.session_path(data).read_bytes() == fresh
+
+
+def test_an_engine_session_of_the_earlier_format_keeps_its_address_and_adopts_no_key(tmp_path, clock):
+    """That record names no origin for its keys, so none can be shown to belong to the address served now."""
+    data = tmp_path / "state"
+    local_http.begin_engine_session(data)
+    browser = {"key_id": "b" * 32, "secret": "c" * 64}
+    local_http.session_path(data).write_text(json.dumps({"format": 1, "instance": "a" * 32,
+                                                         "browser": {browser["key_id"]: browser["secret"]}}))
+    authority = Authority(data, "http://127.0.0.1:58329", engine_session=True)
+    try:
+        clock[0] += 1
+        assert authority.endpoint == f"http://{'a' * 32}.localhost:58329"
+        with pytest.raises(AuthenticationError):
+            _browser_request(authority, browser)
+        record = json.loads(local_http.session_path(data).read_text())
+        assert (record["instance"], record["browser"]) == ("a" * 32, {})
+    finally:
+        authority.close()
+
+
 @pytest.mark.parametrize("record", [
-    "not json", json.dumps({"format": 2, "instance": "a" * 32, "browser": {}}),
+    "not json", json.dumps({"format": 3, "instance": "a" * 32, "browser": {}, "accepted": 0}),
     json.dumps({"format": 1, "instance": "../evil", "browser": {}}),
     json.dumps({"format": 1, "instance": "a" * 32, "browser": {"b" * 32: "short"}}),
+    json.dumps({"format": 2, "instance": "a" * 32, "browser": {"b" * 32: {"secret": "short", "origin": "x"}},
+                "accepted": 0}),
+    json.dumps({"format": 2, "instance": "a" * 32, "browser": {"b" * 32: {"secret": "c" * 64, "origin": None}},
+                "accepted": 0}),
+    json.dumps({"format": 2, "instance": "a" * 32, "browser": {"b" * 32: {"secret": "c" * 64, "origin": "x",
+                                                                          "extra": 1}}, "accepted": 0}),
+    json.dumps({"format": 2, "instance": "a" * 32, "browser": {}}),
+    json.dumps({"format": 2, "instance": "a" * 32, "browser": {}, "accepted": -1}),
+    json.dumps({"format": 2, "instance": "a" * 32, "browser": {}, "accepted": True}),
 ])
 def test_a_damaged_engine_session_is_refused(tmp_path, record):
     data = tmp_path / "state"

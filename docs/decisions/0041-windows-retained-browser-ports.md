@@ -78,6 +78,15 @@ private file of this engine session naming the request it answers, which the API
 reports in its health; it holds nothing a restart reads. A crash during a move
 restarts on the committed selection, like any unfinished attempt.
 
+Once a move commits, the old port is free, and another account's program can listen
+there. A tab still open at the old address that reloads would show that program its
+stored browser key. Browser keys therefore belong to the origin they were issued at
+([decision 0003](0003-windows-local-http.md)): the API process at the new port adopts
+none of the old origin's keys and removes them from the engine session, so no key read
+at the old address verifies at the new one, nor at the old one if the engine later
+moves back. Once an API process has started at the new port, an abandoned move that
+returns the engine to the port it left finds those keys gone as well.
+
 ## Consequences
 
 The saved choice survives ordinary restarts and recovery, while a conflict can
@@ -89,10 +98,11 @@ an HTTP server; signed discovery and requests remain necessary.
 This changes port selection and startup conflict recovery, not the browser
 hostname or transport; an installed release's fixed hostname is
 [decision 0042](0042-windows-release-browser-address.md). A move restarts
-the API process, so tabs open at the old address stop answering, and what the browser
-keeps per address (theme, language, saved filters) starts fresh at the new one; the
-data does not move. The native host does not count the API's restart as a failure
-while the move it asked for is unanswered.
+the API process, so tabs open at the old address stop answering and must be reopened
+from the app, usually even after an abandoned move; what the browser keeps per address (theme,
+language, saved filters) starts fresh at the new one; the data does not move. The native host does not count the API's restart as a failure
+while the move it asked for is unanswered, including the API's return to the old port
+after the engine reports the move failed, until the engine serves that port again.
 
 The blocked-port policy follows the [Fetch standard](https://fetch.spec.whatwg.org/#port-blocking).
 The Python desktop path and the native host consume the same file. Mac startup

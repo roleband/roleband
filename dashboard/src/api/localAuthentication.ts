@@ -1,24 +1,35 @@
 /* Browser credentials stay in this tab. Only request-bound signatures leave it. */
 type Session = { key_id: string; secret: string; origin: string };
 const STORAGE = "roleband.local-session";
+const HANDOFF = "#roleband=";
 const encoder = new TextEncoder();
 const hex64 = /^[0-9a-f]{64}$/;
 const hex32 = /^[0-9a-f]{32}$/;
-let ticket: string | null = null;
-let current: Session | null = null;
-let exchange: Promise<Session> | null = null;
-let locked = false;
-// Counts handoffs. Work begun under an earlier one changes no shared state once it settles.
-let generation = 0;
-// The handoff each key was issued under, which is the one its requests answer to.
-const issuedUnder = new WeakMap<Session, number>();
-const lockListeners = new Set<() => void>();
 
 export class LocalAuthenticationError extends Error {}
 
+/* What this tab holds:
+ * - none: no key in memory; storage may hold one from before the page loaded;
+ * - ticket: a handoff not yet exchanged;
+ * - exchanging: the handoff's exchange, which every request waits for;
+ * - keyed: the key requests are signed with;
+ * - refused: a refusal only a fresh app handoff clears, which locks the tab.
+ * Every change replaces the object, and work begun under one state changes it only while that
+ * object is still current (`move`). An exchange or a request that a fresh handoff overtook settles
+ * without touching the handoff's key or lock. */
+type None = { kind: "none" };
+type Ticket = { kind: "ticket"; ticket: string };
+type Exchanging = { kind: "exchanging"; pending: Promise<Keyed> };
+type Keyed = { kind: "keyed"; session: Session };
+type Refused = { kind: "refused"; error: LocalAuthenticationError };
+type State = None | Ticket | Exchanging | Keyed | Refused;
+
+let state: State = { kind: "none" };
+const lockListeners = new Set<() => void>();
+
 /** Whether this tab holds a refusal that only a fresh app handoff clears. */
 export function engineLocked(): boolean {
-  return locked;
+  return state.kind === "refused";
 }
 
 export function subscribeEngineLock(listener: () => void): () => void {
@@ -26,39 +37,53 @@ export function subscribeEngineLock(listener: () => void): () => void {
   return () => { lockListeners.delete(listener); };
 }
 
-function setLocked(value: boolean): void {
-  if (locked === value) return;
-  locked = value;
-  for (const listener of lockListeners) listener();
+/** Replaces `from` with `to`, unless something else replaced `from` first. */
+function move(from: State, to: State): boolean {
+  if (state !== from) return false;
+  const was = engineLocked();
+  state = to;
+  if (engineLocked() !== was) for (const listener of lockListeners) listener();
+  return true;
 }
 
-function hold(refusal: Promise<Session>): Promise<Session> {
-  exchange = refusal;
-  // A handoff that replaced this exchange while it ran decides the lock now.
-  void refusal.catch(() => { if (exchange === refusal) setLocked(true); });
-  return refusal;
+/** Locks the tab if it still holds `from`, and returns the refusal for the request that met it. */
+function refuse(from: State, reason: string): LocalAuthenticationError {
+  const error = new LocalAuthenticationError(reason);
+  if (move(from, { kind: "refused", error })) forgetStored();
+  return error;
+}
+
+/** The ticket in a fragment, or null when the fragment is not a handoff the app wrote. */
+function handoffIn(hash: string): string | null {
+  if (!hash.startsWith(HANDOFF)) return null;
+  const ticket = hash.slice(HANDOFF.length);
+  return hex64.test(ticket) ? ticket : null;
 }
 
 export function captureBrowserHandoff(): void {
-  if (!window.location.hash.startsWith("#roleband=")) return;
-  ticket = window.location.hash.slice("#roleband=".length);
-  generation += 1;
-  current = null;
-  exchange = null;
-  setLocked(false);
+  const { hash, pathname, search } = window.location;
+  if (!hash.startsWith(HANDOFF)) return;
+  window.history.replaceState(window.history.state, "", pathname + search);
+  // The app writes only 64 lowercase hex digits. Anything else is no handoff and leaves the key and
+  // the lock this tab holds as they are.
+  const ticket = handoffIn(hash);
+  if (ticket === null) return;
+  move(state, { kind: "ticket", ticket });
   forgetStored();
-  window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
 }
 
 /** The app reopening this address in a tab that already shows it changes only the fragment, which
- * loads nothing and leaves every screen holding the refusal it last read. Loading the page again
- * lets startup take the ticket, as it does in a new tab. */
+ * loads nothing and leaves every screen holding the refusal it last read. The tab takes the ticket
+ * at once, so no request of this page can offer it a second time, and loads the page again once the
+ * ticket's key is stored, where the new page finds it. A key that storage refused lives only in this
+ * page, so the page stays; a refused ticket locks the tab, which says so. */
 export function watchBrowserHandoff(reload: () => void = () => window.location.reload()): () => void {
   const changed = (event: HashChangeEvent) => {
-    if (!new URL(event.newURL).hash.startsWith("#roleband=")) return;
-    if (window.location.hash.startsWith("#roleband=")) reload();
-    // A request ran before this event and took the ticket: load again once its key is stored.
-    else void session().then(reload, () => {});
+    captureBrowserHandoff();
+    // A request that ran before this event may have taken the ticket already: its exchange is the
+    // one to wait for.
+    if (handoffIn(new URL(event.newURL).hash) === null) return;
+    void session().then((now) => { if (now === state && now.kind === "keyed" && kept(now.session)) reload(); }, () => {});
   };
   window.addEventListener("hashchange", changed);
   return () => window.removeEventListener("hashchange", changed);
@@ -66,6 +91,16 @@ export function watchBrowserHandoff(reload: () => void = () => window.location.r
 
 function forgetStored(): void {
   try { window.sessionStorage.removeItem(STORAGE); } catch { /* Private browsing may refuse storage. */ }
+}
+
+/** Whether storage holds `session`, so a page loaded again in this tab finds it. */
+function kept(session: Session): boolean {
+  try {
+    const raw = window.sessionStorage.getItem(STORAGE);
+    return raw !== null && (JSON.parse(raw) as { key_id?: unknown } | null)?.key_id === session.key_id;
+  } catch {
+    return false;
+  }
 }
 
 function valid(value: unknown): value is Session {
@@ -76,47 +111,76 @@ function valid(value: unknown): value is Session {
     && session.origin === window.location.origin;
 }
 
-async function session(): Promise<Session | null> {
-  captureBrowserHandoff();
-  if (ticket !== null && exchange === null) {
-    const handoff = ticket;
-    const mine = generation;
-    ticket = null;
-    hold((async () => {
-      if (!hex64.test(handoff)) throw new LocalAuthenticationError("invalid-browser-handoff");
-      let response: Response;
-      try {
-        response = await fetch("/api/local-auth/browser-session", {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ticket: handoff }),
-          redirect: "error", cache: "no-store", credentials: "omit",
-        });
-      } catch (unreached) {
-        // Nothing answered, so nothing refused the ticket: the next request offers it again.
-        if (mine === generation) { ticket = handoff; exchange = null; }
-        throw unreached;
-      }
-      if (!response.ok) throw new LocalAuthenticationError("browser-handoff-refused");
-      const received: unknown = await response.json();
-      if (!valid(received)) throw new LocalAuthenticationError("invalid-browser-session");
-      issuedUnder.set(received, mine);
-      if (mine === generation) {
-        current = received;
-        try { window.sessionStorage.setItem(STORAGE, JSON.stringify(received)); } catch { /* Keep the in-memory session. */ }
-      }
-      return received;
-    })());
-  }
-  if (exchange !== null) return exchange;
-  if (current !== null) return current;
+/** The key this tab stored before the page loaded, if it holds a valid one. */
+function restore(from: None): Keyed | None {
+  let stored: unknown;
   try {
     const raw = window.sessionStorage.getItem(STORAGE);
-    // Every request without a session reaches here, so storage is written only to drop a bad entry.
-    if (raw === null) return null;
-    const stored: unknown = JSON.parse(raw);
-    if (valid(stored)) { current = stored; issuedUnder.set(stored, generation); }
-    else forgetStored();
-  } catch { forgetStored(); }
-  return current;
+    // Every request without a key reaches here, so storage is written only to drop a bad entry.
+    if (raw === null) return from;
+    stored = JSON.parse(raw);
+  } catch { /* Dropped below. */ }
+  if (!valid(stored)) {
+    forgetStored();
+    return from;
+  }
+  const keyed: Keyed = { kind: "keyed", session: stored };
+  move(from, keyed);
+  return keyed;
+}
+
+function exchange(from: Ticket): Promise<Keyed> {
+  // Current before the exchange begins, since the exchange decides by it what it may change.
+  const exchanging = { kind: "exchanging" } as Exchanging;
+  move(from, exchanging);
+  exchanging.pending = redeem(exchanging, from.ticket);
+  return exchanging.pending;
+}
+
+async function redeem(exchanging: Exchanging, ticket: string): Promise<Keyed> {
+  let response: Response;
+  try {
+    response = await fetch("/api/local-auth/browser-session", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ticket }),
+      redirect: "error", cache: "no-store", credentials: "omit",
+    });
+  } catch (unreached) {
+    // Nothing answered, so nothing refused the ticket: the next request offers it again.
+    move(exchanging, { kind: "ticket", ticket });
+    throw unreached;
+  }
+  if (!response.ok) throw refuse(exchanging, "browser-handoff-refused");
+  // An answer was given, so the ticket is spent: one that carries no key is a refusal too.
+  let received: unknown;
+  try { received = await response.json(); } catch { /* Refused below. */ }
+  if (!valid(received)) throw refuse(exchanging, "invalid-browser-session");
+  const keyed: Keyed = { kind: "keyed", session: received };
+  if (move(exchanging, keyed)) {
+    try { window.sessionStorage.setItem(STORAGE, JSON.stringify(received)); } catch { /* The key lives in this page only. */ }
+  }
+  return keyed;
+}
+
+async function session(): Promise<Keyed | None> {
+  captureBrowserHandoff();
+  const now = state;
+  switch (now.kind) {
+    case "ticket": return exchange(now);
+    case "exchanging": return now.pending;
+    case "keyed": return now;
+    case "refused": throw now.error;
+    case "none": return restore(now);
+  }
+}
+
+/** Whether a refusal is the engine's answer to a request that carries no key. */
+async function lockedOut(response: Response): Promise<boolean> {
+  try {
+    const body = (await response.clone().json()) as { detail?: { code?: unknown } | null } | null;
+    return body?.detail?.code === "engine-locked";
+  } catch {
+    return false;
+  }
 }
 
 function hex(value: ArrayBuffer | Uint8Array): string {
@@ -142,7 +206,10 @@ async function responseBytes(response: Response): Promise<Uint8Array<ArrayBuffer
       if (done) break;
       size += value.byteLength;
       if (size > 16 * 1024 * 1024) {
-        await reader.cancel();
+        // A clone and its response read one source, and a cancellation settles only once both are
+        // cancelled, so neither is awaited.
+        void reader.cancel().catch(() => {});
+        void response.body?.cancel().catch(() => {});
         throw new LocalAuthenticationError("engine-response-too-large");
       }
       chunks.push(value);
@@ -182,9 +249,15 @@ async function laterSecond(than: number): Promise<boolean> {
 }
 
 export async function localFetch(url: string, init?: RequestInit): Promise<Response> {
-  const credential = await session();
-  if (credential === null) return init === undefined ? fetch(url) : fetch(url, init);
-  const mine = issuedUnder.get(credential);
+  const held = await session();
+  if (held.kind === "none") {
+    const response = await (init === undefined ? fetch(url) : fetch(url, init));
+    // An engine that authenticates refuses every request without a key, and only a handoff gives
+    // the tab one. The screen that asked still reads the engine's own answer.
+    if (response.status === 401 && await lockedOut(response)) refuse(held, "browser-session-missing");
+    return response;
+  }
+  const credential = held.session;
   const target = new URL(url, window.location.origin);
   if (target.origin !== credential.origin || (init?.body !== undefined && typeof init.body !== "string")) {
     throw new LocalAuthenticationError("invalid-engine-request-target");
@@ -194,8 +267,8 @@ export async function localFetch(url: string, init?: RequestInit): Promise<Respo
   // An API process refuses, with a 401 and no proof, a signature stamped in or before the second it
   // started, so a request that waited through an API restart comes back like this. The engine
   // accepts one signed in a later second than the refusal; a listener that is not the engine cannot
-  // prove that one either. Other replies without a proof are not sent again: a route that fails
-  // after a write answers 500 without one.
+  // prove that one either. Other replies without a proof are not sent again: the request may
+  // already have reached a route, and a write may have taken effect.
   if (response.status === 401 && !response.headers.has("X-RoleBand-Proof")
       && await laterSecond(Math.floor(Date.now() / 1000))) {
     void response.body?.cancel().catch(() => {});
@@ -204,13 +277,10 @@ export async function localFetch(url: string, init?: RequestInit): Promise<Respo
   const proof = response.headers.get("X-RoleBand-Proof") ?? "";
   const responseMessage = `response-v1\n${authorization}\n${response.status}\n${await digest(await responseBytes(response))}`;
   if (!hex64.test(proof) || !await crypto.subtle.verify("HMAC", key, bytes(proof), encoder.encode(responseMessage))) {
-    // Signed with a key a later handoff has already replaced: refuse this reply, keep the new key.
-    if (mine !== generation) throw new LocalAuthenticationError("engine-identity-unverified");
-    current = null;
-    forgetStored();
-    // Hold the refusal until a fresh app handoff instead of falling back to an unsigned request.
-    hold(Promise.reject(new LocalAuthenticationError("engine-identity-unverified")));
-    throw new LocalAuthenticationError("engine-identity-unverified");
+    // The tab holds the refusal until a fresh app handoff rather than falling back to an unsigned
+    // request. A key a later handoff has already replaced locks nothing: the reply is refused and
+    // the new key kept.
+    throw refuse(held, "engine-identity-unverified");
   }
   return response;
 }

@@ -33,6 +33,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from tracker.agents.operations.catalog import CATALOG, resources
+from tracker.agents.operations.outcomes import EXIT_INTERRUPTED, OUTCOMES
 
 BACKEND = Path(__file__).resolve().parents[1]
 WORKSPACE = re.compile(r"^ws_[0-9a-f]{32}$")
@@ -284,6 +285,26 @@ def test_a_context_file_that_is_not_utf8_is_context_invalid(home):
     assert result.status == 2
     assert result.envelope["error"]["code"] == "context_invalid"
     assert "Traceback" not in result.stderr
+
+
+#: The skill `connect` installs for using the command.
+SKILL = BACKEND / "tracker" / "cli" / "skills" / "roleband" / "SKILL.md"
+
+
+def test_the_skill_says_what_to_do_after_every_exit_status_and_never_to_retry_a_code_that_must_not_be():
+    text = SKILL.read_text(encoding="utf-8")
+    rows = {int(status): row for status, row in re.findall(r"^\| (\d+) \| (.+) \|$", text, re.MULTILINE)}
+    # 130 is the person's own Ctrl+C: nothing is left for an assistant to decide.
+    assert set(rows) == {0} | {outcome.exit_status for outcome in OUTCOMES.values()} - {EXIT_INTERRUPTED}
+    for status, row in rows.items():
+        sharing = {code: outcome.retryable for code, outcome in OUTCOMES.items() if outcome.exit_status == status}
+        if any(sharing.values()) and not all(sharing.values()):
+            # A status a retryable code shares with one that is not says which may be retried.
+            assert "`error.retryable`" in row, status
+            refused = [code for code, retryable in sharing.items() if not retryable and f"`{code}`" in row]
+            assert refused and "do not retry" in row, status
+    (retry,) = re.findall(r"^\d\. With no answer, (.+)$", text, re.MULTILINE)
+    assert "`error.retryable` true" in retry.split(":")[0]
 
 
 def test_an_engine_that_is_down_is_engine_unavailable_with_exit_3(home):

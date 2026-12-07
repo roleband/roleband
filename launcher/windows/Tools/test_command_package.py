@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -34,7 +35,8 @@ class CommandManifestTests(unittest.TestCase):
         assert self.root.name.startswith("roleband-command-package-")
         self.temporary.cleanup()
 
-    def manifest(self, channel):
+    def manifest(self, channel, script=WINDOWS):
+        """The manifest `script`'s Package.ps1 writes into the bundle for `channel`; it reads the manifest beside it."""
         resources = self.bundle / "Resources"
         if channel == "trial":
             marker = {"format": 1, "trial_only": True, "trial_id": "a" * 32, "dirty_paths": []}
@@ -49,7 +51,7 @@ class CommandManifestTests(unittest.TestCase):
         hashes = {str(file.relative_to(self.bundle)): hashlib.sha256(file.read_bytes()).hexdigest()
                   for file in self.bundle.rglob("*") if file.is_file()}
         (self.bundle / "bundle-hashes.json").write_text(json.dumps(hashes), encoding="utf-8")
-        result = subprocess.run([SHELL, "-NoProfile", "-File", str(WINDOWS / "Package.ps1"),
+        result = subprocess.run([SHELL, "-NoProfile", "-File", str(script / "Package.ps1"),
                                  "-Bundle", str(self.bundle), "-Destination", str(self.root / "fixture.msix")],
                                 capture_output=True, text=True, encoding="utf-8", timeout=60)
         # An absent resource index stops the fixture after the real manifest transformation.
@@ -57,20 +59,49 @@ class CommandManifestTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         return ElementTree.parse(self.bundle / "AppxManifest.xml").getroot()
 
+    NAMESPACE = {"m": "http://schemas.microsoft.com/appx/manifest/foundation/windows10",
+                 "uap": "http://schemas.microsoft.com/appx/manifest/uap/windows10",
+                 "uap5": "http://schemas.microsoft.com/appx/manifest/uap/windows10/5"}
+
+    def names(self, manifest):
+        """Each application's display name and description, by its Id."""
+        return {application.get("Id"): (visual.get("DisplayName"), visual.get("Description"))
+                for application in manifest.findall("m:Applications/m:Application", self.NAMESPACE)
+                for visual in application.findall("uap:VisualElements", self.NAMESPACE)}
+
     def test_release_and_trial_aliases_do_not_claim_each_others_name(self):
+        namespace = self.NAMESPACE
         trial = self.manifest("trial")
-        namespace = {"m": "http://schemas.microsoft.com/appx/manifest/foundation/windows10",
-                     "uap5": "http://schemas.microsoft.com/appx/manifest/uap/windows10/5"}
         self.assertEqual(["roleband-trial.exe"], [alias.get("Alias") for alias in trial.findall(".//uap5:ExecutionAlias", namespace)])
+        self.assertEqual({"App": ("RoleBand Windows trial", "RoleBand synthetic development trial"),
+                          "Command": ("RoleBand command", "RoleBand command")}, self.names(trial))
         (self.bundle / "Resources/trial.json").unlink()
         release = self.manifest("release")
         self.assertEqual(["roleband.exe"], [alias.get("Alias") for alias in release.findall(".//uap5:ExecutionAlias", namespace)])
+        self.assertEqual({"App": ("RoleBand", "RoleBand"), "Command": ("RoleBand command", "RoleBand command")}, self.names(release))
         application = release.find("m:Applications/m:Application[@Id='Command']", namespace)
         self.assertEqual(r"Command\roleband.exe", application.get("Executable"))
         uap10 = "{http://schemas.microsoft.com/appx/manifest/uap/windows10/10}"
         self.assertEqual("console", application.get(uap10 + "Subsystem"))
         self.assertEqual("true", application.get(uap10 + "SupportsMultipleInstances"))
         self.assertEqual("RoleBand.App.exe", release.find("m:Applications/m:Application[@Id='App']", namespace).get("Executable"))
+
+    def test_a_release_names_its_app_whichever_application_the_manifest_lists_first(self):
+        # A copy of the script beside a manifest that lists the command first: the release name still goes to the app.
+        script = self.root / "script"
+        (script / "Tools").mkdir(parents=True)
+        (script / "Assets").mkdir()
+        shutil.copyfile(WINDOWS / "Package.ps1", script / "Package.ps1")
+        shutil.copyfile(WINDOWS / "Tools/pe_certificates.py", script / "Tools/pe_certificates.py")
+        text = (WINDOWS / "AppxManifest.xml").read_text(encoding="utf-8")
+        applications = re.findall(r"    <Application Id=\"(?:App|Command)\".*?</Application>\n", text, re.S)
+        self.assertEqual(2, len(applications))
+        (script / "AppxManifest.xml").write_text(text.replace("".join(applications), "".join(reversed(applications))),
+                                                 encoding="utf-8", newline="")
+        release = self.manifest("release", script)
+        self.assertEqual(["Command", "App"],
+                         [application.get("Id") for application in release.findall("m:Applications/m:Application", self.NAMESPACE)])
+        self.assertEqual({"App": ("RoleBand", "RoleBand"), "Command": ("RoleBand command", "RoleBand command")}, self.names(release))
 
     def test_windows_sdk_accepts_the_console_alias_in_both_channels(self):
         # Valid GUI/console PE fixtures exercise manifest validation without activating an app.

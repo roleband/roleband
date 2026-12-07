@@ -179,8 +179,8 @@ def test_real_api_signs_control_and_browser_responses_and_keeps_committed_state_
 @pytest.mark.parametrize("both_loopbacks", [False, True])
 def test_a_restarted_api_keeps_the_engines_browser_address_and_open_tabs(database, both_loopbacks):
     from tracker.platform.local_http import (
+        ENGINE_SESSION_ENV,
         PROOF_HEADER,
-        SESSION_ENV,
         begin_engine_session,
         end_engine_session,
         response_proof,
@@ -199,7 +199,7 @@ def test_a_restarted_api_keeps_the_engines_browser_address_and_open_tabs(databas
     begin_engine_session(root)
     startup_budget = 60
     service = ApiService(repo_root=REPO_ROOT, data_dir=root, host="127.0.0.1", port=port,
-                         env={**env, "ROLEBAND_API_PORT": str(port), SESSION_ENV: "1"},
+                         env={**env, "ROLEBAND_API_PORT": str(port), ENGINE_SESSION_ENV: "1"},
                          start_grace_seconds=startup_budget, listeners=listeners)
 
     async def running():
@@ -278,7 +278,11 @@ def test_a_restarted_api_keeps_the_engines_browser_address_and_open_tabs(databas
 
 
 def test_a_moved_api_serves_the_new_port_while_its_supervisor_still_holds_the_old_one(database):
-    from tracker.platform.local_http import SESSION_ENV, begin_engine_session, end_engine_session
+    from tracker.platform.local_http import (
+        ENGINE_SESSION_ENV,
+        begin_engine_session,
+        end_engine_session,
+    )
     from tracker.platform.windows_ports import loopback_listeners
 
     root, _server, env = database
@@ -287,7 +291,7 @@ def test_a_moved_api_serves_the_new_port_while_its_supervisor_still_holds_the_ol
     begin_engine_session(root)
     startup_budget = 60
     service = ApiService(repo_root=REPO_ROOT, data_dir=root, host="127.0.0.1", port=port,
-                         env={**env, "ROLEBAND_API_PORT": str(port), SESSION_ENV: "1"},
+                         env={**env, "ROLEBAND_API_PORT": str(port), ENGINE_SESSION_ENV: "1"},
                          start_grace_seconds=startup_budget, listeners=old)
 
     async def running():
@@ -333,7 +337,36 @@ def test_a_moved_api_serves_the_new_port_while_its_supervisor_still_holds_the_ol
     assert not list((root / "launcher").glob("api-listener-*")), "every handed-over socket was taken"
 
 
-TLS_HOST = "roleband.localhost"
+#: A source run serves HTTPS only for a trial hostname; the release one belongs to an installed release.
+TLS_HOST = "roleband-trial-" + "d" * 32 + ".localhost"
+
+
+@pytest.mark.parametrize(("release", "asked", "served"), [
+    (False, "roleband-trial-" + "d" * 32 + ".localhost", True),
+    (False, "roleband.localhost", False),
+    (True, "roleband.localhost", True),
+    (True, "roleband-trial-" + "d" * 32 + ".localhost", False),
+])
+def test_only_an_installed_release_serves_https_at_the_release_address(tmp_path, monkeypatch, caplog,
+                                                                         release, asked, served):
+    """The variable names the hostname; the engine's own release identity decides whether it may claim it. A trial
+    or source engine at the release address would share its origin, and its tabs' storage, with the person's app."""
+    from datetime import UTC, datetime
+
+    from tracker.platform import local_http
+    from tracker.platform.windows_tls import Store, prepare
+    from tracker.supervisor.http_server import serving_identity, tls_directory
+
+    now = datetime.now(UTC)
+    prepare(Store(tls_directory(tmp_path), asked), now)
+    monkeypatch.setattr(local_http, "RELEASE", release)
+    monkeypatch.setenv(local_http.TLS_HOST_ENV, asked)
+    identity = serving_identity(tmp_path, now)
+    assert (identity is not None) is served
+    if served:
+        assert identity.host == asked
+    else:
+        assert "serves plain HTTP" in caplog.text
 
 
 async def run_until_running(service, budget=60):

@@ -115,6 +115,26 @@ public sealed class LifecycleTests
                 return answer
 
             prepare.health = flaky
+        if mode == "pattern":
+            # One letter per answer: g good, b malformed, p still preparing. Answers after the pattern are good.
+            real = prepare.health
+            answers = {"count": 0}
+
+            def scripted(**arguments):
+                answer = real(**arguments)
+                letters = behaviour["pattern"]
+                kind = letters[answers["count"]] if answers["count"] < len(letters) else "g"
+                answers["count"] += 1
+                note("health-" + kind)
+                if kind == "b":
+                    big = 10 ** 30
+                    return {**answer, "preparation": {"format": 1, "database": "ready", "model": "unused",
+                            "service": "ready", "downloaded_bytes": big, "total_bytes": big, "reason": None}}
+                if kind == "p":
+                    answer["preparation"]["service"] = "starting"
+                return answer
+
+            prepare.health = scripted
         if mode == "port-conflict":
             real = prepare.health
 
@@ -139,20 +159,26 @@ public sealed class LifecycleTests
                 return answer
 
             prepare.health = published
-        if mode == "moving":
+        if mode in ("moving", "abandoned"):
             real = prepare.health
-            moving = {"first": None, "attempt": "c" * 32, "phase": "acknowledged"}
+            # "candidate" names the port the record holds while another one answers: the old one, once a move is abandoned.
+            moving = {"first": None, "attempt": "c" * 32, "phase": "acknowledged", "candidate": None, "refused": None,
+                      "told": 0}
 
             def served(**arguments):
                 answer = real(**arguments)
                 port = arguments["port"]
                 moving["first"] = moving["first"] or port
+                candidate = moving["candidate"] or port
                 settled = moving["phase"] in ("committed", "acknowledged")
-                if not settled:
+                if not settled or candidate != port:
                     answer["preparation"]["service"] = "starting"
                 answer["browser_port"] = {"format": 1, "marker": marker, "workspace_id": "ws_" + "b" * 32,
-                    "selected": port if settled else moving["first"], "attempt_id": moving["attempt"], "candidate": port,
-                    "phase": moving["phase"], "blocked": None, "suggested": None, "ready": True, "refused": None}
+                    "selected": candidate if settled else moving["first"], "attempt_id": moving["attempt"],
+                    "candidate": candidate, "phase": moving["phase"], "blocked": None, "suggested": None,
+                    "ready": candidate == port, "refused": moving["refused"]}
+                if moving["refused"] is not None:
+                    moving["told"] += 1
                 return answer
 
             prepare.health = served
@@ -167,10 +193,33 @@ public sealed class LifecycleTests
                 if command["command"] == "move-port":
                     # The engine's API restarts on the new port: for a while nothing answers at all.
                     server.__exit__(None, None, None)
-                    time.sleep(behaviour["bad"])
+                    time.sleep(behaviour["bad"] if mode == "moving" else 1)
                     moving.update(attempt="d" * 32, phase="published")
                     server = prepare.PreparationServer("127.0.0.1", command["port"])
                     server.__enter__()
+                    if mode == "abandoned":
+                        # Nothing accepts the new port, so the engine returns to the one it served. It reports the move
+                        # failed while the API still answers at the new port; then the API restarts on the old one, and
+                        # for a while nothing answers at all.
+                        time.sleep(2)
+                        moving.update(attempt="c" * 32, phase="acknowledged", candidate=moving["first"],
+                                      refused={"request": command["request"], "port": command["port"], "suggested": None,
+                                               "reason": "failed"})
+                        note("refused")
+                        # The host must read the refusal from the new port before the API goes quiet: a refusal it
+                        # never saw would leave the grace in place under any rule for ending it.
+                        told = time.monotonic() + 30
+                        while moving["told"] < 2 and time.monotonic() < told:
+                            time.sleep(0.05)
+                        note("refusal read" if moving["told"] >= 2 else "refusal unread")
+                        server.__exit__(None, None, None)
+                        time.sleep(behaviour["bad"])
+                        moving["candidate"] = None
+                        server = prepare.PreparationServer("127.0.0.1", moving["first"])
+                        server.__enter__()
+                        note("returned")
+                elif mode == "abandoned":
+                    continue
                 elif command["command"] == "accept-port" and command["attempt_id"] == moving["attempt"]:
                     moving["phase"] = "committed"
                 elif command["command"] == "acknowledge-port" and moving["phase"] == "committed":
@@ -202,23 +251,57 @@ public sealed class LifecycleTests
         note("exited")
         """;
 
+    private static readonly string Scratches = Path.Combine(Path.GetTempPath(), "roleband-lifecycle-tests");
+
+    /// <summary>The folders of the stand-ins the running test made, removed when it ends.</summary>
+    private static readonly List<string> made = [];
+
+    [TestCleanup]
+    public async Task RemoveStandIns()
+    {
+        string[] folders;
+        lock (made) { folders = [.. made]; made.Clear(); }
+        foreach (var folder in folders)
+        {
+            // A stand-in ended at the end of a test can hold its files for a moment after it exits; one still held after
+            // that is left behind rather than failing the test.
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+                    break;
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    if (attempt == 20) break;
+                    await Task.Delay(250);
+                }
+            }
+        }
+        try { if (Directory.Exists(Scratches) && !Directory.EnumerateFileSystemEntries(Scratches).Any()) Directory.Delete(Scratches); }
+        catch (IOException) { }
+    }
+
     private sealed class StandIn
     {
         public string Root { get; }
         public string State { get; }
         public EngineConfiguration Configuration { get; }
 
-        public StandIn(string mode, int noise = 0, int bad = 0)
+        /// <param name="pattern">For "pattern": the stand-in's answers, one letter each.</param>
+        public StandIn(string mode, int noise = 0, int bad = 0, string pattern = "")
         {
             var checkout = new DirectoryInfo(AppContext.BaseDirectory);
             while (!File.Exists(Path.Combine(checkout.FullName, "backend", "desktop.py")))
                 checkout = checkout.Parent ?? throw new IOException("Source checkout not found.");
-            var scratch = Path.Combine(Path.GetTempPath(), "roleband-lifecycle-tests", Guid.NewGuid().ToString("N"));
+            var scratch = Path.Combine(Scratches, Guid.NewGuid().ToString("N"));
+            lock (made) made.Add(scratch);
             Root = Path.Combine(scratch, "resources");
             State = Path.Combine(scratch, "state");
             Directory.CreateDirectory(Path.Combine(Root, "backend"));
             File.WriteAllText(Path.Combine(Root, "backend", "desktop.py"), Script);
-            Behave(mode, noise, checkout.FullName, bad);
+            Behave(mode, noise, checkout.FullName, bad, pattern);
             var python = Path.Combine(checkout.FullName, "backend", ".venv", "Scripts", "python.exe");
             var native = File.ReadAllLines(Path.Combine(checkout.FullName, "backend", ".venv", "pyvenv.cfg"))
                 .Select(line => line.Split('=', 2)).Where(parts => parts.Length == 2 && parts[0].Trim() == "executable")
@@ -228,12 +311,13 @@ public sealed class LifecycleTests
                 package.RootElement.GetProperty("version").GetString()!, true, false);
         }
 
-        /// <param name="bad">For "malformed-after-ready": how many answers after the first are malformed.</param>
-        public void Behave(string mode, int noise = 0, string? checkout = null, int bad = 0)
+        /// <param name="bad">For "malformed-after-ready": how many answers after the first are malformed. For "moving" and
+        /// "abandoned": how many seconds nothing answers while the API restarts.</param>
+        public void Behave(string mode, int noise = 0, string? checkout = null, int bad = 0, string pattern = "")
         {
             var path = Path.Combine(Root, "backend", "behaviour.json");
             checkout ??= Path.GetDirectoryName(JsonDocument.Parse(File.ReadAllText(path)).RootElement.GetProperty("backend").GetString())!;
-            File.WriteAllText(path, JsonSerializer.Serialize(new { backend = Path.Combine(checkout, "backend"), mode, noise, bad }));
+            File.WriteAllText(path, JsonSerializer.Serialize(new { backend = Path.Combine(checkout, "backend"), mode, noise, bad, pattern }));
         }
 
         /// <summary>The stand-in's events so far. It appends while it runs, so the read shares writing with it; a line
@@ -290,19 +374,107 @@ public sealed class LifecycleTests
         await Until(() => session.Snapshot is { State: EngineState.Ready, Port.Settled: true }, TimeSpan.FromSeconds(30), "a served port");
         var pid = session.Snapshot.ProcessId;
         var old = session.Snapshot.Port!.Selected;
+        var marker = session.Snapshot.Port.Marker;
         await Assert.ThrowsExactlyAsync<IOException>(() => session.MovePortAsync(old!.Value), "the port it serves is no move");
         var target = TestPorts.Free();
-        var request = await session.MovePortAsync(target);
+        var before = EngineSession.AwakeSeconds();
+        var move = await session.MovePortAsync(target);
+        var after = EngineSession.AwakeSeconds();
+        Assert.AreEqual((marker, target), (move.Marker, move.Port), "the move names the engine that was asked");
+        Assert.IsTrue(move.Since >= before && move.Since <= after, "its grace began as the move was written");
         // The session tracks one move: a second would replace the first one's answer.
         await Assert.ThrowsExactlyAsync<IOException>(() => session.MovePortAsync(TestPorts.Free()), "one move at a time");
         await Until(() => session.Snapshot is { State: EngineState.Ready, Port: { Settled: true } moved } && moved.Selected == target,
             TimeSpan.FromSeconds(60), "the engine to serve the new port");
         Assert.AreEqual(pid, session.Snapshot.ProcessId, "the engine kept running through its API's restart");
         Assert.AreEqual(1, fixture.Events().Count(line => line == "started"));
+        Assert.AreEqual(PortMoveOutcome.Moved, PortSetting.Outcome(session.Snapshot, move, EngineSession.AwakeSeconds(), out _));
         var asked = fixture.Events().Single(line => line.StartsWith("stdin {\"command\":\"move-port\"", StringComparison.Ordinal));
-        StringAssert.Contains(asked, request);
+        StringAssert.Contains(asked, move.Request);
         await Until(() => fixture.Events().Any(line => line.Contains("acknowledge-port", StringComparison.Ordinal) && line.Contains("dddd", StringComparison.Ordinal)),
             TimeSpan.FromSeconds(10), "the native acknowledgement of the new port");
+        await session.StopAsync();
+    }
+
+    [TestMethod]
+    public async Task AnAbandonedMoveIsNotAFailureUntilTheEngineServesItsPortAgain()
+    {
+        // The engine reports the abandoned move from the new port before its API restarts on the old one; then nothing
+        // answers for five seconds, which three failed reads would otherwise take for an unhealthy engine.
+        var fixture = new StandIn("abandoned", bad: 5);
+        var states = new List<EngineState>();
+        await using var session = new EngineSession(fixture.Configuration, Quick);
+        await session.StartAsync();
+        await Until(() => session.Snapshot is { State: EngineState.Ready, Port.Settled: true }, TimeSpan.FromSeconds(30), "a served port");
+        session.Changed += snapshot => { lock (states) states.Add(snapshot.State); };
+        var pid = session.Snapshot.ProcessId;
+        var old = session.Snapshot.Port!.Selected;
+        var move = await session.MovePortAsync(TestPorts.Free());
+        await Until(() => fixture.Events().Contains("returned"), TimeSpan.FromSeconds(60), "the engine to return to its port");
+        await Until(() => session.Snapshot is { State: EngineState.Ready, Port: { Settled: true } served } && served.Selected == old,
+            TimeSpan.FromSeconds(30), "the engine to serve its old port again");
+        Assert.IsTrue(fixture.Events().Contains("refusal read"), "the host read the refusal from the new port");
+        Assert.AreEqual(pid, session.Snapshot.ProcessId, "the engine kept running through both of its API's restarts");
+        Assert.AreEqual(1, fixture.Events().Count(line => line == "started"));
+        lock (states)
+        {
+            CollectionAssert.DoesNotContain(states, EngineState.Recovering);
+            CollectionAssert.DoesNotContain(states, EngineState.Attention);
+        }
+        Assert.AreEqual(PortMoveOutcome.Failed, PortSetting.Outcome(session.Snapshot, move, EngineSession.AwakeSeconds(), out _),
+            "the engine's refusal answers the move");
+        await session.StopAsync();
+        Assert.AreEqual(EngineState.Stopped, session.Snapshot.State);
+    }
+
+    [TestMethod]
+    public async Task AnEngineWhoseInputIsFullIsStillWatched()
+    {
+        // The engine answers that its port waits for acceptance and never reads one. Once its input pipe is full, a write
+        // waits for a reader that never comes; the watch counts each write that does not end in time as a failed read,
+        // so the minute of silence still ends the engine. It cannot read the stop either, so it is kept.
+        var fixture = new StandIn("deaf-published");
+        var session = new EngineSession(fixture.Configuration, Quick with
+        {
+            SilentPreparation = TimeSpan.FromSeconds(10), PreparationDeadline = TimeSpan.FromMinutes(5),
+        });
+        int? pid = null;
+        try
+        {
+            await session.StartAsync();
+            await Until(() => session.Snapshot.Port is { Phase: "published" }, TimeSpan.FromSeconds(30), "a published port");
+            pid = session.Snapshot.ProcessId;
+            await Until(() => session.Snapshot.State == EngineState.Attention, TimeSpan.FromSeconds(150),
+                "the watch to end the engine whose input is full");
+            StringAssert.Contains(session.Snapshot.Diagnostic!, "has not confirmed a clean stop");
+            Assert.AreEqual(pid, session.Snapshot.ProcessId, "the engine that could not be stopped is kept");
+            using var log = new FileStream(Path.Combine(fixture.State, "logs", "desktop.log"), FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+            StringAssert.Contains(new StreamReader(log).ReadToEnd(), "did not read its input");
+        }
+        finally
+        {
+            if (pid is { } stand && Running(stand)) Process.GetProcessById(stand).Kill(entireProcessTree: true);
+            await session.DisposeAsync();
+        }
+    }
+
+    [TestMethod]
+    public async Task AnAnswerBetweenFailedReadsBreaksTheirRow()
+    {
+        // Two failed reads, an answer that the engine is preparing, then two more failed reads: never three in a row.
+        var engine = new StandIn("pattern", pattern: "gbbpbb");
+        var states = new List<EngineState>();
+        await using var session = new EngineSession(engine.Configuration, Quick);
+        session.Changed += snapshot => { lock (states) states.Add(snapshot.State); };
+        await session.StartAsync();
+        await Until(() => session.Snapshot.State == EngineState.Ready, TimeSpan.FromSeconds(90), "Ready");
+        await Until(() => engine.Events().Count(line => line == "health-g") >= 3, TimeSpan.FromSeconds(30),
+            "good answers after the pattern");
+        Assert.AreEqual(4, engine.Events().Count(line => line == "health-b"));
+        Assert.AreEqual(1, engine.Events().Count(line => line == "started"));
+        lock (states) CollectionAssert.DoesNotContain(states, EngineState.Recovering);
+        Assert.AreEqual(EngineState.Ready, session.Snapshot.State);
         await session.StopAsync();
     }
 

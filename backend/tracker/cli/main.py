@@ -335,39 +335,30 @@ def _live(args: argparse.Namespace, request_id: str) -> dict[str, Any]:
         context = replace(context, workspace_id=args.expected_workspace)
     deadline = time.monotonic() + (args.timeout or DEFAULT_TIMEOUT)
     user_agent = f"roleband/{_version()}"
-    if generated is not None and generated.access == "write" and not generated.keyed:
-        context = transport.pin_workspace(context, deadline=deadline, request_id=request_id, user_agent=user_agent)
-        path = transport.workspace_target(path, context)
-    if generated is not None and generated.keyed:
+    if generated is not None and generated.access == "write":
         from tracker.cli import writes
 
+        # The write checks the workspace of its own answer, and passes an
+        # engine's refusal of another workspace on as the engine said it.
         envelope = writes.send_write(context, method, path, operation=operation, body=body or {},
                                      deadline=deadline, request_id=request_id, user_agent=user_agent,
-                                     idempotency_key=key)
+                                     keyed=generated.keyed, idempotency_key=key)
     else:
-        try:
-            envelope = transport.send(context, method, path, operation=operation, deadline=deadline,
-                                      request_id=request_id, user_agent=user_agent, body=body)
-        except ClientError as error:
-            if generated is not None and generated.access == "write":
-                error.details.update({"workspace_id": context.workspace_id, "operation": operation})
-            raise
+        envelope = transport.send(context, method, path, operation=operation, deadline=deadline,
+                                  request_id=request_id, user_agent=user_agent, body=body)
+        answered = envelope.get("workspace_id")
+        # A pinned context accepts a success only from its own workspace; an
+        # engine that cannot name one yet may still answer with a failure.
+        if context.workspace_id is not None and answered != context.workspace_id and (
+            answered is not None or envelope["ok"] is True
+        ):
+            raise ClientError(
+                "workspace_mismatch",
+                f"Context {context.name!r} is pinned to another workspace than the one that answered.",
+                details={"context": context.name, "expected": context.workspace_id,
+                         "workspace_id": context.workspace_id, "answered": answered},
+            )
     answered = envelope.get("workspace_id")
-    # A pinned context accepts a success only from its own workspace; an
-    # engine that cannot name one yet may still answer with a failure.
-    if context.workspace_id is not None and answered != context.workspace_id and (
-        answered is not None or envelope["ok"] is True
-    ):
-        mismatch = ClientError(
-            "workspace_mismatch",
-            f"Context {context.name!r} is pinned to another workspace than the one that answered.",
-            details={"context": context.name, "expected": context.workspace_id, "workspace_id": context.workspace_id,
-                     "answered": answered},
-        )
-        if isinstance(retained_key := envelope["meta"].get("idempotency_key"), str):
-            mismatch.idempotency_key = retained_key
-            mismatch.details["idempotency_key"] = retained_key
-        raise mismatch
     if target is not None and generated is not None and envelope["ok"] is True:
         command = generated
 
@@ -385,8 +376,6 @@ def _live(args: argparse.Namespace, request_id: str) -> dict[str, Any]:
     meta = envelope.get("meta")
     if isinstance(meta, dict):
         meta["context"] = {"name": context.name, "url": context.url, "discovery": "configured"}
-        if generated is not None and generated.access == "write" and not generated.keyed:
-            meta["expected_workspace"] = context.workspace_id
     return envelope
 
 

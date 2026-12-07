@@ -21,6 +21,8 @@ try
 catch (Exception error) when (error is IOException or Win32Exception or UnauthorizedAccessException
                              or JsonException or KeyNotFoundException or InvalidOperationException or ArgumentException or FormatException)
 {
+    // The client's internal error. Its 3 says the engine is unavailable, which callers retry; a command that cannot
+    // start its own client does not mend on a retry.
     Console.Error.WriteLine($"roleband: {error.Message}");
-    return 3;
+    return 1;
 }

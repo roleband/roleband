@@ -69,10 +69,8 @@ public sealed partial class SettingsWindow : Window
         PortSuggestion.Click += (_, _) => { if (port?.Suggested is { } suggested) PortSelected?.Invoke(suggested); };
         PortSave.Click += (_, _) =>
         {
-            if (!int.TryParse(PortField.Text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var choice)
-                || choice < 1024 || choice > 65535) ShowPortError(copy["panel-port-invalid"]);
-            else if (!BrowserPort.Usable(choice)) ShowPortError(copy.Format("panel-port-blocked", ("port", choice.ToString(copy.Culture))));
-            else if (choice == port?.Blocked) ShowPortError(copy.Format("panel-port-busy", ("port", choice.ToString(copy.Culture))));
+            if (TypedPort(PortField, ShowPortError) is not { } choice) return;
+            if (choice == port?.Blocked) ShowPortError(copy.Format("panel-port-busy", ("port", choice.ToString(copy.Culture))));
             else { ShowPortError(null); PortSelected?.Invoke(choice); }
         };
         PortTitle.Text = copy["panel-port"];
@@ -95,11 +93,9 @@ public sealed partial class SettingsWindow : Window
         MoveCancel.Click += (_, _) => EditPort(false, null);
         MoveSave.Click += (_, _) =>
         {
-            if (!int.TryParse(MoveField.Text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var choice)
-                || choice < 1024 || choice > 65535) ShowMoveError(copy["panel-port-invalid"]);
-            else if (!BrowserPort.Usable(choice)) ShowMoveError(copy.Format("panel-port-blocked", ("port", choice.ToString(copy.Culture))));
+            if (TypedPort(MoveField, ShowMoveError) is not { } choice) return;
             // The port it already opens at is no move: the editor just closes.
-            else if (choice == shownPort) EditPort(false, null);
+            if (choice == shownPort) EditPort(false, null);
             else { ShowMoveError(null); PortMoveRequested?.Invoke(choice); }
         };
         PortDefault.Click += (_, _) =>
@@ -310,7 +306,27 @@ public sealed partial class SettingsWindow : Window
         PortChange.IsEnabled = card.CanChange;
         PortChange.Visibility = editingPort ? Visibility.Collapsed : Visibility.Visible;
         PortDefault.Visibility = offersPreferred && !editingPort ? Visibility.Visible : Visibility.Collapsed;
-        MoveField.IsEnabled = MoveSave.IsEnabled = !card.Moving;
+        // A move can be asked only of a ready engine serving its port with no move under way; a press at any other time
+        // could only fail.
+        MoveField.IsEnabled = MoveSave.IsEnabled = card.CanChange;
+    }
+
+    /// <summary>The port typed in <paramref name="field"/>, or none, with the reason given to <paramref name="show"/>:
+    /// not a number in the policy's range, or a port browsers refuse to open.</summary>
+    private int? TypedPort(TextBox field, Action<string?> show)
+    {
+        if (!int.TryParse(field.Text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var choice)
+            || choice < BrowserPort.Minimum || choice > BrowserPort.Maximum)
+        {
+            show(copy["panel-port-invalid"]);
+            return null;
+        }
+        if (!BrowserPort.Usable(choice))
+        {
+            show(copy.Format("panel-port-blocked", ("port", choice.ToString(copy.Culture))));
+            return null;
+        }
+        return choice;
     }
 
     /// <summary>Opens the port editor with <paramref name="text"/> in its field, or closes it and returns focus to Change.</summary>

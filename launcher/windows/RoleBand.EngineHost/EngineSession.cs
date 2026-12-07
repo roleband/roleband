@@ -42,6 +42,10 @@ public sealed class EngineSession : IAsyncDisposable
     /// restarts the API once more: up to 30 seconds to stop it and 60 for the new process to answer, then a margin.</summary>
     public static readonly TimeSpan MoveGrace = TimeSpan.FromSeconds(240);
 
+    /// <summary>How long a port acceptance or acknowledgement may take to reach the engine's input. A write to a pipe the
+    /// engine no longer reads waits until the engine reads or exits, so one that has not ended by then is a failed read.</summary>
+    private static readonly TimeSpan CommandWrite = TimeSpan.FromSeconds(5);
+
     private readonly EngineConfiguration configuration;
     private readonly EngineSessionOptions options;
     private readonly DesktopLog log;
@@ -244,6 +248,9 @@ public sealed class EngineSession : IAsyncDisposable
         var failures = 0;
         string? lastFailure = null;
         string? workspace = null;
+        // The acceptance or acknowledgement on its way to the engine. A new one waits for it, so a pipe the engine no
+        // longer reads holds one write rather than one more every second.
+        Task? writing = null;
         try
         {
             while (!engine.HasExited)
@@ -252,7 +259,7 @@ public sealed class EngineSession : IAsyncDisposable
                 try
                 {
                     VerifyOwnedRecord(engine, marker);
-                    using var client = new EngineClient(configuration.State);
+                    using var client = new EngineClient(configuration.State, configuration.Release);
                     using var health = await client.RequestAsync(HttpMethod.Get, "/api/launcher-health", cancellation: cancellation);
                     var root = health.RootElement;
                     var identity = root.GetProperty("launcher");
@@ -269,15 +276,21 @@ public sealed class EngineSession : IAsyncDisposable
                         if (workspace is not null && workspace != port.WorkspaceId)
                             throw new IOException("The engine's workspace changed during port adoption.");
                         workspace = port.WorkspaceId;
-                        if (port.Ready && port.Phase == "published") await SendAsync(engine, port.Command("accept-port"), cancellation);
-                        if (port.Ready && port.Phase == "committed") await SendAsync(engine, port.Command("acknowledge-port"), cancellation);
+                        if (port.Ready && port.Phase is "published" or "committed")
+                        {
+                            writing = writing is { IsCompleted: false } ? writing
+                                : SendAsync(engine, port.Command(port.Phase == "published" ? "accept-port" : "acknowledge-port"), CancellationToken.None);
+                            try { await writing.WaitAsync(CommandWrite, cancellation); }
+                            catch (TimeoutException) { throw new IOException("The engine did not read its input in time."); }
+                        }
                         if (port.Conflict) lastProgress = AwakeSeconds();
                     }
+                    // An authenticated answer, with the command it called for delivered, ends a row of failed reads.
+                    failures = 0;
+                    lastFailure = null;
                     if ((preparation is null || preparation.Ready) && (port is null || port.Ready && port.Phase is "committed" or "acknowledged"))
                     {
                         wasReady = true;
-                        failures = 0;
-                        lastFailure = null;
                         Publish(EngineState.Ready);
                     }
                     else if (preparation?.Failed == true)
@@ -292,8 +305,8 @@ public sealed class EngineSession : IAsyncDisposable
                         Publish(EngineState.Preparing);
                     }
                 }
-                // A slow or malformed answer is one failed read, counted against the restart budget; only the
-                // session's own cancellation ends the watch.
+                // A slow or malformed answer, or a command the engine did not read in time, is one failed read,
+                // counted against the restart budget; only the session's own cancellation ends the watch.
                 catch (Exception error) when (error is IOException or HttpRequestException or JsonException
                     or KeyNotFoundException or InvalidOperationException or FormatException
                     || (error is OperationCanceledException && !cancellation.IsCancellationRequested))
@@ -303,7 +316,8 @@ public sealed class EngineSession : IAsyncDisposable
                     if (failure != lastFailure) log.Append(failure);
                     lastFailure = failure;
                     failures++;
-                    // A move restarts the engine's API on the new port: its silence then is the move, not a failure.
+                    // A move restarts the engine's API on the new port, and a move the engine abandons restarts it on the
+                    // old port again: its silence then is the move, not a failure.
                     var moving = AwakeSeconds() < Volatile.Read(ref moveUntil);
                     if ((wasReady && failures >= 3 && !moving) || (!wasReady && AwakeSeconds() - lastAnswer > options.SilentPreparation.TotalSeconds))
                         return Outcome.Unhealthy;
@@ -390,16 +404,17 @@ public sealed class EngineSession : IAsyncDisposable
     }
 
     /// <summary>Asks the serving engine to move to <paramref name="choice"/>, keeping its current port until the new one is
-    /// proven and accepted. Returns the request the engine's refusal names, if it refuses. A move is refused while an
-    /// earlier one is still being handed over or unanswered within its grace.</summary>
-    public async Task<string> MovePortAsync(int choice)
+    /// proven and accepted. Returns the move as the engine was asked it: the engine it asked, the request its refusal
+    /// names, and when its grace began. A move is refused while an earlier one is still being handed over or unanswered
+    /// within its grace.</summary>
+    public async Task<PortMove> MovePortAsync(int choice)
     {
         if (Interlocked.Exchange(ref asking, 1) == 1) throw new IOException("A port move is already under way.");
         try { return await AskMoveAsync(choice); }
         finally { Volatile.Write(ref asking, 0); }
     }
 
-    private async Task<string> AskMoveAsync(int choice)
+    private async Task<PortMove> AskMoveAsync(int choice)
     {
         var current = Snapshot;
         if (!BrowserPort.Usable(choice) || current.State != EngineState.Ready || current.Port is not { Settled: true } state
@@ -410,16 +425,20 @@ public sealed class EngineSession : IAsyncDisposable
         lock (signalGate) engine = process is { HasExited: false } running ? running : throw new IOException("The engine is not running.");
         var request = Guid.NewGuid().ToString("N");
         Volatile.Write(ref move, new AskedMove(state.Marker, request, choice));
-        // 0 waiting for the input, 1 written, 2 given up. A move still waiting when its caller gives up is never sent; one
-        // whose write has begun can still arrive after the timeout, so the grace starts with the write and stays for it.
+        // 0 waiting for the input, 1 the write has begun, 2 given up. A move still waiting when its caller gives up is never
+        // sent; one whose write has begun can still arrive after the timeout, so the grace starts with the write and stays
+        // for it. Its start is set before the write is claimed, so a caller that finds the write begun reads when it began.
         var sending = 0;
+        var since = 0.0;
         using var timeout = new CancellationTokenSource(options.StopTimeout);
         try
         {
             await SendAsync(engine, state.MoveCommand(choice, request), timeout.Token, () =>
             {
+                var now = AwakeSeconds();
+                Volatile.Write(ref since, now);
                 if (Interlocked.CompareExchange(ref sending, 1, 0) != 0) return false;
-                Volatile.Write(ref moveUntil, AwakeSeconds() + MoveGrace.TotalSeconds);
+                Volatile.Write(ref moveUntil, now + MoveGrace.TotalSeconds);
                 return true;
             });
         }
@@ -429,11 +448,14 @@ public sealed class EngineSession : IAsyncDisposable
             throw new IOException("The engine did not take the port choice.");
         }
         catch (OperationCanceledException) { }
-        return request;
+        return new PortMove(state.Marker, request, choice, Volatile.Read(ref since));
     }
 
+    // A move is answered once the engine serves the new port, refuses it as busy, or refuses it as failed and serves its
+    // port again: an engine returning from a move reports the refusal before its API has restarted on the old port.
     private bool Answered(BrowserPortState? state, string marker) => Volatile.Read(ref move) is not { } asked || asked.Marker != marker
-        || state is not null && (state.Refused?.Request == asked.Request || state.Settled && state.Selected == asked.Port);
+        || state is not null && (state.Settled && state.Selected == asked.Port
+            || state.Refused is { } refusal && refusal.Request == asked.Request && (refusal.Busy || state.Ready && state.Settled));
 
     private void VerifyOwnedRecord(Process engine, string marker)
     {
@@ -529,7 +551,7 @@ public sealed class EngineSession : IAsyncDisposable
     public EngineClient Connect()
     {
         if (Snapshot.State != EngineState.Ready) throw new IOException("The engine is not ready.");
-        return new EngineClient(configuration.State);
+        return new EngineClient(configuration.State, configuration.Release);
     }
 
     public async ValueTask DisposeAsync()

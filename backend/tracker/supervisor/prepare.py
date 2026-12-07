@@ -67,7 +67,7 @@ class PreparationServer:
             def do_GET(self) -> None:
                 assert isinstance(self.server, ThreadingHTTPServer)
                 actual_port = self.server.server_address[1]
-                allowed_hosts = {authority.endpoint.removeprefix("http://")} if authority else {f"127.0.0.1:{actual_port}", f"localhost:{actual_port}"}
+                allowed_hosts = {authority.host} if authority else {f"127.0.0.1:{actual_port}", f"localhost:{actual_port}"}
                 if self.headers.get("Host") not in allowed_hosts:
                     self.send_error(400)
                     return
@@ -77,7 +77,7 @@ class PreparationServer:
                 signed = self.headers.get("Authorization", "")
                 if authority is not None:
                     try:
-                        if (self.headers.get_all("Host") != [authority.endpoint.removeprefix("http://")]
+                        if (self.headers.get_all("Host") != [authority.host]
                                 or len(self.headers.get_all("Authorization", [])) != 1
                                 or self.headers.get("Origin", authority.endpoint) != authority.endpoint
                                 or self.headers.get("Transfer-Encoding") is not None

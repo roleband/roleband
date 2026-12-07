@@ -35,10 +35,10 @@ _NONCE_RETENTION = 2 * WINDOW_SECONDS + TOLERATED_STEP_SECONDS
 #: Browser sessions one engine keeps; opening another ends the oldest.
 BROWSER_SESSIONS = 32
 #: Set by the desktop supervisor for its API: adopt the engine's browser address and keys.
-SESSION_ENV = "ROLEBAND_ENGINE_SESSION"
-#: The exact hostname a Windows engine serves HTTPS for, given by the native host. Without it, or with an identity
-#: that cannot be served, the engine serves plain HTTP: at `RELEASE_HOST` for an installed release, at its random
-#: instance host for trials and source runs.
+ENGINE_SESSION_ENV = "ROLEBAND_ENGINE_SESSION"
+#: The exact hostname a Windows engine serves HTTPS for, given by the native host. Without it, with a hostname this
+#: engine may not claim (`tls_host`), or with an identity that cannot be served, the engine serves plain HTTP: at
+#: `RELEASE_HOST` for an installed release, at its random instance host for trials and source runs.
 TLS_HOST_ENV = "ROLEBAND_TLS_HOST"
 _ISSUER_LIMIT = 4096
 _CERTIFICATE = re.compile(r"-----BEGIN CERTIFICATE-----\n[A-Za-z0-9+/=\n]+-----END CERTIFICATE-----\n")
@@ -74,6 +74,29 @@ def stable_host() -> bool:
     """Whether this process serves the release hostname; trials and source runs serve
     their engine's random one."""
     return sys.platform == "win32" and RELEASE
+
+
+def tls_host() -> str | None:
+    """The hostname the native host asks this engine to serve HTTPS for, if the engine may claim it.
+
+    An installed release claims `RELEASE_HOST` and nothing else; trials and source runs claim a trial hostname, never
+    the release's. The engine checks this against its own release identity, so the variable alone cannot move a trial
+    or source engine onto the release address. A name it may not claim leaves it on plain HTTP."""
+    from tracker.platform.local_tls import hostname
+
+    value = os.environ.get(TLS_HOST_ENV)
+    if not value:
+        return None
+    try:
+        hostname(value)
+    except ValueError:
+        logger.warning("The engine serves plain HTTP: %s names no local TLS hostname", TLS_HOST_ENV)
+        return None
+    if (value == RELEASE_HOST) != RELEASE:
+        logger.warning("The engine serves plain HTTP: %s is %s, which %s", TLS_HOST_ENV, value,
+                       "an installed release does not serve" if RELEASE else "only an installed release serves")
+        return None
+    return value
 
 
 def _endpoint(value: str, instance: object) -> tuple[str, int]:
@@ -187,6 +210,15 @@ def _write(path: Path, payload: bytes) -> None:
         Path(temporary).unlink(missing_ok=True)
 
 
+#: The engine session record's format. The earlier one, 1, names no origin for its browser keys.
+_SESSION_FORMAT = 2
+
+
+def _session_record(instance: str, browser: dict[str, dict[str, str]], accepted: int) -> bytes:
+    return json.dumps({"format": _SESSION_FORMAT, "instance": instance, "browser": browser,
+                       "accepted": accepted}).encode()
+
+
 def begin_engine_session(data: Path) -> None:
     """Give one engine a fresh browser address and no browser keys.
 
@@ -198,26 +230,48 @@ def begin_engine_session(data: Path) -> None:
         _private(folder, directory=True)
     if path.exists() or path.is_symlink():
         _private(path)
-    _write(path, json.dumps({"format": 1, "instance": secrets.token_hex(16), "browser": {}}).encode())
+    _write(path, _session_record(secrets.token_hex(16), {}, 0))
 
 
 def end_engine_session(data: Path) -> None:
     session_path(data).unlink(missing_ok=True)
 
 
-def _session(path: Path) -> tuple[str, dict[str, str]]:
+@dataclass(frozen=True)
+class _EngineSession:
+    instance: str
+    #: Key ID: the secret and the origin the key was issued at.
+    browser: dict[str, tuple[str, str]]
+    #: The highest stamp an API process of this engine recorded accepting from a browser key.
+    accepted: int
+    #: Written in an earlier format, whose keys name no origin and are never adopted.
+    earlier: bool
+
+
+def _session(path: Path) -> _EngineSession:
     _private(path)
     if path.stat().st_size > _SESSION_LIMIT:
         raise ValueError("The engine session record exceeds its size limit")
     record = json.loads(path.read_bytes())
-    browser = record.get("browser") if isinstance(record, dict) else None
-    if (record.get("format") != 1 or not isinstance(record.get("instance"), str)
-            or not _NONCE.fullmatch(record["instance"]) or not isinstance(browser, dict)
-            or len(browser) > BROWSER_SESSIONS
-            or not all(isinstance(key, str) and _NONCE.fullmatch(key) and isinstance(value, str)
-                       and _HEX.fullmatch(value) for key, value in browser.items())):
-        raise ValueError("The engine session record is damaged")
-    return record["instance"], browser
+    damaged = ValueError("The engine session record is damaged")
+    if not isinstance(record, dict) or not isinstance(record.get("instance"), str) or not _NONCE.fullmatch(record["instance"]):
+        raise damaged
+    browser = record.get("browser")
+    if (not isinstance(browser, dict) or len(browser) > BROWSER_SESSIONS
+            or not all(isinstance(key, str) and _NONCE.fullmatch(key) for key in browser)):
+        raise damaged
+    if record.get("format") == 1:
+        if not all(isinstance(value, str) and _HEX.fullmatch(value) for value in browser.values()):
+            raise damaged
+        return _EngineSession(record["instance"], {}, 0, earlier=True)
+    accepted = record.get("accepted")
+    if (record.get("format") != _SESSION_FORMAT or type(accepted) is not int or accepted < 0
+            or not all(isinstance(value, dict) and set(value) == {"secret", "origin"}
+                       and isinstance(value["secret"], str) and _HEX.fullmatch(value["secret"])
+                       and isinstance(value["origin"], str) for value in browser.values())):
+        raise damaged
+    return _EngineSession(record["instance"], {key: (value["secret"], value["origin"]) for key, value in browser.items()},
+                          accepted, earlier=False)
 
 
 def _mac(secret: str, message: str) -> str:
@@ -261,24 +315,14 @@ class Authority:
             raise ValueError("Invalid authenticated engine origin")
         self.secret = secrets.token_hex(32)
         self._session_path = session_path(data) if engine_session else None
-        adopted: dict[str, str] = {}
-        if self._session_path is not None:
-            self.instance, adopted = _session(self._session_path)
-        else:
-            self.instance = secrets.token_hex(16)
         self.tls = tls
-        if tls is not None:
-            self.endpoint = f"https://{tls.host}:{parsed.port}"
-        else:
-            host = RELEASE_HOST if (stable_host() if stable is None else stable) else f"{self.instance}.localhost"
-            self.endpoint = f"http://{host}:{parsed.port}"
         self._guard = threading.RLock()
-        born = int(time.time())
-        self._keys = {"control": Credential(self.secret, float("inf")),
-                      **{key: Credential(value, float("inf"), born) for key, value in adopted.items()}}
         self._used: dict[tuple[str, str], float] = {}
         self._tickets: dict[str, float] = {}
         self._highest_wall = time.time()
+        #: The highest stamp accepted from a browser key, by this process or, as recorded, by an earlier one of this
+        #: engine; and the value the session record holds.
+        self._accepted = self._recorded = 0
         self.path = record_path(data)
         self._lock: int | None = None
         for folder in (data, self.path.parent):
@@ -293,6 +337,9 @@ class Authority:
         try:
             filelock.lock(descriptor, blocking=False)
             self._lock = descriptor
+            # The session is read only under the discovery lock: the API process before this one records what it
+            # accepted as it closes, before it lets the lock go.
+            self._adopt(parsed.port, stable)
             if self.path.exists() or self.path.is_symlink():
                 _private(self.path)
             self._publish(self.secret)
@@ -300,6 +347,36 @@ class Authority:
             self._lock = None
             os.close(descriptor)
             raise
+
+    def _adopt(self, port: int | None, stable: bool | None) -> None:
+        """Take the engine's browser address, and the browser keys issued at the origin this process serves.
+
+        A key belongs to the origin it was issued at. After a port move another account's process can listen at the
+        old address and read a tab's stored key there; the key is refused here, and dropped from the record, so a
+        later move back to that port cannot revive it either."""
+        session = _session(self._session_path) if self._session_path is not None else None
+        self.instance = session.instance if session is not None else secrets.token_hex(16)
+        if self.tls is not None:
+            self.endpoint = f"https://{self.tls.host}:{port}"
+        else:
+            host = RELEASE_HOST if (stable_host() if stable is None else stable) else f"{self.instance}.localhost"
+            self.endpoint = f"http://{host}:{port}"
+        self._keys = {"control": Credential(self.secret, float("inf"))}
+        if session is None:
+            return
+        self._accepted = self._recorded = session.accepted
+        # Signatures the previous process may have accepted: stamped in or before this second, or at or before the
+        # highest stamp it recorded.
+        not_before = max(int(time.time()), session.accepted)
+        self._keys.update({key: Credential(secret, float("inf"), not_before)
+                           for key, (secret, issued) in session.browser.items() if issued == self.endpoint})
+        if session.earlier or len(self._keys) - 1 != len(session.browser):
+            self._remember(self._keys, self._accepted)
+
+    @property
+    def host(self) -> str:
+        """The `Host` a request to this engine names: the endpoint's host and port."""
+        return urlsplit(self.endpoint).netloc
 
     def _publish(self, secret: str) -> None:
         # The native host reads discovery before every request. Format 2 is an HTTPS engine: its clients verify the
@@ -310,17 +387,34 @@ class Authority:
             record.update(format=2, issuer=self.tls.issuer)
         _write(self.path, json.dumps(record).encode())
 
-    def _remember(self, keys: dict[str, Credential]) -> None:
-        """Record the browser keys a later API process of this engine adopts, before using them."""
+    def _remember(self, keys: dict[str, Credential], accepted: int) -> None:
+        """Record the browser keys a later API process of this engine adopts, each with the origin this process serves,
+        and the highest stamp accepted from one, before using them."""
         if self._session_path is not None:
-            browser = {name: key.secret for name, key in keys.items() if name != "control"}
-            _write(self._session_path, json.dumps({"format": 1, "instance": self.instance,
-                                                   "browser": browser}).encode())
+            browser = {name: {"secret": key.secret, "origin": self.endpoint} for name, key in keys.items() if name != "control"}
+            _write(self._session_path, _session_record(self.instance, browser, accepted))
+            self._recorded = accepted
+
+    def _record_accepted(self) -> None:
+        """Record the highest stamp accepted since the session was last written, for the next API process.
+
+        Only into this engine's own session: an engine that ended has none, and a new one has another instance. A
+        process that ends without closing records nothing, and the next one knows only what was written before."""
+        if self._session_path is None or self._accepted == self._recorded:
+            return
+        try:
+            if _session(self._session_path).instance == self.instance:
+                self._remember(self._keys, self._accepted)
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError):
+            logger.warning("The engine session could not record the browser signatures it accepted", exc_info=True)
 
     def close(self) -> None:
         with self._guard:
             if self._lock is not None:
                 try:
+                    self._record_accepted()
                     self.path.unlink(missing_ok=True)
                 finally:
                     os.close(self._lock)
@@ -359,6 +453,8 @@ class Authority:
                 if token in self._used or len(self._used) >= 8192:
                     raise AuthenticationError("Replayed authentication or replay memory full")
                 self._used[token] = elapsed + _NONCE_RETENTION
+                if key_id != "control":
+                    self._accepted = max(self._accepted, int(stamp))
                 return key
             except (KeyError, ValueError, OverflowError) as error:
                 raise AuthenticationError("Invalid authentication") from error
@@ -386,7 +482,7 @@ class Authority:
                 del keys[name]
             key_id, secret = secrets.token_hex(16), secrets.token_hex(32)
             keys[key_id] = Credential(secret, float("inf"))
-            self._remember(keys)
+            self._remember(keys, self._accepted)
             self._keys = keys
             return {"key_id": key_id, "secret": secret, "origin": self.endpoint}
 
@@ -403,15 +499,16 @@ class Authority:
             if self._lock is None:
                 raise AuthenticationError("The engine authority is closed")
             # Stored browser keys are dropped first, so no later API process adopts one from
-            # before the step. Discovery is published before the swap: if it fails, the
-            # advertised key is still the one in use.
-            self._remember({})
+            # before the step; the stamps accepted from them bound no later key. Discovery is
+            # published before the swap: if it fails, the advertised key is still the one in use.
+            self._remember({}, 0)
             replacement = secrets.token_hex(32)
             self._publish(replacement)
             self.secret = replacement
             self._keys = {"control": Credential(replacement, float("inf"))}
             self._tickets.clear()
             self._used.clear()
+            self._accepted = 0
             self._highest_wall = now
         self._highest_wall = max(self._highest_wall, now)
         return now
