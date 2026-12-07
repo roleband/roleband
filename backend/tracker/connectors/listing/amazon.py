@@ -18,24 +18,49 @@ group and splits any saturated one along `normalized_state_name[]` —
 51 leaves that each fit under the window, plus a shard for the state-less
 remote remainder, and an audit that the leaves really do cover what the parent
 query showed.
+
+One posting is asked about at its own page, `GET /en/jobs/{id_icims}`: the site
+redirects a posting it holds to its canonical path (`/en/jobs/{id}/{slug}`) and
+answers a plain 404 for one it does not, so the status of the page that
+redirect lands on is the whole signal. The listing's `id` is a UUID and is not
+a route; only `id_icims` is, so a posting keyed by anything else is never asked.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import re
 from collections.abc import AsyncIterator, Callable, Sequence
+from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import quote, urlsplit
 
 from tracker.connectors.listing.base import BaseAdapter, country_manifest
+from tracker.connectors.sdk import FetchRequest
 from tracker.platform.paging import expand_saturated
 from tracker.platform.util import clean_location, parse_datetime
-from tracker.schema import RawJob, WorkplaceType
+from tracker.schema import (
+    AccessSurface,
+    CheckEvidence,
+    CheckRequest,
+    CompensationFacts,
+    PostingAnswer,
+    PostingLiveness,
+    RawJob,
+    RetrievalState,
+    SourceJobFacts,
+    WorkplaceType,
+)
 
 logger = logging.getLogger(__name__)
 
 _SEARCH_URL = "https://www.amazon.jobs/en/search.json"
 _ORIGIN = "https://www.amazon.jobs"
+_HOST = urlsplit(_ORIGIN).netloc
+#: The locale the sweep asks in. The posting is the same in every locale, and
+#: an unknown id answers 404 in each.
+_CHECK_LOCALE = "en"
 _PAGE = 100  # server honors up to 100 per page
 # amazon.jobs refuses any offset at or past this for EVERY query, so `hits` is a
 # count only while it is below it. The USA query reports exactly 10000 at every
@@ -112,6 +137,15 @@ def _audit_offsets() -> list[int]:
     return sorted({0, _RESULT_WINDOW // 2, max(0, _RESULT_WINDOW - _PAGE)})
 
 
+def _names_posting(url: str, ident: str) -> bool:
+    """Is this the page of posting `ident` on the site itself: `/{locale}/jobs/{ident}`,
+    with the slug the site appends to its canonical path, or without?"""
+    parts = urlsplit(url)
+    return parts.netloc == _HOST and re.fullmatch(
+        rf"/[a-z-]+/jobs/{re.escape(ident)}(/[^/]*)?", parts.path
+    ) is not None
+
+
 class AmazonAdapter(BaseAdapter):
     name = "amazon"
     posted_date = "published"  # `posted_date`
@@ -148,6 +182,34 @@ class AmazonAdapter(BaseAdapter):
         async for job in self.scan_location_queries(queries, self._fetch_group, seen=seen):
             yield job
         self._audit_partition(seen)
+
+    async def check_postings(self, postings: Sequence[CheckRequest]) -> dict[int, PostingAnswer]:
+        """Ask the posting's own page about each posting, one paced request each.
+
+        The answer counts only when the page the request landed on is still this
+        posting's: a redirect to a search or sign-in page says nothing about it,
+        whatever its status.
+        """
+        answers: dict[int, PostingAnswer] = {}
+        for posting in postings:
+            ident = quote(posting.posting_id, safe="")
+            resp = await self.context.fetch(FetchRequest(
+                url=f"{_ORIGIN}/{_CHECK_LOCALE}/jobs/{ident}", source_key=self.company
+            ))
+            at = datetime.now(UTC)
+            if resp.status not in (200, 404) or not _names_posting(resp.final_url, ident):
+                answers[posting.job_id] = PostingAnswer.unknown(at)
+            elif resp.status == 404:
+                answers[posting.job_id] = PostingAnswer(
+                    liveness=PostingLiveness.GONE, evidence=CheckEvidence.API_GONE, observed_at=at
+                )
+            else:
+                answers[posting.job_id] = PostingAnswer(
+                    liveness=PostingLiveness.LISTED,
+                    evidence=CheckEvidence.API_SERVED,
+                    observed_at=at,
+                )
+        return answers
 
     def _refine(self, query: _Query) -> list[_Query]:
         """Split one location group into the source's own declared facets."""
@@ -386,6 +448,19 @@ class AmazonAdapter(BaseAdapter):
             "preferred_qualifications": item.get("preferred_qualifications"),
         }
 
+        # The sweep asks `/jobs/{id_icims}`, so only a posting keyed by that id
+        # records one: the `id` fallback is a UUID the site has no route for.
+        facts = None
+        if item.get("id_icims"):
+            facts = SourceJobFacts(
+                provider=self.name,
+                access_surface=AccessSurface.UNDOCUMENTED_ENDPOINT,
+                tenant_identity=_HOST,
+                posting_id=req_id,
+                compensation=CompensationFacts(state=RetrievalState.NOT_REQUESTED),
+                observed_at=datetime.now(UTC),
+            )
+
         return RawJob(
             company=self.company,
             req_id=req_id,
@@ -398,4 +473,5 @@ class AmazonAdapter(BaseAdapter):
             detail_payload=detail_payload,
             workplace_type=WorkplaceType.UNKNOWN,
             posted_at=parse_datetime(item.get("posted_date")),
+            source_facts=facts,
         )

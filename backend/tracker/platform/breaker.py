@@ -59,9 +59,19 @@ class CircuitOpenError(Exception):
     Carries the scope and whether the circuit opened as a *block* (uniform
     refusal, no recovery inside this run) so the source-level error string can
     tell an operator "needs attention" from "was congested".
+
+    ``attempted`` says whether the call being refused had already issued a
+    request. Usually it had not, since this is consulted before every attempt;
+    the exception is a half-open probe refused on its own retry, which has sent
+    one. Only the retry loop knows, so it sets the flag on its way out and the
+    default is False. A caller that records one fact per thing it asked about
+    needs the difference, an attempt that failed being a question the backend
+    was asked and an unattempted one not.
     """
 
-    def __init__(self, scope: str, failures: int, *, blocked: bool = False) -> None:
+    def __init__(
+        self, scope: str, failures: int, *, blocked: bool = False, attempted: bool = False
+    ) -> None:
         if blocked:
             message = (
                 f"source blocked: {scope!r} refused {failures} consecutive requests with an "
@@ -73,6 +83,7 @@ class CircuitOpenError(Exception):
         self.scope = scope
         self.failures = failures
         self.blocked = blocked
+        self.attempted = attempted
 
 
 class CircuitBreaker:

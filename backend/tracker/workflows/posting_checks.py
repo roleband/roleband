@@ -5,7 +5,7 @@ complete listings `closure_second_miss_min_hours` apart, so a posting that came
 down is noticed between twenty and forty-eight hours later, and later still
 when a scan fails: a failed listing read resets the miss count, so two further
 complete readings have to miss the posting. The postings a person is actually
-working on are few, and three providers answer about a single posting
+working on are few, and several providers answer about a single posting
 directly, so those can be asked about several times a day for a fraction of a
 listing read.
 
@@ -319,9 +319,17 @@ async def _ask(
     breaker_pool: BreakerPool,
 ) -> dict[int, PostingAnswer]:
     """One company's postings, asked about behind the shared pacer. Never
-    raises: an exception of ours (a transport error after retries, an open
-    circuit, a body we could not read) is an answer we did not get, which is
-    UNKNOWN for every posting in the batch and touches no streak."""
+    raises: an exception that reaches here (a body we could not read, a route
+    the adapter does not survive) is an answer we did not get, which is UNKNOWN
+    for every posting of the batch and touches no streak.
+
+    The pacer's own two refusals do not reach here. An open circuit and a
+    passed deadline end the read inside the adapter
+    (`BaseAdapter.check_one_by_one`), which answers with what it had already
+    collected and leaves the postings it never sent for out: a company with
+    fifteen tracked postings whose circuit opens on the twelfth keeps eleven
+    provider answers instead of throwing them away and asking again next pass.
+    """
     try:
         adapter = build_adapter(
             target.slug,

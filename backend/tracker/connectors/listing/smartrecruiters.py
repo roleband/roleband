@@ -919,28 +919,25 @@ class SmartRecruitersApiAdapter(_SmartRecruitersBase):
         published board (`smartrecruiters`) has no measured per-posting signal
         of its own and stays out of the sweep.
         """
-        answers: dict[int, PostingAnswer] = {}
         root = _API_POSTINGS.format(token=self._token())
-        for posting in postings:
+
+        async def ask(posting: CheckRequest) -> PostingAnswer:
             resp = await self.context.fetch(
                 FetchRequest(url=f"{root}/{posting.posting_id}", source_key=self.company)
             )
             at = datetime.now(UTC)
             if resp.status in (404, 410):
-                answers[posting.job_id] = PostingAnswer(
+                return PostingAnswer(
                     liveness=PostingLiveness.GONE, evidence=CheckEvidence.API_GONE, observed_at=at
                 )
-                continue
             if resp.status != 200:
-                answers[posting.job_id] = PostingAnswer.unknown(at)
-                continue
+                return PostingAnswer.unknown(at)
             data = _body(resp)
             if not isinstance(data, dict) or str(data.get("id") or "") != posting.posting_id:
                 # Some other posting's body, or one we could not decode:
                 # neither answers for the posting we asked about.
                 self.drift.note("posting detail is not the posting asked for", req=posting.posting_id)
-                answers[posting.job_id] = PostingAnswer.unknown(at)
-                continue
+                return PostingAnswer.unknown(at)
             active = data.get("active")
             if not isinstance(active, bool):
                 # The field the ask rests on is missing, or is not the boolean
@@ -949,20 +946,20 @@ class SmartRecruitersApiAdapter(_SmartRecruitersBase):
                 # reading it loosely would answer LISTED for a posting the
                 # provider just called inactive.
                 self.drift.note("posting detail states no boolean 'active'", req=posting.posting_id)
-                answers[posting.job_id] = PostingAnswer.unknown(at)
-            elif active:
-                answers[posting.job_id] = PostingAnswer(
+                return PostingAnswer.unknown(at)
+            if active:
+                return PostingAnswer(
                     liveness=PostingLiveness.LISTED,
                     evidence=CheckEvidence.ACTIVE_TRUE,
                     observed_at=at,
                 )
-            else:
-                answers[posting.job_id] = PostingAnswer(
-                    liveness=PostingLiveness.GONE,
-                    evidence=CheckEvidence.ACTIVE_FALSE,
-                    observed_at=at,
-                )
-        return answers
+            return PostingAnswer(
+                liveness=PostingLiveness.GONE,
+                evidence=CheckEvidence.ACTIVE_FALSE,
+                observed_at=at,
+            )
+
+        return await self.check_one_by_one(postings, ask)
 
     async def hydrate(self, job: RawJob) -> None:
         resp = await self.context.fetch(
