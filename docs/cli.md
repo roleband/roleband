@@ -79,15 +79,26 @@ A Windows app context uses format 2, which also accepts format 1 URL entries:
 private discovery record, connects directly to numeric loopback, signs the exact
 request and verifies the response proof before interpreting data. Ports and keys
 are never copied into the context file. No missing or unsafe discovery falls back
-to another context. A read may retry once when discovery changed, within its
-original deadline. Older clients reject format 2; retain a matching client when
-upgrading the app. Context writers serialize their read/merge/replace transaction
-and preserve pins, other entries and the selected current context.
+to another context. The command reaches only engines that serve plain HTTP: a
+discovery record naming an HTTPS origin answers `contract_incompatible` (exit
+10) before anything is sent. When discovery changed after a request failed, the
+request is sent once more to the engine it now names, within its original
+deadline: a read after a failed connection or an unverified reply, a write only
+after an unverified reply (the listener did not hold the key the write was
+signed with), under the same key and expected workspace. Older clients reject
+format 2; retain a matching client when upgrading the app. Context writers
+serialize their read/merge/replace transaction and preserve pins, other entries
+and the selected current context.
 
 Before a write, the client establishes the expected workspace and includes
 `_roleband_workspace=ws_...` in the signed request target. The engine checks it
-before dispatch or receipt lookup, including natural-key operations. Signed
-writes require it; unsigned legacy integrations may omit it. An older engine
+before dispatch or receipt lookup, including natural-key operations, and refuses
+a write meant for another workspace as `workspace_mismatch`, which the command
+answers as the engine said it; a success from another workspace is the
+command's own `workspace_mismatch`. Signed writes require it; unsigned legacy
+integrations may omit it. The engine checks the field on a read that carries
+one too; this command sends it only with writes, and checks a read's answer
+against a pinned workspace itself. An older engine
 rejects the unfamiliar query field instead of performing the write; the client
 reports that refusal as `contract_incompatible`, with the engine's own errors in
 `error.details.engine_errors`. The app's command and engine ship together, and no
@@ -96,9 +107,14 @@ command from a source checkout matches only an engine of its own version.
 `--expected-workspace WORKSPACE` pins one invocation and cannot override a
 different context pin. When retrying an uncertain keyed write, keep both its
 `meta.idempotency_key` and its expected workspace (`meta.expected_workspace` on
-an engine answer, or `error.details.workspace_id` on a transport failure). Supply
-the original key and `--expected-workspace`, or use the original pinned context.
-The client refuses a caller-supplied key without either workspace binding.
+an engine answer, or `error.details.workspace_id` on a transport failure or an
+interruption). Supply the original key and `--expected-workspace`, or use the
+original pinned context. The client refuses a caller-supplied key without either
+workspace binding. Within one invocation the client itself resends a keyed write
+under its key after a failure that left it unsent or its reply lost
+(`engine_unavailable`, `transport_error`), three attempts at most, and only while
+time remains after the pause before a resend; otherwise it answers the failure
+that happened. A natural-key write is not resent this way.
 
 The Mac app writes the `roleband` command to `~/.local/bin` each time it starts
 its engine. That folder must be on `PATH`, since the host runs the command by
@@ -112,8 +128,14 @@ The Windows package declares `roleband.exe` as an App Execution Alias. It runs i
 PowerShell or Command Prompt using the package's own Python; no system Python or
 shell profile is needed. Each invocation preserves the caller directory,
 environment selectors and input/output streams and returns the CLI's exit code.
+When it cannot start the client itself (the package's runtime or engine files are
+missing or damaged, the package names no one release or trial identity, or Windows
+refuses the process or its job), it exits 1, an internal error, with
+`roleband: <reason>` on standard error and nothing on standard output; it never
+exits 3, which callers retry.
 Concurrent commands stay independent. Ctrl+C ends a waiting command with exit
-status 130; work already accepted by the engine continues.
+status 130; work already accepted by the engine continues. An interrupted write's
+envelope names the key and workspace a retry needs, as a transport failure does.
 The alias can be enabled or selected in Windows Settings under App execution
 aliases; `connect` reports the command that
 `PATH` resolves without executing it or replacing someone else's command file.

@@ -9,6 +9,7 @@ import socket
 import threading
 import time
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
@@ -25,7 +26,8 @@ from tracker.cli.contexts import Context
 from tracker.cli.errors import ClientError
 from tracker.cli.writes import send_write
 from tracker.platform import cli_context, filelock
-from tracker.platform.local_http import PROOF_HEADER, Authority, record_path
+from tracker.platform.local_http import PROOF_HEADER, Authority, Tls, record_path
+from tracker.platform.local_tls import Identity
 
 home = test_cli.home
 WORKSPACE = "ws_" + "a" * 32
@@ -108,7 +110,7 @@ def test_a_write_establishes_workspace_then_signs_utf8_body_and_precondition(tmp
     with engine(state) as (_, seen):
         reply = send_write(context, "PATCH", "/api/agent/v1/pursuits/7", operation="pursuits.patch",
                            body={"notes": "café / 你好", "if_revision": 1}, deadline=time.monotonic() + 5,
-                           request_id="req_test", user_agent="roleband/test")
+                           request_id="req_test", user_agent="roleband/test", keyed=True)
     assert reply["ok"]
     assert seen[0][0] == "status"
     target, body, headers = seen[1]
@@ -315,3 +317,125 @@ def test_a_read_revalidates_changed_discovery_once_after_an_unverified_reply(tmp
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
+
+
+def test_a_discovery_record_naming_an_https_engine_is_refused_before_anything_is_sent(home, tmp_path):
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen()
+    issuer = Identity.create("roleband.localhost", datetime.now(UTC)).material()["issuer_certificate"]
+    state = tmp_path / "state"
+    authority = Authority(state, f"http://127.0.0.1:{listener.getsockname()[1]}", tls=Tls("roleband.localhost", issuer))
+    try:
+        configure(home, state)
+        result = cli(home, "status", "--json", "--timeout", "3s")
+        listener.setblocking(False)
+        with pytest.raises(BlockingIOError):
+            listener.accept()
+    finally:
+        authority.close()
+        listener.close()
+    assert result.status == 10, result
+    error = result.envelope["error"]
+    assert error["code"] == "contract_incompatible"
+    assert "HTTPS" in error["message"] and error["details"]["context"] == "app"
+
+
+PATCH_PATH = "/api/agent/v1/pursuits/7"
+
+
+@contextmanager
+def keyless_listener(state, answer):
+    """A listener the discovery record at `state` names, holding none of its keys:
+    `answer` replies to each write it receives."""
+    class Handler(BaseHTTPRequestHandler):
+        def do_PATCH(self):
+            self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            answer(self)
+
+        def log_message(self, *_):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    authority = Authority(state, f"http://127.0.0.1:{server.server_address[1]}")
+    try:
+        yield
+    finally:
+        authority.close()
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def unverified(handler):
+    """What a restarted API process answers a request signed with its predecessor's key:
+    a refusal this client cannot verify, since it proves a key the client does not hold."""
+    body = b'{"detail": {"code": "signature-invalid"}}'
+    handler.send_response(401)
+    handler.send_header("Content-Type", "application/json")
+    handler.send_header("Content-Length", str(len(body)))
+    handler.end_headers()
+    handler.wfile.write(body)
+
+
+def write(state, *, keyed=True):
+    return send_write(Context("app", "127.0.0.1", 0, WORKSPACE, state), "PATCH", PATCH_PATH,
+                      operation="pursuits.patch", body={"if_revision": 1}, deadline=time.monotonic() + 5,
+                      request_id="req_test", user_agent="roleband/test", keyed=keyed)
+
+
+@pytest.mark.parametrize("keyed", [True, False], ids=["keyed", "natural-key"])
+def test_a_write_unverified_by_a_restarted_engine_is_resent_once_to_the_new_one(tmp_path, keyed):
+    state, replacement = tmp_path / "state", tmp_path / "replacement"
+    attempted = []
+
+    def restarted(handler):
+        attempted.append((handler.path, handler.headers.get("X-RoleBand-Idempotency-Key")))
+        shutil.copyfile(record_path(replacement), record_path(state))
+        unverified(handler)
+
+    with engine(replacement) as (_, seen), keyless_listener(state, restarted):
+        reply = write(state, keyed=keyed)
+    assert reply["ok"] and reply["meta"]["expected_workspace"] == WORKSPACE
+    ((path, key),) = attempted
+    ((target, _, headers),) = seen
+    assert path == PATCH_PATH + "?_roleband_workspace=" + WORKSPACE and target.endswith(path)
+    assert key == headers.get("x-roleband-idempotency-key") == reply["meta"].get("idempotency_key")
+    assert (key is not None) is keyed
+
+
+def test_a_write_unverified_while_discovery_is_unchanged_is_refused_and_not_resent(tmp_path):
+    state = tmp_path / "state"
+    attempted = []
+
+    def impostor(handler):
+        attempted.append(handler.headers.get("X-RoleBand-Idempotency-Key"))
+        unverified(handler)
+
+    with keyless_listener(state, impostor), pytest.raises(ClientError) as raised:
+        write(state)
+    error = raised.value
+    assert error.code == "transport_unverified"
+    (key,) = attempted
+    assert error.idempotency_key == error.details["idempotency_key"] == key
+    assert error.details["workspace_id"] == WORKSPACE
+
+
+def test_a_keyed_resend_after_a_lost_reply_reads_discovery_again(tmp_path):
+    state, replacement = tmp_path / "state", tmp_path / "replacement"
+    attempted = []
+
+    def lost(handler):
+        attempted.append(handler.headers.get("X-RoleBand-Idempotency-Key"))
+        shutil.copyfile(record_path(replacement), record_path(state))
+        handler.close_connection = True
+        handler.connection.shutdown(socket.SHUT_RDWR)
+
+    with engine(replacement) as (_, seen), keyless_listener(state, lost):
+        reply = write(state)
+    assert reply["ok"]
+    (key,) = attempted
+    ((_, _, headers),) = seen
+    assert headers["x-roleband-idempotency-key"] == key == reply["meta"]["idempotency_key"]
