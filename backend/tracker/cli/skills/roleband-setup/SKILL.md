@@ -211,9 +211,12 @@ Say what happened in one line, using `data.following`: "Your radar is scanning
 
 Then offer top picks in the same message:
 
-"**Want me to pick out the few worth a move as they come in?** About seven more
-minutes. I know your work, your level, where you would work and your pay
-number, so none of that comes up again."
+"**Want only the best roles, not the whole list?** Tell me what a great job
+looks like for you, and I will read every new role and show you the few that
+fit."
+
+The offer says what they get and nothing else: no time it takes, no list of
+what you already know.
 
 - On yes, go on with the `roleband-top-picks` skill: `roleband picks status --json`,
   then its `setup.md` from `data.setup.next_step`. It reads what you saved here
