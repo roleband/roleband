@@ -9,6 +9,7 @@ import { msg } from "../../../test/msg";
 import { ToastProvider } from "../../../ui";
 import { readSetupStash, forgetSetupStash } from "../setupStash";
 import { AssistantSetup, SetupDoors } from "./FirstSetup";
+import { ROLE_QUESTIONS } from "../walk/walkModel";
 import { ANSWERS, FIELD_DOTS, linePosition, thinnedDots, type Answer } from "./setupView";
 
 const firstSetupState = vi.fn<() => Promise<FirstSetupState>>();
@@ -332,6 +333,29 @@ describe("setup in the assistant", () => {
     expect(levels()[0]).toHaveClass("is-shown");
     await userEvent.tab();
     expect(levels()[0]).not.toHaveClass("is-shown");
+  });
+
+  it("names a discipline the assistant saved, even one family of a row the walk ticks whole", async () => {
+    const discipline = () => within(levels()[3]).getByRole("button").getAttribute("aria-describedby")!;
+    const said = () => document.getElementById(discipline())!.textContent;
+    // One family of management's Engineers row: the radar keeps only it.
+    calling(["track", "discipline"], 1, { track: ["management"], discipline: ["engineering_management"] });
+    const { unmount } = renderAt(ASSISTANT_SETUP_PATH);
+    await settle();
+    expect(said()).toBe(msg("vocab-role-engineering-management"));
+    unmount();
+    // Every family of the row is the row, in the walk's own words.
+    const engineers = ["engineering_management", "software_engineering", "infrastructure_sre", "security_engineering", "hardware_engineering", "data_engineering"];
+    calling(["track", "discipline"], 1, { track: ["management"], discipline: engineers });
+    const again = renderAt(ASSISTANT_SETUP_PATH);
+    await settle();
+    expect(said()).toBe(ROLE_QUESTIONS.management.rows[0].label);
+    again.unmount();
+    // No discipline named: every role of the kind.
+    calling(["track", "discipline"], 1, { track: ["management"], discipline: [] });
+    renderAt(ASSISTANT_SETUP_PATH);
+    await settle();
+    expect(said()).toBe(msg("profile-summary-step-any-role-that-fits"));
   });
 
   it("is ready with every answer saved: the card lit, the rest of the field gold", async () => {
