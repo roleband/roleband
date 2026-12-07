@@ -1,0 +1,344 @@
+"""The `roleband-setup` skill against the engine it drives, and its hand-over
+to `roleband-top-picks`.
+
+An assistant follows the file with the person waiting in the chat: a command,
+flag, value or code it names that the engine does not have stops first setup
+in front of them. So every name in it is resolved here against the client's
+bundled index and the engine's own types. Its voice is owned by top picks'
+"How to talk", so the file points there and the questions it shares with top
+picks are top picks' own words.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import re
+import shlex
+import typing
+
+import pytest
+
+from tests.test_top_picks_skill import (
+    _NOT_THE_VOICE,
+    ENVELOPE,
+    PLACEHOLDERS,
+    WRITTEN,
+    _index,
+    _is_mention,
+    _operation_of,
+    _piped,
+    _section,
+    _spans,
+    _walk,
+)
+from tracker.agents.operations.first_setup import State
+from tracker.agents.operations.outcomes import OUTCOMES
+from tracker.agents.operations.picks import KnownFromFirstSetup
+from tracker.cli import commands
+from tracker.cli.main import _REFRESHES_SKILLS, UsageError, build_parser
+from tracker.platform.agent_hosts import SETUP_SKILL, SKILLS, TOP_PICKS_SKILL
+from tracker.scope.first_setup import ANSWERS, CompanySet, SaidAbout
+
+SKILL = (SETUP_SKILL.source / "SKILL.md").read_text(encoding="utf-8")
+TOP_PICKS_SETUP = (TOP_PICKS_SKILL.source / "setup.md").read_text(encoding="utf-8")
+#: Stand-ins this file uses beside the ones top picks' files use.
+FILLED = {**PLACEHOLDERS, "VALUE": "management", "TEXT": "By following them, you agree.", "NAME": "Monzo"}
+
+
+def _filled(line: str) -> list[str]:
+    return [FILLED.get(word, word) for word in shlex.split(line) if word != "..."]
+
+
+def _commands() -> list[tuple[str, str | None]]:
+    """Every `roleband ...` command the file shows, as (command line, the JSON
+    piped into it)."""
+    found = []
+    for span in _spans(SKILL):
+        piped = None
+        line = span
+        if " | roleband " in span:
+            echo, line = span.split(" | ", 1)
+            piped = shlex.split(echo)[1]
+        words = line.split()
+        if len(words) > 1 and words[0] == "roleband" and words[1] != "..." and not _is_mention(words):
+            found.append((line, piped))
+    return found
+
+
+def _operations_named() -> set[str]:
+    named = set()
+    for line, _ in _commands():
+        words = [word for word in _filled(line)[1:] if not word.startswith("-")]
+        named |= {_operation_of(words[:cut]) for cut in range(1, len(words) + 1)}
+    return {name for name in named if name in _index()}
+
+
+def test_the_file_shows_the_setup_commands():
+    lines = {line.split(" --")[0] for line, _ in _commands()}
+    for expected in ("roleband radar status", "roleband radar draft patch", "roleband radar start",
+                     "roleband background set", "roleband vocabulary list", "roleband companies find",
+                     "roleband picks status"):
+        assert expected in lines, expected
+
+
+@pytest.mark.parametrize(("line", "piped"), _commands(), ids=lambda value: str(value)[:60])
+def test_every_command_names_an_operation_the_client_takes_with_flags_it_has(line, piped):
+    """A command that names no operation, a flag the operation lacks, a piped
+    field outside its input, or a write without its workspace fails here."""
+    words = _filled(line)
+    try:
+        args = build_parser().parse_args(words[1:])
+    except UsageError as error:
+        pytest.fail(f"{line}: {error}")
+    generated = getattr(args, "generated", None)
+    assert generated is not None, f"{line} names no operation of the index"
+    schema = _index()[generated.operation]["input_schema"]
+    data = _piped(piped) if piped is not None else None
+    if data is not None:
+        assert set(data) <= set(schema["properties"]), (line, sorted(set(data) - set(schema["properties"])))
+    if "..." in line:
+        return
+    stdin = io.StringIO(json.dumps(data)) if data is not None else None
+    sent = commands.payload(generated, args, stdin=stdin)
+    assert set(schema.get("required", [])) <= set(sent), line
+    if generated.keyed and "--dry-run" not in words:
+        # A dry run saves nothing, so it has nothing to send twice.
+        assert args.idempotency_key, f"{line} is a write and names no --idempotency-key"
+    if generated.access == "write":
+        assert any(value for key, value in vars(args).items() if key.endswith("expected_workspace")), \
+            f"{line} is a write without its expected workspace"
+
+
+def _flags_of(operation: str) -> set[str]:
+    words = list(commands.words_of(operation))
+    try:
+        build_parser().parse_args([*words, "--help"])
+    except SystemExit:
+        pass
+    parser = build_parser()
+    actions = []
+    for action in parser._actions:  # the generated subcommand parsers hang off the root
+        actions.append(action)
+    subparser = parser
+    for word in words:
+        choices = next(action.choices for action in subparser._actions if getattr(action, "choices", None)
+                       and isinstance(action.choices, dict) and word in action.choices)
+        subparser = choices[word]
+    return {option for action in subparser._actions for option in action.option_strings}
+
+
+def test_every_flag_the_saving_table_names_is_one_draft_patch_takes():
+    """The table is how an assistant turns what it heard into a save; a flag
+    the operation dropped or renamed fails every save that uses it."""
+    table = _section(SKILL, "## Saving as you go")
+    named = set(re.findall(r"`(--[a-z-]+)", table)) - {"--kind"}
+    flags = _flags_of("radar.draft.patch")
+    assert {"--track", "--level-now", "--level-aim", "--places", "--work-modes", "--discipline", "--world",
+            "--pay-floor-amount", "--companies", "--company-set", "--said", "--said-about"} <= named
+    assert named <= flags, sorted(named - flags)
+    assert "--clear" in flags and "`--clear`" in SKILL
+
+
+def test_every_lookup_the_file_names_is_a_kind_the_vocabulary_lists():
+    kinds = set(re.findall(r"--kind ([a-z_]+)", SKILL))
+    accepted = set(_index()["vocabulary.list"]["input_schema"]["properties"]["kind"]["enum"])
+    assert kinds and kinds <= accepted, sorted(kinds - accepted)
+    assert {"track", "level_band", "location", "workplace_type", "family", "domain"} <= kinds
+
+
+def test_the_company_sets_are_the_engines_and_each_is_heard_not_asked():
+    table = _section(SKILL, "## Companies")
+    assert set(re.findall(r"--company-set ([a-z_]+)", table)) == set(typing.get_args(CompanySet))
+    assert "Never ask them to choose between sets" in table
+
+
+def test_the_states_the_file_routes_on_are_every_state_the_engine_answers():
+    table = _section(SKILL, "## Where things stand")
+    routed = {state for cell in re.findall(r"^\| ([^|]+) \|", table, re.MULTILINE)
+              for state in re.findall(r"`([a-z_]+)`", cell)} - {"data"}
+    assert routed == set(typing.get_args(State))
+
+
+def test_each_exit_status_the_file_pairs_with_a_code_is_that_codes():
+    rows = re.findall(r"^\| (\d) \| `([a-z_]+)` \|", SKILL, re.MULTILINE)
+    sentences = re.findall(r"Exit (\d) with `([a-z_]+)`", SKILL)
+    pairs = [(int(status), code) for status, code in rows + sentences]
+    assert {code for _, code in pairs} >= {"invalid_input", "setup_finished", "approval_required", "writes_disabled"}
+    for status, code in pairs:
+        assert OUTCOMES[code].exit_status == status, (status, code)
+    assert f"exit {OUTCOMES['setup_finished'].exit_status}, `setup_finished`" in SKILL
+
+
+#: The `error.details` fields the file reads, which no answer schema lists.
+_REFUSAL_DETAILS = ("missing", "unexpected", "names", "agreements")
+
+
+def _known() -> tuple[dict[str, bool], frozenset[str]]:
+    paths: dict[str, bool] = {}
+    names: set[str] = set()
+    for operation in _operations_named():
+        for kind, prefix in (("output_schema", "data"), ("input_schema", "input")):
+            schema = _index()[operation][kind]
+            _walk(schema, schema.get("$defs", {}), prefix, paths, names)
+    names |= {"roleband", "all", *WRITTEN, *OUTCOMES, *ENVELOPE, *typing.get_args(SaidAbout), *_REFUSAL_DETAILS}
+    names |= {skill.name for skill in SKILLS}
+    return paths, frozenset(names)
+
+
+def test_every_data_path_the_file_names_is_in_an_answer():
+    paths, _ = _known()
+    for span in _spans(SKILL):
+        for path in re.findall(r"^(?:data|error)(?:\.[a-z_]+)+$", span):
+            if path.startswith("error."):
+                assert path.split(".")[1] in ENVELOPE, path
+                continue
+            assert path in paths, path
+
+
+def test_every_name_the_file_puts_in_code_is_one_the_engine_has():
+    _, names = _known()
+    unknown = [span for span in _spans(SKILL)
+               if re.fullmatch(r"[a-z][a-z0-9_-]*", span) and span not in names]
+    assert unknown == []
+
+
+def test_the_refusals_the_file_explains_are_the_ones_the_engine_sends():
+    """`missing` and `unexpected` are the details `radar start` refuses with,
+    and `names` the candidates a shared place name answers."""
+    source = (SETUP_SKILL.source.parents[2] / "agents/operations/first_setup.py").read_text(encoding="utf-8")
+    for detail in _REFUSAL_DETAILS:
+        assert f'"{detail}":' in source, detail
+        assert f"`{detail}`" in SKILL or f"error.details.{detail}" in SKILL, detail
+
+
+# --------------------------------------------------------------------------- #
+# Voice
+# --------------------------------------------------------------------------- #
+
+
+def test_the_voice_is_top_picks_and_the_file_points_there_instead_of_copying_it():
+    """One owner for the voice: the skill sends the assistant to top picks'
+    "How to talk" and repeats none of its rules."""
+    talk = _section(SKILL, "## How to talk")
+    assert "`setup.md`" in talk and "`roleband-top-picks`" in talk and '"How to talk"' in talk
+    owner = _section(TOP_PICKS_SETUP, "## How to talk")
+    rules = [line for line in owner.splitlines() if line.startswith(("- **", "### "))]
+    assert len(rules) > 10
+    for rule in rules:
+        assert rule not in SKILL, rule
+
+
+def test_no_question_falls_back_into_consultant_or_form_language():
+    for phrase in _NOT_THE_VOICE:
+        assert phrase not in SKILL.lower(), phrase
+
+
+def test_the_file_carries_no_em_dash_and_no_step_counter():
+    assert "—" not in SKILL
+    assert re.search(r"step \d+ of", SKILL, re.IGNORECASE) is None
+
+
+def _words(text: str) -> str:
+    return " ".join(text.split())
+
+
+def test_the_place_question_is_top_picks_own_word_for_word():
+    """Asked here, it is never asked there, so it must be the same question."""
+    situation = _words(_section(TOP_PICKS_SETUP, "## `situation`"))
+    question = "Would you move for the right job? And does it have to be remote, or are some days in an office fine?"
+    assert question in situation
+    assert question in _words(SKILL)
+
+
+def test_the_pay_question_is_top_picks_own_after_its_first_sentence():
+    situation = _words(_section(TOP_PICKS_SETUP, "## `situation`"))
+    rest = ("Roughly what do you earn now, or what would a new job have to beat? Skip it if you would rather not.")
+    assert rest in situation and rest in _words(SKILL)
+    first = "To keep out jobs that pay too little I need a number."
+    assert first in _words(SKILL) and first not in situation
+
+
+def test_the_opening_is_a_question_and_the_cv_is_offered_in_passing():
+    opening = _words(_section(SKILL, "## The opening"))
+    question = re.search(r"\*\*(.+?)\*\*", opening)
+    assert question is not None
+    assert question.group(1).startswith("What kind of work do you do, and what should the next job be?")
+    assert "If you happen to have a CV to hand" in question.group(1)
+    assert "never a request" in opening
+
+
+def test_the_chat_templates_carry_placeholders_and_no_figures():
+    blocks = re.findall(r"```\n(.*?)```", SKILL, re.DOTALL)
+    assert blocks
+    for block in blocks:
+        assert "[" in block, block
+        assert re.search(r"[$€£¥]\s?\d|\d{3}|\d[kKmM]\b|\d+%", block) is None, block
+
+
+def test_the_radar_is_approved_before_it_is_started_and_agreements_ride_on_that_yes():
+    approve = _words(_section(SKILL, "## The radar to approve"))
+    start = _words(_section(SKILL, "## Starting"))
+    assert "--dry-run" in approve and "It saves nothing" in approve
+    assert "word for word" in approve
+    assert start.startswith("## Starting After a clear yes, and only then")
+    assert "never agree for them" in start
+
+
+def test_the_offer_hands_over_to_top_picks_in_the_same_chat():
+    after = _words(_section(SKILL, "## After the yes"))
+    assert "`roleband-top-picks`" in after and "`data.setup.next_step`" in after
+    assert "set up my top picks" in after
+
+
+# --------------------------------------------------------------------------- #
+# The skill as installed, and top picks' side of the hand-over
+# --------------------------------------------------------------------------- #
+
+
+def test_the_skill_names_its_folder_and_its_version():
+    assert SKILL.startswith(f"---\nname: {SETUP_SKILL.name}\ndescription: ")
+    assert f"<!-- {SETUP_SKILL.name} skill, version {SETUP_SKILL.version}." in SKILL
+    description = SKILL.split("description: ", 1)[1].split("\n", 1)[0]
+    for phrase in ("set up my radar", "in any language", "configura mi radar", "设置我的雷达"):
+        assert phrase in description
+    assert SETUP_SKILL.source.name == SETUP_SKILL.name
+
+
+def test_connect_installs_it_beside_the_other_two():
+    assert [skill.name for skill in SKILLS] == ["roleband", "roleband-top-picks", "roleband-setup"]
+
+
+def test_the_first_call_the_skill_makes_keeps_the_installed_skills_current():
+    """The skill's own header promises it: an unedited copy is brought up to
+    the client's version by the first command it tells the assistant to run."""
+    first = _section(SKILL, "## Where things stand")
+    assert "`roleband radar status --json` first" in first
+    assert "radar.status" in _REFRESHES_SKILLS
+    assert "`roleband radar status` keeps it current" in SKILL
+
+
+def test_the_answers_the_file_saves_cover_every_answer_of_the_draft():
+    table = _section(SKILL, "## Saving as you go")
+    flags = set(re.findall(r"`--([a-z-]+)", table))
+    by_answer = {
+        "track": "track", "level": "level-now", "places": "places", "discipline": "discipline",
+        "world": "world", "pay_floor": "pay-floor-amount", "companies": "company-set",
+    }
+    assert set(by_answer) == set(ANSWERS)
+    for answer, flag in by_answer.items():
+        assert flag in flags, answer
+
+
+def test_top_picks_has_a_branch_for_a_person_arriving_from_first_setup():
+    """Every fact first setup hands over is named where top picks decides not
+    to ask it, and the branch comes before the opening speech it skips."""
+    opening = _section(TOP_PICKS_SETUP, "## Opening")
+    branch = opening.split("### Starting fresh", 1)[0]
+    assert "### Arriving from first setup" in branch and "### Starting fresh" in opening
+    assert "`data.known.first_setup`" in branch
+    for field in KnownFromFirstSetup.model_fields:
+        assert f"`{field}`" in branch, field
+    assert "skip it, and never ask about their work" in _words(branch)
+    assert '"Any you would never join?"' in branch
+    assert "Is that a real no, or would the right job change your mind?" in _words(branch)

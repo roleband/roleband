@@ -60,10 +60,11 @@ class Skill:
 
 
 ROLEBAND_SKILL = Skill("roleband", 9, ("SKILL.md",))
-TOP_PICKS_SKILL = Skill("roleband-top-picks", 9, ("SKILL.md", "setup.md", "judging.md"))
+TOP_PICKS_SKILL = Skill("roleband-top-picks", 10, ("SKILL.md", "setup.md", "judging.md"))
+SETUP_SKILL = Skill("roleband-setup", 1, ("SKILL.md",))
 #: Every skill `connect` installs. The first is the one a connected host
 #: always has: without it the host was never connected.
-SKILLS: tuple[Skill, ...] = (ROLEBAND_SKILL, TOP_PICKS_SKILL)
+SKILLS: tuple[Skill, ...] = (ROLEBAND_SKILL, TOP_PICKS_SKILL, SETUP_SKILL)
 
 #: What a host's files say about it, or None when it was never connected.
 #: `outdated` is a host where `connect` would install or update a skill file:

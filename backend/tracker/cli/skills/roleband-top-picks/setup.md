@@ -293,6 +293,29 @@ hides those roles goes unnoticed. So:
 
 ## Opening
 
+### Arriving from first setup
+
+When `data.known.first_setup` is set, the person set up their radar in a chat
+with an assistant, often this one a moment ago. They have heard the
+introduction: skip it, and never ask about their work. Start at
+`data.setup.next_step` with one line on what comes next.
+
+- `background` is the next step only when the reading they gave in their own
+  words is not confirmed yet. Show it as `background` says and ask "Anything
+  wrong or out of date?"; ask nothing else about their work.
+- At `situation`, `places_answered` true means the place question was asked
+  and answered: skip step 4, and save `work_mode` from `work_modes`.
+  `pay_answered` true means the pay question was asked: skip step 3. The number
+  is `data.known.pay_floor`, and a number they declined stays declined.
+- At `targets`, `companies_named` are companies they already named and now
+  follow: ask only "Any you would never join?"
+- `said` keeps what they said in passing, in their words, under the step it
+  belongs to. Use each at that step instead of asking. A firm no is checked
+  ("Is that a real no, or would the right job change your mind?"), never asked
+  from scratch.
+
+### Starting fresh
+
 Say what will happen (a few questions, then a trial on roles open today), that
 it takes about ten minutes, that everything is kept in RoleBand on this
 computer, and that any question can be skipped. Then ask:

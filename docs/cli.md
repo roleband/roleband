@@ -161,13 +161,14 @@ Trial clients do not configure assistant hosts or refresh their installed skills
 |---|---|---|
 | `roleband` | The person asks about their job search | `SKILL.md`: how to use the command |
 | `roleband-top-picks` | The person asks to set up or change their top picks, or a scheduled task runs the check | `SKILL.md`: which job and the routine; `setup.md`: the setup conversation; `judging.md`: how to judge a posting |
+| `roleband-setup` | The person asks to set up their radar, the first time | `SKILL.md`: the first setup conversation, in the voice top picks' `setup.md` owns |
 
 Each folder has one version and a sidecar, `.roleband-skill.json`, with that
 version and the hash of every file `connect` wrote. The rule holds file by
 file: a missing file is installed, a file still as `connect` wrote it is
 updated to this client's copy, and a file the person edited, linked or wrote
-themself is kept and reported as `kept_edited`. `capabilities` and `picks
-status`, the first calls the two skills make, bring a folder installed at an
+themself is kept and reported as `kept_edited`. `capabilities`, `picks
+status` and `radar status`, the first calls the skills make, bring a folder installed at an
 older version up to this client's the same way (`refresh_installed_skills`),
 so a new version reaches the host without a second `connect`; they also add a
 file new in this version, leave out one the person deleted, and never install
@@ -178,6 +179,8 @@ never trade the files back and forth.
 `backend/tests/test_top_picks_skill.py` resolves every command, flag, field,
 step and code the top picks skill names against the bundled index and the
 engine's types.
+`backend/tests/test_setup_skill.py` does the same for the setup skill, and
+holds it to the questions it shares with top picks word for word.
 
 Any agent that can run a command can use `roleband` without `connect`.
 Someone who builds their own agent gets the operations as tool definitions

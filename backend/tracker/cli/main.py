@@ -388,7 +388,7 @@ _OFFLINE: dict[str, Callable[[argparse.Namespace, Mapping[str, str]], dict[str, 
 #: The calls that keep the installed skills current: the first call each
 #: skill tells the assistant to make, so a host's next session reads the
 #: version this client ships.
-_REFRESHES_SKILLS = frozenset({"capabilities", "picks.status"})
+_REFRESHES_SKILLS = frozenset({"capabilities", "picks.status", "radar.status"})
 
 
 def run(argv: Sequence[str], *, stdout: TextIO, stderr: TextIO, environ: dict[str, str]) -> int:
