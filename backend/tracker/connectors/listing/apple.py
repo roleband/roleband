@@ -21,8 +21,6 @@ import httpx
 from tracker.connectors.detail import structure_job_detail
 from tracker.connectors.listing.apple_places import APPLE_COUNTRY_CODES
 from tracker.connectors.listing.base import BaseAdapter
-from tracker.platform.breaker import CircuitOpenError
-from tracker.platform.http import RetryDeadlineExceeded
 from tracker.platform.util import clean_location, parse_datetime
 from tracker.schema import (
     AccessSurface,
@@ -392,38 +390,33 @@ class AppleAdapter(BaseAdapter):
         read as a closed posting. Everything else a request comes back with is
         an answer we did not get, a route that refused us included.
 
-        A posting the pacer would not let us send for at all is another matter:
-        it is left out, not answered, so the sweep can tell a failed ask from
-        one never made.
+        What the shared pacer refusing to send does to the rest of a batch is
+        `check_one_by_one`'s to own, because the refusal is about the read and
+        not about the posting in hand.
         """
-        answers: dict[int, PostingAnswer] = {}
-        for posting in postings:
-            try:
-                resp = await self._detail(posting.posting_id, req=posting.posting_id)
-            except (CircuitOpenError, RetryDeadlineExceeded):
-                # Nothing was sent, and nothing will be for the rest of this
-                # read: an open circuit admits no request until its cooldown,
-                # and a passed deadline does not come back. The postings left
-                # were never asked, so they are left out of the answers rather
-                # than reported as asks that failed, and the answers already
-                # gathered stand rather than leaving with the exception.
-                break
-            except httpx.HTTPError:
-                # This posting was asked and did not answer: a timeout, or a
-                # connection dropped under us. The asks after it are still made.
-                resp = None
+
+        async def ask(posting: CheckRequest) -> PostingAnswer:
+            resp = await self._detail(posting.posting_id, req=posting.posting_id)
             at = datetime.now(UTC)
             if resp is not None and resp.status_code == 404:
-                answers[posting.job_id] = PostingAnswer(
+                return PostingAnswer(
                     liveness=PostingLiveness.GONE, evidence=CheckEvidence.API_GONE, observed_at=at
                 )
-            elif resp is not None and resp.status_code == 200 and _is_position(resp, posting.posting_id):
-                answers[posting.job_id] = PostingAnswer(
-                    liveness=PostingLiveness.LISTED, evidence=CheckEvidence.API_SERVED, observed_at=at
+            if (
+                resp is not None
+                and resp.status_code == 200
+                and _is_position(resp, posting.posting_id)
+            ):
+                return PostingAnswer(
+                    liveness=PostingLiveness.LISTED,
+                    evidence=CheckEvidence.API_SERVED,
+                    observed_at=at,
                 )
-            else:
-                answers[posting.job_id] = PostingAnswer.unknown(at)
-        return answers
+            # A 401 the refresh did not clear, a route closed to us, a 5xx or a
+            # 200 that is not a position are all about us, not the employer.
+            return PostingAnswer.unknown(at)
+
+        return await self.check_one_by_one(postings, ask)
 
     async def _detail(self, position_id: str, *, req: str) -> httpx.Response | None:
         """One position's detail answer behind the CSRF handshake, or None where

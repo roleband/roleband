@@ -12,6 +12,7 @@ read records, without which `due_postings` never reaches an Apple posting.
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
@@ -288,6 +289,29 @@ async def test_an_open_circuit_keeps_the_answers_already_given_and_asks_no_furth
     assert 3 not in answers and 4 not in answers, "never asked, so nothing is reported for them"
     # And the refusal cost no request: the breaker was not asked to send again.
     assert [pid for pid, _ in apple.detail] == [live, "200000002"]
+
+
+@pytest.mark.asyncio
+async def test_a_posting_whose_own_request_was_sent_is_an_ask_that_failed(monkeypatch):
+    # The pacer's two refusals are usually raised before anything is sent, but
+    # both can also refuse a retry: a posting whose 503 arrived with no time
+    # left to back off was asked, and the provider did not answer. Reported as
+    # never asked, it would leave the pass counting an ask it paid for among the
+    # ones it never made, and the posting's own row timed by the sweep rather
+    # than by the request. Only the postings behind it were never sent for.
+    apple = Apple(answer=lambda position_id: httpx.Response(503))
+    _use(apple, monkeypatch)
+    monkeypatch.setattr(get_settings(), "scraper_max_retries", 1)
+    adapter = build_adapter("apple", "apple", deadline=time.monotonic() + 0.3)
+    async with adapter:
+        answers = await adapter.check_postings([
+            CheckRequest(job_id=1, posting_id="200000001"),
+            CheckRequest(job_id=2, posting_id="200000002"),
+        ])
+
+    assert _outcome(answers[1]) == (PostingLiveness.UNKNOWN, CheckEvidence.NO_ANSWER)
+    assert 2 not in answers, "the one behind it was never sent for"
+    assert [pid for pid, _ in apple.detail] == ["200000001"]
 
 
 @pytest.mark.asyncio
