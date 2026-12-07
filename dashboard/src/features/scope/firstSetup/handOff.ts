@@ -66,14 +66,15 @@ export function handOff(state: FirstSetupState, catalog: ScopeCatalog): SetupSta
 /** What the walk keeps after a hand-off: the answers it holds already win,
  *  as the person gave them by hand after the assistant's; the assistant's
  *  fill what the walk left open. An answer the walk holds: a kind of work, a
- *  level, a place, a world narrowed or ruled out, a pay floor, a companies
- *  choice. */
+ *  level, a place, a world the person changed (every world included) or one
+ *  narrowed or ruled out, a pay floor, a companies choice. */
 export function carryOn(kept: SetupStash, imported: SetupStash, catalog: ScopeCatalog): SetupStash {
   const mine = kept.draft;
   const theirs = imported.draft;
   if (!mine || !theirs) return { ...imported, ...kept, draft: mine ?? theirs };
   const everyWorld = catalog.domains.length;
-  const worldHeld = mine.excluded.size > 0 || (mine.domains.size > 0 && mine.domains.size < everyWorld);
+  const worldHeld = kept.worldGiven === true
+    || mine.excluded.size > 0 || (mine.domains.size > 0 && mine.domains.size < everyWorld);
   const draft: ScopeSelection = {
     ...theirs,
     ...(mine.tracks.size > 0 ? { roles: mine.roles, tracks: mine.tracks, answers: mine.answers } : {}),
@@ -85,6 +86,7 @@ export function carryOn(kept: SetupStash, imported: SetupStash, catalog: ScopeCa
   return {
     ...imported,
     draft,
+    ...(kept.worldGiven ? { worldGiven: true } : {}),
     ...(kept.floor !== undefined ? { floor: kept.floor } : {}),
     ...(kept.companies !== undefined ? { companies: kept.companies } : {}),
   };

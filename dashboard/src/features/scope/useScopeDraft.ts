@@ -18,7 +18,7 @@ import {
 } from "./scopeDraftModel";
 import type { SavePromotion, ScopeDraftState, ScopeImpact, ScopeSaveRequest, ScopeSelection } from "./scopeDraftModel";
 import { keepProfileDraft, readProfileDraft } from "./profileDraftStash";
-import { forgetSetupStash, keepSetupStash, readSetupStash } from "./setupStash";
+import { forgetSetupStash, keepSetupStash, readSetupStash, worldChanged } from "./setupStash";
 import { buildScopeIndex, countUnderScope } from "./scopeCells";
 import type { ScopeAxesSelection, ScopeIndex } from "./scopeCells";
 import type { Answers } from "./walk/walkModel";
@@ -322,8 +322,12 @@ export function ScopeDraftProvider({
      and stops once a save has taken them. */
   const savedOnce = useRef(false);
   const setupCatalogLoaded = initialSelection === "empty" && catalog !== null;
+  const lastKept = useRef<ScopeSelection | null>(null);
   useEffect(() => {
-    if (setupCatalogLoaded && !savedOnce.current) keepSetupStash({ draft });
+    if (!setupCatalogLoaded || savedOnce.current) return;
+    const before = lastKept.current;
+    lastKept.current = draft;
+    keepSetupStash(before && worldChanged(before, draft) ? { draft, worldGiven: true } : { draft });
   }, [setupCatalogLoaded, draft]);
 
   const impact = useMemo(
