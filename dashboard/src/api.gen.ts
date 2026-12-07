@@ -11772,9 +11772,12 @@ export interface components {
         /**
          * KnownFromFirstSetup
          * @description What the person told their assistant in first setup, so this setup
-         *     asks none of it again.
+         *     asks none of it again. Set as soon as one answer or remark is saved, so a
+         *     setup that stopped part way is used too; `started` says it ended in the chat.
          */
         KnownFromFirstSetup: {
+            /** Companies Answered */
+            companies_answered: boolean;
             /** Companies Named */
             companies_named: string[];
             /** Pay Answered */
@@ -11783,6 +11786,8 @@ export interface components {
             places_answered: boolean;
             /** Said */
             said: components["schemas"]["SaidBefore"][];
+            /** Started */
+            started: boolean;
             /** Work Modes */
             work_modes: string[] | null;
         };
@@ -15711,6 +15716,8 @@ export interface components {
             next: string | null;
             /** Next Actions */
             next_actions?: components["schemas"]["NextAction"][];
+            /** Revision */
+            revision: string;
             /** Said */
             said: components["schemas"]["SaidView"][];
             /** Saved */
@@ -17935,6 +17942,8 @@ export interface components {
             next_actions?: components["schemas"]["NextAction"][];
             /** Open Roles */
             open_roles: number | null;
+            /** Revision */
+            revision: string;
             /** Started */
             started: boolean;
         };
@@ -21640,6 +21649,11 @@ export interface operations {
                      * @default false
                      */
                     dry_run?: boolean;
+                    /**
+                     * If Revision
+                     * @description The dry run's `revision`: the radar the person said yes to. Required to start.
+                     */
+                    if_revision?: string | null;
                     /**
                      * Run
                      * @description The open routine run making this call. First setup is the person's: it is refused.

@@ -13,8 +13,13 @@ walk's Start does, follows the companies, and starts the first scan.
 An assistant sets the Board's filters only here, once, on the person's yes:
 every write is refused with `setup_finished` once the Board has saved filters,
 by either way of setting up, and a call that names a routine run answers
-`needs_the_person`. The lock is the engine's, not the assistant's manners.
-Later changes are the person's, in Profile.
+`needs_the_person`. The lock is the engine's, not the assistant's manners:
+every write here holds the draft's lock (`store.lock`), which every Board
+save takes too. Later changes are the person's, in Profile.
+
+The start is bound to the radar the person saw: the dry run answers the
+draft's `revision`, and a start that names another one is refused, so a draft
+another chat changed in the meantime is shown again before it starts.
 
 Values are read as `vocabulary.list` reads them, strictly: one that names
 nothing refuses the whole patch. A place may be any place the person can pick
@@ -44,7 +49,7 @@ from tracker.agents.operations.descriptor import (
 )
 from tracker.agents.operations.envelope import NextAction, OperationError
 from tracker.company_directory import directory_company
-from tracker.company_discovery import COMPANY_DISCOVERY
+from tracker.company_discovery import COMPANY_DISCOVERY, connector_state
 from tracker.company_store import CompanyError, ensure_builtins, get_tracked_companies
 from tracker.db.models import TrackedCompany
 from tracker.levels import LEVELS
@@ -66,6 +71,8 @@ _CONTENT: JsonDict = {"x-text": "content"}
 _RECORD: JsonDict = {"x-text": "record"}
 _EVERY_TIER: tuple[ToolTier, ...] = ("small", "standard", "full")
 ALL = "all"
+#: The work modes `all` names: answered, every one of them.
+_EVERY_MODE = ("onsite", "remote", "hybrid")
 
 #: The calls of first setup: the app's "which assistant called last" reads these.
 SETUP_OPERATIONS = ("radar.status", "radar.draft.patch", "radar.start")
@@ -147,6 +154,8 @@ class RadarStatus(Shape):
     said: list[SaidView]
     #: The three answers that decide are saved and the Board is not set yet.
     can_start: bool
+    #: The draft's answers as a digest; a start names the one the person approved.
+    revision: str = Field(json_schema_extra=_IDENTIFIER)
     next_actions: list[NextAction] = Field(default_factory=list)
 
 
@@ -240,6 +249,10 @@ class StartInput(Shape):
         default_factory=list, max_length=60,
         description="Each agreement text exactly as the person was shown it, sent only after their yes.",
     )
+    if_revision: str | None = Field(
+        default=None, min_length=1, max_length=64,
+        description="The dry run's `revision`: the radar the person said yes to. Required to start.",
+    )
     run: str | None = Field(
         default=None, max_length=24,
         description="The open routine run making this call. First setup is the person's: it is refused.",
@@ -269,6 +282,8 @@ class StartResult(Shape):
     agreements: list[str] = Field(json_schema_extra=_RECORD)
     #: The first scan was asked for.
     first_scan: bool
+    #: The draft's revision this answer describes.
+    revision: str = Field(json_schema_extra=_IDENTIFIER)
     next_actions: list[NextAction] = Field(default_factory=list)
 
 
@@ -318,9 +333,13 @@ RADAR_START = OperationDescriptor(
     action_group="tuning_radar",
     idempotency="required_key",
     engine_effects=EngineEffects(state_write=True),
+    supports_dry_run=True,
     tool_tiers=_EVERY_TIER,
     data_classes=("candidate", "public_posting"),
-    examples=({"dry_run": True}, {"agreements": ["Follow the whole list?\n\n..."]}),
+    examples=(
+        {"dry_run": True},
+        {"if_revision": "3f2a9c1d0b7e4a65", "agreements": ["Follow the whole list?\n\n..."]},
+    ),
 )
 
 OPERATIONS: tuple[OperationDescriptor, ...] = (RADAR_STATUS, RADAR_DRAFT_PATCH, RADAR_START)
@@ -346,9 +365,22 @@ def setup_finished() -> OperationError:
     )
 
 
+def collecting_disabled() -> OperationError:
+    return OperationError(
+        "writes_disabled",
+        "Starting follows companies, and the person does not let assistants change which companies are "
+        "followed. They can allow it in Settings; the radar alone is set by hand.",
+        details={"group": "controlling_collection", "setting": "agent_access.groups.controlling_collection"},
+    )
+
+
 async def _open_for_setup(session: AsyncSession, run: str | None) -> None:
+    """Refuse a routine run, take the lock, then refuse once the Board is set:
+    the check runs under the lock, so a start or a save by hand that commits
+    meanwhile is seen."""
     if run is not None:
         raise needs_the_person()
+    await store.lock(session)
     if await store.board_configured(session):
         raise setup_finished()
 
@@ -391,6 +423,7 @@ async def status_of(session: AsyncSession, draft: Draft | None = None) -> RadarS
         draft=draft_view(draft),
         said=[SaidView(about=item.about, text=item.text) for item in draft.said],
         can_start=can_start,
+        revision=draft.revision(),
         next_actions=(
             [NextAction(operation="picks.status")] if finished
             else [NextAction(operation=RADAR_START.id, arguments={"dry_run": True})] if can_start
@@ -440,6 +473,14 @@ def _places(
                 })
                 continue
             slug = hits[0]["slug"] if hits else None
+            if slug is None:
+                union = next((
+                    union for union in search_places(value, limit=10)["unions"] if fold(union["display"]) == wanted
+                ), None)
+                if union is not None:
+                    # A union stands for its member countries, as the walk picks them.
+                    kept += [member for member in union["members"] if member not in kept]
+                    continue
         if slug is None:
             unknown.append(vocabulary.Unknown("location", value))
         elif slug not in kept:
@@ -452,7 +493,9 @@ def _every(values: list[str]) -> bool:
 
 
 async def _named_companies(session: AsyncSession, slugs: list[str]) -> list[str]:
-    """The slugs, each a company the person can follow; refuses one that is not."""
+    """The slugs, each a company the person can follow; refuses one that is
+    not, a company whose site cannot be read included, as `companies.follow`
+    does."""
     await ensure_builtins(session)
     tracked = {row.slug: row for row in await get_tracked_companies(session)}
     unknown = [
@@ -460,7 +503,7 @@ async def _named_companies(session: AsyncSession, slugs: list[str]) -> list[str]
         if not (
             (slug in tracked and tracked[slug].visible)
             or (slug not in tracked and (slug in COMPANY_DISCOVERY or directory_company(slug) is not None))
-        )
+        ) or connector_state(slug, tracked.get(slug)) == "parked"
     ]
     if unknown:
         raise OperationError(
@@ -504,7 +547,7 @@ async def patched(session: AsyncSession, draft: Draft, params: DraftPatchInput) 
             )
         modes = current.work_modes if current else None
         if params.work_modes is not None:
-            modes = None if _every(params.work_modes) else [
+            modes = list(_EVERY_MODE) if _every(params.work_modes) else [
                 mode for mode in vocabulary.resolve(
                     await vocabulary.load(session, "workplace_type"), params.work_modes, unknown,
                 ) if mode != "unknown"
@@ -562,12 +605,24 @@ async def patched(session: AsyncSession, draft: Draft, params: DraftPatchInput) 
                 )
             said.append(remark)
         changes["said"] = said
-    return draft.model_copy(update=changes)
+    result = draft.model_copy(update=changes)
+    # Families narrow the roles of a kind of work, so they have no meaning
+    # before one is saved: the hand-off to the walk and the start both read
+    # them per track, and would drop them otherwise.
+    if result.track is None and result.discipline:
+        if params.discipline is not None:
+            raise OperationError(
+                "invalid_input", "Save the kind of work first: the roles narrow a kind of work.",
+                details={"field": "discipline", "reason": "no_track"},
+            )
+        result = result.model_copy(update={"discipline": None})
+    return result
 
 
 async def patch(session: AsyncSession, params: DraftPatchInput, *, now: datetime | None = None) -> RadarStatus:
-    """Save the answers. Commits nothing: the caller's write commits the
-    draft with its Activity entry."""
+    """Save the answers: the draft is read, merged and written under the
+    lock, so a patch from another chat is never lost. Commits nothing: the
+    caller's write commits the draft with its Activity entry."""
     await _open_for_setup(session, params.run)
     draft = await store.write(session, await patched(session, await store.read(session), params), now)
     return await status_of(session, draft)
@@ -578,6 +633,8 @@ class PatchActivity:
     """What a patch lists on the Activity screen: the answers it saved."""
 
     async def before(self, session: AsyncSession) -> Draft:
+        # Under the lock the patch takes, so the entry lists the change that commits.
+        await store.lock(session)
         return await store.read(session)
 
     def entry(self, before: object, result: BaseModel) -> Changed:
@@ -656,16 +713,28 @@ async def _named_needs(
     return tracked, named, texts
 
 
+def shown(result: StartResult, *, postings: bool) -> StartResult:
+    """The answer under the person's sharing: while they keep public postings
+    from assistants, no company is named in it, in `named` or in the draft;
+    they are followed all the same. The agreement texts name a company in the
+    words the person agrees to, and stay."""
+    if postings:
+        return result
+    draft = result.draft
+    if draft.companies is not None:
+        draft = draft.model_copy(update={"companies": draft.companies.model_copy(update={"named": []})})
+    return result.model_copy(update={"named": [], "draft": draft})
+
+
 async def start(
     session: AsyncSession, params: StartInput, *, write_board: BoardWriter, outcome: StartOutcome,
-    postings: bool = True, now: datetime | None = None,
+    collecting: bool = True, now: datetime | None = None,
 ) -> StartResult:
     """Write the Board from the draft, follow its companies and mark it
     started; a dry run answers the same and writes nothing. Commits nothing:
     the caller's write commits all of it with its receipt and Activity entry,
-    and asks for the scans after. `postings` false leaves the named companies
-    out of the answer, as the person keeps public postings from assistants;
-    they are followed all the same."""
+    and asks for the scans after. `collecting` false refuses a start that
+    would follow a company: the person keeps that change from assistants."""
     await _open_for_setup(session, params.run)
     now = now or datetime.now(UTC)
     draft = await store.read(session)
@@ -689,11 +758,31 @@ async def start(
     to_follow = set(plan.to_follow) | {item.slug for item in named if not (
         item.slug in tracked and tracked[item.slug].enabled
     )}
+    revision = draft.revision()
+    approve = {"if_revision": revision, **({"agreements": needed} if needed else {})}
+    if (to_follow or plan.directory) and not collecting:
+        raise collecting_disabled()
     if params.dry_run:
         return StartResult(
             started=False, draft=draft_view(draft), open_roles=None, following=following_now + len(to_follow),
-            named=named if postings else [], directory=plan.directory, agreements=needed, first_scan=False,
-            next_actions=[NextAction(operation=RADAR_START.id, arguments={"agreements": needed} if needed else {})],
+            named=named, directory=plan.directory, agreements=needed, first_scan=False, revision=revision,
+            next_actions=[NextAction(operation=RADAR_START.id, arguments=approve)],
+        )
+    if params.if_revision is None:
+        raise OperationError(
+            "approval_required",
+            "Starting needs the person's yes to the radar it writes. Show them the dry run's radar; only after "
+            "their yes, call again with its `revision` as `if_revision`.",
+            details={"field": "if_revision"},
+            next_actions=[NextAction(operation=RADAR_START.id, arguments={"dry_run": True})],
+        )
+    if params.if_revision != revision:
+        raise OperationError(
+            "revision_conflict",
+            "The answers changed after the person saw the radar. Show them the new one with a dry run, and "
+            "start only after their yes to it.",
+            details={"expected_revision": params.if_revision, "current_revision": revision},
+            next_actions=[NextAction(operation=RADAR_START.id, arguments={"dry_run": True})],
         )
     if missing_texts := [text for text in needed if text not in given]:
         raise OperationError(
@@ -701,7 +790,7 @@ async def start(
             "Starting follows companies that need the person's agreement. Show them each text in "
             "details.agreements exactly, with the radar; only after their yes, call again with them as `agreements`.",
             details={"agreements": missing_texts},
-            next_actions=[NextAction(operation=RADAR_START.id, arguments={"agreements": needed})],
+            next_actions=[NextAction(operation=RADAR_START.id, arguments=approve)],
         )
     if extra := sorted(given - set(needed)):
         raise OperationError(
@@ -727,11 +816,12 @@ async def start(
             "invalid_input", "A named company cannot be followed now.",
             details={"field": "companies", "reason": str(error)},
         ) from None
+    # Planned again, as the named follows changed the roster; the companies
+    # still needing agreement record the set's text the person agreed to.
+    shown_text = plan.agreement
     roster, plan = await following.plan_set(session, companies.set)
     set_outcome = following.SetOutcome()
-    await following.apply_set(
-        session, roster, plan, following.check_set_agreement(plan, plan.agreement), set_outcome,
-    )
+    await following.apply_set(session, roster, plan, following.set_agreed(plan, shown_text), set_outcome)
     if set_outcome.applied is not None:
         outcome.applied.append(set_outcome.applied)
         outcome.agreed += [set_outcome.applied.tracked[slug] for slug in set_outcome.agreed]
@@ -742,7 +832,7 @@ async def start(
     ) or 0)
     return StartResult(
         started=True, draft=draft_view(draft), open_roles=int(answer.get("on_board", 0)), following=followed,
-        named=named if postings else [], directory=plan.directory, agreements=needed, first_scan=True,
+        named=named, directory=plan.directory, agreements=needed, first_scan=True, revision=revision,
         next_actions=[NextAction(operation="picks.status")],
     )
 

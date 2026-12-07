@@ -19,6 +19,7 @@ Driven over the real agent router on a scratch database. Held here:
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from pathlib import Path
@@ -26,17 +27,19 @@ from typing import Any
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tracker.agents.config import AgentAccessConfig, set_agent_access
-from tracker.agents.operations.first_setup import board_request
+from tracker.agents.operations import first_setup as first_setup_ops
 from tracker.agents.operations.following import agreement_text, set_agreement_text
 from tracker.agents.operations.outcomes import outcome
 from tracker.agents.operations.workspace import ensure_workspace_id
 from tracker.api import job_requests, scan_requests
 from tracker.api.agent_operations import IDEMPOTENCY_KEY_HEADER, PREFIX
+from tracker.api.routers import settings as settings_routes
 from tracker.company_store import ensure_builtins
-from tracker.db.models import TrackedCompany
+from tracker.db.models import AgentActivity, JobRequest, TrackedCompany
 from tracker.scope import first_setup as store
 from tracker.settings_store import get_pay_floor, get_persona_profile
 from tracker.workflows.directory_sweep import read_follow
@@ -87,10 +90,16 @@ async def _patch(api_client, **body: Any):
     return response, response.json()
 
 
-async def _start(api_client, **body: Any):
+async def _start(api_client, *, key: str | None = None, approved: bool = True, **body: Any):
+    """A start. `approved` names the draft's current revision, as a start
+    after the person's yes to the dry run does."""
+    if approved and not body.get("dry_run") and "if_revision" not in body:
+        response = await api_client.get(f"{PREFIX}/radar/setup", headers=HOST)
+        if response.json()["ok"]:
+            body["if_revision"] = response.json()["data"]["revision"]
     response = await api_client.post(
         f"{PREFIX}/radar/setup/start", json=body,
-        headers={**HOST, IDEMPOTENCY_KEY_HEADER: f"idk_setup_{next(_keys):06d}"},
+        headers={**HOST, IDEMPOTENCY_KEY_HEADER: key or f"idk_setup_{next(_keys):06d}"},
     )
     return response, response.json()
 
@@ -162,6 +171,23 @@ async def test_answers_are_saved_one_at_a_time_and_read_back_with_the_next(engin
     assert taken_back["state"] == "under_way" and taken_back["next"] == "world"
 
 
+async def test_roles_wait_for_a_kind_of_work_and_go_with_it(engine, api_client, db_session):
+    # Roles narrow a kind of work: saved alone, the walk and the start would
+    # have no kind to narrow and would drop them.
+    refused = _refused(*await _patch(api_client, discipline=["software_engineering"]), "invalid_input")
+    assert refused["details"] == {"field": "discipline", "reason": "no_track"}
+    assert (await _status(api_client))["saved"] == []
+    # Every role of a kind says nothing to narrow, so it stays allowed.
+    _data(*await _patch(api_client, discipline=["all"]))
+
+    _data(*await _patch(api_client, track=["management"]))
+    narrowed = _data(*await _patch(api_client, discipline=["software_engineering"]))
+    assert narrowed["draft"]["discipline"] == ["software_engineering"]
+    # Taking the kind of work back takes its roles with it.
+    cleared = _data(*await _patch(api_client, clear=["track"]))
+    assert cleared["draft"]["discipline"] is None and "discipline" not in cleared["saved"]
+
+
 async def test_an_unknown_value_refuses_the_whole_patch_and_saves_nothing(engine, api_client, db_session):
     _data(*await _patch(api_client, track=["technical"]))
     error = _refused(*await _patch(api_client, track=["management"], places=["Qqzzxv"]), "invalid_input")
@@ -179,6 +205,13 @@ async def test_a_place_name_two_places_share_is_asked_about_never_guessed(engine
     # Named by its value, the place is the one the person meant.
     saved = _data(*await _patch(api_client, places=["city_2643123"]))
     assert saved["draft"]["places"]["include"] == ["city_2643123"]
+
+
+async def test_a_union_the_walk_offers_stands_for_its_member_countries(engine, api_client, db_session):
+    saved = _data(*await _patch(api_client, places=["European Union"]))
+    include = saved["draft"]["places"]["include"]
+    assert {"france", "germany", "ireland"} <= set(include) and "united_kingdom" not in include
+    assert len(include) == len(set(include))
 
 
 async def test_a_remark_for_top_picks_is_kept_once_in_the_persons_words(engine, api_client, db_session):
@@ -232,11 +265,25 @@ async def test_start_writes_the_board_as_the_walks_start_does(engine, api_client
         "director_plus", "director_plus",
     )
     assert await get_pay_floor(db_session) == {"amount": 140000, "currency": "GBP"}
-    # The walk's Start sends this same request; saving it again changes nothing.
-    draft = await _draft(db_session)
-    again = await api_client.put("/api/settings", json=board_request(draft))
+    assert board["enabled_domain_groups"] == ["payments_fintech"]
+    # The request the walk's Start sends for these answers, written out here
+    # rather than built by the assistant's own mapper: saving it changes nothing.
+    walk = {
+        "enabled_role_groups": ["software_engineering"],
+        "enabled_seniority_bands": [],
+        "enabled_role_tracks": ["management"],
+        "enabled_location_groups": ["london"],
+        "excluded_location_groups": [],
+        "enabled_domain_groups": ["payments_fintech"],
+        "excluded_domain_groups": [],
+        "role_answers": [{"track": "management", "roles": ["software_engineering"]}],
+        "experience_stage": "director_plus",
+        "target_stage": "director_plus",
+    }
+    again = await api_client.put("/api/settings", json=walk)
     assert again.status_code == 200
     assert (await api_client.get("/api/settings")).json() == board
+    draft = await _draft(db_session)
 
     status = await _status(api_client)
     assert (status["state"], status["finished_by"], status["can_start"]) == ("finished", "assistant", False)
@@ -283,6 +330,143 @@ async def test_the_persons_switch_refuses_the_writes(engine, api_client, db_sess
     assert (await _draft(db_session)).track is None
 
 
+async def test_a_start_that_follows_companies_needs_the_switch_for_following(engine, api_client, db_session):
+    """The radar may be set while following stays the person's: a start
+    that would follow a company is refused, and one that follows none is not."""
+    await _deciding(api_client)
+    _data(*await _patch(api_client, companies=["stripe"], company_set="listed"))
+    await set_agent_access(db_session, AgentAccessConfig(
+        enabled=True, allow_writes=True, groups={"controlling_collection": "off"},
+    ))
+    await db_session.commit()
+    error = _refused(*await _start(api_client, dry_run=True), "writes_disabled")
+    assert error["details"]["group"] == "controlling_collection"
+    _refused(*await _start(api_client), "writes_disabled")
+    assert (await api_client.get("/api/profile")).json()["scope_configured"] is False
+    assert not await _followed(db_session, WALLED)
+
+    # Stripe is already followed on a new install, so the curated list follows nothing new.
+    _data(*await _patch(api_client, company_set="well_known"))
+    _data(*await _start(api_client))
+    assert (await api_client.get("/api/profile")).json()["scope_configured"] is True
+
+
+async def test_a_start_names_the_radar_the_person_said_yes_to(engine, api_client, db_session):
+    await _deciding(api_client)
+    shown = _data(*await _start(api_client, dry_run=True))
+    _refused(*await _start(api_client, approved=False), "approval_required")
+    # Another chat moves the radar to Paris before the yes.
+    _data(*await _patch(api_client, places=["Paris"]))
+    error = _refused(*await _start(api_client, if_revision=shown["revision"]), "revision_conflict")
+    assert error["details"]["expected_revision"] == shown["revision"]
+    assert (await api_client.get("/api/profile")).json()["scope_configured"] is False
+
+    again = _data(*await _start(api_client, dry_run=True))
+    assert again["revision"] != shown["revision"]
+    _data(*await _start(api_client, if_revision=again["revision"]))
+    board = (await api_client.get("/api/settings")).json()
+    assert board["enabled_location_groups"] != ["london"]
+
+
+async def test_the_same_answers_keep_the_same_revision(engine, api_client, db_session):
+    await _deciding(api_client)
+    first = (await _status(api_client))["revision"]
+    _data(*await _patch(api_client, places=["London"], work_modes=["remote", "hybrid"]))
+    _data(*await _patch(api_client, said_about="rules", said="No gambling companies, ever."))
+    assert (await _status(api_client))["revision"] == first
+
+
+class _Meet:
+    """Holds each caller until `parties` have arrived, or `wait` seconds
+    passed: two requests that can both get here meet, and one held back by
+    a lock goes on alone."""
+
+    def __init__(self, parties: int = 2, wait: float = 1.5) -> None:
+        self.parties, self.wait, self.arrived = parties, wait, 0
+        self.all_here = asyncio.Event()
+
+    async def __call__(self) -> None:
+        self.arrived += 1
+        if self.arrived >= self.parties:
+            self.all_here.set()
+        try:
+            await asyncio.wait_for(self.all_here.wait(), self.wait)
+        except TimeoutError:
+            pass
+
+
+async def test_two_chats_patching_at_once_both_keep_their_answer(engine, api_client, db_session, monkeypatch):
+    meet = _Meet()
+    real = first_setup_ops.patched
+
+    async def patched(session, draft, params):
+        await meet()
+        return await real(session, draft, params)
+
+    monkeypatch.setattr(first_setup_ops, "patched", patched)
+    one, two = await asyncio.gather(
+        _patch(api_client, track=["management"]), _patch(api_client, places=["London"]),
+    )
+    _data(*one), _data(*two)
+    draft = await _draft(db_session)
+    assert draft.track == ["management"] and draft.places is not None and draft.places.include == ["london"]
+    # Each Activity row lists the answer its own patch saved, and nothing the other chat saved.
+    rows = (await db_session.scalars(
+        select(AgentActivity).where(AgentActivity.operation == "radar.draft.patch")
+    )).all()
+    assert sorted(tuple(change["field"] for change in row.changes) for row in rows) == [("places",), ("track",)]
+
+
+async def test_two_starts_at_once_set_the_radar_once(engine, api_client, db_session, monkeypatch):
+    await _deciding(api_client)
+    meet = _Meet()
+    real = first_setup_ops._named_needs
+
+    async def named_needs(session, slugs):
+        await meet()
+        return await real(session, slugs)
+
+    monkeypatch.setattr(first_setup_ops, "_named_needs", named_needs)
+    answers = await asyncio.gather(_start(api_client), _start(api_client))
+    codes = sorted("ok" if body["ok"] else body["error"]["code"] for _, body in answers)
+    assert codes == ["ok", "setup_finished"]
+    assert engine["first_scan"].count("first_scan") == 1
+
+
+async def test_a_board_save_by_hand_waits_for_first_setups_lock(engine, api_client, db_session):
+    """A save by hand takes the lock a start holds, so it never lands between
+    a start's check and its write."""
+    factory = async_sessionmaker(db_session.bind, expire_on_commit=False, class_=AsyncSession)
+    async with factory() as holder:
+        await holder.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": store.FIRST_SETUP_LOCK_KEY})
+        save = asyncio.create_task(api_client.put("/api/settings", json={
+            "enabled_role_groups": [], "enabled_seniority_bands": ["senior"], "enabled_location_groups": ["uk"],
+        }))
+        await asyncio.sleep(0.5)
+        assert not save.done()
+        await holder.commit()
+    assert (await save).status_code == 200
+
+
+async def test_the_first_scan_is_asked_for_with_the_start_itself(engine, api_client, db_session, monkeypatch):
+    """The request for the first scan commits with the start: work after the
+    commit that fails leaves it asked for, and a retry with the key replays."""
+    await _deciding(api_client)
+
+    async def broken(_session, _promotion):
+        raise RuntimeError("after the commit")
+
+    monkeypatch.setattr(settings_routes, "after_board_scope", broken)
+    _refused(*await _start(api_client, key="idk_setup_first_scan"), "internal_error")
+    db_session.expire_all()
+    asked = (await db_session.scalars(
+        select(JobRequest).where(JobRequest.requested_by == scan_requests.FIRST_SCAN)
+    )).all()
+    assert len(asked) == 1
+    replay = _data(*await _start(api_client, key="idk_setup_first_scan"))
+    assert replay["first_scan"] is True
+
+
 # --------------------------------------------------------------------------- #
 # Agreements
 # --------------------------------------------------------------------------- #
@@ -312,8 +496,10 @@ async def test_a_named_company_that_needs_agreeing_to_is_followed_only_with_its_
 async def test_named_companies_are_left_out_of_the_answer_while_postings_are_not_shared(
     engine, api_client, db_session,
 ):
-    """Public postings kept from assistants: the answer names no company, and
-    the start still follows the one the person named, with its agreement."""
+    """Public postings kept from assistants: the answer names no company,
+    in `named` or in the draft, and the start still follows the one the
+    person named, with its agreement. The agreement text names the company:
+    it is the consent wording the person agrees to, word for word."""
     await _deciding(api_client)
     _data(*await _patch(api_client, companies=[WALLED]))
     await set_agent_access(db_session, AgentAccessConfig(
@@ -324,14 +510,55 @@ async def test_named_companies_are_left_out_of_the_answer_while_postings_are_not
 
     plan = _data(*await _start(api_client, dry_run=True))
     assert plan["named"] == [] and plan["agreements"] == [expected]
+    assert plan["draft"]["companies"]["named"] == []
     started = _data(*await _start(api_client, agreements=[expected]))
     assert started["named"] == [] and started["started"] is True
+    assert started["draft"]["companies"]["named"] == []
     assert await _followed(db_session, WALLED)
+
+
+async def test_a_replayed_start_answers_under_the_sharing_the_person_has_now(engine, api_client, db_session):
+    await _deciding(api_client)
+    _data(*await _patch(api_client, companies=["stripe"]))
+    first = _data(*await _start(api_client, key="idk_setup_replay"))
+    assert [item["slug"] for item in first["named"]] == ["stripe"]
+    await set_agent_access(db_session, AgentAccessConfig(
+        enabled=True, allow_writes=True, categories={"public_posting": "not_shared"},
+    ))
+    await db_session.commit()
+    replay = _data(*await _start(api_client, key="idk_setup_replay"))
+    assert replay["started"] is True
+    assert replay["named"] == [] and replay["draft"]["companies"]["named"] == []
+
+
+async def test_a_set_records_the_agreement_text_the_person_was_shown(engine, api_client, db_session):
+    """Naming every walled company of the list leaves the set needing only
+    the directed sites' agreement once those are followed; the set's
+    companies still record the text the person agreed to, not a text worked
+    out after."""
+    walled = ["google", "google-deepmind", "wise", "tsmc"]
+    await _deciding(api_client)
+    _data(*await _patch(api_client, companies=walled, company_set="listed"))
+    plan = _data(*await _start(api_client, dry_run=True))
+    set_text = plan["agreements"][0]
+    assert set_text == set_agreement_text("listed", walled=True, directed=True)
+    _data(*await _start(api_client, agreements=plan["agreements"]))
+    db_session.expire_all()
+    row = await db_session.scalar(select(TrackedCompany).where(TrackedCompany.slug == "salesforce"))
+    assert row is not None and row.enabled and row.consent_text == set_text
 
 
 async def test_a_named_slug_no_company_has_is_refused(engine, api_client, db_session):
     error = _refused(*await _patch(api_client, companies=["no-such-company-at-all"]), "invalid_input")
     assert error["details"]["unknown"] == ["no-such-company-at-all"]
+    assert (await _draft(db_session)).companies is None
+
+
+async def test_a_company_whose_site_cannot_be_read_is_refused_when_named(engine, api_client, db_session):
+    """Meta is on the lists but its careers site cannot be read, so it can
+    never be followed: naming it is refused at once, not at the start."""
+    error = _refused(*await _patch(api_client, companies=["stripe", "meta"]), "invalid_input")
+    assert error["details"]["unknown"] == ["meta"]
     assert (await _draft(db_session)).companies is None
 
 
@@ -419,12 +646,34 @@ async def test_top_picks_hears_what_first_setup_learned(engine, api_client, db_s
     response = await api_client.get(f"{PREFIX}/picks/status", headers=HOST)
     heard = _data(response, response.json())["known"]["first_setup"]
     assert heard == {
+        "started": False,
         "places_answered": True,
         "work_modes": ["remote", "hybrid"],
         "pay_answered": True,
+        "companies_answered": True,
         "companies_named": ["stripe"],
         "said": [{"about": "situation", "text": "Left my last job in March."}],
     }
+    _data(*await _start(api_client))
+    response = await api_client.get(f"{PREFIX}/picks/status", headers=HOST)
+    assert _data(response, response.json())["known"]["first_setup"]["started"] is True
+
+
+async def test_top_picks_tells_a_question_left_open_from_one_answered(engine, api_client, db_session):
+    """A place with nothing said about remote, hybrid or on-site leaves the
+    place question open, and so does a companies question never asked; "any"
+    work mode and a set with nobody named are answers."""
+    _data(*await _patch(api_client, places=["London"]))
+    response = await api_client.get(f"{PREFIX}/picks/status", headers=HOST)
+    heard = _data(response, response.json())["known"]["first_setup"]
+    assert (heard["started"], heard["places_answered"], heard["work_modes"]) == (False, False, None)
+    assert (heard["companies_answered"], heard["companies_named"]) == (False, [])
+
+    _data(*await _patch(api_client, work_modes=["all"], company_set="listed"))
+    response = await api_client.get(f"{PREFIX}/picks/status", headers=HOST)
+    heard = _data(response, response.json())["known"]["first_setup"]
+    assert heard["places_answered"] is True and sorted(heard["work_modes"]) == ["hybrid", "onsite", "remote"]
+    assert (heard["companies_answered"], heard["companies_named"]) == (True, [])
 
 
 async def test_the_app_reads_the_draft_and_the_assistant_that_called_last(engine, api_client, db_session):

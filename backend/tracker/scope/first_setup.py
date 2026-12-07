@@ -19,19 +19,28 @@ once, on the person's yes, and only while the Board has no saved filters:
 `board_configured` is that test, and it is the app's own test for an install
 that is still in setup (`GET /api/profile`'s `scope_configured`), so the
 assistant's way in closes exactly when the hand-made one does.
+
+`lock` serialises the draft and that test with every Board save: a patch reads,
+merges and writes the draft under it, and a start checks the Board and writes
+it under it, so two chats never lose each other's answers and never both start.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tracker.platform.locks import advisory_xact_lock
 from tracker.settings_store import get_setting_dict, scope_configured, set_setting_dict
 
 FIRST_SETUP_KEY = "first_setup"
+#: Held by every first setup write and every Board save, to the end of its transaction.
+FIRST_SETUP_LOCK_KEY = 91255
 
 Answer = Literal["track", "level", "places", "discipline", "world", "pay_floor", "companies"]
 #: The seven answers, in the order the radar narrows and the walk asks.
@@ -121,6 +130,18 @@ class Draft(BaseModel):
 
     def unanswered(self) -> tuple[Answer, ...]:
         return tuple(answer for answer in ANSWERS if getattr(self, answer) is None)
+
+    def revision(self) -> str:
+        """A digest of the seven answers: the same answers, the same revision.
+        A start names the revision the person approved, so a draft changed
+        since is never started unseen."""
+        answers = {answer: self.model_dump(mode="json")[answer] for answer in ANSWERS}
+        return hashlib.sha256(json.dumps(answers, sort_keys=True).encode()).hexdigest()[:16]
+
+
+async def lock(session: AsyncSession) -> None:
+    """Take first setup's lock until the transaction ends."""
+    await advisory_xact_lock(session, FIRST_SETUP_LOCK_KEY)
 
 
 async def read(session: AsyncSession) -> Draft:

@@ -721,6 +721,21 @@ def check_set_agreement(plan: SetPlan, given: str | None) -> list[_Agreed]:
     return [_Agreed(slug, plan.agreement, AGREEMENT_LOCALE, True) for slug in plan.needing]
 
 
+def set_agreed(plan: SetPlan, shown: str | None) -> list[_Agreed]:
+    """The agreements a set's follow records when the person already agreed
+    to `shown`, the text of an earlier plan of the same set that covered at
+    least these companies: each records the text they saw, never a text the
+    plan worked out since."""
+    if not plan.needing:
+        return []
+    if shown is None:
+        raise OperationError(
+            "approval_required", "Following this set needs the person's agreement.",
+            details={"set": plan.company_set, "agreement": plan.agreement},
+        )
+    return [_Agreed(slug, shown, AGREEMENT_LOCALE, True) for slug in plan.needing]
+
+
 class CompanySetInput(Shape):
     set: CompanySet = Field(
         description=(

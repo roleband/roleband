@@ -48,6 +48,9 @@ class _Session:
         return AppSetting(key=key, value=value) if value is not None else None
 
     async def execute(self, stmt, params=None):
+        # A Board save first waits for any first setup under way.
+        if "pg_advisory_xact_lock" in str(stmt):
+            return None
         compiled = stmt.compile()
         self.rows[compiled.params["key"]] = compiled.params["value"]
         return Upserted(stmt)

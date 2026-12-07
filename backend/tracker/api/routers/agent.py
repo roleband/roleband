@@ -9,7 +9,6 @@ that dispatches by name.
 
 from __future__ import annotations
 
-from collections.abc import Awaitable
 from datetime import UTC, datetime
 from functools import partial
 from typing import Annotated, Any, Literal
@@ -60,7 +59,7 @@ from tracker.agents.operations.meta import (
     StatusResult,
 )
 from tracker.agents.operations.outcomes import CONTRACT_VERSION
-from tracker.agents.operations.policy import availability, withheld
+from tracker.agents.operations.policy import acts, availability, withheld
 from tracker.agents.receipts import RevisionConflict
 from tracker.api import job_requests, scan_requests
 from tracker.api.agent_operations import (
@@ -214,15 +213,25 @@ async def radar_setup_start(
                 details={"reason": "scope_refused", "detail": refused.detail},
             ) from None
 
-    def run() -> Awaitable[first_setup.StartResult]:
-        return first_setup.start(
-            op.session, params, write_board=write_board, outcome=outcome, postings=op.shares("public_posting"),
+    async def run() -> first_setup.StartResult:
+        result = await first_setup.start(
+            op.session, params, write_board=write_board, outcome=outcome,
+            collecting=acts(op.switches, "controlling_collection"),
         )
+        if result.started:
+            # In the start's own transaction, so a receipt that says the first
+            # scan was asked for never outlives the request it names.
+            await scan_requests.ring(op.session, requested_by=scan_requests.FIRST_SCAN)
+        return result
+
+    def answered(result: Any) -> first_setup.StartResult:
+        # Fresh or replayed, under the sharing the person has now.
+        return first_setup.shown(result, postings=op.shares("public_posting"))
 
     if params.dry_run:
         # Saves nothing, so it keeps no receipt and lists as a read.
-        return op.ok(await run())
-    envelope = await op.write(run, described=first_setup.StartActivity())
+        return op.ok(answered(await run()))
+    envelope = await op.write(run, shown=answered, described=first_setup.StartActivity())
     if outcome.promotion is not None:
         # After the commit, as the walk's Start: the follow-up of what the
         # save promoted, the scans the follows ask for, and the first scan.
@@ -233,7 +242,6 @@ async def radar_setup_start(
             ])
         # A directory the set followed is read by `after_board_scope`, which
         # rings it for any saved radar that follows it.
-        await scan_requests.ring(op.session, requested_by=scan_requests.FIRST_SCAN)
         await op.session.commit()
     return envelope
 

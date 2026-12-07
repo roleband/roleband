@@ -155,14 +155,19 @@ class SaidBefore(Shape):
 
 class KnownFromFirstSetup(Shape):
     """What the person told their assistant in first setup, so this setup
-    asks none of it again."""
+    asks none of it again. Set as soon as one answer or remark is saved, so a
+    setup that stopped part way is used too; `started` says it ended in the chat."""
 
-    #: The place question was answered: where, and whether they would move.
+    #: First setup ended in the chat: the assistant started the radar.
+    started: bool
+    #: The place question was answered: where, and remote, hybrid or on-site.
     places_answered: bool
     #: Remote, hybrid or on-site, as said; null when nothing was said.
     work_modes: list[str] | None = Field(json_schema_extra=_CODE)
     #: The pay question was answered, a declined number included.
     pay_answered: bool
+    #: The companies question was answered, naming none included.
+    companies_answered: bool
     #: Companies the person named, as slugs.
     companies_named: list[str] = Field(json_schema_extra=_IDENTIFIER)
     #: Said in passing, kept for the step it belongs to, in their words.
@@ -876,9 +881,11 @@ def _from_first_setup(draft: first_setup_store.Draft) -> KnownFromFirstSetup | N
     if not draft.saved() and not draft.said:
         return None
     return KnownFromFirstSetup(
-        places_answered=draft.places is not None,
+        started=draft.started_at is not None,
+        places_answered=draft.places is not None and draft.places.work_modes is not None,
         work_modes=list(draft.places.work_modes) if draft.places and draft.places.work_modes is not None else None,
         pay_answered=draft.pay_floor is not None,
+        companies_answered=draft.companies is not None,
         companies_named=list(draft.companies.named) if draft.companies else [],
         said=[SaidBefore(about=item.about, text=item.text) for item in draft.said],
     )

@@ -274,11 +274,15 @@ place is meant when two share a name. `radar.start` is the one commit, after
 the person approves the radar in the chat: it writes the Board's filters and
 the pay floor as the walk's Start does, follows the companies the person named
 and the set they chose, and asks for the first scan; `dry_run` answers what it
-would do and every agreement text it needs. All three write under
-`tuning_radar`. An assistant sets the Board's filters only this once: every
-first setup write answers `setup_finished` (exit status 4) once the Board has
-saved filters, by either way of setting up, and a call that names a routine run
-answers `needs_the_person`
+would do, every agreement text it needs and the draft's `revision`. A start
+names that revision in `if_revision`, so it writes only the radar the person
+said yes to: a draft changed since answers `revision_conflict` (exit status 6),
+and is shown again. All three write under `tuning_radar`, and a start that
+would follow a company also needs `controlling_collection`. An assistant sets
+the Board's filters only this once: every first setup write answers
+`setup_finished` (exit status 4) once the Board has saved filters, by either
+way of setting up, checked under a lock every Board save takes too, and a call
+that names a routine run answers `needs_the_person`
 ([decision 0045](decisions/0045-an-assistant-sets-the-radar-once-at-first-setup.md)).
 `picks.status` hands what first setup heard to Top picks in
 `known.first_setup`, so its setup asks none of it again.

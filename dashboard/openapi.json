@@ -23563,8 +23563,12 @@
    },
    "KnownFromFirstSetup": {
     "additionalProperties": false,
-    "description": "What the person told their assistant in first setup, so this setup\nasks none of it again.",
+    "description": "What the person told their assistant in first setup, so this setup\nasks none of it again. Set as soon as one answer or remark is saved, so a\nsetup that stopped part way is used too; `started` says it ended in the chat.",
     "properties": {
+     "companies_answered": {
+      "title": "Companies Answered",
+      "type": "boolean"
+     },
      "companies_named": {
       "items": {
        "type": "string"
@@ -23588,6 +23592,10 @@
       "title": "Said",
       "type": "array"
      },
+     "started": {
+      "title": "Started",
+      "type": "boolean"
+     },
      "work_modes": {
       "anyOf": [
        {
@@ -23605,9 +23613,11 @@
      }
     },
     "required": [
+     "started",
      "places_answered",
      "work_modes",
      "pay_answered",
+     "companies_answered",
      "companies_named",
      "said"
     ],
@@ -35998,6 +36008,11 @@
       "title": "Next Actions",
       "type": "array"
      },
+     "revision": {
+      "title": "Revision",
+      "type": "string",
+      "x-text": "identifier"
+     },
      "said": {
       "items": {
        "$ref": "#/components/schemas/SaidView"
@@ -36033,7 +36048,8 @@
      "next",
      "draft",
      "said",
-     "can_start"
+     "can_start",
+     "revision"
     ],
     "title": "RadarStatus",
     "type": "object"
@@ -42710,6 +42726,11 @@
       ],
       "title": "Open Roles"
      },
+     "revision": {
+      "title": "Revision",
+      "type": "string",
+      "x-text": "identifier"
+     },
      "started": {
       "title": "Started",
       "type": "boolean"
@@ -42723,7 +42744,8 @@
      "named",
      "directory",
      "agreements",
-     "first_scan"
+     "first_scan",
+     "revision"
     ],
     "title": "StartResult",
     "type": "object"
@@ -52334,6 +52356,20 @@
           "description": "Answer what starting would write and the agreements it needs, and save nothing.",
           "title": "Dry Run",
           "type": "boolean"
+         },
+         "if_revision": {
+          "anyOf": [
+           {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "The dry run's `revision`: the radar the person said yes to. Required to start.",
+          "title": "If Revision"
          },
          "run": {
           "anyOf": [

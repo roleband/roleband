@@ -51,6 +51,7 @@ from tracker.db.repo import apply_saved_scope_to_jobs
 from tracker.levels import LEVELS
 from tracker.platform.locks import advisory_unlock, try_advisory_lock
 from tracker.profiles import prices as price_store
+from tracker.scope import first_setup as first_setup_store
 from tracker.scope.axes import AxesRequest, SavedAxes, ScopeInputError, write_scope_axes
 from tracker.scope.catalog import build_scope_catalog
 from tracker.scope.places import search_places
@@ -377,7 +378,11 @@ async def write_board_scope(session: AsyncSession, payload: SettingsPayload) -> 
     """The settings save up to its commit: the axes, the persona's passengers,
     the re-projection and the promotion. Commits nothing, so a caller can
     commit it with other writes; `after_board_scope` runs once it has.
-    Returns the save's answer and what it promoted."""
+    Returns the save's answer and what it promoted.
+
+    Takes first setup's lock first, as an assistant's start does, so a save
+    by hand and a start never interleave."""
+    await first_setup_store.lock(session)
     saved = await _write_scope_axes(session, payload)
     # Every persona passenger this endpoint carries, collected and written ONCE:
     # one read and one write of the persona row, whichever passengers came.

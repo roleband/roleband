@@ -24,17 +24,22 @@ companies followed and the first scan, which that rule rules out.
   the Board's filters and the pay floor from it as the walk's Start does,
   follows the companies the person named and the set they chose, and asks for
   the first scan, in one commit. The assistant shows the radar as a table in
-  the chat first, and starts only after the person's yes.
+  the chat first, and starts only after the person's yes. The start names the
+  revision of the draft it showed, and the engine refuses it when the draft
+  has changed since, so a radar nobody saw is never started.
 - **The engine holds the "once".** Every first setup write answers
   `setup_finished` once the Board has saved filters, however they were saved:
   by `radar.start`, by the walk, or by the person editing the Board later. The
   test is the app's own test for an install still in setup
   (`scope_configured`), so the assistant's way in closes exactly when the
-  hand-made one does. A call that names a routine run answers
-  `needs_the_person`: a scheduled task never sets up a radar.
+  hand-made one does. The check and every Board save take one lock, so two
+  chats, or a chat and the walk, never both start. A call that names a
+  routine run answers `needs_the_person`: a scheduled task never sets up a
+  radar.
 - **No new switch.** The writes sit under the groups that already govern them:
   the draft and the start under `tuning_radar`, the companies they follow
-  under the rules of `controlling_collection`. Every agreement a company or a
+  under the rules of `controlling_collection`: with that group off, a start
+  that would follow a company is refused. Every agreement a company or a
   set needs is shown to the person word for word and sent back only after
   their yes.
 - **The draft carries forward to top picks.** What the person said that
