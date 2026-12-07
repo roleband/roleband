@@ -96,6 +96,12 @@ know fails with exit 2 and names the lookup; a place two cities share fails
 with `error.details.names`, the candidates: ask which they mean, then send its
 `value`.
 
+A place goes by the name the person said: a city such as "Berlin", a
+country, a region, or "EU" for the countries of the European Union. The
+`--kind location` lookup lists countries and regions only, so a city or the EU
+missing from it is still a place: send its name. Never send a wider place than
+the one they named; a name that fails is asked about, not widened.
+
 Keep in `--said` what belongs to a later top picks step, in the person's
 words: a firm no (`rules`), a place they left and why (`situation`), the job
 they would say yes to (`bar`), a company they would never join (`targets`).

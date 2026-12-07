@@ -489,3 +489,31 @@ def test_top_picks_skips_what_first_setup_asked_and_asks_what_it_did_not():
     assert _first_setup_faults(whole) == ["the move question is skipped", "the remote-or-office question is asked again"]
     renumbered = TOP_PICKS_SETUP.replace("skip step 3", "skip step 5")
     assert _first_setup_faults(renumbered) == ["the pay question is asked again"]
+
+
+def _place_faults(text: str) -> list[str]:
+    """What keeps an assistant from saving the place the person named."""
+    saving = _words(_section(text, "## Saving as you go"))
+    faults = []
+    if "A place goes by the name the person said" not in saving:
+        faults.append("places are not sent by name")
+    if "Never send a wider place than the one they named" not in saving:
+        faults.append("a place may be widened")
+    return faults
+
+
+def test_a_place_is_sent_by_the_persons_name_and_never_widened():
+    # The location lookup lists no cities and no unions: an assistant that
+    # takes it for the whole list turns "the EU" into all of Europe.
+    assert _place_faults(SKILL) == []
+    section = _section(SKILL, "## Saving as you go")
+    start = section.index("A place goes by the name")
+    looser = SKILL.replace(section, section[:start])
+    assert _place_faults(looser) == ["places are not sent by name", "a place may be widened"]
+
+
+def place_examples() -> list[str]:
+    """The place names the skill shows as examples of what to send."""
+    section = _section(SKILL, "## Saving as you go")
+    paragraph = section[section.index("A place goes by the name"):].split("\n\n")[0]
+    return re.findall(r'"([^"]+)"', paragraph)
