@@ -28,8 +28,9 @@ from typing import Any
 import pytest
 import pytest_asyncio
 from sqlalchemy import select, text
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
+from tests.barriers import until_waiting
 from tracker.agents.config import AgentAccessConfig, set_agent_access
 from tracker.agents.operations import first_setup as first_setup_ops
 from tracker.agents.operations.following import agreement_text, set_agreement_text
@@ -377,26 +378,29 @@ async def test_the_same_answers_keep_the_same_revision(engine, api_client, db_se
 
 
 class _Meet:
-    """Holds each caller until `parties` have arrived, or `wait` seconds
-    passed: two requests that can both get here meet, and one held back by
-    a lock goes on alone."""
+    """Holds each caller until `parties` have arrived, or until a session
+    waits on a lock: two requests that can both get here meet, and one held
+    back by a lock lets the other go on alone. Postgres's lock queue says
+    which, never a timer (tests/barriers.py)."""
 
-    def __init__(self, parties: int = 2, wait: float = 1.5) -> None:
-        self.parties, self.wait, self.arrived = parties, wait, 0
+    def __init__(self, engine: AsyncEngine, parties: int = 2) -> None:
+        self.engine, self.parties, self.arrived = engine, parties, 0
         self.all_here = asyncio.Event()
 
     async def __call__(self) -> None:
         self.arrived += 1
         if self.arrived >= self.parties:
             self.all_here.set()
+            return
+        meeting = asyncio.ensure_future(self.all_here.wait())
         try:
-            await asyncio.wait_for(self.all_here.wait(), self.wait)
-        except TimeoutError:
-            pass
+            await until_waiting(self.engine, meeting)
+        finally:
+            meeting.cancel()
 
 
 async def test_two_chats_patching_at_once_both_keep_their_answer(engine, api_client, db_session, monkeypatch):
-    meet = _Meet()
+    meet = _Meet(db_session.bind)
     real = first_setup_ops.patched
 
     async def patched(session, draft, params):
@@ -419,7 +423,7 @@ async def test_two_chats_patching_at_once_both_keep_their_answer(engine, api_cli
 
 async def test_two_starts_at_once_set_the_radar_once(engine, api_client, db_session, monkeypatch):
     await _deciding(api_client)
-    meet = _Meet()
+    meet = _Meet(db_session.bind)
     real = first_setup_ops._named_needs
 
     async def named_needs(session, slugs):
@@ -442,8 +446,8 @@ async def test_a_board_save_by_hand_waits_for_first_setups_lock(engine, api_clie
         save = asyncio.create_task(api_client.put("/api/settings", json={
             "enabled_role_groups": [], "enabled_seniority_bands": ["senior"], "enabled_location_groups": ["uk"],
         }))
-        await asyncio.sleep(0.5)
-        assert not save.done()
+        await until_waiting(db_session.bind, save)
+        assert not save.done(), "the save ran while first setup held its lock"
         await holder.commit()
     assert (await save).status_code == 200
 
