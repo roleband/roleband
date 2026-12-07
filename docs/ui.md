@@ -1250,9 +1250,10 @@ among them, and opens on the first step they leave open.
 **The assistant screen** (`/welcome/assistant`) is the
 [Onboarding](#onboarding) pattern with two steps: one sentence to say, then the
 first scan. Its picture is every company within reach (the welcome's figure
-over the field of dots), an arrow, and the radar card: a funnel with the walk's
-five step names, the same width and height as the field. It reads
-`GET /api/setup/state` and assistant access again while the window is visible,
+over the field of dots), an arrow, and the radar card: the walk's radar pyramid
+in its funnel drawing (the layers alone) beside the five step names, the same
+width and height as the field. It reads `GET /api/setup/state` and assistant
+access again while the window is visible,
 and `firstSetup/setupView.ts` decides what it shows:
 
 - **First.** Nothing saved and no assistant at setup: the sentence that

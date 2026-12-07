@@ -289,50 +289,6 @@
   background: var(--app-surface-subtle);
 }
 
-/* ---- the funnel --------------------------------------------------------- */
-
-.setup-funnel {
-  display: block;
-  width: 192px;
-  height: 184px;
-  overflow: visible;
-}
-
-.setup-funnel.is-small {
-  width: 76px;
-  height: auto;
-}
-
-.setup-funnel polygon {
-  stroke-width: 1;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
-}
-
-/* A level before its answer: a dashed outline. */
-.setup-funnel-open {
-  fill: var(--app-surface-subtle);
-  stroke: var(--app-border-strong);
-  stroke-dasharray: 3 3;
-}
-
-.setup-funnel.is-small .setup-funnel-open {
-  fill: none;
-  stroke: var(--app-decor);
-  stroke-dasharray: 2 2;
-}
-
-/* Its answer saved, the level fills. */
-.setup-funnel-fill {
-  stroke: var(--app-action-line);
-  opacity: 0;
-  transition: opacity var(--app-duration-slow) var(--app-ease);
-}
-
-.setup-funnel-layer.is-filled .setup-funnel-fill {
-  opacity: 1;
-}
-
 /* ---- the assistant screen ---------------------------------------------- */
 
 /* The field and the card are one size; the progress line takes the
@@ -407,7 +363,7 @@
   display: grid;
 }
 
-.setup-radar-body > .setup-funnel,
+.setup-radar-body > .walk-pyramid-funnel,
 .setup-radar-levels {
   grid-area: 1 / 1;
 }
@@ -486,7 +442,6 @@
 @media (prefers-reduced-motion: reduce) {
   .setup-door,
   .setup-door-title > svg,
-  .setup-funnel-fill,
   .setup-radar,
   .setup-radar-name,
   .setup-radar-tip {
@@ -499,28 +454,17 @@
   }
 }
 
-/* Contrast themes repaint backgrounds, which would blank the bars and the
-   funnel: they keep their shape in system colours (docs/ui.md › Forced
+/* Contrast themes repaint backgrounds, which would blank the bars: they keep their shape in system colours (docs/ui.md › Forced
    colours). */
 @media (forced-colors: active) {
   .setup-bar,
-  .setup-walk-tabs > i,
-  .setup-funnel {
+  .setup-walk-tabs > i {
     forced-color-adjust: none;
   }
 
   .setup-bar,
   .setup-walk-tabs > i {
     background: CanvasText;
-  }
-
-  .setup-funnel-open {
-    fill: Canvas;
-    stroke: CanvasText;
-  }
-
-  .setup-funnel-fill {
-    fill: Highlight;
   }
 
   .panel.setup-radar.is-lit {

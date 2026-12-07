@@ -68,8 +68,8 @@ import { AssistantMark, Button, CopyField, Icon, Msg } from "../../../ui";
 import { keepSetupStash } from "../setupStash";
 import { useSetupZoom } from "../setupZoom";
 import { SHARING_REVIEW } from "../sharingReview";
+import { RadarPyramid } from "../walk/RadarPyramid";
 import { STEPS } from "../walk/walkSteps";
-import { FunnelShape } from "./FunnelShape";
 import { draftCities, handOff, radarValues } from "./handOff";
 import {
   ANSWERS,
@@ -279,7 +279,7 @@ function WalkDrawing({ done }: { done: number }) {
           <span className="setup-walk-cells"><i className="is-lit" /><i /><i /><i /></span>
           <span className="setup-walk-foot"><i /><i className="is-go" /></span>
         </span>
-        <FunnelShape filled={FUNNEL.map((_, i) => i < Math.max(done, 1))} small />
+        <RadarPyramid funnel={FUNNEL.map((_, i) => i < Math.max(done, 1))} small />
       </span>
     </span>
   );
@@ -485,7 +485,7 @@ function RadarCard({ saved, values, lit }: {
         <span className="eyebrow setup-radar-label" id={`${id}-label`}>{profileSetupRadarCard()}</span>
       </div>
       <div className="setup-radar-body">
-        <FunnelShape filled={filled} />
+        <RadarPyramid funnel={filled} />
         <ul className="setup-radar-levels" aria-labelledby={`${id}-label`}>
           {FUNNEL.map((level, i) => {
             const name = STEPS.find((step) => step.id === level.step)?.label ?? level.step;
