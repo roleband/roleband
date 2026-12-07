@@ -1,12 +1,12 @@
 import { createHash, createHmac, webcrypto } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const secret = "a7".repeat(32);
+const keyHex = "a7".repeat(32);
 const keyId = "b4".repeat(16);
 const ticket = "c5".repeat(32);
 const storage = "roleband.local-session";
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
-const mac = (value: string) => createHmac("sha256", Buffer.from(secret, "hex")).update(value).digest("hex");
+const mac = (value: string) => createHmac("sha256", Buffer.from(keyHex, "hex")).update(value).digest("hex");
 
 /** Opens the tab the way the app does, so the session is stored by the code under test. */
 function enterThroughHandoff(): void {
@@ -14,7 +14,7 @@ function enterThroughHandoff(): void {
 }
 
 function exchanged(): Response {
-  return new Response(JSON.stringify({ key_id: keyId, secret, origin: window.location.origin }));
+  return new Response(JSON.stringify({ key_id: keyId, secret: keyHex, origin: window.location.origin }));
 }
 
 /** The engine's answer to a request without a key, or with one it does not know. */
@@ -87,10 +87,10 @@ describe("local browser authentication", () => {
         expect(JSON.parse(init!.body as string)).toEqual({ ticket });
         expect(init!.redirect).toBe("error");
         expect(init!.credentials).toBe("omit");
-        return new Response(JSON.stringify({ key_id: keyId, secret, origin: window.location.origin }));
+        return new Response(JSON.stringify({ key_id: keyId, secret: keyHex, origin: window.location.origin }));
       }
       const authorization = new Headers(init?.headers).get("Authorization")!;
-      expect(authorization).not.toContain(secret);
+      expect(authorization).not.toContain(keyHex);
       const [id, stamp, nonce, signed] = authorization.slice("RoleBand ".length).split(":");
       expect(id).toBe(keyId);
       expect(nonces.has(nonce!)).toBe(false);
@@ -115,7 +115,7 @@ describe("local browser authentication", () => {
   });
 
   it("signs the exact Unicode JSON body and forwards cancellation", async () => {
-    window.sessionStorage.setItem(storage, JSON.stringify({ key_id: keyId, secret, origin: window.location.origin }));
+    window.sessionStorage.setItem(storage, JSON.stringify({ key_id: keyId, secret: keyHex, origin: window.location.origin }));
     const body = JSON.stringify({ value: "你好, café" });
     const controller = new AbortController();
     vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
@@ -133,7 +133,7 @@ describe("local browser authentication", () => {
   });
 
   it.each(["missing", "altered-body"])("refuses a %s response and holds the refusal without unsigned retries", async (failure) => {
-    window.sessionStorage.setItem(storage, JSON.stringify({ key_id: keyId, secret, origin: window.location.origin }));
+    window.sessionStorage.setItem(storage, JSON.stringify({ key_id: keyId, secret: keyHex, origin: window.location.origin }));
     const network = vi.fn(async (_url: string, init: RequestInit) => {
       const authorization = new Headers(init.headers).get("Authorization")!;
       const headers: Record<string, string> = failure === "missing" ? {} : { "X-RoleBand-Proof": mac(`response-v1\n${authorization}\n200\n${digest('{"sentinel":"private"}')}`) };
@@ -151,7 +151,7 @@ describe("local browser authentication", () => {
   });
 
   it("keeps the key and the tab open when a signed request gets no answer, as when it is redirected", async () => {
-    window.sessionStorage.setItem(storage, JSON.stringify({ key_id: keyId, secret, origin: window.location.origin }));
+    window.sessionStorage.setItem(storage, JSON.stringify({ key_id: keyId, secret: keyHex, origin: window.location.origin }));
     // `redirect: "error"` makes the browser reject a redirect as a network failure.
     const network = vi.fn(async (_url: string, init: RequestInit) => {
       if (init.redirect === "error") throw new TypeError("Failed to fetch");
@@ -484,7 +484,7 @@ ${digest("{}")}`) } }));
     ["upper case", "C5".repeat(32)],
     ["short", "c5".repeat(31)],
   ])("drops a handoff that is %s from the address and keeps the key the tab holds", async (_case, malformed) => {
-    window.sessionStorage.setItem(storage, JSON.stringify({ key_id: keyId, secret, origin: window.location.origin }));
+    window.sessionStorage.setItem(storage, JSON.stringify({ key_id: keyId, secret: keyHex, origin: window.location.origin }));
     const offered: string[] = [];
     vi.stubGlobal("fetch", engine(offered));
     const { engineLocked, localFetch } = await import("./localAuthentication");
@@ -594,7 +594,7 @@ ${digest("{}")}`) } }));
   });
 
   it("fails a request whose answer is larger than the transport bound, without locking the tab", async () => {
-    window.sessionStorage.setItem(storage, JSON.stringify({ key_id: keyId, secret, origin: window.location.origin }));
+    window.sessionStorage.setItem(storage, JSON.stringify({ key_id: keyId, secret: keyHex, origin: window.location.origin }));
     const body = new Uint8Array(16 * 1024 * 1024 + 1);
     vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
       const authorization = new Headers(init.headers).get("Authorization")!;
@@ -607,7 +607,7 @@ ${digest("{}")}`) } }));
   });
 
   it("refuses to send credentials to another origin", async () => {
-    window.sessionStorage.setItem(storage, JSON.stringify({ key_id: keyId, secret, origin: window.location.origin }));
+    window.sessionStorage.setItem(storage, JSON.stringify({ key_id: keyId, secret: keyHex, origin: window.location.origin }));
     const network = vi.fn();
     vi.stubGlobal("fetch", network);
     const { localFetch } = await import("./localAuthentication");
@@ -647,7 +647,7 @@ ${digest("{}")}`) } }));
   });
 
   it.each([
-    ["another origin", JSON.stringify({ key_id: keyId, secret, origin: "http://outside.invalid" })],
+    ["another origin", JSON.stringify({ key_id: keyId, secret: keyHex, origin: "http://outside.invalid" })],
     ["damaged", "{not json"],
   ])("drops a stored session from %s and sends unsigned", async (_case, stored) => {
     window.sessionStorage.setItem(storage, stored);

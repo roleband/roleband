@@ -5,13 +5,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
    failure to authenticate an answer is a failure a retry may fix. Requests go through the real
    localAuthentication, against an engine stand-in that signs and proves like the real one. */
 
-const secret = "a7".repeat(32);
+const keyHex = "a7".repeat(32);
 const keyId = "b4".repeat(16);
 const ticket = "c5".repeat(32);
 const storage = "roleband.local-session";
 const digest = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
-const mac = (value: string) => createHmac("sha256", Buffer.from(secret, "hex")).update(value).digest("hex");
-const session = (key_id = keyId, key = secret) => JSON.stringify({ key_id, secret: key, origin: window.location.origin });
+const mac = (value: string) => createHmac("sha256", Buffer.from(keyHex, "hex")).update(value).digest("hex");
+const session = (key_id = keyId, key = keyHex) => JSON.stringify({ key_id, secret: key, origin: window.location.origin });
 
 function proven(authorization: string, body: string | Uint8Array<ArrayBuffer> = "{}"): Response {
   return new Response(body, { headers: { "X-RoleBand-Proof": mac(`response-v1\n${authorization}\n200\n${digest(body)}`) } });
