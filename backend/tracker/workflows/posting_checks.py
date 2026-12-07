@@ -319,9 +319,17 @@ async def _ask(
     breaker_pool: BreakerPool,
 ) -> dict[int, PostingAnswer]:
     """One company's postings, asked about behind the shared pacer. Never
-    raises: an exception of ours (a transport error after retries, an open
-    circuit, a body we could not read) is an answer we did not get, which is
-    UNKNOWN for every posting in the batch and touches no streak."""
+    raises: an exception that reaches here (a body we could not read, a route
+    the adapter does not survive) is an answer we did not get, which is UNKNOWN
+    for every posting of the batch and touches no streak.
+
+    The pacer's own two refusals do not reach here. An open circuit and a
+    passed deadline end the read inside the adapter
+    (`BaseAdapter.check_one_by_one`), which answers with what it had already
+    collected and leaves the postings it never sent for out: a company with
+    fifteen tracked postings whose circuit opens on the twelfth keeps eleven
+    provider answers instead of throwing them away and asking again next pass.
+    """
     try:
         adapter = build_adapter(
             target.slug,

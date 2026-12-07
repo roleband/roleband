@@ -19,6 +19,7 @@ Three semantics pinned here:
 
 from __future__ import annotations
 
+import asyncio
 from types import SimpleNamespace
 
 import httpx
@@ -479,6 +480,50 @@ async def test_an_empty_retry_after_is_no_retry_after_on_every_path(
     assert waits == [wait, wait]  # one retry per request
     assert breaker.failures == 2
     assert breaker.blocked is blocks
+
+
+@pytest.mark.asyncio
+async def test_a_refusal_says_whether_the_call_had_already_sent_a_request(monkeypatch):
+    """A caller that records one fact per thing it asked about cannot read the
+    refusal's own meaning from its type. The ordinary refusal precedes the
+    request; a half-open probe refused on its own retry does not, and reporting
+    it as a request never sent would lose the ask the backend did receive."""
+    clock = _Clock()
+    breaker = CircuitBreaker(threshold=1, scope="acme", cooldown_seconds=30, clock=clock)
+    _exhausted_request(breaker, status=None)
+
+    # Nothing sent: the circuit is open and its cooldown has not elapsed.
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200))) as c:
+        with pytest.raises(CircuitOpenError) as refused:
+            await request_with_retry(
+                c, "GET", "https://acme.test/", retry=RetryPolicy(), breaker=breaker
+            )
+    assert refused.value.attempted is False
+
+    # The cooldown has now elapsed, so the next call is admitted as the probe.
+    # Its 503 is retryable, and the wait outlives the probe's own time box, so
+    # the retry is refused after the probe's request has gone out.
+    clock.now = 31.0
+    asked: list[str] = []
+
+    async def advance_past_the_probe_box(seconds: float) -> None:
+        clock.now += 31.0
+
+    monkeypatch.setattr(asyncio, "sleep", advance_past_the_probe_box)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(str(request.url))
+        return httpx.Response(503, headers={"Retry-After": "1"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+        with pytest.raises(CircuitOpenError) as refused:
+            await request_with_retry(
+                c, "GET", "https://acme.test/",
+                retry=RetryPolicy(max_retries=2), breaker=breaker,
+            )
+
+    assert asked == ["https://acme.test/"], "the probe's own request was sent"
+    assert refused.value.attempted is True
 
 
 def test_a_stalled_probe_cannot_leave_the_breaker_permanently_permissive():
