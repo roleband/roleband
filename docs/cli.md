@@ -130,8 +130,8 @@ PowerShell or Command Prompt using the package's own Python; no system Python or
 shell profile is needed. Each invocation preserves the caller directory,
 environment selectors and input/output streams and returns the CLI's exit code.
 When it cannot start the client itself (the package's runtime or engine files are
-missing, its release identity cannot be read, the package names no one release or trial identity, or Windows
-refuses the process or its job), it exits 1, an internal error, with
+missing, the package names no one release or trial identity, or Windows refuses
+the process or its job), it exits 1, an internal error, with
 `roleband: <reason>` on standard error and nothing on standard output; it never
 exits 3, which callers retry.
 Concurrent commands stay independent. Ctrl+C ends a waiting command with exit
