@@ -18,7 +18,7 @@ import threading
 import time
 from dataclasses import replace
 from typing import Any
-from urllib.parse import quote, urlencode
+from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 from tracker.agents.operations.outcomes import EXPECTED_WORKSPACE_QUERY, compatible
 from tracker.cli import interrupt
@@ -220,8 +220,20 @@ def _send(context: Context, method: str, path: str, *, operation: str, deadline:
             proofs[0].encode("utf-8"), response_proof(discovery.secret, signed, response.status, reply).encode("ascii")
         ):
             raise ClientError("transport_unverified", "The listener did not authenticate as this engine.")
-    return _envelope(reply, status=response.status, content_type=response.getheader("Content-Type", ""),
-                     operation=operation, context=context)
+    envelope = _envelope(reply, status=response.status, content_type=response.getheader("Content-Type", ""),
+                         operation=operation, context=context)
+    if EXPECTED_WORKSPACE_QUERY in parse_qs(urlsplit(path).query) and _refuses_workspace_field(envelope):
+        # The write cannot succeed against this engine whatever else it refused, so
+        # the version gap leads; the engine's own errors stay in the details.
+        raise ClientError(
+            "contract_incompatible",
+            "The engine is older than this command and cannot check which workspace a write is for, "
+            "so it wrote nothing. If it is the app's engine, quit and reopen RoleBand; otherwise use "
+            "the roleband command of that engine's version. Then run the command again.",
+            details={"context": context.name, "field": EXPECTED_WORKSPACE_QUERY,
+                     "engine_errors": envelope["error"]["details"]["errors"]},
+        )
+    return envelope
 
 
 def _expire(sock: socket.socket, expired: threading.Event) -> None:
@@ -276,6 +288,25 @@ def _envelope(body: bytes, *, status: int, content_type: str, operation: str, co
     if envelope["ok"] is False and not _is_error(envelope.get("error")):
         raise incompatible
     return envelope
+
+
+def _refuses_workspace_field(envelope: dict[str, Any]) -> bool:
+    """Whether an engine refused a write for not knowing the expected-workspace field.
+
+    An engine from before that field validates every query field as operation
+    input and refuses an unknown one before any receipt or write, naming it in
+    the error's location. Those engines no longer change, so their reply is a
+    fixed shape to recognise."""
+    error = envelope.get("error")
+    if envelope["ok"] or not isinstance(error, dict) or error.get("code") != "invalid_input":
+        return False
+    problems = error.get("details", {}).get("errors")
+    return isinstance(problems, list) and any(
+        isinstance(problem, dict)
+        and problem.get("location") == [EXPECTED_WORKSPACE_QUERY]
+        and problem.get("type") == "extra_forbidden"
+        for problem in problems
+    )
 
 
 def _signature_required(reply: object) -> bool:

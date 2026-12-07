@@ -27,6 +27,21 @@ from tracker.cli.writes import IDEMPOTENCY_KEY_HEADER, send_write
 OPERATION = "pursuits.patch"
 PATH = "/api/agent/v1/pursuits/7"
 WORKSPACE = "ws_" + "a" * 32
+#: The error an engine from before the expected-workspace field answers a write
+#: carrying it with, as that engine's admission code builds it (HTTP 422).
+OLDER_ENGINE_ERROR = {
+    "code": "invalid_input", "message": "The input does not match the operation's schema.", "retryable": False,
+    "details": {"errors": [{"location": ["_roleband_workspace"], "type": "extra_forbidden"}]}, "next_actions": [],
+}
+#: The same engine refusing a field of the operation's own input instead.
+OTHER_FIELD_ERROR = {
+    **OLDER_ENGINE_ERROR, "details": {"errors": [{"location": ["notes"], "type": "extra_forbidden"}]},
+}
+#: The same engine refusing both at once.
+BOTH_FIELDS_ERROR = {
+    **OLDER_ENGINE_ERROR,
+    "details": {"errors": [*OTHER_FIELD_ERROR["details"]["errors"], *OLDER_ENGINE_ERROR["details"]["errors"]]},
+}
 
 
 @dataclass
@@ -41,7 +56,9 @@ class Seen:
 class Engine:
     """Answers each request with the next behaviour: `drop` closes the
     connection without a reply, `hold` answers only once the test is over, `ok`
-    answers a success envelope that names no key."""
+    answers a success envelope that names no key, `older` refuses as an engine
+    that does not know the expected-workspace field, `other` refuses another
+    field, and `both` refuses the two together."""
 
     behaviours: list[str]
     seen: list[Seen] = field(default_factory=list)
@@ -53,26 +70,33 @@ class Engine:
         engine = self
 
         class Handler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802 - http.server's name
+                engine.seen.append(Seen("GET", self.path, None, {}))
+                self._answer(engine.behaviours.pop(0) if engine.behaviours else "ok")
+
             def do_PATCH(self) -> None:  # noqa: N802 - http.server's name
                 length = int(self.headers.get("Content-Length", "0"))
                 body = json.loads(self.rfile.read(length))
                 engine.seen.append(Seen("PATCH", self.path, self.headers.get(IDEMPOTENCY_KEY_HEADER), body))
-                behaviour = engine.behaviours.pop(0) if engine.behaviours else "ok"
+                self._answer(engine.behaviours.pop(0) if engine.behaviours else "ok")
+
+            def _answer(self, behaviour: str) -> None:
                 if behaviour == "drop":
                     self.close_connection = True
                     self.connection.shutdown(2)
                     return
                 if behaviour == "hold":
                     engine.release.wait(30)
+                error = {"older": OLDER_ENGINE_ERROR, "other": OTHER_FIELD_ERROR, "both": BOTH_FIELDS_ERROR}.get(behaviour)
                 reply = json.dumps({
                     "contract_version": "1.0", "request_id": "req_stub", "workspace_id": WORKSPACE,
-                    "operation": OPERATION, "ok": True, "data": {"revision": 2},
+                    "operation": OPERATION, "ok": error is None, "data": None if error else {"revision": 2},
                     "meta": {"observed_at": "2026-11-15T10:00:00Z", "partial": False, "truncated": False,
                              "data_classes": []},
-                    "warnings": [], "error": None,
+                    "warnings": [], "error": error,
                 }).encode()
                 try:
-                    self.send_response(200)
+                    self.send_response(422 if error else 200)
                     self.send_header("Content-Type", "application/json")
                     self.send_header("Content-Length", str(len(reply)))
                     self.end_headers()
@@ -173,3 +197,44 @@ def test_an_input_json_cannot_carry_is_refused_with_its_key_before_sending(value
     assert raised.value.code == "invalid_arguments"
     assert re.fullmatch(r"idk_[0-9a-f]{32}", raised.value.idempotency_key or "")
     assert engine.seen == []
+
+
+def test_an_older_engine_refusing_the_workspace_field_says_to_reopen_the_app_and_is_not_resent():
+    with Engine(["older", "ok"]) as engine:
+        with pytest.raises(ClientError) as raised:
+            _send(engine)
+    error = raised.value
+    assert error.code == "contract_incompatible"
+    assert "older than this command" in error.message and "wrote nothing" in error.message
+    assert "reopen RoleBand" in error.message and "that engine's version" in error.message
+    assert error.details["field"] == "_roleband_workspace"
+    assert error.details["engine_errors"] == OLDER_ENGINE_ERROR["details"]["errors"]
+    (sent,) = engine.seen
+    assert error.details["idempotency_key"] == sent.key and error.details["workspace_id"] == WORKSPACE
+    assert error_envelope(OPERATION, error, request_id="req_test")["error"]["code"] == "contract_incompatible"
+
+
+def test_a_refusal_naming_other_fields_too_leads_with_the_version_gap_and_keeps_every_error():
+    # The older engine would refuse the write for the workspace field whatever else is fixed.
+    with Engine(["both"]) as engine:
+        with pytest.raises(ClientError) as raised:
+            _send(engine)
+    assert raised.value.code == "contract_incompatible"
+    assert raised.value.details["engine_errors"] == BOTH_FIELDS_ERROR["details"]["errors"]
+
+
+def test_a_refused_field_of_the_input_itself_stays_the_engines_own_answer():
+    with Engine(["other"]) as engine:
+        envelope = _send(engine)
+    assert envelope["ok"] is False
+    assert envelope["error"] == OTHER_FIELD_ERROR
+
+
+def test_the_same_refusal_to_a_request_that_did_not_carry_the_field_is_left_as_answered():
+    from tracker.cli import transport
+
+    with Engine(["older"]) as engine:
+        envelope = transport.send(engine.context, "GET", PATH, operation=OPERATION,
+                                  deadline=time.monotonic() + 5, request_id="req_test", user_agent="roleband/test")
+    assert engine.seen[0].path == PATH
+    assert envelope["error"] == OLDER_ENGINE_ERROR
