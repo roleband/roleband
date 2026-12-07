@@ -419,7 +419,7 @@ def _offer_faults(skill: str) -> list[str]:
     said = re.search(r'"(\*\*.+?)"', after)
     if said is None or "read every new role" not in said.group(1) or "the few that fit" not in said.group(1):
         faults.append("the offer does not say what the person gets")
-    elif "minute" in said.group(1):
+    elif re.search(r"\b(seconds?|minutes?|mins?|hours?|quick(ly)?|takes)\b", said.group(1), re.I):
         faults.append("the offer leads with what it costs")
     if "`roleband picks status --json`" not in after:
         faults.append("no hand-over to top picks")
@@ -486,6 +486,9 @@ def test_top_picks_is_offered_in_the_same_chat():
     timed = SKILL.replace("show you the few that\nfit.", "show you the few that\nfit. About five minutes.")
     assert timed != SKILL
     assert _offer_faults(timed) == ["the offer leads with what it costs"]
+    slow = SKILL.replace("show you the few that\nfit.", "show you the few that\nfit. This takes half an hour.")
+    assert slow != SKILL
+    assert _offer_faults(slow) == ["the offer leads with what it costs"]
     vague = SKILL.replace("I will read every new role and show you the few that\nfit.", "I will help.")
     assert vague != SKILL
     assert _offer_faults(vague) == ["the offer does not say what the person gets"]
