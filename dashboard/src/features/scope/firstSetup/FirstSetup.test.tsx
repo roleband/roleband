@@ -358,6 +358,30 @@ describe("setup in the assistant", () => {
     expect(said()).toBe(msg("profile-summary-step-any-role-that-fits"));
   });
 
+  it("keeps the footnote only until the conversation is under way, as Top picks does", async () => {
+    const footnote = () => screen.queryByText(msg("profile-setup-assistant-footnote"));
+    const cases: [string, () => void, boolean][] = [
+      ["first", () => {}, true],
+      ["starting", () => calling([], 0), true],
+      ["knowing", () => calling(DECIDING, 1), false],
+      ["ready", () => calling([...ANSWERS], 0), false],
+      ["quiet", () => calling(DECIDING, 11), false],
+    ];
+    for (const [state, arrange, shown] of cases) {
+      arrange();
+      const { unmount } = renderAt(ASSISTANT_SETUP_PATH);
+      await settle();
+      expect([state, footnote() !== null]).toEqual([state, shown]);
+      unmount();
+    }
+    // Quiet, the sentence that carries on stands alone under the line.
+    calling(DECIDING, 11);
+    renderAt(ASSISTANT_SETUP_PATH);
+    await settle();
+    expect(copyField(msg("profile-setup-assistant-sentence-connected"))).not.toBeNull();
+    expect(footnote()).toBeNull();
+  });
+
   it("is ready with every answer saved: the card lit, the rest of the field gold", async () => {
     calling([...ANSWERS], 0);
     renderAt(ASSISTANT_SETUP_PATH);

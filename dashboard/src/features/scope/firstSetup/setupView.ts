@@ -97,6 +97,13 @@ export function assistantView({ state, now, previous = 0 }: {
   return { state: "knowing", at };
 }
 
+/** Whether the footnote (the time, the plan, where the words go) shows: only
+ *  before the conversation is under way, as Top picks hides its own once its
+ *  assistant is at work. */
+export function showsFootnote(view: AssistantView): boolean {
+  return view.state === "first" || view.state === "starting" || view.state === "finished";
+}
+
 /** How many of the field's `dots` are dimmed by `saved` answers. */
 export function thinnedDots(saved: number, dots: number): number {
   const share = Math.min(Math.max(saved, 0), ANSWERS.length) / ANSWERS.length;

@@ -79,6 +79,7 @@ import {
   doorsView,
   firstOpenStep,
   savedAnswers,
+  showsFootnote,
   thinnedDots,
   thinningOrder,
   type Answer,
@@ -395,7 +396,7 @@ export function AssistantSetup() {
             : <Glow off={quiet} />,
           status: <SetupStatus view={view} host={host} />,
         }}
-        footnote={profileSetupAssistantFootnote()}
+        footnote={showsFootnote(view) ? profileSetupAssistantFootnote() : undefined}
       >
         {access && setupRefused(access) && (
           <AccessLine access={access} onAccess={saved} line={profileSetupAssistantAccess()} />
