@@ -70,6 +70,7 @@ from tracker.picks.verdicts import (
 )
 from tracker.platform.local_zone import local_zone
 from tracker.schema import UNPLACED_BASIS_VALUES
+from tracker.scope import first_setup as first_setup_store
 from tracker.settings_store import (
     DAILY_CAP_MAX,
     TopPicksSettings,
@@ -146,6 +147,28 @@ class KnownPay(Shape):
     currency: str = Field(json_schema_extra=_CODE)
 
 
+class SaidBefore(Shape):
+    #: The setup step it belongs to.
+    about: str = Field(json_schema_extra=_CODE)
+    text: str = Field(json_schema_extra=_CONTENT)
+
+
+class KnownFromFirstSetup(Shape):
+    """What the person told their assistant in first setup, so this setup
+    asks none of it again."""
+
+    #: The place question was answered: where, and whether they would move.
+    places_answered: bool
+    #: Remote, hybrid or on-site, as said; null when nothing was said.
+    work_modes: list[str] | None = Field(json_schema_extra=_CODE)
+    #: The pay question was answered, a declined number included.
+    pay_answered: bool
+    #: Companies the person named, as slugs.
+    companies_named: list[str] = Field(json_schema_extra=_IDENTIFIER)
+    #: Said in passing, kept for the step it belongs to, in their words.
+    said: list[SaidBefore]
+
+
 class Known(Shape):
     """What the app already holds about the person, so setup never asks for it."""
 
@@ -155,6 +178,8 @@ class Known(Shape):
     aim: str | None = Field(json_schema_extra=_CONTENT)
     has_background: bool
     background_confirmed: bool
+    #: Null when the radar was not set up in a chat with an assistant.
+    first_setup: KnownFromFirstSetup | None = None
     #: Left out while the person does not share their pursuits.
     saved: int | None = None
     not_for_me: int | None = None
@@ -799,6 +824,7 @@ async def status(session: AsyncSession, *, pursuits: bool, now: datetime | None 
         aim=aim if isinstance(aim, str) and aim.strip() else None,
         has_background=reading is not None,
         background_confirmed=reading is not None and reading.confirmed_at is not None,
+        first_setup=_from_first_setup(await first_setup_store.read(session)),
     )
     if pursuits:
         known.saved = int(await session.scalar(select(func.count()).select_from(Favorite)) or 0)
@@ -843,6 +869,18 @@ async def status(session: AsyncSession, *, pursuits: bool, now: datetime | None 
             by_rule=[RuleShareView(rule=share.rule, removes_share=share.removes_share) for share in volume.by_rule],
         ),
         suggested_check_times=await _suggested_check_times(session, now, budget=_draft_budget(draft) or budget),
+    )
+
+
+def _from_first_setup(draft: first_setup_store.Draft) -> KnownFromFirstSetup | None:
+    if not draft.saved() and not draft.said:
+        return None
+    return KnownFromFirstSetup(
+        places_answered=draft.places is not None,
+        work_modes=list(draft.places.work_modes) if draft.places and draft.places.work_modes is not None else None,
+        pay_answered=draft.pay_floor is not None,
+        companies_named=list(draft.companies.named) if draft.companies else [],
+        said=[SaidBefore(about=item.about, text=item.text) for item in draft.said],
     )
 
 

@@ -255,6 +255,30 @@ a routine run answers `needs_the_person`. Each change answers the call that
 undoes it, and the Activity screen lists it. The top picks scope never changes
 the Board's filters
 ([decision 0037](decisions/0037-top-picks-reads-its-own-scope.md)).
+`companies.follow_set` follows a set in one decision (the curated list, every
+listed company, or those and every other company RoleBand can scan), under
+the same group and the same rule.
+
+**First setup.** A new install can be set up in a chat with the person's
+assistant instead of by hand. `radar.status` says where it stands: the seven
+answers (career track, level, places, discipline, world, pay floor,
+companies), the ones saved, the next to ask, and what the person said in
+passing that a later Top picks step needs. `radar.draft.patch` saves answers
+as they come into the first setup draft (`tracker/scope/first_setup.py`), so
+any chat in any assistant carries on from it and the app shows each one
+landing; it reads values strictly, as `vocabulary.list` does, and asks which
+place is meant when two share a name. `radar.start` is the one commit, after
+the person approves the radar in the chat: it writes the Board's filters and
+the pay floor as the walk's Start does, follows the companies the person named
+and the set they chose, and asks for the first scan; `dry_run` answers what it
+would do and every agreement text it needs. All three write under
+`tuning_radar`. An assistant sets the Board's filters only this once: every
+first setup write answers `setup_finished` (exit status 4) once the Board has
+saved filters, by either way of setting up, and a call that names a routine run
+answers `needs_the_person`
+([decision 0045](decisions/0045-an-assistant-sets-the-radar-once-at-first-setup.md)).
+`picks.status` hands what first setup heard to Top picks in
+`known.first_setup`, so its setup asks none of it again.
 
 ## Trust rules
 
@@ -269,7 +293,10 @@ the person's direction, is followed only with their agreement, which RoleBand
 stores as the text they agreed to. An agent cannot give it: `companies.follow`
 answers `approval_required` with the follow dialog's text in
 `details.agreement`, the agent shows the person that text, and only on their
-yes sends it back as `agreement`. The engine records it only when the text
+yes sends it back as `agreement`. A set (`companies.follow_set`, or the
+set `radar.start` follows) asks the same way with its dialog's one text, and
+`radar.start` lists in `details.agreements` every text it needs, the set's and
+each named company's. The engine records it only when the text
 equals the one it shows, the dialog's English (consent is never machine
 translated, [copy.md](copy.md)), so an agreement given to an agent says what
 one given in the app says, and the Activity screen lists it with that text

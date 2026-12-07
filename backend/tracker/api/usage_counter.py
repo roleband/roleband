@@ -159,6 +159,9 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
             ("POST", "/api/agent/v1/companies/{company}/follow"),
             ("POST", "/api/agent/v1/companies/{company}/unfollow"),
             ("PATCH", "/api/agent/v1/picks/scope"),
+            ("POST", "/api/agent/v1/companies/follow-set"),
+            ("PATCH", "/api/agent/v1/radar/setup/draft"),
+            ("POST", "/api/agent/v1/radar/setup/start"),
         )
     },
     **{

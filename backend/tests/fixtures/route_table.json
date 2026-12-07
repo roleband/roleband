@@ -1,7 +1,7 @@
 {
  "_why": "The route table is frozen so the router split cannot add or drop an endpoint silently. `modelled_count` is the SECOND claim: how many of these routes declare a response_model. It is deliberately reported as 'N of M' rather than as a pass, because this gate does not verify response shapes it was never given. The number may only rise, except by the modelled routes a deliberate removal takes away.",
- "modelled_count": 264,
- "route_count": 267,
+ "modelled_count": 269,
+ "route_count": 272,
  "routes": [
   {
    "method": "DELETE",
@@ -317,6 +317,11 @@
    "method": "GET",
    "path": "/api/agent/v1/pursuits/{opportunity_id}",
    "response_schema": "Envelope[PursuitItem]"
+  },
+  {
+   "method": "GET",
+   "path": "/api/agent/v1/radar/setup",
+   "response_schema": "Envelope[RadarStatus]"
   },
   {
    "method": "GET",
@@ -670,6 +675,11 @@
   },
   {
    "method": "GET",
+   "path": "/api/setup/state",
+   "response_schema": "SetupStateResponse"
+  },
+  {
+   "method": "GET",
    "path": "/api/skills/top",
    "response_schema": "TopSkillsResponse"
   },
@@ -785,6 +795,11 @@
   },
   {
    "method": "PATCH",
+   "path": "/api/agent/v1/radar/setup/draft",
+   "response_schema": "Envelope[RadarStatus]"
+  },
+  {
+   "method": "PATCH",
    "path": "/api/companies/{slug}",
    "response_schema": "TrackedCompanyRow"
   },
@@ -827,6 +842,11 @@
    "method": "POST",
    "path": "/api/agent/v1/background/documents",
    "response_schema": "Envelope[DocumentAdded]"
+  },
+  {
+   "method": "POST",
+   "path": "/api/agent/v1/companies/follow-set",
+   "response_schema": "Envelope[CompanySetResult]"
   },
   {
    "method": "POST",
@@ -877,6 +897,11 @@
    "method": "POST",
    "path": "/api/agent/v1/pursuits/{opportunity_id}/steps/{step_id}/undo",
    "response_schema": "Envelope[PursuitItem]"
+  },
+  {
+   "method": "POST",
+   "path": "/api/agent/v1/radar/setup/start",
+   "response_schema": "Envelope[StartResult]"
   },
   {
    "method": "POST",

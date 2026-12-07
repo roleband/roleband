@@ -9,11 +9,12 @@ that dispatches by name.
 
 from __future__ import annotations
 
+from collections.abc import Awaitable
 from datetime import UTC, datetime
 from functools import partial
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from tracker import __version__
@@ -25,6 +26,7 @@ from tracker.agents.operations import (
     companies,
     duplicates,
     export,
+    first_setup,
     following,
     insights,
     offer,
@@ -60,6 +62,7 @@ from tracker.agents.operations.meta import (
 from tracker.agents.operations.outcomes import CONTRACT_VERSION
 from tracker.agents.operations.policy import availability, withheld
 from tracker.agents.receipts import RevisionConflict
+from tracker.api import job_requests, scan_requests
 from tracker.api.agent_operations import (
     PREFIX,
     AgentRoute,
@@ -71,6 +74,7 @@ from tracker.api.agent_operations import (
 from tracker.api.deps import SessionDep, end_read
 from tracker.api.follow_scans import start_collecting
 from tracker.api.routers import ops, statistics
+from tracker.api.routers import settings as settings_routes
 from tracker.api.routers import skills as skill_routes
 from tracker.config import get_settings
 from tracker.notifications import generate_top_pick_notifications, reconcile_picks_stalled
@@ -162,6 +166,76 @@ async def radar_summary(
     return op.ok(
         await radar.radar_summary(session, now=datetime.now(UTC), pursuits=op.shares("private_pursuit"))
     )
+
+
+@router.get(
+    f"{PREFIX}/radar/setup",
+    response_model=Envelope[first_setup.RadarStatus],
+    openapi_extra=operation_route(first_setup.RADAR_STATUS),
+)
+async def radar_setup_status(
+    op: Annotated[OperationContext, Depends(admitted(first_setup.RADAR_STATUS))],
+) -> Envelope[Any]:
+    return op.ok(await first_setup.status(op.session))
+
+
+@router.patch(
+    f"{PREFIX}/radar/setup/draft",
+    response_model=Envelope[first_setup.RadarStatus],
+    openapi_extra=operation_route(first_setup.RADAR_DRAFT_PATCH),
+)
+async def radar_setup_draft_patch(
+    op: Annotated[OperationContext, Depends(admitted(first_setup.RADAR_DRAFT_PATCH))],
+) -> Envelope[Any]:
+    params = op.input_as(first_setup.DraftPatchInput)
+    return await op.write(
+        lambda: first_setup.patch(op.session, params), described=first_setup.PatchActivity(),
+    )
+
+
+@router.post(
+    f"{PREFIX}/radar/setup/start",
+    response_model=Envelope[first_setup.StartResult],
+    openapi_extra=operation_route(first_setup.RADAR_START),
+)
+async def radar_setup_start(
+    op: Annotated[OperationContext, Depends(admitted(first_setup.RADAR_START))],
+) -> Envelope[Any]:
+    params = op.input_as(first_setup.StartInput)
+    outcome = first_setup.StartOutcome()
+
+    async def write_board(request: dict[str, Any]) -> tuple[dict[str, Any], Any]:
+        # The walk's Start saves through this same write.
+        try:
+            return await settings_routes.write_board_scope(op.session, settings_routes.SettingsPayload(**request))
+        except HTTPException as refused:
+            raise OperationError(
+                "invalid_input", "These answers make no radar the Board can hold.",
+                details={"reason": "scope_refused", "detail": refused.detail},
+            ) from None
+
+    def run() -> Awaitable[first_setup.StartResult]:
+        return first_setup.start(
+            op.session, params, write_board=write_board, outcome=outcome, postings=op.shares("public_posting"),
+        )
+
+    if params.dry_run:
+        # Saves nothing, so it keeps no receipt and lists as a read.
+        return op.ok(await run())
+    envelope = await op.write(run, described=first_setup.StartActivity())
+    if outcome.promotion is not None:
+        # After the commit, as the walk's Start: the follow-up of what the
+        # save promoted, the scans the follows ask for, and the first scan.
+        await settings_routes.after_board_scope(op.session, outcome.promotion)
+        for applied in outcome.applied:
+            await start_collecting(op.session, applied.added, applied.started, [
+                row for row in outcome.agreed if row.slug in applied.tracked
+            ])
+        # A directory the set followed is read by `after_board_scope`, which
+        # rings it for any saved radar that follows it.
+        await scan_requests.ring(op.session, requested_by=scan_requests.FIRST_SCAN)
+        await op.session.commit()
+    return envelope
 
 
 # Before `/opportunities/{opportunity_id}`, which would otherwise take `get-many` for an id.
@@ -696,6 +770,32 @@ async def company_follow(
         applied = outcome.applied
         agreed = [applied.tracked[params.company]] if outcome.agreed else []
         await start_collecting(op.session, applied.added, applied.started, agreed)
+    return envelope
+
+
+@router.post(
+    f"{PREFIX}/companies/follow-set",
+    response_model=Envelope[following.CompanySetResult],
+    openapi_extra=operation_route(following.COMPANIES_FOLLOW_SET),
+)
+async def company_follow_set(
+    op: Annotated[OperationContext, Depends(admitted(following.COMPANIES_FOLLOW_SET))],
+) -> Envelope[Any]:
+    params = op.input_as(following.CompanySetInput)
+    outcome = following.SetOutcome()
+    envelope = await op.write(
+        lambda: following.follow_set(op.session, params, outcome),
+        described=following.FollowSetActivity(),
+    )
+    if outcome.applied is not None:
+        applied = outcome.applied
+        await start_collecting(
+            op.session, applied.added, applied.started, [applied.tracked[slug] for slug in outcome.agreed],
+        )
+    if outcome.directory:
+        # Read now, as the Companies screen's follow of the set does.
+        await job_requests.ring_directory(op.session, requested_by="follow")
+        await op.session.commit()
     return envelope
 
 

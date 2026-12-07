@@ -335,6 +335,19 @@ async def set_role_answers(session: AsyncSession, answers: tuple[RoleAnswer, ...
     return answers
 
 
+#: The settings a Board save writes first; any of them stored means the
+#: person has set the radar, by hand or through their assistant.
+_SCOPE_KEYS = (ENABLED_ROLES_KEY, ENABLED_BANDS_KEY, ENABLED_TRACKS_KEY, ENABLED_LOCATIONS_KEY, ENABLED_DOMAINS_KEY)
+
+
+async def scope_configured(session: AsyncSession) -> bool:
+    """The Board has saved filters: the install is past first setup."""
+    for key in _SCOPE_KEYS:
+        if await session.get(AppSetting, key) is not None:
+            return True
+    return False
+
+
 async def get_enabled_roles(session: AsyncSession) -> set[str]:
     return await _get_enabled_slugs(
         session,

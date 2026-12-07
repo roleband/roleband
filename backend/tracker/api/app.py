@@ -48,6 +48,7 @@ from tracker.api.routers import (
     profile,
     recipes,
     settings,
+    setup,
     skills,
     spa,
     statistics,
@@ -180,6 +181,7 @@ app.include_router(plugins.router)
 app.include_router(agent.router)
 app.include_router(agent_activity.router)
 app.include_router(picks.router)
+app.include_router(setup.router)
 
 # --------------------------------------------------------------------------- #
 # Built dashboard (single-origin). Mounted last so every /api route wins first.

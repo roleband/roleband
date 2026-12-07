@@ -242,6 +242,18 @@ async def last_call_in(session: AsyncSession, family: str) -> datetime | None:
     )
 
 
+async def last_caller(session: AsyncSession, operations: Collection[str]) -> tuple[str, datetime] | None:
+    """The assistant that most recently called one of `operations`, and when;
+    refusals count. None when none ever has."""
+    row = (await session.execute(
+        select(AgentActivity.host, AgentActivity.occurred_at)
+        .where(AgentActivity.host.is_not(None), AgentActivity.operation.in_(list(operations)))
+        .order_by(AgentActivity.occurred_at.desc(), AgentActivity.id.desc())
+        .limit(1)
+    )).first()
+    return (row.host, row.occurred_at) if row is not None else None
+
+
 # --------------------------------------------------------------------------- #
 # The Activity screen's pages
 # --------------------------------------------------------------------------- #

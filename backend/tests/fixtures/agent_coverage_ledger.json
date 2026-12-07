@@ -76,6 +76,18 @@
   {
    "operation": "picks.preflight",
    "why": "An assistant's final check of setup, in the engine's counts: no dashboard route answers its typed issues (the passed-over route counts only what the brief's rules rule out)."
+  },
+  {
+   "operation": "radar.draft.patch",
+   "why": "The person answers first setup's questions in the walk, which saves the Board only at its end; an assistant saves each answer as it hears it, so a closed chat loses nothing and the app shows the answers land."
+  },
+  {
+   "operation": "radar.start",
+   "why": "The walk's Start is the dashboard's own Board save, the route settings covers; an assistant names first setup's one commit as its own write, locked to an install whose Board has no saved filters."
+  },
+  {
+   "operation": "companies.follow_set",
+   "why": "The dashboard follows a set through its own selection and directory switch; an assistant names the set and the one agreement text that covers it."
   }
  ],
  "rows": [
@@ -529,6 +541,11 @@
    "path": "/api/settings/view-choices",
    "excluded": "app_setting",
    "reason": "How the person arranges the screens (blocks, columns, folded sections, filters) is a display setting of the app."
+  },
+  {
+   "method": "GET",
+   "path": "/api/setup/state",
+   "operation": "radar.status"
   },
   {
    "method": "GET",

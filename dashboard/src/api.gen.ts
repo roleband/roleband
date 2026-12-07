@@ -210,6 +210,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/v1/companies/follow-set": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Company Follow Set */
+        post: operations["company_follow_set_api_agent_v1_companies_follow_set_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agent/v1/companies/{company}": {
         parameters: {
             query?: never;
@@ -989,6 +1006,57 @@ export interface paths {
         put?: never;
         /** Step Undo */
         post: operations["step_undo_api_agent_v1_pursuits__opportunity_id__steps__step_id__undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/v1/radar/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Radar Setup Status */
+        get: operations["radar_setup_status_api_agent_v1_radar_setup_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/v1/radar/setup/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Radar Setup Draft Patch */
+        patch: operations["radar_setup_draft_patch_api_agent_v1_radar_setup_draft_patch"];
+        trace?: never;
+    };
+    "/api/agent/v1/radar/setup/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Radar Setup Start */
+        post: operations["radar_setup_start_api_agent_v1_radar_setup_start_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4012,6 +4080,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/setup/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Setup State
+         * @description The draft, the answers saved and the assistant that called last: the
+         *     screen polls this while the person talks to their assistant.
+         */
+        get: operations["setup_state_api_setup_state_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/skills/top": {
         parameters: {
             query?: never;
@@ -6110,6 +6199,13 @@ export interface components {
             /** Series */
             series: components["schemas"]["CompTrendSeries"][];
         };
+        /** CompaniesView */
+        CompaniesView: {
+            /** Named */
+            named: string[];
+            /** Set */
+            set: string;
+        };
         /** CompanyBenefitGroup */
         CompanyBenefitGroup: {
             /** Category */
@@ -6798,6 +6894,20 @@ export interface components {
              */
             unfollow: string[];
         };
+        /** CompanySetResult */
+        CompanySetResult: {
+            /** Agreement */
+            agreement: string | null;
+            /** Directory */
+            directory: boolean;
+            /** Followed */
+            followed: number;
+            /**
+             * Set
+             * @enum {string}
+             */
+            set: "well_known" | "listed" | "everything";
+        };
         /** CompanyUnfollowResult */
         CompanyUnfollowResult: {
             /** Changed */
@@ -7428,6 +7538,21 @@ export interface components {
             };
         };
         /**
+         * DraftView
+         * @description The answers saved; null is not answered yet.
+         */
+        DraftView: {
+            companies: components["schemas"]["CompaniesView"] | null;
+            /** Discipline */
+            discipline: string[] | null;
+            level: components["schemas"]["LevelView"] | null;
+            pay_floor: components["schemas"]["PayFloorView"] | null;
+            places: components["schemas"]["PlacesView"] | null;
+            /** Track */
+            track: string[] | null;
+            world: components["schemas"]["WorldView"] | null;
+        };
+        /**
          * DuplicateAssessmentBody
          * @description The validated verdict `assess_duplicate` returns, with its own bounds.
          */
@@ -7971,6 +8096,27 @@ export interface components {
              */
             contract_version: string;
             data: components["schemas"]["CompanyPage"] | null;
+            error: components["schemas"]["EnvelopeError"] | null;
+            meta: components["schemas"]["EnvelopeMeta"];
+            /** Ok */
+            ok: boolean;
+            /** Operation */
+            operation: string;
+            /** Request Id */
+            request_id: string;
+            /** Warnings */
+            warnings?: components["schemas"]["EnvelopeNotice"][];
+            /** Workspace Id */
+            workspace_id: string | null;
+        };
+        /** Envelope[CompanySetResult] */
+        Envelope_CompanySetResult_: {
+            /**
+             * Contract Version
+             * @default 1.0
+             */
+            contract_version: string;
+            data: components["schemas"]["CompanySetResult"] | null;
             error: components["schemas"]["EnvelopeError"] | null;
             meta: components["schemas"]["EnvelopeMeta"];
             /** Ok */
@@ -8719,6 +8865,27 @@ export interface components {
             /** Workspace Id */
             workspace_id: string | null;
         };
+        /** Envelope[RadarStatus] */
+        Envelope_RadarStatus_: {
+            /**
+             * Contract Version
+             * @default 1.0
+             */
+            contract_version: string;
+            data: components["schemas"]["RadarStatus"] | null;
+            error: components["schemas"]["EnvelopeError"] | null;
+            meta: components["schemas"]["EnvelopeMeta"];
+            /** Ok */
+            ok: boolean;
+            /** Operation */
+            operation: string;
+            /** Request Id */
+            request_id: string;
+            /** Warnings */
+            warnings?: components["schemas"]["EnvelopeNotice"][];
+            /** Workspace Id */
+            workspace_id: string | null;
+        };
         /** Envelope[RadarSummary] */
         Envelope_RadarSummary_: {
             /**
@@ -8979,6 +9146,27 @@ export interface components {
              */
             contract_version: string;
             data: components["schemas"]["SourceInspection"] | null;
+            error: components["schemas"]["EnvelopeError"] | null;
+            meta: components["schemas"]["EnvelopeMeta"];
+            /** Ok */
+            ok: boolean;
+            /** Operation */
+            operation: string;
+            /** Request Id */
+            request_id: string;
+            /** Warnings */
+            warnings?: components["schemas"]["EnvelopeNotice"][];
+            /** Workspace Id */
+            workspace_id: string | null;
+        };
+        /** Envelope[StartResult] */
+        Envelope_StartResult_: {
+            /**
+             * Contract Version
+             * @default 1.0
+             */
+            contract_version: string;
+            data: components["schemas"]["StartResult"] | null;
             error: components["schemas"]["EnvelopeError"] | null;
             meta: components["schemas"]["EnvelopeMeta"];
             /** Ok */
@@ -11571,6 +11759,7 @@ export interface components {
             aim: string | null;
             /** Background Confirmed */
             background_confirmed: boolean;
+            first_setup?: components["schemas"]["KnownFromFirstSetup"] | null;
             /** Has Background */
             has_background: boolean;
             /** Not For Me */
@@ -11579,6 +11768,23 @@ export interface components {
             /** Saved */
             saved?: number | null;
             scope: components["schemas"]["KnownScope"];
+        };
+        /**
+         * KnownFromFirstSetup
+         * @description What the person told their assistant in first setup, so this setup
+         *     asks none of it again.
+         */
+        KnownFromFirstSetup: {
+            /** Companies Named */
+            companies_named: string[];
+            /** Pay Answered */
+            pay_answered: boolean;
+            /** Places Answered */
+            places_answered: boolean;
+            /** Said */
+            said: components["schemas"]["SaidBefore"][];
+            /** Work Modes */
+            work_modes: string[] | null;
         };
         /** KnownPay */
         KnownPay: {
@@ -11896,6 +12102,13 @@ export interface components {
              * @enum {string}
              */
             kind: "level_unstated_dropped";
+        };
+        /** LevelView */
+        LevelView: {
+            /** Aim */
+            aim: string;
+            /** Now */
+            now: string;
         };
         /**
          * LineageLinkRejected
@@ -12676,6 +12889,15 @@ export interface components {
             roles: number | null;
             /** Shared */
             shared: number;
+        };
+        /** NamedCompany */
+        NamedCompany: {
+            /** Name */
+            name: string;
+            /** Needs Agreement */
+            needs_agreement: boolean;
+            /** Slug */
+            slug: string;
         };
         /** NearMiss */
         NearMiss: {
@@ -13593,6 +13815,13 @@ export interface components {
         PayFloorResponse: {
             pay_floor: components["schemas"]["PayFloor"] | null;
         };
+        /** PayFloorView */
+        PayFloorView: {
+            /** Amount */
+            amount: number | null;
+            /** Currency */
+            currency: string | null;
+        };
         /**
          * PayPeriod
          * @enum {string}
@@ -14059,6 +14288,15 @@ export interface components {
             low: number | null;
             /** Period */
             period: string | null;
+        };
+        /** PlacesView */
+        PlacesView: {
+            /** Exclude */
+            exclude: string[];
+            /** Include */
+            include: string[];
+            /** Work Modes */
+            work_modes: string[] | null;
         };
         /**
          * PluginActionResponse
@@ -15460,6 +15698,29 @@ export interface components {
             /** Ticker */
             ticker: string;
         };
+        /** RadarStatus */
+        RadarStatus: {
+            /** Answers */
+            answers: string[];
+            /** Can Start */
+            can_start: boolean;
+            draft: components["schemas"]["DraftView"];
+            /** Finished By */
+            finished_by: ("assistant" | "hand") | null;
+            /** Next */
+            next: string | null;
+            /** Next Actions */
+            next_actions?: components["schemas"]["NextAction"][];
+            /** Said */
+            said: components["schemas"]["SaidView"][];
+            /** Saved */
+            saved: string[];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "open" | "under_way" | "ready" | "finished";
+        };
         /**
          * RadarSummary
          * @description The pursuit counts are absent when the person does not share their
@@ -16257,6 +16518,20 @@ export interface components {
             started_at: string;
             /** Trial */
             trial: boolean;
+        };
+        /** SaidBefore */
+        SaidBefore: {
+            /** About */
+            about: string;
+            /** Text */
+            text: string;
+        };
+        /** SaidView */
+        SaidView: {
+            /** About */
+            about: string;
+            /** Text */
+            text: string;
         };
         /** Samples */
         Samples: {
@@ -17298,6 +17573,45 @@ export interface components {
             /** Role Answers */
             role_answers: components["schemas"]["RoleAnswerModel"][];
         };
+        /** SetupCall */
+        SetupCall: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Host */
+            host: string;
+        };
+        /**
+         * SetupDraft
+         * @description The answers saved, as values the scope catalog names; null is not
+         *     answered yet. The pay floor and the companies are not drawn, so only
+         *     whether they are answered is told (`saved`).
+         */
+        SetupDraft: {
+            /** Discipline */
+            discipline: string[] | null;
+            level: components["schemas"]["SetupLevel"] | null;
+            places: components["schemas"]["SetupPlaces"] | null;
+            /** Track */
+            track: string[] | null;
+            world: components["schemas"]["SetupWorld"] | null;
+        };
+        /** SetupLevel */
+        SetupLevel: {
+            /** Aim */
+            aim: string;
+            /** Now */
+            now: string;
+        };
+        /** SetupPlaces */
+        SetupPlaces: {
+            /** Exclude */
+            exclude: string[];
+            /** Include */
+            include: string[];
+        };
         /**
          * SetupProgress
          * @description Where the setup conversation stands, read from what it has saved.
@@ -17312,12 +17626,37 @@ export interface components {
             /** Steps */
             steps: components["schemas"]["SetupStep"][];
         };
+        /**
+         * SetupStateResponse
+         * @description Where first setup through an assistant stands (`radar.status` tells the
+         *     assistant the same).
+         */
+        SetupStateResponse: {
+            /** Answers */
+            answers: string[];
+            draft: components["schemas"]["SetupDraft"];
+            last_call: components["schemas"]["SetupCall"] | null;
+            /** Saved */
+            saved: string[];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "open" | "under_way" | "ready" | "finished";
+        };
         /** SetupStep */
         SetupStep: {
             /** Done */
             done: boolean;
             /** Id */
             id: string;
+        };
+        /** SetupWorld */
+        SetupWorld: {
+            /** Exclude */
+            exclude: string[];
+            /** Include */
+            include: string[];
         };
         /**
          * SimilarJob
@@ -17547,6 +17886,26 @@ export interface components {
              * @enum {string}
              */
             reason: "authoritative_stale";
+        };
+        /** StartResult */
+        StartResult: {
+            /** Agreements */
+            agreements: string[];
+            /** Directory */
+            directory: boolean;
+            draft: components["schemas"]["DraftView"];
+            /** First Scan */
+            first_scan: boolean;
+            /** Following */
+            following: number;
+            /** Named */
+            named: components["schemas"]["NamedCompany"][];
+            /** Next Actions */
+            next_actions?: components["schemas"]["NextAction"][];
+            /** Open Roles */
+            open_roles: number | null;
+            /** Started */
+            started: boolean;
         };
         /**
          * StatedBand
@@ -18745,6 +19104,13 @@ export interface components {
             /** With Roles */
             with_roles: number;
         };
+        /** WorldView */
+        WorldView: {
+            /** Exclude */
+            exclude: string[];
+            /** Include */
+            include: string[];
+        };
     };
     responses: never;
     parameters: never;
@@ -19325,6 +19691,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_CompanyFindResult_"];
+                };
+            };
+        };
+    };
+    company_follow_set_api_agent_v1_companies_follow_set_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Agreement
+                     * @description The set's agreement text exactly as the person was shown it, sent only after their yes.
+                     */
+                    agreement?: string | null;
+                    /**
+                     * Run
+                     * @description The open routine run making this call. A routine run never changes what is followed: it is refused.
+                     */
+                    run?: string | null;
+                    /**
+                     * Set
+                     * @description well_known: the curated list a new install follows; listed: every company on RoleBand's lists; everything: those and every other company RoleBand can scan.
+                     * @enum {string}
+                     */
+                    set: "well_known" | "listed" | "everything";
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_CompanySetResult_"];
                 };
             };
         };
@@ -21039,6 +21446,185 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_PursuitItem_"];
+                };
+            };
+        };
+    };
+    radar_setup_status_api_agent_v1_radar_setup_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_RadarStatus_"];
+                };
+            };
+        };
+    };
+    radar_setup_draft_patch_api_agent_v1_radar_setup_draft_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Clear
+                     * @description Answers to take back to unanswered.
+                     */
+                    clear?: ("track" | "level" | "places" | "discipline" | "world" | "pay_floor" | "companies")[];
+                    /**
+                     * Companies
+                     * @description Companies the person named, as companies.find returns their slugs; replaces the named list.
+                     */
+                    companies?: string[] | null;
+                    /**
+                     * Company Set
+                     * @description well_known: the curated list (the default); listed: every company on RoleBand's lists; everything: those and every other company RoleBand can scan.
+                     */
+                    company_set?: ("well_known" | "listed" | "everything") | null;
+                    /**
+                     * Discipline
+                     * @description Role families (vocabulary.list kind family), or all for every role of the tracks.
+                     */
+                    discipline?: string[] | null;
+                    /**
+                     * Except Places
+                     * @description Places inside the chosen ones the person does not want.
+                     */
+                    except_places?: string[] | null;
+                    /**
+                     * Level Aim
+                     * @description The level the person aims for; the same as level_now when they want no step up.
+                     */
+                    level_aim?: string | null;
+                    /**
+                     * Level Now
+                     * @description The level the person holds now (vocabulary.list kind level_band). With level_aim.
+                     */
+                    level_now?: string | null;
+                    /**
+                     * Pay Floor Amount
+                     * @description The yearly base pay a new job has to beat. With its currency.
+                     */
+                    pay_floor_amount?: number | null;
+                    /**
+                     * Pay Floor Currency
+                     * @description The pay floor's currency, as a three-letter code.
+                     */
+                    pay_floor_currency?: string | null;
+                    /**
+                     * Pay Floor Declined
+                     * @description The person would rather not give a number: answered, and no floor is set.
+                     * @default false
+                     */
+                    pay_floor_declined?: boolean;
+                    /**
+                     * Places
+                     * @description Places to look, cities, regions or countries, by name or value.
+                     */
+                    places?: string[] | null;
+                    /**
+                     * Run
+                     * @description The open routine run making this call. First setup is the person's: it is refused.
+                     */
+                    run?: string | null;
+                    /**
+                     * Said
+                     * @description Something the person said in passing that a later Top picks step needs, in their words.
+                     */
+                    said?: string | null;
+                    /**
+                     * Said About
+                     * @description The Top picks step a remark belongs to. With said.
+                     */
+                    said_about?: ("background" | "situation" | "bar" | "rules" | "tradeoffs" | "targets") | null;
+                    /**
+                     * Track
+                     * @description Career tracks (vocabulary.list kind track), or all.
+                     */
+                    track?: string[] | null;
+                    /**
+                     * Work Modes
+                     * @description Remote, hybrid or on-site as the person said (vocabulary.list kind workplace_type), or all.
+                     */
+                    work_modes?: string[] | null;
+                    /**
+                     * World
+                     * @description Worlds the person wants (vocabulary.list kind domain), or all.
+                     */
+                    world?: string[] | null;
+                    /**
+                     * World Excluded
+                     * @description Worlds the person will not work in.
+                     */
+                    world_excluded?: string[] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_RadarStatus_"];
+                };
+            };
+        };
+    };
+    radar_setup_start_api_agent_v1_radar_setup_start_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-RoleBand-Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Agreements
+                     * @description Each agreement text exactly as the person was shown it, sent only after their yes.
+                     */
+                    agreements?: string[];
+                    /**
+                     * Dry Run
+                     * @description Answer what starting would write and the agreements it needs, and save nothing.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    /**
+                     * Run
+                     * @description The open routine run making this call. First setup is the person's: it is refused.
+                     */
+                    run?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_StartResult_"];
                 };
             };
         };
@@ -26296,6 +26882,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    setup_state_api_setup_state_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupStateResponse"];
                 };
             };
         };
