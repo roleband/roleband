@@ -58,6 +58,15 @@ def test_client_routes_get_the_same_revalidating_shell(client: TestClient) -> No
     assert "index-abc123.js" in response.text
 
 
+@pytest.mark.parametrize("path", ["/welcome/setup", "/welcome/assistant"])
+def test_first_setup_screens_open_from_a_link_or_a_reload(client: TestClient, path: str) -> None:
+    # Setup is followed for minutes beside a chat; a reload there must land
+    # back on the same screen, not on a missing page.
+    response = client.get(path)
+    assert response.status_code == 200
+    assert "index-abc123.js" in response.text
+
+
 def test_a_rebuilt_shell_is_served_not_the_previous_one(
     client: TestClient, built_dashboard: Path
 ) -> None:

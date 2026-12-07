@@ -42,7 +42,7 @@ import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { useSyncActions, useSyncStatus } from "../../context/SyncState";
 import { number as copyNumber, time } from "../../copy/format";
 import { useInstallSetUp } from "../../routing/installSetUp";
-import { SETUP_PATH } from "../../routing/setupMode";
+import { DOORS_PATH } from "../../routing/setupMode";
 import { Button, EmptyState, Msg, RouterLink } from "../../ui";
 import { firstScan, nothingFitsYet, type FirstScan, type FirstScanWhen } from "./firstScan";
 import { ADD_COMPANIES_PATH } from "../../routing/landing";
@@ -103,7 +103,7 @@ export function OpenBoardEmpty({ narrowed, onClear }: { narrowed: boolean; onCle
     </p>
   );
   const finish = setUp === false && (
-    <RouterLink variant="link" className="board-first-scan-finish" to={SETUP_PATH}>{radarEmptyFirstScanFinish()}</RouterLink>
+    <RouterLink variant="link" className="board-first-scan-finish" to={DOORS_PATH}>{radarEmptyFirstScanFinish()}</RouterLink>
   );
   const lookingFor = <RouterLink variant="link" to={LOOKING_FOR_PATH}>{radarFirstScanLookingFor()}</RouterLink>;
 

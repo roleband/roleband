@@ -259,12 +259,16 @@ test("Set up later leaves without saving, and the next launch offers setup again
   await expect(page.getByText(msg("radar-first-scan-running-title"))).toBeVisible();
   const finish = page.getByRole("link", { name: "Finish setting up" });
   await expect(finish).toBeVisible();
+  // The way back is both ways in, not the walk alone: a chat left part way
+  // carries on from the doors.
+  await expect(finish).toHaveAttribute("href", "/welcome/setup");
   expect(saves).toEqual([]);
 
   // Profile says its answers are starter settings, with the same way back.
   await railLink(page, "Profile").click();
   await expect(page.getByText("Setup isn't finished, so your radar is using starter settings.")).toBeVisible();
   await page.getByRole("link", { name: "Finish setting up" }).click();
+  await byHand(page);
   await expect(page).toHaveURL(SETUP_URL);
   await expect(page.getByText("Setup, step 1 of 7")).toBeVisible();
   // The answer given before leaving is kept for the tab until Start.

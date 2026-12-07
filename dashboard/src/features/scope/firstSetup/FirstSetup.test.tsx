@@ -301,6 +301,63 @@ describe("the two doors", () => {
     expect(kept.targetStage).toBe("staff");
   });
 
+  it("keeps every world when the person chose it by hand over the assistant's one", async () => {
+    const said = firstSetupStateFixture([...DECIDING, "world"], {
+      draft: { ...ASSISTANT_SAID.draft, world: { include: ["fintech"], exclude: [] } },
+    });
+    const byHandAgain = async () => {
+      renderAt(DOORS_PATH);
+      await settle();
+      const hands = screen.getAllByRole("button", { name: msg("profile-setup-door-hand") });
+      await userEvent.click(hands[hands.length - 1]);
+      await settle();
+      return [...readSetupStash().draft!.domains];
+    };
+    firstSetupState.mockResolvedValue(said);
+    expect(await byHandAgain()).toEqual(["fintech"]);
+    const every = catalog.domains.map((domain) => domain.slug);
+    const walked = readSetupStash().draft!;
+
+    // Every world, never touched in the walk, is the blank answer: the assistant's fills it.
+    forgetSetupStash();
+    keepSetupStash({ draft: { ...walked, domains: new Set(every) } });
+    expect(await byHandAgain()).toEqual(["fintech"]);
+
+    // Every world the person chose in the walk is their answer, and stays.
+    forgetSetupStash();
+    keepSetupStash({ draft: { ...walked, domains: new Set(every) }, worldGiven: true });
+    expect(await byHandAgain()).toEqual(every);
+  });
+
+  it("keeps any discipline, no pay floor and the companies chosen by hand over the assistant's", async () => {
+    firstSetupState.mockResolvedValue(firstSetupStateFixture([...DECIDING, "discipline", "pay_floor", "companies"], {
+      draft: {
+        ...ASSISTANT_SAID.draft,
+        discipline: ["software_engineering"],
+        pay_floor: { amount: 140_000, currency: "GBP" },
+        company_set: "everything",
+      },
+    }));
+    const byHandAgain = async () => {
+      renderAt(DOORS_PATH);
+      await settle();
+      const hands = screen.getAllByRole("button", { name: msg("profile-setup-door-hand") });
+      await userEvent.click(hands[hands.length - 1]);
+      await settle();
+      return readSetupStash();
+    };
+    const said = await byHandAgain();
+    expect(said.draft!.answers!.get("technical")).not.toBe("any");
+    expect(said.floor).toEqual({ amount: 140_000, currency: "GBP" });
+    expect(said.companies).toBe("everything");
+
+    keepSetupStash({ draft: { ...said.draft!, answers: new Map([["technical", "any"]]) }, floor: null, companies: "curated" });
+    const kept = await byHandAgain();
+    expect(kept.draft!.answers!.get("technical")).toBe("any");
+    expect(kept.floor).toBeNull();
+    expect(kept.companies).toBe("curated");
+  });
+
   it("goes back to the sharing question, or leaves setup for later", async () => {
     renderAt(DOORS_PATH);
     await settle();

@@ -1233,7 +1233,8 @@ of the app, and a reload opens the step it left. The answers, the held floor and
 in the tab (`features/scope/setupStash.ts`, sessionStorage) until a save takes
 them; nothing reaches the server before Start. Set up later leaves without saving
 and keeps them; until a save configures the install, the empty board and Profile
-offer Finish setting up, and the next launch offers setup again.
+offer Finish setting up, which opens the two ways in, so a chat left part way
+carries on there too, and the next launch offers setup again.
 
 **The two ways in** (`features/scope/firstSetup/FirstSetup.tsx`) are two doors
 of one size, side by side in the middle of the window, the assistant's first.
@@ -1249,7 +1250,9 @@ assistant screen. When no assistant is found on the computer
 what it needs in place of the time, since the search can miss one. Once an
 assistant has saved answers, both doors say so, and By hand carries them into
 the walk through the setup stash (`firstSetup/handOff.ts`), the companies named
-among them, and opens on the first step they leave open. A discipline saved as
+among them, and opens on the first step they leave open. An answer the person
+gave in the walk, every world or no pay floor included, wins over the
+assistant's when By hand is chosen again. A discipline saved as
 one family of a Discipline card (Engineering Management of Engineers) shows that
 card partly chosen, its hint naming the family, and a click takes the card whole.
 

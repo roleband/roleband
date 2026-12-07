@@ -15,11 +15,17 @@ from tracker.taxonomy.cities import City, city_country, fold, search_cities
 from tracker.taxonomy.countries import BY_SLUG, UNIONS
 from tracker.taxonomy.locations import LOCATION_GROUPS, REGIONS, metro_of_city
 
-__all__ = ["search_places"]
+__all__ = ["search_places", "union_names"]
 
 #: Ranks, best first. A taxonomy place always outranks a city of the same
 #: strength: "Georgia" is the country before any town called Georgia.
 _EXACT, _PREFIX, _WORD = 0, 1, 2
+
+
+def union_names(slug: str, display: str) -> list[str]:
+    """Every name a union is known by: its display, and the short name people
+    use for the European Union."""
+    return [display, *(["EU"] if slug == "european_union" else [])]
 
 
 @dataclass(frozen=True)
@@ -130,6 +136,6 @@ def search_places(query: str, limit: int = 10) -> dict:
     unions = [
         {"slug": union.slug, "display": union.display, "members": list(union.members)}
         for union in UNIONS
-        if _strength(needle, [union.display, *(["eu"] if union.slug == "european_union" else [])])
+        if _strength(needle, union_names(union.slug, union.display))
     ]
     return {"places": [hit.item for hit in hits[:limit]], "unions": unions}

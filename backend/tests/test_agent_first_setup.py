@@ -31,6 +31,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from tests.barriers import until_waiting
+from tests.test_setup_skill import place_examples
 from tracker.agents.config import AgentAccessConfig, set_agent_access
 from tracker.agents.operations import first_setup as first_setup_ops
 from tracker.agents.operations.following import agreement_text, set_agreement_text
@@ -213,6 +214,16 @@ async def test_a_union_the_walk_offers_stands_for_its_member_countries(engine, a
     include = saved["draft"]["places"]["include"]
     assert {"france", "germany", "ireland"} <= set(include) and "united_kingdom" not in include
     assert len(include) == len(set(include))
+
+
+async def test_the_eu_is_the_union_by_its_short_name_never_all_of_europe(engine, api_client, db_session):
+    # "Remote anywhere in the EU" is said far more often than its full name.
+    # Without the short name an assistant falls back to the Europe region,
+    # which also lets in the UK and Switzerland.
+    by_short_name = _data(*await _patch(api_client, places=["EU"]))["draft"]["places"]["include"]
+    by_full_name = _data(*await _patch(api_client, places=["European Union"]))["draft"]["places"]["include"]
+    assert set(by_short_name) == set(by_full_name) and len(by_short_name) == 27
+    assert not {"europe", "united_kingdom", "switzerland"} & set(by_short_name)
 
 
 async def test_a_remark_for_top_picks_is_kept_once_in_the_persons_words(engine, api_client, db_session):
@@ -746,3 +757,10 @@ async def test_an_assistant_is_found_by_its_folder_on_this_computer(engine, api_
     assert (await api_client.get("/api/setup/state")).json()["assistants_found"] == ["claude-code"]
     claude.rmdir()
     assert (await api_client.get("/api/setup/state")).json()["assistants_found"] == []
+
+
+@pytest.mark.parametrize("name", place_examples())
+async def test_every_place_the_skill_shows_is_saved_by_that_name(name, engine, api_client, db_session):
+    assert place_examples(), "the skill names no example place"
+    saved = _data(*await _patch(api_client, places=[name]))
+    assert saved["draft"]["places"]["include"], name

@@ -35,3 +35,25 @@ assert stop_server(pgdata)
         capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stderr
     assert 'Exception ignored' not in result.stderr, result.stderr
+
+
+def test_an_app_without_a_skill_connect_installs_is_refused(tmp_path):
+    # The packaging copies whole folders, so the check that matters runs on
+    # the built app: a missing skill would fail only when a person connects.
+    import shutil
+
+    from tracker.platform.agent_hosts import SETUP_SKILL
+    from tracker.supervisor.bundle_probe import missing_files
+
+    engine, dashboard = tmp_path / 'engine', tmp_path / 'dashboard'
+    shutil.copytree(Path(__file__).resolve().parents[1] / 'tracker/cli', engine / 'tracker/cli')
+    dashboard.mkdir()
+    (dashboard / 'index.html').write_text('<!doctype html>')
+    assert missing_files(engine, dashboard) == []
+
+    setup = engine / 'tracker/cli/skills' / SETUP_SKILL.name
+    shutil.rmtree(setup)
+    (dashboard / 'index.html').unlink()
+    assert missing_files(engine, dashboard) == [str(setup / name) for name in SETUP_SKILL.files] + [
+        str(dashboard / 'index.html'),
+    ]

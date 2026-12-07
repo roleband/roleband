@@ -28,6 +28,20 @@ export interface SetupStash {
   companies?: string;
   /** The companies the person named to their assistant. */
   named?: NamedCompany[];
+  /** The person changed the world in the walk: what it holds is their answer,
+   *  every world included, and an assistant's earlier one never replaces it.
+   *  The other answers need no mark: an empty kind of work, level or place is
+   *  no answer, and the floor and the companies choice are kept as given. */
+  worldGiven?: true;
+}
+
+const same = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every((item) => b.has(item));
+
+/** Whether the person changed the world between two drafts. An empty set of
+ *  worlds is the blank draft before the catalog fills it, so filling it is no
+ *  answer. */
+export function worldChanged(before: ScopeSelection, after: ScopeSelection): boolean {
+  return before.domains.size > 0 && (!same(before.domains, after.domains) || !same(before.excluded, after.excluded));
 }
 
 function storage(): Storage | null {
@@ -135,6 +149,7 @@ export function readSetupStash(): SetupStash {
   if (typeof raw.companies === "string") stash.companies = raw.companies;
   const named = decodeNamed(raw.named);
   if (named) stash.named = named;
+  if (raw.worldGiven === true) stash.worldGiven = true;
   return stash;
 }
 
@@ -146,6 +161,7 @@ export function keepSetupStash(part: SetupStash): void {
     if (part.floor !== undefined) next.floor = part.floor;
     if (part.companies !== undefined) next.companies = part.companies;
     if (part.named !== undefined) next.named = part.named;
+    if (part.worldGiven) next.worldGiven = true;
     storage()?.setItem(KEY, JSON.stringify(next));
   } catch {
     /* Not kept: a reload starts setup over, as it did before. */

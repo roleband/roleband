@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../api";
 import { ScopeDraftProvider, useScopeDraft } from "./useScopeDraft";
 import { profileStateFixture, scopeCatalogFixture, settingsSaveFixture } from "../../test/fixtures";
+import { forgetSetupStash, keepSetupStash, readSetupStash } from "./setupStash";
 
 /* The scope draft provider, driven directly: catalog load, persona load, the
  * derived stage<->band span, and the one save path (`PUT /api/settings`, the
@@ -302,5 +303,53 @@ describe("Profile's unsaved draft survives leaving the page", () => {
     await screen.findByText("loaded");
     // The server's scope, as the catalog answers it: the saved draft is not replayed.
     expect(screen.getByTestId("dirty")).toHaveTextContent("clean");
+  });
+});
+
+describe("setup marks the world as the person's own once they change it", () => {
+  const TWO_WORLDS = scopeCatalogFixture({
+    ...CATALOG,
+    domains: [
+      { slug: "ai_ml", selected: true, count: 8, examples: [], kind: "technology" },
+      { slug: "fintech", selected: true, count: 5, examples: [], kind: "industry" },
+    ],
+  });
+  function WorldProbe() {
+    const d = useScopeDraft();
+    return (
+      <div>
+        <span data-testid="catalog">{d.catalog ? "loaded" : "none"}</span>
+        <button onClick={() => d.selectAllDomains()}>every world</button>
+      </div>
+    );
+  }
+  const mount = () => render(<ScopeDraftProvider initialSelection="empty"><WorldProbe /></ScopeDraftProvider>);
+
+  beforeEach(() => {
+    forgetSetupStash();
+    vi.mocked(api.scopeCatalog).mockResolvedValue(TWO_WORLDS);
+  });
+
+  it("is not marked by the catalog filling a blank draft", async () => {
+    mount();
+    await screen.findByText("loaded");
+    await waitFor(() => expect(readSetupStash().draft?.domains.size).toBe(2));
+    expect(readSetupStash().worldGiven).toBeUndefined();
+  });
+
+  it("is marked when the person widens an assistant's world to every world", async () => {
+    // The hand-off carried the assistant's one world into the walk.
+    keepSetupStash({ draft: {
+      roles: new Set(), bands: new Set(), tracks: new Set(), locations: new Set(), excepted: new Set(),
+      domains: new Set(["fintech"]), excluded: new Set(), answers: null, includeUnstatedLevel: false,
+      experienceStage: null, targetStage: null,
+    } });
+    const user = userEvent.setup();
+    mount();
+    await screen.findByText("loaded");
+    expect(readSetupStash().worldGiven).toBeUndefined();
+    await user.click(screen.getByRole("button", { name: "every world" }));
+    await waitFor(() => expect(readSetupStash().draft?.domains.size).toBe(2));
+    expect(readSetupStash().worldGiven).toBe(true);
   });
 });
