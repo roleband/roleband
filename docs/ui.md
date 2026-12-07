@@ -1233,7 +1233,8 @@ of the app, and a reload opens the step it left. The answers, the held floor and
 in the tab (`features/scope/setupStash.ts`, sessionStorage) until a save takes
 them; nothing reaches the server before Start. Set up later leaves without saving
 and keeps them; until a save configures the install, the empty board and Profile
-offer Finish setting up, and the next launch offers setup again.
+offer Finish setting up, which opens the two ways in, so a chat left part way
+carries on there too, and the next launch offers setup again.
 
 **The two ways in** (`features/scope/firstSetup/FirstSetup.tsx`) are two doors
 of one size, side by side in the middle of the window, the assistant's first.

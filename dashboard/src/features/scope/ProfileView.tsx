@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { PROFILE_TABS } from "../../navTabs";
 import { useTabRoute } from "../../routing/useTabRoute";
-import { DOORS_PATH, SETUP_PATH, useSetupMode, type SetupCompaniesProps } from "../../routing/setupMode";
+import { DOORS_PATH, useSetupMode, type SetupCompaniesProps } from "../../routing/setupMode";
 import { useSetupZoom } from "./setupZoom";
 import { useInstallSetUp } from "../../routing/installSetUp";
 import { ScopeDraftProvider } from "./useScopeDraft";
@@ -61,7 +61,7 @@ export function ProfileView({
       {!inSetup && tab === "direction" && setUp === false && (
         <p className="scope-notice profile-setup-unfinished">
           {profileSetupUnfinished()}{" "}
-          <RouterLink variant="link" to={SETUP_PATH}>{profileSetupFinish()}</RouterLink>
+          <RouterLink variant="link" to={DOORS_PATH}>{profileSetupFinish()}</RouterLink>
         </p>
       )}
       <div className="settings-shell">
