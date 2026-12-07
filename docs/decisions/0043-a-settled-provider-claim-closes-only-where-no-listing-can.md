@@ -108,11 +108,12 @@ taking a role down.
 - A board that is flagged stale, including one a listing can never read in full,
   concludes nothing: the sweep waits rather than closing on a provider's word
   where the company's own state is in doubt.
-- Enforced by `tests/test_posting_claims.py`. The providers that answer are
-  Greenhouse, Ashby, SmartRecruiters' walled API, and Lever, Amazon and Jibe,
-  which read a 404 from the posting's own address as gone and every other
-  status as no answer; a company at any other provider is closed by listings
-  alone.
+- Enforced by `tests/test_posting_claims.py`. The providers that answer are the
+  ones whose adapter implements the ask (`CHECK_PROVIDERS`, derived from who
+  overrides `check_postings`); a company at any other provider is closed by
+  listings alone. Most of them answer from the posting's own address, where a
+  404 reads as gone and every other status as no answer; Ashby answers for a
+  whole board and SmartRecruiters' API states the posting's own `active` field.
 - What that 404 proves is narrower than "the employer took the posting down",
   which is the reason a settled claim needs two passes and the pass-wide rules
   above. A provider answers the same 404 for a board it no longer knows: a
