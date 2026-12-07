@@ -385,3 +385,20 @@ def test_concurrent_first_launch_agrees_on_one_cluster_and_credential(tmp_path):
                 child.kill()
                 child.wait()
         destroy(pgdata)
+
+
+def test_a_backup_into_a_user_folder_named_outside_the_code_page_is_published(server, tmp_path):
+    # A person's data folder sits in their user folder, whose name may be one the clients'
+    # narrow argv cannot carry, such as a name in Chinese.
+    from tracker.platform.backups import dump_database
+    from tracker.platform.windows_private import native_path, private_directory
+
+    psql(server, "CREATE TABLE jobs (id integer, title text); INSERT INTO jobs VALUES (1, 'kept posting')")
+    home = tmp_path / "Zoë Lin 测试"
+    home.mkdir()
+    private_directory(home / "backups")
+    archive = dump_database(server, home / "backups")
+    assert archive.parent == home / "backups"
+    restored = subprocess.run([str(server.tool("pg_restore")), "--file=-", native_path(archive)],
+                              check=True, capture_output=True, text=True, encoding="utf-8").stdout
+    assert "kept posting" in restored
