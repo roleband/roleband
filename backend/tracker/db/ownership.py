@@ -188,6 +188,10 @@ TABLE_OWNERS: dict[str, TableOwnership] = {
             "tracker/workflows/backfill_disclosed_comp.py",
             # A posting page read: `source_facts` form and tiers, and a page band.
             "tracker/workflows/posting_pages.py",
+            # The `source_facts` a tracked-posting check reads, for the two
+            # adapters that recorded something else. Rows reach the write
+            # through a loop variable, so the scan cannot see it.
+            "tracker/workflows/posting_facts_backfill.py",
             # The estimate fields and `comp_ref_fp`, moved together when the
             # reference set changes.
             "tracker/plugins/reestimate.py",

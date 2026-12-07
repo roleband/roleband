@@ -19,7 +19,8 @@ which keeps no text) is read alone, from the same API:
     GET https://api.lever.co/v0/postings/{site}/{posting_id}?mode=json
 
 It answers the listing's own posting object, or 404 once the posting is gone.
-Only the description backfill and a person opening the posting ask it.
+The description backfill, a person opening the posting and the tracked-posting
+sweep (`check_postings`) ask it.
 
 Pagination has no declared total, so a **short page is the termination signal**:
 Lever answers `limit` exactly until the board runs out. That is a natural stop,
@@ -34,19 +35,24 @@ over title + description text — never this field.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Sequence
 from datetime import UTC, datetime
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from tracker.connectors.listing.base import BaseAdapter, BoardProbe, TenantMap
+from tracker.connectors.sdk import FetchRequest, FetchResponse
 from tracker.platform.util import clean_location, parse_datetime
 from tracker.schema import (
     AccessSurface,
     BoardRegion,
+    CheckEvidence,
+    CheckRequest,
     CompComponent,
     CompensationFacts,
     CompTier,
     EmploymentType,
+    PostingAnswer,
+    PostingLiveness,
     RawJob,
     RetrievalState,
     SourceJobFacts,
@@ -197,6 +203,49 @@ class LeverAdapter(BaseAdapter):
             else:
                 self.drift.invalidate_listing("parsed zero postings (schema drift?)", site=site)
 
+    async def check_postings(self, postings: Sequence[CheckRequest]) -> dict[int, PostingAnswer]:
+        """Ask the posting's own route about each posting, one paced request each.
+
+        The route answers the posting object while the board serves it and a
+        plain 404 once it does not. Neither status is an answer unless it came
+        from the posting's own address: the client follows redirects, and a
+        sign-in or error page's 404 is about that page.
+
+        Two things a 404 here does not distinguish, which is why the pass's
+        burst and flagged-board rules stand between it and a closing: Lever
+        answers a site it does not know with the body a removed posting
+        returns, so a renamed site reads as every posting gone at once, and a
+        tenant's two regional deployments are separate namespaces, so a company
+        moved between them answers 404 on the host its postings were listed
+        from.
+        """
+        answers: dict[int, PostingAnswer] = {}
+        site = self._site()
+        root = f"https://{self._host()}{_POSTINGS_PATH}/{site}"
+        for posting in postings:
+            address = f"{root}/{quote(posting.posting_id, safe='')}"
+            resp = await self.context.fetch(FetchRequest(
+                url=address, query={"mode": "json"}, source_key=self.company
+            ))
+            at = datetime.now(UTC)
+            if not _same_address(resp.final_url, address):
+                answers[posting.job_id] = PostingAnswer.unknown(at)
+            elif resp.status == 404:
+                answers[posting.job_id] = PostingAnswer(
+                    liveness=PostingLiveness.GONE, evidence=CheckEvidence.API_GONE, observed_at=at
+                )
+            elif resp.status == 200 and _is_posting(resp, posting.posting_id):
+                answers[posting.job_id] = PostingAnswer(
+                    liveness=PostingLiveness.LISTED,
+                    evidence=CheckEvidence.API_SERVED,
+                    observed_at=at,
+                )
+            else:
+                # A 429, a 5xx, or a 200 that is not this posting says nothing
+                # about the employer's board.
+                answers[posting.job_id] = PostingAnswer.unknown(at)
+        return answers
+
     async def hydrate(self, job: RawJob) -> None:
         """Read one posting by its id when its row carries no text.
 
@@ -335,6 +384,26 @@ class LeverAdapter(BaseAdapter):
             ),
             observed_at=now,
         )
+
+
+def _same_address(final_url: str, asked: str) -> bool:
+    """Did the answer come from the address we asked, host and path? Only that
+    address answers for the posting; the query string is ours and may be
+    rewritten in passing."""
+    answered, wanted = urlsplit(final_url), urlsplit(asked)
+    return (answered.netloc, answered.path) == (wanted.netloc, wanted.path)
+
+
+def _is_posting(resp: FetchResponse, posting_id: str) -> bool:
+    """Is this body the posting we asked for? A proxy's 200, or a board that
+    answers some other posting, must not read as this one still being there. A
+    body that cannot be decoded is one posting's bad answer, never an error that
+    loses the answers already gathered in the batch."""
+    try:
+        payload = resp.json()
+    except Exception:  # noqa: BLE001 - any undecodable body is the same answer
+        return False
+    return isinstance(payload, dict) and str(payload.get("id") or "") == posting_id
 
 
 def _salary(item: dict) -> list[CompComponent]:
