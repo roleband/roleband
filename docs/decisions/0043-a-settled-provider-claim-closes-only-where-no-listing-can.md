@@ -108,21 +108,22 @@ taking a role down.
 - A board that is flagged stale, including one a listing can never read in full,
   concludes nothing: the sweep waits rather than closing on a provider's word
   where the company's own state is in doubt.
-- Enforced by `tests/test_posting_claims.py`. Which providers answer about one
-  posting is `CHECK_PROVIDERS`, derived from the adapters that override
-  `check_postings`, so it stays true as providers join;
+- Enforced by `tests/test_posting_claims.py`. The providers that answer are the
+  ones whose adapter implements the ask (`CHECK_PROVIDERS`, derived from who
+  overrides `check_postings`), and
   [decision 0044](0044-a-tracked-posting-is-asked-about-directly.md) owns why a
-  posting is asked about at all. A company at any other provider is closed by
-  listings alone.
-- Several of those providers answer by status, a 404 from the posting's own
-  address standing for gone. What that proves is narrower than "the employer
-  took the posting down", which is the reason a settled claim needs two passes
-  and the pass-wide rules above. A provider answers the same 404 for a board it
-  no longer knows: a renamed Lever site, or a tenant moved between Lever's two
-  regional namespaces, answers it for every posting at once. A board-wide fault
-  reaches the person as nothing, because a provider whose tracked postings
-  mostly answer gone together is a provider having a bad hour, and a company
-  whose own board is flagged concludes nothing.
+  posting is asked about at all; a company at any other provider is closed by
+  listings alone. Most of them answer from the posting's own address, where a
+  404 reads as gone and every other status as no answer; Ashby answers for a
+  whole board and SmartRecruiters' API states the posting's own `active` field.
+- What that 404 proves is narrower than "the employer took the posting down",
+  which is the reason a settled claim needs two passes and the pass-wide rules
+  above. A provider answers the same 404 for a board it no longer knows: a
+  renamed Lever site, or a tenant moved between Lever's two regional
+  namespaces, answers it for every posting at once. A board-wide fault reaches
+  the person as nothing, because a provider whose tracked postings mostly
+  answer gone together is a provider having a bad hour, and a company whose own
+  board is flagged concludes nothing.
 
 ## Alternatives considered
 

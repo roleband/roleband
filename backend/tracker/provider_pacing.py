@@ -5,12 +5,14 @@ offers many more boards than a fresh install collects. Enabling them
 must not become a way to discover a provider's rate limit by tripping it, so the
 numbers that decide load live here, once, next to the evidence for each.
 
-Two readers, deliberately the same table:
+Three readers, the first two deliberately the same table:
 
 * `connectors.listing.base.BaseAdapter` takes `min_delay_seconds` for the pacer
   every board on that provider SHARES, and `host_scope` for what "shares" means;
 * `workflows.scheduler.choose_due_work` takes `max_boards_in_flight` for how
-  many of that provider's boards one shard may carry.
+  many of that provider's boards one shard may carry;
+* `workflows.posting_checks` takes `WATCH_LANE` for how the sweep that keeps
+  tracked postings current claims its slots against the roster read.
 
 **Adding boards must never multiply a provider's request rate.** That property
 is what makes a bigger roster safe, and it is already structural rather than
@@ -40,6 +42,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
+
+from tracker.platform.ratelimit import MAX_WATCH_SHARE, WatchLane
 
 
 class HostScope(StrEnum):
@@ -325,6 +329,19 @@ PROVIDER_PACING: dict[str, ProviderPacing] = {
                  " on one host, so two boards is the whole population.",
     ),
 }
+
+
+#: The posting-check sweep's claim on a provider's slots, beside the numbers
+#: they divide. It reorders the one queue and never deepens it: while the sweep
+#: is asking, a scan leaves every other free instant to it, so the sweep takes
+#: at most this share of a provider's requests and the scan keeps the rest. The
+#: provider's rate is the interval above and does not change with either lane.
+#: The share is the most the mechanism gives (`MAX_WATCH_SHARE`): a check queue
+#: of any length slows the scan to half speed while it lasts, never to a stop.
+#: The marker outlives the wait for a slot and one request, and no longer: a
+#: sweep that ends or dies costs the scan the instants it leaves free in this
+#: long, and no more.
+WATCH_LANE = WatchLane(share=MAX_WATCH_SHARE, demand_seconds=15.0)
 
 
 def pacing_for(provider_key: str | None) -> ProviderPacing:

@@ -85,7 +85,7 @@ async def _tracked(session, *jobs: Job) -> None:
 
 def test_the_sweep_asks_only_sources_that_answer_about_one_posting():
     assert CHECK_PROVIDERS == (
-        "amazon", "ashby", "eightfold", "greenhouse", "jibe", "lever",
+        "amazon", "apple", "ashby", "eightfold", "greenhouse", "jibe", "lever",
         "microsoft", "smartrecruiters_api",
     )
 
@@ -880,3 +880,41 @@ async def test_a_provider_having_a_bad_hour_is_recorded_as_no_answer(db_session,
     assert (counts["unknown"], counts["gone"]) == (1, 0)
     row = await db_session.get(PostingCheck, job.id)
     assert (row.liveness, row.gone_streak, row.failures) == ("unknown", 0, 1)
+
+
+@pytest.mark.asyncio
+async def test_the_sweep_claims_its_slots_in_the_watch_lane(db_session, board, monkeypatch, tmp_path):
+    """Through the real sweep and the real slot file: the sweep leaves its demand
+    marker, so a scan that reserves next leaves the check an instant."""
+    import dataclasses
+
+    from tracker.platform import ratelimit
+    from tracker.platform.ratelimit import SharedSlot, _slot_path
+    from tracker.provider_pacing import PROVIDER_PACING, WATCH_LANE
+
+    monkeypatch.setitem(
+        PROVIDER_PACING, "greenhouse",
+        dataclasses.replace(PROVIDER_PACING["greenhouse"], min_delay_seconds=0.01),
+    )
+    ratelimit.enable_shared_pacing(tmp_path)
+    try:
+        db_session.add(_company("figma"))
+        await _tracked(db_session, _job("figma", "listed", "1001"))
+        await sweep_postings(db_session, limit=10, now=NOW)
+    finally:
+        ratelimit.enable_shared_pacing(None)
+
+    slots = list(tmp_path.glob("*.slot"))
+    assert len(slots) == 1 and slots[0] == _slot_path(tmp_path, "greenhouse")
+    lane = slots[0].with_name(slots[0].name + ".lane")
+    fields = dict(token.partition("=")[::2] for token in lane.read_text().split())
+    assert float(fields["share"]) == WATCH_LANE.share and "until" in fields
+    # The sweep's own last claim, read from the file it wrote, is the clock this
+    # scan claims on: a wall-clock read here would expire the marker on a host
+    # that stalled for `demand_seconds` between the sweep and this line.
+    claimed = float(slots[0].read_text())
+    after = SharedSlot(slots[0]).reserve(0.01, claimed)
+    held = [float(v) for k, v in (t.partition("=")[::2] for t in lane.read_text().split()) if k == "held"]
+    assert held and after == pytest.approx(held[0] + 0.01), (
+        "the scan left the check the instant before its own"
+    )
