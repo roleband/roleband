@@ -163,13 +163,14 @@ class MissingFilesTests(unittest.TestCase):
 
     def test_a_missing_skill_operations_index_or_dashboard_page_is_named(self):
         cli = self.resources / "engine/tracker/cli"
-        shutil.rmtree(cli / "skills/roleband-setup")
-        (cli / "skills/roleband-top-picks/judging.md").unlink()
+        setup, judging = cli / "skills" / "roleband-setup", cli / "skills" / "roleband-top-picks" / "judging.md"
+        shutil.rmtree(setup)
+        judging.unlink()
         (cli / "operations.json").unlink()
         (self.resources / "dashboard/index.html").unlink()
         self.assertEqual(missing_files(sys.executable, self.resources), [
-            str(cli / "skills/roleband-top-picks/judging.md"),
-            str(cli / "skills/roleband-setup/SKILL.md"),
+            str(judging),
+            str(setup / "SKILL.md"),
             str(cli / "operations.json"),
             str(self.resources / "dashboard/index.html"),
         ])
