@@ -343,6 +343,45 @@ describe("SetupCompanies", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("a follow that fails while another company's agreement is asked keeps the step and says so", async () => {
+    vi.mocked(api.setCompanySelection).mockImplementation(async (sent) => {
+      if (sent.follow.includes("monzo")) throw new Error("offline");
+      return STATE;
+    });
+    renderStep({ named: [NAMED("google", "Google", true), NAMED("monzo", "Monzo")] });
+    await screen.findByText("Apple");
+    await start();
+
+    const ask = await screen.findByRole("dialog");
+    // Monzo's follow fails while Google's question is still open.
+    await waitFor(() => expect(vi.mocked(api.setCompanySelection).mock.calls.some(([sent]) => sent.follow.includes("monzo"))).toBe(true));
+    await userEvent.click(within(ask).getByRole("button", { name: msg("companies-follow-copy-follow-company", { display: "Google" }) }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      msg("companies-data-follow-failed", { direction: "follow", name: "Monzo" }),
+    );
+    expect(onStart).not.toHaveBeenCalled();
+  });
+
+  it("a follow that fails again at the second Start keeps the step again", async () => {
+    vi.mocked(api.setCompanySelection).mockImplementation(async (sent) => {
+      if (sent.follow.includes("monzo")) throw new Error("offline");
+      return STATE;
+    });
+    renderStep({ named: [NAMED("monzo", "Monzo")] });
+    await screen.findByText("Apple");
+    await start();
+    await screen.findByRole("alert");
+
+    vi.mocked(api.setCompanySelection).mockClear();
+    await start();
+    await waitFor(() => expect(api.setCompanySelection).toHaveBeenCalledTimes(1));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      msg("companies-data-follow-failed", { direction: "follow", name: "Monzo" }),
+    );
+    expect(onStart).not.toHaveBeenCalled();
+  });
+
   it("does not ask again about a named company the set's yes already follows", async () => {
     renderStep({ named: [NAMED("google", "Google", true), NAMED("monzo", "Monzo")] });
     await screen.findByText("Apple");

@@ -5,7 +5,7 @@ import type { CompanyDiscoveryCompany } from "../../api";
 import { list as copyList } from "../../copy/format";
 import { commonTryAgain } from "../../copy/gen/common";
 import type { NamedCompany, SetupCompaniesProps } from "../../routing/setupMode";
-import { CompaniesDataProvider, useCompanies, useCompanyDirectory } from "./CompaniesData";
+import { CompaniesDataProvider, useCompanies, useCompanyDirectory, type WriteFailure } from "./CompaniesData";
 import { FollowConfirmDialog } from "./CuratedList";
 import { aboutCount, directoryHitCompany, listedCompanies } from "./companiesModel";
 import { awaitingConsent } from "./followCopy";
@@ -74,9 +74,13 @@ function SetupCompaniesBody({ footClassName, saving, onBack, onStart, keptChoice
   const [asking, setAsking] = useState<"set" | "named" | null>(null);
   // The named companies still to ask about, in the order named.
   const toAsk = useRef<CompanyDiscoveryCompany[]>([]);
-  // Every question answered: setup goes on once the writes it started have
-  // saved. The failures already on screen when it began are not this Start's.
-  const [finishing, setFinishing] = useState<ReadonlySet<string> | null>(null);
+  // The failures already reported when Start was pressed. Every write clears
+  // its subject's failure as it starts and reports a new one if it fails, so
+  // any failure not in this set came from this Start: one that lands while a
+  // later question is open, and a retried follow that fails again, included.
+  const before = useRef<ReadonlySet<WriteFailure>>(new Set());
+  // Every question answered: setup goes on once the writes it started have saved.
+  const [finishing, setFinishing] = useState(false);
   const [failed, setFailed] = useState<string[]>([]);
 
   const state = resource.data ?? null;
@@ -94,7 +98,7 @@ function SetupCompaniesBody({ footClassName, saving, onBack, onStart, keptChoice
     const next = toAsk.current.shift();
     if (!next) {
       setAsking(null);
-      setFinishing(new Set(failures.map((failure) => failure.key)));
+      setFinishing(true);
       return;
     }
     setAsking("named");
@@ -102,9 +106,9 @@ function SetupCompaniesBody({ footClassName, saving, onBack, onStart, keptChoice
   };
 
   useEffect(() => {
-    if (finishing === null || busy.size > 0) return;
-    const fresh = failures.filter((failure) => !finishing.has(failure.key));
-    setFinishing(null);
+    if (!finishing || busy.size > 0) return;
+    const fresh = failures.filter((failure) => !before.current.has(failure));
+    setFinishing(false);
     if (fresh.length > 0) {
       setFailed(fresh.map((failure) => failure.text));
       return;
@@ -125,6 +129,7 @@ function SetupCompaniesBody({ footClassName, saving, onBack, onStart, keptChoice
 
   const start = () => {
     setFailed([]);
+    before.current = new Set(failures);
     if (choice === "everything") {
       setAsking("set");
       requestEverything();
@@ -230,7 +235,7 @@ function SetupCompaniesBody({ footClassName, saving, onBack, onStart, keptChoice
         <Button
           variant="primary"
           onClick={start}
-          disabled={saving || asking !== null || finishing !== null || (named.length > 0 && !state)}
+          disabled={saving || asking !== null || finishing || (named.length > 0 && !state)}
         >
           {companiesSetupStart({ choice: saving ? "yes" : "no" })}
         </Button>
