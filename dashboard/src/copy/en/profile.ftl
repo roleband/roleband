@@ -716,3 +716,71 @@ profile-walk-model-more = { $said }{ $comma } { $word } { $value } more
 
 # kind=toast note="A clause after Based on: the sectors of companies the person follows, as a list in the reader's list format: Fintech companies you follow, Fintech and AI companies you follow, Fintech, AI and Health companies you follow"
 profile-suggestions-companies-you-follow = { $sectors } companies you follow
+
+## features/scope/firstSetup: the two ways into setup, and setup in the person's assistant
+
+# kind=sentence note="Under the doors page's title, Set up your radar"
+profile-setup-doors-line = Two ways to the same radar. You can change any answer later in Profile.
+# kind=error note="On the doors page when By hand cannot read what the assistant saved, beside a Try again button"
+profile-setup-doors-read-failed = Couldn't load the answers your assistant saved. Try again.
+# kind=status note="In the first door's drawing: an assistant's first question in a chat"
+profile-setup-doors-question = What should your next job be?
+# kind=heading note="The first door"
+profile-setup-door-assistant = With your assistant
+# kind=sentence
+profile-setup-door-assistant-line = Say what you are looking for in your own words. Your assistant turns it into your radar.
+# kind=label note="An estimate of the time setup takes this way"
+profile-setup-door-assistant-time = About 3 min
+# kind=status note="In place of the time when no assistant is found on the computer; the door stays open"
+profile-setup-door-assistant-needs = Needs Claude Code or Codex
+# kind=sentence note="The first door once setup is under way in an assistant; by the code of the assistant that called last: claude-code or codex. $n is the formatted count"
+profile-setup-door-assistant-saved = { $host ->
+    [claude-code] Under way in Claude Code.
+    [codex] Under way in Codex.
+   *[other] Under way in your assistant.
+} { $count ->
+    [one] One answer is saved.
+   *[other] { $n } answers are saved.
+}
+# kind=label note="How far setup is: $saved of $total answers, formatted"
+profile-setup-door-assistant-progress = { $saved } of { $total } saved
+# kind=heading note="The second door"
+profile-setup-door-hand = By hand
+# kind=sentence
+profile-setup-door-hand-line = Seven short steps, one question each.
+# kind=label note="An estimate of the time setup takes this way"
+profile-setup-door-hand-time = About 2 min
+# kind=sentence note="The second door once an assistant saved answers; $n is the formatted count"
+profile-setup-door-hand-saved = { $count ->
+    [one] Carries on from the answer your assistant saved.
+   *[other] Carries on from the { $n } answers your assistant saved.
+}
+# kind=label note="The steps left by hand; $n is the formatted count"
+profile-setup-door-hand-left = { $count ->
+    [one] 1 step left
+   *[other] { $n } steps left
+}
+# kind=heading
+profile-setup-assistant-headline = Your assistant sets up your radar
+# kind=sentence
+profile-setup-assistant-line = Tell it what you are looking for. It asks a few questions, sets your radar and starts the first scan.
+# kind=status note="The second of two steps: the first scan"
+profile-setup-assistant-step-scan = Your radar starts scanning
+# kind=sentence note="Said to the assistant, which runs the command in backticks: keep the command exactly as written, backticks included. 'set up my radar' is the phrase the assistant's setup skill answers to"
+profile-setup-assistant-sentence = Run `roleband connect --apply`, then set up my radar.
+# kind=status note="Said to an assistant that is already connected; lower case, as typed in a chat. It names the app so a fresh chat knows what it is about: keep RoleBand as written"
+profile-setup-assistant-sentence-connected = set up my radar in RoleBand
+# kind=sentence note="Under the switch that lets assistant apps connect"
+profile-setup-assistant-access = Lets your assistant set up your radar and read your { -role(num: "other") }.
+# kind=sentence note="Under the steps: the time it takes, what the connection allows, and where the person's words go"
+profile-setup-assistant-footnote = About three minutes, on the plan you already have. It lets your assistant run roleband without asking. What you tell it goes to your assistant's model.
+# kind=status note="Under the steps once every answer is saved. Set apart in ink before profile-setup-assistant-ready"
+profile-setup-assistant-ready-lead = Your radar is ready.
+# kind=status note="$lead is profile-setup-assistant-ready-lead"
+profile-setup-assistant-ready = { $lead } Say yes in your chat to start the scan.
+# kind=label note="The card in the picture that fills as answers are saved" same-as=profile-scope-guide-your-radar
+profile-setup-radar-card = Your radar
+# kind=status note="The picture's figure: how many companies' careers pages can be read, rounded down and formatted, as the welcome gave it: 12,000+"
+profile-setup-reach-figure = { $atLeast }+
+# kind=status note="Under the figure: 12,000+ companies within reach"
+profile-setup-reach-caption = { -company(num: "other") } within reach

@@ -1,6 +1,7 @@
 /* Top picks onboarding (TopPicksOnboarding.tsx), in the Onboarding pattern
-   (patterns/onboarding/onboarding.css): its picture, the action of step 1,
-   and the picture's motion while setup goes on in the assistant. */
+   (patterns/onboarding/onboarding.css): its picture's columns and its card.
+   The field of dots, the arrow and step 1's action are the assistant invite
+   pattern's (patterns/assistantInvite). */
 
 /* The picture's columns; the progress line takes the picture's whole width,
    so its ends line up with the field's and the card's. */
@@ -20,59 +21,6 @@
   align-items: center;
   gap: var(--app-space-4);
   text-align: left;
-}
-
-.picks-picture-count {
-  margin: 0 0 var(--app-space-3);
-  display: grid;
-  gap: var(--app-space-1);
-  font-size: var(--app-type-body);
-  color: var(--app-text-muted);
-}
-
-.picks-picture-figure {
-  font-family: var(--app-font-mono);
-  font-size: var(--app-type-intro);
-  font-weight: var(--app-weight-ui);
-  line-height: 1;
-  letter-spacing: -0.035em;
-  font-variant-numeric: tabular-nums;
-  color: var(--app-text);
-}
-
-/* Twenty columns of dots that fade toward their foot; the lit ones are picks. */
-.picks-picture-dots {
-  display: grid;
-  grid-template-columns: repeat(20, 6px);
-  justify-content: space-between;
-  row-gap: 9px;
-  -webkit-mask-image: linear-gradient(var(--app-canvas) 65%, transparent);
-  mask-image: linear-gradient(var(--app-canvas) 65%, transparent);
-}
-
-.picks-picture-dots > i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--app-decor);
-  opacity: 0.55;
-}
-
-.picks-picture-dots > i.is-lit,
-.picks-picture-glow {
-  background: var(--app-action);
-  box-shadow: 0 0 8px var(--app-action-glow);
-  opacity: 1;
-}
-
-.picks-picture-arrow {
-  width: 72px;
-  height: 24px;
-  fill: none;
-  stroke: var(--app-action);
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 .picks-picture-card {
@@ -96,13 +44,6 @@
   display: flex;
   align-items: center;
   gap: var(--app-space-2);
-}
-
-.picks-picture-glow {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
 }
 
 .picks-picture-label {
@@ -129,50 +70,6 @@
 .picks-picture-bar.is-more { width: 38%; height: 10px; }
 .picks-picture-bar.is-more-long { width: 52%; height: 10px; }
 
-/* While a run is read: the dots behind the one being read are dim, the picks
-   among them stay lit, and the one being read is bright and breathes. */
-.picks-picture-dots > i.is-read {
-  opacity: 0.16;
-}
-
-.picks-picture-dots > i.is-now {
-  background: var(--app-action-text);
-  box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--app-action-text) 16%, transparent),
-    0 0 10px color-mix(in srgb, var(--app-action-text) 80%, transparent);
-  opacity: 1;
-  animation: picks-dot-read 0.7s ease-in-out infinite alternate;
-}
-
-@keyframes picks-dot-read {
-  from {
-    transform: scale(0.85);
-  }
-
-  to {
-    transform: scale(1.35);
-  }
-}
-
-/* While an assistant is at setup the arrow's shaft marches toward the card. */
-.picks-picture-arrow.is-moving .picks-picture-shaft {
-  stroke-dasharray: 3 7;
-  animation: picks-arrow-march 1.1s linear infinite;
-}
-
-@keyframes picks-arrow-march {
-  to {
-    stroke-dashoffset: -10;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .picks-picture-dots > i.is-now,
-  .picks-picture-arrow.is-moving .picks-picture-shaft {
-    animation: none;
-  }
-}
-
 /* The assistant's mark on the progress line: in its brand colour while it is
    at work, in the line's muted ink when the chat has gone quiet. */
 .picks-onboard .onboard-track-mark {
@@ -183,36 +80,18 @@
   opacity: 1;
 }
 
-/* Contrast themes repaint backgrounds, which would blank the dots and bars:
-   they keep their shape in system colours, a pick as a ring where the theme
-   would otherwise tell it apart by hue alone (docs/ui.md › Forced colours). */
+/* Contrast themes repaint backgrounds, which would blank the bars: they keep
+   their shape in system colours (docs/ui.md › Forced colours). The field and
+   the arrow are the pattern's (patterns/assistantInvite). */
 @media (forced-colors: active) {
-  .picks-picture-dots > i,
-  .picks-picture-glow,
-  .picks-picture-bar,
-  .picks-picture-arrow {
-    forced-color-adjust: none;
-  }
-
-  .picks-picture-dots > i,
   .picks-picture-bar,
   .picks-picture-bar.is-title {
+    forced-color-adjust: none;
     background: CanvasText;
-  }
-
-  .picks-picture-dots > i.is-lit,
-  .picks-picture-dots > i.is-now,
-  .picks-picture-glow {
-    background: Canvas;
-    box-shadow: inset 0 0 0 2px CanvasText;
   }
 
   .picks-picture-card.is-reading {
     border-color: Highlight;
-  }
-
-  .picks-picture-arrow {
-    stroke: CanvasText;
   }
 }
 
@@ -263,107 +142,4 @@
 
 .picks-picture-more .picks-picture-bar {
   flex: none;
-}
-
-/* Step 1's action. */
-.picks-onboard-say {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--app-space-3);
-}
-
-.picks-onboard-label {
-  font-size: var(--app-type-whisper);
-  font-weight: var(--app-type-whisper-weight);
-  letter-spacing: var(--app-type-whisper-track);
-  text-transform: uppercase;
-  color: var(--app-text-faint);
-}
-
-.picks-onboard-marks {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--app-space-2);
-}
-
-.picks-onboard-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--app-space-3);
-}
-
-.picks-onboard-live {
-  display: flex;
-  align-items: center;
-  gap: var(--app-space-2);
-  margin: 0;
-  font-size: var(--app-type-meta);
-  color: var(--app-text-muted);
-}
-
-.picks-onboard-live > i {
-  flex: none;
-  box-sizing: border-box;
-  width: 8px;
-  height: 8px;
-  border: 1px solid var(--app-action);
-  border-radius: 50%;
-}
-
-/* Assistant apps may not connect yet: its switch comes first. */
-.picks-onboard-access {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--app-space-4);
-  padding-bottom: var(--app-space-3);
-  border-bottom: 1px solid var(--app-border);
-}
-
-.picks-onboard-access b {
-  font-weight: var(--app-weight-ui);
-}
-
-.picks-onboard-access p {
-  margin: 0;
-  font-size: var(--app-type-meta);
-  color: var(--app-text-muted);
-}
-
-/* The Terminal fallback: two numbered lines in place of the sentence. */
-.picks-onboard-terminal {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: var(--app-space-2);
-  counter-reset: picks-terminal;
-}
-
-.picks-onboard-terminal > li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--app-space-2);
-  counter-increment: picks-terminal;
-}
-
-.picks-onboard-terminal-label {
-  flex: 0 0 150px;
-  color: var(--app-text-muted);
-}
-
-.picks-onboard-terminal-label::before {
-  content: counter(picks-terminal) ". ";
-}
-
-.picks-onboard-command {
-  flex: 1 1 320px;
-}
-
-.picks-onboard-back {
-  margin: 0;
 }

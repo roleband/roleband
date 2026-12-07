@@ -15,7 +15,6 @@
   "features/job-detail/job-detail.css :: .lineage-member-facts dt",
   "features/opportunities/board-shell.css :: .level-group-title",
   "features/opportunities/board-shell.css :: .search-section-head",
-  "features/opportunities/top-picks-onboarding.css :: .picks-onboard-label",
   "features/opportunities/top-picks-onboarding.css :: .picks-picture-label",
   "features/review/description-comparison.css :: .review-description-change",
   "features/review/review.css :: .review-decision-option em",

@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { ScopeCatalog, ScopeRoleGroup } from "../../../api";
 import { api } from "../../../api";
+import { keepSetupStash } from "../setupStash";
 import { ScopeDraftProvider, useScopeDraft } from "../useScopeDraft";
 import { Walk, type WalkSetup } from "./Walk";
 import type { SetupCompaniesProps } from "../../../routing/setupMode";
@@ -1005,6 +1006,37 @@ it("narrowing one answer never changes another's cards or count", async () => {
   expect(fact("Discipline")).toHaveTextContent(/^Product management/);
 });
 
+it("shows a row the answer holds only part of as partly chosen, names that part, and a click takes the whole row", async () => {
+  /* The assistant's first setup saved one family, Engineering Management,
+     of the Engineers row. Step 4 ticks whole rows, so the card must not read
+     as unticked (every role) nor as ticked (all six families). */
+  load.mockResolvedValue(catalog({
+    ...RETURNING,
+    enabled_role_tracks: ["management"],
+    enabled_role_groups: ["engineering_management"],
+    role_answers: [{ track: "management", roles: ["engineering_management"] }],
+  }));
+  const user = userEvent.setup();
+  renderWalk();
+  await screen.findByRole("complementary", { name: "Your progress" });
+  await user.click(stripButton("Summary"));
+  expect(fact("Discipline")).toHaveTextContent(/^Engineering Management/);
+  expect(fact("Discipline")).not.toHaveTextContent(msg("profile-summary-step-any-role-that-fits"));
+  await user.click(stripButton("Discipline"));
+  const card = (label: string) => screen.getByLabelText(`${label} (Leading a team)`) as HTMLInputElement;
+  expect(card("Engineers")).not.toBeChecked();
+  expect(card("Engineers")).toBePartiallyChecked();
+  expect(card("Engineers").closest("label")).toHaveTextContent(msg("profile-walk-model-only", { names: "Engineering Management" }));
+  expect(card("Designers")).not.toBePartiallyChecked();
+  expect(card("Designers")).not.toBeChecked();
+  // A click ticks the row whole: every family of Engineers, said as the row.
+  await user.click(card("Engineers"));
+  expect(card("Engineers")).toBeChecked();
+  expect(card("Engineers")).not.toBePartiallyChecked();
+  await user.click(stripButton("Summary"));
+  expect(fact("Discipline")).toHaveTextContent(/^Engineers/);
+});
+
 it("counts the funnel once per draft change, however many parts of the screen show it", async () => {
   /* The Summary, the World step and the rail all read the funnel. Mounted
      together, one change to the draft is one count, not one per reader. */
@@ -1278,10 +1310,11 @@ it("offers Try again when the radar could not be read, and reads it again", asyn
 
 /** Stands in for the Companies feature's step: the walk owns only what it
  *  hands over (the foot, Back, and Start). */
-function CompaniesStepDouble({ footClassName, onBack, onStart }: SetupCompaniesProps) {
+function CompaniesStepDouble({ footClassName, onBack, onStart, named }: SetupCompaniesProps) {
   return (
     <footer className={footClassName}>
       <p>Companies step body</p>
+      {named && <p>Named: {named.map((company) => company.name).join(", ")}</p>}
       <Button onClick={onBack}>Back</Button>
       <Button variant="primary" onClick={() => void onStart()}>Start the radar</Button>
     </footer>
@@ -1686,6 +1719,25 @@ it("a failed setup save stays on the companies step instead of landing on an emp
   expect(await screen.findByRole("alert")).toBeVisible();
   expect(screen.getByText("Companies step body")).toBeVisible();
   expect(screen.queryByText("The board")).toBeNull();
+});
+
+it("hands the companies step the companies named to the assistant, kept for the tab", async () => {
+  load.mockResolvedValue(catalog(FRESH));
+  keepSetupStash({ named: [{ slug: "monzo", name: "Monzo", walled: false, directed: false }] });
+  const user = userEvent.setup();
+  renderSetup();
+  await screen.findByRole("complementary", { name: "Your progress" });
+  await user.click(screen.getByLabelText("Leading a team"));
+  await user.click(screen.getByRole("button", { name: "Continue" }));
+  await user.click(screen.getByRole("button", { name: /^Staff/ }));
+  await user.click(screen.getByRole("button", { name: "Continue" }));
+  await user.type(screen.getByLabelText("Where are you based?"), "silicon");
+  await user.click(screen.getByRole("button", { name: "Add Bay Area" }));
+  await user.click(screen.getByRole("button", { name: "Continue" }));
+  await user.click(screen.getByRole("button", { name: "Skip" }));
+  await user.click(screen.getByRole("button", { name: "Skip" }));
+  await user.click(screen.getByRole("button", { name: "Continue" }));
+  expect(screen.getByText("Named: Monzo")).toBeVisible();
 });
 
 /* A disabled button cannot be focused or hovered on a touch screen, so the

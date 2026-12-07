@@ -161,13 +161,14 @@ Trial clients do not configure assistant hosts or refresh their installed skills
 |---|---|---|
 | `roleband` | The person asks about their job search | `SKILL.md`: how to use the command |
 | `roleband-top-picks` | The person asks to set up or change their top picks, or a scheduled task runs the check | `SKILL.md`: which job and the routine; `setup.md`: the setup conversation; `judging.md`: how to judge a posting |
+| `roleband-setup` | The person asks to set up their radar, the first time | `SKILL.md`: the first setup conversation, in the voice top picks' `setup.md` owns |
 
 Each folder has one version and a sidecar, `.roleband-skill.json`, with that
 version and the hash of every file `connect` wrote. The rule holds file by
 file: a missing file is installed, a file still as `connect` wrote it is
 updated to this client's copy, and a file the person edited, linked or wrote
-themself is kept and reported as `kept_edited`. `capabilities` and `picks
-status`, the first calls the two skills make, bring a folder installed at an
+themself is kept and reported as `kept_edited`. `capabilities`, `picks
+status` and `radar status`, the first calls the skills make, bring a folder installed at an
 older version up to this client's the same way (`refresh_installed_skills`),
 so a new version reaches the host without a second `connect`; they also add a
 file new in this version, leave out one the person deleted, and never install
@@ -178,6 +179,8 @@ never trade the files back and forth.
 `backend/tests/test_top_picks_skill.py` resolves every command, flag, field,
 step and code the top picks skill names against the bundled index and the
 engine's types.
+`backend/tests/test_setup_skill.py` does the same for the setup skill, and
+holds it to the questions it shares with top picks word for word.
 
 Any agent that can run a command can use `roleband` without `connect`.
 Someone who builds their own agent gets the operations as tool definitions
@@ -255,6 +258,34 @@ a routine run answers `needs_the_person`. Each change answers the call that
 undoes it, and the Activity screen lists it. The top picks scope never changes
 the Board's filters
 ([decision 0037](decisions/0037-top-picks-reads-its-own-scope.md)).
+`companies.follow_set` follows a set in one decision (the curated list, every
+listed company, or those and every other company RoleBand can scan), under
+the same group and the same rule.
+
+**First setup.** A new install can be set up in a chat with the person's
+assistant instead of by hand. `radar.status` says where it stands: the seven
+answers (career track, level, places, discipline, world, pay floor,
+companies), the ones saved, the next to ask, and what the person said in
+passing that a later Top picks step needs. `radar.draft.patch` saves answers
+as they come into the first setup draft (`tracker/scope/first_setup.py`), so
+any chat in any assistant carries on from it and the app shows each one
+landing; it reads values strictly, as `vocabulary.list` does, and asks which
+place is meant when two share a name. `radar.start` is the one commit, after
+the person approves the radar in the chat: it writes the Board's filters and
+the pay floor as the walk's Start does, follows the companies the person named
+and the set they chose, and asks for the first scan; `dry_run` answers what it
+would do, every agreement text it needs and the draft's `revision`. A start
+names that revision in `if_revision`, so it writes only the radar the person
+said yes to: a draft changed since answers `revision_conflict` (exit status 6),
+and is shown again. All three write under `tuning_radar`, and a start that
+would follow a company also needs `controlling_collection`. An assistant sets
+the Board's filters only this once: every first setup write answers
+`setup_finished` (exit status 4) once the Board has saved filters, by either
+way of setting up, checked under a lock every Board save takes too, and a call
+that names a routine run answers `needs_the_person`
+([decision 0045](decisions/0045-an-assistant-sets-the-radar-once-at-first-setup.md)).
+`picks.status` hands what first setup heard to Top picks in
+`known.first_setup`, so its setup asks none of it again.
 
 ## Trust rules
 
@@ -269,7 +300,10 @@ the person's direction, is followed only with their agreement, which RoleBand
 stores as the text they agreed to. An agent cannot give it: `companies.follow`
 answers `approval_required` with the follow dialog's text in
 `details.agreement`, the agent shows the person that text, and only on their
-yes sends it back as `agreement`. The engine records it only when the text
+yes sends it back as `agreement`. A set (`companies.follow_set`, or the
+set `radar.start` follows) asks the same way with its dialog's one text, and
+`radar.start` lists in `details.agreements` every text it needs, the set's and
+each named company's. The engine records it only when the text
 equals the one it shows, the dialog's English (consent is never machine
 translated, [copy.md](copy.md)), so an agreement given to an agent says what
 one given in the app says, and the Activity screen lists it with that text

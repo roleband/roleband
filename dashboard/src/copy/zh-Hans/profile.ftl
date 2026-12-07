@@ -449,3 +449,34 @@ profile-scope-section-rules-load-failed = 无法加载你的公司排除项
 profile-stage-dimmer-see-every-company = 查看所有公司
 
 profile-suggestions-companies-you-follow = 你关注的 { $sectors } 公司
+
+profile-setup-doors-line = 两种方式，得到同一个雷达。之后可以随时在个人资料中修改任何回答。
+profile-setup-doors-read-failed = 无法加载你的助手保存的回答。请重试。
+profile-setup-doors-question = 你的下一份工作应该是什么？
+profile-setup-door-assistant = 和你的助手一起
+profile-setup-door-assistant-line = 用你自己的话说出你在找什么。你的助手会把它变成你的雷达。
+profile-setup-door-assistant-time = 约 3 分钟
+profile-setup-door-assistant-needs = 需要 Claude Code 或 Codex
+profile-setup-door-assistant-saved = { $host ->
+    [claude-code] 正在 Claude Code 中进行。
+    [codex] 正在 Codex 中进行。
+   *[other] 正在你的助手中进行。
+} 已保存 { $n } 个回答。
+profile-setup-door-assistant-progress = 已保存 { $saved }/{ $total }
+profile-setup-door-hand = 手动
+profile-setup-door-hand-line = 七个简短步骤，每步一个问题。
+profile-setup-door-hand-time = 约 2 分钟
+profile-setup-door-hand-saved = 从你的助手保存的 { $n } 个回答继续。
+profile-setup-door-hand-left = 还剩 { $n } 步
+profile-setup-assistant-headline = 你的助手设置你的雷达
+profile-setup-assistant-line = 告诉它你在找什么。它会问几个问题，设置你的雷达并开始第一次扫描。
+profile-setup-assistant-step-scan = 你的雷达开始扫描
+profile-setup-assistant-sentence = 运行 `roleband connect --apply`，然后设置我的雷达。
+profile-setup-assistant-sentence-connected = 在 RoleBand 中设置我的雷达
+profile-setup-assistant-access = 让你的助手设置你的雷达并阅读你的{ -role }。
+profile-setup-assistant-footnote = 大约三分钟，使用你现有的套餐。它让你的助手无需询问即可运行 roleband。你告诉它的内容会发送给你助手所用的模型。
+profile-setup-assistant-ready-lead = 你的雷达已就绪。
+profile-setup-assistant-ready = { $lead } 在对话中回答“是”即可开始扫描。
+profile-setup-radar-card = 你的雷达
+profile-setup-reach-figure = { $atLeast }+
+profile-setup-reach-caption = 家{ -company(num: "other") }触手可及

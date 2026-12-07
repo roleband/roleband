@@ -1,4 +1,4 @@
-import { agentAccessFixture, picksStateFixture, usageStateFixture } from "../../src/test/fixtures";
+import { agentAccessFixture, firstSetupStateFixture, picksStateFixture, usageStateFixture } from "../../src/test/fixtures";
 import { test as base, expect } from "@playwright/test";
 import type { BrowserContext, Page, Request } from "@playwright/test";
 
@@ -128,6 +128,13 @@ export const test = base.extend<{ apiGuard: void }>({
     await context.route("/api/intelligence/agents", (route) =>
       route.request().method() === "GET"
         ? route.fulfill({ json: agentAccessFixture })
+        : route.fallback());
+    /* First setup's two doors read the assistant's draft: nothing saved, and
+       Claude Code found. A spec about the doors or the assistant routes its
+       own. */
+    await context.route("/api/setup/state", (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({ json: firstSetupStateFixture() })
         : route.fallback());
     await use();
   }, { auto: true }],

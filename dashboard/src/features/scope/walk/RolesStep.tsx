@@ -1,14 +1,15 @@
 import { number as copyNumber } from "../../../copy/format";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { SearchField } from "../../../ui/SearchField";
 import { Segmented } from "../../../ui/Segmented";
 import { NewMark } from "../NewMark";
 import { countByOption, type ScopeAxesSelection, type ScopeIndex } from "../scopeCells";
 import { useScopeDraft } from "../useScopeDraft";
 import {
-  ACCOUNTABLE, ROLE_QUESTIONS, accountableFor, rowOn, withRow,
+  ACCOUNTABLE, ROLE_QUESTIONS, accountableFor, namedThenCounted, rowOn, rowPart, withRow,
   type AnswerRoles, type Answers, type TrackSlug,
 } from "./walkModel";
+import { roleName } from "../../../copy/vocab";
 import {
   profileRolesStepCraftFor,
   profileRolesStepFilterRoles,
@@ -16,6 +17,7 @@ import {
   profileRolesStepNothingCalledUnder,
   profileRolesStepPickAKindOfRole,
   profileScopeSectionRoles,
+  profileWalkModelOnly,
 } from "../../../copy/gen/profile";
 import { Msg } from "../../../ui/Msg";
 
@@ -85,7 +87,7 @@ function RoleQuestionBlock({
   const answer = accountableFor(track)!;
   const roles = answers.get(track) ?? "any";
   const crafts = question.crafts;
-  const firstOnCraft = question.rows.find((row) => rowOn(roles, row))?.craft;
+  const firstOnCraft = question.rows.find((row) => rowOn(roles, row) || rowPart(roles, row).length > 0)?.craft;
   const [craft, setCraft] = useState<string>(firstOnCraft ?? crafts?.[0] ?? "");
   const searching = query.trim().length > 0;
   const rows = question.rows
@@ -125,13 +127,14 @@ function RoleQuestionBlock({
         <div className="select-card-grid walk-cards">
           {rows.map((row) => {
             const on = rowOn(roles, row);
+            const part = rowPart(roles, row);
             const count = holds(row.families);
             return (
               <label className="select-card" key={row.key}>
-                <input
-                  type="checkbox"
+                <RowBox
                   checked={on}
-                  aria-label={`${row.label} (${answer.label})`}
+                  mixed={part.length > 0}
+                  label={`${row.label} (${answer.label})`}
                   onChange={(event) => onChange(withRow(answers, track, row.key, event.target.checked))}
                 />
                 <span className="select-card-label">
@@ -146,7 +149,7 @@ function RoleQuestionBlock({
                   )}
                   {row.label} <NewMark on={row.families.some((family) => fresh.has(family))} />
                 </span>
-                <small>{row.examples}</small>
+                <small>{part.length > 0 ? profileWalkModelOnly({ names: String(namedThenCounted(part.map(roleName), "and", 3)) }) : row.examples}</small>
               </label>
             );
           })}
@@ -154,4 +157,20 @@ function RoleQuestionBlock({
       )}
     </section>
   );
+}
+
+/** A row's checkbox. A row the answer holds only part of is mixed: neither
+    ticked nor every role, and a click ticks it whole. `indeterminate` is a DOM
+    property with no attribute, so it is set on the element. */
+function RowBox({ checked, mixed, label, onChange }: {
+  checked: boolean;
+  mixed: boolean;
+  label: string;
+  onChange: (event: ChangeEvent<HTMLInputElement>) => void;
+}) {
+  const box = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (box.current) box.current.indeterminate = mixed;
+  }, [mixed]);
+  return <input ref={box} type="checkbox" checked={checked} aria-label={label} onChange={onChange} />;
 }

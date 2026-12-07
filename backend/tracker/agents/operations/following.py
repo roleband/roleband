@@ -63,6 +63,7 @@ from tracker.db.models import TrackedCompany
 from tracker.db.queries.companies import open_counts_by_company
 from tracker.workflows import scheduler
 from tracker.workflows.company_follow import Applied, apply_selection
+from tracker.workflows.directory_sweep import set_follow
 
 _IDENTIFIER: JsonDict = {"x-text": "identifier"}
 _CONTENT: JsonDict = {"x-text": "content"}
@@ -611,3 +612,252 @@ class FollowActivity:
                 "company.unfollowed", f"Unfollowed {result.name}", {"company": result.slug, "name": result.name},
             ))
         raise TypeError(f"a follow answers a follow result, not {type(result).__name__}")
+
+
+# --- companies.follow_set ----------------------------------------------------- #
+
+#: The sets a person can choose in first setup, as the setup step offers them:
+#: the curated list a new install already follows, every company on RoleBand's
+#: lists, and those together with every other company it can scan.
+CompanySet = Literal["well_known", "listed", "everything"]
+#: Connector states that promise a scan, as the Companies screen counts its
+#: lists (`companiesModel.ts`, `LISTED_STATES`).
+_LISTED_STATES = frozenset({"live", "ready", "family"})
+
+#: The two bulk dialogs' English (`followCopy.ts`, cases `include` and
+#: `everything`; the consent sentences are pinned in `copy/pinned.en.json`).
+#: Agreeing to a set in chat records what agreeing in the app records, so
+#: `test_agent_following.py` holds these to the dialogs' English.
+_LISTED_TITLE = "Follow the whole list?"
+_LISTED_SAYS = (
+    "Your radar starts with a curated list of well-known companies. More companies bring more roles, "
+    "and each scan takes longer."
+)
+_LISTED_NOTE = "Unfollow any time in Settings › Followed companies."
+_LISTED_CHOICE = "By following them, you choose to collect their public postings."
+_EVERYTHING_TITLE = "Follow the other companies too?"
+_EVERYTHING_SAYS = (
+    "Your radar adds the other companies to the ones on the list.",
+    "With more companies, scans take longer.",
+)
+_EVERYTHING_NOTE = "Change it any time in Settings › Followed companies."
+_EVERYTHING_CHOICE = "By picking this, you choose to collect their public postings."
+_SOME_WALLED = "Some of these companies limit automated collection on their careers sites."
+_SOME_DIRECTED = "Some of these companies' careers sites are scanned only at your direction."
+
+
+def set_agreement_text(company_set: CompanySet, *, walled: bool, directed: bool) -> str:
+    """The text the set's dialog shows, joined as the dialog joins it. The
+    consent sentences appear only when some company of the set needs them."""
+    if company_set == "everything":
+        title, says, note, choice = _EVERYTHING_TITLE, list(_EVERYTHING_SAYS), _EVERYTHING_NOTE, _EVERYTHING_CHOICE
+    else:
+        title, says, note, choice = _LISTED_TITLE, [_LISTED_SAYS], _LISTED_NOTE, _LISTED_CHOICE
+    facts = [*([_SOME_WALLED] if walled else []), *([_SOME_DIRECTED] if directed else [])]
+    return "\n\n".join([title, *says, *([*facts, choice] if facts else []), note])
+
+
+@dataclass(frozen=True)
+class SetPlan:
+    """What following a set would do now."""
+
+    company_set: CompanySet
+    #: Listed companies not followed yet, which the set follows.
+    to_follow: tuple[str, ...]
+    #: Of those, the ones whose site needs the person's agreement.
+    needing: tuple[str, ...]
+    #: The text the person agrees to; null when no company of the set needs it.
+    agreement: str | None
+    #: The set also follows every other company RoleBand can scan.
+    directory: bool
+
+
+async def plan_set(session: AsyncSession, company_set: CompanySet) -> tuple[dict[str, TrackedCompany], SetPlan]:
+    """The roster as this write reads it, and what following `company_set`
+    would change in it. The curated list changes nothing: a new install
+    already follows it."""
+    await ensure_builtins(session)
+    tracked = {row.slug: row for row in await get_tracked_companies(session)}
+    if company_set == "well_known":
+        return tracked, SetPlan(company_set, (), (), None, False)
+    listed = [
+        slug for slug in COMPANY_DISCOVERY
+        if connector_state(slug, tracked.get(slug)) in _LISTED_STATES
+        and not (tracked.get(slug) is not None and tracked[slug].enabled)
+    ]
+    needs = {slug: _needs(slug, tracked.get(slug)) for slug in listed}
+    needing = tuple(slug for slug in listed if needs[slug].any)
+    walled = any(needs[slug].walled for slug in needing)
+    directed = any(needs[slug].directed for slug in needing)
+    text = set_agreement_text(company_set, walled=walled, directed=directed) if needing else None
+    if company_set == "everything" and text is None:
+        # The dialog that adds the other companies is asked whatever the list holds.
+        text = set_agreement_text(company_set, walled=False, directed=False)
+    return tracked, SetPlan(company_set, tuple(listed), needing, text, company_set == "everything")
+
+
+def check_set_agreement(plan: SetPlan, given: str | None) -> list[_Agreed]:
+    """The agreements a set's follow records, from the text the person was
+    shown; refuses a missing or different text."""
+    if plan.agreement is None:
+        return []
+    if given is None:
+        raise OperationError(
+            "approval_required",
+            "Following this set needs the person's agreement. Show them details.agreement exactly; "
+            "only if they agree, call again with it as `agreement`.",
+            details={"set": plan.company_set, "agreement": plan.agreement, "companies": len(plan.to_follow)},
+            next_actions=[NextAction(
+                operation=COMPANIES_FOLLOW_SET.id, arguments={"set": plan.company_set, "agreement": plan.agreement},
+            )],
+        )
+    if given.strip() != plan.agreement:
+        raise OperationError(
+            "invalid_input",
+            "The agreement is not the text this set asks the person to agree to. Show them details.agreement "
+            "and send that.",
+            details={"field": "agreement", "agreement": plan.agreement},
+        )
+    return [_Agreed(slug, plan.agreement, AGREEMENT_LOCALE, True) for slug in plan.needing]
+
+
+def set_agreed(plan: SetPlan, shown: str | None) -> list[_Agreed]:
+    """The agreements a set's follow records when the person already agreed
+    to `shown`, the text of an earlier plan of the same set that covered at
+    least these companies: each records the text they saw, never a text the
+    plan worked out since."""
+    if not plan.needing:
+        return []
+    if shown is None:
+        raise OperationError(
+            "approval_required", "Following this set needs the person's agreement.",
+            details={"set": plan.company_set, "agreement": plan.agreement},
+        )
+    return [_Agreed(slug, shown, AGREEMENT_LOCALE, True) for slug in plan.needing]
+
+
+class CompanySetInput(Shape):
+    set: CompanySet = Field(
+        description=(
+            "well_known: the curated list a new install follows; listed: every company on RoleBand's lists; "
+            "everything: those and every other company RoleBand can scan."
+        ),
+        json_schema_extra=_CODE,
+    )
+    agreement: str | None = Field(
+        default=None, min_length=1, max_length=CONSENT_TEXT_MAX,
+        description="The set's agreement text exactly as the person was shown it, sent only after their yes.",
+    )
+    run: str | None = _run_field()
+
+
+class CompanySetResult(Shape):
+    set: CompanySet = Field(json_schema_extra=_CODE)
+    #: Companies this call started following.
+    followed: int = Field(ge=0)
+    #: The set also follows every other company RoleBand can scan, whose
+    #: background scan follows each company it finds roles at.
+    directory: bool
+    #: The agreement this call recorded; null when it recorded none.
+    agreement: str | None = Field(json_schema_extra=_RECORD)
+
+
+COMPANIES_FOLLOW_SET = OperationDescriptor(
+    id="companies.follow_set",
+    summary=(
+        "Follow a set of companies in one decision: the curated list, every listed company, or everything; "
+        "one agreement covers the set."
+    ),
+    input=CompanySetInput,
+    result=CompanySetResult,
+    access="write",
+    action_group="controlling_collection",
+    idempotency="natural_key",
+    engine_effects=EngineEffects(state_write=True),
+    tool_tiers=_EVERY_TIER,
+    data_classes=("public_posting",),
+    examples=({"set": "listed"}, {"set": "everything", "agreement": "Follow the other companies too?\n\n..."}),
+)
+
+OPERATIONS = (*OPERATIONS, COMPANIES_FOLLOW_SET)
+
+
+@dataclass
+class SetOutcome:
+    """What the route needs after the commit, for the scans it asks for."""
+
+    applied: Applied | None = None
+    agreed: tuple[str, ...] = ()
+    directory: bool = False
+
+
+async def apply_set(
+    session: AsyncSession, tracked: dict[str, TrackedCompany], plan: SetPlan, agreements: list[_Agreed],
+    outcome: SetOutcome,
+) -> int:
+    """Follow the set's companies with their agreements, and the directory
+    when the set holds it. Returns how many companies started. Commits nothing."""
+    if plan.to_follow:
+        try:
+            applied = await apply_selection(session, tracked, follow=set(plan.to_follow), agreements=agreements)
+        except CompanyError as error:
+            raise OperationError(
+                "invalid_input", "This set cannot be followed now.", details={"field": "set", "reason": str(error)},
+            ) from None
+        outcome.applied = applied
+        outcome.agreed = tuple(agreement.slug for agreement in agreements)
+    if plan.directory:
+        await set_follow(session, True, datetime.now(UTC))
+        outcome.directory = True
+    return len(outcome.applied.started) if outcome.applied is not None else 0
+
+
+async def follow_set(session: AsyncSession, params: CompanySetInput, outcome: SetOutcome) -> CompanySetResult:
+    """Follow the set. Fills `outcome` for the scans the route asks for after
+    the commit. Commits nothing."""
+    if params.run is not None:
+        raise needs_the_person()
+    tracked, plan = await plan_set(session, params.set)
+    agreements = check_set_agreement(plan, params.agreement)
+    started = await apply_set(session, tracked, plan, agreements, outcome)
+    return CompanySetResult(
+        set=params.set, followed=started, directory=plan.directory,
+        agreement=plan.agreement if (agreements or plan.directory) else None,
+    )
+
+
+@dataclass(frozen=True)
+class FollowSetActivity:
+    """What a set's follow lists on the Activity screen: the set, and the
+    text the person agreed to."""
+
+    async def before(self, session: AsyncSession) -> None:
+        return None
+
+    def entry(self, before: object, result: BaseModel) -> Changed:
+        assert isinstance(result, CompanySetResult)
+        return Changed(
+            Said(
+                "company.set_followed", f"Followed {result.followed} companies ({result.set})",
+                {"set": result.set, "followed": result.followed},
+            ),
+            (FieldChange("agreement", None, result.agreement),) if result.agreement is not None else (),
+        )
+
+
+# --- for first setup's start ---------------------------------------------------- #
+
+
+def display_of(slug: str, row: TrackedCompany | None) -> str:
+    """The company's name as the person reads it."""
+    return _display(slug, row)
+
+
+def needs_of(slug: str, row: TrackedCompany | None) -> _Needs:
+    """What following the company needs the person to agree to."""
+    return _needs(slug, row)
+
+
+def agreed(slug: str, text: str) -> _Agreed:
+    """An agreement to one company's text, scanned on the regular schedule."""
+    return _Agreed(slug, text, AGREEMENT_LOCALE, True)

@@ -79,6 +79,7 @@ CONTRACT_EXITS = {
     "category_disabled": 4,
     "mode_off": 4,
     "brief_required": 4,
+    "setup_finished": 4,
     "not_found": 5,
     "revision_conflict": 6,
     "idempotency_conflict": 6,

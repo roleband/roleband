@@ -750,6 +750,8 @@ LEFT_OUT_BY: dict[tuple[str, DataClass], str] = {
         "test_agent_relation_reads::test_rows_leave_out_the_pursuit_and_estimate_columns_of_a_category_off",
     ("opportunities.get_many", "private_pursuit"):
         "test_agent_relation_reads::test_rows_leave_out_the_pursuit_and_estimate_columns_of_a_category_off",
+    ("radar.start", "public_posting"):
+        "test_agent_first_setup::test_named_companies_are_left_out_of_the_answer_while_postings_are_not_shared",
     ("opportunities.history", "private_pursuit"):
         "test_agent_categories::test_a_saved_posting_at_a_hidden_company_is_found_only_while_pursuits_are_shared",
     ("opportunities.reality", "private_pursuit"):

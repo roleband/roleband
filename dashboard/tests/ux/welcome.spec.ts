@@ -1,4 +1,5 @@
 import { expect, mockGet, test, type Page } from "./fixtures";
+import { DOORS_URL, byHand } from "./setupDoors";
 import { msg } from "../../src/test/msg";
 import {
   facetsFixture, jobListFixture, notificationsFixture, settingsSaveFixture, statsFixture, statusFixture,
@@ -104,6 +105,7 @@ test("a fresh install goes from the intro through Profile's walk to a board that
   // Profile's walk with the window to itself: no rail, no top bar, no palette
   // over it, so its only ways out are its own. It says what it is and how far
   // along.
+  await byHand(page);
   await expect(page).toHaveURL(SETUP_URL);
   await expect(page.getByRole("heading", { name: "What kind of role are you looking for?" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: msg("shell-rail-aria") })).toHaveCount(0);
@@ -246,6 +248,7 @@ test("Set up later leaves without saving, and the next launch offers setup again
   const saves = await install(page, FRESH);
   await page.goto("/");
   await page.getByRole("button", { name: "Tune the radar" }).click();
+  await byHand(page);
   await expect(page).toHaveURL(SETUP_URL);
   await page.getByLabel("Leading a team").check();
 
@@ -273,13 +276,14 @@ test("Set up later leaves without saving, and the next launch offers setup again
 
 /* Setup saves nothing before Start, so its steps are the browser's history
    and its answers are the tab's: Back, the browser's or a phone's gesture,
-   steps back through setup and from its first step to the welcome's sharing
-   question, never out of RoleBand, and a reload opens the step it left with
+   steps back through setup and from its first step to the two ways in, then
+   to the welcome's sharing question, never out of RoleBand, and a reload opens the step it left with
    every answer. */
 test("Back steps back through setup, and a reload keeps the step and its answers", async ({ page }) => {
   const saves = await install(page, FRESH);
   await page.goto("/");
   await page.getByRole("button", { name: "Tune the radar" }).click();
+  await byHand(page);
   await expect(page).toHaveURL(SETUP_URL);
   await page.getByLabel("Leading a team").check();
   await page.getByRole("button", { name: "Continue" }).click();
@@ -304,12 +308,15 @@ test("Back steps back through setup, and a reload keeps the step and its answers
   await expect(page.getByText("Setup, step 1 of 7")).toBeVisible();
   await expect(page.getByLabel("Leading a team")).toBeChecked();
   await page.goBack();
+  await expect(page).toHaveURL(DOORS_URL);
+  await page.goBack();
   await expect(page).toHaveURL(/\/welcome$/);
   const mine = page.getByRole("region", { name: "Help us improve" }).getByRole("button", { name: "No thanks" });
   await expect(mine).toHaveAccessibleDescription(msg("privacy-your-answer"));
 
   // Into the walk again on the answer given, the answers are still there.
   await mine.click();
+  await byHand(page);
   await expect(page.getByLabel("Leading a team")).toBeChecked();
   expect(saves).toEqual([]);
 });
@@ -407,6 +414,7 @@ test("the radar intro has the window to itself, and Escape enters the walk", asy
   await expect(page.getByRole("dialog", { name: "Command palette" })).toHaveCount(0);
 
   await page.keyboard.press("Escape");
+  await byHand(page);
   await expect(page).toHaveURL(SETUP_URL);
 });
 
@@ -473,6 +481,7 @@ test("first-run setup is dark even for a light theme, and the theme comes back a
   expect(await page.evaluate(() => (window as unknown as { firstTheme?: string }).firstTheme)).toBe("dark");
 
   await page.getByRole("button", { name: "Tune the radar" }).click();
+  await byHand(page);
   await expect(page).toHaveURL(SETUP_URL);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 
@@ -480,6 +489,31 @@ test("first-run setup is dark even for a light theme, and the theme comes back a
   await expect(page).toHaveURL(/\/$/);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   expect(await page.evaluate(() => localStorage.getItem("theme"))).toBe("light");
+});
+
+/* A reload on a page under the welcome (the doors, the assistant screen)
+   paints dark on the plain ground from its first frame, as the welcome does,
+   for a person who chose light. */
+test("a reload on the setup doors paints them dark from the first frame", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("theme", "light");
+    const first = window as unknown as { firstTheme?: string; firstGround?: string | null };
+    new MutationObserver((records, observer) => {
+      const html = records[0].target as Element;
+      first.firstTheme = html.getAttribute("data-theme") ?? "";
+      first.firstGround = html.getAttribute("data-ground");
+      observer.disconnect();
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-theme"] });
+  });
+  await install(page, FRESH);
+  await page.goto("/welcome/setup");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  // What the boot script set, before the app ran.
+  const first = await page.evaluate(() => {
+    const seen = window as unknown as { firstTheme?: string; firstGround?: string | null };
+    return { theme: seen.firstTheme, ground: seen.firstGround };
+  });
+  expect(first).toEqual({ theme: "dark", ground: "plain" });
 });
 
 /* The planet turns when the reader drags it, and only when they grab the
@@ -704,6 +738,7 @@ test("on Discipline the names of a row start on one line, whatever their hints r
   await install(page, FRESH);
   await page.goto("/");
   await page.getByRole("button", { name: "Tune the radar" }).click();
+  await byHand(page);
   for (const answer of ["Leading a team", "Owning a product", "Hands-on, as the expert", "Working with customers"]) {
     await page.getByLabel(answer).check();
   }
@@ -902,6 +937,7 @@ for (const read of ["undecided", "failed"] as const) {
     await expect(page.getByRole("region", { name: "Help us improve" })).toHaveCount(0);
     answer();
     if (read === "failed") {
+      await byHand(page);
       await expect(page).toHaveURL(SETUP_URL);
       return;
     }
@@ -918,7 +954,9 @@ test("Tune the radar pressed while the sharing state never arrives still opens s
   await page.goto("/welcome");
   await page.getByRole("button", { name: "Tune the radar" }).click();
   await expect(page).toHaveURL(/\/welcome$/);
-  await expect(page).toHaveURL(SETUP_URL, { timeout: 10_000 });
+  await expect(page).toHaveURL(DOORS_URL, { timeout: 10_000 });
+  await byHand(page);
+  await expect(page).toHaveURL(SETUP_URL);
   await expect(page.getByRole("heading", { name: "What kind of role are you looking for?" })).toBeVisible();
 });
 

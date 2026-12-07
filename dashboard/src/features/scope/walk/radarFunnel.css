@@ -1,0 +1,68 @@
+/* RadarPyramid's funnel option: the layers alone, a dashed outline until a
+   level's answer is saved, then filled. Imported by RadarPyramid itself, as
+   the pages that draw it do not load the walk's stylesheet. */
+
+.walk-pyramid-funnel {
+  display: block;
+  width: 192px;
+  height: 184px;
+  overflow: visible;
+}
+
+.walk-pyramid-funnel.is-small {
+  width: 76px;
+  height: auto;
+}
+
+.walk-pyramid-funnel polygon {
+  stroke-width: 1;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.walk-pyramid-funnel-open {
+  fill: var(--app-surface-subtle);
+  stroke: var(--app-border-strong);
+  stroke-dasharray: 3 3;
+}
+
+.walk-pyramid-funnel.is-small .walk-pyramid-funnel-open {
+  fill: none;
+  stroke: var(--app-decor);
+  stroke-dasharray: 2 2;
+}
+
+.walk-pyramid-funnel-fill {
+  stroke: var(--app-action-line);
+  opacity: 0;
+  transition: opacity var(--app-duration-slow) var(--app-ease);
+}
+
+.walk-pyramid-funnel-layer.is-filled .walk-pyramid-funnel-fill {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .walk-pyramid-funnel-fill {
+    transition: none;
+  }
+}
+
+/* Contrast themes repaint backgrounds, which would blank the funnel: it keeps
+   its shape in system colours (docs/ui.md › Forced colours). */
+@media (forced-colors: active) {
+  .walk-pyramid-funnel {
+    forced-color-adjust: none;
+  }
+
+  .walk-pyramid-funnel-open,
+  .walk-pyramid-funnel.is-small .walk-pyramid-funnel-open {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+
+  .walk-pyramid-funnel-fill {
+    fill: Highlight;
+    stroke: CanvasText;
+  }
+}

@@ -38,7 +38,7 @@ import {
   profileSummaryStepNotSet,
   profileSummaryStepNothingPickedYet,
 } from "../../../copy/gen/profile";
-import { levelName, placeName } from "../../../copy/vocab";
+import { levelName, placeName, roleName } from "../../../copy/vocab";
 
 /* The Walk's vocabulary and arithmetic, with no React in it.
  *
@@ -169,6 +169,16 @@ export function withRow(answers: Answers, track: TrackSlug, key: string, on: boo
   const next = new Map(answers);
   next.set(track, families.size === 0 ? "any" : families);
   return next;
+}
+
+/** The families of a row the answer holds without holding the whole row.
+    Step 4 ticks whole rows, but an answer made elsewhere can name one family
+    of a row (the assistant's first setup saves a discipline, such as
+    Engineering Management of the Engineers row). Empty for a row ticked
+    whole or not at all. */
+export function rowPart(roles: AnswerRoles, row: RoleRow): string[] {
+  if (roles === "any" || rowOn(roles, row)) return [];
+  return row.families.filter((family) => roles.has(family));
 }
 
 /** The rows ticked under an answer, in table order. */
@@ -775,7 +785,11 @@ export function rolesNarrowed(answers: Answers | null): boolean {
 export function whichRolesPhrase(answers: Answers): string | null {
   const roles = ACCOUNTABLE.flatMap((answer) => {
     const chosen = answers.get(answer.slug);
-    return chosen === undefined || chosen === "any" ? [] : rowsPicked(answer.slug, chosen).map((row) => midSentence(row.label));
+    if (chosen === undefined || chosen === "any") return [];
+    const rows = rowsPicked(answer.slug, chosen);
+    // A family held without its whole row is named on its own, in its own case.
+    const covered = new Set(rows.flatMap((row) => row.families));
+    return [...rows.map((row) => midSentence(row.label)), ...[...chosen].filter((family) => !covered.has(family)).map(roleName)];
   });
   return roles.length === 0 ? null : namedThenCounted([...new Set(roles)], "or");
 }

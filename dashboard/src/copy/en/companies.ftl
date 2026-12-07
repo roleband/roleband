@@ -590,6 +590,8 @@ companies-company-register-rows-board-family = { $family ->
 companies-setup-followed-now = Followed now
 # kind=status note="After a list of company names: and 27 more"
 companies-setup-and-more = and { $count } more
+# kind=sentence note="Under the companies followed now: the companies the person named to their assistant, each followed at Start. $names is a list of company names: Monzo and Wise"
+companies-setup-named = Plus { $names }, which you named.
 # kind=label
 companies-setup-well-known = Well-known companies
 # kind=status

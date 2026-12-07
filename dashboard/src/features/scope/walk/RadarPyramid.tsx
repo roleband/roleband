@@ -1,5 +1,6 @@
 import { number as copyNumber } from "../../../copy/format";
 import { useId, useState, type CSSProperties, type KeyboardEvent } from "react";
+import "./radarFunnel.css";
 import { isPending, share, type WalkProgress } from "./walkProgress";
 import { STEPS, type StepId, type WalkView } from "./walkSteps";
 import {
@@ -83,17 +84,29 @@ export function layerPoints(index: number, count: number): string {
   ].map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
 }
 
-export function RadarPyramid({
-  layers, view, onGo, named = false,
-}: {
+/** The pyramid with its guides, captions and shares, each layer a way back to its step. */
+interface PyramidProps {
   layers: PyramidLayer[];
   view: WalkView;
   onGo: (view: WalkView) => void;
   /** Each layer says its answer under its name, where a share would sit beside it. */
   named?: boolean;
-}) {
+  funnel?: never;
+}
+
+/** The layers alone, one per entry, each a dashed outline until its entry is
+    true and then filled. No guides, shares or captions: the page around it
+    names the levels. `small` draws it as a picture inside a door. */
+interface FunnelProps {
+  funnel: readonly boolean[];
+  small?: boolean;
+}
+
+export function RadarPyramid(props: PyramidProps | FunnelProps) {
   const id = useId();
   const [hovered, setHovered] = useState<StepId | null>(null);
+  if (props.funnel) return <FunnelDrawing id={id} filled={props.funnel} small={props.small ?? false} />;
+  const { layers, view, onGo, named = false } = props;
   const step = (BOTTOM - TOP) / layers.length;
 
   const go = (layer: PyramidLayer) => {
@@ -167,5 +180,31 @@ export function RadarPyramid({
         <span key={layer.id} id={`${id}-${layer.id}`} hidden>{layer.detail}</span>
       ))}
     </div>
+  );
+}
+
+/** The funnel's box in the pyramid's drawing: centred at CENTER, HALF either side. */
+const FUNNEL_WIDTH = CENTER * 2;
+
+function FunnelDrawing({ id, filled, small }: { id: string; filled: readonly boolean[]; small: boolean }) {
+  return (
+    <svg
+      className={`walk-pyramid-funnel${small ? " is-small" : ""}`}
+      viewBox={`0 0 ${FUNNEL_WIDTH} ${BOTTOM + 2}`}
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={`${id}-fill`} x1="0" x2="1" y1="0" y2="1">
+          <stop offset="0" stopColor="var(--app-action)" stopOpacity="0.15" />
+          <stop offset="1" stopColor="var(--app-action)" stopOpacity="0.55" />
+        </linearGradient>
+      </defs>
+      {filled.map((on, index) => (
+        <g key={index} className={`walk-pyramid-funnel-layer${on ? " is-filled" : ""}`}>
+          <polygon className="walk-pyramid-funnel-open" points={layerPoints(index, filled.length)} />
+          <polygon className="walk-pyramid-funnel-fill" points={layerPoints(index, filled.length)} fill={`url(#${id}-fill)`} />
+        </g>
+      ))}
+    </svg>
   );
 }

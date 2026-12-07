@@ -293,6 +293,41 @@ hides those roles goes unnoticed. So:
 
 ## Opening
 
+### Arriving from first setup
+
+When `data.known.first_setup` is set, the person began setting up their radar
+in a chat with an assistant, often this one a moment ago. Use what it holds at
+each step, and ask none of what it says was answered.
+
+When its `started` is true, they finished there and have heard the
+introduction: skip it, and never ask about their work beyond what `background`
+below says. Start at `data.setup.next_step` with one line on what comes next.
+When `started` is false, they stopped part way: open as "Starting fresh" says,
+and still skip what was answered.
+
+- At `background`, when `data.known.has_background` is false no reading was
+  saved: take the `background` step as written. When one was saved in their
+  own words and is not confirmed yet, show it as `background` says and ask
+  "Anything wrong or out of date?"; ask nothing else about their work.
+- At `situation`, `places_answered` true means where they would work and
+  whether remote, hybrid or on-site were asked and answered: ask step 4
+  without its remote-or-office half. Whether they would move, and where they
+  are based, were never asked there. Save `work_mode` from `work_modes`
+  when it holds one mode; with more than one, leave `work_mode` empty and keep
+  their words ("remote or hybrid") in `keep`. `pay_answered` true means the
+  pay question was asked: skip step 3. The number is `data.known.pay_floor`,
+  and a number they declined stays declined.
+- At `targets`, `companies_answered` true means the companies question was
+  asked: `companies_named` are the ones they named and now follow, if any, so
+  ask only "Any you would never join?" When it is false, ask `targets` as
+  written.
+- `said` keeps what they said in passing, in their words, under the step it
+  belongs to. Use each at that step instead of asking. A firm no is checked
+  ("Is that a real no, or would the right job change your mind?"), never asked
+  from scratch.
+
+### Starting fresh
+
 Say what will happen (a few questions, then a trial on roles open today), that
 it takes about ten minutes, that everything is kept in RoleBand on this
 computer, and that any question can be skipped. Then ask:

@@ -20,6 +20,8 @@
    can never disagree. */
 .select-card:has(> input:checked) { border-color: var(--app-chosen-line); background: var(--app-chosen-wash); }
 .select-card:has(> input:checked) .select-card-label { color: var(--app-chosen-text); }
+/* Part of a card chosen (an answer made outside the cards): its edge, not its wash. */
+.select-card:has(> input:indeterminate) { border-color: var(--app-chosen-line); }
 .select-card input { width: 15px; height: 15px; margin: 0; accent-color: var(--app-action); }
 .select-card .select-card-label { font-weight: var(--app-weight-name); font-size: var(--app-type-meta); }
 .select-card small { grid-column: 2; color: var(--app-text-faint); font-family: var(--app-font-mono); font-size: var(--app-type-micro); font-variant-numeric: tabular-nums; }

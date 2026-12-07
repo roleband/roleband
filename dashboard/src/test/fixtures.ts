@@ -1,5 +1,6 @@
 import {
   AgentAccessState,
+  FirstSetupState,
   ApplicationCard,
   ApplicationDetail,
   ApplicationStep,
@@ -1464,5 +1465,35 @@ export function picksStateFixture(overrides: Partial<PicksState> = {}): PicksSta
     setup: picksSetupFixture(),
     reading: null,
     ...overrides,
+  };
+}
+
+/** The seven answers of first setup, in the order the engine lists them. */
+const FIRST_SETUP_ANSWERS: FirstSetupState["answers"] = ["track", "level", "places", "discipline", "world", "pay_floor", "companies"];
+
+/** First setup as `GET /api/setup/state` answers it, with `saved` answers
+ *  and an assistant last calling `minutes` before `now` (none when null). */
+export function firstSetupStateFixture(
+  saved: FirstSetupState["saved"] = [],
+  { minutes = null, now = Date.now(), host = "claude-code", state, found = ["claude-code"], draft = {} }: {
+    minutes?: number | null;
+    now?: number;
+    host?: string;
+    state?: FirstSetupState["state"];
+    found?: string[];
+    draft?: Partial<FirstSetupState["draft"]>;
+  } = {},
+): FirstSetupState {
+  return {
+    state: state ?? (saved.length === 0 ? "open" : saved.length === FIRST_SETUP_ANSWERS.length ? "ready" : "under_way"),
+    answers: [...FIRST_SETUP_ANSWERS],
+    saved: [...saved],
+    draft: {
+      track: null, level: null, places: null, discipline: null, world: null, pay_floor: null, company_set: null,
+      named: null,
+      ...draft,
+    },
+    last_call: minutes === null ? null : { host, at: new Date(now - minutes * 60_000).toISOString() },
+    assistants_found: found,
   };
 }

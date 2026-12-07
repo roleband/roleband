@@ -3838,6 +3838,143 @@
    ]
   },
   {
+   "access": "write",
+   "availability": {
+    "reason": "offline",
+    "state": "unknown"
+   },
+   "client_effects": [],
+   "contract_version": "1.0",
+   "data_classes": [
+    "public_posting"
+   ],
+   "engine_effects": {
+    "external_action": false,
+    "model_egress": false,
+    "outbound_network": false,
+    "state_write": true
+   },
+   "examples": [
+    {
+     "set": "listed"
+    },
+    {
+     "agreement": "Follow the other companies too?\n\n...",
+     "set": "everything"
+    }
+   ],
+   "idempotency": "natural_key",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "agreement": {
+      "anyOf": [
+       {
+        "maxLength": 4000,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The set's agreement text exactly as the person was shown it, sent only after their yes.",
+      "title": "Agreement"
+     },
+     "run": {
+      "anyOf": [
+       {
+        "maxLength": 24,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The open routine run making this call. A routine run never changes what is followed: it is refused.",
+      "title": "Run"
+     },
+     "set": {
+      "description": "well_known: the curated list a new install follows; listed: every company on RoleBand's lists; everything: those and every other company RoleBand can scan.",
+      "enum": [
+       "well_known",
+       "listed",
+       "everything"
+      ],
+      "title": "Set",
+      "type": "string",
+      "x-text": "code"
+     }
+    },
+    "required": [
+     "set"
+    ],
+    "title": "CompanySetInput",
+    "type": "object"
+   },
+   "introduced": "1.0",
+   "metadata_source": "bundled",
+   "operation": "companies.follow_set",
+   "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "agreement": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Agreement",
+      "x-text": "record"
+     },
+     "directory": {
+      "title": "Directory",
+      "type": "boolean"
+     },
+     "followed": {
+      "minimum": 0,
+      "title": "Followed",
+      "type": "integer"
+     },
+     "set": {
+      "enum": [
+       "well_known",
+       "listed",
+       "everything"
+      ],
+      "title": "Set",
+      "type": "string",
+      "x-text": "code"
+     }
+    },
+    "required": [
+     "set",
+     "followed",
+     "directory",
+     "agreement"
+    ],
+    "title": "CompanySetResult",
+    "type": "object"
+   },
+   "output_schema_ref": "#/output_schema",
+   "required_scopes": [
+    "agent_access.enabled",
+    "agent_access.allow_writes"
+   ],
+   "summary": "Follow a set of companies in one decision: the curated list, every listed company, or everything; one agreement covers the set.",
+   "supports_dry_run": false,
+   "tool_tiers": [
+    "small",
+    "standard",
+    "full"
+   ]
+  },
+  {
    "access": "read",
    "availability": {
     "reason": "offline",
@@ -21922,6 +22059,17 @@
         "title": "Background Confirmed",
         "type": "boolean"
        },
+       "first_setup": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/KnownFromFirstSetup"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null
+       },
        "has_background": {
         "title": "Has Background",
         "type": "boolean"
@@ -21972,6 +22120,69 @@
        "background_confirmed"
       ],
       "title": "Known",
+      "type": "object"
+     },
+     "KnownFromFirstSetup": {
+      "additionalProperties": false,
+      "description": "What the person told their assistant in first setup, so this setup\nasks none of it again. Set as soon as one answer or remark is saved, so a\nsetup that stopped part way is used too; `started` says it ended in the chat.",
+      "properties": {
+       "companies_answered": {
+        "title": "Companies Answered",
+        "type": "boolean"
+       },
+       "companies_named": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Companies Named",
+        "type": "array",
+        "x-text": "identifier"
+       },
+       "pay_answered": {
+        "title": "Pay Answered",
+        "type": "boolean"
+       },
+       "places_answered": {
+        "title": "Places Answered",
+        "type": "boolean"
+       },
+       "said": {
+        "items": {
+         "$ref": "#/$defs/SaidBefore"
+        },
+        "title": "Said",
+        "type": "array"
+       },
+       "started": {
+        "title": "Started",
+        "type": "boolean"
+       },
+       "work_modes": {
+        "anyOf": [
+         {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Work Modes",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "started",
+       "places_answered",
+       "work_modes",
+       "pay_answered",
+       "companies_answered",
+       "companies_named",
+       "said"
+      ],
+      "title": "KnownFromFirstSetup",
       "type": "object"
      },
      "KnownPay": {
@@ -22236,6 +22447,27 @@
        "removes_share"
       ],
       "title": "RuleShareView",
+      "type": "object"
+     },
+     "SaidBefore": {
+      "additionalProperties": false,
+      "properties": {
+       "about": {
+        "title": "About",
+        "type": "string",
+        "x-text": "code"
+       },
+       "text": {
+        "title": "Text",
+        "type": "string",
+        "x-text": "content"
+       }
+      },
+      "required": [
+       "about",
+       "text"
+      ],
+      "title": "SaidBefore",
       "type": "object"
      },
      "SetupProgress": {
@@ -24232,6 +24464,1651 @@
     "agent_access.allow_writes"
    ],
    "summary": "Save an opportunity. A new pursuit starts at saved with priority 3; an existing one keeps its stage and notes, and its priority unless one is given.",
+   "supports_dry_run": false,
+   "tool_tiers": [
+    "small",
+    "standard",
+    "full"
+   ]
+  },
+  {
+   "access": "write",
+   "availability": {
+    "reason": "offline",
+    "state": "unknown"
+   },
+   "client_effects": [],
+   "contract_version": "1.0",
+   "data_classes": [
+    "candidate"
+   ],
+   "engine_effects": {
+    "external_action": false,
+    "model_egress": false,
+    "outbound_network": false,
+    "state_write": true
+   },
+   "examples": [
+    {
+     "level_aim": "director_plus",
+     "level_now": "director_plus",
+     "track": [
+      "management"
+     ]
+    },
+    {
+     "places": [
+      "London"
+     ],
+     "work_modes": [
+      "remote",
+      "hybrid"
+     ]
+    },
+    {
+     "pay_floor_amount": 140000,
+     "pay_floor_currency": "GBP"
+    },
+    {
+     "said": "No gambling companies, ever.",
+     "said_about": "rules"
+    }
+   ],
+   "idempotency": "natural_key",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "clear": {
+      "description": "Answers to take back to unanswered.",
+      "items": {
+       "enum": [
+        "track",
+        "level",
+        "places",
+        "discipline",
+        "world",
+        "pay_floor",
+        "companies"
+       ],
+       "type": "string"
+      },
+      "maxItems": 7,
+      "title": "Clear",
+      "type": "array"
+     },
+     "companies": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 50,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Companies the person named, as companies.find returns their slugs; replaces the named list.",
+      "title": "Companies"
+     },
+     "company_set": {
+      "anyOf": [
+       {
+        "enum": [
+         "well_known",
+         "listed",
+         "everything"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "well_known: the curated list (the default); listed: every company on RoleBand's lists; everything: those and every other company RoleBand can scan.",
+      "title": "Company Set"
+     },
+     "discipline": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 40,
+        "minItems": 1,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Role families (vocabulary.list kind family), or all for every role of the tracks.",
+      "title": "Discipline"
+     },
+     "except_places": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 50,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Places inside the chosen ones the person does not want.",
+      "title": "Except Places"
+     },
+     "level_aim": {
+      "anyOf": [
+       {
+        "maxLength": 40,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The level the person aims for; the same as level_now when they want no step up.",
+      "title": "Level Aim"
+     },
+     "level_now": {
+      "anyOf": [
+       {
+        "maxLength": 40,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The level the person holds now (vocabulary.list kind level_band). With level_aim.",
+      "title": "Level Now"
+     },
+     "pay_floor_amount": {
+      "anyOf": [
+       {
+        "exclusiveMinimum": 0,
+        "maximum": 10000000,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The yearly base pay a new job has to beat. With its currency.",
+      "title": "Pay Floor Amount"
+     },
+     "pay_floor_currency": {
+      "anyOf": [
+       {
+        "pattern": "^[A-Za-z]{3}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The pay floor's currency, as a three-letter code.",
+      "title": "Pay Floor Currency"
+     },
+     "pay_floor_declined": {
+      "default": false,
+      "description": "The person would rather not give a number: answered, and no floor is set.",
+      "title": "Pay Floor Declined",
+      "type": "boolean"
+     },
+     "places": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 50,
+        "minItems": 1,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Places to look, cities, regions or countries, by name or value.",
+      "title": "Places"
+     },
+     "run": {
+      "anyOf": [
+       {
+        "maxLength": 24,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The open routine run making this call. First setup is the person's: it is refused.",
+      "title": "Run"
+     },
+     "said": {
+      "anyOf": [
+       {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Something the person said in passing that a later Top picks step needs, in their words.",
+      "title": "Said"
+     },
+     "said_about": {
+      "anyOf": [
+       {
+        "enum": [
+         "background",
+         "situation",
+         "bar",
+         "rules",
+         "tradeoffs",
+         "targets"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The Top picks step a remark belongs to. With said.",
+      "title": "Said About"
+     },
+     "track": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 4,
+        "minItems": 1,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Career tracks (vocabulary.list kind track), or all.",
+      "title": "Track"
+     },
+     "work_modes": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 3,
+        "minItems": 1,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Remote, hybrid or on-site as the person said (vocabulary.list kind workplace_type), or all.",
+      "title": "Work Modes"
+     },
+     "world": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 40,
+        "minItems": 1,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Worlds the person wants (vocabulary.list kind domain), or all.",
+      "title": "World"
+     },
+     "world_excluded": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 40,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Worlds the person will not work in.",
+      "title": "World Excluded"
+     }
+    },
+    "title": "DraftPatchInput",
+    "type": "object"
+   },
+   "introduced": "1.0",
+   "metadata_source": "bundled",
+   "operation": "radar.draft.patch",
+   "output_schema": {
+    "$defs": {
+     "CompaniesView": {
+      "additionalProperties": false,
+      "properties": {
+       "named": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Named",
+        "type": "array",
+        "x-text": "identifier"
+       },
+       "set": {
+        "title": "Set",
+        "type": "string",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "set",
+       "named"
+      ],
+      "title": "CompaniesView",
+      "type": "object"
+     },
+     "DraftView": {
+      "additionalProperties": false,
+      "description": "The answers saved; null is not answered yet.",
+      "properties": {
+       "companies": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/CompaniesView"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "discipline": {
+        "anyOf": [
+         {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Discipline",
+        "x-text": "code"
+       },
+       "level": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/LevelView"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "pay_floor": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/PayFloorView"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "places": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/PlacesView"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "track": {
+        "anyOf": [
+         {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Track",
+        "x-text": "code"
+       },
+       "world": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/WorldView"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      "required": [
+       "track",
+       "level",
+       "places",
+       "discipline",
+       "world",
+       "pay_floor",
+       "companies"
+      ],
+      "title": "DraftView",
+      "type": "object"
+     },
+     "LevelView": {
+      "additionalProperties": false,
+      "properties": {
+       "aim": {
+        "title": "Aim",
+        "type": "string",
+        "x-text": "code"
+       },
+       "now": {
+        "title": "Now",
+        "type": "string",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "now",
+       "aim"
+      ],
+      "title": "LevelView",
+      "type": "object"
+     },
+     "NextAction": {
+      "additionalProperties": false,
+      "description": "A typed suggestion of an operation to call next. Never a shell string,\nand never a permission the caller did not already have.",
+      "properties": {
+       "arguments": {
+        "additionalProperties": true,
+        "title": "Arguments",
+        "type": "object"
+       },
+       "operation": {
+        "title": "Operation",
+        "type": "string",
+        "x-text": "identifier"
+       }
+      },
+      "required": [
+       "operation"
+      ],
+      "title": "NextAction",
+      "type": "object"
+     },
+     "PayFloorView": {
+      "additionalProperties": false,
+      "properties": {
+       "amount": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Amount"
+       },
+       "currency": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Currency",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "amount",
+       "currency"
+      ],
+      "title": "PayFloorView",
+      "type": "object"
+     },
+     "PlacesView": {
+      "additionalProperties": false,
+      "properties": {
+       "exclude": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Exclude",
+        "type": "array",
+        "x-text": "code"
+       },
+       "include": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Include",
+        "type": "array",
+        "x-text": "code"
+       },
+       "work_modes": {
+        "anyOf": [
+         {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Work Modes",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "include",
+       "exclude",
+       "work_modes"
+      ],
+      "title": "PlacesView",
+      "type": "object"
+     },
+     "SaidView": {
+      "additionalProperties": false,
+      "properties": {
+       "about": {
+        "title": "About",
+        "type": "string",
+        "x-text": "code"
+       },
+       "text": {
+        "title": "Text",
+        "type": "string",
+        "x-text": "content"
+       }
+      },
+      "required": [
+       "about",
+       "text"
+      ],
+      "title": "SaidView",
+      "type": "object"
+     },
+     "WorldView": {
+      "additionalProperties": false,
+      "properties": {
+       "exclude": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Exclude",
+        "type": "array",
+        "x-text": "code"
+       },
+       "include": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Include",
+        "type": "array",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "include",
+       "exclude"
+      ],
+      "title": "WorldView",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "answers": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Answers",
+      "type": "array",
+      "x-text": "code"
+     },
+     "can_start": {
+      "title": "Can Start",
+      "type": "boolean"
+     },
+     "draft": {
+      "$ref": "#/$defs/DraftView"
+     },
+     "finished_by": {
+      "anyOf": [
+       {
+        "enum": [
+         "assistant",
+         "hand"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Finished By",
+      "x-text": "code"
+     },
+     "next": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next",
+      "x-text": "code"
+     },
+     "next_actions": {
+      "items": {
+       "$ref": "#/$defs/NextAction"
+      },
+      "title": "Next Actions",
+      "type": "array"
+     },
+     "revision": {
+      "title": "Revision",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "said": {
+      "items": {
+       "$ref": "#/$defs/SaidView"
+      },
+      "title": "Said",
+      "type": "array"
+     },
+     "saved": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Saved",
+      "type": "array",
+      "x-text": "code"
+     },
+     "state": {
+      "enum": [
+       "open",
+       "under_way",
+       "ready",
+       "finished"
+      ],
+      "title": "State",
+      "type": "string",
+      "x-text": "code"
+     }
+    },
+    "required": [
+     "state",
+     "finished_by",
+     "answers",
+     "saved",
+     "next",
+     "draft",
+     "said",
+     "can_start",
+     "revision"
+    ],
+    "title": "RadarStatus",
+    "type": "object"
+   },
+   "output_schema_ref": "#/output_schema",
+   "required_scopes": [
+    "agent_access.enabled",
+    "agent_access.allow_writes"
+   ],
+   "summary": "Save first setup answers as they come; the Board is not touched until radar.start.",
+   "supports_dry_run": false,
+   "tool_tiers": [
+    "small",
+    "standard",
+    "full"
+   ]
+  },
+  {
+   "access": "write",
+   "availability": {
+    "reason": "offline",
+    "state": "unknown"
+   },
+   "client_effects": [],
+   "contract_version": "1.0",
+   "data_classes": [
+    "candidate",
+    "public_posting"
+   ],
+   "engine_effects": {
+    "external_action": false,
+    "model_egress": false,
+    "outbound_network": false,
+    "state_write": true
+   },
+   "examples": [
+    {
+     "dry_run": true
+    },
+    {
+     "agreements": [
+      "Follow the whole list?\n\n..."
+     ],
+     "if_revision": "3f2a9c1d0b7e4a65"
+    }
+   ],
+   "idempotency": "required_key",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "agreements": {
+      "description": "Each agreement text exactly as the person was shown it, sent only after their yes.",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 60,
+      "title": "Agreements",
+      "type": "array"
+     },
+     "dry_run": {
+      "default": false,
+      "description": "Answer what starting would write and the agreements it needs, and save nothing.",
+      "title": "Dry Run",
+      "type": "boolean"
+     },
+     "if_revision": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The dry run's `revision`: the radar the person said yes to. Required to start.",
+      "title": "If Revision"
+     },
+     "run": {
+      "anyOf": [
+       {
+        "maxLength": 24,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The open routine run making this call. First setup is the person's: it is refused.",
+      "title": "Run"
+     }
+    },
+    "title": "StartInput",
+    "type": "object"
+   },
+   "introduced": "1.0",
+   "metadata_source": "bundled",
+   "operation": "radar.start",
+   "output_schema": {
+    "$defs": {
+     "CompaniesView": {
+      "additionalProperties": false,
+      "properties": {
+       "named": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Named",
+        "type": "array",
+        "x-text": "identifier"
+       },
+       "set": {
+        "title": "Set",
+        "type": "string",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "set",
+       "named"
+      ],
+      "title": "CompaniesView",
+      "type": "object"
+     },
+     "DraftView": {
+      "additionalProperties": false,
+      "description": "The answers saved; null is not answered yet.",
+      "properties": {
+       "companies": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/CompaniesView"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "discipline": {
+        "anyOf": [
+         {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Discipline",
+        "x-text": "code"
+       },
+       "level": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/LevelView"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "pay_floor": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/PayFloorView"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "places": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/PlacesView"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "track": {
+        "anyOf": [
+         {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Track",
+        "x-text": "code"
+       },
+       "world": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/WorldView"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      "required": [
+       "track",
+       "level",
+       "places",
+       "discipline",
+       "world",
+       "pay_floor",
+       "companies"
+      ],
+      "title": "DraftView",
+      "type": "object"
+     },
+     "LevelView": {
+      "additionalProperties": false,
+      "properties": {
+       "aim": {
+        "title": "Aim",
+        "type": "string",
+        "x-text": "code"
+       },
+       "now": {
+        "title": "Now",
+        "type": "string",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "now",
+       "aim"
+      ],
+      "title": "LevelView",
+      "type": "object"
+     },
+     "NamedCompany": {
+      "additionalProperties": false,
+      "properties": {
+       "name": {
+        "title": "Name",
+        "type": "string",
+        "x-text": "content"
+       },
+       "needs_agreement": {
+        "title": "Needs Agreement",
+        "type": "boolean"
+       },
+       "slug": {
+        "title": "Slug",
+        "type": "string",
+        "x-text": "identifier"
+       }
+      },
+      "required": [
+       "slug",
+       "name",
+       "needs_agreement"
+      ],
+      "title": "NamedCompany",
+      "type": "object"
+     },
+     "NextAction": {
+      "additionalProperties": false,
+      "description": "A typed suggestion of an operation to call next. Never a shell string,\nand never a permission the caller did not already have.",
+      "properties": {
+       "arguments": {
+        "additionalProperties": true,
+        "title": "Arguments",
+        "type": "object"
+       },
+       "operation": {
+        "title": "Operation",
+        "type": "string",
+        "x-text": "identifier"
+       }
+      },
+      "required": [
+       "operation"
+      ],
+      "title": "NextAction",
+      "type": "object"
+     },
+     "PayFloorView": {
+      "additionalProperties": false,
+      "properties": {
+       "amount": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Amount"
+       },
+       "currency": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Currency",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "amount",
+       "currency"
+      ],
+      "title": "PayFloorView",
+      "type": "object"
+     },
+     "PlacesView": {
+      "additionalProperties": false,
+      "properties": {
+       "exclude": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Exclude",
+        "type": "array",
+        "x-text": "code"
+       },
+       "include": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Include",
+        "type": "array",
+        "x-text": "code"
+       },
+       "work_modes": {
+        "anyOf": [
+         {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Work Modes",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "include",
+       "exclude",
+       "work_modes"
+      ],
+      "title": "PlacesView",
+      "type": "object"
+     },
+     "WorldView": {
+      "additionalProperties": false,
+      "properties": {
+       "exclude": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Exclude",
+        "type": "array",
+        "x-text": "code"
+       },
+       "include": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Include",
+        "type": "array",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "include",
+       "exclude"
+      ],
+      "title": "WorldView",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "agreements": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Agreements",
+      "type": "array",
+      "x-text": "record"
+     },
+     "directory": {
+      "title": "Directory",
+      "type": "boolean"
+     },
+     "draft": {
+      "$ref": "#/$defs/DraftView"
+     },
+     "first_scan": {
+      "title": "First Scan",
+      "type": "boolean"
+     },
+     "following": {
+      "title": "Following",
+      "type": "integer"
+     },
+     "named": {
+      "items": {
+       "$ref": "#/$defs/NamedCompany"
+      },
+      "title": "Named",
+      "type": "array"
+     },
+     "next_actions": {
+      "items": {
+       "$ref": "#/$defs/NextAction"
+      },
+      "title": "Next Actions",
+      "type": "array"
+     },
+     "open_roles": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Open Roles"
+     },
+     "revision": {
+      "title": "Revision",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "started": {
+      "title": "Started",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "started",
+     "draft",
+     "open_roles",
+     "following",
+     "named",
+     "directory",
+     "agreements",
+     "first_scan",
+     "revision"
+    ],
+    "title": "StartResult",
+    "type": "object"
+   },
+   "output_schema_ref": "#/output_schema",
+   "required_scopes": [
+    "agent_access.enabled",
+    "agent_access.allow_writes"
+   ],
+   "summary": "First setup's one commit, after the person's yes: write the Board's filters and pay floor from the draft, follow the companies, start the first scan. Refused once the Board has filters.",
+   "supports_dry_run": true,
+   "tool_tiers": [
+    "small",
+    "standard",
+    "full"
+   ]
+  },
+  {
+   "access": "read",
+   "availability": {
+    "reason": "offline",
+    "state": "unknown"
+   },
+   "client_effects": [],
+   "contract_version": "1.0",
+   "data_classes": [
+    "candidate"
+   ],
+   "engine_effects": {
+    "external_action": false,
+    "model_egress": false,
+    "outbound_network": false,
+    "state_write": false
+   },
+   "examples": [],
+   "idempotency": "read",
+   "input_schema": {
+    "additionalProperties": false,
+    "description": "The input of an operation that takes none.",
+    "properties": {},
+    "title": "NoInput",
+    "type": "object"
+   },
+   "introduced": "1.0",
+   "metadata_source": "bundled",
+   "operation": "radar.status",
+   "output_schema": {
+    "$defs": {
+     "CompaniesView": {
+      "additionalProperties": false,
+      "properties": {
+       "named": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Named",
+        "type": "array",
+        "x-text": "identifier"
+       },
+       "set": {
+        "title": "Set",
+        "type": "string",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "set",
+       "named"
+      ],
+      "title": "CompaniesView",
+      "type": "object"
+     },
+     "DraftView": {
+      "additionalProperties": false,
+      "description": "The answers saved; null is not answered yet.",
+      "properties": {
+       "companies": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/CompaniesView"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "discipline": {
+        "anyOf": [
+         {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Discipline",
+        "x-text": "code"
+       },
+       "level": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/LevelView"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "pay_floor": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/PayFloorView"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "places": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/PlacesView"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "track": {
+        "anyOf": [
+         {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Track",
+        "x-text": "code"
+       },
+       "world": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/WorldView"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      "required": [
+       "track",
+       "level",
+       "places",
+       "discipline",
+       "world",
+       "pay_floor",
+       "companies"
+      ],
+      "title": "DraftView",
+      "type": "object"
+     },
+     "LevelView": {
+      "additionalProperties": false,
+      "properties": {
+       "aim": {
+        "title": "Aim",
+        "type": "string",
+        "x-text": "code"
+       },
+       "now": {
+        "title": "Now",
+        "type": "string",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "now",
+       "aim"
+      ],
+      "title": "LevelView",
+      "type": "object"
+     },
+     "NextAction": {
+      "additionalProperties": false,
+      "description": "A typed suggestion of an operation to call next. Never a shell string,\nand never a permission the caller did not already have.",
+      "properties": {
+       "arguments": {
+        "additionalProperties": true,
+        "title": "Arguments",
+        "type": "object"
+       },
+       "operation": {
+        "title": "Operation",
+        "type": "string",
+        "x-text": "identifier"
+       }
+      },
+      "required": [
+       "operation"
+      ],
+      "title": "NextAction",
+      "type": "object"
+     },
+     "PayFloorView": {
+      "additionalProperties": false,
+      "properties": {
+       "amount": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Amount"
+       },
+       "currency": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Currency",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "amount",
+       "currency"
+      ],
+      "title": "PayFloorView",
+      "type": "object"
+     },
+     "PlacesView": {
+      "additionalProperties": false,
+      "properties": {
+       "exclude": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Exclude",
+        "type": "array",
+        "x-text": "code"
+       },
+       "include": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Include",
+        "type": "array",
+        "x-text": "code"
+       },
+       "work_modes": {
+        "anyOf": [
+         {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Work Modes",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "include",
+       "exclude",
+       "work_modes"
+      ],
+      "title": "PlacesView",
+      "type": "object"
+     },
+     "SaidView": {
+      "additionalProperties": false,
+      "properties": {
+       "about": {
+        "title": "About",
+        "type": "string",
+        "x-text": "code"
+       },
+       "text": {
+        "title": "Text",
+        "type": "string",
+        "x-text": "content"
+       }
+      },
+      "required": [
+       "about",
+       "text"
+      ],
+      "title": "SaidView",
+      "type": "object"
+     },
+     "WorldView": {
+      "additionalProperties": false,
+      "properties": {
+       "exclude": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Exclude",
+        "type": "array",
+        "x-text": "code"
+       },
+       "include": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Include",
+        "type": "array",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "include",
+       "exclude"
+      ],
+      "title": "WorldView",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "answers": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Answers",
+      "type": "array",
+      "x-text": "code"
+     },
+     "can_start": {
+      "title": "Can Start",
+      "type": "boolean"
+     },
+     "draft": {
+      "$ref": "#/$defs/DraftView"
+     },
+     "finished_by": {
+      "anyOf": [
+       {
+        "enum": [
+         "assistant",
+         "hand"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Finished By",
+      "x-text": "code"
+     },
+     "next": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next",
+      "x-text": "code"
+     },
+     "next_actions": {
+      "items": {
+       "$ref": "#/$defs/NextAction"
+      },
+      "title": "Next Actions",
+      "type": "array"
+     },
+     "revision": {
+      "title": "Revision",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "said": {
+      "items": {
+       "$ref": "#/$defs/SaidView"
+      },
+      "title": "Said",
+      "type": "array"
+     },
+     "saved": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Saved",
+      "type": "array",
+      "x-text": "code"
+     },
+     "state": {
+      "enum": [
+       "open",
+       "under_way",
+       "ready",
+       "finished"
+      ],
+      "title": "State",
+      "type": "string",
+      "x-text": "code"
+     }
+    },
+    "required": [
+     "state",
+     "finished_by",
+     "answers",
+     "saved",
+     "next",
+     "draft",
+     "said",
+     "can_start",
+     "revision"
+    ],
+    "title": "RadarStatus",
+    "type": "object"
+   },
+   "output_schema_ref": "#/output_schema",
+   "required_scopes": [
+    "agent_access.enabled"
+   ],
+   "summary": "Where first setup stands: the answers saved, the next to ask, what the person already said, and whether the radar can start.",
    "supports_dry_run": false,
    "tool_tiers": [
     "small",
@@ -26694,7 +28571,7 @@
   "opportunities": "Open roles: search, one posting, its history, similar and duplicates.",
   "picks": "Top picks: roles to judge, verdicts, the mode.",
   "pursuits": "Saved and pursued roles: stage, priority, notes, next steps.",
-  "radar": "Counts of open and saved roles, pursuits by stage, overdue steps.",
+  "radar": "Counts of open roles, pursuits and overdue steps; first setup of the radar.",
   "receipts": "What a write sent under an idempotency key did.",
   "recipes": "Careers-site listing recipes: the contract, a live preview, drafts.",
   "sources": "One public careers page, fetched.",
@@ -26754,6 +28631,10 @@
   "companies.follow": {
    "method": "POST",
    "path": "/api/agent/v1/companies/{company}/follow"
+  },
+  "companies.follow_set": {
+   "method": "POST",
+   "path": "/api/agent/v1/companies/follow-set"
   },
   "companies.get": {
    "method": "GET",
@@ -26930,6 +28811,18 @@
   "pursuits.save": {
    "method": "PUT",
    "path": "/api/agent/v1/pursuits/{opportunity_id}"
+  },
+  "radar.draft.patch": {
+   "method": "PATCH",
+   "path": "/api/agent/v1/radar/setup/draft"
+  },
+  "radar.start": {
+   "method": "POST",
+   "path": "/api/agent/v1/radar/setup/start"
+  },
+  "radar.status": {
+   "method": "GET",
+   "path": "/api/agent/v1/radar/setup"
   },
   "radar.summary": {
    "method": "GET",

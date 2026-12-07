@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, mockApi, mockGet, test, type Page } from "./fixtures";
+import { byHand } from "./setupDoors";
 import {
   facetsFixture, jobListFixture, notificationsFixture, settingsSaveFixture, statsFixture, statusFixture,
   usageStateFixture,
@@ -215,6 +216,7 @@ async function walkSetup(page: Page, at: (screen: Screen) => Promise<void>, { pl
   await expect(page.getByRole("region", { name: "Help us improve" })).toBeVisible();
   await settle("sharing");
   await page.getByRole("button", { name: "No thanks" }).click();
+  await byHand(page);
   await expect(page.getByRole("heading", { name: "What kind of role are you looking for?" })).toBeVisible();
   await page.getByLabel("Hands-on, as the expert").check();
   await settle("track");
@@ -544,6 +546,7 @@ export function magnificationTests({ browser, magnifies }: Engine) {
     await page.goto("/welcome");
     await page.getByRole("button", { name: "Tune the radar" }).click();
     await page.getByRole("button", { name: "No thanks" }).click();
+    await byHand(page);
     await expect(page.getByRole("heading", { name: "What kind of role are you looking for?" })).toBeVisible();
     expect(await settledZoom(page)).toBeCloseTo(1.3, 3);
     await page.getByRole("button", { name: "Set up later" }).click();

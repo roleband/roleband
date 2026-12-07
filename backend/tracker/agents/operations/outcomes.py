@@ -74,6 +74,9 @@ OUTCOMES: dict[str, Outcome] = {
     "mode_off": Outcome(EXIT_REFUSED, 409, False),
     # Top picks cannot be turned on, or a run begun, without an active brief.
     "brief_required": Outcome(EXIT_REFUSED, 409, False),
+    # First setup is over: the Board has saved filters, and only the person
+    # changes them.
+    "setup_finished": Outcome(EXIT_REFUSED, 409, False),
     # 5: the resource does not exist.
     "not_found": Outcome(EXIT_NOT_FOUND, 404, False),
     # 6: the resource changed, or the key was used for another request.

@@ -470,3 +470,46 @@ profile-scope-section-rules-load-failed = No se pudieron cargar tus exclusiones 
 profile-stage-dimmer-see-every-company = Ver todas las empresas
 
 profile-suggestions-companies-you-follow = empresas de { $sectors } que sigues
+
+profile-setup-doors-line = Dos caminos al mismo radar. Puedes cambiar cualquier respuesta más tarde en Perfil.
+profile-setup-doors-read-failed = No se pudieron cargar las respuestas que guardó tu asistente. Inténtalo de nuevo.
+profile-setup-doors-question = ¿Cuál debería ser tu próximo trabajo?
+profile-setup-door-assistant = Con tu asistente
+profile-setup-door-assistant-line = Di lo que buscas con tus propias palabras. Tu asistente lo convierte en tu radar.
+profile-setup-door-assistant-time = Unos 3 min
+profile-setup-door-assistant-needs = Necesita Claude Code o Codex
+profile-setup-door-assistant-saved = { $host ->
+    [claude-code] En curso en Claude Code.
+    [codex] En curso en Codex.
+   *[other] En curso en tu asistente.
+} { $count ->
+    [one] Hay una respuesta guardada.
+    [many] Hay { $n } de respuestas guardadas.
+   *[other] Hay { $n } respuestas guardadas.
+}
+profile-setup-door-assistant-progress = { $saved } de { $total } guardadas
+profile-setup-door-hand = A mano
+profile-setup-door-hand-line = Siete pasos cortos, una pregunta cada uno.
+profile-setup-door-hand-time = Unos 2 min
+profile-setup-door-hand-saved = { $count ->
+    [one] Sigue desde la respuesta que guardó tu asistente.
+    [many] Sigue desde los { $n } de respuestas que guardó tu asistente.
+   *[other] Sigue desde las { $n } respuestas que guardó tu asistente.
+}
+profile-setup-door-hand-left = { $count ->
+    [one] Queda 1 paso
+    [many] Quedan { $n } de pasos
+   *[other] Quedan { $n } pasos
+}
+profile-setup-assistant-headline = Tu asistente configura tu radar
+profile-setup-assistant-line = Dile lo que buscas. Hace unas preguntas, ajusta tu radar e inicia la primera búsqueda.
+profile-setup-assistant-step-scan = Tu radar empieza a buscar
+profile-setup-assistant-sentence = Ejecuta `roleband connect --apply` y luego configura mi radar.
+profile-setup-assistant-sentence-connected = configura mi radar en RoleBand
+profile-setup-assistant-access = Permite que tu asistente configure tu radar y lea tus { -role(num: "other") }.
+profile-setup-assistant-footnote = Unos tres minutos, con el plan que ya tienes. Permite que tu asistente ejecute roleband sin preguntar. Lo que le cuentas va al modelo de tu asistente.
+profile-setup-assistant-ready-lead = Tu radar está listo.
+profile-setup-assistant-ready = { $lead } Di que sí en tu chat para iniciar la búsqueda.
+profile-setup-radar-card = Tu radar
+profile-setup-reach-figure = { $atLeast }+
+profile-setup-reach-caption = { -company(num: "other") } a tu alcance

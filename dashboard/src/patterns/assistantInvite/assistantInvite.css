@@ -1,0 +1,255 @@
+/* The parts an onboarding shares when its setup happens in the person's
+   assistant (AssistantInvite.tsx): the picture's field and arrow, and step
+   1's action. */
+
+.invite-count {
+  margin: 0 0 var(--app-space-3);
+  display: grid;
+  gap: var(--app-space-1);
+  font-size: var(--app-type-body);
+  color: var(--app-text-muted);
+}
+
+.invite-figure {
+  font-family: var(--app-font-mono);
+  font-size: var(--app-type-intro);
+  font-weight: var(--app-weight-ui);
+  line-height: 1;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+  color: var(--app-text);
+}
+
+/* Twenty columns of dots that fade toward their foot. */
+.invite-dots {
+  display: grid;
+  grid-template-columns: repeat(20, 6px);
+  justify-content: space-between;
+  row-gap: var(--app-space-2);
+  -webkit-mask-image: linear-gradient(var(--app-canvas) 65%, transparent);
+  mask-image: linear-gradient(var(--app-canvas) 65%, transparent);
+}
+
+.invite-dots > i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--app-decor);
+  opacity: 0.55;
+  transition:
+    opacity var(--app-duration-fast),
+    background-color var(--app-duration-fast),
+    box-shadow var(--app-duration-fast);
+}
+
+.invite-dots > i.is-lit,
+.invite-glow {
+  background: var(--app-action);
+  box-shadow: 0 0 8px var(--app-action-glow);
+  opacity: 1;
+}
+
+/* A dot the answers so far have narrowed away. */
+.invite-dots > i.is-out {
+  opacity: 0.2;
+}
+
+/* What is left of the field once the result is ready. */
+.invite-dots > i.is-gold {
+  background: var(--app-action);
+  box-shadow: 0 0 8px var(--app-action-glow);
+  opacity: 1;
+}
+
+/* While a run is read: the dots behind the one being read are dim, the picks
+   among them stay lit, and the one being read is bright and breathes. */
+.invite-dots > i.is-read {
+  opacity: 0.16;
+}
+
+.invite-dots > i.is-now {
+  background: var(--app-action-text);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--app-action-text) 16%, transparent),
+    0 0 10px color-mix(in srgb, var(--app-action-text) 80%, transparent);
+  opacity: 1;
+  animation: invite-dot-read 0.7s ease-in-out infinite alternate;
+}
+
+@keyframes invite-dot-read {
+  from {
+    transform: scale(0.85);
+  }
+
+  to {
+    transform: scale(1.35);
+  }
+}
+
+.invite-glow {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.invite-glow.is-off {
+  background: var(--app-decor);
+  box-shadow: none;
+  opacity: 0.55;
+}
+
+.invite-arrow {
+  width: 72px;
+  height: 24px;
+  fill: none;
+  stroke: var(--app-action);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* While an assistant is at setup the arrow's shaft marches toward the result. */
+.invite-arrow.is-moving .invite-shaft {
+  stroke-dasharray: 3 7;
+  animation: invite-arrow-march 1.1s linear infinite;
+}
+
+@keyframes invite-arrow-march {
+  to {
+    stroke-dashoffset: -10;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .invite-dots > i {
+    transition: none;
+  }
+
+  .invite-dots > i.is-now,
+  .invite-arrow.is-moving .invite-shaft {
+    animation: none;
+  }
+}
+
+/* Contrast themes repaint backgrounds, which would blank the dots: they keep
+   their shape in system colours, a lit one as a ring where the theme would
+   otherwise tell it apart by hue alone (docs/ui.md › Forced colours). */
+@media (forced-colors: active) {
+  .invite-dots > i,
+  .invite-glow,
+  .invite-arrow {
+    forced-color-adjust: none;
+  }
+
+  .invite-dots > i {
+    background: CanvasText;
+  }
+
+  .invite-dots > i.is-lit,
+  .invite-dots > i.is-now,
+  .invite-dots > i.is-gold,
+  .invite-glow {
+    background: Canvas;
+    box-shadow: inset 0 0 0 2px CanvasText;
+  }
+
+  .invite-arrow {
+    stroke: CanvasText;
+  }
+}
+
+/* Step 1's action. */
+.invite-say {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-3);
+}
+
+.invite-marks {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+
+.invite-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-3);
+}
+
+.invite-live {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+  margin: 0;
+  font-size: var(--app-type-meta);
+  color: var(--app-text-muted);
+}
+
+.invite-live > i {
+  flex: none;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--app-action);
+  border-radius: 50%;
+}
+
+/* Assistant apps may not connect yet: its switch comes first. */
+.invite-access {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-4);
+  padding-bottom: var(--app-space-3);
+  border-bottom: 1px solid var(--app-border);
+}
+
+.invite-access b {
+  font-weight: var(--app-weight-ui);
+}
+
+.invite-access p {
+  margin: 0;
+  font-size: var(--app-type-meta);
+  color: var(--app-text-muted);
+}
+
+/* The Terminal fallback: two numbered lines in place of the sentence. */
+.invite-terminal {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--app-space-2);
+  counter-reset: invite-terminal;
+}
+
+.invite-terminal > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-2);
+  counter-increment: invite-terminal;
+}
+
+.invite-terminal-label {
+  flex: 0 0 150px;
+  color: var(--app-text-muted);
+}
+
+.invite-terminal-label::before {
+  content: counter(invite-terminal) ". ";
+}
+
+.invite-command {
+  flex: 1 1 320px;
+}
+
+.invite-back {
+  margin: 0;
+}

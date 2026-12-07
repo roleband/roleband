@@ -77,13 +77,19 @@ export const ROUTE_COMPONENTS: Record<string, Screen> = {
   "/features": preloadable(() => import("./features/menu/FeaturesScreen").then((m) => ({ default: m.FeaturesScreen }))),
 };
 
-/** The two routes outside the tab table. The position overlay is lazy too — it
+/** The routes outside the tab table. The position overlay is lazy too: it
  *  is the largest single screen (comp panels, requirements, lineage, twins) and
  *  it opens over a page that is already painted, so its chunk arrives during a
  *  transition the reader is already watching. */
 export const WelcomeRoute = preloadable(() =>
   import("./features/scope/Welcome").then((m) => ({ default: m.Welcome })),
 );
+
+/** The two ways into setup after the welcome, and setup in the person's
+ *  assistant: one chunk, since one leads to the other. */
+const firstSetup = () => import("./features/scope/firstSetup/FirstSetup");
+export const SetupDoorsRoute = preloadable(() => firstSetup().then((m) => ({ default: m.SetupDoors })));
+export const AssistantSetupRoute = preloadable(() => firstSetup().then((m) => ({ default: m.AssistantSetup })));
 
 export const PositionRoute = preloadable(() =>
   import("./routes/JobRoute").then((m) => ({ default: m.JobRoute })),

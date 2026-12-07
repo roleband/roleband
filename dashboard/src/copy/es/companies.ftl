@@ -346,6 +346,7 @@ companies-company-register-rows-waiting-to-scan = Esperando escaneo
 
 companies-setup-followed-now = Seguidas ahora
 companies-setup-and-more = y { $count } más
+companies-setup-named = Más { $names }, que nombraste.
 companies-setup-well-known = Empresas conocidas
 companies-setup-well-known-detail = { $count ->
     [one] { $count } { -company(num: "one") }, primeros { -role(num: "other") } en minutos

@@ -415,6 +415,9 @@ class _PutSession:
 
     async def execute(self, stmt, params=None):
         self.executed.append(stmt)
+        # A Board save first waits for any first setup under way.
+        if "pg_advisory_xact_lock" in str(stmt):
+            return None
         return Upserted(stmt)
 
     async def get(self, model, key):

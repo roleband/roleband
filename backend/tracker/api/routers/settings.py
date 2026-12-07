@@ -51,6 +51,7 @@ from tracker.db.repo import apply_saved_scope_to_jobs
 from tracker.levels import LEVELS
 from tracker.platform.locks import advisory_unlock, try_advisory_lock
 from tracker.profiles import prices as price_store
+from tracker.scope import first_setup as first_setup_store
 from tracker.scope.axes import AxesRequest, SavedAxes, ScopeInputError, write_scope_axes
 from tracker.scope.catalog import build_scope_catalog
 from tracker.scope.places import search_places
@@ -59,11 +60,6 @@ from tracker.scope.projection import recompute_saved_scope
 from tracker.scope.promotion import PromotionResult
 from tracker.semantic.embed import embed_query
 from tracker.settings_store import (
-    ENABLED_BANDS_KEY,
-    ENABLED_DOMAINS_KEY,
-    ENABLED_LOCATIONS_KEY,
-    ENABLED_ROLES_KEY,
-    ENABLED_TRACKS_KEY,
     INTENT_EMBEDDING_KEY,
     RETENTION_CHOICES,
     RETENTION_DEFAULT_DAYS,
@@ -83,6 +79,7 @@ from tracker.settings_store import (
     get_role_answers,
     get_view_choices,
     has_levels,
+    scope_configured,
     set_intent_embedding,
     set_locale,
     set_persona_profile,
@@ -377,8 +374,15 @@ async def _write_scope_axes(session: AsyncSession, payload: SettingsPayload) -> 
         raise api_error(422, ErrorCode.SCOPE_REFUSED, str(exc)) from exc
 
 
-@router.put("/api/settings", response_model=SettingsSaveResponse)
-async def put_settings_ep(payload: SettingsPayload, session: SessionDep) -> dict:
+async def write_board_scope(session: AsyncSession, payload: SettingsPayload) -> tuple[dict, PromotionResult]:
+    """The settings save up to its commit: the axes, the persona's passengers,
+    the re-projection and the promotion. Commits nothing, so a caller can
+    commit it with other writes; `after_board_scope` runs once it has.
+    Returns the save's answer and what it promoted.
+
+    Takes first setup's lock first, as an assistant's start does, so a save
+    by hand and a start never interleave."""
+    await first_setup_store.lock(session)
     saved = await _write_scope_axes(session, payload)
     # Every persona passenger this endpoint carries, collected and written ONCE:
     # one read and one write of the persona row, whichever passengers came.
@@ -411,13 +415,6 @@ async def put_settings_ep(payload: SettingsPayload, session: SessionDep) -> dict
     # What the Board holds now: the save confirmation says this,
     # not `in_scope_changed`, which counts closed rows and every company.
     on_board = await _board_count(session)
-    await session.commit()
-    await queue_follow_up(session, promotion)
-    if (await read_follow(session))["following"]:
-        # A new radar makes every directory check stale; start reading for it
-        # now rather than at the next look.
-        await job_requests.ring_directory(session, requested_by="settings")
-        await session.commit()
     return {
         "enabled_role_groups": saved.roles,
         "enabled_seniority_bands": saved.bands,
@@ -433,7 +430,26 @@ async def put_settings_ep(payload: SettingsPayload, session: SessionDep) -> dict
         "in_scope_changed": in_scope_changed,
         "on_board": on_board,
         **promotion_fields(promotion),
-    }
+    }, promotion
+
+
+async def after_board_scope(session: AsyncSession, promotion: PromotionResult) -> None:
+    """What a settings save asks for once it has committed: the follow-up
+    scan of what it promoted, and a fresh read of the directory. Commits."""
+    await queue_follow_up(session, promotion)
+    if (await read_follow(session))["following"]:
+        # A new radar makes every directory check stale; start reading for it
+        # now rather than at the next look.
+        await job_requests.ring_directory(session, requested_by="settings")
+        await session.commit()
+
+
+@router.put("/api/settings", response_model=SettingsSaveResponse)
+async def put_settings_ep(payload: SettingsPayload, session: SessionDep) -> dict:
+    answer, promotion = await write_board_scope(session, payload)
+    await session.commit()
+    await after_board_scope(session, promotion)
+    return answer
 
 
 @router.post("/api/scope/preview", response_model=ScopePreviewResponse)
@@ -465,20 +481,14 @@ async def preview_scope_ep(payload: SettingsPayload, session: SessionDep) -> dic
 @router.get("/api/profile", response_model=ProfileStateResponse, response_model_exclude_unset=True)
 async def get_profile_ep(session: SessionDep) -> dict:
     profile = await get_persona_profile(session)
-    scope_keys = (
-        ENABLED_ROLES_KEY, ENABLED_BANDS_KEY, ENABLED_TRACKS_KEY, ENABLED_LOCATIONS_KEY,
-        ENABLED_DOMAINS_KEY,
-    )
-    scope_configured = any(
-        [await session.get(AppSetting, key) is not None for key in scope_keys]
-    )
+    configured = await scope_configured(session)
     # Display source for the intent line: the persona's copy, falling back to
     # the embedding record for a profile-less (raw fine-tune only) install.
     intent_statement = await _current_intent_statement(session)
     return {
         # A persona holding only the aim sentence names no levels: no profile yet.
         "profile": profile if has_levels(profile) else None,
-        "scope_configured": scope_configured,
+        "scope_configured": configured,
         "intent_statement": intent_statement,
     }
 

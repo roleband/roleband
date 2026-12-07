@@ -110,7 +110,7 @@ def test_claude_code_gets_the_excluded_command_the_rule_and_the_skill(home):
     data = envelope["data"]
     assert data["files"][0]["action"] == "create" and data["files"][0]["backup"] is None
     assert [(skill["name"], skill["action"]) for skill in data["skills"]] == [
-        ("roleband", "install"), (TOP_PICKS, "install")]
+        ("roleband", "install"), (TOP_PICKS, "install"), ("roleband-setup", "install")]
     assert data["host_detected"] is False
     # The other host was not touched.
     assert not (home.root / ".codex").exists()

@@ -68,6 +68,10 @@ export type ScopeCells = Schemas["ScopeCells"];
 
 export type ScopeCatalog = Schemas["ScopeCatalogResponse"];
 
+/** `GET /api/setup/state`: first setup through the person's assistant, as
+    the setup screens follow it. */
+export type FirstSetupState = Schemas["SetupStateResponse"];
+
 /** `POST /api/scope/preview`: what saving a draft would do to the Board,
     before it happens. Nothing is written. */
 export type ScopePreview = Schemas["ScopePreviewResponse"];
@@ -96,6 +100,7 @@ export type RetentionUpdate = Schemas["RetentionUpdate"];
 export type LocaleSettings = Schemas["LocaleSettings"];
 
 export const scopeApi = {
+  firstSetupState: (signal?: AbortSignal) => getJSON<FirstSetupState>("/api/setup/state", signal),
   /** The saved scope axes; the Levels tab reads the person's career tracks. */
   scopeSettings: () => getJSON<ScopeAxes>("/api/settings"),
   /** `cities`: cities the draft names and has not saved, priced in this read

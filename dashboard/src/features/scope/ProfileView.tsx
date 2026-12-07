@@ -2,9 +2,8 @@ import type { ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { PROFILE_TABS } from "../../navTabs";
 import { useTabRoute } from "../../routing/useTabRoute";
-import { SETUP_PATH, useSetupMode, type SetupCompaniesProps } from "../../routing/setupMode";
+import { DOORS_PATH, SETUP_PATH, useSetupMode, type SetupCompaniesProps } from "../../routing/setupMode";
 import { useSetupZoom } from "./setupZoom";
-import { SHARING_REVIEW } from "./sharingReview";
 import { useInstallSetUp } from "../../routing/installSetUp";
 import { ScopeDraftProvider } from "./useScopeDraft";
 import { Walk } from "./walk/Walk";
@@ -84,7 +83,7 @@ export function ProfileView({
                   companies: setupCompanies,
                   onLater: () => navigate("/", { replace: true }),
                   // The welcome's sharing question, opened on the answer given.
-                  onBack: () => navigate("/welcome", { state: SHARING_REVIEW }),
+                  onBack: () => navigate(DOORS_PATH),
                 } : undefined}
               />
             </ScopeDraftProvider>
