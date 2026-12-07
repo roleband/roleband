@@ -215,6 +215,16 @@ async def test_a_union_the_walk_offers_stands_for_its_member_countries(engine, a
     assert len(include) == len(set(include))
 
 
+async def test_the_eu_is_the_union_by_its_short_name_never_all_of_europe(engine, api_client, db_session):
+    # "Remote anywhere in the EU" is said far more often than its full name.
+    # Without the short name an assistant falls back to the Europe region,
+    # which also lets in the UK and Switzerland.
+    by_short_name = _data(*await _patch(api_client, places=["EU"]))["draft"]["places"]["include"]
+    by_full_name = _data(*await _patch(api_client, places=["European Union"]))["draft"]["places"]["include"]
+    assert set(by_short_name) == set(by_full_name) and len(by_short_name) == 27
+    assert not {"europe", "united_kingdom", "switzerland"} & set(by_short_name)
+
+
 async def test_a_remark_for_top_picks_is_kept_once_in_the_persons_words(engine, api_client, db_session):
     for _ in range(2):
         _data(*await _patch(api_client, said_about="rules", said="No gambling companies, ever."))

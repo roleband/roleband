@@ -55,7 +55,7 @@ from tracker.db.models import TrackedCompany
 from tracker.levels import LEVELS
 from tracker.scope import first_setup as store
 from tracker.scope.first_setup import ANSWERS, DECIDING, Answer, Draft
-from tracker.scope.places import search_places
+from tracker.scope.places import search_places, union_names
 from tracker.settings_store import get_enabled_locations, set_pay_floor
 from tracker.taxonomy.cities import fold
 from tracker.taxonomy.domains import DOMAIN_GROUPS
@@ -475,7 +475,8 @@ def _places(
             slug = hits[0]["slug"] if hits else None
             if slug is None:
                 union = next((
-                    union for union in search_places(value, limit=10)["unions"] if fold(union["display"]) == wanted
+                    union for union in search_places(value, limit=10)["unions"]
+                    if wanted in {fold(name) for name in union_names(union["slug"], union["display"])}
                 ), None)
                 if union is not None:
                     # A union stands for its member countries, as the walk picks them.
