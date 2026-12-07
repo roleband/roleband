@@ -25,10 +25,10 @@ from tracker.db.session import get_engine, get_session_factory
 from tracker.platform import browser_port, cli_context, preparation
 from tracker.platform.embedded_db import claim_cluster, stop_server
 from tracker.platform.local_http import (
-    SESSION_ENV,
-    TLS_HOST_ENV,
+    ENGINE_SESSION_ENV,
     begin_engine_session,
     end_engine_session,
+    tls_host,
 )
 from tracker.platform.local_zone import local_zone
 from tracker.platform.paths import BACKEND_DIR, DATA_DIR, PACKAGED, RELEASE, REPO_ROOT
@@ -198,12 +198,12 @@ async def run(marker: str, *, development: bool, fixture: bool, dry_run: bool) -
                 raise browser_port.PortError("The prepared database has no workspace identity")
             ports = held.enter_context(PortSession(DATA_DIR, marker, workspace_id))
             # The preparation responder stays available while a saved port is occupied.
-            os.environ[browser_port.SESSION_ENV] = marker
+            os.environ[browser_port.PORT_SESSION_ENV] = marker
             port = await select_port(ports, commands, stop)
             if port is None:
                 return 0
             os.environ["ROLEBAND_API_PORT"] = str(port)
-            if host := os.environ.get(TLS_HOST_ENV):
+            if host := tls_host():
                 await asyncio.to_thread(_prepare_tls, host)
         if stop.is_set():
             return 0
@@ -215,7 +215,7 @@ async def run(marker: str, *, development: bool, fixture: bool, dry_run: bool) -
         dispatcher = Dispatcher(get_session_factory(), REPO_ROOT, DATA_DIR, zone=local_zone(), jobs=jobs,
                                 read_gate=None, dry_run_network=dry_run)
         api = ApiService(repo_root=REPO_ROOT, data_dir=DATA_DIR, host="127.0.0.1", port=port,
-                         env={**os.environ, SESSION_ENV: "1"}, listeners=ports.listeners)
+                         env={**os.environ, ENGINE_SESSION_ENV: "1"}, listeners=ports.listeners)
         async with asyncio.TaskGroup() as tasks:
             tasks.create_task(adopt_port(ports, commands, stop, api))
             await serve(dispatcher, engine, stop, api=api, cancel_on_stop=True)

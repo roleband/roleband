@@ -19,26 +19,34 @@ validated `build.json` names the release channel (`paths.RELEASE`). Every engine
 the account uses this same hostname. Trials, source runs (`ROLEBAND_LOCAL_AUTH=1`)
 and other platforms keep decision 0003's random hostname per engine. The engine
 derives the choice from its own release identity; no environment variable or
-native argument selects it.
+native argument selects it. The same identity decides when HTTPS is asked for
+(`ROLEBAND_TLS_HOST`, [decision 0040](0040-windows-local-tls-identity.md)): only a
+release serves `roleband.localhost`, so the variable cannot put a trial or source
+engine at the release address.
 
 The rest of decision 0003 holds:
 
 - Each engine has a random instance in its session record and discovery.
 - Each API process has a fresh control key.
-- Browser keys last only as long as the engine.
+- Browser keys last only as long as the engine, and verify only at the origin they
+  were issued at.
 - The browser handoff is a single-use ticket in the URL fragment.
 - Host and Origin must match the published origin exactly.
 
 The hostname no longer changes, so these keys are what keep out a tab, CLI or
 native client of an earlier engine. A new engine knows none of them: an open tab is
-refused without a proof and stays refused until it is opened again from the app. The
-tab says so once for the whole page, since no screen's own retry can succeed. When the
-app opens the address in a tab that already shows it, only the fragment changes, so
-the dashboard loads the page again to take the new ticket.
+refused without a proof and stays refused until it is opened again from the app; a
+tab that holds no key, such as one opened from a bookmark, is refused with
+`engine-locked` and is locked the same way. The tab says so once for the whole page, since no screen's own retry can succeed. When the
+app opens the address in a tab that already shows it, only the fragment changes: the
+dashboard takes the new ticket at once and loads the page again once the ticket's key is
+stored, so the new page finds it. A ticket that is not 64 lowercase hex digits is removed
+from the address and changes nothing.
 
 Discovery format 1 names either `http://<instance>.localhost:<port>` or
-`http://roleband.localhost:<port>`. The Python client, which the CLI uses, and the
-native host accept exactly those two.
+`http://roleband.localhost:<port>`. The Python client, which the CLI uses, accepts
+exactly those two. The native host accepts only its own engine's kind: the release host
+for an installed release, the instance host for a trial or source run.
 
 The page code a stable origin keeps is bounded. The dashboard shell is revalidated
 on every load (`no-cache`), bundles are named by their content hash, and the
@@ -70,10 +78,14 @@ through the real middleware at both hostnames. It also covers:
 - discovery refusing any other origin;
 - the release-only derivation;
 - a new release engine refusing the previous engine's control key, browser keys and
-  tickets.
+  tickets;
+- a browser key refused at another port or scheme of the release host.
 
-The native `TransportTests` cover the same discovery rules and a signed request to
-the release hostname. Browser acceptance on an installed release remains a release
+`backend/tests/test_windows_http_engine.py` covers the HTTPS hostname only a release
+may claim.
+
+The native `TransportTests` cover the same discovery rules, each kind of engine
+refusing the other's host, and a signed request to the release hostname. Browser acceptance on an installed release remains a release
 requirement.
 
 ## Alternatives considered

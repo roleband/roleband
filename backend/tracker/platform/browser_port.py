@@ -14,7 +14,8 @@ POLICY = json.loads(Path(__file__).with_name("browser_ports.json").read_bytes())
 PREFERRED: int = POLICY["preferred"]
 SEARCH_SPAN: int = POLICY["search_span"]
 BLOCKED = frozenset(POLICY["blocked"])
-SESSION_ENV = "ROLEBAND_PORT_SESSION"
+#: Set by the desktop supervisor to its engine marker: the API reports and proves the browser port adoption.
+PORT_SESSION_ENV = "ROLEBAND_PORT_SESSION"
 IDENTIFIER = re.compile(r"[0-9a-f]{32}")
 WORKSPACE = re.compile(r"ws_[0-9a-f]{32}")
 PHASES = frozenset({"bound", "published", "committed", "acknowledged"})
@@ -57,7 +58,7 @@ class ReadyProof:
 
 
 def decorate_health(body: dict[str, Any], data: Path, port: int, workspace_id: str | None = None) -> dict[str, Any]:
-    marker = os.environ.get(SESSION_ENV)
+    marker = os.environ.get(PORT_SESSION_ENV)
     if sys.platform != "win32" or not marker:
         return body
     from tracker.platform.windows_ports import read_record, read_refusal

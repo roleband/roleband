@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from urllib.parse import urlsplit
 
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import JSONResponse
@@ -42,8 +41,7 @@ class LocalAuthentication:
         if authority is None:
             await refuse(503)
             return
-        expected_host = urlsplit(authority.endpoint).netloc
-        if (headers.getlist("host") != [expected_host]
+        if (headers.getlist("host") != [authority.host]
                 or len(headers.getlist("origin")) > 1
                 or headers.get("origin", authority.endpoint) != authority.endpoint):
             await refuse(403)
@@ -95,9 +93,10 @@ class LocalAuthentication:
             return
         start: Message | None = None
         response = bytearray()
+        answering = False
 
         async def prove(message: Message) -> None:
-            nonlocal start
+            nonlocal start, answering
             if message["type"] == "http.response.start":
                 start = message
             elif message["type"] == "http.response.body":
@@ -109,7 +108,18 @@ class LocalAuthentication:
                     response_headers = MutableHeaders(scope=start)
                     response_headers[PROOF_HEADER] = response_proof(credential.secret, signed, start["status"], bytes(response))
                     response_headers["Cache-Control"] = "no-store"
+                    answering = True
                     await send(start)
                     await send({"type": "http.response.body", "body": bytes(response)})
 
-        await self.app(scope, replay_body, prove)
+        try:
+            await self.app(scope, replay_body, prove)
+        except Exception:
+            if not answering:
+                # A reply without a proof reads as another listener's, so a route that fails before its answer is
+                # proved still answers a proved 500. Starlette's error middleware, outside this one, then sees a
+                # response under way and only passes the error on to the server, which logs it.
+                start = None
+                response.clear()
+                await JSONResponse({"detail": "Internal Server Error"}, status_code=500)(scope, replay_body, prove)
+            raise

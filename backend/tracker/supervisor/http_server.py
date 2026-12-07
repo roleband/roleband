@@ -1,9 +1,10 @@
 """Serve an authenticated engine on an exclusively owned loopback socket.
 
-On Windows the supervisor owns the socket for the engine's whole life and hands each API process a
-duplicate of it. Loopback ports are shared by every account on the PC: a port that went free while
-the API restarted could be taken by another account's process, which the browser would then treat
-as the engine's own address.
+On Windows the supervisor owns the engine's sockets and hands each API process duplicates of them, so
+an API restart never frees the port. Loopback ports are shared by every account on the PC: a port that
+went free while the API restarted could be taken by another account's process, which the browser would
+then treat as the engine's own address. The supervisor lets a port go only after the engine has moved
+to another one (decision 0041), and a browser key verifies only at the origin it was issued at.
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ from typing import Protocol
 
 import uvicorn
 
-from tracker.platform.local_http import TLS_HOST_ENV, Tls, origin, serve_tls
+from tracker.platform.local_http import Tls, origin, serve_tls, tls_host
 
 logger = logging.getLogger(__name__)
 
@@ -95,17 +96,12 @@ def hand_over_all(listeners: tuple[socket.socket, ...], data: Path, pid: int) ->
         hand_over(listeners[0], data, pid)
         return
     from tracker.platform.windows_fs import publish
+    from tracker.platform.windows_ports import check_listeners
 
-    _check_pair(listeners, listeners[0].getsockname()[1])
+    check_listeners(listeners, listeners[0].getsockname()[1])
     payload = [base64.b64encode(listener.share(pid)).decode("ascii") for listener in listeners]
     publish(handoff_path(data, pid), _PAIR_PREFIX + json.dumps(payload).encode("ascii"))
     request_path(data, pid).unlink(missing_ok=True)
-
-
-def _check_pair(listeners: tuple[socket.socket, ...], port: int) -> None:
-    from tracker.platform.windows_ports import check_listeners
-
-    check_listeners(listeners, port)
 
 
 def _received(data: Path, host: str, port: int) -> socket.socket:
@@ -122,6 +118,7 @@ def _received_all(data: Path, host: str, port: int) -> tuple[socket.socket, ...]
     if sys.platform != "win32":
         raise OSError("socket handover requires Windows")
     from tracker.platform.windows_fs import publish, read_private
+    from tracker.platform.windows_ports import check_listeners
 
     path = handoff_path(data, os.getpid())
     publish(request_path(data, os.getpid()), b"")
@@ -149,7 +146,7 @@ def _received_all(data: Path, host: str, port: int) -> tuple[socket.socket, ...]
         if paired:
             if host != "127.0.0.1":
                 raise ValueError("The engine requires direct loopback")
-            _check_pair(received, port)
+            check_listeners(received, port)
         elif received[0].getsockname() != (host, port):
             raise ValueError("the handed-over socket is not the engine's address")
         for listener in received:
@@ -204,10 +201,13 @@ def tls_directory(data: Path) -> Path:
 
 
 def serving_identity(data: Path, now: datetime) -> ServedIdentity | None:
-    """The identity this API process serves HTTPS with, or None for plain HTTP: when the native host asks for none, or
-    the one it asks for cannot be served now. Whatever the reason, the engine keeps answering."""
-    host = os.environ.get(TLS_HOST_ENV)
-    if not host or sys.platform != "win32":
+    """The identity this API process serves HTTPS with, or None for plain HTTP: when the native host asks for none or
+    for a hostname this engine may not claim (`local_http.tls_host`), or the identity cannot be served now. Whatever
+    the reason, the engine keeps answering."""
+    if sys.platform != "win32":
+        return None
+    host = tls_host()
+    if not host:
         return None
     from tracker.platform.windows_tls import ServingIdentity, Store
 
@@ -266,10 +266,12 @@ def main() -> None:
     with ExitStack() as cleanup:
         for listener in listeners:
             cleanup.callback(listener.close)
-        from tracker.platform.browser_port import SESSION_ENV
+        from tracker.platform.browser_port import PORT_SESSION_ENV
 
-        if os.environ.get(SESSION_ENV):
-            _check_pair(listeners, args.port)
+        if os.environ.get(PORT_SESSION_ENV):
+            from tracker.platform.windows_ports import check_listeners
+
+            check_listeners(listeners, args.port)
         os.environ["ROLEBAND_HTTP_EXCLUSIVE"] = "1"
         config = server_config(args.host, args.port)
         identity = serving_identity(DATA_DIR, datetime.now(UTC))

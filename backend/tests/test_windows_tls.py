@@ -93,13 +93,14 @@ def test_private_acl_covers_every_committed_key_before_reading_it(store):
 
 def test_an_unsafe_acl_is_a_refusal_and_never_repaired_while_reading(store):
     from tracker.platform.windows_private import PrivatePathError
+    from tracker.platform.windows_tls import ServingIdentity
 
     store.create(datetime.now(UTC))
     before = store.record.read_bytes()
     subprocess.run(["icacls", str(store.record), "/grant", "*S-1-1-0:(R)"], check=True, capture_output=True)
     try:
         for operation in (store.load, lambda: store.refresh(datetime.now(UTC)),
-                          lambda: store.server_context(datetime.now(UTC))):
+                          lambda: ServingIdentity(store, datetime.now(UTC))):
             with pytest.raises(PrivatePathError):
                 operation()
         assert store.record.read_bytes() == before
@@ -204,6 +205,8 @@ def test_an_orphan_staging_file_is_never_promoted_to_authority(store):
 def test_renewal_changes_the_served_key_at_the_same_port_for_fresh_clients(store, strict):
     from cryptography.hazmat.primitives import serialization
 
+    from tracker.platform.windows_tls import ServingIdentity
+
     now = datetime.now(UTC)
     original = store.create(now - timedelta(days=80))
     listener = socket.socket()
@@ -214,7 +217,7 @@ def test_renewal_changes_the_served_key_at_the_same_port_for_fresh_clients(store
     peer_errors = []
 
     def exchange():
-        context = store.server_context(now)
+        context = ServingIdentity(store, now).context
 
         def answer():
             try:
@@ -256,6 +259,7 @@ def test_renewal_changes_the_served_key_at_the_same_port_for_fresh_clients(store
 def test_process_death_cannot_publish_half_a_certificate_and_key(store, tmp_path, boundary, operation):
     from tracker.platform import windows_fs
     from tracker.platform.local_tls import Identity, IdentityUnavailable
+    from tracker.platform.windows_tls import prepare
 
     now = datetime.now(UTC)
     original = store.create(now - timedelta(days=80)) if operation == "refresh" else None
@@ -276,10 +280,13 @@ def test_process_death_cannot_publish_half_a_certificate_and_key(store, tmp_path
         assert ready.exists(), process.communicate(timeout=1)
         process.kill()
         process.wait(timeout=5)
-        if operation == "create" and boundary == "before":
+        if operation == "create":
+            # Creation commits by renaming its directory into place. Killed before that, with its record complete
+            # or not, it leaves no identity, and the next start creates one.
             with pytest.raises(IdentityUnavailable, match="identity_missing"):
                 store.load()
-            replacement = store.create(now)
+            assert not store.directory.exists()
+            replacement = prepare(store, now)
             assert replacement.issuer_fingerprint != ready.read_text(encoding="ascii")
             return
         current = store.load()
@@ -312,6 +319,28 @@ def test_an_engine_creates_its_identity_on_the_first_start_only(store):
     with pytest.raises(IdentityUnavailable, match="identity_missing"):
         prepare(store, now + timedelta(days=62))
     assert not store.record.exists()
+
+
+@pytest.mark.parametrize("failing", ["record", "directory"])
+def test_a_first_creation_that_fails_is_created_again_by_the_next_start(store, monkeypatch, failing):
+    """No issuer was committed, so nothing can trust one: the next start creates the identity instead of asking for a
+    repair, which stays the answer for a record lost after a creation committed."""
+    from tracker.platform import windows_fs
+    from tracker.platform.windows_tls import prepare
+
+    now = datetime.now(UTC)
+
+    def full(*_args):
+        raise OSError(errno.ENOSPC, "Injected storage exhaustion")
+
+    with monkeypatch.context() as failed:
+        failed.setattr(windows_fs, "_replace" if failing == "record" else "move", full)
+        with pytest.raises(OSError):
+            prepare(store, now)
+    assert not store.directory.exists()
+    assert not list(store.directory.parent.iterdir()), "no uncommitted key is left behind"
+    created = prepare(store, now)
+    assert store.load().issuer_fingerprint == created.issuer_fingerprint
 
 
 def served_leaf(context):

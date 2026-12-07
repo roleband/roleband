@@ -39,8 +39,9 @@ FILE_KEYS = frozenset({"format", "current", "contexts"})
 ENTRY_KEYS = frozenset({"url", "workspace_id"})
 WORKSPACE = re.compile(r"^ws_[0-9a-f]{32}$")
 NAME = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
-#: The engine binds 127.0.0.1 only. A name would depend on resolution, and ::1
-#: reaches whatever else holds the port there, never the engine.
+#: Every engine serves 127.0.0.1; only a Windows desktop engine holds ::1 too. A
+#: name would depend on resolution, and elsewhere ::1 reaches whatever else holds
+#: the port there, never the engine.
 LOOPBACK = "127.0.0.1"
 
 

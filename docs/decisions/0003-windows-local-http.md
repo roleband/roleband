@@ -24,15 +24,20 @@ hostname under .localhost and an empty set of browser keys in the account-privat
 launcher/engine-session.json, which its API processes adopt and which ends with the
 engine; any other HTTP process generates its own hostname. An installed release
 uses one fixed hostname instead ([decision 0042](0042-windows-release-browser-address.md)).
-Its exclusive socket binds only 127.0.0.1. Windows startup refuses authenticated mode outside
-the exclusive-socket entry point. Because an engine's hostname outlives its API
-processes, the supervisor binds that socket once and holds it for the engine's
-life, handing each API process a duplicate (`socket.share`) through a one-time
-file in the account-private launcher directory, once the process has asked for it
-there under its own process ID and is one of the processes the supervisor started. The port is never free while
-the tabs' origin is the engine's, so no other account's listener can answer at
-that origin between API processes and read a tab's stored browser key. Discovery records the actual origin and control key in
-launcher/http-engine.json. Native clients check its ownership and ACLs, connect
+Its exclusive sockets bind loopback addresses only, never a wildcard: 127.0.0.1, and
+::1 too for a desktop engine ([decision 0041](0041-windows-retained-browser-ports.md)).
+Windows startup refuses authenticated mode outside the exclusive-socket entry point.
+Because an engine's hostname outlives its API processes, the supervisor binds those
+sockets and holds them while API processes come and go, handing each API process
+duplicates (`socket.share`) through a one-time file in the account-private launcher
+directory, once the process has asked for it there under its own process ID and is
+one of the processes the supervisor started. An API restart never frees the port, so
+no other account's listener can answer at the engine's origin between API processes
+and read a tab's stored browser key. A port move (decision 0041) frees the old port
+once the new one commits, while tabs may still show the old address: a listener there
+can read such a tab's key. Each browser key therefore belongs to the origin it was
+issued at (see below) and verifies nowhere else. Discovery records the actual origin
+and control key in launcher/http-engine.json. Native clients check its ownership and ACLs, connect
 directly to 127.0.0.1 without DNS, proxies or redirects, and send the recorded Host.
 The browser uses the engine's hostname, isolating its cache and tab storage
 from earlier engines even when the port is reused; a release's fixed hostname
@@ -48,12 +53,15 @@ and refuses work at capacity. Replay memory and ticket lifetimes run on the
 monotonic clock, and accepted nonces are kept for two signature
 windows plus 45 seconds, so a backward wall-clock step of up to 45 seconds in all,
 the size of an ordinary time correction, keeps every key and still refuses a used
-signature. A larger step publishes a new control key in discovery, ends browser
-sessions and clears replay memory, so no signature from before the step verifies;
-native and engine clients read discovery before every request and continue without
-a restart. Responses authenticate the request's
-Authorization value, response status and complete response-body digest under a
-separate domain separator. The transport bounds requests and responses to 16 MiB.
+signature within one API process; across API processes the bound below holds instead.
+A larger step publishes a new control key in discovery, ends browser sessions and
+clears replay memory, so no signature from before the step verifies; native and
+engine clients read discovery before every request and continue without a restart.
+Responses authenticate the request's Authorization value, response status and
+complete response-body digest under a separate domain separator. A route that fails
+before its answer is proved still answers a proved 500, so a client reads the engine's
+own failure, not another listener's. The transport bounds requests and responses to
+16 MiB.
 
 All API reads, writes, health and documentation require authentication. HTTP
 upgrades are refused. Host and Origin must match the exact discovered origin,
@@ -67,14 +75,32 @@ requests or diagnostics. Its exchange returns a separate tab credential. That ke
 stays in memory/sessionStorage and signs requests; it is never sent as a bearer
 or cookie. Browser credentials last as long as the engine and cannot issue another
 handoff. The engine keeps 32; opening another ends the oldest. An API process
-records a browser key before returning it and adopts the recorded keys when it
-starts, so an API restart keeps open tabs; it refuses an adopted key's signatures
-stamped in or before the second it started, since it has no memory of the nonces its
-predecessor accepted. That refusal is a 401 without a proof, like any refusal, so a
-tab signs a request refused that way once more, in a later second than the refusal,
-when its clock reaches one within two seconds. Any other reply without a proof, a
-second one, or an invalid response proof holds the browser connection closed until a
-fresh app handoff. An engine restart or a large clock step requires
+records a browser key, with the origin it was issued at, before returning it, and
+adopts the recorded keys of the origin it serves when it starts, so an API restart
+keeps open tabs. It drops the keys of any other origin from the record, so after a port
+move, or a change between HTTPS and plain HTTP, no tab of the old origin is served
+again, even if the engine later returns to that origin; those tabs reopen through the
+app. A record of the earlier format names no origins, and none of its keys is adopted.
+
+A new API process has no memory of the nonces its predecessor accepted. It refuses
+an adopted key's signatures stamped in or before the second it started, and those at
+or before the highest stamp its predecessor recorded accepting from a browser key. An
+API process records that stamp whenever it writes the session record and as it
+closes, before it releases discovery, so after an API restart within a tolerated
+backward clock step no signature the previous process accepted verifies again. A
+process that ends without closing, as in a crash, records nothing at its end: the next
+one knows the stamp written when a key was last issued. If the wall clock also went
+back after that, by up to the tolerated 45 seconds, a signature the crashed process
+accepted since can verify once more at the next one, within its 45-second window.
+Capturing it needs a view of this account's loopback traffic or browser, which is
+outside this boundary.
+
+A refusal for these reasons is a 401 without a proof, like any refusal, so a tab
+signs a request refused that way once more, in a later second than the refusal, when
+its clock reaches one within two seconds; a refusal that lasts longer, after a
+backward step met by an API restart, needs reopening through the app. Any other reply
+without a proof, a second one, or an invalid response proof holds the browser
+connection closed until a fresh app handoff. An engine restart or a large clock step requires
 reopening through the app.
 
 The schema-free preparation responder uses the same control authentication and
