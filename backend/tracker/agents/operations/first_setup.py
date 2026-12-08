@@ -499,6 +499,10 @@ def _every(values: list[str]) -> bool:
 
 #: How many companies a refusal offers for each name it could not place.
 _CANDIDATES = 5
+#: Every match `companies.find` would rank: the directory lists matches in its
+#: own order, so a limit taken before ranking can cut off the company whose
+#: name it is ("Ki" after the names that start with it).
+_EVERY_MATCH = 1_000_000
 
 
 async def _named_companies(session: AsyncSession, values: list[str], *, postings: bool) -> list[str]:
@@ -527,7 +531,7 @@ async def _named_companies(session: AsyncSession, values: list[str], *, postings
         if followable(value):
             kept.append(value)
             continue
-        found = (await following.search(session, value, limit=_CANDIDATES * 2)).companies
+        found = (await following.search(session, value, limit=_EVERY_MATCH)).companies
         named = [hit for hit in found if hit.match in ("name", "alias")]
         exact = [hit for hit in named if hit.followable]
         if len(exact) == 1:

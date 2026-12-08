@@ -589,6 +589,19 @@ async def test_companies_are_named_as_the_person_said_them(engine, api_client, d
     assert saved["draft"]["companies"]["named"] == [WALLED, "stripe"]
 
 
+async def test_a_name_is_matched_against_every_company_not_the_first_few(engine, api_client, db_session):
+    """The directory lists matches in its own order: "Ki" is a company there,
+    after many whose names start with it, and two directory companies are
+    named "Air". A name is matched against every company before any list is
+    cut, so the first is saved and the second asked about."""
+    saved = _data(*await _patch(api_client, companies=["Ki"]))
+    assert saved["draft"]["companies"]["named"] == ["ki"]
+    error = _refused(*await _patch(api_client, companies=["Air"]), "invalid_input")
+    (asked,) = error["details"]["candidates"]
+    assert {"air", "air-workable"} <= {company["slug"] for company in asked["companies"]}
+    assert (await _draft(db_session)).companies.named == ["ki"]
+
+
 async def test_a_name_that_only_starts_a_companys_name_is_asked_about_not_taken(engine, api_client, db_session):
     """"Strip" is not Stripe until the person says so: the patch refuses with
     Stripe as the candidate to ask about, and saves nothing."""
