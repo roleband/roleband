@@ -212,7 +212,10 @@ class DraftPatchInput(Shape):
     )
     companies: list[str] | None = Field(
         default=None, max_length=50,
-        description="Companies the person named, as companies.find returns their slugs; replaces the named list.",
+        description=(
+            "Companies the person named, by name as they said it or by slug; replaces the named list. A name "
+            "no company or several go by is refused with details.candidates."
+        ),
     )
     said_about: store.SaidAbout | None = Field(
         default=None, description="The Top picks step a remark belongs to. With said.",
@@ -317,6 +320,7 @@ RADAR_DRAFT_PATCH = OperationDescriptor(
         {"track": ["management"], "level_now": "director_plus", "level_aim": "director_plus"},
         {"places": ["London"], "work_modes": ["remote", "hybrid"]},
         {"pay_floor_amount": 140000, "pay_floor_currency": "GBP"},
+        {"companies": ["Google DeepMind", "Stripe"], "company_set": "well_known"},
         {"said_about": "rules", "said": "No gambling companies, ever."},
     ),
 )
@@ -493,31 +497,75 @@ def _every(values: list[str]) -> bool:
     return any(vocabulary.normalize(value) == ALL for value in values)
 
 
-async def _named_companies(session: AsyncSession, slugs: list[str]) -> list[str]:
-    """The slugs, each a company the person can follow; refuses one that is
-    not, a company whose site cannot be read included, as `companies.follow`
-    does."""
+#: How many companies a refusal offers for each name it could not place.
+_CANDIDATES = 5
+#: Every match `companies.find` would rank: the directory lists matches in its
+#: own order, so a limit taken before ranking can cut off the company whose
+#: name it is ("Ki" after the names that start with it).
+_EVERY_MATCH = 1_000_000
+
+
+async def _named_companies(session: AsyncSession, values: list[str], *, postings: bool) -> list[str]:
+    """Each value as the slug of a company the person can follow: a slug as
+    given, else the one company whose own name or alias it is, as
+    `companies.find` matches them. A value that names no such company, or
+    several, refuses the patch with the candidates to ask about; a company
+    whose site cannot be read is never one, as `companies.follow` refuses it.
+    Names save the assistant a lookup per company while the person waits.
+    While the person keeps public postings from assistants (`postings`
+    false) the refusal names no company: a candidate is one they did not
+    name, which `companies.find` would not show them either."""
     await ensure_builtins(session)
     tracked = {row.slug: row for row in await get_tracked_companies(session)}
-    unknown = [
-        slug for slug in slugs
-        if not (
-            (slug in tracked and tracked[slug].visible)
-            or (slug not in tracked and (slug in COMPANY_DISCOVERY or directory_company(slug) is not None))
-        ) or connector_state(slug, tracked.get(slug)) == "parked"
-    ]
+
+    def followable(slug: str) -> bool:
+        known = (slug in tracked and tracked[slug].visible) or (
+            slug not in tracked and (slug in COMPANY_DISCOVERY or directory_company(slug) is not None)
+        )
+        return known and connector_state(slug, tracked.get(slug)) != "parked"
+
+    kept: list[str] = []
+    unknown: list[str] = []
+    candidates: list[dict[str, Any]] = []
+    for value in values:
+        if followable(value):
+            kept.append(value)
+            continue
+        found = (await following.search(session, value, limit=_EVERY_MATCH)).companies
+        named = [hit for hit in found if hit.match in ("name", "alias")]
+        exact = [hit for hit in named if hit.followable]
+        if len(exact) == 1:
+            kept.append(exact[0].slug)
+            continue
+        # The company the name is, when RoleBand cannot read it, is the
+        # answer: a company whose name merely contains it is not offered.
+        offered = exact or ([] if named else [hit for hit in found if hit.followable])
+        unknown.append(value[:200])
+        candidates.append({
+            "value": value[:200],
+            "companies": [{"slug": hit.slug, "name": hit.name} for hit in offered[:_CANDIDATES]],
+        })
+    if unknown and not postings:
+        raise OperationError(
+            "invalid_input",
+            "No company the person can follow goes by these names, or more than one does. Ask the person "
+            "for each one's full name.",
+            details={"field": "companies", "unknown": unknown},
+        )
     if unknown:
         raise OperationError(
             "invalid_input",
-            "No company the person can follow has these slugs. Find each with companies.find first.",
-            details={"field": "companies", "unknown": unknown},
-            next_actions=[NextAction(operation=following.COMPANIES_FIND.id, arguments={"query": unknown[0]})],
+            "No company the person can follow goes by these names, or more than one does. Ask the person "
+            "which of details.candidates they mean and send its slug; one with no candidates RoleBand "
+            "cannot read.",
+            details={"field": "companies", "unknown": unknown, "candidates": candidates},
         )
-    return list(dict.fromkeys(slugs))
+    return list(dict.fromkeys(kept))
 
 
-async def patched(session: AsyncSession, draft: Draft, params: DraftPatchInput) -> Draft:
-    """`draft` with the patch applied; refuses an unknown value, and changes nothing then."""
+async def patched(session: AsyncSession, draft: Draft, params: DraftPatchInput, *, postings: bool = True) -> Draft:
+    """`draft` with the patch applied; refuses an unknown value, and changes nothing then.
+    `postings` false: the person keeps public postings from assistants."""
     unknown: list[vocabulary.Unknown] = []
     changes: dict[str, Any] = {answer: None for answer in params.clear}
     if params.track is not None:
@@ -590,7 +638,8 @@ async def patched(session: AsyncSession, draft: Draft, params: DraftPatchInput) 
         changes["companies"] = store.Companies(
             set=params.company_set or current_companies.set,
             named=(
-                await _named_companies(session, params.companies) if params.companies is not None
+                await _named_companies(session, params.companies, postings=postings)
+                if params.companies is not None
                 else list(current_companies.named)
             ),
         )
@@ -620,12 +669,16 @@ async def patched(session: AsyncSession, draft: Draft, params: DraftPatchInput) 
     return result
 
 
-async def patch(session: AsyncSession, params: DraftPatchInput, *, now: datetime | None = None) -> RadarStatus:
+async def patch(
+    session: AsyncSession, params: DraftPatchInput, *, postings: bool = True, now: datetime | None = None,
+) -> RadarStatus:
     """Save the answers: the draft is read, merged and written under the
     lock, so a patch from another chat is never lost. Commits nothing: the
     caller's write commits the draft with its Activity entry."""
     await _open_for_setup(session, params.run)
-    draft = await store.write(session, await patched(session, await store.read(session), params), now)
+    draft = await store.write(
+        session, await patched(session, await store.read(session), params, postings=postings), now,
+    )
     return await status_of(session, draft)
 
 

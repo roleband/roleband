@@ -164,7 +164,7 @@ Trial clients do not configure assistant hosts or refresh their installed skills
 |---|---|---|
 | `roleband` | The person asks about their job search | `SKILL.md`: how to use the command |
 | `roleband-top-picks` | The person asks to set up or change their top picks, or a scheduled task runs the check | `SKILL.md`: which job and the routine; `setup.md`: the setup conversation; `judging.md`: how to judge a posting |
-| `roleband-setup` | The person asks to set up their radar, the first time | `SKILL.md`: the first setup conversation, in the voice top picks' `setup.md` owns |
+| `roleband-setup` | The person asks to set up their radar, the first time | `SKILL.md`: the first setup conversation, whole: every value it saves is in the file, so each answer costs the person one call |
 
 Each folder has one version and a sidecar, `.roleband-skill.json`, with that
 version and the hash of every file `connect` wrote. The rule holds file by
@@ -182,8 +182,9 @@ never trade the files back and forth.
 `backend/tests/test_top_picks_skill.py` resolves every command, flag, field,
 step and code the top picks skill names against the bundled index and the
 engine's types.
-`backend/tests/test_setup_skill.py` does the same for the setup skill, and
-holds it to the questions it shares with top picks word for word.
+`backend/tests/test_setup_skill.py` does the same for the setup skill, holds
+the value lists it saves from to the engine's, and holds it to the questions it
+shares with top picks word for word.
 
 Any agent that can run a command can use `roleband` without `connect`.
 Someone who builds their own agent gets the operations as tool definitions
@@ -273,7 +274,10 @@ passing that a later Top picks step needs. `radar.draft.patch` saves answers
 as they come into the first setup draft (`tracker/scope/first_setup.py`), so
 any chat in any assistant carries on from it and the app shows each one
 landing; it reads values strictly, as `vocabulary.list` does, and asks which
-place is meant when two share a name. `radar.start` is the one commit, after
+place is meant when two share a name. It takes companies by the name the
+person said, as `companies.find` matches a name or alias, and refuses a name
+that fits none or several with `details.candidates`, so an assistant saves an
+answer in one call. `radar.start` is the one commit, after
 the person approves the radar in the chat: it writes the Board's filters and
 the pay floor as the walk's Start does, follows the companies the person named
 and the set they chose, and asks for the first scan; `dry_run` answers what it

@@ -24510,6 +24510,13 @@
      "pay_floor_currency": "GBP"
     },
     {
+     "companies": [
+      "Google DeepMind",
+      "Stripe"
+     ],
+     "company_set": "well_known"
+    },
+    {
      "said": "No gambling companies, ever.",
      "said_about": "rules"
     }
@@ -24550,7 +24557,7 @@
        }
       ],
       "default": null,
-      "description": "Companies the person named, as companies.find returns their slugs; replaces the named list.",
+      "description": "Companies the person named, by name as they said it or by slug; replaces the named list. A name no company or several go by is refused with details.candidates.",
       "title": "Companies"
      },
      "company_set": {

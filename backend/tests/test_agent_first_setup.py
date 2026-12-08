@@ -414,9 +414,9 @@ async def test_two_chats_patching_at_once_both_keep_their_answer(engine, api_cli
     meet = _Meet(db_session.bind)
     real = first_setup_ops.patched
 
-    async def patched(session, draft, params):
+    async def patched(session, draft, params, **kwargs):
         await meet()
-        return await real(session, draft, params)
+        return await real(session, draft, params, **kwargs)
 
     monkeypatch.setattr(first_setup_ops, "patched", patched)
     one, two = await asyncio.gather(
@@ -580,6 +580,79 @@ async def test_a_company_whose_site_cannot_be_read_is_refused_when_named(engine,
     error = _refused(*await _patch(api_client, companies=["stripe", "meta"]), "invalid_input")
     assert error["details"]["unknown"] == ["meta"]
     assert (await _draft(db_session)).companies is None
+
+
+async def test_companies_are_named_as_the_person_said_them(engine, api_client, db_session):
+    """The assistant sends the names it heard and the patch finds each
+    company, so naming one costs the person no lookup."""
+    saved = _data(*await _patch(api_client, companies=["Google DeepMind", "stripe", "STRIPE"]))
+    assert saved["draft"]["companies"]["named"] == [WALLED, "stripe"]
+
+
+async def test_a_name_is_matched_against_every_company_not_the_first_few(engine, api_client, db_session):
+    """The directory lists matches in its own order: "Ki" is a company there,
+    after many whose names start with it, and two directory companies are
+    named "Air". A name is matched against every company before any list is
+    cut, so the first is saved and the second asked about."""
+    saved = _data(*await _patch(api_client, companies=["Ki"]))
+    assert saved["draft"]["companies"]["named"] == ["ki"]
+    error = _refused(*await _patch(api_client, companies=["Air"]), "invalid_input")
+    (asked,) = error["details"]["candidates"]
+    assert {"air", "air-workable"} <= {company["slug"] for company in asked["companies"]}
+    assert (await _draft(db_session)).companies.named == ["ki"]
+
+
+async def test_a_name_that_only_starts_a_companys_name_is_asked_about_not_taken(engine, api_client, db_session):
+    """"Strip" is not Stripe until the person says so: the patch refuses with
+    Stripe as the candidate to ask about, and saves nothing."""
+    error = _refused(*await _patch(api_client, company_set="listed", companies=["Strip"]), "invalid_input")
+    assert error["details"]["unknown"] == ["Strip"]
+    (asked,) = error["details"]["candidates"]
+    assert asked["value"] == "Strip"
+    assert {"slug": "stripe", "name": "Stripe"} in asked["companies"]
+    assert (await _draft(db_session)).companies is None
+
+
+async def test_a_name_refused_while_postings_are_not_shared_offers_no_company(engine, api_client, db_session):
+    """Kept from assistants, a candidate the person did not name stays
+    unnamed, as `companies.find` would refuse to name it; a name that is a
+    company is still saved."""
+    await set_agent_access(db_session, AgentAccessConfig(
+        enabled=True, allow_writes=True, categories={"public_posting": "not_shared"},
+    ))
+    await db_session.commit()
+    error = _refused(*await _patch(api_client, company_set="listed", companies=["Strip"]), "invalid_input")
+    assert error["details"] == {"field": "companies", "unknown": ["Strip"]}
+    assert "stripe" not in json.dumps(error).casefold()
+    assert (await _draft(db_session)).companies is None
+    _data(*await _patch(api_client, companies=["Stripe"]))
+    assert (await _draft(db_session)).companies.named == ["stripe"]
+
+
+async def test_a_company_named_by_name_whose_site_cannot_be_read_has_no_candidate(engine, api_client, db_session):
+    """Meta is the company the person named, and RoleBand cannot read it: the
+    answer is that, not a company whose name merely contains "meta"."""
+    error = _refused(*await _patch(api_client, companies=["Meta"]), "invalid_input")
+    assert error["details"]["unknown"] == ["Meta"]
+    assert error["details"]["candidates"] == [{"value": "Meta", "companies": []}]
+    assert (await _draft(db_session)).companies is None
+
+
+async def test_one_patch_carries_every_answer_a_message_gave(engine, api_client, db_session):
+    """An assistant saves a whole answer in one call: everything the person
+    said in one message lands together, and the answer is the status."""
+    ready = _data(*await _patch(
+        api_client, track=["management"], level_now="senior", level_aim="director_plus",
+        places=["London"], work_modes=["all"], discipline=["all"], world=["ai_ml"],
+        pay_floor_amount=250000, pay_floor_currency="usd", companies=["Google DeepMind"],
+        company_set="well_known", said_about="targets", said="Only companies with a good name.",
+    ))
+    assert (ready["state"], ready["next"], ready["can_start"]) == ("ready", None, True)
+    assert ready["draft"]["level"] == {"now": "senior", "aim": "director_plus"}
+    assert ready["draft"]["pay_floor"] == {"amount": 250000, "currency": "USD"}
+    assert ready["draft"]["companies"] == {"set": "well_known", "named": [WALLED]}
+    assert ready["said"] == [{"about": "targets", "text": "Only companies with a good name."}]
+    assert ready["revision"] == (await _status(api_client))["revision"]
 
 
 def _ftl(message: str) -> str:
