@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -30,6 +31,7 @@ HOST_HEADER = "X-RoleBand-Host"
 
 CLAUDE_EXCLUDED = "roleband *"
 CLAUDE_RULE = "Bash(roleband *)"
+CLAUDE_POWERSHELL_RULE = "PowerShell(roleband *)"
 CODEX_TABLE = "sandbox_workspace_write"
 CODEX_KEY = "network_access"
 
@@ -220,18 +222,27 @@ def roleband_calls() -> list[str]:
     return sorted(calls | {f"{call} --json" for call in calls})
 
 
+def claude_rules() -> tuple[str, ...]:
+    """The allow rules `connect` writes for Claude Code. On Windows Claude Code runs a command
+    through its PowerShell tool, or its Bash tool when Git for Windows is there, and a rule
+    names one tool, so each tool gets its own."""
+    return (CLAUDE_RULE, CLAUDE_POWERSHELL_RULE) if sys.platform == "win32" else (CLAUDE_RULE,)
+
+
 def covers(rule: str) -> bool:
-    """Whether a Claude Code Bash rule applies to a roleband call an agent makes: `Bash` alone,
-    a pattern (`*` is its one wildcard; `prefix:*` is the older prefix form) whose fixed start
-    is a roleband command, such as `Bash(roleband describe *)`, or one that matches a call
-    from `roleband_calls()`. A pattern that matches only some other text in a call's arguments,
-    such as `Bash(*sudo*)`, does not count: no call the skill teaches carries it."""
-    if rule == "Bash":
+    """Whether a Claude Code rule for a tool `claude_rules()` names applies to a roleband call
+    an agent makes: the tool alone, such as `Bash`, a pattern (`*` is its one wildcard;
+    `prefix:*` is the older prefix form) whose fixed start is a roleband command, such as
+    `Bash(roleband describe *)`, or one that matches a call from `roleband_calls()`. A pattern
+    that matches only some other text in a call's arguments, such as `Bash(*sudo*)`, does not
+    count: no call the skill teaches carries it."""
+    tools = {allowed.split("(", 1)[0] for allowed in claude_rules()}
+    if rule in tools:
         return True
-    match = re.fullmatch(r"Bash\((.*)\)", rule)
-    if match is None:
+    match = re.fullmatch(r"(\w+)\((.*)\)", rule)
+    if match is None or match.group(1) not in tools:
         return False
-    pattern = match.group(1)
+    pattern = match.group(2)
     if pattern.endswith(":*"):
         pattern = pattern[:-2] + "*"
     if pattern.split("*", 1)[0].startswith("roleband "):
@@ -270,7 +281,7 @@ def _rule_present(host: Host) -> bool:
 
             return (
                 listed("sandbox", "excludedCommands", CLAUDE_EXCLUDED)
-                and listed("permissions", "allow", CLAUDE_RULE)
+                and all(listed("permissions", "allow", rule) for rule in claude_rules())
                 and claude_conflict(document) is None
             )
         table = _codex_config().get(CODEX_TABLE)

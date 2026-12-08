@@ -31,7 +31,8 @@ How the operations and the command are built is in
 
    - Claude Code: a command that starts with `roleband ` runs outside Claude
      Code's sandbox, with no limit on the files or network it reaches, and a
-     permission rule lets Claude Code run it without asking.
+     permission rule lets Claude Code run it without asking. On Windows a second
+     rule does the same for Claude Code's PowerShell tool.
    - Codex: `network_access = true` opens all network access, not only the
      engine's, to every command Codex runs in its workspace-write mode. Codex
      has no setting for loopback alone.

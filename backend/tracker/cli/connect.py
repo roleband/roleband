@@ -4,7 +4,8 @@ What each host needs was measured against the host itself:
 
 - Claude Code's sandbox blocks loopback connections. `sandbox.excludedCommands: ["roleband *"]`
   runs the command outside it (a bare `roleband` does not match a call with arguments), and the
-  permission rule `Bash(roleband *)` lets it run without asking.
+  permission rule `Bash(roleband *)` lets it run without asking. On Windows it runs a command
+  through its PowerShell tool as well, whose calls only `PowerShell(roleband *)` covers.
 - Codex's workspace-write mode blocks the network. `[sandbox_workspace_write] network_access =
   true` opens it; Codex has no switch for loopback alone.
 
@@ -45,7 +46,6 @@ from tracker.cli.errors import ClientError
 from tracker.platform import command_shim
 from tracker.platform.agent_hosts import (
     CLAUDE_EXCLUDED,
-    CLAUDE_RULE,
     CODEX_KEY,
     CODEX_TABLE,
     HOSTS,
@@ -56,6 +56,7 @@ from tracker.platform.agent_hosts import (
     Skill,
     claude_conflict,
     claude_dir,
+    claude_rules,
     codex_dir,
     plan_skill,
     read_record,
@@ -182,7 +183,8 @@ def _claude_settings(path: Path) -> FileChange:
             added.append(value)
 
     listed("sandbox", "excludedCommands", CLAUDE_EXCLUDED)
-    listed("permissions", "allow", CLAUDE_RULE)
+    for rule in claude_rules():
+        listed("permissions", "allow", rule)
     if before is not None and not added:
         # Already connected: the person's file stays byte for byte as it is.
         return FileChange(path, before, before, raw)

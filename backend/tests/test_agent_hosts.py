@@ -12,11 +12,13 @@ import hashlib
 import json
 import os
 import shutil
+import sys
 from pathlib import Path
 
 import pytest
 
 from tracker.cli import connect
+from tracker.cli.errors import ClientError
 from tracker.platform import agent_hosts
 from tracker.platform.agent_hosts import caller, connection, running_host
 
@@ -84,6 +86,66 @@ def test_a_deny_rule_that_no_roleband_call_matches_leaves_it_connected(home, rul
     document = json.loads(settings.read_text())
     document["permissions"]["deny"] = [rule]
     settings.write_text(json.dumps(document))
+    assert connection("claude-code") == "connected"
+
+
+def _settings(home: Path) -> dict:
+    return json.loads((home / ".claude" / "settings.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize(("platform", "rules"), [
+    ("win32", ["Bash(roleband *)", "PowerShell(roleband *)"]),
+    ("darwin", ["Bash(roleband *)"]),
+])
+def test_claude_code_on_windows_is_allowed_roleband_through_its_powershell_tool_too(home, monkeypatch, platform, rules):
+    monkeypatch.setattr(sys, "platform", platform)
+    _connect("claude-code")
+    assert _settings(home)["permissions"]["allow"] == rules
+    assert connection("claude-code") == "connected"
+
+
+def test_on_windows_the_bash_rule_alone_still_asks_before_each_powershell_command(home, monkeypatch):
+    monkeypatch.setattr(sys, "platform", "darwin")
+    _connect("claude-code")
+    monkeypatch.setattr(sys, "platform", "win32")
+    assert connection("claude-code") == "rule_missing"
+    _connect("claude-code")
+    assert _settings(home)["permissions"]["allow"] == ["Bash(roleband *)", "PowerShell(roleband *)"]
+    assert connection("claude-code") == "connected"
+
+
+@pytest.mark.parametrize(
+    ("kind", "rule"),
+    [("deny", "PowerShell"), ("ask", "PowerShell(roleband *)"), ("deny", "PowerShell(roleband describe *)"),
+     ("ask", "PowerShell(roleband:*)"), ("deny", "PowerShell(*status*)")],
+)
+def test_on_windows_a_powershell_deny_or_ask_rule_over_roleband_outweighs_the_allow_rule(home, monkeypatch, kind, rule):
+    monkeypatch.setattr(sys, "platform", "win32")
+    _connect("claude-code")
+    settings = home / ".claude" / "settings.json"
+    document = json.loads(settings.read_text(encoding="utf-8"))
+    document["permissions"][kind] = [rule]
+    settings.write_text(json.dumps(document), encoding="utf-8")
+    assert connection("claude-code") == "rule_missing"
+    before = settings.read_bytes()
+    with pytest.raises(ClientError) as refused:
+        _connect("claude-code")
+    assert refused.value.code == "approval_required"
+    assert refused.value.details["rule"] == rule
+    assert settings.read_bytes() == before
+    # Where Claude Code has no PowerShell tool, the rule stops no roleband call.
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert connection("claude-code") == "connected"
+
+
+@pytest.mark.parametrize("rule", ["PowerShell(Remove-Item *)", "PowerShell(*-Force*)", "Pwsh(roleband *)"])
+def test_on_windows_a_powershell_rule_no_roleband_call_matches_leaves_it_connected(home, monkeypatch, rule):
+    monkeypatch.setattr(sys, "platform", "win32")
+    _connect("claude-code")
+    settings = home / ".claude" / "settings.json"
+    document = json.loads(settings.read_text(encoding="utf-8"))
+    document["permissions"]["deny"] = [rule]
+    settings.write_text(json.dumps(document), encoding="utf-8")
     assert connection("claude-code") == "connected"
 
 

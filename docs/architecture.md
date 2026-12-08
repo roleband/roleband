@@ -1773,6 +1773,7 @@ bound to the request and the workspace (`agents/operations/cursor.py`) continues
 `roleband connect [claude-code|codex] --print|--apply` (`backend/tracker/cli/connect.py`)
 writes what a host needs to run the command without a prompt per call: for
 Claude Code the sandbox exclusion `roleband *` and the rule `Bash(roleband *)`,
+and on Windows `PowerShell(roleband *)` for its PowerShell tool,
 for Codex `network_access` in workspace-write mode. It merges into the person's
 file, keeps a backup, changes nothing on a second run, and installs the skills
 in `backend/tracker/cli/skills/` file by file, never over a file the person
