@@ -58,10 +58,11 @@ download by hand can install it.
 
 The menu bar shows the product mark in every state, as a template image. A state
 other than at rest (starting or scanning, paused, an engine hold, no engine) adds its
-symbol as a badge in the mark's lower right corner; the accessibility label and
-tooltip say the state in words. At rest, an update the person can install takes the
-badge as a download arrow, and the label and tooltip add its version; any other
-state's badge outranks it. The panel header is the gold mark alone, without
+symbol as a badge in the mark's lower right corner; the accessibility label says the
+state in words. The icon has no tooltip: macOS can leave a status item's tooltip on the
+desktop when the item sits in a collapsed menu bar, and a scan changes the state all
+through. At rest, an update the person can install takes the badge as a download arrow,
+and the label adds its version; any other state's badge outranks it. The panel header is the gold mark alone, without
 the product name. When the menu-bar item cannot be seen (off screen, or behind the
 camera housing of a notched display), the panel opens as a window instead of a
 popover. The window keeps the panel's width and a fixed height, and scrolls.
@@ -148,8 +149,9 @@ state. Each state ships as an .ico per taskbar theme with frames drawn for 16, 2
 pixels, and the frame drawn for the notification area's size is taken, never a scaled one; the
 icon follows the taskbar's theme and scale as they change, and a contrast theme takes the set
 whose ink stands out on its window colour. Badges are cut out of the mark, not painted over it. The
-tooltip names the product and the state on one line within the shell's 127 characters, with a
-scan's percent. A click or Enter opens the flyout, a second click closes it; a double-click runs the
+icon's name, which screen readers read, gives the product and the state on one line within the
+shell's 127 characters, with a scan's percent; the shell is never asked to draw it as a tooltip,
+so no box stays over the desktop while a scan runs. A click or Enter opens the flyout, a second click closes it; a double-click runs the
 default command; a right click or Shift+F10 opens the menu. When the notification area refuses the
 icon, as it can at sign-in while Explorer starts or after Explorer restarts, the flyout opens as a
 framed window that stays open and whose close button quits; the icon is tried again for a minute and
@@ -219,7 +221,7 @@ folder.
 
 **Updating.** An offer puts Update, the gold press, beside Check for updates. While scanning runs it
 is also a gold-tinted banner under the flyout's summary, with a download glyph, the version and its
-own Update, so it cannot pass unnoticed; the idle icon's badge marks it and its tooltip names it; and the menu adds Update
+own Update, so it cannot pass unnoticed; the idle icon's badge marks it and its name says it; and the menu adds Update
 to the version, in its own group before Settings. A release an automatic check finds also opens the
 update window in the middle of the primary display, with the Mac's words and rules: the version, the
 fixed line, What's new (the release's page), Later and Update. It stays above other windows without

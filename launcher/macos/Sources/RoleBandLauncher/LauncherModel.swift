@@ -418,7 +418,7 @@ final class LauncherModel: ObservableObject {
         default: symbol
         }
     }
-    /// The menu-bar icon's tooltip and spoken label: the state, then an offered update's version.
+    /// The menu-bar icon's spoken label: the state, then an offered update's version.
     var menuBarTitle: String {
         let state = "RoleBand: \(text(titleKey, helpValues))"
         guard updateOffered, let version = updates.offered?.version else { return state }

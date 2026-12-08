@@ -47,7 +47,7 @@ public sealed record FlyoutView(
     string Tooltip,
     FlyoutUpdate? Update = null);
 
-/// <summary>The companion's rules: the flyout's summary and tasks, the icon's badge and tooltip, the menu and
+/// <summary>The companion's rules: the flyout's summary and tasks, the icon's badge and name, the menu and
 /// its default command. The flyout keeps three parts in every state (summary, tasks, the Settings link); a
 /// state changes their words, never their places.</summary>
 public static class Companion
@@ -56,7 +56,7 @@ public static class Companion
     public const int NamedCompanies = 3;
 
     /// <param name="update">The update banner: an offer, a download or a failure follows the summary while scanning runs,
-    /// and an idle icon marks the offer and its tooltip names it; a download keeps its banner, with Cancel, under any summary. While
+    /// and an idle icon marks the offer and its name says it; a download keeps its banner, with Cancel, under any summary. While
     /// Windows replaces the app, the stopped engine is that replacement, not a problem.</param>
     public static FlyoutView View(NativeCopy copy, EngineSnapshot engine, ScanStatus? status, ScanAction? requested,
                                   DateTimeOffset? lastScanAt, bool setupComplete, DateTimeOffset now, FlyoutUpdate? update = null)
@@ -202,7 +202,8 @@ public static class Companion
             : copy.Format("windows-last-scan-on", ("date", local.ToString(copy.Culture.DateTimeFormat.MonthDayPattern, copy.Culture)), ("time", time));
     }
 
-    /// <summary>The icon's tooltip: product name and state on one line, within the shell's 127-character limit.</summary>
+    /// <summary>The icon's name, the shell's tip text: product name and state on one line, within the shell's 127-character
+    /// limit. The shell gives it to screen readers and draws no tooltip with it (<see cref="TrayShell"/>).</summary>
     public static string Tip(string state)
     {
         var text = "RoleBand: " + state.Replace('\n', ' ');

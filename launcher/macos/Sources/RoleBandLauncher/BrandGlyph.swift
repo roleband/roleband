@@ -47,3 +47,16 @@ enum BrandGlyph {
         return image
     }()
 }
+
+@MainActor
+enum MenuBarIcon {
+    /// Shows the state on the menu-bar button as its picture and its spoken label, never as a
+    /// tooltip. macOS can leave a status item's tooltip drawn on the desktop, away from the bar,
+    /// when the item sits in a collapsed or overflowing menu bar, and the state changes all
+    /// through a scan; the badge and the panel already show it.
+    static func show(_ image: NSImage, label: String, on button: NSButton) {
+        button.image = image
+        button.setAccessibilityLabel(label)
+        button.toolTip = nil
+    }
+}

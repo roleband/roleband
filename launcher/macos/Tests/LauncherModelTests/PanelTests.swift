@@ -427,7 +427,7 @@ private final class PanelClock: @unchecked Sendable {
     #expect(OfferButton.of(nil) == .install)
 }
 
-@MainActor @Test func anOfferedUpdateMarksTheMenuBarIconAtRestAndItsTooltipNamesTheVersion() async throws {
+@MainActor @Test func anOfferedUpdateMarksTheMenuBarIconAtRestAndItsLabelNamesTheVersion() async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("panel-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: root) }
@@ -463,6 +463,20 @@ private final class PanelClock: @unchecked Sendable {
     let image = BrandGlyph.menuBar(badge: "arrow.down.circle.fill")
     #expect(image.isTemplate && image.size == BrandGlyph.menuBar.size)
     #expect(NSImage(systemSymbolName: "arrow.down.circle.fill", accessibilityDescription: nil) != nil)
+}
+
+/// The icon's state reaches VoiceOver and never a tooltip, which macOS can leave on the desktop
+/// while a scan changes the state under a collapsed menu bar.
+@MainActor @Test func theMenuBarIconSpeaksItsStateWithoutATooltip() {
+    let button = NSButton()
+    button.toolTip = "RoleBand: Ready"
+    for label in ["RoleBand: Scanning…", "RoleBand: Adding the last roles", "RoleBand: Ready. Version 0.1.1 is ready"] {
+        let image = BrandGlyph.menuBar(badge: "arrow.triangle.2.circlepath.circle.fill")
+        MenuBarIcon.show(image, label: label, on: button)
+        #expect(button.accessibilityLabel() == label)
+        #expect(button.toolTip == nil)
+        #expect(button.image === image)
+    }
 }
 
 /// The step bar is one stop for VoiceOver: it says where the person is and how many steps there
