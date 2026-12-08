@@ -6,6 +6,30 @@ Notable changes to RoleBand, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.4.0]
+
+First setup is a conversation with your own assistant, and the app follows it
+on screen.
+
+- **Set up with your assistant.** Tell Claude Code or Codex what you do and
+  what your next job should be, in your own words. It asks only what is still
+  open, saves each answer as it goes, and starts your radar once you approve.
+  The app fills in each answer as it lands, top picks is offered with what it
+  brings you, and Finish setting up carries on a conversation left part way.
+  Setting up by hand works as before.
+- **A closed role says so.** Every role you track is checked with the site it
+  was posted on, from Apple, Microsoft and Amazon to Lever, Jibe and the
+  Eightfold boards, and the role's page says when it closed, at every stage of
+  your pipeline.
+- **Windows.** Your assistant reaches the app through the `roleband` command,
+  the app keeps one browser address across updates, and the port can move from
+  Settings while the app runs.
+- **Top picks** weighs the rules you checked when a posting leaves them open,
+  and following a company says when its reading really starts.
+- **Fixes.** A tab the app reopens loads again, and one it can no longer reach
+  says to reopen it; a read that began during a save no longer paints over what
+  you saved.
+
 ## [0.3.2]
 
 Top picks: the few open roles worth your attention, chosen against what you
