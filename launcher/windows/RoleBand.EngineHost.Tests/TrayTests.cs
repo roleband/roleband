@@ -42,8 +42,11 @@ public sealed class TrayTests
     {
         // NIF_SHOWTIP: under version-4 notifications the shell draws the standard tooltip only when asked.
         const uint ShowTip = 0x80;
-        Assert.AreEqual(TrayShell.Message | TrayShell.Icon | TrayShell.Tip, TrayShell.Place, "the icon is added with its name");
-        Assert.AreEqual(0u, TrayShell.Place & ShowTip);
+        uint[] sent = [TrayShell.Place, .. new[] { false, true }.SelectMany(icon =>
+            new[] { false, true }.Select(text => TrayShell.Change(icon, text)))];
+        foreach (var flags in sent)
+            Assert.AreEqual(0u, flags & ShowTip, $"0x{flags:X} asks for the tooltip");
+        Assert.AreEqual(TrayShell.Message | TrayShell.Icon | TrayShell.Tip, sent[0], "the icon is added with its name");
         Assert.AreEqual(0u, TrayShell.Change(icon: false, text: false), "nothing changed sends nothing");
         Assert.AreEqual(TrayShell.Icon, TrayShell.Change(icon: true, text: false));
         Assert.AreEqual(TrayShell.Tip, TrayShell.Change(icon: false, text: true), "a scan's new state renames the icon");
