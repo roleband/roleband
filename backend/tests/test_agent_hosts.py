@@ -214,11 +214,14 @@ def test_on_windows_the_variable_in_the_environment_keeps_powershell_on(home, mo
 
 
 @pytest.mark.parametrize(("platform", "noted"), [("win32", True), ("darwin", False)])
-def test_on_windows_connect_says_project_bash_rules_do_not_reach_powershell(home, monkeypatch, platform, noted):
+def test_on_windows_the_cost_shown_before_apply_says_project_bash_rules_do_not_reach_powershell(
+        home, monkeypatch, platform, noted):
     _platform(monkeypatch, platform)
     result = connect.run(argparse.Namespace(host="claude-code", connect_mode="print"))
-    notes = " ".join(result["files"][0]["notes"])
-    assert ("Bash deny rules do not apply to PowerShell commands" in notes) is noted
+    assert result["applied"] is False and not (home / ".claude").exists()
+    assert result["cost"].startswith("A command that starts with `roleband ` runs outside Claude Code's sandbox")
+    assert ("Bash deny rules do not apply to PowerShell commands" in result["cost"]) is noted
+    assert result["files"][0]["notes"] == []
 
 
 @pytest.mark.parametrize("document", [

@@ -80,6 +80,19 @@ COSTS = {
     ),
 }
 
+#: What the PowerShell rule adds to Claude Code's cost where `claude_rules()` writes it.
+POWERSHELL_COST = (
+    f" {CLAUDE_POWERSHELL_RULE} does the same for its PowerShell tool and keeps that tool on in every project; "
+    "a project's Bash deny rules do not apply to PowerShell commands, and this command reads only the project "
+    "it runs in."
+)
+
+
+def _cost(host: str) -> str:
+    """What connecting widens, shown with `--print` before `--apply` makes the change."""
+    windows = host == "claude-code" and CLAUDE_POWERSHELL_RULE in claude_rules()
+    return COSTS[host] + (POWERSHELL_COST if windows else "")
+
 _TOML_TABLE = CODEX_TABLE
 _TOML_KEY = CODEX_KEY
 _TOML_HEADER = re.compile(rf"^[ \t]*\[[ \t]*{_TOML_TABLE}[ \t]*\][ \t]*(#[^\n]*)?$", re.MULTILINE)
@@ -198,10 +211,6 @@ def _claude_settings(path: Path, environ: Mapping[str, str]) -> FileChange:
             f"Bash one and {CLAUDE_POWERSHELL_RULE!r} in permissions.allow, then connect again.",
             details={"path": source, "rule": rule, "list": "permissions.deny"},
         )
-    notes = [
-        f"{CLAUDE_POWERSHELL_RULE} keeps Claude Code's PowerShell tool on in every project. A project's Bash "
-        "deny rules do not apply to PowerShell commands, and this command reads only the project it runs in."
-    ] if CLAUDE_POWERSHELL_RULE in claude_rules() else []
     added: list[str] = []
 
     def listed(section: str, key: str, value: str) -> None:
@@ -222,8 +231,8 @@ def _claude_settings(path: Path, environ: Mapping[str, str]) -> FileChange:
         listed("permissions", "allow", rule)
     if before is not None and not added:
         # Already connected: the person's file stays byte for byte as it is.
-        return FileChange(path, before, before, raw, notes)
-    return FileChange(path, before, json.dumps(document, indent=2, ensure_ascii=False) + "\n", raw, notes)
+        return FileChange(path, before, before, raw)
+    return FileChange(path, before, json.dumps(document, indent=2, ensure_ascii=False) + "\n", raw)
 
 
 def _refuse_codex(path: Path, reason: str) -> ClientError:
@@ -596,7 +605,7 @@ def run(args: argparse.Namespace, environ: Mapping[str, str] | None = None) -> d
         "applied": apply,
         # With --print: whether --apply would change anything.
         "changed": changed,
-        "cost": COSTS[host],
+        "cost": _cost(host),
         "files": [
             {
                 "path": str(change.path),

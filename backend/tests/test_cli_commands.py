@@ -328,7 +328,7 @@ def test_an_input_document_must_be_one_object_with_unique_keys(tmp_path):
 
 
 def test_an_input_document_piped_or_saved_by_windows_powershell_is_read(tmp_path):
-    # What Windows PowerShell 5.1 pipes with a UTF-8 $OutputEncoding, and what its Out-File saves
+    # What Windows PowerShell 5.1 can pipe when its encodings are UTF-8, and what its Out-File saves
     # with `-Encoding utf8`: a UTF-8 byte order mark, the text, a CRLF.
     text = '{"reading": {"summary": "Studied in München"}, "source": "spoken"}\r\n'
     sent = codecs.BOM_UTF8 + text.encode("utf-8")
