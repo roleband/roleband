@@ -21527,7 +21527,7 @@ export interface operations {
                     clear?: ("track" | "level" | "places" | "discipline" | "world" | "pay_floor" | "companies")[];
                     /**
                      * Companies
-                     * @description Companies the person named, as companies.find returns their slugs; replaces the named list.
+                     * @description Companies the person named, by name as they said it or by slug; replaces the named list. A name no company or several go by is refused with details.candidates.
                      */
                     companies?: string[] | null;
                     /**

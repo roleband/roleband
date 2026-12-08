@@ -4,9 +4,11 @@ to `roleband-top-picks`.
 An assistant follows the file with the person waiting in the chat: a command,
 flag, value or code it names that the engine does not have stops first setup
 in front of them. So every name in it is resolved here against the client's
-bundled index and the engine's own types. Its voice is owned by top picks'
-"How to talk", so the file points there and the questions it shares with top
-picks are top picks' own words.
+bundled index and the engine's own types. The person waits through every
+call the assistant makes, so the file holds every value first setup sends and
+sends the assistant nowhere else first; the lists it holds are checked here
+against the engine's. The questions it shares with top picks are top picks'
+own words.
 """
 
 from __future__ import annotations
@@ -39,8 +41,12 @@ from tracker.agents.operations.outcomes import OUTCOMES
 from tracker.agents.operations.picks import KnownFromFirstSetup
 from tracker.cli import commands
 from tracker.cli.main import _REFRESHES_SKILLS, UsageError, build_parser
+from tracker.levels import LEVELS
 from tracker.platform.agent_hosts import SETUP_SKILL, SKILLS, TOP_PICKS_SKILL
 from tracker.scope.first_setup import ANSWERS, CompanySet, SaidAbout
+from tracker.taxonomy.domains import DOMAIN_GROUPS
+from tracker.taxonomy.roles import ROLE_GROUPS
+from tracker.taxonomy.tracks import TRACKS
 
 SKILL = (SETUP_SKILL.source / "SKILL.md").read_text(encoding="utf-8")
 TOP_PICKS_SETUP = (TOP_PICKS_SKILL.source / "setup.md").read_text(encoding="utf-8")
@@ -82,16 +88,20 @@ def _operations_named() -> set[str]:
 def test_the_file_shows_the_setup_commands():
     lines = {line.split(" --")[0] for line, _ in _commands()}
     for expected in ("roleband radar status", "roleband radar draft patch", "roleband radar start",
-                     "roleband background set", "roleband vocabulary list", "roleband companies find",
+                     "roleband background set", "roleband background add-document", "roleband vocabulary list",
                      "roleband picks status"):
         assert expected in lines, expected
 
 
 @pytest.mark.parametrize(("line", "piped"), _commands(), ids=lambda value: str(value)[:60])
-def test_every_command_names_an_operation_the_client_takes_with_flags_it_has(line, piped):
+def test_every_command_names_an_operation_the_client_takes_with_flags_it_has(line, piped, tmp_path):
     """A command that names no operation, a flag the operation lacks, a piped
     field outside its input, or a write without its workspace fails here."""
     words = _filled(line)
+    if "PATH" in words:
+        cv = tmp_path / "cv.pdf"
+        cv.write_bytes(b"%PDF-1.4 a CV")
+        words[words.index("PATH")] = str(cv)
     try:
         args = build_parser().parse_args(words[1:])
     except UsageError as error:
@@ -145,11 +155,12 @@ def test_every_flag_the_saving_table_names_is_one_draft_patch_takes():
     assert "--clear" in flags and "`--clear`" in SKILL
 
 
-def test_every_lookup_the_file_names_is_a_kind_the_vocabulary_lists():
+def test_the_one_lookup_the_file_names_is_for_a_place_name_that_failed():
+    """Every other value is in the file's own lists; places are open-ended."""
     kinds = set(re.findall(r"--kind ([a-z_]+)", SKILL))
     accepted = set(_index()["vocabulary.list"]["input_schema"]["properties"]["kind"]["enum"])
-    assert kinds and kinds <= accepted, sorted(kinds - accepted)
-    assert {"track", "level_band", "location", "workplace_type", "family", "domain"} <= kinds
+    assert kinds == {"location"} <= accepted
+    assert "--contains" in _flags_of("vocabulary.list")
 
 
 def test_the_company_sets_are_the_engines_and_each_is_heard_not_asked():
@@ -176,7 +187,17 @@ def test_each_exit_status_the_file_pairs_with_a_code_is_that_codes():
 
 
 #: The `error.details` fields the file reads, which no answer schema lists.
-_REFUSAL_DETAILS = ("missing", "unexpected", "names", "agreements")
+_REFUSAL_DETAILS = ("missing", "unexpected", "names", "agreements", "candidates")
+
+#: Every value the file's lists may name: what `radar.draft.patch` accepts
+#: for the closed answers, beside `all`.
+_WORK_MODES = frozenset({"onsite", "remote", "hybrid"})
+_ENGINE_VALUES = {
+    "Tracks": {track.slug for track in TRACKS},
+    "Levels": {level.slug for level in LEVELS},
+    "Disciplines": {group.slug for group in ROLE_GROUPS},
+    "Industries": {group.slug for group in DOMAIN_GROUPS},
+}
 
 
 def _known() -> tuple[dict[str, bool], frozenset[str]]:
@@ -189,6 +210,7 @@ def _known() -> tuple[dict[str, bool], frozenset[str]]:
     names |= {"roleband", "all", *WRITTEN, *OUTCOMES, *ENVELOPE, *typing.get_args(SaidAbout), *_REFUSAL_DETAILS}
     names |= set(typing.get_args(ActionGroup))
     names |= {skill.name for skill in SKILLS}
+    names |= _WORK_MODES.union(*_ENGINE_VALUES.values())
     return paths, frozenset(names)
 
 
@@ -221,18 +243,6 @@ def test_the_refusals_the_file_explains_are_the_ones_the_engine_sends():
 # --------------------------------------------------------------------------- #
 # Voice
 # --------------------------------------------------------------------------- #
-
-
-def test_the_voice_is_top_picks_and_the_file_points_there_instead_of_copying_it():
-    """One owner for the voice: the skill sends the assistant to top picks'
-    "How to talk" and repeats none of its rules."""
-    talk = _section(SKILL, "## How to talk")
-    assert "`setup.md`" in talk and "`roleband-top-picks`" in talk and '"How to talk"' in talk
-    owner = _section(TOP_PICKS_SETUP, "## How to talk")
-    rules = [line for line in owner.splitlines() if line.startswith(("- **", "### "))]
-    assert len(rules) > 10
-    for rule in rules:
-        assert rule not in SKILL, rule
 
 
 def test_no_question_falls_back_into_consultant_or_form_language():
@@ -529,3 +539,92 @@ def place_examples() -> list[str]:
     section = _section(SKILL, "## Saving as you go")
     paragraph = section[section.index("A place goes by the name"):].split("\n\n")[0]
     return re.findall(r'"([^"]+)"', paragraph)
+
+
+def _value_list_faults(skill: str) -> list[str]:
+    """Each list the assistant saves from holds exactly the values the patch
+    accepts: one it refuses stalls the chat on a retry, and one missing is a
+    value the assistant would have to look up while the person waits."""
+    faults = []
+    for name, engine in _ENGINE_VALUES.items():
+        start = skill.index(f"**{name}")
+        listed = set(re.findall(r"`([a-z_]+)`", skill[start:].split("\n\n", 1)[0])) - {"all"}
+        faults += [f"{name} lists {value}, which the patch refuses" for value in sorted(listed - engine)]
+        faults += [f"{name} leaves out {value}" for value in sorted(engine - listed)]
+    row = next(line for line in _section(skill, "## Saving as you go").splitlines() if "`--work-modes`" in line)
+    modes = set(re.findall(r"`([a-z]+)`", row.rsplit("|", 2)[1])) - {"all"}
+    if modes != _WORK_MODES:
+        faults.append(f"the work modes are {sorted(modes)}")
+    return faults
+
+
+def test_the_values_the_file_saves_from_are_every_value_the_patch_accepts():
+    assert _value_list_faults(SKILL) == []
+    short = SKILL.replace("`ml_ai_research`,\n", "")
+    assert short != SKILL
+    assert _value_list_faults(short) == ["Disciplines leaves out ml_ai_research"]
+    invented = SKILL.replace("`principal`, `director_plus`", "`principal`, `vp`, `director_plus`")
+    assert invented != SKILL
+    assert _value_list_faults(invented) == ["Levels lists vp, which the patch refuses"]
+
+
+#: What sends the assistant away from the person before it saves or asks.
+_DETOURS = {
+    "reads a top picks file first": re.compile(r"`setup\.md`|`roleband-top-picks` skill before"),
+    "runs capabilities or describe": re.compile(r"`roleband (?:capabilities|describe)\b"),
+    "looks a value up before saving it": re.compile(r"vocabulary list --kind (?!location)"),
+    "finds each company before saving it": re.compile(r"`roleband companies find"),
+    "reads the status again after a save": re.compile(r"When `roleband radar status --json` says"),
+}
+
+
+def _detour_faults(skill: str) -> list[str]:
+    """Until the radar starts, each answer costs one call: the save. The hand
+    over to top picks, after the start, may read its files."""
+    before = skill.split("## After the yes", 1)[0]
+    faults = [name for name, pattern in _DETOURS.items() if pattern.search(before)]
+    calls = _words(_section(skill, "## One call a turn"))
+    if "Read nothing else first" not in calls:
+        faults.append("other files may be read first")
+    if "never run `radar status` after it" not in calls:
+        faults.append("the status may be read again after a save")
+    return faults
+
+
+def test_each_answer_costs_one_call_and_nothing_is_read_first():
+    assert _detour_faults(SKILL) == []
+    talk = _section(SKILL, "## How to talk")
+    pointer = SKILL.replace(talk, talk + "Read the \"How to talk\" part of `setup.md` in the `roleband-top-picks` "
+                            "skill before your first message.\n\n")
+    assert _detour_faults(pointer) == ["reads a top picks file first"]
+    lookup = SKILL.replace("Repeat a list flag", "Look each value up first with "
+                           "`roleband vocabulary list --kind family --json`. Repeat a list flag")
+    assert lookup != SKILL
+    assert _detour_faults(lookup) == ["looks a value up before saving it"]
+    finder = SKILL.replace("The patch finds each company", "Find each with `roleband companies find --query NAME "
+                           "--json` first. The patch finds each company")
+    assert finder != SKILL
+    assert _detour_faults(finder) == ["finds each company before saving it"]
+
+
+_READ_BACK = re.compile(r"^(?:saved|got it|so you|you said|noted|added)\b|\byou said\b", re.IGNORECASE)
+
+
+def _read_back_faults(skill: str) -> list[str]:
+    """No line the file gives the assistant to say hands the person their own
+    answer back; the radar table at the end is where they check it. The rule's
+    own examples of what not to say are excluded."""
+    talk = _section(skill, "## How to talk")
+    faults = []
+    if "Never read their answer back" not in talk:
+        faults.append("nothing stops a read-back")
+    said = re.findall(r'"([^"\n]+)', skill.replace(talk, ""))
+    faults += [f"says back: {line}" for line in said if _READ_BACK.search(line.strip("* "))]
+    return faults
+
+
+def test_the_person_never_reads_their_own_answer_back():
+    assert _read_back_faults(SKILL) == []
+    saving = _section(SKILL, "## Saving as you go")
+    echo = SKILL.replace(saving, saving + 'Then say in one line what you saved: "Saved: [their answer]."\n\n')
+    assert _read_back_faults(echo) == ["says back: Saved: [their answer]."]

@@ -212,7 +212,10 @@ class DraftPatchInput(Shape):
     )
     companies: list[str] | None = Field(
         default=None, max_length=50,
-        description="Companies the person named, as companies.find returns their slugs; replaces the named list.",
+        description=(
+            "Companies the person named, by name as they said it or by slug; replaces the named list. A name "
+            "no company or several go by is refused with details.candidates."
+        ),
     )
     said_about: store.SaidAbout | None = Field(
         default=None, description="The Top picks step a remark belongs to. With said.",
@@ -317,6 +320,7 @@ RADAR_DRAFT_PATCH = OperationDescriptor(
         {"track": ["management"], "level_now": "director_plus", "level_aim": "director_plus"},
         {"places": ["London"], "work_modes": ["remote", "hybrid"]},
         {"pay_floor_amount": 140000, "pay_floor_currency": "GBP"},
+        {"companies": ["Google DeepMind", "Stripe"], "company_set": "well_known"},
         {"said_about": "rules", "said": "No gambling companies, ever."},
     ),
 )
@@ -493,27 +497,56 @@ def _every(values: list[str]) -> bool:
     return any(vocabulary.normalize(value) == ALL for value in values)
 
 
-async def _named_companies(session: AsyncSession, slugs: list[str]) -> list[str]:
-    """The slugs, each a company the person can follow; refuses one that is
-    not, a company whose site cannot be read included, as `companies.follow`
-    does."""
+#: How many companies a refusal offers for each name it could not place.
+_CANDIDATES = 5
+
+
+async def _named_companies(session: AsyncSession, values: list[str]) -> list[str]:
+    """Each value as the slug of a company the person can follow: a slug as
+    given, else the one company whose own name or alias it is, as
+    `companies.find` matches them. A value that names no such company, or
+    several, refuses the patch with the candidates to ask about; a company
+    whose site cannot be read is never one, as `companies.follow` refuses it.
+    Names save the assistant a lookup per company while the person waits."""
     await ensure_builtins(session)
     tracked = {row.slug: row for row in await get_tracked_companies(session)}
-    unknown = [
-        slug for slug in slugs
-        if not (
-            (slug in tracked and tracked[slug].visible)
-            or (slug not in tracked and (slug in COMPANY_DISCOVERY or directory_company(slug) is not None))
-        ) or connector_state(slug, tracked.get(slug)) == "parked"
-    ]
+
+    def followable(slug: str) -> bool:
+        known = (slug in tracked and tracked[slug].visible) or (
+            slug not in tracked and (slug in COMPANY_DISCOVERY or directory_company(slug) is not None)
+        )
+        return known and connector_state(slug, tracked.get(slug)) != "parked"
+
+    kept: list[str] = []
+    unknown: list[str] = []
+    candidates: list[dict[str, Any]] = []
+    for value in values:
+        if followable(value):
+            kept.append(value)
+            continue
+        found = (await following.search(session, value, limit=_CANDIDATES * 2)).companies
+        named = [hit for hit in found if hit.match in ("name", "alias")]
+        exact = [hit for hit in named if hit.followable]
+        if len(exact) == 1:
+            kept.append(exact[0].slug)
+            continue
+        # The company the name is, when RoleBand cannot read it, is the
+        # answer: a company whose name merely contains it is not offered.
+        offered = exact or ([] if named else [hit for hit in found if hit.followable])
+        unknown.append(value[:200])
+        candidates.append({
+            "value": value[:200],
+            "companies": [{"slug": hit.slug, "name": hit.name} for hit in offered[:_CANDIDATES]],
+        })
     if unknown:
         raise OperationError(
             "invalid_input",
-            "No company the person can follow has these slugs. Find each with companies.find first.",
-            details={"field": "companies", "unknown": unknown},
-            next_actions=[NextAction(operation=following.COMPANIES_FIND.id, arguments={"query": unknown[0]})],
+            "No company the person can follow goes by these names, or more than one does. Ask the person "
+            "which of details.candidates they mean and send its slug; one with no candidates RoleBand "
+            "cannot read.",
+            details={"field": "companies", "unknown": unknown, "candidates": candidates},
         )
-    return list(dict.fromkeys(slugs))
+    return list(dict.fromkeys(kept))
 
 
 async def patched(session: AsyncSession, draft: Draft, params: DraftPatchInput) -> Draft:

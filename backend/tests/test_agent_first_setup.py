@@ -582,6 +582,50 @@ async def test_a_company_whose_site_cannot_be_read_is_refused_when_named(engine,
     assert (await _draft(db_session)).companies is None
 
 
+async def test_companies_are_named_as_the_person_said_them(engine, api_client, db_session):
+    """The assistant sends the names it heard and the patch finds each
+    company, so naming one costs the person no lookup."""
+    saved = _data(*await _patch(api_client, companies=["Google DeepMind", "stripe", "STRIPE"]))
+    assert saved["draft"]["companies"]["named"] == [WALLED, "stripe"]
+
+
+async def test_a_name_that_only_starts_a_companys_name_is_asked_about_not_taken(engine, api_client, db_session):
+    """"Strip" is not Stripe until the person says so: the patch refuses with
+    Stripe as the candidate to ask about, and saves nothing."""
+    error = _refused(*await _patch(api_client, company_set="listed", companies=["Strip"]), "invalid_input")
+    assert error["details"]["unknown"] == ["Strip"]
+    (asked,) = error["details"]["candidates"]
+    assert asked["value"] == "Strip"
+    assert {"slug": "stripe", "name": "Stripe"} in asked["companies"]
+    assert (await _draft(db_session)).companies is None
+
+
+async def test_a_company_named_by_name_whose_site_cannot_be_read_has_no_candidate(engine, api_client, db_session):
+    """Meta is the company the person named, and RoleBand cannot read it: the
+    answer is that, not a company whose name merely contains "meta"."""
+    error = _refused(*await _patch(api_client, companies=["Meta"]), "invalid_input")
+    assert error["details"]["unknown"] == ["Meta"]
+    assert error["details"]["candidates"] == [{"value": "Meta", "companies": []}]
+    assert (await _draft(db_session)).companies is None
+
+
+async def test_one_patch_carries_every_answer_a_message_gave(engine, api_client, db_session):
+    """An assistant saves a whole answer in one call: everything the person
+    said in one message lands together, and the answer is the status."""
+    ready = _data(*await _patch(
+        api_client, track=["management"], level_now="senior", level_aim="director_plus",
+        places=["London"], work_modes=["all"], discipline=["all"], world=["ai_ml"],
+        pay_floor_amount=250000, pay_floor_currency="usd", companies=["Google DeepMind"],
+        company_set="well_known", said_about="targets", said="Only companies with a good name.",
+    ))
+    assert (ready["state"], ready["next"], ready["can_start"]) == ("ready", None, True)
+    assert ready["draft"]["level"] == {"now": "senior", "aim": "director_plus"}
+    assert ready["draft"]["pay_floor"] == {"amount": 250000, "currency": "USD"}
+    assert ready["draft"]["companies"] == {"set": "well_known", "named": [WALLED]}
+    assert ready["said"] == [{"about": "targets", "text": "Only companies with a good name."}]
+    assert ready["revision"] == (await _status(api_client))["revision"]
+
+
 def _ftl(message: str) -> str:
     text = (DASHBOARD / "src" / "copy" / "en" / "companies.ftl").read_text(encoding="utf-8")
     found = re.search(rf"^{re.escape(message)} = (.+)$", text, re.MULTILINE)
