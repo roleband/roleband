@@ -1743,8 +1743,8 @@ with no code per operation: an operation's dotted id is its words
 (`opportunities.search` is `roleband opportunities search`), a field its route
 takes in the path is a positional argument, every other scalar or list field is
 a flag (except a sent file's fields, below), and `--input @FILE|-` gives the input as one JSON object (a nested
-field, an explicit null), in UTF-8 with or without the byte order mark Windows PowerShell
-puts before what it pipes or saves. Arguments and flags add the fields that object leaves
+field, an explicit null), in UTF-8 with or without a byte order mark, or in UTF-16 behind
+its mark, as Windows PowerShell 5.1's Out-File saves by default. Arguments and flags add the fields that object leaves
 out; a field given both ways is refused, never resolved by precedence. A call
 without `--input` whose standard input already holds data is refused too, since
 that data would otherwise be dropped; the check reads only what is there without

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import codecs
 import json
 import os
 import select
@@ -501,12 +502,17 @@ def read_input(source: str, *, stdin: Any = None, limit: int = MAX_INPUT_BYTES) 
     if len(raw) > limit:
         mib = f"{limit / (1024 * 1024):.1f}".removesuffix(".0")
         raise ClientError("invalid_arguments", f"--input is larger than the engine accepts here ({mib} MiB).")
+    # Windows PowerShell 5.1 saves a file with Out-File in UTF-16 behind its byte order mark unless
+    # told otherwise, and in UTF-8 with one when told; it pipes UTF-8 with one when $OutputEncoding
+    # is UTF-8. The mark is not part of the JSON.
+    encoding = "utf-16" if raw[:2] in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE) else "utf-8-sig"
     try:
-        # Windows PowerShell 5.1 starts what it pipes to a program, and Out-File starts a file,
-        # with a UTF-8 byte order mark; it is not part of the JSON.
-        document = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=_unique)
+        document = json.loads(raw.decode(encoding), object_pairs_hook=_unique)
     except (UnicodeDecodeError, ValueError):
-        raise ClientError("invalid_arguments", "--input is not one JSON object with unique keys in UTF-8.") from None
+        raise ClientError(
+            "invalid_arguments", "--input is not one JSON object with unique keys in UTF-8, or in UTF-16 with its "
+            "byte order mark.",
+        ) from None
     if not isinstance(document, dict):
         raise ClientError("invalid_arguments", "--input is not a JSON object.")
     return document

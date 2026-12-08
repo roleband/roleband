@@ -13,6 +13,7 @@ real engine on a seeded scratch database.
 from __future__ import annotations
 
 import asyncio
+import codecs
 import copy
 import io
 import json
@@ -327,14 +328,23 @@ def test_an_input_document_must_be_one_object_with_unique_keys(tmp_path):
 
 
 def test_an_input_document_piped_or_saved_by_windows_powershell_is_read(tmp_path):
-    # What Windows PowerShell 5.1 sends for `echo '{...}' | roleband ... --input -`, and
-    # what its Out-File writes: a UTF-8 byte order mark, the text, a CRLF.
-    sent = b'\xef\xbb\xbf{"reading": {"summary": "Studied in M\xc3\xbcnchen"}, "source": "spoken"}\r\n'
+    # What Windows PowerShell 5.1 pipes with a UTF-8 $OutputEncoding, and what its Out-File saves
+    # with `-Encoding utf8`: a UTF-8 byte order mark, the text, a CRLF.
+    text = '{"reading": {"summary": "Studied in München"}, "source": "spoken"}\r\n'
+    sent = codecs.BOM_UTF8 + text.encode("utf-8")
     expected = {"reading": {"summary": "Studied in München"}, "source": "spoken"}
     assert commands.read_input("-", stdin=SimpleNamespace(buffer=io.BytesIO(sent))) == expected
     path = tmp_path / "input.json"
     path.write_bytes(sent)
     assert commands.read_input(f"@{path}") == expected
+    # What its Out-File saves by default: UTF-16 behind its mark, little-endian; big-endian too.
+    for saved in (codecs.BOM_UTF16_LE + text.encode("utf-16-le"), codecs.BOM_UTF16_BE + text.encode("utf-16-be")):
+        path.write_bytes(saved)
+        assert commands.read_input(f"@{path}") == expected
+    # UTF-16 without its mark is not guessed at.
+    path.write_bytes(text.encode("utf-16-le"))
+    with pytest.raises(ClientError, match="unique keys in UTF-8"):
+        commands.read_input(f"@{path}")
     # Only a mark at the start is skipped; text that is not UTF-8 is still refused.
     for refused in (b'{"a": 1}\xef\xbb\xbf{"b": 2}', b'\xef\xbb\xbf{"a": "M\xfcnchen"}'):
         with pytest.raises(ClientError, match="unique keys in UTF-8"):

@@ -258,29 +258,35 @@ def covers(rule: str) -> bool:
 POWERSHELL_TOOL_VARIABLE = "CLAUDE_CODE_USE_POWERSHELL_TOOL"
 
 
-def powershell_kept_off(document: Mapping[str, object]) -> str | None:
-    """The Bash deny rule that keeps Claude Code's PowerShell tool off, when the rule `connect`
-    writes for it would turn it back on. On Windows with Git Bash a scoped Bash deny rule turns
-    the tool off unless a settings file names a PowerShell rule or sets the variable; Bash rules
-    do not apply to PowerShell commands, so once the tool is back the Bash rule stops nothing
-    run there. Only this settings file is read: a rule elsewhere that keeps the tool on is not
-    seen, and the answer then errs toward asking the person."""
-    if sys.platform != "win32":
-        return None
+def _rules(document: Mapping[str, object], kind: str) -> list[str]:
     permissions = document.get("permissions")
-    if not isinstance(permissions, dict):
+    rules = permissions.get(kind) if isinstance(permissions, dict) else None
+    return [rule for rule in rules if isinstance(rule, str)] if isinstance(rules, list) else []
+
+
+def powershell_kept_off(documents: Mapping[str, Mapping[str, object]],
+                        environ: Mapping[str, str]) -> tuple[str, str] | None:
+    """The settings file, by its name in `documents`, and the Bash deny rule in it that keeps
+    Claude Code's PowerShell tool off, when the rule `connect` writes for that tool would turn
+    it back on. On Windows with Git Bash a scoped Bash deny rule in any settings file turns the
+    tool off unless one names a PowerShell rule or the variable is set, in the environment or a
+    file's `env`; Bash rules do not apply to PowerShell commands, so once the tool is back the
+    Bash rule stops nothing run there. Only the files given are read: a rule in another that
+    keeps the tool on is not seen, and the answer then errs toward asking the person."""
+    if sys.platform != "win32" or environ.get(POWERSHELL_TOOL_VARIABLE) == "1":
         return None
-    rules = [rule for kind in ("allow", "ask", "deny")
-             for rule in (permissions.get(kind) if isinstance(permissions.get(kind), list) else [])
-             if isinstance(rule, str)]
-    if any(rule == "PowerShell" or rule.startswith("PowerShell(") for rule in rules):
-        return None
-    env = document.get("env")
-    if isinstance(env, dict) and env.get(POWERSHELL_TOOL_VARIABLE) == "1":
-        return None
-    deny = permissions.get("deny")
-    return next((rule for rule in deny if isinstance(rule, str) and rule.startswith("Bash(")), None) \
-        if isinstance(deny, list) else None
+    for document in documents.values():
+        rules = [rule for kind in ("allow", "ask", "deny") for rule in _rules(document, kind)]
+        if any(rule == "PowerShell" or rule.startswith("PowerShell(") for rule in rules):
+            return None
+        env = document.get("env")
+        if isinstance(env, dict) and env.get(POWERSHELL_TOOL_VARIABLE) == "1":
+            return None
+    for name, document in documents.items():
+        for rule in _rules(document, "deny"):
+            if rule.startswith("Bash("):
+                return name, rule
+    return None
 
 
 def claude_conflict(document: Mapping[str, object]) -> tuple[str, str] | None:

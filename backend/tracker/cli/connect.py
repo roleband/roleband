@@ -146,7 +146,24 @@ def _no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return dict(pairs)
 
 
-def _claude_settings(path: Path) -> FileChange:
+def _project_settings(user: Path) -> dict[str, dict[str, Any]]:
+    """The settings of the project Claude Code runs in when it runs here, the shared file and the
+    local one, by path. A file that is missing, unreadable or not a JSON object is left out:
+    Claude Code reports it to the person itself."""
+    found: dict[str, dict[str, Any]] = {}
+    for path in (Path.cwd() / ".claude" / "settings.json", Path.cwd() / ".claude" / "settings.local.json"):
+        try:
+            if path.resolve() == user.resolve():
+                continue
+            document = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, ValueError):
+            continue
+        if isinstance(document, dict):
+            found[str(path)] = document
+    return found
+
+
+def _claude_settings(path: Path, environ: Mapping[str, str]) -> FileChange:
     before, raw = _read(path)
     document: dict[str, Any] = {}
     if before is not None and before.strip():
@@ -169,17 +186,22 @@ def _claude_settings(path: Path) -> FileChange:
             "Nothing was changed; remove or narrow that rule yourself if you want roleband to run.",
             details={"path": str(path), "rule": rule, "list": f"permissions.{kind}"},
         )
-    kept_off = powershell_kept_off(document)
+    kept_off = powershell_kept_off({str(path): document, **_project_settings(path)}, environ)
     if kept_off is not None:
+        source, rule = kept_off
         raise ClientError(
             "approval_required",
-            f"Your rule {kept_off!r} in permissions.deny in {path} keeps Claude Code's PowerShell tool off "
+            f"Your rule {rule!r} in permissions.deny in {source} keeps Claude Code's PowerShell tool off "
             f"on Windows with Git Bash. The rule {CLAUDE_POWERSHELL_RULE!r} would turn it back on, and Bash "
-            f"rules do not apply to PowerShell commands, so {kept_off!r} would no longer stop them. Nothing "
+            f"rules do not apply to PowerShell commands, so {rule!r} would no longer stop them. Nothing "
             "was changed; add the PowerShell rules you want yourself, such as a PowerShell deny rule for each "
             f"Bash one and {CLAUDE_POWERSHELL_RULE!r} in permissions.allow, then connect again.",
-            details={"path": str(path), "rule": kept_off, "list": "permissions.deny"},
+            details={"path": source, "rule": rule, "list": "permissions.deny"},
         )
+    notes = [
+        f"{CLAUDE_POWERSHELL_RULE} keeps Claude Code's PowerShell tool on in every project. A project's Bash "
+        "deny rules do not apply to PowerShell commands, and this command reads only the project it runs in."
+    ] if CLAUDE_POWERSHELL_RULE in claude_rules() else []
     added: list[str] = []
 
     def listed(section: str, key: str, value: str) -> None:
@@ -200,8 +222,8 @@ def _claude_settings(path: Path) -> FileChange:
         listed("permissions", "allow", rule)
     if before is not None and not added:
         # Already connected: the person's file stays byte for byte as it is.
-        return FileChange(path, before, before, raw)
-    return FileChange(path, before, json.dumps(document, indent=2, ensure_ascii=False) + "\n", raw)
+        return FileChange(path, before, before, raw, notes)
+    return FileChange(path, before, json.dumps(document, indent=2, ensure_ascii=False) + "\n", raw, notes)
 
 
 def _refuse_codex(path: Path, reason: str) -> ClientError:
@@ -535,7 +557,7 @@ def run(args: argparse.Namespace, environ: Mapping[str, str] | None = None) -> d
         )
     if host == "claude-code":
         base = claude_dir()
-        changes = [_claude_settings(base / "settings.json")]
+        changes = [_claude_settings(base / "settings.json", os.environ if environ is None else environ)]
     else:
         base = codex_dir()
         changes = [_codex_config(base / "config.toml")]

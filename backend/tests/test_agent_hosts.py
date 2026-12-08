@@ -34,6 +34,9 @@ def home(tmp_path, monkeypatch) -> Path:
     monkeypatch.delenv("CODEX_HOME", raising=False)
     monkeypatch.setenv("PATH", os.pathsep.join([str(root / ".local" / "bin"), os.defpath]))
     assert Path.home() == root, "the scratch home must be the one every host folder resolves under"
+    # Connect reads the settings of the project it runs in, so it runs in none but the home.
+    monkeypatch.chdir(root)
+    monkeypatch.delenv(agent_hosts.POWERSHELL_TOOL_VARIABLE, raising=False)
     return root
 
 
@@ -176,6 +179,46 @@ def test_on_windows_a_bash_deny_rule_that_keeps_powershell_off_is_the_persons_to
     _platform(monkeypatch, "darwin")
     _connect("claude-code")
     assert _settings(home)["permissions"]["allow"] == ["Bash(roleband *)"]
+
+
+@pytest.mark.parametrize("name", ["settings.json", "settings.local.json"])
+def test_on_windows_a_bash_deny_rule_in_the_project_it_runs_in_is_the_persons_to_change(
+        home, tmp_path, monkeypatch, name):
+    _platform(monkeypatch, "win32")
+    project = tmp_path / "project"
+    shared = project / ".claude" / name
+    shared.parent.mkdir(parents=True)
+    shared.write_text(json.dumps({"permissions": {"deny": ["Bash(git push *)"]}}), encoding="utf-8")
+    monkeypatch.chdir(project)
+    with pytest.raises(ClientError) as refused:
+        _connect("claude-code")
+    assert refused.value.code == "approval_required"
+    assert refused.value.details == {"path": str(shared), "rule": "Bash(git push *)", "list": "permissions.deny"}
+    assert not (home / ".claude" / "settings.json").exists()
+    # A PowerShell rule in the person's own settings keeps the tool on in every project.
+    _claude_settings(home, {"permissions": {"deny": ["PowerShell(git push *)"]}})
+    _connect("claude-code")
+    assert connection("claude-code") == "connected"
+
+
+def test_on_windows_the_variable_in_the_environment_keeps_powershell_on(home, monkeypatch):
+    _platform(monkeypatch, "win32")
+    _claude_settings(home, {"permissions": {"deny": ["Bash(git push *)"]}})
+    for value in ("0", ""):
+        monkeypatch.setenv(agent_hosts.POWERSHELL_TOOL_VARIABLE, value)
+        with pytest.raises(ClientError):
+            _connect("claude-code")
+    monkeypatch.setenv(agent_hosts.POWERSHELL_TOOL_VARIABLE, "1")
+    _connect("claude-code")
+    assert connection("claude-code") == "connected"
+
+
+@pytest.mark.parametrize(("platform", "noted"), [("win32", True), ("darwin", False)])
+def test_on_windows_connect_says_project_bash_rules_do_not_reach_powershell(home, monkeypatch, platform, noted):
+    _platform(monkeypatch, platform)
+    result = connect.run(argparse.Namespace(host="claude-code", connect_mode="print"))
+    notes = " ".join(result["files"][0]["notes"])
+    assert ("Bash deny rules do not apply to PowerShell commands" in notes) is noted
 
 
 @pytest.mark.parametrize("document", [
