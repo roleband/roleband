@@ -12,7 +12,12 @@ import pytest
 from alembic.operations import Operations
 from alembic.runtime.migration import MigrationContext
 
-from tracker.settings_store import VIEW_CHOICE_PREFIX, get_setting_dict, get_view_choices, set_setting_dict
+from tracker.settings_store import (
+    VIEW_CHOICE_PREFIX,
+    get_setting_dict,
+    get_view_choices,
+    set_setting_dict,
+)
 
 MIGRATION = Path(__file__).resolve().parents[1] / "alembic" / "versions" / "a3f7c2e9b1d4_board_shows_considering.py"
 HIDDEN = VIEW_CHOICE_PREFIX + "pipeline.board-hidden"
