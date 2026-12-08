@@ -5,8 +5,8 @@ import { readHiddenColumns, writeHiddenColumns } from "./columnView";
 
 /* Hidden columns are one of the person's view choices, saved with their
  * settings: kept in board order, never all of them, and until chosen, or when
- * what was saved no longer fits, the board hides Considering, Decided and
- * Closed. */
+ * what was saved no longer fits, the board shows Considering and hides Decided
+ * and Closed. */
 
 let server: ReturnType<typeof fakeViewChoiceServer>;
 
@@ -33,17 +33,20 @@ describe("hidden columns", () => {
     expect(readHiddenColumns()).toEqual([]);
   });
 
-  it("start with Considering, Decided and Closed hidden, until the person chooses", () => {
-    expect(readHiddenColumns()).toEqual(["saved", "decided", "closed"]);
+  it("start with Considering shown and Decided and Closed hidden, until the person chooses", () => {
+    expect(readHiddenColumns()).toEqual(["decided", "closed"]);
     writeHiddenColumns([]);
     expect(readHiddenColumns()).toEqual([]);
     writeHiddenColumns(["decided"]);
     expect(readHiddenColumns()).toEqual(["decided"]);
+    // Hiding Considering is still the person's to choose.
+    writeHiddenColumns(["saved"]);
+    expect(readHiddenColumns()).toEqual(["saved"]);
   });
 
   it("hide the starting columns when what was saved is not a list of columns", async () => {
     fakeViewChoiceServer({ "pipeline.board-hidden": { closed: true } });
     await readViewChoices();
-    expect(readHiddenColumns()).toEqual(["saved", "decided", "closed"]);
+    expect(readHiddenColumns()).toEqual(["decided", "closed"]);
   });
 });

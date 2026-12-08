@@ -100,15 +100,16 @@ beforeEach(() => {
 });
 
 describe("the board", () => {
-  it("at first shows the stages a role moves through, leaving Considering to the List and hiding the endings", async () => {
+  it("at first shows Considering and the stages a role moves through, and hides the endings", async () => {
     forgetViewChoices({});
     render(withProviders(<ApplicationsScreen />));
     await screen.findByText("Principal Engineering Manager");
-    expect(screen.getAllByRole("region")).toHaveLength(4);
-    for (const name of ["Researching", "Applied", "Interviewing", "Offer"]) expect(column(name)).toBeInTheDocument();
-    expect(screen.queryByText("Staff Product Manager, API")).toBeNull();
+    expect(screen.getAllByRole("region")).toHaveLength(5);
+    for (const name of ["Considering", "Researching", "Applied", "Interviewing", "Offer"]) expect(column(name)).toBeInTheDocument();
+    // A role being considered is on the board, where it can be dragged onward.
+    expect(within(column("Considering")).getByText("Staff Product Manager, API")).toBeInTheDocument();
     expect(screen.queryByText("Head of Platform")).toBeNull();
-    expect(screen.getByRole("button", { name: /^Columns/ })).toHaveAccessibleName(msg("applications-columns-hidden", { count: 3 }));
+    expect(screen.getByRole("button", { name: /^Columns/ })).toHaveAccessibleName(msg("applications-columns-hidden", { count: 2 }));
   });
 
   it("hides the columns the person hid, also when their choices are read after the board draws", async () => {
@@ -119,7 +120,7 @@ describe("the board", () => {
     }));
     render(withProviders(<ApplicationsScreen />));
     await screen.findByText("Principal Engineering Manager");
-    expect(screen.getAllByRole("region"), "the first visit's columns while the read is out").toHaveLength(4);
+    expect(screen.getAllByRole("region"), "the first visit's columns while the read is out").toHaveLength(5);
 
     await act(async () => answer());
     await waitFor(() => expect(screen.getAllByRole("region")).toHaveLength(3));

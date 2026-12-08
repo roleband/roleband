@@ -1,8 +1,8 @@
 /* A column's name, and which columns the board hides: one of the person's
  * view choices (hooks/viewChoices), so it holds in any browser. Until the
- * person chooses, the board shows the stages a role moves through and hides
- * the rest: Considering, which the List holds, and the two that end a role.
- * A failed save keeps the choice for this visit. */
+ * person chooses, the board shows Considering and the stages a role moves
+ * through, so a role can be dragged from the first column onward, and hides
+ * the two that end a role. A failed save keeps the choice for this visit. */
 
 import { STAGE_LABEL } from "../../copy/vocabulary";
 import { applicationsColumnClosed, applicationsColumnDecided } from "../../copy/gen/applications";
@@ -11,7 +11,7 @@ import { COLUMNS, type ColumnId } from "./board";
 
 const CHOICE = "pipeline.board-hidden";
 
-const DEFAULT_HIDDEN: readonly ColumnId[] = ["saved", "decided", "closed"];
+const DEFAULT_HIDDEN: readonly ColumnId[] = ["decided", "closed"];
 
 const NAME: Record<ColumnId, () => string> = {
   saved: () => STAGE_LABEL.saved,
