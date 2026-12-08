@@ -115,8 +115,8 @@ Windows' installer instead of the real ones, opens Settings and presses what the
 so each update state (a download, a pause, a full disk, Windows' install, a failed update, an Undo
 and its refusals, the next open's result) can be looked at without a signed build;
 `SimulatedUpdate.Scenarios` names them, and `--theme light` or `dark` draws in that theme. A
-packaged app ignores both. `TrayTests` hold every engine state to a name in all three languages, Open Radar to Ready
-and the tooltip to the shell's limit. `CompanionTests` drive the flyout, the icon's badge and the
+packaged app ignores both. `TrayTests` hold every engine state to a name in all three languages, Open Radar to Ready,
+the icon's name to the shell's limit, and the icon's flags to never asking for a tooltip. `CompanionTests` drive the flyout, the icon's badge and the
 menu with status replies in the engine's schema: the summary for a scan, rest, a pause, a hold, an
 engine on its way and a stopped engine; the menu's order, its one bold default, a pause as a checked
 item that can only be lifted, and items left out rather than greyed; the default command, and a

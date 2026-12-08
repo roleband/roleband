@@ -424,10 +424,8 @@ final class LauncherDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
         if model.shouldShowSetupAtLaunch { showSetup() }
     }
     private func updateIcon() {
-        let title = model.menuBarTitle
-        statusItem?.button?.image = BrandGlyph.menuBar(badge: model.menuBarBadge)
-        statusItem?.button?.setAccessibilityLabel(title)
-        statusItem?.button?.toolTip = title
+        guard let button = statusItem?.button else { return }
+        MenuBarIcon.show(BrandGlyph.menuBar(badge: model.menuBarBadge), label: model.menuBarTitle, on: button)
     }
     @objc private func togglePanel() {
         if popover.isShown { popover.performClose(nil) } else { showPanel() }

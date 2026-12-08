@@ -38,7 +38,20 @@ public sealed class TrayTests
     }
 
     [TestMethod]
-    public void TheTooltipNamesTheProductAndStateOnOneLineWithinTheShellLimit()
+    public void TheIconNeverAsksTheShellToDrawItsTooltip()
+    {
+        // NIF_SHOWTIP: under version-4 notifications the shell draws the standard tooltip only when asked.
+        const uint ShowTip = 0x80;
+        Assert.AreEqual(TrayShell.Message | TrayShell.Icon | TrayShell.Tip, TrayShell.Place, "the icon is added with its name");
+        Assert.AreEqual(0u, TrayShell.Place & ShowTip);
+        Assert.AreEqual(0u, TrayShell.Change(icon: false, text: false), "nothing changed sends nothing");
+        Assert.AreEqual(TrayShell.Icon, TrayShell.Change(icon: true, text: false));
+        Assert.AreEqual(TrayShell.Tip, TrayShell.Change(icon: false, text: true), "a scan's new state renames the icon");
+        Assert.AreEqual(TrayShell.Icon | TrayShell.Tip, TrayShell.Change(icon: true, text: true));
+    }
+
+    [TestMethod]
+    public void TheIconNameNamesTheProductAndStateOnOneLineWithinTheShellLimit()
     {
         foreach (var language in new[] { "en", "es", "zh-Hans" })
         {

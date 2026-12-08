@@ -15,7 +15,6 @@ internal sealed class TrayIcon : IDisposable
     private const uint Callback = 0x8000 + 1;
     private const uint IconId = 1;
     private const uint Add = 0, Modify = 1, Delete = 2, SetVersion = 4;
-    private const uint MessageFlag = 0x1, IconFlag = 0x2, TipFlag = 0x4, ShowTipFlag = 0x80;
     private const int Select = 0x400, KeySelect = 0x401, ContextMenu = 0x7B, DoubleClick = 0x203;
     private const uint SettingChange = 0x001A, DisplayChange = 0x007E, DpiChanged = 0x02E0;
     private readonly nint window;
@@ -24,7 +23,7 @@ internal sealed class TrayIcon : IDisposable
     private nint icon;
     private (bool Light, int Size) drawn;
     private TrayBadge badge = TrayBadge.None;
-    private string tooltip = "RoleBand";
+    private string label = "RoleBand";
     private long lastKeySelect;
     private bool disposed;
 
@@ -80,20 +79,16 @@ internal sealed class TrayIcon : IDisposable
         }
     }
 
+    /// <param name="text">The icon's name, which the shell gives screen readers; it draws no tooltip with it.</param>
     public void Show(TrayBadge state, string text)
     {
-        var flags = 0u;
+        var flags = TrayShell.Change(icon: state != badge, text: text != label);
         if (state != badge)
         {
             badge = state;
             Replace();
-            flags |= IconFlag;
         }
-        if (text != tooltip)
-        {
-            tooltip = text;
-            flags |= TipFlag | ShowTipFlag;
-        }
+        label = text;
         if (flags == 0) return;
         var data = Data(flags);
         Shell_NotifyIcon(Modify, ref data);
@@ -104,7 +99,7 @@ internal sealed class TrayIcon : IDisposable
     {
         // The taskbar may have changed its theme or scale while the icon was away.
         if (Look() != drawn) Replace();
-        var data = Data(MessageFlag | IconFlag | TipFlag | ShowTipFlag);
+        var data = Data(TrayShell.Place);
         if (!Shell_NotifyIcon(Add, ref data) && !Shell_NotifyIcon(Modify, ref data)) return false;
         data.Version = 4;
         Shell_NotifyIcon(SetVersion, ref data);
@@ -122,7 +117,7 @@ internal sealed class TrayIcon : IDisposable
     private NotifyIconData Data(uint flags) => new()
     {
         Size = (uint)Marshal.SizeOf<NotifyIconData>(), Window = window, Id = IconId, Flags = flags,
-        CallbackMessage = Callback, Icon = icon, Tip = tooltip,
+        CallbackMessage = Callback, Icon = icon, Tip = label,
     };
 
     private bool Handle(uint message, nint wParam, nint lParam, out nint result)
@@ -156,7 +151,7 @@ internal sealed class TrayIcon : IDisposable
         if ((message is SettingChange or DisplayChange or DpiChanged) && Look() != drawn)
         {
             Replace();
-            var update = Data(IconFlag);
+            var update = Data(TrayShell.Icon);
             Shell_NotifyIcon(Modify, ref update);
         }
         return false;
