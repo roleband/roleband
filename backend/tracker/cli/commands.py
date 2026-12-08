@@ -503,8 +503,8 @@ def read_input(source: str, *, stdin: Any = None, limit: int = MAX_INPUT_BYTES) 
         mib = f"{limit / (1024 * 1024):.1f}".removesuffix(".0")
         raise ClientError("invalid_arguments", f"--input is larger than the engine accepts here ({mib} MiB).")
     # Windows PowerShell 5.1 saves a file with Out-File in UTF-16 behind its byte order mark unless
-    # told otherwise, and in UTF-8 with one when told. It pipes ASCII unless its encodings are set
-    # to UTF-8, and then UTF-8 with or without the mark. The mark is not part of the JSON.
+    # told otherwise, and in UTF-8 with one when told. It pipes ASCII by default, and UTF-8 with or
+    # without the mark when its encodings are set to UTF-8. The mark is not part of the JSON.
     encoding = "utf-16" if raw[:2] in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE) else "utf-8-sig"
     try:
         document = json.loads(raw.decode(encoding), object_pairs_hook=_unique)
