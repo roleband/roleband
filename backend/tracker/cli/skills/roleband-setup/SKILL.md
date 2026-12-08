@@ -230,13 +230,14 @@ The patch finds each company by its own name or a name it goes by. A name that
 fits no company, or several, refuses the patch and saves nothing;
 `error.details.candidates` lists, for each such name, the companies it could
 be. Save the rest again without it, and ask which they meant, showing each
-candidate's full name; then send its `slug`. A name with no candidates is a
+candidate's full name; then send its `slug` with every slug already in
+`data.draft.companies.named`, since `--companies` replaces that list. A name with no candidates is a
 company RoleBand does not read: say so in a few words and go on.
 
 ## The radar to approve
 
-When the patch answers `data.can_start` true and nothing you would still ask
-is open, run `roleband radar start --dry-run --expected-workspace WORKSPACE --json`
+When the patch, or the status of a chat that resumes, answers
+`data.can_start` true and nothing you would still ask is open, run `roleband radar start --dry-run --expected-workspace WORKSPACE --json`
 in the same turn. It saves nothing. Show the radar as one short table, names
 in full in the person's language, and ask:
 
