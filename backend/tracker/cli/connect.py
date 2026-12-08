@@ -46,6 +46,7 @@ from tracker.cli.errors import ClientError
 from tracker.platform import command_shim
 from tracker.platform.agent_hosts import (
     CLAUDE_EXCLUDED,
+    CLAUDE_POWERSHELL_RULE,
     CODEX_KEY,
     CODEX_TABLE,
     HOSTS,
@@ -59,6 +60,7 @@ from tracker.platform.agent_hosts import (
     claude_rules,
     codex_dir,
     plan_skill,
+    powershell_kept_off,
     read_record,
     running_host,
     sha256,
@@ -166,6 +168,17 @@ def _claude_settings(path: Path) -> FileChange:
             f"Claude Code would still {'refuse' if kind == 'deny' else 'ask about'} every roleband call. "
             "Nothing was changed; remove or narrow that rule yourself if you want roleband to run.",
             details={"path": str(path), "rule": rule, "list": f"permissions.{kind}"},
+        )
+    kept_off = powershell_kept_off(document)
+    if kept_off is not None:
+        raise ClientError(
+            "approval_required",
+            f"Your rule {kept_off!r} in permissions.deny in {path} keeps Claude Code's PowerShell tool off "
+            f"on Windows with Git Bash. The rule {CLAUDE_POWERSHELL_RULE!r} would turn it back on, and Bash "
+            f"rules do not apply to PowerShell commands, so {kept_off!r} would no longer stop them. Nothing "
+            "was changed; add the PowerShell rules you want yourself, such as a PowerShell deny rule for each "
+            f"Bash one and {CLAUDE_POWERSHELL_RULE!r} in permissions.allow, then connect again.",
+            details={"path": str(path), "rule": kept_off, "list": "permissions.deny"},
         )
     added: list[str] = []
 

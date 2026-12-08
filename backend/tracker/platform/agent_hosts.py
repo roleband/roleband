@@ -235,20 +235,52 @@ def covers(rule: str) -> bool:
     `prefix:*` is the older prefix form) whose fixed start is a roleband command, such as
     `Bash(roleband describe *)`, or one that matches a call from `roleband_calls()`. A pattern
     that matches only some other text in a call's arguments, such as `Bash(*sudo*)`, does not
-    count: no call the skill teaches carries it."""
+    count: no call the skill teaches carries it. Claude Code matches a PowerShell rule without
+    regard to case, and a Bash rule as written."""
     tools = {allowed.split("(", 1)[0] for allowed in claude_rules()}
     if rule in tools:
         return True
     match = re.fullmatch(r"(\w+)\((.*)\)", rule)
     if match is None or match.group(1) not in tools:
         return False
-    pattern = match.group(2)
+    folded = match.group(1) == "PowerShell"
+    pattern = match.group(2).lower() if folded else match.group(2)
     if pattern.endswith(":*"):
         pattern = pattern[:-2] + "*"
     if pattern.split("*", 1)[0].startswith("roleband "):
         return True
-    compiled = re.compile(".*".join(re.escape(part) for part in pattern.split("*")), re.DOTALL)
+    flags = re.DOTALL | (re.IGNORECASE if folded else 0)
+    compiled = re.compile(".*".join(re.escape(part) for part in pattern.split("*")), flags)
     return any(compiled.fullmatch(call) for call in roleband_calls())
+
+
+#: The variable that keeps Claude Code's PowerShell tool on whatever its Bash rules say.
+POWERSHELL_TOOL_VARIABLE = "CLAUDE_CODE_USE_POWERSHELL_TOOL"
+
+
+def powershell_kept_off(document: Mapping[str, object]) -> str | None:
+    """The Bash deny rule that keeps Claude Code's PowerShell tool off, when the rule `connect`
+    writes for it would turn it back on. On Windows with Git Bash a scoped Bash deny rule turns
+    the tool off unless a settings file names a PowerShell rule or sets the variable; Bash rules
+    do not apply to PowerShell commands, so once the tool is back the Bash rule stops nothing
+    run there. Only this settings file is read: a rule elsewhere that keeps the tool on is not
+    seen, and the answer then errs toward asking the person."""
+    if sys.platform != "win32":
+        return None
+    permissions = document.get("permissions")
+    if not isinstance(permissions, dict):
+        return None
+    rules = [rule for kind in ("allow", "ask", "deny")
+             for rule in (permissions.get(kind) if isinstance(permissions.get(kind), list) else [])
+             if isinstance(rule, str)]
+    if any(rule == "PowerShell" or rule.startswith("PowerShell(") for rule in rules):
+        return None
+    env = document.get("env")
+    if isinstance(env, dict) and env.get(POWERSHELL_TOOL_VARIABLE) == "1":
+        return None
+    deny = permissions.get("deny")
+    return next((rule for rule in deny if isinstance(rule, str) and rule.startswith("Bash(")), None) \
+        if isinstance(deny, list) else None
 
 
 def claude_conflict(document: Mapping[str, object]) -> tuple[str, str] | None:
