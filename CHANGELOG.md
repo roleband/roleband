@@ -6,6 +6,24 @@ Notable changes to RoleBand, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.4.1]
+
+The Pipeline board shows the roles you are considering, and two fixes to
+0.4.0.
+
+- **The board shows Considering.** The roles you are considering have their
+  own column on the Pipeline board, so you can drag one onward from the
+  start. This holds if you had changed the board's columns before; Columns
+  still hides it if you prefer.
+- **Setting up with your assistant is quicker.** It moves to the next question
+  without looking up what you just said, and no longer reads your answers back
+  to you: they come back once, in the radar it shows before you approve. Name
+  companies as you would say them; a name that could be several is asked about.
+- **No stuck "Scanning" box on the desktop.** On a Mac with a crowded menu bar,
+  a box saying a scan was running could stay on the desktop, where it could not
+  be moved or closed. Neither the Mac nor the Windows icon draws that box now;
+  the icon's badge and its panel still show what the app is doing.
+
 ## [0.4.0]
 
 First setup is a conversation with your own assistant, and the app follows it
