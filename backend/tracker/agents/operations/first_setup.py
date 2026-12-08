@@ -501,13 +501,16 @@ def _every(values: list[str]) -> bool:
 _CANDIDATES = 5
 
 
-async def _named_companies(session: AsyncSession, values: list[str]) -> list[str]:
+async def _named_companies(session: AsyncSession, values: list[str], *, postings: bool) -> list[str]:
     """Each value as the slug of a company the person can follow: a slug as
     given, else the one company whose own name or alias it is, as
     `companies.find` matches them. A value that names no such company, or
     several, refuses the patch with the candidates to ask about; a company
     whose site cannot be read is never one, as `companies.follow` refuses it.
-    Names save the assistant a lookup per company while the person waits."""
+    Names save the assistant a lookup per company while the person waits.
+    While the person keeps public postings from assistants (`postings`
+    false) the refusal names no company: a candidate is one they did not
+    name, which `companies.find` would not show them either."""
     await ensure_builtins(session)
     tracked = {row.slug: row for row in await get_tracked_companies(session)}
 
@@ -538,6 +541,13 @@ async def _named_companies(session: AsyncSession, values: list[str]) -> list[str
             "value": value[:200],
             "companies": [{"slug": hit.slug, "name": hit.name} for hit in offered[:_CANDIDATES]],
         })
+    if unknown and not postings:
+        raise OperationError(
+            "invalid_input",
+            "No company the person can follow goes by these names, or more than one does. Ask the person "
+            "for each one's full name.",
+            details={"field": "companies", "unknown": unknown},
+        )
     if unknown:
         raise OperationError(
             "invalid_input",
@@ -549,8 +559,9 @@ async def _named_companies(session: AsyncSession, values: list[str]) -> list[str
     return list(dict.fromkeys(kept))
 
 
-async def patched(session: AsyncSession, draft: Draft, params: DraftPatchInput) -> Draft:
-    """`draft` with the patch applied; refuses an unknown value, and changes nothing then."""
+async def patched(session: AsyncSession, draft: Draft, params: DraftPatchInput, *, postings: bool = True) -> Draft:
+    """`draft` with the patch applied; refuses an unknown value, and changes nothing then.
+    `postings` false: the person keeps public postings from assistants."""
     unknown: list[vocabulary.Unknown] = []
     changes: dict[str, Any] = {answer: None for answer in params.clear}
     if params.track is not None:
@@ -623,7 +634,8 @@ async def patched(session: AsyncSession, draft: Draft, params: DraftPatchInput) 
         changes["companies"] = store.Companies(
             set=params.company_set or current_companies.set,
             named=(
-                await _named_companies(session, params.companies) if params.companies is not None
+                await _named_companies(session, params.companies, postings=postings)
+                if params.companies is not None
                 else list(current_companies.named)
             ),
         )
@@ -653,12 +665,16 @@ async def patched(session: AsyncSession, draft: Draft, params: DraftPatchInput) 
     return result
 
 
-async def patch(session: AsyncSession, params: DraftPatchInput, *, now: datetime | None = None) -> RadarStatus:
+async def patch(
+    session: AsyncSession, params: DraftPatchInput, *, postings: bool = True, now: datetime | None = None,
+) -> RadarStatus:
     """Save the answers: the draft is read, merged and written under the
     lock, so a patch from another chat is never lost. Commits nothing: the
     caller's write commits the draft with its Activity entry."""
     await _open_for_setup(session, params.run)
-    draft = await store.write(session, await patched(session, await store.read(session), params), now)
+    draft = await store.write(
+        session, await patched(session, await store.read(session), params, postings=postings), now,
+    )
     return await status_of(session, draft)
 
 

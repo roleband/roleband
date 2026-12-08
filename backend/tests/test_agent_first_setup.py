@@ -414,9 +414,9 @@ async def test_two_chats_patching_at_once_both_keep_their_answer(engine, api_cli
     meet = _Meet(db_session.bind)
     real = first_setup_ops.patched
 
-    async def patched(session, draft, params):
+    async def patched(session, draft, params, **kwargs):
         await meet()
-        return await real(session, draft, params)
+        return await real(session, draft, params, **kwargs)
 
     monkeypatch.setattr(first_setup_ops, "patched", patched)
     one, two = await asyncio.gather(
@@ -598,6 +598,22 @@ async def test_a_name_that_only_starts_a_companys_name_is_asked_about_not_taken(
     assert asked["value"] == "Strip"
     assert {"slug": "stripe", "name": "Stripe"} in asked["companies"]
     assert (await _draft(db_session)).companies is None
+
+
+async def test_a_name_refused_while_postings_are_not_shared_offers_no_company(engine, api_client, db_session):
+    """Kept from assistants, a candidate the person did not name stays
+    unnamed, as `companies.find` would refuse to name it; a name that is a
+    company is still saved."""
+    await set_agent_access(db_session, AgentAccessConfig(
+        enabled=True, allow_writes=True, categories={"public_posting": "not_shared"},
+    ))
+    await db_session.commit()
+    error = _refused(*await _patch(api_client, company_set="listed", companies=["Strip"]), "invalid_input")
+    assert error["details"] == {"field": "companies", "unknown": ["Strip"]}
+    assert "stripe" not in json.dumps(error).casefold()
+    assert (await _draft(db_session)).companies is None
+    _data(*await _patch(api_client, companies=["Stripe"]))
+    assert (await _draft(db_session)).companies.named == ["stripe"]
 
 
 async def test_a_company_named_by_name_whose_site_cannot_be_read_has_no_candidate(engine, api_client, db_session):

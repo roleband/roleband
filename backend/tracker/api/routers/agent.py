@@ -188,7 +188,8 @@ async def radar_setup_draft_patch(
 ) -> Envelope[Any]:
     params = op.input_as(first_setup.DraftPatchInput)
     return await op.write(
-        lambda: first_setup.patch(op.session, params), described=first_setup.PatchActivity(),
+        lambda: first_setup.patch(op.session, params, postings=op.shares("public_posting")),
+        described=first_setup.PatchActivity(),
     )
 
 

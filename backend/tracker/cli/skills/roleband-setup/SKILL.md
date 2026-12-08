@@ -232,7 +232,9 @@ fits no company, or several, refuses the patch and saves nothing;
 be. Save the rest again without it, and ask which they meant, showing each
 candidate's full name; then send its `slug` with every slug already in
 `data.draft.companies.named`, since `--companies` replaces that list. A name with no candidates is a
-company RoleBand does not read: say so in a few words and go on.
+company RoleBand does not read: say so in a few words and go on. When the
+refusal has no `candidates` at all, the person keeps company names from
+assistants: ask for the company's full name instead.
 
 ## The radar to approve
 
