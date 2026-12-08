@@ -89,6 +89,12 @@ def test_a_deny_rule_that_no_roleband_call_matches_leaves_it_connected(home, rul
     assert connection("claude-code") == "connected"
 
 
+def _platform(monkeypatch, name: str) -> None:
+    monkeypatch.setattr(sys, "platform", name)
+    # Connect looks the command up on Windows with `shutil.which`, whose Windows branch needs Windows itself.
+    monkeypatch.setattr(connect.shutil, "which", lambda command: None)
+
+
 def _settings(home: Path) -> dict:
     return json.loads((home / ".claude" / "settings.json").read_text(encoding="utf-8"))
 
@@ -98,16 +104,16 @@ def _settings(home: Path) -> dict:
     ("darwin", ["Bash(roleband *)"]),
 ])
 def test_claude_code_on_windows_is_allowed_roleband_through_its_powershell_tool_too(home, monkeypatch, platform, rules):
-    monkeypatch.setattr(sys, "platform", platform)
+    _platform(monkeypatch, platform)
     _connect("claude-code")
     assert _settings(home)["permissions"]["allow"] == rules
     assert connection("claude-code") == "connected"
 
 
 def test_on_windows_the_bash_rule_alone_still_asks_before_each_powershell_command(home, monkeypatch):
-    monkeypatch.setattr(sys, "platform", "darwin")
+    _platform(monkeypatch, "darwin")
     _connect("claude-code")
-    monkeypatch.setattr(sys, "platform", "win32")
+    _platform(monkeypatch, "win32")
     assert connection("claude-code") == "rule_missing"
     _connect("claude-code")
     assert _settings(home)["permissions"]["allow"] == ["Bash(roleband *)", "PowerShell(roleband *)"]
@@ -121,7 +127,7 @@ def test_on_windows_the_bash_rule_alone_still_asks_before_each_powershell_comman
      ("deny", "PowerShell(ROLEBAND describe *)"), ("ask", "PowerShell(*STATUS*)")],
 )
 def test_on_windows_a_powershell_deny_or_ask_rule_over_roleband_outweighs_the_allow_rule(home, monkeypatch, kind, rule):
-    monkeypatch.setattr(sys, "platform", "win32")
+    _platform(monkeypatch, "win32")
     _connect("claude-code")
     settings = home / ".claude" / "settings.json"
     document = json.loads(settings.read_text(encoding="utf-8"))
@@ -135,12 +141,12 @@ def test_on_windows_a_powershell_deny_or_ask_rule_over_roleband_outweighs_the_al
     assert refused.value.details["rule"] == rule
     assert settings.read_bytes() == before
     # Where Claude Code has no PowerShell tool, the rule stops no roleband call.
-    monkeypatch.setattr(sys, "platform", "darwin")
+    _platform(monkeypatch, "darwin")
     assert connection("claude-code") == "connected"
 
 
 def test_bash_rules_are_matched_as_written_and_powershell_rules_whatever_their_case(monkeypatch):
-    monkeypatch.setattr(sys, "platform", "win32")
+    _platform(monkeypatch, "win32")
     assert agent_hosts.covers("PowerShell(ROLEBAND STATUS)")
     assert not agent_hosts.covers("Bash(ROLEBAND STATUS)")
     assert not agent_hosts.covers("Bash(RoleBand *)")
@@ -156,7 +162,7 @@ def _claude_settings(home: Path, document: dict) -> Path:
 def test_on_windows_a_bash_deny_rule_that_keeps_powershell_off_is_the_persons_to_change(home, monkeypatch):
     # With Git Bash, Claude Code turns its PowerShell tool off for a scoped Bash deny rule unless a
     # settings file names a PowerShell rule; adding one would leave `git push` free to run there.
-    monkeypatch.setattr(sys, "platform", "win32")
+    _platform(monkeypatch, "win32")
     settings = _claude_settings(home, {"permissions": {"deny": ["Read(.env)", "Bash(git push *)"]}})
     before = settings.read_bytes()
     with pytest.raises(ClientError) as refused:
@@ -167,7 +173,7 @@ def test_on_windows_a_bash_deny_rule_that_keeps_powershell_off_is_the_persons_to
     assert settings.read_bytes() == before
     assert not agent_hosts.skill_dir("claude-code").exists()
     # Where there is no PowerShell tool to turn back on, the same file connects.
-    monkeypatch.setattr(sys, "platform", "darwin")
+    _platform(monkeypatch, "darwin")
     _connect("claude-code")
     assert _settings(home)["permissions"]["allow"] == ["Bash(roleband *)"]
 
@@ -179,7 +185,7 @@ def test_on_windows_a_bash_deny_rule_that_keeps_powershell_off_is_the_persons_to
     {"permissions": {"deny": ["Read(.env)"], "ask": ["Bash(git push *)"]}},
 ])
 def test_on_windows_a_bash_deny_rule_with_powershell_already_on_connects(home, monkeypatch, document):
-    monkeypatch.setattr(sys, "platform", "win32")
+    _platform(monkeypatch, "win32")
     _claude_settings(home, document)
     _connect("claude-code")
     allow = _settings(home)["permissions"]["allow"]
@@ -189,7 +195,7 @@ def test_on_windows_a_bash_deny_rule_with_powershell_already_on_connects(home, m
 
 @pytest.mark.parametrize("rule", ["PowerShell(Remove-Item *)", "PowerShell(*-Force*)", "Pwsh(roleband *)"])
 def test_on_windows_a_powershell_rule_no_roleband_call_matches_leaves_it_connected(home, monkeypatch, rule):
-    monkeypatch.setattr(sys, "platform", "win32")
+    _platform(monkeypatch, "win32")
     _connect("claude-code")
     settings = home / ".claude" / "settings.json"
     document = json.loads(settings.read_text(encoding="utf-8"))
