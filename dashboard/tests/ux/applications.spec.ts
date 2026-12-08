@@ -289,7 +289,7 @@ test("a click anywhere on a card opens its posting over the board, and Back name
    was open. */
 test("a role opened from the board leaves the rail live and marked, and the rail's Board returns to its card", async ({ page, isMobile }) => {
   test.skip(isMobile, "phones are not supported: there the rail lies along the bottom and the role covers the window");
-  // The board as a first visit shows it: Considering and the endings hidden.
+  // Considering and the endings hidden, so the board holds the two cards that move.
   await viewChoices(page, { "pipeline.board-hidden": ["saved", "decided", "closed"], "sidebar.companies": true });
   await installPipeline(page, [...cards, applicationCardFixture({
     job_id: 404, pursuit_id: 40, stage: "applied", title: "Director of Product", company: "netflix",

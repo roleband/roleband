@@ -50,8 +50,11 @@ export function browserChoices(): BrowserChoices[] {
   // The one choice the board offered before, hiding Closed, is the default too.
   const closed = stored("roleband.pipeline-closed-hidden");
   if (hidden.found || closed.found) {
+    // Considering is shown on every board, as the migration that shows it
+    // (board_shows_considering) leaves every list saved in the database.
+    const columns = known(hidden.value, BOARD_COLUMNS).filter((column) => column !== "saved");
     group(["roleband.pipeline-hidden-columns", "roleband.pipeline-closed-hidden"],
-      hidden.found && Array.isArray(hidden.value) ? { "pipeline.board-hidden": known(hidden.value, BOARD_COLUMNS) } : {});
+      hidden.found && Array.isArray(hidden.value) ? { "pipeline.board-hidden": columns } : {});
   }
 
   const list = stored("roleband.pipeline-list-columns");

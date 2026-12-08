@@ -107,7 +107,7 @@ describe("the person's view choices", () => {
 
 describe("choices this browser still holds", () => {
   const BROWSER = {
-    "roleband.pipeline-hidden-columns": JSON.stringify(["decided", "closed", "archive"]),
+    "roleband.pipeline-hidden-columns": JSON.stringify(["saved", "decided", "closed", "archive"]),
     "roleband.pipeline-closed-hidden": "1",
     "roleband.pipeline-list-columns": JSON.stringify({ order: ["pay", "role", "salary"], hidden: ["pay"] }),
     "roleband.pipeline-crossings-dismissed": JSON.stringify(["101:closed:2026-11-20T10:00:00Z", 7]),
