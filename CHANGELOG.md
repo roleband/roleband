@@ -17,10 +17,11 @@ on screen.
   The app fills in each answer as it lands, top picks is offered with what it
   brings you, and Finish setting up carries on a conversation left part way.
   Setting up by hand works as before.
-- **A closed role says so.** Every role you track is checked with the site it
-  was posted on, from Apple, Microsoft and Amazon to Lever, Jibe and the
-  Eightfold boards, and the role's page says when it closed, at every stage of
-  your pipeline.
+- **A closed role says so.** A role you track is checked with the site it was
+  posted on, from Apple, Microsoft and Amazon to Lever, Jibe and the Eightfold
+  boards, while its company still lists there; a company that moved to another
+  site is read there instead. At every stage of your pipeline, the role's page
+  says it has closed and when that was noticed.
 - **Windows.** Your assistant reaches the app through the `roleband` command,
   the app keeps one browser address across updates, and the port can move from
   Settings while the app runs.
