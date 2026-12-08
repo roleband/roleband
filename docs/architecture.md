@@ -253,7 +253,9 @@ read `launcher/windows/contracts/engine-alerts.json`.
 
 `launcher/windows/Tools/assemble.py` builds a bundle from one clean commit: it
 refuses local changes, builds the dashboard itself and records the revision, so
-every bundled byte traces to that commit. A pinned standalone Python and hashed
+every bundled byte traces to that commit. It refuses a bundle whose engine lacks a skill
+`roleband connect` installs, the command's operations index or the dashboard's
+shell, as the Mac bundle probe does. A pinned standalone Python and hashed
 Windows wheels keep development Python out of the runtime layout. A bundle names
 one channel. A trial (`trial.json`) runs synthetic data with network jobs off in
 its own `LocalAppData\RoleBandTrials` folder and never opens installed data. It
@@ -1741,7 +1743,8 @@ with no code per operation: an operation's dotted id is its words
 (`opportunities.search` is `roleband opportunities search`), a field its route
 takes in the path is a positional argument, every other scalar or list field is
 a flag (except a sent file's fields, below), and `--input @FILE|-` gives the input as one JSON object (a nested
-field, an explicit null). Arguments and flags add the fields that object leaves
+field, an explicit null), in UTF-8 with or without a byte order mark, or in UTF-16 behind
+its mark, as Windows PowerShell 5.1's Out-File saves by default. Arguments and flags add the fields that object leaves
 out; a field given both ways is refused, never resolved by precedence. A call
 without `--input` whose standard input already holds data is refused too, since
 that data would otherwise be dropped; the check reads only what is there without
@@ -1770,6 +1773,7 @@ bound to the request and the workspace (`agents/operations/cursor.py`) continues
 `roleband connect [claude-code|codex] --print|--apply` (`backend/tracker/cli/connect.py`)
 writes what a host needs to run the command without a prompt per call: for
 Claude Code the sandbox exclusion `roleband *` and the rule `Bash(roleband *)`,
+and on Windows `PowerShell(roleband *)` for its PowerShell tool,
 for Codex `network_access` in workspace-write mode. It merges into the person's
 file, keeps a backup, changes nothing on a second run, and installs the skills
 in `backend/tracker/cli/skills/` file by file, never over a file the person

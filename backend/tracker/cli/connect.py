@@ -4,7 +4,8 @@ What each host needs was measured against the host itself:
 
 - Claude Code's sandbox blocks loopback connections. `sandbox.excludedCommands: ["roleband *"]`
   runs the command outside it (a bare `roleband` does not match a call with arguments), and the
-  permission rule `Bash(roleband *)` lets it run without asking.
+  permission rule `Bash(roleband *)` lets it run without asking. On Windows it runs a command
+  through its PowerShell tool as well, whose calls only `PowerShell(roleband *)` covers.
 - Codex's workspace-write mode blocks the network. `[sandbox_workspace_write] network_access =
   true` opens it; Codex has no switch for loopback alone.
 
@@ -45,7 +46,7 @@ from tracker.cli.errors import ClientError
 from tracker.platform import command_shim
 from tracker.platform.agent_hosts import (
     CLAUDE_EXCLUDED,
-    CLAUDE_RULE,
+    CLAUDE_POWERSHELL_RULE,
     CODEX_KEY,
     CODEX_TABLE,
     HOSTS,
@@ -56,8 +57,10 @@ from tracker.platform.agent_hosts import (
     Skill,
     claude_conflict,
     claude_dir,
+    claude_rules,
     codex_dir,
     plan_skill,
+    powershell_kept_off,
     read_record,
     running_host,
     sha256,
@@ -76,6 +79,19 @@ COSTS = {
         "command Codex runs in workspace-write mode. Codex has no setting for loopback alone."
     ),
 }
+
+#: What the PowerShell rule adds to Claude Code's cost where `claude_rules()` writes it.
+POWERSHELL_COST = (
+    f" {CLAUDE_POWERSHELL_RULE} does the same for its PowerShell tool and keeps that tool on in every project; "
+    "a project's Bash deny rules do not apply to PowerShell commands, and this command reads only the project "
+    "it runs in."
+)
+
+
+def _cost(host: str) -> str:
+    """What connecting widens, shown with `--print` before `--apply` makes the change."""
+    windows = host == "claude-code" and CLAUDE_POWERSHELL_RULE in claude_rules()
+    return COSTS[host] + (POWERSHELL_COST if windows else "")
 
 _TOML_TABLE = CODEX_TABLE
 _TOML_KEY = CODEX_KEY
@@ -143,7 +159,24 @@ def _no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return dict(pairs)
 
 
-def _claude_settings(path: Path) -> FileChange:
+def _project_settings(user: Path) -> dict[str, dict[str, Any]]:
+    """The settings of the project Claude Code runs in when it runs here, the shared file and the
+    local one, by path. A file that is missing, unreadable or not a JSON object is left out:
+    Claude Code reports it to the person itself."""
+    found: dict[str, dict[str, Any]] = {}
+    for path in (Path.cwd() / ".claude" / "settings.json", Path.cwd() / ".claude" / "settings.local.json"):
+        try:
+            if path.resolve() == user.resolve():
+                continue
+            document = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, ValueError):
+            continue
+        if isinstance(document, dict):
+            found[str(path)] = document
+    return found
+
+
+def _claude_settings(path: Path, environ: Mapping[str, str]) -> FileChange:
     before, raw = _read(path)
     document: dict[str, Any] = {}
     if before is not None and before.strip():
@@ -166,6 +199,18 @@ def _claude_settings(path: Path) -> FileChange:
             "Nothing was changed; remove or narrow that rule yourself if you want roleband to run.",
             details={"path": str(path), "rule": rule, "list": f"permissions.{kind}"},
         )
+    kept_off = powershell_kept_off({str(path): document, **_project_settings(path)}, environ)
+    if kept_off is not None:
+        source, rule = kept_off
+        raise ClientError(
+            "approval_required",
+            f"Your rule {rule!r} in permissions.deny in {source} keeps Claude Code's PowerShell tool off "
+            f"on Windows with Git Bash. The rule {CLAUDE_POWERSHELL_RULE!r} would turn it back on, and Bash "
+            f"rules do not apply to PowerShell commands, so {rule!r} would no longer stop them. Nothing "
+            "was changed; add the PowerShell rules you want yourself, such as a PowerShell deny rule for each "
+            f"Bash one and {CLAUDE_POWERSHELL_RULE!r} in permissions.allow, then connect again.",
+            details={"path": source, "rule": rule, "list": "permissions.deny"},
+        )
     added: list[str] = []
 
     def listed(section: str, key: str, value: str) -> None:
@@ -182,7 +227,8 @@ def _claude_settings(path: Path) -> FileChange:
             added.append(value)
 
     listed("sandbox", "excludedCommands", CLAUDE_EXCLUDED)
-    listed("permissions", "allow", CLAUDE_RULE)
+    for rule in claude_rules():
+        listed("permissions", "allow", rule)
     if before is not None and not added:
         # Already connected: the person's file stays byte for byte as it is.
         return FileChange(path, before, before, raw)
@@ -520,7 +566,7 @@ def run(args: argparse.Namespace, environ: Mapping[str, str] | None = None) -> d
         )
     if host == "claude-code":
         base = claude_dir()
-        changes = [_claude_settings(base / "settings.json")]
+        changes = [_claude_settings(base / "settings.json", os.environ if environ is None else environ)]
     else:
         base = codex_dir()
         changes = [_codex_config(base / "config.toml")]
@@ -559,7 +605,7 @@ def run(args: argparse.Namespace, environ: Mapping[str, str] | None = None) -> d
         "applied": apply,
         # With --print: whether --apply would change anything.
         "changed": changed,
-        "cost": COSTS[host],
+        "cost": _cost(host),
         "files": [
             {
                 "path": str(change.path),

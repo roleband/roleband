@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -30,6 +31,7 @@ HOST_HEADER = "X-RoleBand-Host"
 
 CLAUDE_EXCLUDED = "roleband *"
 CLAUDE_RULE = "Bash(roleband *)"
+CLAUDE_POWERSHELL_RULE = "PowerShell(roleband *)"
 CODEX_TABLE = "sandbox_workspace_write"
 CODEX_KEY = "network_access"
 
@@ -220,24 +222,71 @@ def roleband_calls() -> list[str]:
     return sorted(calls | {f"{call} --json" for call in calls})
 
 
+def claude_rules() -> tuple[str, ...]:
+    """The allow rules `connect` writes for Claude Code. On Windows Claude Code runs a command
+    through its PowerShell tool, or its Bash tool when Git for Windows is there, and a rule
+    names one tool, so each tool gets its own."""
+    return (CLAUDE_RULE, CLAUDE_POWERSHELL_RULE) if sys.platform == "win32" else (CLAUDE_RULE,)
+
+
 def covers(rule: str) -> bool:
-    """Whether a Claude Code Bash rule applies to a roleband call an agent makes: `Bash` alone,
-    a pattern (`*` is its one wildcard; `prefix:*` is the older prefix form) whose fixed start
-    is a roleband command, such as `Bash(roleband describe *)`, or one that matches a call
-    from `roleband_calls()`. A pattern that matches only some other text in a call's arguments,
-    such as `Bash(*sudo*)`, does not count: no call the skill teaches carries it."""
-    if rule == "Bash":
+    """Whether a Claude Code rule for a tool `claude_rules()` names applies to a roleband call
+    an agent makes: the tool alone, such as `Bash`, a pattern (`*` is its one wildcard;
+    `prefix:*` is the older prefix form) whose fixed start is a roleband command, such as
+    `Bash(roleband describe *)`, or one that matches a call from `roleband_calls()`. A pattern
+    that matches only some other text in a call's arguments, such as `Bash(*sudo*)`, does not
+    count: no call the skill teaches carries it. Claude Code matches a PowerShell rule without
+    regard to case, and a Bash rule as written."""
+    tools = {allowed.split("(", 1)[0] for allowed in claude_rules()}
+    if rule in tools:
         return True
-    match = re.fullmatch(r"Bash\((.*)\)", rule)
-    if match is None:
+    match = re.fullmatch(r"(\w+)\((.*)\)", rule)
+    if match is None or match.group(1) not in tools:
         return False
-    pattern = match.group(1)
+    folded = match.group(1) == "PowerShell"
+    pattern = match.group(2).lower() if folded else match.group(2)
     if pattern.endswith(":*"):
         pattern = pattern[:-2] + "*"
     if pattern.split("*", 1)[0].startswith("roleband "):
         return True
-    compiled = re.compile(".*".join(re.escape(part) for part in pattern.split("*")), re.DOTALL)
+    flags = re.DOTALL | (re.IGNORECASE if folded else 0)
+    compiled = re.compile(".*".join(re.escape(part) for part in pattern.split("*")), flags)
     return any(compiled.fullmatch(call) for call in roleband_calls())
+
+
+#: The variable that keeps Claude Code's PowerShell tool on whatever its Bash rules say.
+POWERSHELL_TOOL_VARIABLE = "CLAUDE_CODE_USE_POWERSHELL_TOOL"
+
+
+def _rules(document: Mapping[str, object], kind: str) -> list[str]:
+    permissions = document.get("permissions")
+    rules = permissions.get(kind) if isinstance(permissions, dict) else None
+    return [rule for rule in rules if isinstance(rule, str)] if isinstance(rules, list) else []
+
+
+def powershell_kept_off(documents: Mapping[str, Mapping[str, object]],
+                        environ: Mapping[str, str]) -> tuple[str, str] | None:
+    """The settings file, by its name in `documents`, and the Bash deny rule in it that keeps
+    Claude Code's PowerShell tool off, when the rule `connect` writes for that tool would turn
+    it back on. On Windows with Git Bash a scoped Bash deny rule in any settings file turns the
+    tool off unless one names a PowerShell rule or the variable is set, in the environment or a
+    file's `env`; Bash rules do not apply to PowerShell commands, so once the tool is back the
+    Bash rule stops nothing run there. Only the files given are read: a rule in another that
+    keeps the tool on is not seen, and the answer then errs toward asking the person."""
+    if sys.platform != "win32" or environ.get(POWERSHELL_TOOL_VARIABLE) == "1":
+        return None
+    for document in documents.values():
+        rules = [rule for kind in ("allow", "ask", "deny") for rule in _rules(document, kind)]
+        if any(rule == "PowerShell" or rule.startswith("PowerShell(") for rule in rules):
+            return None
+        env = document.get("env")
+        if isinstance(env, dict) and env.get(POWERSHELL_TOOL_VARIABLE) == "1":
+            return None
+    for name, document in documents.items():
+        for rule in _rules(document, "deny"):
+            if rule.startswith("Bash("):
+                return name, rule
+    return None
 
 
 def claude_conflict(document: Mapping[str, object]) -> tuple[str, str] | None:
@@ -270,7 +319,7 @@ def _rule_present(host: Host) -> bool:
 
             return (
                 listed("sandbox", "excludedCommands", CLAUDE_EXCLUDED)
-                and listed("permissions", "allow", CLAUDE_RULE)
+                and all(listed("permissions", "allow", rule) for rule in claude_rules())
                 and claude_conflict(document) is None
             )
         table = _codex_config().get(CODEX_TABLE)

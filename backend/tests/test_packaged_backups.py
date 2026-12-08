@@ -129,3 +129,14 @@ def test_empty_database_cannot_supersede_a_prior_monthly_backup(server, tmp_path
     with pytest.raises(BackupError, match="empty"):
         dump_database(server, out)
     assert list(out.rglob("*.dump")) == [prior]
+
+
+def test_a_failed_tool_whose_messages_are_not_utf8_is_reported(tmp_path):
+    # A Windows client writes its messages in the console's code page.
+    from types import SimpleNamespace
+
+    from tracker.platform import backups
+
+    tool = SimpleNamespace(tool=lambda name: Path(sys.executable))
+    with pytest.raises(backups.BackupError, match="pg_dump failed: .*chec"):
+        backups._run(tool, "pg_dump", "-c", "import sys; sys.stderr.buffer.write(bytes([0xe9]) + b'chec'); sys.exit(1)")

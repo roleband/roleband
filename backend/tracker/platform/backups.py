@@ -17,11 +17,23 @@ class BackupError(RuntimeError):
 
 
 def _run(server: EmbeddedServer, tool: str, *args: str) -> None:
+    # A Windows client writes its messages in the console's code page, which is not UTF-8.
     result = subprocess.run(
-        [str(server.tool(tool)), *args], capture_output=True, text=True, timeout=1800,
+        [str(server.tool(tool)), *args], capture_output=True, text=True, errors="replace", timeout=1800,
     )
     if result.returncode:
         raise BackupError(f"{tool} failed: {result.stderr.strip()[:500]}")
+
+
+def _argument(path: Path) -> str:
+    """An existing file as the bundled clients read it: on Windows their narrow argv
+    cannot carry a name outside the code page, such as a user folder named in Chinese,
+    so it goes by its short-path alias."""
+    if os.name == "nt":
+        from tracker.platform.windows_private import native_path
+
+        return native_path(path)
+    return str(path)
 
 
 def dump_database(server: EmbeddedServer, directory: Path, *, now: datetime | None = None) -> Path:
@@ -59,8 +71,8 @@ def dump_database(server: EmbeddedServer, directory: Path, *, now: datetime | No
     os.close(fd)
     staged = Path(name)
     try:
-        _run(server, "pg_dump", "-d", server.dsn(), "-Fc", "-f", str(staged))
-        _run(server, "pg_restore", "--file", os.devnull, str(staged))
+        _run(server, "pg_dump", "-d", server.dsn(), "-Fc", "-f", _argument(staged))
+        _run(server, "pg_restore", "--file", os.devnull, _argument(staged))
         staged.replace(final)
         if not any(monthly.glob(f"roleband_{when:%Y%m}*.dump")):
             fd, name = tempfile.mkstemp(dir=monthly, prefix=".backup-", suffix=".partial")
