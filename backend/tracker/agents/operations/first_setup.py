@@ -167,7 +167,8 @@ class RadarStatus(Shape):
     #: The seven answers, in the order they are asked.
     answers: list[str] = Field(json_schema_extra=_CODE)
     saved: list[str] = Field(json_schema_extra=_CODE)
-    #: The first answer not saved yet; null when none is left.
+    #: The first answer not saved yet, or `discipline` when a saved one is
+    #: read by no saved track; null when none is left.
     next: str | None = Field(json_schema_extra=_CODE)
     draft: DraftView
     #: What the person said in passing that a later Top picks step uses, in their words.
@@ -435,8 +436,11 @@ async def status_of(session: AsyncSession, draft: Draft | None = None, *, previe
     state: State = (
         "finished" if finished else "ready" if len(saved) == len(ANSWERS) else "under_way" if saved else "open"
     )
-    can_start = not finished and all(answer in saved for answer in DECIDING)
-    unanswered = draft.unanswered()
+    # A draft saved before the families were checked may pair one with a
+    # track that reads none of its roles: it is asked again, not started.
+    unfiled = bool(_unfiled(draft))
+    can_start = not finished and not unfiled and all(answer in saved for answer in DECIDING)
+    unanswered = ["discipline"] if unfiled else draft.unanswered()
     return RadarStatus(
         state=state,
         finished_by=("assistant" if draft.started_at is not None else "hand") if finished else None,
@@ -704,20 +708,32 @@ async def patched(session: AsyncSession, draft: Draft, params: DraftPatchInput, 
     # word ("Product Management" under Management reads no product roles:
     # product managers of every level file under Product & Program), so the
     # radar shown would promise roles it never reads.
-    if result.track and result.discipline and (params.track is not None or params.discipline is not None):
-        filed = named_pairs()
-        unfiled = [
-            {"value": family, "tracks": sorted(track for track in all_track_slugs() if (track, family) in filed)}
-            for family in result.discipline if not any((track, family) in filed for track in result.track)
-        ]
-        if unfiled:
-            raise OperationError(
-                "invalid_input",
-                "No kind of work saved reads these roles. Save the kind of work details.unfiled names with them, "
-                "or leave them out.",
-                details={"field": "discipline", "reason": "unfiled", "unfiled": unfiled},
-            )
+    if params.track is not None or params.discipline is not None:
+        _refuse_unfiled(result)
     return result
+
+
+def _unfiled(draft: Draft) -> list[dict[str, Any]]:
+    """Each saved family no saved track files, with the tracks that would:
+    the start drops it, so the radar would read none of its roles."""
+    if not draft.track or not draft.discipline:
+        return []
+    filed = named_pairs()
+    return [
+        {"value": family, "tracks": sorted(track for track in all_track_slugs() if (track, family) in filed)}
+        for family in draft.discipline if not any((track, family) in filed for track in draft.track)
+    ]
+
+
+def _refuse_unfiled(draft: Draft) -> None:
+    if unfiled := _unfiled(draft):
+        raise OperationError(
+            "invalid_input",
+            "No kind of work saved reads these roles. Save the kind of work details.unfiled names with them, "
+            "or leave them out.",
+            details={"field": "discipline", "reason": "unfiled", "unfiled": unfiled},
+            next_actions=[NextAction(operation=RADAR_DRAFT_PATCH.id)],
+        )
 
 
 async def patch(
@@ -886,6 +902,7 @@ async def start(
             details={"reason": "unanswered", "missing": missing},
             next_actions=[NextAction(operation=RADAR_DRAFT_PATCH.id)],
         )
+    _refuse_unfiled(draft)
     companies = draft.companies or store.Companies()
     planned = await _start_plan(session, draft)
     tracked, named, named_texts, plan, needed = (

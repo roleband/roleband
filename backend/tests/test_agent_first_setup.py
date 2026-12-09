@@ -564,6 +564,29 @@ async def test_the_save_that_completes_the_radar_answers_what_starting_would_do(
     assert await _followed(db_session, WALLED)
 
 
+async def test_a_saved_family_no_saved_track_reads_is_asked_again_not_started(engine, api_client, db_session):
+    """A draft saved before families were checked (version 2 of the skill
+    filed product leaders under Management) is caught on reading it, not
+    only when the track or family is sent again."""
+    await _deciding(api_client)
+    draft = await _draft(db_session)
+    await store.write(db_session, draft.model_copy(update={
+        "track": ["management"], "discipline": ["product_management"],
+    }))
+    await db_session.commit()
+    status = await _status(api_client)
+    assert status["can_start"] is False and status["next"] == "discipline" and status["preview"] is None
+    error = _refused(*await _start(api_client), "invalid_input")
+    assert error["details"]["reason"] == "unfiled"
+    assert error["details"]["unfiled"] == [{"value": "product_management", "tracks": ["product_program"]}]
+    # Another answer still saves; the family is what is asked next.
+    saved = _data(*await _patch(api_client, company_set="well_known"))
+    assert saved["can_start"] is False and saved["next"] == "discipline"
+    # Saving the track that reads it makes the radar ready again.
+    ready = _data(*await _patch(api_client, track=["product_program"]))
+    assert ready["can_start"] is True and ready["preview"] is not None
+
+
 async def test_the_status_preview_writes_nothing_to_the_roster(engine, api_client, db_session):
     """`radar.status` is a read: the preview plans on the roster as stored,
     and leaves seeding the built-in companies to startup and the writes."""
