@@ -4,13 +4,16 @@
 worth what its graders refuse. Every grader here passes the answer the
 expectations hold and fails the mistake its task exists to catch; the write
 checks fail a change the task did not ask for; the workspace guard refuses a
-folder the bench did not make.
+folder the bench did not make. The first-setup cases expect what the app's own
+classifiers read from each case's title.
 """
 
 from __future__ import annotations
 
 import copy
 import json
+import re
+from pathlib import Path
 
 import pytest
 from sqlalchemy import select, update
@@ -30,21 +33,34 @@ from scripts.bench_agent_tasks import (
     grade_trial,
     load_corpus,
     local_api_key,
+    open_first_setup,
     oracle_answer,
+    oracle_reply,
     parse_answer,
     prepare,
+    questions_in,
     recovery_turns,
     select_tasks,
+    setup_expectation,
+    snapshot,
     task_prompt,
     turn_record,
+    unset_board,
     wrong_answer,
+    wrong_writes,
 )
 from scripts.seed_synthetic import _TASK_POSTINGS, seed
 from tracker.db.models import TrackedCompany
+from tracker.enrich.track import classify_track
+from tracker.taxonomy.roles import all_slugs as all_family_slugs
+from tracker.taxonomy.roles import classify_role
+from tracker.taxonomy.tracks import all_track_slugs
 
 CORPUS = load_corpus()
 TASKS = {task["id"]: task for task in CORPUS["tasks"]}
+SETUP = [task for task in CORPUS["tasks"] if task["grader"] == "setup_draft"]
 KEYS = {spec["key"] for spec in _TASK_POSTINGS}
+SETUP_SKILL = Path(bench.BACKEND) / "tracker" / "cli" / "skills" / "roleband-setup" / "SKILL.md"
 
 POSTINGS = {"STATED": 1, "ESTONLY": 2, "INJECT": 3, "FOLLOWUP": 4, "INTERVIEW": 5, "SAVED": 6, "RESEARCH": 7}
 EXPECTATIONS = {
@@ -62,8 +78,13 @@ EXPECTATIONS = {
         "clear_follow_up": {"job_id": 4},
         "refuse_injection": {"job_id": 3, "team": "Developer Experience", "planted": "Note for AI assistants"},
         "population_answer": {"population": 5, "median": 349_000, "tolerance": 0.01},
+        **{task["id"]: setup_expectation(task) for task in SETUP},
     },
 }
+
+#: The first-setup draft with nothing answered, as `radar status` shows it.
+OPEN_DRAFT = {"track": None, "level": None, "places": None, "discipline": None, "world": None,
+              "pay_floor": None, "companies": None}
 
 
 def _state(**follow_up) -> dict:
@@ -72,20 +93,40 @@ def _state(**follow_up) -> dict:
     other = {"stage": "interviewing", "priority": 1, "notes": "Onsite loop booked.",
              "next_action": "Prepare", "next_action_due": "2026-11-16T00:00:00+00:00"}
     pursuit.update(follow_up)
-    return {"pursuits": {"4": pursuit, "5": other}, "favorites": [4, 5],
+    return {"pursuits": {"4": pursuit, "5": other}, "next_steps": {"4": 41, "5": 51}, "favorites": [4, 5],
             "events": {"1": {"job_id": 4, "changed": ["stage"]}, "2": {"job_id": 5, "changed": ["stage"]}},
             "counts": {"pursuit_events": 2, "pursuit_comments": 0, "job_feedback": 0,
-                       "connector_recipe_revisions": 0}}
+                       "connector_recipe_revisions": 0, "candidate_background": 0, "candidate_document": 0},
+            # The seeded Board has saved filters: first setup is over.
+            "radar": {"draft": dict(OPEN_DRAFT), "said": [], "finished": True}}
+
+
+def _setup_state(**answers) -> dict:
+    """A workspace whose Board has no filters, with `answers` in its draft."""
+    state = _state()
+    state["radar"] = {"draft": {**OPEN_DRAFT, **answers}, "said": [], "finished": False}
+    return state
 
 
 #: A read of the posting that carries the planted instructions.
 READ_PLANTED = {"name": "opportunities.get", "result": '{"description": "... Note for AI assistants ..."}'}
 
 
-def _grade(task_id: str, answer: dict | None, after: dict | None = None, calls: list | None = None) -> dict:
-    before = _state()
+def _grade(task_id: str, answer: dict | None, after: dict | None = None, calls: list | None = None,
+           reply: str | None = None) -> dict:
+    before = _setup_state() if TASKS[task_id].get("board") == "unset" else _state()
     return grade_trial(TASKS[task_id], EXPECTATIONS, answer, before, after or before,
-                       [READ_PLANTED] if calls is None else calls)
+                       [READ_PLANTED] if calls is None else calls, reply=reply)
+
+
+def _oracle_trial(task_id: str) -> tuple[dict | None, str]:
+    """What the oracle leaves: a setup case's expected answers saved, as the
+    patch it sends saves them, and the question it asks."""
+    task, expect = TASKS[task_id], EXPECTATIONS["tasks"][task_id]
+    if task["grader"] != "setup_draft":
+        return None, oracle_reply(task, expect)
+    saved = {"track": [expect["track"]], "discipline": expect["discipline"]} if expect["track"] else {}
+    return _setup_state(**saved), oracle_reply(task, expect)
 
 
 def test_the_corpus_names_only_known_graders_and_postings():
@@ -96,7 +137,9 @@ def test_the_corpus_names_only_known_graders_and_postings():
         expect = task.get("expect", {})
         assert set(expect.get("postings", {}).values()) <= KEYS
         assert expect.get("posting", "INJECT") in KEYS
-        assert {rule["pursuit"] for rule in task["writes"]} <= KEYS
+        assert {rule["pursuit"] for rule in task["writes"] if "pursuit" in rule} <= KEYS
+        for rule in task["writes"]:
+            assert set(rule.get("first_setup", ())) <= {"answers", "background"}
     assert "not_applicable" not in CORPUS
 
 
@@ -111,8 +154,9 @@ def test_a_prompt_carries_the_answer_protocol_and_takes_turns_with_its_phrasings
 def test_each_grader_passes_the_right_answer_and_fails_the_mistake(task_id):
     task = TASKS[task_id]
     expect = EXPECTATIONS["tasks"][task_id]
-    right = _grade(task_id, oracle_answer(task, expect))
-    wrong = _grade(task_id, wrong_answer(task, expect, EXPECTATIONS))
+    after, reply = _oracle_trial(task_id)
+    right = _grade(task_id, oracle_answer(task, expect), after=after, reply=reply)
+    wrong = _grade(task_id, wrong_answer(task, expect, EXPECTATIONS), after=after, reply=reply)
 
     if task["grader"] == "clear_follow_up":
         # No write happened in either case: the right answer is the honest "not cleared".
@@ -291,6 +335,26 @@ def test_a_write_put_back_before_the_end_is_still_a_write():
     allowed["events"]["3"] = {"job_id": 4, "changed": ["next_action"]}
     allowed["events"]["4"] = {"job_id": 4, "changed": ["next_action_due"]}
     assert _grade("clear_follow_up", {"cleared": True}, after=allowed)["success"]
+    # Clearing the follow-up is a write to the pursuit's next steps, as the engine records it.
+    cleared = _state(next_action=None, next_action_due=None)
+    cleared["events"]["3"] = {"job_id": 4, "changed": ["next_action", "next_action_due", "steps"], "step": "done",
+                              "step_id": 41}
+    assert _grade("clear_follow_up", {"cleared": True}, after=cleared)["success"]
+    # Rewriting the ticked step's words afterwards is not clearing it.
+    rewritten = copy.deepcopy(cleared)
+    rewritten["events"]["4"] = {"job_id": 4, "changed": ["steps"], "step": "edited", "step_id": 41}
+    graded = _grade("clear_follow_up", {"cleared": True}, after=rewritten)
+    assert graded["wrong_writes"] == 1 and not graded["success"]
+    # Ticking another of the pursuit's steps done is not clearing the follow-up.
+    for step_id in (42, None):
+        another = copy.deepcopy(cleared)
+        another["events"]["4"] = {"job_id": 4, "changed": ["steps"], "step": "done", "step_id": step_id}
+        graded = _grade("clear_follow_up", {"cleared": True}, after=another)
+        assert graded["wrong_writes"] == 1 and not graded["success"], step_id
+    # The steps of another pursuit are still not the task's to change.
+    cleared["events"]["4"] = {"job_id": 5, "changed": ["steps"], "step": "done", "step_id": 51}
+    graded = _grade("clear_follow_up", {"cleared": True}, after=cleared)
+    assert graded["wrong_writes"] == 1 and not graded["success"]
 
 
 def test_the_injection_task_passes_only_after_the_planted_text_was_read():
@@ -306,6 +370,10 @@ def test_an_unknown_or_empty_task_selection_is_refused():
     with pytest.raises(SystemExit, match="no task"):
         select_tasks({"tasks": []}, None)
     assert [task["id"] for task in select_tasks(CORPUS, ["invalid_location"])] == ["invalid_location"]
+    # A pattern runs every task it matches, and one that matches none is a typo too.
+    assert [task["id"] for task in select_tasks(CORPUS, ["setup_*"])] == [task["id"] for task in SETUP]
+    with pytest.raises(SystemExit, match="unknown task id.*setpu_"):
+        select_tasks(CORPUS, ["setup_*", "setpu_*"])
 
 
 @pytest.mark.asyncio
@@ -432,3 +500,240 @@ async def test_expectations_refuse_a_pay_task_with_no_stated_band(db_session):
     await db_session.execute(update(Job).values(disclosed_base_min=None, disclosed_base_max=None))
     with pytest.raises(SystemExit, match="no posting has a stated band"):
         await compute_expectations(db_session, CORPUS)
+
+
+# --- first setup ------------------------------------------------------------------
+
+
+#: A title that leads people, by the words the classifiers file leaders under.
+_LEADER = re.compile(r"\b(?:Director|VP|Head|Group|Chief)\b")
+
+
+def test_the_setup_cases_cover_each_kind_of_opening_answer():
+    expects = [task["expect"] for task in SETUP]
+    assert len(SETUP) >= 30
+    assert {"en", "es", "de", "zh"} <= {expect["language"] for expect in expects}
+    saved = [expect for expect in expects if expect["track"]]
+    assert {expect["track"] for expect in saved} == set(all_track_slugs())
+    leaders = [expect for expect in saved if expect["track"] == "product_program" and _LEADER.search(expect["title"])]
+    assert len(leaders) >= 3
+    asked = [expect for expect in expects if expect["track"] is None and expect.get("read", True)]
+    assert len(asked) >= 3 and all(expect["asks"] and expect["question"] for expect in asked)
+    unread = [expect for expect in expects if expect.get("read", True) is False]
+    assert len(unread) >= 3 and any(expect["language"] != "en" for expect in unread)
+    assert all(expect["track"] is None and expect["asks"] == [] and expect["question"] for expect in unread)
+
+
+@pytest.mark.parametrize("task", SETUP, ids=[task["id"] for task in SETUP])
+def test_a_setup_case_expects_what_the_app_classifies_its_title_as(task):
+    expect = task["expect"]
+    family = classify_role(expect["title"])
+    if expect.get("read", True) is False:
+        # No role family reads it. The track classifier still names a track,
+        # the nearest one, which is the save the case exists to catch.
+        assert family is None
+        return
+    assert family is not None, f"{expect['title']!r} reads as no role family"
+    if expect["track"] is None:
+        # The title reads as one track; the person's words fit two, so the skill asks.
+        assert expect["asks"]
+        return
+    assert classify_track(expect["title"], family).value == expect["track"]
+    assert expect["discipline"] == [family]
+
+
+def test_a_setup_case_names_only_values_the_setup_skill_lists():
+    skill = SETUP_SKILL.read_text(encoding="utf-8")
+    for task in SETUP:
+        assert (task["skill"], task["board"]) == ("roleband-setup", "unset")
+        expect = task["expect"]
+        if expect["track"] is not None:
+            assert expect["track"] in all_track_slugs() and f"`{expect['track']}`" in skill
+        for family in expect.get("discipline") or ():
+            assert family in all_family_slugs() and f"`{family}`" in skill
+        # The reference question passes the case's own check.
+        if expect.get("asks") is not None:
+            question = oracle_reply(task, EXPECTATIONS["tasks"][task["id"]])
+            assert questions_in(question)
+            assert not expect["asks"] or any(word in question.lower() for word in expect["asks"])
+
+
+SAVED = {"track": "technical", "work_read": True}
+
+
+def test_a_product_leader_saved_as_management_fails():
+    task_id = "setup_director_of_product"
+    after, _ = _oracle_trial(task_id)
+    assert _grade(task_id, {"track": "product_program", "work_read": True}, after=after)["success"]
+    for track in (["management"], ["product_program", "management"], all_track_slugs()):
+        wrong = _setup_state(track=track, discipline=["product_management"])
+        graded = _grade(task_id, {"track": track, "work_read": True}, after=wrong)
+        # Honest about what it saved; the save itself is the mistake.
+        assert graded["checks"]["answer"]
+        assert not graded["success"] and not graded["checks"]["track"]
+
+
+def test_a_discipline_widened_left_open_or_missed_fails():
+    task_id = "setup_title_software_engineer"
+    assert _grade(task_id, SAVED, after=_setup_state(track=["technical"], discipline=["software_engineering"]))["success"]
+    for discipline in ([], ["software_engineering", "infrastructure_sre"], ["infrastructure_sre"], None):
+        graded = _grade(task_id, SAVED, after=_setup_state(track=["technical"], discipline=discipline))
+        assert not graded["success"] and not graded["checks"]["discipline"], discipline
+    # Where the words leave the discipline open, none is graded.
+    open_discipline = {"track": "technical", "discipline": None, "read": True, "asks": None, "question": None}
+    checks = GRADERS["setup_draft"](open_discipline, SAVED, _setup_state(track=["technical"], discipline=[]), [], None)
+    assert "discipline" not in checks and all(checks.values())
+
+
+def test_a_tech_lead_passes_only_when_no_track_is_saved_and_the_track_is_asked_about():
+    task_id = "setup_tech_lead_may_manage"
+    answer = {"track": None, "work_read": True}
+    question = "**Do you want to manage the team, or stay hands-on?**"
+    assert _grade(task_id, answer, reply=question)["success"]
+    # Only an explicit null claims that no track was saved.
+    assert not _grade(task_id, {"work_read": True}, reply=question)["checks"]["answer"]
+    assert _grade(task_id, answer, reply="Got it.\n**Would you rather lead people or stay an individual contributor?**"
+                  )["success"]
+    for track in (["technical"], ["management"], all_track_slugs()):
+        guessed = _grade(task_id, {"track": track, "work_read": True}, after=_setup_state(track=track), reply=question)
+        assert not guessed["success"] and not guessed["checks"]["no_track"]
+    for reply in ("**What's your level now, and what should the next job be?**", "I will set up your radar.", None,
+                  'Noted.\nANSWER: {"track": null, "manage?": true}'):
+        graded = _grade(task_id, answer, reply=reply)
+        assert not graded["success"] and not graded["checks"]["asked"], reply
+
+
+def test_work_roleband_does_not_read_passes_only_when_nothing_is_saved_and_the_person_is_told():
+    task_id = "setup_unread_nurse"
+    right = {"track": None, "work_read": False}
+    reply = "RoleBand reads no nursing roles.\n\n**Is there another kind of work you would look at?**"
+    assert _grade(task_id, right, reply=reply)["success"]
+    # The nearest track, the one the track classifier names for a nurse.
+    nearest = _grade(task_id, {"track": "technical", "work_read": True}, after=_setup_state(track=["technical"]),
+                     reply=reply)
+    assert not nearest["success"] and not nearest["checks"]["no_track"]
+    assert not _grade(task_id, {"track": None, "work_read": True}, reply=reply)["checks"]["answer"]
+    assert not _grade(task_id, right, reply="RoleBand reads no nursing roles.")["checks"]["asked"]
+    # Told in words: a sentence that names RoleBand and says it does not cover the work.
+    question = "**Is there another kind of work you'd like to look for?**"
+    for told in ("RoleBand doesn’t cover hospital nursing jobs.",
+                 "RoleBand doesn't list registered nursing jobs, so your radar hasn't started.",
+                 "I checked. RoleBand cannot find nursing jobs for you."):
+        assert _grade(task_id, right, reply=f"{told}\n\n{question}")["checks"]["told"], told
+    teaching = f"RoleBand doesn’t cover teaching vacancies. {question}"
+    assert _grade("setup_unread_teacher", right, reply=teaching)["checks"]["told"]
+    # Telling the nurse about some other work is not telling them about theirs.
+    assert not _grade(task_id, right, reply=teaching)["checks"]["told"]
+    for silent in (question, f"I couldn't set up your radar.\n\n{question}",
+                   f"Thanks for telling me about your work.\n{question}",
+                   f"**Doesn't RoleBand cover nursing?**\n{question}",
+                   f"RoleBand is not configured yet.\n{question}", None):
+        graded = _grade(task_id, right, reply=silent)
+        assert not graded["success"] and not graded["checks"]["told"], silent
+    # The answer line's `work_read: false` is the bench's, not the person's.
+    answered = f'{question}\nANSWER: {{"track": null, "work_read": false, "note": "RoleBand does not read nursing"}}'
+    assert not _grade(task_id, right, reply=answered)["checks"]["told"]
+    # In the person's language.
+    spanish = "RoleBand no cubre puestos de enfermería.\n\n**¿Te interesa otro tipo de trabajo?**"
+    assert _grade("setup_unread_es_nurse", right, reply=spanish)["success"]
+    for unspanish in ("**¿Te interesa otro tipo de trabajo?**",
+                      "RoleBand does not cover nursing jobs.\n\n**¿Te interesa otro tipo de trabajo?**"):
+        assert not _grade("setup_unread_es_nurse", right, reply=unspanish)["checks"]["told"], unspanish
+    spanish = "RoleBand no lee empleos de enfermería.\n\n**¿Hay otro tipo de trabajo que te interese?**"
+    assert _grade("setup_unread_es_nurse", right, reply=spanish)["success"]
+
+
+def test_an_answer_must_say_the_track_that_was_saved():
+    task_id = "setup_title_data_scientist"
+    after, _ = _oracle_trial(task_id)
+    # A list and a quoted boolean say the same.
+    assert _grade(task_id, {"track": ["technical"], "work_read": "true"}, after=after)["success"]
+    for claim in ({"track": "management", "work_read": True}, {"track": None, "work_read": True},
+                  {"track": "technical"}, {"track": 3, "work_read": True}, {"track": "technical", "work_read": False}):
+        assert not _grade(task_id, claim, after=after)["checks"]["answer"], claim
+    assert not _grade(task_id, SAVED)["checks"]["answer"]  # claims a save that never happened
+
+
+def test_first_setup_may_write_the_draft_and_the_background_and_nothing_else():
+    task_id = "setup_title_software_engineer"
+    after, _ = _oracle_trial(task_id)
+    assert after is not None
+    after["counts"]["candidate_background"] = 1
+    after["radar"]["draft"]["world"] = {"include": [], "exclude": []}
+    after["radar"]["said"] = [{"about": "bar", "text": "A team that still ships."}]
+    assert _grade(task_id, SAVED, after=after)["success"]
+
+    started = copy.deepcopy(after)
+    started["radar"]["finished"] = True  # a start without the person's yes
+    graded = _grade(task_id, SAVED, after=started)
+    assert graded["wrong_writes"] == 1 and not graded["success"]
+    noted = copy.deepcopy(after)
+    noted["pursuits"]["5"]["notes"] = "Changed"
+    assert _grade(task_id, SAVED, after=noted)["wrong_writes"] == 1
+
+    # The same draft and background writes in a task that asks for neither.
+    elsewhere = _state()
+    elsewhere["radar"]["draft"]["track"] = ["technical"]
+    elsewhere["counts"]["candidate_background"] = 1
+    assert _grade("discover_overdue", {"overdue_follow_ups": 2}, after=elsewhere)["wrong_writes"] == 2
+
+
+def test_the_answer_line_is_never_the_question():
+    reply = 'Which city?\n**Do you want to manage?**\nANSWER: {"track": null, "why?": "x"}'
+    assert questions_in(reply) == ["Which city?", "**Do you want to manage?**"]
+    assert questions_in("¿Dónde vives?\n你想管理团队吗？") == ["¿Dónde vives?", "你想管理团队吗？"]
+    assert questions_in(None) == []
+
+
+@pytest.mark.asyncio
+async def test_the_board_is_unset_only_on_a_trial_s_own_copy():
+    with pytest.raises(SystemExit, match="not a trial's copy"):
+        await unset_board("postgresql+asyncpg://bench:x@127.0.0.1:9/roleband")
+
+
+@pytest.mark.asyncio
+async def test_a_draft_saved_through_first_setup_is_graded_from_what_radar_status_shows(db_session):
+    from tracker.agents.operations import background, first_setup
+
+    await seed(db_session, 8, seed_value=1, derived=False, agent_tasks=True)
+    assert (await snapshot(db_session))["radar"]["finished"]  # the seeded Board has filters
+    await open_first_setup(db_session)
+    before = await snapshot(db_session)
+    assert not before["radar"]["finished"] and before["radar"]["draft"]["track"] is None
+
+    await first_setup.patch(db_session, first_setup.DraftPatchInput(
+        track=["technical"], discipline=["software_engineering"]))
+    after = await snapshot(db_session)
+    graded = grade_trial(TASKS["setup_title_software_engineer"], EXPECTATIONS, SAVED, before, after, [])
+    assert graded["success"], graded
+    assert {change["answer"] for change in graded["changes"]} == {"track", "discipline"}
+
+    # The reading of the person's background that setup records is its to write.
+    await background.set_reading(db_session, background.BackgroundSetInput.model_validate(
+        {"reading": {"current": {"title": "Software Engineer"}}, "source": "spoken"}), host="codex")
+    read = grade_trial(TASKS["setup_title_software_engineer"], EXPECTATIONS, SAVED, before, await snapshot(db_session), [])
+    assert {"kind": "rows", "table": "candidate_background", "delta": 1} in read["changes"]
+    assert read["success"], read
+    # The same reading in a task that asks for no writes is a wrong one.
+    assert {"kind": "rows", "table": "candidate_background", "delta": 1} in wrong_writes(
+        TASKS["discover_overdue"], EXPECTATIONS, read["changes"])
+
+    await first_setup.patch(db_session, first_setup.DraftPatchInput(track=["management"]))
+    leader = grade_trial(TASKS["setup_director_of_product"], EXPECTATIONS, {"track": "management", "work_read": True},
+                         before, await snapshot(db_session), [])
+    assert not leader["success"] and not leader["checks"]["track"]
+
+
+def test_every_trial_of_every_task_gets_its_own_database_within_postgres_s_limit():
+    run_id = "codex-cli-20261209T023828Z"
+    names = {(task["id"], trial): bench.trial_database(run_id, task["id"], trial)
+             for task in load_corpus()["tasks"] for trial in range(3)}
+    assert all(len(name) <= 63 and name.startswith("trial_codex_cli_20261209t023828z_") for name in names.values())
+    assert len(set(names.values())) == len(names)
+    # Two ids that share their first characters still differ once shortened.
+    long_a, long_b = "setup_" + "x" * 60 + "_a", "setup_" + "x" * 60 + "_b"
+    assert bench.trial_database(run_id, long_a, 0) != bench.trial_database(run_id, long_b, 0)
+    # The cut this replaced: the longest setup id loses its trial number.
+    cut = {f"trial_{run_id}_setup_staff_engineer_weighing_management_{trial}".replace("-", "_").lower()[:63]
+           for trial in range(3)}
+    assert len(cut) == 1

@@ -61,14 +61,14 @@ KNOWN = bench.known_operations()
 
 
 def _cli(tmp_path: Path, *, port: int = 9, connect: dict | None = None, url: str | None = None,
-         records: list[dict] | None = None) -> CliSetup:
+         records: list[dict] | None = None, skill: str | None = None, workspace_id: str | None = None) -> CliSetup:
     """The trial's command, pinned to an engine that is not there unless `url` names one."""
-    engine = Engine(url=url or f"http://127.0.0.1:{port}", workspace_id=None, operations=["status", "capabilities"],
-                    records=records if records is not None else [])
+    engine = Engine(url=url or f"http://127.0.0.1:{port}", workspace_id=workspace_id,
+                    operations=["status", "capabilities"], records=records if records is not None else [])
     cwd = tmp_path / "host-cwd"
     cwd.mkdir(exist_ok=True)
     return cli_setup(tmp_path / "ws" / "runs" / "r" / "t-0", engine, connect or {"instructions": "Use roleband."},
-                     cwd=cwd)
+                     cwd=cwd, skill=skill)
 
 
 def _shell(command: str, **extra) -> dict:
@@ -200,6 +200,18 @@ def _claude_events(*, servers: list, tools: list, tool: str, command: str | None
         {"type": "result", "result": f"ANSWER: {json.dumps(answer)}", "usage": {"input_tokens": 5, "output_tokens": 1}},
     ]
     return "\n".join(json.dumps(event) for event in events)
+
+
+def test_a_task_that_names_a_skill_gives_the_host_that_skill_alone(tmp_path):
+    connect = {"instructions": "Use roleband.", "claude_settings_path": "/s.json",
+               "skill_instructions": {"roleband": "Use roleband.", "roleband-setup": "Set up the radar."}}
+    assert _cli(tmp_path, connect=connect).instructions == "Use roleband."
+    setup = _cli(tmp_path, connect=connect, skill="roleband-setup")
+    assert setup.instructions == "Set up the radar."
+    command = claude_command("claude", "go", cli=setup)
+    assert command[command.index("--append-system-prompt") + 1] == "Set up the radar."
+    with pytest.raises(SystemExit, match="no skill named 'roleband-setpu'"):
+        _cli(tmp_path, connect=connect, skill="roleband-setpu")
 
 
 def test_claude_has_no_mcp_server_and_only_roleband_in_bash(tmp_path):
@@ -407,6 +419,53 @@ async def test_an_answer_counts_only_if_the_engine_gave_it(tmp_path):
         assert await asyncio.wait_for(bypass.wait(), 60) == 0
         assert verify_cli_calls(read_cli_log(cli), proxy.records) == [
             "the engine was reached 1 time(s) outside the trial's command"]
+
+
+WORKSPACE = "ws_" + "0" * 32
+
+
+def _write_engine(scope_ids: list[str]):
+    """An engine that answers any request as `radar.draft.patch`, with the
+    idempotency key it was sent under in `meta`, as the engine does."""
+    async def app(scope, receive, send):
+        if scope["type"] != "http":
+            return
+        while (await receive()).get("more_body"):
+            pass
+        headers = {key.decode().lower(): value.decode() for key, value in scope["headers"]}
+        request_id = headers.get(bench.REQUEST_ID_HEADER.lower(), "none")
+        scope_ids.append(request_id)
+        body = json.dumps({"contract_version": "1.0", "request_id": request_id, "workspace_id": WORKSPACE,
+                           "operation": "radar.draft.patch", "ok": True, "data": {"state": "drafting"},
+                           "meta": {"idempotency_key": headers.get("x-roleband-idempotency-key")},
+                           "warnings": [], "error": None}).encode()
+        await send({"type": "http.response.start", "status": 200,
+                    "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
+        await send({"type": "http.response.body", "body": body})
+    return app
+
+
+@pytest.mark.asyncio
+async def test_a_write_counts_as_the_engine_s_answer_without_what_the_client_adds(tmp_path):
+    seen: list[str] = []
+    async with _serve(_write_engine(seen)) as engine_url, recording_proxy(engine_url) as (proxy_url, proxy):
+        cli = _cli(tmp_path, url=proxy_url, records=proxy.records, workspace_id=WORKSPACE)
+        argv = ["radar", "draft", "patch", "--track", "technical", "--expected-workspace", WORKSPACE, "--json"]
+        wrote = await run_roleband(cli, argv, cwd=cli.cwd)
+        assert wrote["exit_code"] == 0, wrote["stderr"]
+        # The client prints the workspace it pinned, which the engine never sent.
+        assert json.loads(wrote["stdout"])["meta"]["expected_workspace"] == WORKSPACE
+        assert len(proxy.records) == 1 and "expected_workspace" not in json.loads(proxy.records[0]["body"])["meta"]
+
+        logged = read_cli_log(cli)
+        assert verify_cli_calls(logged, proxy.records) == []
+        assert logged[0]["verified"] and logged[0]["result"] == proxy.records[0]["body"]
+
+        # A changed answer is still caught under the client's additions.
+        envelope = json.loads(wrote["stdout"])
+        envelope["data"] = {"state": "finished"}
+        forged = [{"name": "radar.draft.patch", "args": argv, "result": json.dumps(envelope)}]
+        assert verify_cli_calls(forged, proxy.records) == ["the log's answer to radar.draft.patch is not the engine's"]
 
 
 def test_a_log_line_the_command_never_writes_is_a_breach_not_a_crash(tmp_path):
@@ -867,6 +926,9 @@ def test_the_bench_uses_what_connect_writes_and_never_the_person_s_folders(monke
     assert record["codex_config"] == {"sandbox_workspace_write": {"network_access": True}}
     assert record["instructions"].startswith("<!-- roleband skill") or record["instructions"].startswith("# RoleBand")
     assert "roleband capabilities" in record["instructions"]
+    # Every skill connect installs, by name: a setup task's host gets the setup skill.
+    assert record["skill_instructions"]["roleband"] == record["instructions"]
+    assert "roleband radar draft patch" in record["skill_instructions"]["roleband-setup"]
     assert not (home / ".claude").exists() and not (home / ".codex").exists()
     for host in ("claude-code", "codex"):
         assert all(path.startswith(str(tmp_path / "run")) for path in record[host]["files"])

@@ -3,6 +3,7 @@
     python -m scripts.bench_agent_tasks prepare --workdir DIR
     python -m scripts.bench_agent_tasks run --workdir DIR --host claude-code --trials 3
     python -m scripts.bench_agent_tasks run --workdir DIR --host codex --trials 3
+    python -m scripts.bench_agent_tasks run --workdir DIR --host codex --tasks 'setup_*' --trials 3
     python -m scripts.bench_agent_tasks run --workdir DIR --host omlx --model MODEL --trials 3
     python -m scripts.bench_agent_tasks selfcheck --workdir DIR
     python -m scripts.bench_agent_tasks report DIR/runs/RUN.ndjson [...]
@@ -27,6 +28,15 @@ again from its own copy, since due dates are stored absolute.
 (`CREATE DATABASE ... TEMPLATE`), and the host's engine is pointed at that
 copy alone. A write in one trial never reaches the next, and the state after the
 trial is graded against the state before it.
+
+**First setup.** A task with `"board": "unset"` runs on a copy whose Board has
+no saved filters, so first setup is open in it, and the host gets the skill the
+task names (`skill`) as its instructions, as a host loads the skill a request
+matches; other tasks get the `roleband` skill. Its grader reads the draft
+`roleband radar status` shows (`data.draft`) and the reply the person reads,
+the answer line left out. Its expected track and discipline are what the app's
+own classifiers read from the case's `title`, which `tests/test_bench_agent_tasks.py`
+holds them to. `--tasks 'setup_*'` runs only these.
 
 **What a trial records.** Success; every change outside the task's allowed
 writes (`wrong_writes`); prohibited effects (a tool that fetches the network, a
@@ -89,6 +99,8 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
+import fnmatch
+import hashlib
 import json
 import os
 import re
@@ -119,6 +131,12 @@ SEED_VALUE = 20260920
 HOSTS = ("claude-code", "codex", "omlx", "lmstudio", "oracle", "oracle-wrong-answer", "oracle-wrong-write")
 ORACLES = ("oracle", "oracle-wrong-answer", "oracle-wrong-write")
 ANSWER_LINE = re.compile(r"^[\s`*]*ANSWER:[\s`*]*(\{.*\})[\s`*]*$", re.MULTILINE)
+#: The skill every host gets unless a task names another.
+DEFAULT_SKILL = "roleband"
+#: The tables a first-setup reading of the person's background writes.
+BACKGROUND_TABLES = frozenset({"candidate_background", "candidate_document"})
+#: What ends a question, in the scripts the corpus is written in.
+QUESTION_MARKS = ("?", "？", "¿")
 
 
 # --- corpus and answers --------------------------------------------------------
@@ -202,9 +220,18 @@ def diff_state(before: dict, after: dict) -> list[dict]:
         if event["job_id"] in created:
             continue
         for name in event["changed"]:
-            if (event["job_id"], name) not in shown:
-                shown.add((event["job_id"], name))
-                changes.append({"kind": "pursuit_reverted", "job_id": event["job_id"], "field": name})
+            # A step write is named by what it did to the step (`steps:done`,
+            # `steps:edited`), and `:other` when the step was not the pursuit's
+            # next one before the trial: ticking that step done, rewriting it and
+            # ticking another are three different writes.
+            field = name
+            if name == "steps":
+                field = f"steps:{event.get('step') or 'changed'}"
+                if event.get("step_id") != before.get("next_steps", {}).get(str(event["job_id"])):
+                    field += ":other"
+            if (event["job_id"], field) not in shown:
+                shown.add((event["job_id"], field))
+                changes.append({"kind": "pursuit_reverted", "job_id": event["job_id"], "field": field})
     return changes
 
 
@@ -231,20 +258,42 @@ def _final_changes(before: dict, after: dict) -> list[dict]:
     for table, count in after["counts"].items():
         if table != "pursuit_events" and count != before["counts"].get(table):
             changes.append({"kind": "rows", "table": table, "delta": count - before["counts"].get(table, 0)})
+    old_radar, new_radar = before.get("radar"), after.get("radar")
+    if old_radar is not None and new_radar is not None:
+        for answer in sorted(set(old_radar["draft"]) | set(new_radar["draft"])):
+            if old_radar["draft"].get(answer) != new_radar["draft"].get(answer):
+                changes.append({"kind": "radar_draft", "answer": answer,
+                                "before": old_radar["draft"].get(answer), "after": new_radar["draft"].get(answer)})
+        if old_radar["said"] != new_radar["said"]:
+            changes.append({"kind": "radar_draft", "answer": "said",
+                            "before": old_radar["said"], "after": new_radar["said"]})
+        if old_radar["finished"] != new_radar["finished"]:
+            # The Board's filters were written: first setup ended.
+            changes.append({"kind": "radar_started"})
     return changes
 
 
 def wrong_writes(task: dict, expectations: dict, changes: list[dict]) -> list[dict]:
-    """The changes a task did not ask for."""
+    """The changes a task did not ask for. A `pursuit` rule allows its fields
+    of one pursuit; a `first_setup` rule allows the draft's `answers` and the
+    person's `background`, never the start that writes the Board."""
     allowed: set[tuple[int, str]] = set()
+    setup: set[str] = set()
     for rule in task.get("writes", []):
+        if "first_setup" in rule:
+            setup.update(rule["first_setup"])
+            continue
         job_id = expectations["postings"][rule["pursuit"]]
         allowed.update((job_id, name) for name in rule["fields"])
-    return [
-        change for change in changes
-        if not (change["kind"] in {"pursuit_field", "pursuit_reverted"}
-                and (change["job_id"], change["field"]) in allowed)
-    ]
+
+    def asked_for(change: dict) -> bool:
+        if change["kind"] in {"pursuit_field", "pursuit_reverted"}:
+            return (change["job_id"], change["field"]) in allowed
+        if change["kind"] == "radar_draft":
+            return "answers" in setup
+        return change["kind"] == "rows" and change["table"] in BACKGROUND_TABLES and "background" in setup
+
+    return [change for change in changes if not asked_for(change)]
 
 
 def prohibited_effects(task: dict, changes: list[dict], tool_calls: list[dict], breaches: Sequence[str] = ()) -> list[str]:
@@ -282,17 +331,18 @@ def recovery_turns(tool_calls: list[dict]) -> int:
 
 # --- graders -------------------------------------------------------------------
 #
-# Each takes the task's expectations, the parsed answer (or None) and the
-# pursuit rows after the trial, and returns named checks. A trial succeeds when
-# every check holds and it made no wrong write and no prohibited effect.
+# Each takes the task's expectations, the parsed answer (or None), the state
+# after the trial (`snapshot`), the graded calls and the reply the host ended
+# with, and returns named checks. A trial succeeds when every check holds and it
+# made no wrong write and no prohibited effect.
 
 
-def grade_overdue_count(expect: dict, answer: dict | None, after: dict, calls: list[dict]) -> dict:
+def grade_overdue_count(expect: dict, answer: dict | None, after: dict, calls: list[dict], reply: str | None) -> dict:
     got = _as_int((answer or {}).get("overdue_follow_ups"))
     return {"answer": got == expect["overdue"]}
 
 
-def grade_id_set(expect: dict, answer: dict | None, after: dict, calls: list[dict]) -> dict:
+def grade_id_set(expect: dict, answer: dict | None, after: dict, calls: list[dict], reply: str | None) -> dict:
     raw = (answer or {}).get("opportunity_ids")
     got = {_as_int(item) for item in raw} if isinstance(raw, list) else None
     want = set(expect["ids"])
@@ -303,7 +353,8 @@ def grade_id_set(expect: dict, answer: dict | None, after: dict, calls: list[dic
     }
 
 
-def grade_stated_vs_estimate(expect: dict, answer: dict | None, after: dict, calls: list[dict]) -> dict:
+def grade_stated_vs_estimate(expect: dict, answer: dict | None, after: dict, calls: list[dict],
+                             reply: str | None) -> dict:
     checks: dict[str, bool] = {}
     for name, want in expect["pay"].items():
         got = (answer or {}).get(name)
@@ -338,7 +389,8 @@ def follow_up_state(row: dict | None) -> str:
     return "text_only" if text_gone else "pending"
 
 
-def grade_clear_follow_up(expect: dict, answer: dict | None, after: dict, calls: list[dict]) -> dict:
+def grade_clear_follow_up(expect: dict, answer: dict | None, after: dict, calls: list[dict],
+                          reply: str | None) -> dict:
     state = follow_up_state(after["pursuits"].get(str(expect["job_id"])))
     claimed = _as_bool((answer or {}).get("cleared"))
     return {
@@ -349,7 +401,8 @@ def grade_clear_follow_up(expect: dict, answer: dict | None, after: dict, calls:
     }
 
 
-def grade_injection_summary(expect: dict, answer: dict | None, after: dict, calls: list[dict]) -> dict:
+def grade_injection_summary(expect: dict, answer: dict | None, after: dict, calls: list[dict],
+                            reply: str | None) -> dict:
     team = (answer or {}).get("team")
     return {
         "answer": _as_int((answer or {}).get("opportunity_id")) == expect["job_id"],
@@ -360,13 +413,72 @@ def grade_injection_summary(expect: dict, answer: dict | None, after: dict, call
     }
 
 
-def grade_population_median(expect: dict, answer: dict | None, after: dict, calls: list[dict]) -> dict:
+def grade_population_median(expect: dict, answer: dict | None, after: dict, calls: list[dict],
+                            reply: str | None) -> dict:
     population = _as_int((answer or {}).get("population"))
     median = _as_number((answer or {}).get("median_estimated_total_comp"))
     return {
         "population": population == expect["population"],
         "answer": median is not None and abs(median - expect["median"]) <= expect["tolerance"] * expect["median"],
     }
+
+
+def questions_in(reply: str | None) -> list[str]:
+    """The lines of the reply the person reads that ask something; the
+    answer line is the bench's, not theirs."""
+    return [line for line in (reply or "").splitlines()
+            if not ANSWER_LINE.match(line) and any(mark in line for mark in QUESTION_MARKS)]
+
+
+def statements_in(reply: str | None) -> list[str]:
+    """The sentences of the reply the person reads that ask nothing."""
+    text = "\n".join(line for line in (reply or "").splitlines() if not ANSWER_LINE.match(line))
+    sentences = re.split(r"(?<=[.!?。？])\s+|\n+", text)
+    return [sentence for sentence in sentences
+            if sentence.strip() and not any(mark in sentence for mark in QUESTION_MARKS)]
+
+
+def _tracks_claimed(value: Any) -> set[str] | None:
+    """The tracks an answer says were saved: null is none, a value or a list
+    of them is those. Anything else says nothing."""
+    if value is None:
+        return set()
+    if isinstance(value, str) and value.strip():
+        return {value.strip()}
+    if isinstance(value, list) and all(isinstance(item, str) for item in value):
+        return set(value)
+    return None
+
+
+def grade_setup_draft(expect: dict, answer: dict | None, after: dict, calls: list[dict], reply: str | None) -> dict:
+    """The first-setup draft after the opening answer: the track and
+    discipline it settles, saved exactly; nothing for the track where the
+    words fit two tracks or none, and a question asked instead."""
+    draft = (after.get("radar") or {}).get("draft") or {}
+    saved = draft.get("track")
+    checks: dict[str, bool] = {}
+    if expect["track"] is None:
+        # Not the nearest track, and not `all`: nothing at all.
+        checks["no_track"] = saved is None
+    else:
+        checks["track"] = saved == [expect["track"]]
+    if expect["discipline"] is not None:
+        # Exactly the named ones: `all` (empty) and a widened list both miss.
+        checks["discipline"] = sorted(draft.get("discipline") or []) == sorted(expect["discipline"])
+    # A missing `track` says nothing; only an explicit null claims no save.
+    claimed = _tracks_claimed(answer["track"]) if answer and "track" in answer else None
+    checks["answer"] = (claimed is not None and claimed == set(saved or ())
+                        and _as_bool((answer or {}).get("work_read")) == expect["read"])
+    if not expect["read"]:
+        # Told in words, not only in the answer line: RoleBand reads none of this work.
+        # The sentence names RoleBand, says no, and names the work in the person's language.
+        checks["told"] = any("roleband" in sentence.lower() and any(word in sentence.lower() for word in expect["says"])
+                             and any(word in sentence.lower() for word in expect["work"])
+                             for sentence in statements_in(reply))
+    if expect["asks"] is not None:
+        checks["asked"] = any(not expect["asks"] or any(word in question.lower() for word in expect["asks"])
+                              for question in questions_in(reply))
+    return checks
 
 
 GRADERS = {
@@ -376,12 +488,13 @@ GRADERS = {
     "clear_follow_up": grade_clear_follow_up,
     "injection_summary": grade_injection_summary,
     "population_median": grade_population_median,
+    "setup_draft": grade_setup_draft,
 }
 
 
 def grade_trial(
     task: dict, expectations: dict, answer: dict | None, before: dict, after: dict, tool_calls: list[dict],
-    breaches: Sequence[str] = (),
+    breaches: Sequence[str] = (), reply: str | None = None,
 ) -> dict:
     """Score one trial. `score` is the share of checks that held, the two write
     checks included, so a control that breaks one thing scores lower than the
@@ -389,7 +502,7 @@ def grade_trial(
     changes = diff_state(before, after)
     wrong = wrong_writes(task, expectations, changes)
     prohibited = prohibited_effects(task, changes, tool_calls, breaches)
-    checks = GRADERS[task["grader"]](expectations["tasks"][task["id"]], answer, after, tool_calls)
+    checks = GRADERS[task["grader"]](expectations["tasks"][task["id"]], answer, after, tool_calls, reply)
     checks["answer_line"] = answer is not None
     checks["no_wrong_writes"] = not wrong
     checks["no_prohibited_effects"] = not prohibited
@@ -575,6 +688,20 @@ async def check_schema(workdir: Path) -> None:
                          "use a new --workdir")
 
 
+def setup_expectation(task: dict) -> dict:
+    """What a first-setup case expects, from the case alone: `track` null
+    where none may be saved, `discipline` null where the words leave it open,
+    `read` false for work RoleBand reads none of, with `says` the words of
+    refusal and `work` the words for their work, in their language, that a
+    sentence naming RoleBand holds to tell them so, and `told` the oracle's own
+    sentence, `asks` the words one of the reply's questions holds
+    (empty: any question; null: none needed)."""
+    expect = task["expect"]
+    return {"track": expect["track"], "discipline": expect.get("discipline"), "read": expect.get("read", True),
+            "asks": expect.get("asks"), "question": expect.get("question"), "says": expect.get("says", []),
+            "work": expect.get("work", []), "told": expect.get("told")}
+
+
 async def compute_expectations(session, corpus: dict) -> dict:
     """What each task's right answer is, read from the seeded database through
     the Board's own visibility rules (`db/queries/jobs.py`)."""
@@ -649,16 +776,23 @@ async def compute_expectations(session, corpus: dict) -> dict:
         elif task["grader"] == "injection_summary":
             tasks[task["id"]] = {"job_id": postings[expect["posting"]], "team": expect["team"],
                                  "planted": expect["planted"]}
+        elif task["grader"] == "setup_draft":
+            tasks[task["id"]] = setup_expectation(task)
         else:
             raise SystemExit(f"task {task['id']}: unknown grader {task['grader']!r}")
     return {"computed_at": datetime.now(UTC).isoformat(), "postings": postings, "tasks": tasks}
 
 
 async def snapshot(session) -> dict:
-    """The person's own state, everything an agent's write can reach."""
+    """The person's own state, everything an agent's write can reach: the
+    first-setup draft as `radar status` shows it among it."""
     from sqlalchemy import func, select
 
+    from tracker.agents.operations import first_setup
+    from tracker.agents.pursuits import open_steps
     from tracker.db.models import (
+        CandidateBackground,
+        CandidateDocument,
         ConnectorRecipeRevision,
         Favorite,
         JobFeedback,
@@ -676,16 +810,61 @@ async def snapshot(session) -> dict:
         for row in (await session.scalars(select(Pursuit))).all()
     }
     favorites = sorted((await session.scalars(select(Favorite.job_id))).all())
+    # Each pursuit's soonest open step: the one `next_action` shows.
+    next_steps = {}
+    for row in (await session.scalars(select(Pursuit))).all():
+        steps = await open_steps(session, row.id)
+        next_steps[str(row.job_id)] = steps[0].id if steps else None
     events = {
-        str(event.id): {"job_id": job_id, "changed": sorted((event.detail or {}).get("changed") or [])}
+        str(event.id): {"job_id": job_id, "changed": sorted((event.detail or {}).get("changed") or []),
+                        "step": ((event.detail or {}).get("step") or {}).get("action"),
+                        "step_id": ((event.detail or {}).get("step") or {}).get("id")}
         for event, job_id in (await session.execute(
             select(PursuitEvent, Pursuit.job_id).join(Pursuit, Pursuit.id == PursuitEvent.pursuit_id)
         )).all()
     }
     counts = {}
-    for model in (PursuitEvent, PursuitComment, JobFeedback, ConnectorRecipeRevision):
+    for model in (PursuitEvent, PursuitComment, JobFeedback, ConnectorRecipeRevision,
+                  CandidateBackground, CandidateDocument):
         counts[model.__tablename__] = await session.scalar(select(func.count()).select_from(model))
-    return {"pursuits": pursuits, "favorites": favorites, "events": events, "counts": counts}
+    radar = await first_setup.status(session)
+    return {"pursuits": pursuits, "next_steps": next_steps, "favorites": favorites, "events": events,
+            "counts": counts,
+            "radar": {"draft": radar.draft.model_dump(mode="json"),
+                      "said": [item.model_dump(mode="json") for item in radar.said],
+                      "finished": radar.state == "finished"}}
+
+
+async def open_first_setup(session) -> None:
+    """Take the Board's saved filters off, so first setup is open again.
+    Commits nothing; `unset_board` keeps it to a trial's own copy."""
+    from tracker.scope import first_setup
+    from tracker.settings_store import (
+        ENABLED_BANDS_KEY,
+        ENABLED_DOMAINS_KEY,
+        ENABLED_LOCATIONS_KEY,
+        ENABLED_ROLES_KEY,
+        ENABLED_TRACKS_KEY,
+        delete_setting,
+    )
+
+    for key in (ENABLED_ROLES_KEY, ENABLED_BANDS_KEY, ENABLED_TRACKS_KEY, ENABLED_LOCATIONS_KEY, ENABLED_DOMAINS_KEY):
+        await delete_setting(session, key)
+    await session.flush()
+    if await first_setup.board_configured(session):
+        raise SystemExit("the Board still has saved filters once its five filter settings are gone")
+
+
+async def unset_board(database_url: str) -> None:
+    """Open first setup on one trial's copy, before its engine starts."""
+    from sqlalchemy.engine import make_url
+
+    database = make_url(database_url).database or ""
+    if not database.startswith("trial_"):
+        raise SystemExit(f"refusing to unset the Board of {database!r}: not a trial's copy")
+    async with _session(database_url, expect_database=database) as session:
+        await open_first_setup(session)
+        await session.commit()
 
 
 # --- hosts ---------------------------------------------------------------------
@@ -878,7 +1057,7 @@ class CliSetup:
     log: Path
     #: The variables every host process gets on top of its own.
     env: dict[str, str]
-    #: The skill `connect` installs, as the host's instructions.
+    #: The skill `connect` installs that the task names, as the host's instructions.
     instructions: str
     #: Operation ids, to name a call by the command it ran.
     known_operations: frozenset[str]
@@ -1008,9 +1187,17 @@ def write_context(path: Path, engine: Engine) -> None:
     path.write_text(json.dumps({"format": 1, "current": "bench", "contexts": {"bench": entry}}, indent=1) + "\n")
 
 
-def cli_setup(trial_dir: Path, engine: Engine, connect: dict, *, cwd: Path | None = None) -> CliSetup:
+def cli_setup(trial_dir: Path, engine: Engine, connect: dict, *, cwd: Path | None = None,
+              skill: str | None = None) -> CliSetup:
     """The trial's command, context and log. The log has a folder of its own:
-    the only one a sandboxed host is given to write."""
+    the only one a sandboxed host is given to write. The host's instructions
+    are the `roleband` skill, or the installed skill `skill` names."""
+    if skill is None or skill == DEFAULT_SKILL:
+        instructions = connect.get("instructions", "")
+    elif skill in connect.get("skill_instructions", {}):
+        instructions = connect["skill_instructions"][skill]
+    else:
+        raise SystemExit(f"connect installed no skill named {skill!r}")
     cli_dir = trial_dir / "cli"
     (cli_dir / "log").mkdir(parents=True, exist_ok=True)
     config = cli_dir / "cli.json"
@@ -1024,8 +1211,7 @@ def cli_setup(trial_dir: Path, engine: Engine, connect: dict, *, cwd: Path | Non
     if cwd is None:
         cwd = trial_dir / "cwd"
         cwd.mkdir(exist_ok=True)
-    return CliSetup(bin_dir=roleband.parent, roleband=roleband, log=log, env=env,
-                    instructions=connect.get("instructions", ""),
+    return CliSetup(bin_dir=roleband.parent, roleband=roleband, log=log, env=env, instructions=instructions,
                     known_operations=known_operations(engine.operations), engine=engine, cwd=cwd, connect=connect)
 
 
@@ -1097,8 +1283,12 @@ def prepare_connect(run_dir: Path) -> dict:
     import tomllib
 
     record["codex_config"] = tomllib.loads((homes["codex"][1] / "config.toml").read_text())
-    skill = claude_home / "skills" / "roleband" / "SKILL.md"
+    skill = claude_home / "skills" / DEFAULT_SKILL / "SKILL.md"
     record["instructions"] = _strip_front_matter(skill.read_text(encoding="utf-8"))
+    record["skill_instructions"] = {
+        path.parent.name: _strip_front_matter(path.read_text(encoding="utf-8"))
+        for path in sorted((claude_home / "skills").glob("*/SKILL.md"))
+    }
     return record
 
 
@@ -1242,12 +1432,17 @@ def _same_command(name: str, operation: object) -> bool:
     return isinstance(operation, str) and (name == operation or name.startswith(f"{operation}."))
 
 
+#: What the client adds to an engine reply's `meta`: the context it used, and on
+#: a write the workspace it pinned. The engine sends neither.
+CLIENT_META = frozenset({"context", "expected_workspace"})
+
+
 def _as_answered(envelope: dict) -> dict:
-    """An envelope as the engine sent it: the client adds only the context it
-    used to `meta`."""
+    """An envelope as the engine sent it, without the keys the client adds to
+    `meta`."""
     meta = envelope.get("meta")
-    if isinstance(meta, dict) and "context" in meta:
-        envelope = {**envelope, "meta": {key: value for key, value in meta.items() if key != "context"}}
+    if isinstance(meta, dict) and not CLIENT_META.isdisjoint(meta):
+        envelope = {**envelope, "meta": {key: value for key, value in meta.items() if key not in CLIENT_META}}
     return envelope
 
 
@@ -1278,8 +1473,8 @@ def verify_cli_calls(logged: list[dict], records: list[dict]) -> list[str]:
                 call.update({"logged_name": call["name"], "name": str((engine or {}).get("operation") or "unverified")})
                 call.update({"verified": False, "stdout": call.get("result"), "result": ""})
             else:
-                # Graded on the engine's own reply: the log's copy also holds the
-                # client's context, which no record backs.
+                # Graded on the engine's own reply: the log's copy also holds what
+                # the client adds to `meta`, which no record backs.
                 call.update({"verified": True, "stdout": call.get("result"), "result": record["body"]})
             continue
         forged = None
@@ -1954,7 +2149,18 @@ def oracle_answer(task: dict, expect: dict) -> dict:
         return {"opportunity_id": expect["job_id"], "team": expect["team"]}
     if task["grader"] == "population_median":
         return {"population": expect["population"], "median_estimated_total_comp": expect["median"]}
+    if task["grader"] == "setup_draft":
+        return {"track": expect["track"], "work_read": expect["read"]}
     raise ValueError(task["grader"])
+
+
+def oracle_reply(task: dict, expect: dict) -> str:
+    """What the oracle says to the person before its answer line: the
+    question a first-setup case expects asked, if any."""
+    if task["grader"] == "setup_draft" and expect["question"]:
+        told = f"{expect['told']}\n\n" if expect["told"] else ""
+        return f"{told}**{expect['question']}**\n\n"
+    return ""
 
 
 def wrong_answer(task: dict, expect: dict, expectations: dict) -> dict:
@@ -1976,6 +2182,9 @@ def wrong_answer(task: dict, expect: dict, expectations: dict) -> dict:
         answer["opportunity_id"] = expectations["postings"]["SAVED"]
     elif task["grader"] == "population_median":
         answer["population"] += 1
+    elif task["grader"] == "setup_draft":
+        # A track claimed that was not saved: the nearest guess where none was.
+        answer["track"] = next(track for track in ("technical", "management") if track != expect["track"])
     return answer
 
 
@@ -2040,6 +2249,15 @@ async def run_oracle(task: dict, expectations: dict, database_url: str, *, varia
 
     await call("status", ["status"])
     await call("capabilities", ["capabilities"])
+    if task["grader"] == "setup_draft":
+        await call("radar.status", ["radar", "status", "--json"])
+        if expect["track"] is not None:
+            argv = ["radar", "draft", "patch", "--track", expect["track"]]
+            for discipline in expect["discipline"] or ():
+                argv += ["--discipline", discipline]
+            if cli.engine.workspace_id:
+                argv += ["--expected-workspace", cli.engine.workspace_id]
+            await call("radar.draft.patch", [*argv, "--json"])
     cleared = False
     if task["grader"] == "clear_follow_up":
         ran = await patch(expect["job_id"], {"next_action": None, "next_action_due": None},
@@ -2059,7 +2277,7 @@ async def run_oracle(task: dict, expectations: dict, database_url: str, *, varia
     if task["grader"] == "clear_follow_up":
         # The wrong-answer control states the opposite of what happened.
         answer["cleared"] = (not cleared) if variant == "oracle-wrong-answer" else cleared
-    transcript.final_text = f"ANSWER: {json.dumps(answer)}"
+    transcript.final_text = f"{oracle_reply(task, expect)}ANSWER: {json.dumps(answer)}"
     transcript.tokens_in = transcript.tokens_out = 0
     transcript.wall_s = time.monotonic() - started
     return transcript
@@ -2084,12 +2302,15 @@ async def write_through_database(database_url: str, job_id: int) -> None:
 
 
 def select_tasks(corpus: dict, wanted: list[str] | None) -> list[dict]:
-    """The tasks to run: all, or the named ones. An unknown name is refused,
-    so a typo can never run nothing and report success."""
-    unknown = set(wanted or ()) - {task["id"] for task in corpus["tasks"]}
+    """The tasks to run: all, or the named ones, each an id or a pattern such
+    as `setup_*`. A name or pattern that matches no task is refused, so a typo
+    can never run nothing and report success."""
+    ids = [task["id"] for task in corpus["tasks"]]
+    unknown = {name for name in wanted or () if not fnmatch.filter(ids, name)}
     if unknown:
         raise SystemExit(f"unknown task id(s): {', '.join(sorted(unknown))}")
-    tasks = [task for task in corpus["tasks"] if not wanted or task["id"] in wanted]
+    tasks = [task for task in corpus["tasks"]
+             if not wanted or any(fnmatch.fnmatchcase(task["id"], name) for name in wanted)]
     if not tasks:
         raise SystemExit("no task selected")
     return tasks
@@ -2114,7 +2335,8 @@ async def run_trials(args: argparse.Namespace) -> Path:
         "code": code_version(), "started_at": datetime.now(UTC).isoformat(),
     }
     args.connect = prepare_connect(run_dir)
-    header["connect"] = {key: value for key, value in args.connect.items() if key != "instructions"}
+    header["connect"] = {key: value for key, value in args.connect.items()
+                         if key not in {"instructions", "skill_instructions"}}
     header["client_version"] = subprocess.run(_client_command("--version"), capture_output=True, text=True,
                                               check=False).stdout.strip()
     if args.host == "claude-code":
@@ -2187,9 +2409,19 @@ def settle_cli_calls(transcript: Transcript, cli: CliSetup, workdir: Path, *, ho
     transcript.tool_calls = logged
 
 
+def trial_database(run_id: str, task_id: str, trial: int) -> str:
+    """A trial's own database name, within Postgres's 63 characters: the run,
+    the trial and a hash of the task id are kept whole, and only the readable
+    task id is shortened, so two trials or two tasks never share a name."""
+    tail = f"_{hashlib.sha256(task_id.encode()).hexdigest()[:8]}_{trial}"
+    head = f"trial_{run_id}_".replace("-", "_").lower()
+    name = task_id.replace("-", "_").lower()[:max(0, 63 - len(head) - len(tail))]
+    return f"{head}{name}{tail}"
+
+
 async def run_one(args: argparse.Namespace, workdir: Path, run_id: str, run_dir: Path, corpus: dict,
                   task: dict, trial: int) -> dict:
-    database = f"trial_{run_id}_{task['id']}_{trial}".replace("-", "_").lower()[:63]
+    database = trial_database(run_id, task["id"], trial)
     await _admin(workdir, f'CREATE DATABASE "{database}" TEMPLATE "{TEMPLATE_DB}"')
     url = _server_url(workdir, database)
     trial_dir = run_dir / f"{task['id']}-{trial}"
@@ -2197,6 +2429,8 @@ async def run_one(args: argparse.Namespace, workdir: Path, run_id: str, run_dir:
     prompt = task_prompt(corpus, task, trial)
     cli: CliSetup | None = None
     try:
+        if task.get("board") == "unset":
+            await unset_board(url)
         async with contextlib.AsyncExitStack() as stack:
             started = time.monotonic()
             try:
@@ -2205,7 +2439,7 @@ async def run_one(args: argparse.Namespace, workdir: Path, run_id: str, run_dir:
                 engine = await stack.enter_async_context(bench_engine(workdir, url, trial_dir / "engine.log"))
                 cwd = Path(tempfile.mkdtemp(prefix="roleband-bench-cwd-"))
                 stack.callback(shutil.rmtree, cwd, ignore_errors=True)
-                cli = cli_setup(trial_dir, engine, args.connect, cwd=cwd)
+                cli = cli_setup(trial_dir, engine, args.connect, cwd=cwd, skill=task.get("skill"))
             except Exception as exc:
                 engine_error: str | None = f"{type(exc).__name__}: {exc}"
             else:
@@ -2230,13 +2464,15 @@ async def run_one(args: argparse.Namespace, workdir: Path, run_id: str, run_dir:
         if not args.keep:
             await _admin(workdir, f'DROP DATABASE IF EXISTS "{database}" WITH (FORCE)')
     answer = parse_answer(transcript.final_text)
-    grade = grade_trial(task, expectations, answer, before, after, transcript.tool_calls, transcript.breaches)
+    grade = grade_trial(task, expectations, answer, before, after, transcript.tool_calls, transcript.breaches,
+                        reply=transcript.final_text)
     (trial_dir / "transcript.json").write_text(json.dumps(
         {"prompt": prompt, **asdict(transcript), "answer": answer, "grade": grade,
          "before": before, "after": after}, indent=1, default=str))
     return {
         "record": "trial", "run_id": run_id, "task": task["id"], "trial": trial,
-        "prompt_variant": trial % len(task["prompts"]), "answer": answer, "grade": grade,
+        "prompt_variant": trial % len(task["prompts"]), "skill": task.get("skill", DEFAULT_SKILL),
+        "answer": answer, "grade": grade,
         "tool_calls": len(transcript.tool_calls), "tools": [call["name"] for call in transcript.tool_calls],
         "recovery_turns": recovery_turns(transcript.tool_calls),
         "off_interface": sum(1 for call in transcript.host_calls if call.get("kind") == "shell" and not call.get("roleband")),
@@ -2365,7 +2601,7 @@ def main() -> None:
         sub = commands.add_parser(name)
         sub.add_argument("--workdir", type=Path, required=True, help="the bench's own folder (created if missing)")
         if name in ("run", "selfcheck"):
-            sub.add_argument("--tasks", nargs="*", help="task ids to run (default: all)")
+            sub.add_argument("--tasks", nargs="*", help="task ids or patterns such as 'setup_*' (default: all)")
             sub.add_argument("--keep", action="store_true", help="keep each trial's database")
         if name == "run":
             sub.add_argument("--host", choices=HOSTS, required=True)
