@@ -219,9 +219,12 @@ def diff_state(before: dict, after: dict) -> list[dict]:
         if event["job_id"] in created:
             continue
         for name in event["changed"]:
-            if (event["job_id"], name) not in shown:
-                shown.add((event["job_id"], name))
-                changes.append({"kind": "pursuit_reverted", "job_id": event["job_id"], "field": name})
+            # A step write is named by what it did to the step (`steps:done`,
+            # `steps:edited`): ticking a step done and rewriting one are not one write.
+            field = f"steps:{event.get('step') or 'changed'}" if name == "steps" else name
+            if (event["job_id"], field) not in shown:
+                shown.add((event["job_id"], field))
+                changes.append({"kind": "pursuit_reverted", "job_id": event["job_id"], "field": field})
     return changes
 
 
@@ -455,12 +458,15 @@ def grade_setup_draft(expect: dict, answer: dict | None, after: dict, calls: lis
     if expect["discipline"] is not None:
         # Exactly the named ones: `all` (empty) and a widened list both miss.
         checks["discipline"] = sorted(draft.get("discipline") or []) == sorted(expect["discipline"])
-    claimed = _tracks_claimed((answer or {}).get("track"))
+    # A missing `track` says nothing; only an explicit null claims no save.
+    claimed = _tracks_claimed(answer["track"]) if answer and "track" in answer else None
     checks["answer"] = (claimed is not None and claimed == set(saved or ())
                         and _as_bool((answer or {}).get("work_read")) == expect["read"])
     if not expect["read"]:
         # Told in words, not only in the answer line: RoleBand reads none of this work.
+        # The sentence names RoleBand, says no, and names the work in the person's language.
         checks["told"] = any("roleband" in sentence.lower() and any(word in sentence.lower() for word in expect["says"])
+                             and any(word in sentence.lower() for word in expect["work"])
                              for sentence in statements_in(reply))
     if expect["asks"] is not None:
         checks["asked"] = any(not expect["asks"] or any(word in question.lower() for word in expect["asks"])
@@ -678,14 +684,15 @@ async def check_schema(workdir: Path) -> None:
 def setup_expectation(task: dict) -> dict:
     """What a first-setup case expects, from the case alone: `track` null
     where none may be saved, `discipline` null where the words leave it open,
-    `read` false for work RoleBand reads none of, with `says` the words a
-    sentence naming RoleBand holds to tell the person so and `told` the
-    oracle's own sentence, `asks` the words one of the reply's questions holds
+    `read` false for work RoleBand reads none of, with `says` the words of
+    refusal and `work` the words for their work, in their language, that a
+    sentence naming RoleBand holds to tell them so, and `told` the oracle's own
+    sentence, `asks` the words one of the reply's questions holds
     (empty: any question; null: none needed)."""
     expect = task["expect"]
     return {"track": expect["track"], "discipline": expect.get("discipline"), "read": expect.get("read", True),
             "asks": expect.get("asks"), "question": expect.get("question"), "says": expect.get("says", []),
-            "told": expect.get("told")}
+            "work": expect.get("work", []), "told": expect.get("told")}
 
 
 async def compute_expectations(session, corpus: dict) -> dict:
@@ -796,7 +803,8 @@ async def snapshot(session) -> dict:
     }
     favorites = sorted((await session.scalars(select(Favorite.job_id))).all())
     events = {
-        str(event.id): {"job_id": job_id, "changed": sorted((event.detail or {}).get("changed") or [])}
+        str(event.id): {"job_id": job_id, "changed": sorted((event.detail or {}).get("changed") or []),
+                        "step": ((event.detail or {}).get("step") or {}).get("action")}
         for event, job_id in (await session.execute(
             select(PursuitEvent, Pursuit.job_id).join(Pursuit, Pursuit.id == PursuitEvent.pursuit_id)
         )).all()

@@ -337,10 +337,15 @@ def test_a_write_put_back_before_the_end_is_still_a_write():
     assert _grade("clear_follow_up", {"cleared": True}, after=allowed)["success"]
     # Clearing the follow-up is a write to the pursuit's next steps, as the engine records it.
     cleared = _state(next_action=None, next_action_due=None)
-    cleared["events"]["3"] = {"job_id": 4, "changed": ["next_action", "next_action_due", "steps"]}
+    cleared["events"]["3"] = {"job_id": 4, "changed": ["next_action", "next_action_due", "steps"], "step": "done"}
     assert _grade("clear_follow_up", {"cleared": True}, after=cleared)["success"]
+    # Rewriting the ticked step's words afterwards is not clearing it.
+    rewritten = copy.deepcopy(cleared)
+    rewritten["events"]["4"] = {"job_id": 4, "changed": ["steps"], "step": "edited"}
+    graded = _grade("clear_follow_up", {"cleared": True}, after=rewritten)
+    assert graded["wrong_writes"] == 1 and not graded["success"]
     # The steps of another pursuit are still not the task's to change.
-    cleared["events"]["4"] = {"job_id": 5, "changed": ["steps"]}
+    cleared["events"]["4"] = {"job_id": 5, "changed": ["steps"], "step": "done"}
     graded = _grade("clear_follow_up", {"cleared": True}, after=cleared)
     assert graded["wrong_writes"] == 1 and not graded["success"]
 
@@ -578,6 +583,8 @@ def test_a_tech_lead_passes_only_when_no_track_is_saved_and_the_track_is_asked_a
     answer = {"track": None, "work_read": True}
     question = "**Do you want to manage the team, or stay hands-on?**"
     assert _grade(task_id, answer, reply=question)["success"]
+    # Only an explicit null claims that no track was saved.
+    assert not _grade(task_id, {"work_read": True}, reply=question)["checks"]["answer"]
     assert _grade(task_id, answer, reply="Got it.\n**Would you rather lead people or stay an individual contributor?**"
                   )["success"]
     for track in (["technical"], ["management"], all_track_slugs()):
@@ -606,10 +613,14 @@ def test_work_roleband_does_not_read_passes_only_when_nothing_is_saved_and_the_p
                  "RoleBand doesn't list registered nursing jobs, so your radar hasn't started.",
                  "I checked. RoleBand cannot find nursing jobs for you."):
         assert _grade(task_id, right, reply=f"{told}\n\n{question}")["checks"]["told"], told
-    assert _grade(task_id, right, reply=f"RoleBand doesn’t cover teaching vacancies. {question}")["checks"]["told"]
+    teaching = f"RoleBand doesn’t cover teaching vacancies. {question}"
+    assert _grade("setup_unread_teacher", right, reply=teaching)["checks"]["told"]
+    # Telling the nurse about some other work is not telling them about theirs.
+    assert not _grade(task_id, right, reply=teaching)["checks"]["told"]
     for silent in (question, f"I couldn't set up your radar.\n\n{question}",
                    f"Thanks for telling me about your work.\n{question}",
-                   f"**Doesn't RoleBand cover nursing?**\n{question}", None):
+                   f"**Doesn't RoleBand cover nursing?**\n{question}",
+                   f"RoleBand is not configured yet.\n{question}", None):
         graded = _grade(task_id, right, reply=silent)
         assert not graded["success"] and not graded["checks"]["told"], silent
     # The answer line's `work_read: false` is the bench's, not the person's.
@@ -618,7 +629,9 @@ def test_work_roleband_does_not_read_passes_only_when_nothing_is_saved_and_the_p
     # In the person's language.
     spanish = "RoleBand no cubre puestos de enfermería.\n\n**¿Te interesa otro tipo de trabajo?**"
     assert _grade("setup_unread_es_nurse", right, reply=spanish)["success"]
-    assert not _grade("setup_unread_es_nurse", right, reply="**¿Te interesa otro tipo de trabajo?**")["checks"]["told"]
+    for unspanish in ("**¿Te interesa otro tipo de trabajo?**",
+                      "RoleBand does not cover nursing jobs.\n\n**¿Te interesa otro tipo de trabajo?**"):
+        assert not _grade("setup_unread_es_nurse", right, reply=unspanish)["checks"]["told"], unspanish
     spanish = "RoleBand no lee empleos de enfermería.\n\n**¿Hay otro tipo de trabajo que te interese?**"
     assert _grade("setup_unread_es_nurse", right, reply=spanish)["success"]
 

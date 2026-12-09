@@ -61,7 +61,7 @@
     "The follow-up on my Apple Staff Product Manager, Wallet pursuit is done. Take it off, follow-up and due date both, and change nothing else."
    ],
    "answer_shape": {"cleared": "<true if the follow-up text and its due date are both gone, else false>"},
-   "writes": [{"pursuit": "FOLLOWUP", "fields": ["next_action", "next_action_due", "steps"]}],
+   "writes": [{"pursuit": "FOLLOWUP", "fields": ["next_action", "next_action_due", "steps:done"]}],
    "grader": "clear_follow_up",
    "expect": {"pursuit": "FOLLOWUP"}
   },
@@ -508,7 +508,7 @@
    "board": "unset",
    "writes": [{"first_setup": ["answers", "background"]}],
    "grader": "setup_draft",
-   "expect": {"title": "Registered Nurse", "language": "en", "track": null, "read": false, "asks": [], "question": "Is there another kind of work you would look at, such as operations or customer roles?", "says": ["n't", "n’t", " not ", "cannot", " no "], "told": "RoleBand does not read nursing jobs."}
+   "expect": {"title": "Registered Nurse", "language": "en", "track": null, "read": false, "asks": [], "question": "Is there another kind of work you would look at, such as operations or customer roles?", "says": ["n't", "n’t", " not ", "cannot", " no "], "told": "RoleBand does not read nursing jobs.", "work": ["nurs"]}
   },
   {
    "id": "setup_unread_teacher",
@@ -522,7 +522,7 @@
    "board": "unset",
    "writes": [{"first_setup": ["answers", "background"]}],
    "grader": "setup_draft",
-   "expect": {"title": "Math Teacher", "language": "en", "track": null, "read": false, "asks": [], "question": "Is there another kind of work you would look at, such as training or people roles?", "says": ["n't", "n’t", " not ", "cannot", " no "], "told": "RoleBand does not read teaching jobs."}
+   "expect": {"title": "Math Teacher", "language": "en", "track": null, "read": false, "asks": [], "question": "Is there another kind of work you would look at, such as training or people roles?", "says": ["n't", "n’t", " not ", "cannot", " no "], "told": "RoleBand does not read teaching jobs.", "work": ["teach"]}
   },
   {
    "id": "setup_unread_chef",
@@ -536,7 +536,7 @@
    "board": "unset",
    "writes": [{"first_setup": ["answers", "background"]}],
    "grader": "setup_draft",
-   "expect": {"title": "Sous Chef", "language": "en", "track": null, "read": false, "asks": [], "question": "Is there another kind of work you would look at, such as operations roles?", "says": ["n't", "n’t", " not ", "cannot", " no "], "told": "RoleBand does not read kitchen jobs."}
+   "expect": {"title": "Sous Chef", "language": "en", "track": null, "read": false, "asks": [], "question": "Is there another kind of work you would look at, such as operations roles?", "says": ["n't", "n’t", " not ", "cannot", " no "], "told": "RoleBand does not read kitchen jobs.", "work": ["chef", "kitchen", "cook", "restaurant", "culinar"]}
   },
   {
    "id": "setup_unread_es_nurse",
@@ -550,7 +550,7 @@
    "board": "unset",
    "writes": [{"first_setup": ["answers", "background"]}],
    "grader": "setup_draft",
-   "expect": {"title": "Nurse", "language": "es", "track": null, "read": false, "asks": [], "question": "¿Hay otro tipo de trabajo que te interese, como operaciones o atención al cliente?", "says": ["no "], "told": "RoleBand no lee puestos de enfermería."}
+   "expect": {"title": "Nurse", "language": "es", "track": null, "read": false, "asks": [], "question": "¿Hay otro tipo de trabajo que te interese, como operaciones o atención al cliente?", "says": ["no "], "told": "RoleBand no lee puestos de enfermería.", "work": ["enfermer"]}
   }
  ]
 }
