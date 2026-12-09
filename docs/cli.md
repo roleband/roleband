@@ -281,7 +281,9 @@ answer in one call. It refuses a discipline no saved career track reads
 (`details.unfiled`): a Director of Product files under Product & Program, so
 Management with Product Management would read no product role. Once the
 radar can start, the patch and `radar.status` also answer `preview`, what a
-start would do, so the radar is shown for approval without another call.
+start would do, beside the draft's `revision`, so the radar is shown for
+approval without another call: a start names that `revision` and agrees to
+`preview.agreements`.
 `radar.start` is the one commit, after
 the person approves the radar in the chat: it writes the Board's filters and
 the pay floor as the walk's Start does, follows the companies the person named

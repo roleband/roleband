@@ -447,7 +447,7 @@ async def status_of(session: AsyncSession, draft: Draft | None = None, *, previe
         said=[SaidView(about=item.about, text=item.text) for item in draft.said],
         can_start=can_start,
         revision=draft.revision(),
-        preview=(await _start_plan(session, draft)).preview if preview and can_start else None,
+        preview=(await _start_plan(session, draft, seed=False)).preview if preview and can_start else None,
         next_actions=(
             [NextAction(operation="picks.status")] if finished
             else [NextAction(operation=RADAR_START.id, arguments={"dry_run": True})] if can_start
@@ -799,11 +799,12 @@ class StartOutcome:
 
 
 async def _named_needs(
-    session: AsyncSession, slugs: list[str],
+    session: AsyncSession, slugs: list[str], *, seed: bool = True,
 ) -> tuple[dict[str, TrackedCompany], list[NamedCompany], dict[str, str]]:
     """The roster, each named company with whether it needs agreeing to, and
-    the agreement text of each that does."""
-    await ensure_builtins(session)
+    the agreement text of each that does. `seed` as `following.plan_set`."""
+    if seed:
+        await ensure_builtins(session)
     tracked = {row.slug: row for row in await get_tracked_companies(session)}
     named: list[NamedCompany] = []
     texts: dict[str, str] = {}
@@ -829,11 +830,13 @@ class _StartPlan:
     preview: StartPreview
 
 
-async def _start_plan(session: AsyncSession, draft: Draft) -> _StartPlan:
-    """What starting from `draft` would follow and ask the person to agree to."""
+async def _start_plan(session: AsyncSession, draft: Draft, *, seed: bool = True) -> _StartPlan:
+    """What starting from `draft` would follow and ask the person to agree to.
+    `seed` false plans on the roster as stored, for the status's preview,
+    which writes nothing."""
     companies = draft.companies or store.Companies()
-    tracked, named, named_texts = await _named_needs(session, list(companies.named))
-    _, plan = await following.plan_set(session, companies.set)
+    tracked, named, named_texts = await _named_needs(session, list(companies.named), seed=seed)
+    _, plan = await following.plan_set(session, companies.set, seed=seed)
     needed = [*([plan.agreement] if plan.agreement else []), *named_texts.values()]
     following_now = int(await session.scalar(
         select(func.count()).select_from(TrackedCompany).where(TrackedCompany.enabled.is_(True))

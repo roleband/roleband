@@ -106,12 +106,14 @@ Either way you build a reading of their work: `current`, `history` (up to six),
 `languages`, `gaps`, leaving out what you do not know. Top picks keeps it, so
 it never asks about their work again. `current` is an object with `title`,
 `employer`, `since` and `level`, and each role in `history` one with `title`,
-`employer`, `years` and `line`; `years` is a number, `scope` one sentence, and
-the rest are lists of short phrases. The reading takes no other field.
+`employer`, `years` and `line`, where `years` is the span in words, such as
+`"2019–2023"`. The reading's own `years` is a number, their years of work in
+all; `scope` is one sentence, and the rest are lists of short phrases. The
+reading takes no other field.
 
 - **Their own words.** Save the reading and the answers they settle side by
   side, without showing either:
-  `echo '{"reading": {"current": {"title": "Senior Data Engineer"}, "strengths": ["Airflow", "dbt"]}, "source": "spoken"}' | roleband background set --input - --expected-workspace WORKSPACE --idempotency-key KEY --json`.
+  `echo '{"reading": {"current": {"title": "Senior Data Engineer"}, "history": [{"title": "Data Engineer", "years": "2019–2023"}], "years": 8, "strengths": ["Airflow", "dbt"]}, "source": "spoken"}' | roleband background set --input - --expected-workspace WORKSPACE --idempotency-key KEY --json`.
   It is not confirmed: top picks shows it to them before it relies on it.
 - **A CV.** Store it with
   `roleband background add-document --file PATH --expected-workspace WORKSPACE --idempotency-key KEY --json`,

@@ -27,7 +27,8 @@ from typing import Any
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import select, text
+from sqlalchemy import event, select, text
+from sqlalchemy.engine import Engine
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from tests.barriers import until_waiting
@@ -460,9 +461,9 @@ async def test_two_starts_at_once_set_the_radar_once(engine, api_client, db_sess
     meet = _Meet(db_session.bind)
     real = first_setup_ops._named_needs
 
-    async def named_needs(session, slugs):
+    async def named_needs(session, slugs, **kwargs):
         await meet()
-        return await real(session, slugs)
+        return await real(session, slugs, **kwargs)
 
     monkeypatch.setattr(first_setup_ops, "_named_needs", named_needs)
     answers = await asyncio.gather(_start(api_client), _start(api_client))
@@ -561,6 +562,37 @@ async def test_the_save_that_completes_the_radar_answers_what_starting_would_do(
     ))
     assert started["started"] is True and started["following"] == saved["preview"]["following"]
     assert await _followed(db_session, WALLED)
+
+
+async def test_the_status_preview_writes_nothing_to_the_roster(engine, api_client, db_session):
+    """`radar.status` is a read: the preview plans on the roster as stored,
+    and leaves seeding the built-in companies to startup and the writes."""
+    await _deciding(api_client)
+    _data(*await _patch(api_client, companies=[WALLED], company_set="listed"))
+    statements: list[str] = []
+
+    def record(_conn, _cursor, statement, *_args) -> None:
+        statements.append(statement)
+
+    event.listen(Engine, "before_cursor_execute", record)
+    try:
+        status = await _status(api_client)
+    finally:
+        event.remove(Engine, "before_cursor_execute", record)
+    assert status["preview"] is not None and status["preview"]["agreements"]
+    written = [statement for statement in statements
+               if re.match(r"\s*(INSERT|UPDATE|DELETE) ", statement, re.IGNORECASE)
+               and "tracked_compan" in statement]
+    assert written == []
+    # A patch that names a company, a write, still seeds them.
+    statements.clear()
+    event.listen(Engine, "before_cursor_execute", record)
+    try:
+        _data(*await _patch(api_client, companies=["stripe"]))
+    finally:
+        event.remove(Engine, "before_cursor_execute", record)
+    assert any(re.match(r"\s*INSERT ", statement, re.IGNORECASE) and "tracked_compan" in statement
+               for statement in statements)
 
 
 async def test_the_preview_names_no_company_while_postings_are_not_shared(engine, api_client, db_session):

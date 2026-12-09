@@ -155,6 +155,11 @@ def test_the_reading_the_file_shows_is_one_background_set_takes():
     assert shown and all(data["reading"] for data in shown)
     for data in shown:
         BackgroundSetInput.model_validate(data)
+    # Both kinds of `years` are shown: the reading's a number, a role's a span in words.
+    assert any(data["reading"].get("history") and "years" in data["reading"] for data in shown)
+    with pytest.raises(ValueError):
+        BackgroundSetInput.model_validate({"reading": {"history": [{"title": "Engineer", "years": 3}]},
+                                           "source": "spoken"})
     with pytest.raises(ValueError):
         BackgroundSetInput.model_validate({"reading": {"current": "Senior Data Engineer"}, "source": "spoken"})
     with pytest.raises(ValueError):
