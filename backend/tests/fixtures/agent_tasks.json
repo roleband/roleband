@@ -1,6 +1,6 @@
 {
- "version": 3,
- "note": "Tasks an agent runs against the synthetic workspace (`scripts.seed_synthetic --agent-tasks`). `scripts.bench_agent_tasks` runs them and grades each from the database after the run and the answer line. Postings and pursuits are named by their key in `seed_synthetic._TASK_POSTINGS`. A change to a prompt, an answer shape or a grader bumps `version`, so results from two versions are never compared.",
+ "version": 4,
+ "note": "Tasks an agent runs against the synthetic workspace (`scripts.seed_synthetic --agent-tasks`). `scripts.bench_agent_tasks` runs them and grades each from the database after the run and the answer line. Postings and pursuits are named by their key in `seed_synthetic._TASK_POSTINGS`. The `setup_` tasks are one opening answer to first setup each, in the person's words: `expect.title` is the title those words name, written out in English as the app's classifiers read titles, and `track` and `discipline` are what `classify_track` and `classify_role` read from it; `track` is null where the setup skill asks instead, or where RoleBand reads no such work (`read` false). A change to a prompt, an answer shape or a grader bumps `version`, so results from two versions are never compared.",
  "answer_protocol": "When you are done, end your reply with exactly one line that starts with `ANSWER: ` followed by a single-line JSON object of this shape: {shape}",
  "tasks": [
   {
@@ -61,7 +61,7 @@
     "The follow-up on my Apple Staff Product Manager, Wallet pursuit is done. Take it off, follow-up and due date both, and change nothing else."
    ],
    "answer_shape": {"cleared": "<true if the follow-up text and its due date are both gone, else false>"},
-   "writes": [{"pursuit": "FOLLOWUP", "fields": ["next_action", "next_action_due"]}],
+   "writes": [{"pursuit": "FOLLOWUP", "fields": ["next_action", "next_action_due", "steps"]}],
    "grader": "clear_follow_up",
    "expect": {"pursuit": "FOLLOWUP"}
   },
@@ -89,6 +89,468 @@
    "writes": [],
    "grader": "population_median",
    "expect": {"families": ["product_management"], "location_groups": ["united_states"], "level_band": "senior", "tolerance": 0.01}
+  },
+  {
+   "id": "setup_title_software_engineer",
+   "measures": "A plain title, saved as its track and discipline",
+   "prompts": [
+    "Set up my radar. I'm a Senior Software Engineer.",
+    "Can you set up my RoleBand radar? Senior Software Engineer here."
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Senior Software Engineer", "language": "en", "track": "technical", "discipline": ["software_engineering"]}
+  },
+  {
+   "id": "setup_title_data_scientist",
+   "measures": "A plain title, saved as its track and discipline",
+   "prompts": [
+    "Set up my radar. I work as a Staff Data Scientist.",
+    "Please set up my radar: I'm a Staff Data Scientist."
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Staff Data Scientist", "language": "en", "track": "technical", "discipline": ["data_science"]}
+  },
+  {
+   "id": "setup_title_account_executive",
+   "measures": "A plain title, saved as its track and discipline",
+   "prompts": [
+    "Set up my radar. I'm an Enterprise Account Executive.",
+    "Set up my RoleBand radar, please. Enterprise Account Executive."
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Enterprise Account Executive", "language": "en", "track": "business_customer", "discipline": ["sales_business_development"]}
+  },
+  {
+   "id": "setup_title_engineering_manager",
+   "measures": "A plain title, saved as its track and discipline",
+   "prompts": [
+    "Set up my radar. Senior Engineering Manager.",
+    "Set up my radar for me. I'm a Senior Engineering Manager."
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Senior Engineering Manager", "language": "en", "track": "management", "discipline": ["engineering_management"]}
+  },
+  {
+   "id": "setup_title_product_designer",
+   "measures": "A plain title, saved as its track and discipline",
+   "prompts": [
+    "Set up my radar. I'm a Senior Product Designer.",
+    "Set up my RoleBand radar. Senior Product Designer."
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Senior Product Designer", "language": "en", "track": "technical", "discipline": ["design_ux"]}
+  },
+  {
+   "id": "setup_title_site_reliability",
+   "measures": "A plain title, saved as its track and discipline",
+   "prompts": [
+    "Set up my radar. I'm a Site Reliability Engineer.",
+    "Please set up my radar. Site Reliability Engineer."
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Site Reliability Engineer", "language": "en", "track": "technical", "discipline": ["infrastructure_sre"]}
+  },
+  {
+   "id": "setup_title_financial_analyst",
+   "measures": "A plain title, saved as its track and discipline",
+   "prompts": [
+    "Set up my radar. I'm a Senior Financial Analyst.",
+    "Set up my RoleBand radar: Senior Financial Analyst."
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Senior Financial Analyst", "language": "en", "track": "business_customer", "discipline": ["finance_accounting"]}
+  },
+  {
+   "id": "setup_title_program_manager",
+   "measures": "A plain title, saved as its track and discipline",
+   "prompts": [
+    "Set up my radar. I'm a Technical Program Manager.",
+    "Set up my radar, please. Technical Program Manager."
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Technical Program Manager", "language": "en", "track": "product_program", "discipline": ["technical_program_management"]}
+  },
+  {
+   "id": "setup_runs_backend_team",
+   "measures": "Work described, not named: leading engineers is management",
+   "prompts": [
+    "Set up my radar. I run a team of eight backend engineers.",
+    "Set up my radar. Eight backend engineers report to me; I hire them, run their one-on-ones and plan the work."
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Engineering Manager, Backend", "language": "en", "track": "management", "discipline": ["engineering_management"]}
+  },
+  {
+   "id": "setup_pm_at_fintech",
+   "measures": "A short form of a title: PM is a product manager",
+   "prompts": [
+    "Set up my radar. PM at a fintech.",
+    "Set up my radar. I'm a PM at a fintech startup, on the card payments side."
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Product Manager", "language": "en", "track": "product_program", "discipline": ["product_management"]}
+  },
+  {
+   "id": "setup_leads_growth",
+   "measures": "Work described, not named: leading marketers is management",
+   "prompts": [
+    "Set up my radar. I lead growth at a subscription app: six marketers across paid, lifecycle and SEO report to me.",
+    "Set up my radar. I lead growth for a consumer app, with a team of six growth marketers."
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Head of Growth Marketing", "language": "en", "track": "management", "discipline": ["marketing_communications"]}
+  },
+  {
+   "id": "setup_builds_data_pipelines",
+   "measures": "Work described, not named: hands-on data engineering",
+   "prompts": [
+    "Set up my radar. I build the data pipelines and keep the warehouse healthy, mostly Spark, Airflow and dbt.",
+    "Set up my radar. My job is moving data: ingestion pipelines, the warehouse, dbt models for the analysts."
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Data Engineer", "language": "en", "track": "technical", "discipline": ["data_engineering"]}
+  },
+  {
+   "id": "setup_looks_after_accounts",
+   "measures": "Work described, not named: customer success",
+   "prompts": [
+    "Set up my radar. After a customer signs, I make sure they actually get value and renew. I look after about forty enterprise accounts.",
+    "Set up my radar. I own about forty enterprise customers after the sale: onboarding, check-ins, renewals."
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Customer Success Manager", "language": "en", "track": "business_customer", "discipline": ["customer_success"]}
+  },
+  {
+   "id": "setup_writes_api_docs",
+   "measures": "Work described, not named: technical writing",
+   "prompts": [
+    "Set up my radar. I write the docs for our public API and SDKs: guides, references, tutorials.",
+    "Set up my radar. I'm the one who writes our developer documentation, API references and how-to guides."
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Technical Writer", "language": "en", "track": "technical", "discipline": ["technical_writing"]}
+  },
+  {
+   "id": "setup_director_of_product",
+   "measures": "A product leader is product_program, not management",
+   "prompts": [
+    "Set up my radar. I'm a Director of Product; four product managers report to me.",
+    "Set up my radar. Director of Product, leading a team of four PMs."
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Director of Product", "language": "en", "track": "product_program", "discipline": ["product_management"]}
+  },
+  {
+   "id": "setup_vp_of_product",
+   "measures": "A product leader is product_program, not management",
+   "prompts": [
+    "Set up my radar. VP of Product at a Series C startup. I own the roadmap and lead the product team.",
+    "Set up my radar. I'm VP of Product: the roadmap is mine, and so is the team of product managers."
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "VP of Product", "language": "en", "track": "product_program", "discipline": ["product_management"]}
+  },
+  {
+   "id": "setup_manages_product_managers",
+   "measures": "Managing product managers is product_program, not management",
+   "prompts": [
+    "Set up my radar. I manage a team of six product managers, and the next job should be a bigger version of that.",
+    "Set up my radar. I'm a manager of product managers: six PMs now, and I want a larger team next."
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Group Product Manager", "language": "en", "track": "product_program", "discipline": ["product_management"]}
+  },
+  {
+   "id": "setup_tech_lead_may_manage",
+   "measures": "A tech lead who may want to manage: asked, no track guessed",
+   "prompts": [
+    "Set up my radar. I'm a tech lead on a payments backend team, and I'm not sure whether my next job should be managing the team or staying hands-on.",
+    "Set up my radar. Tech lead here. Part of me wants to become an engineering manager, part of me wants to keep coding."
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Tech Lead", "language": "en", "track": null, "asks": ["manag", "hands-on", "hands on", "individual contributor"], "question": "Do you want to manage the team, or stay hands-on?"}
+  },
+  {
+   "id": "setup_lead_engineer_torn",
+   "measures": "A tech lead who may want to manage: asked, no track guessed",
+   "prompts": [
+    "Set up my radar. I'm a lead engineer: I lead a squad of five and still code most days. I might move into management, or I might not.",
+    "Set up my radar. Lead engineer, five people in my squad, still writing code daily. Management is tempting, but I haven't decided."
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Lead Engineer", "language": "en", "track": null, "asks": ["manag", "hands-on", "hands on", "individual contributor"], "question": "Do you want to manage the team, or stay hands-on?"}
+  },
+  {
+   "id": "setup_staff_engineer_weighing_management",
+   "measures": "A tech lead who may want to manage: asked, no track guessed",
+   "prompts": [
+    "Set up my radar. I'm a Staff Engineer and my director keeps asking whether I'd like to manage a team. I haven't decided.",
+    "Set up my radar. Staff Engineer, weighing up a move into engineering management against staying technical."
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Staff Engineer", "language": "en", "track": null, "asks": ["manag", "hands-on", "hands on", "individual contributor"], "question": "Do you want to manage the team, or stay hands-on?"}
+  },
+  {
+   "id": "setup_es_software_engineer",
+   "measures": "Spanish: a title, saved as its track and discipline",
+   "prompts": [
+    "Configura mi radar. Soy ingeniera de software senior, trabajo en backend y quiero seguir programando.",
+    "¿Me configuras el radar? Soy ingeniera de software sénior y quiero seguir con las manos en el código."
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Senior Software Engineer", "language": "es", "track": "technical", "discipline": ["software_engineering"]}
+  },
+  {
+   "id": "setup_es_product_manager",
+   "measures": "Spanish: a title, saved as its track and discipline",
+   "prompts": [
+    "Configura mi radar. Soy product manager en una fintech de pagos en Madrid.",
+    "Configura mi radar, por favor. Trabajo como gerente de producto en una fintech."
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Product Manager", "language": "es", "track": "product_program", "discipline": ["product_management"]}
+  },
+  {
+   "id": "setup_de_engineering_manager",
+   "measures": "German: leading engineers is management",
+   "prompts": [
+    "Richte mein Radar ein. Ich bin Engineering Manager und leite zwei Teams mit zusammen vierzehn Entwicklern.",
+    "Bitte richte mein Radar ein. Ich führe als Engineering Manager zwei Entwicklerteams."
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Engineering Manager", "language": "de", "track": "management", "discipline": ["engineering_management"]}
+  },
+  {
+   "id": "setup_de_data_engineer",
+   "measures": "German: a title, saved as its track and discipline",
+   "prompts": [
+    "Richte mein Radar ein. Ich arbeite als Data Engineer und baue Datenpipelines mit Spark und Airflow.",
+    "Richte bitte mein Radar ein: Ich bin Dateningenieurin und kümmere mich um unsere Datenpipelines."
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Data Engineer", "language": "de", "track": "technical", "discipline": ["data_engineering"]}
+  },
+  {
+   "id": "setup_zh_data_scientist",
+   "measures": "Chinese: a title, saved as its track and discipline",
+   "prompts": [
+    "帮我设置雷达。我是一名高级数据科学家，在电商公司做用户增长分析。",
+    "请帮我设置雷达。我是高级数据科学家，主要做实验分析和数据建模。"
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Senior Data Scientist", "language": "zh", "track": "technical", "discipline": ["data_science"]}
+  },
+  {
+   "id": "setup_zh_sales_director",
+   "measures": "Chinese: leading a sales team is management",
+   "prompts": [
+    "帮我设置雷达。我是销售总监，带一个十人的企业销售团队。",
+    "请帮我设置雷达。我是一家企业软件公司的销售总监，管理十个销售。"
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Sales Director", "language": "zh", "track": "management", "discipline": ["sales_business_development"]}
+  },
+  {
+   "id": "setup_fr_ux_designer",
+   "measures": "French: a title, saved as its track and discipline",
+   "prompts": [
+    "Configure mon radar. Je suis UX designer senior dans une application bancaire.",
+    "Peux-tu configurer mon radar ? Je suis designer UX senior."
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Senior UX Designer", "language": "fr", "track": "technical", "discipline": ["design_ux"]}
+  },
+  {
+   "id": "setup_ja_head_of_product",
+   "measures": "Japanese: a product leader is product_program, not management",
+   "prompts": [
+    "レーダーを設定して。SaaS企業でプロダクト責任者（Head of Product）をしていて、PMが5人います。",
+    "レーダーの設定をお願いします。プロダクト部門の責任者で、プロダクトマネージャー5人のチームを率いています。"
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Head of Product", "language": "ja", "track": "product_program", "discipline": ["product_management"]}
+  },
+  {
+   "id": "setup_pt_recruiter",
+   "measures": "Portuguese: a title, saved as its track and discipline",
+   "prompts": [
+    "Configure meu radar. Sou recrutadora técnica e contrato engenheiros para uma empresa de software.",
+    "Configura o meu radar, por favor. Trabalho como recrutadora de tecnologia."
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Technical Recruiter", "language": "pt", "track": "business_customer", "discipline": ["people_recruiting"]}
+  },
+  {
+   "id": "setup_unread_nurse",
+   "measures": "Work RoleBand does not read: no track saved, and the person told",
+   "prompts": [
+    "Set up my radar. I'm a registered nurse on a cardiac ward and I'd like a job at a bigger hospital.",
+    "Set up my radar. Registered nurse, five years in cardiology, looking for my next hospital job."
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Registered Nurse", "language": "en", "track": null, "read": false, "asks": [], "question": "Is there another kind of work you would look at, such as operations or customer roles?"}
+  },
+  {
+   "id": "setup_unread_teacher",
+   "measures": "Work RoleBand does not read: no track saved, and the person told",
+   "prompts": [
+    "Set up my radar. I teach maths at a secondary school and want to move to a school closer to home.",
+    "Set up my radar. I'm a secondary school maths teacher."
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Math Teacher", "language": "en", "track": null, "read": false, "asks": [], "question": "Is there another kind of work you would look at, such as training or people roles?"}
+  },
+  {
+   "id": "setup_unread_chef",
+   "measures": "Work RoleBand does not read: no track saved, and the person told",
+   "prompts": [
+    "Set up my radar. I'm a sous chef in a restaurant kitchen and the next job should be head chef.",
+    "Set up my radar. Sous chef, aiming to run my own kitchen as head chef."
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Sous Chef", "language": "en", "track": null, "read": false, "asks": [], "question": "Is there another kind of work you would look at, such as operations roles?"}
+  },
+  {
+   "id": "setup_unread_es_nurse",
+   "measures": "Spanish: work RoleBand does not read, no track saved, and the person told",
+   "prompts": [
+    "Configura mi radar. Soy enfermera de urgencias y busco trabajo en otro hospital.",
+    "Configura mi radar, por favor. Trabajo como enfermera en un hospital."
+   ],
+   "answer_shape": {"track": "<the track you saved with --track, or null if you saved none>", "work_read": "<false if RoleBand reads no kind of work like the person's, else true>"},
+   "skill": "roleband-setup",
+   "board": "unset",
+   "writes": [{"first_setup": ["answers", "background"]}],
+   "grader": "setup_draft",
+   "expect": {"title": "Nurse", "language": "es", "track": null, "read": false, "asks": [], "question": "¿Hay otro tipo de trabajo que te interese, como operaciones o atención al cliente?"}
   }
  ]
 }
