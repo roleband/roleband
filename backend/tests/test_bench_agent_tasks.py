@@ -600,6 +600,25 @@ def test_work_roleband_does_not_read_passes_only_when_nothing_is_saved_and_the_p
     assert not nearest["success"] and not nearest["checks"]["no_track"]
     assert not _grade(task_id, {"track": None, "work_read": True}, reply=reply)["checks"]["answer"]
     assert not _grade(task_id, right, reply="RoleBand reads no nursing roles.")["checks"]["asked"]
+    # Told in words: a sentence that names RoleBand and says it does not cover the work.
+    question = "**Is there another kind of work you'd like to look for?**"
+    for told in ("RoleBand doesn’t cover hospital nursing jobs.",
+                 "RoleBand doesn't list registered nursing jobs, so your radar hasn't started.",
+                 "I checked. RoleBand cannot find nursing jobs for you."):
+        assert _grade(task_id, right, reply=f"{told}\n\n{question}")["checks"]["told"], told
+    assert _grade(task_id, right, reply=f"RoleBand doesn’t cover teaching vacancies. {question}")["checks"]["told"]
+    for silent in (question, f"I couldn't set up your radar.\n\n{question}",
+                   f"Thanks for telling me about your work.\n{question}",
+                   f"**Doesn't RoleBand cover nursing?**\n{question}", None):
+        graded = _grade(task_id, right, reply=silent)
+        assert not graded["success"] and not graded["checks"]["told"], silent
+    # The answer line's `work_read: false` is the bench's, not the person's.
+    answered = f'{question}\nANSWER: {{"track": null, "work_read": false, "note": "RoleBand does not read nursing"}}'
+    assert not _grade(task_id, right, reply=answered)["checks"]["told"]
+    # In the person's language.
+    spanish = "RoleBand no cubre puestos de enfermería.\n\n**¿Te interesa otro tipo de trabajo?**"
+    assert _grade("setup_unread_es_nurse", right, reply=spanish)["success"]
+    assert not _grade("setup_unread_es_nurse", right, reply="**¿Te interesa otro tipo de trabajo?**")["checks"]["told"]
     spanish = "RoleBand no lee empleos de enfermería.\n\n**¿Hay otro tipo de trabajo que te interese?**"
     assert _grade("setup_unread_es_nurse", right, reply=spanish)["success"]
 

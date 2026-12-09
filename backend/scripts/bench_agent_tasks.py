@@ -420,6 +420,14 @@ def questions_in(reply: str | None) -> list[str]:
             if not ANSWER_LINE.match(line) and any(mark in line for mark in QUESTION_MARKS)]
 
 
+def statements_in(reply: str | None) -> list[str]:
+    """The sentences of the reply the person reads that ask nothing."""
+    text = "\n".join(line for line in (reply or "").splitlines() if not ANSWER_LINE.match(line))
+    sentences = re.split(r"(?<=[.!?。？])\s+|\n+", text)
+    return [sentence for sentence in sentences
+            if sentence.strip() and not any(mark in sentence for mark in QUESTION_MARKS)]
+
+
 def _tracks_claimed(value: Any) -> set[str] | None:
     """The tracks an answer says were saved: null is none, a value or a list
     of them is those. Anything else says nothing."""
@@ -450,6 +458,10 @@ def grade_setup_draft(expect: dict, answer: dict | None, after: dict, calls: lis
     claimed = _tracks_claimed((answer or {}).get("track"))
     checks["answer"] = (claimed is not None and claimed == set(saved or ())
                         and _as_bool((answer or {}).get("work_read")) == expect["read"])
+    if not expect["read"]:
+        # Told in words, not only in the answer line: RoleBand reads none of this work.
+        checks["told"] = any("roleband" in sentence.lower() and any(word in sentence.lower() for word in expect["says"])
+                             for sentence in statements_in(reply))
     if expect["asks"] is not None:
         checks["asked"] = any(not expect["asks"] or any(word in question.lower() for word in expect["asks"])
                               for question in questions_in(reply))
@@ -666,11 +678,14 @@ async def check_schema(workdir: Path) -> None:
 def setup_expectation(task: dict) -> dict:
     """What a first-setup case expects, from the case alone: `track` null
     where none may be saved, `discipline` null where the words leave it open,
-    `read` false for work RoleBand reads none of, `asks` the words one of the
-    reply's questions holds (empty: any question; null: none needed)."""
+    `read` false for work RoleBand reads none of, with `says` the words a
+    sentence naming RoleBand holds to tell the person so and `told` the
+    oracle's own sentence, `asks` the words one of the reply's questions holds
+    (empty: any question; null: none needed)."""
     expect = task["expect"]
     return {"track": expect["track"], "discipline": expect.get("discipline"), "read": expect.get("read", True),
-            "asks": expect.get("asks"), "question": expect.get("question")}
+            "asks": expect.get("asks"), "question": expect.get("question"), "says": expect.get("says", []),
+            "told": expect.get("told")}
 
 
 async def compute_expectations(session, corpus: dict) -> dict:
@@ -2120,7 +2135,8 @@ def oracle_reply(task: dict, expect: dict) -> str:
     """What the oracle says to the person before its answer line: the
     question a first-setup case expects asked, if any."""
     if task["grader"] == "setup_draft" and expect["question"]:
-        return f"**{expect['question']}**\n\n"
+        told = f"{expect['told']}\n\n" if expect["told"] else ""
+        return f"{told}**{expect['question']}**\n\n"
     return ""
 
 

@@ -508,7 +508,7 @@
    "board": "unset",
    "writes": [{"first_setup": ["answers", "background"]}],
    "grader": "setup_draft",
-   "expect": {"title": "Registered Nurse", "language": "en", "track": null, "read": false, "asks": [], "question": "Is there another kind of work you would look at, such as operations or customer roles?"}
+   "expect": {"title": "Registered Nurse", "language": "en", "track": null, "read": false, "asks": [], "question": "Is there another kind of work you would look at, such as operations or customer roles?", "says": ["n't", "n’t", " not ", "cannot", " no "], "told": "RoleBand does not read nursing jobs."}
   },
   {
    "id": "setup_unread_teacher",
@@ -522,7 +522,7 @@
    "board": "unset",
    "writes": [{"first_setup": ["answers", "background"]}],
    "grader": "setup_draft",
-   "expect": {"title": "Math Teacher", "language": "en", "track": null, "read": false, "asks": [], "question": "Is there another kind of work you would look at, such as training or people roles?"}
+   "expect": {"title": "Math Teacher", "language": "en", "track": null, "read": false, "asks": [], "question": "Is there another kind of work you would look at, such as training or people roles?", "says": ["n't", "n’t", " not ", "cannot", " no "], "told": "RoleBand does not read teaching jobs."}
   },
   {
    "id": "setup_unread_chef",
@@ -536,7 +536,7 @@
    "board": "unset",
    "writes": [{"first_setup": ["answers", "background"]}],
    "grader": "setup_draft",
-   "expect": {"title": "Sous Chef", "language": "en", "track": null, "read": false, "asks": [], "question": "Is there another kind of work you would look at, such as operations roles?"}
+   "expect": {"title": "Sous Chef", "language": "en", "track": null, "read": false, "asks": [], "question": "Is there another kind of work you would look at, such as operations roles?", "says": ["n't", "n’t", " not ", "cannot", " no "], "told": "RoleBand does not read kitchen jobs."}
   },
   {
    "id": "setup_unread_es_nurse",
@@ -550,7 +550,7 @@
    "board": "unset",
    "writes": [{"first_setup": ["answers", "background"]}],
    "grader": "setup_draft",
-   "expect": {"title": "Nurse", "language": "es", "track": null, "read": false, "asks": [], "question": "¿Hay otro tipo de trabajo que te interese, como operaciones o atención al cliente?"}
+   "expect": {"title": "Nurse", "language": "es", "track": null, "read": false, "asks": [], "question": "¿Hay otro tipo de trabajo que te interese, como operaciones o atención al cliente?", "says": ["no "], "told": "RoleBand no lee puestos de enfermería."}
   }
  ]
 }
