@@ -24968,6 +24968,32 @@
       "title": "LevelView",
       "type": "object"
      },
+     "NamedCompany": {
+      "additionalProperties": false,
+      "properties": {
+       "name": {
+        "title": "Name",
+        "type": "string",
+        "x-text": "content"
+       },
+       "needs_agreement": {
+        "title": "Needs Agreement",
+        "type": "boolean"
+       },
+       "slug": {
+        "title": "Slug",
+        "type": "string",
+        "x-text": "identifier"
+       }
+      },
+      "required": [
+       "slug",
+       "name",
+       "needs_agreement"
+      ],
+      "title": "NamedCompany",
+      "type": "object"
+     },
      "NextAction": {
       "additionalProperties": false,
       "description": "A typed suggestion of an operation to call next. Never a shell string,\nand never a permission the caller did not already have.",
@@ -25087,6 +25113,43 @@
       "title": "SaidView",
       "type": "object"
      },
+     "StartPreview": {
+      "additionalProperties": false,
+      "description": "What starting would do now, as a dry run of `radar.start` answers it.",
+      "properties": {
+       "agreements": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Agreements",
+        "type": "array",
+        "x-text": "record"
+       },
+       "directory": {
+        "title": "Directory",
+        "type": "boolean"
+       },
+       "following": {
+        "title": "Following",
+        "type": "integer"
+       },
+       "named": {
+        "items": {
+         "$ref": "#/$defs/NamedCompany"
+        },
+        "title": "Named",
+        "type": "array"
+       }
+      },
+      "required": [
+       "following",
+       "named",
+       "directory",
+       "agreements"
+      ],
+      "title": "StartPreview",
+      "type": "object"
+     },
      "WorldView": {
       "additionalProperties": false,
       "properties": {
@@ -25166,6 +25229,17 @@
       },
       "title": "Next Actions",
       "type": "array"
+     },
+     "preview": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/StartPreview"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
      },
      "revision": {
       "title": "Revision",
@@ -25866,6 +25940,32 @@
       "title": "LevelView",
       "type": "object"
      },
+     "NamedCompany": {
+      "additionalProperties": false,
+      "properties": {
+       "name": {
+        "title": "Name",
+        "type": "string",
+        "x-text": "content"
+       },
+       "needs_agreement": {
+        "title": "Needs Agreement",
+        "type": "boolean"
+       },
+       "slug": {
+        "title": "Slug",
+        "type": "string",
+        "x-text": "identifier"
+       }
+      },
+      "required": [
+       "slug",
+       "name",
+       "needs_agreement"
+      ],
+      "title": "NamedCompany",
+      "type": "object"
+     },
      "NextAction": {
       "additionalProperties": false,
       "description": "A typed suggestion of an operation to call next. Never a shell string,\nand never a permission the caller did not already have.",
@@ -25985,6 +26085,43 @@
       "title": "SaidView",
       "type": "object"
      },
+     "StartPreview": {
+      "additionalProperties": false,
+      "description": "What starting would do now, as a dry run of `radar.start` answers it.",
+      "properties": {
+       "agreements": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Agreements",
+        "type": "array",
+        "x-text": "record"
+       },
+       "directory": {
+        "title": "Directory",
+        "type": "boolean"
+       },
+       "following": {
+        "title": "Following",
+        "type": "integer"
+       },
+       "named": {
+        "items": {
+         "$ref": "#/$defs/NamedCompany"
+        },
+        "title": "Named",
+        "type": "array"
+       }
+      },
+      "required": [
+       "following",
+       "named",
+       "directory",
+       "agreements"
+      ],
+      "title": "StartPreview",
+      "type": "object"
+     },
      "WorldView": {
       "additionalProperties": false,
       "properties": {
@@ -26064,6 +26201,17 @@
       },
       "title": "Next Actions",
       "type": "array"
+     },
+     "preview": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/StartPreview"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
      },
      "revision": {
       "title": "Revision",

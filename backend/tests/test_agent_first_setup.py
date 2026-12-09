@@ -27,7 +27,8 @@ from typing import Any
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import select, text
+from sqlalchemy import event, select, text
+from sqlalchemy.engine import Engine
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from tests.barriers import until_waiting
@@ -188,6 +189,29 @@ async def test_roles_wait_for_a_kind_of_work_and_go_with_it(engine, api_client, 
     # Taking the kind of work back takes its roles with it.
     cleared = _data(*await _patch(api_client, clear=["track"]))
     assert cleared["draft"]["discipline"] is None and "discipline" not in cleared["saved"]
+
+
+async def test_a_role_no_saved_kind_of_work_reads_is_refused_naming_the_one_that_does(engine, api_client, db_session):
+    """Product managers of every level, directors included, file under
+    Product & Program. Saved under Management alone, the start would drop the
+    role and the radar shown would promise product roles it never reads."""
+    _data(*await _patch(api_client, track=["management"]))
+    error = _refused(*await _patch(api_client, discipline=["product_management"]), "invalid_input")
+    assert error["details"] == {
+        "field": "discipline", "reason": "unfiled",
+        "unfiled": [{"value": "product_management", "tracks": ["product_program"]}],
+    }
+    assert (await _draft(db_session)).discipline is None
+    both = _data(*await _patch(
+        api_client, track=["management", "product_program"], discipline=["product_management", "engineering_management"],
+    ))
+    assert both["draft"]["discipline"] == ["product_management", "engineering_management"]
+    # Narrowing the kind of work again may not strand a role either.
+    error = _refused(*await _patch(api_client, track=["management"]), "invalid_input")
+    assert error["details"]["unfiled"] == [{"value": "product_management", "tracks": ["product_program"]}]
+    # Every discipline is an answer for any kind of work.
+    every = _data(*await _patch(api_client, track=["technical"], discipline=["all"]))
+    assert every["draft"]["track"] == ["technical"] and every["draft"]["discipline"] == []
 
 
 async def test_an_unknown_value_refuses_the_whole_patch_and_saves_nothing(engine, api_client, db_session):
@@ -437,9 +461,9 @@ async def test_two_starts_at_once_set_the_radar_once(engine, api_client, db_sess
     meet = _Meet(db_session.bind)
     real = first_setup_ops._named_needs
 
-    async def named_needs(session, slugs):
+    async def named_needs(session, slugs, **kwargs):
         await meet()
-        return await real(session, slugs)
+        return await real(session, slugs, **kwargs)
 
     monkeypatch.setattr(first_setup_ops, "_named_needs", named_needs)
     answers = await asyncio.gather(_start(api_client), _start(api_client))
@@ -511,6 +535,118 @@ async def test_a_named_company_that_needs_agreeing_to_is_followed_only_with_its_
 
     _data(*await _start(api_client, agreements=[expected]))
     assert await _followed(db_session, WALLED)
+
+
+async def test_the_save_that_completes_the_radar_answers_what_starting_would_do(engine, api_client, db_session):
+    """The radar is shown for approval from the save's own answer: its
+    preview is the dry run's, and a start bound to the save's revision is the
+    radar the person saw. Before the radar can start there is no preview."""
+    _data(*await _patch(api_client, track=["management"]))
+    early = _data(*await _patch(api_client, level_now="senior", level_aim="director_plus"))
+    assert early["can_start"] is False and early["preview"] is None
+
+    saved = _data(*await _patch(
+        api_client, places=["London"], work_modes=["all"], companies=[WALLED], company_set="listed",
+    ))
+    assert saved["can_start"] is True
+    plan = _data(*await _start(api_client, dry_run=True))
+    assert saved["preview"] == {
+        "following": plan["following"], "named": plan["named"], "directory": plan["directory"],
+        "agreements": plan["agreements"],
+    }
+    assert len(saved["preview"]["agreements"]) == 2 and saved["revision"] == plan["revision"]
+    assert (await _status(api_client))["preview"] == saved["preview"]
+
+    started = _data(*await _start(
+        api_client, if_revision=saved["revision"], agreements=saved["preview"]["agreements"],
+    ))
+    assert started["started"] is True and started["following"] == saved["preview"]["following"]
+    assert await _followed(db_session, WALLED)
+
+
+async def test_a_saved_family_no_saved_track_reads_is_asked_again_not_started(engine, api_client, db_session):
+    """A draft saved before families were checked (version 2 of the skill
+    filed product leaders under Management) is caught on reading it, not
+    only when the track or family is sent again."""
+    await _deciding(api_client)
+    draft = await _draft(db_session)
+    await store.write(db_session, draft.model_copy(update={
+        "track": ["management"], "discipline": ["product_management"],
+    }))
+    await db_session.commit()
+    status = await _status(api_client)
+    assert status["can_start"] is False and status["next"] == "discipline" and status["preview"] is None
+    error = _refused(*await _start(api_client), "invalid_input")
+    assert error["details"]["reason"] == "unfiled"
+    assert error["details"]["unfiled"] == [{"value": "product_management", "tracks": ["product_program"]}]
+    # Another answer still saves; the family is what is asked next.
+    saved = _data(*await _patch(api_client, company_set="well_known"))
+    assert saved["can_start"] is False and saved["next"] == "discipline"
+    # Saving the track that reads it makes the radar ready again.
+    ready = _data(*await _patch(api_client, track=["product_program"]))
+    assert ready["can_start"] is True and ready["preview"] is not None
+
+
+async def test_the_status_preview_writes_nothing_to_the_roster(engine, api_client, db_session):
+    """`radar.status` is a read: the preview plans on the roster as stored,
+    and leaves seeding the built-in companies to startup and the writes."""
+    await _deciding(api_client)
+    _data(*await _patch(api_client, companies=[WALLED], company_set="listed"))
+    statements: list[str] = []
+
+    def record(_conn, _cursor, statement, *_args) -> None:
+        statements.append(statement)
+
+    event.listen(Engine, "before_cursor_execute", record)
+    try:
+        status = await _status(api_client)
+    finally:
+        event.remove(Engine, "before_cursor_execute", record)
+    assert status["preview"] is not None and status["preview"]["agreements"]
+    written = [statement for statement in statements
+               if re.match(r"\s*(INSERT|UPDATE|DELETE) ", statement, re.IGNORECASE)
+               and "tracked_compan" in statement]
+    assert written == []
+    # A patch that names a company, a write, still seeds them.
+    statements.clear()
+    event.listen(Engine, "before_cursor_execute", record)
+    try:
+        _data(*await _patch(api_client, companies=["stripe"]))
+    finally:
+        event.remove(Engine, "before_cursor_execute", record)
+    assert any(re.match(r"\s*INSERT ", statement, re.IGNORECASE) and "tracked_compan" in statement
+               for statement in statements)
+
+
+async def test_the_preview_names_no_company_while_postings_are_not_shared(engine, api_client, db_session):
+    await set_agent_access(db_session, AgentAccessConfig(
+        enabled=True, allow_writes=True, categories={"public_posting": "not_shared"},
+    ))
+    await db_session.commit()
+    await _deciding(api_client)
+    saved = _data(*await _patch(api_client, companies=[WALLED]))
+    assert saved["preview"]["named"] == []
+    # The agreement is the consent wording itself, so it stays.
+    assert saved["preview"]["agreements"] == [agreement_text("Google DeepMind", walled=True, directed=False)]
+    assert saved["draft"]["companies"]["named"] == []
+    status = await _status(api_client)
+    assert status["preview"]["named"] == [] and status["draft"]["companies"]["named"] == []
+
+
+async def test_a_draft_names_no_company_before_the_radar_can_start_while_postings_are_not_shared(
+    engine, api_client, db_session,
+):
+    await set_agent_access(db_session, AgentAccessConfig(
+        enabled=True, allow_writes=True, categories={"public_posting": "not_shared"},
+    ))
+    await db_session.commit()
+    saved = _data(*await _patch(api_client, companies=[WALLED]))
+    assert saved["preview"] is None and saved["draft"]["companies"]["named"] == []
+    status = await _status(api_client)
+    assert status["preview"] is None and status["draft"]["companies"]["named"] == []
+    # The company is saved all the same.
+    draft = await _draft(db_session)
+    assert draft.companies is not None and draft.companies.named == [WALLED]
 
 
 async def test_named_companies_are_left_out_of_the_answer_while_postings_are_not_shared(

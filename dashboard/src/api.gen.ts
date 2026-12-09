@@ -15716,6 +15716,7 @@ export interface components {
             next: string | null;
             /** Next Actions */
             next_actions?: components["schemas"]["NextAction"][];
+            preview?: components["schemas"]["StartPreview"] | null;
             /** Revision */
             revision: string;
             /** Said */
@@ -17924,6 +17925,20 @@ export interface components {
              * @enum {string}
              */
             reason: "authoritative_stale";
+        };
+        /**
+         * StartPreview
+         * @description What starting would do now, as a dry run of `radar.start` answers it.
+         */
+        StartPreview: {
+            /** Agreements */
+            agreements: string[];
+            /** Directory */
+            directory: boolean;
+            /** Following */
+            following: number;
+            /** Named */
+            named: components["schemas"]["NamedCompany"][];
         };
         /** StartResult */
         StartResult: {
