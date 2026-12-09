@@ -18,6 +18,7 @@ import json
 import re
 import shlex
 import typing
+from pathlib import Path
 
 import pytest
 
@@ -41,11 +42,13 @@ from tracker.agents.operations.outcomes import OUTCOMES
 from tracker.agents.operations.picks import KnownFromFirstSetup
 from tracker.cli import commands
 from tracker.cli.main import _REFRESHES_SKILLS, UsageError, build_parser
+from tracker.enrich.track import classify_track
 from tracker.levels import LEVELS
 from tracker.platform.agent_hosts import SETUP_SKILL, SKILLS, TOP_PICKS_SKILL
 from tracker.scope.first_setup import ANSWERS, CompanySet, SaidAbout
 from tracker.taxonomy.domains import DOMAIN_GROUPS
-from tracker.taxonomy.roles import ROLE_GROUPS
+from tracker.taxonomy.role_rows import named_pairs
+from tracker.taxonomy.roles import ROLE_GROUPS, classify_role
 from tracker.taxonomy.tracks import TRACKS
 
 SKILL = (SETUP_SKILL.source / "SKILL.md").read_text(encoding="utf-8")
@@ -143,6 +146,27 @@ def _flags_of(operation: str) -> set[str]:
     return {option for action in subparser._actions for option in action.option_strings}
 
 
+def test_the_reading_the_file_shows_is_one_background_set_takes():
+    """The reading's shape is shown, not only its field names: a `current`
+    given as a sentence, or a field the reading lacks, is refused."""
+    from tracker.agents.operations.background import BackgroundSetInput
+
+    shown = [_piped(piped) for line, piped in _commands() if line.startswith("roleband background set") and piped]
+    assert shown and all(data["reading"] for data in shown)
+    for data in shown:
+        BackgroundSetInput.model_validate(data)
+    # Both kinds of `years` are shown: the reading's a number, a role's a span in words.
+    assert any(data["reading"].get("history") and "years" in data["reading"] for data in shown)
+    with pytest.raises(ValueError):
+        BackgroundSetInput.model_validate({"reading": {"history": [{"title": "Engineer", "years": 3}]},
+                                           "source": "spoken"})
+    with pytest.raises(ValueError):
+        BackgroundSetInput.model_validate({"reading": {"current": "Senior Data Engineer"}, "source": "spoken"})
+    with pytest.raises(ValueError):
+        BackgroundSetInput.model_validate({"reading": {"current": {"title": "X", "industry": "Banking"}},
+                                           "source": "spoken"})
+
+
 def test_every_flag_the_saving_table_names_is_one_draft_patch_takes():
     """The table is how an assistant turns what it heard into a save; a flag
     the operation dropped or renamed fails every save that uses it."""
@@ -163,10 +187,32 @@ def test_the_one_lookup_the_file_names_is_for_a_place_name_that_failed():
     assert "--contains" in _flags_of("vocabulary.list")
 
 
-def test_the_company_sets_are_the_engines_and_each_is_heard_not_asked():
-    table = _section(SKILL, "## Companies")
-    assert set(re.findall(r"--company-set ([a-z_]+)", table)) == set(typing.get_args(CompanySet))
-    assert "Never ask them to choose between sets" in table
+def _breadth_faults(skill: str) -> list[str]:
+    """Naming a dream company says nothing about the rest of the market, so
+    how wide to look is asked with the companies, and each set is a row the
+    answer lands on."""
+    faults = []
+    table = _section(skill, "## Companies")
+    if set(re.findall(r"--company-set ([a-z_]+)", table)) != set(typing.get_args(CompanySet)):
+        faults.append("the rows are not the engine's sets")
+    question = _words(_section(skill, "## The questions"))
+    asked = re.search(r'\*\*"Any companies[^"]*"\*\*', question)
+    if asked is None or "only at well-known companies, or at every company" not in asked.group(0):
+        faults.append("the companies question leaves out how wide to look")
+    if "When they already named companies, ask only the second half." not in question:
+        faults.append("a person who named companies is never asked how wide")
+    return faults
+
+
+def test_how_wide_to_look_is_asked_with_the_companies_and_lands_on_a_set():
+    assert _breadth_faults(SKILL) == []
+    narrow = SKILL.replace(
+        "And should I look only at\n   well-known companies, or at every company I can read?", "Names are enough.",
+    )
+    assert narrow != SKILL
+    assert _breadth_faults(narrow) == [
+        "the companies question leaves out how wide to look",
+    ]
 
 
 def test_the_states_the_file_routes_on_are_every_state_the_engine_answers():
@@ -187,7 +233,7 @@ def test_each_exit_status_the_file_pairs_with_a_code_is_that_codes():
 
 
 #: The `error.details` fields the file reads, which no answer schema lists.
-_REFUSAL_DETAILS = ("missing", "unexpected", "names", "agreements", "candidates")
+_REFUSAL_DETAILS = ("missing", "unexpected", "names", "agreements", "candidates", "unfiled")
 
 #: Every value the file's lists may name: what `radar.draft.patch` accepts
 #: for the closed answers, beside `all`.
@@ -295,9 +341,10 @@ def test_the_chat_templates_carry_placeholders_and_no_figures():
 def test_the_radar_is_approved_before_it_is_started_and_agreements_ride_on_that_yes():
     approve = _words(_section(SKILL, "## The radar to approve"))
     start = _words(_section(SKILL, "## Starting"))
-    assert "--dry-run" in approve and "It saves nothing" in approve
+    assert "`data.preview`" in approve and "make no other call" in approve
+    assert "--dry-run" not in SKILL
     assert "word for word" in approve
-    assert start.startswith("## Starting After a clear yes, and only then")
+    assert start.startswith("## Starting When the person says yes to the radar they were shown")
     assert "never agree for them" in start
 
 
@@ -411,11 +458,11 @@ def _ungated_questions(skill: str) -> list[str]:
 
 
 def _started_before_the_yes(skill: str) -> bool:
-    """The radar is shown, from a dry run, and approved before anything starts it."""
-    starts = [match.start() for match in re.finditer(r"`roleband radar start (?!--dry-run)", skill)]
-    dry_run = skill.find("`roleband radar start --dry-run")
+    """The radar is shown, from the preview, and approved before anything starts it."""
+    starts = [match.start() for match in re.finditer(r"`roleband radar start ", skill)]
+    shown = skill.find("`data.preview`")
     question = skill.find("**Shall I start the scan?**")
-    return not starts or dry_run < 0 or question < 0 or min(starts) < max(dry_run, question)
+    return not starts or shown < 0 or question < 0 or min(starts) < max(shown, question)
 
 
 def _offer_faults(skill: str) -> list[str]:
@@ -468,7 +515,7 @@ def test_the_opening_leads_with_the_next_job_and_offers_a_cv_only_in_passing():
 
 def test_every_question_says_when_it_is_asked_so_nothing_said_is_asked_again():
     assert _ungated_questions(SKILL) == []
-    eager = SKILL.replace("4. Only when nothing said so far names a company or a kind of place:\n", "4. Then ask:\n")
+    eager = SKILL.replace("4. Only when they have not said how wide to look:\n", "4. Then ask:\n")
     assert eager != SKILL
     assert _ungated_questions(eager) == ["Then ask:"]
 
@@ -478,7 +525,7 @@ def test_what_the_person_said_in_passing_or_saved_is_never_asked():
     assert "Never ask again what is saved" in stand
     assert "`data.said` holds what the person already said in passing. Never ask it again." in stand
     companies = _words(_section(SKILL, "## Companies"))
-    assert companies.startswith("## Companies Use what you heard. Never ask them to choose between sets.")
+    assert companies.startswith("## Companies Names and how wide to look are saved together, from the last question.")
 
 
 def test_the_radar_is_shown_for_a_yes_before_it_starts():
@@ -560,10 +607,10 @@ def _value_list_faults(skill: str) -> list[str]:
 
 def test_the_values_the_file_saves_from_are_every_value_the_patch_accepts():
     assert _value_list_faults(SKILL) == []
-    short = SKILL.replace("`ml_ai_research`,\n", "")
+    short = re.sub(r"^- `ml_ai_research`.*\n(?:  .*\n)*", "", SKILL, flags=re.MULTILINE)
     assert short != SKILL
     assert _value_list_faults(short) == ["Disciplines leaves out ml_ai_research"]
-    invented = SKILL.replace("`principal`, `director_plus`", "`principal`, `vp`, `director_plus`")
+    invented = SKILL.replace("- `principal` Principal\n", "- `principal` Principal\n- `vp` VP\n")
     assert invented != SKILL
     assert _value_list_faults(invented) == ["Levels lists vp, which the patch refuses"]
 
@@ -628,3 +675,183 @@ def test_the_person_never_reads_their_own_answer_back():
     saving = _section(SKILL, "## Saving as you go")
     echo = SKILL.replace(saving, saving + 'Then say in one line what you saved: "Saved: [their answer]."\n\n')
     assert _read_back_faults(echo) == ["says back: Saved: [their answer]."]
+
+
+#: The two follow-ups that get the level when the first answer leaves half of it open.
+_LEVEL_HELD = "Is that a senior role, or earlier in your career? Senior, mid-level, or just starting out?"
+_LEVEL_AIMED = "What title should your next job have?"
+
+
+def _level_faults(skill: str) -> list[str]:
+    """The level decides which roles reach the Board, so it is asked until both
+    halves are known, each follow-up asking only for the missing half; a title
+    with no level in it is asked about, never guessed."""
+    ask = _words(_section(skill, "## The questions"))
+    faults = []
+    if _LEVEL_HELD not in ask:
+        faults.append("no follow-up for the level they hold")
+    if _LEVEL_AIMED not in ask:
+        faults.append("no follow-up for the level they aim for")
+    if "until both are known, ask only for the half still missing" not in ask:
+        faults.append("the level may be left half answered")
+    if "never guessed" not in ask:
+        faults.append("the level may be guessed")
+    return faults
+
+
+def test_the_level_is_asked_until_both_halves_are_known_and_never_guessed():
+    assert _level_faults(SKILL) == []
+    ask = _section(SKILL, "## The questions")
+    rules = ask[ask.index("   Then, until both are known"):ask.index("2. Whatever")]
+    guessing = SKILL.replace(rules, "   A bare title is mid-level; the aim is one step up.\n")
+    assert guessing != SKILL
+    assert _level_faults(guessing) == [
+        "no follow-up for the level they hold", "no follow-up for the level they aim for",
+        "the level may be left half answered", "the level may be guessed",
+    ]
+
+
+def _around_the_calls_faults(skill: str) -> list[str]:
+    """What the person reads is the question: no note before a call, and
+    nothing after the question that explains it or names this file."""
+    faults = []
+    if "Write nothing before a call" not in _words(_section(skill, "## One call a turn")):
+        faults.append("a note may come before a call")
+    if "never explain why you ask something" not in _words(_section(skill, "## How to talk")):
+        faults.append("a question may be explained")
+    if "The message ends with the question. Nothing follows it" not in _words(_section(skill, "## The radar to approve")):
+        faults.append("the approval may be followed by a rule or a link")
+    if re.search(r"and only then:", skill):
+        faults.append("the start reads as a rule to quote")
+    return faults
+
+
+def test_the_person_reads_the_question_and_nothing_about_the_file():
+    assert _around_the_calls_faults(SKILL) == []
+    approve = _section(SKILL, "## The radar to approve")
+    trailing = SKILL.replace(approve, approve.replace("- The message ends with the question.", "- Then"))
+    assert trailing != SKILL
+    assert _around_the_calls_faults(trailing) == ["the approval may be followed by a rule or a link"]
+    quoted = SKILL.replace("When the person says yes to the radar they were shown:", "After a clear yes, and only then:")
+    assert _around_the_calls_faults(quoted) == ["the start reads as a rule to quote"]
+
+
+#: The app's own English names, which the person sees on the Board.
+_APP_COPY = Path(__file__).resolve().parents[2] / "dashboard" / "src" / "copy" / "en"
+
+
+def _app_names() -> dict[str, dict[str, str]]:
+    messages: dict[str, str] = {}
+    for name in ("vocab.ftl", "taxonomy.ftl"):
+        for line in (_APP_COPY / name).read_text(encoding="utf-8").splitlines():
+            key, sep, value = line.partition(" = ")
+            if sep and not key.startswith(("#", " ")):
+                messages[key] = value.strip()
+
+    def kind(prefix: str, slugs: typing.Iterable[str]) -> dict[str, str]:
+        return {slug: messages[f"{prefix}-{slug.replace('_', '-')}"] for slug in slugs}
+
+    return {
+        "Tracks": kind("vocab-track", (track.slug for track in TRACKS)),
+        "Levels": kind("taxonomy-band", (level.slug for level in LEVELS)),
+        "Disciplines": kind("vocab-role", (group.slug for group in ROLE_GROUPS)),
+        "Industries": kind("vocab-domain", (group.slug for group in DOMAIN_GROUPS)),
+        "Hints": kind("vocab-domain-hint", (group.slug for group in DOMAIN_GROUPS)),
+    }
+
+
+def _listed(skill: str, name: str) -> dict[str, tuple[str, str]]:
+    """Each value of a list, with its name and what follows the name."""
+    block = skill[skill.index(f"**{name}"):].split("\n\n", 1)[0].replace("\n  ", " ")
+    return {
+        match.group(1): (match.group(2).strip(), (match.group(3) or "").strip())
+        for match in re.finditer(r"^- `([a-z_]+)` ([^:\n]+)(?::(.*))?$", block, re.MULTILINE)
+    }
+
+
+def _name_faults(skill: str) -> list[str]:
+    """The radar the person approves names each value as the app does, so the
+    Board they land on reads the same words; a name of the file's own would
+    be a second vocabulary for one filter."""
+    app = _app_names()
+    faults = []
+    for name in ("Tracks", "Levels", "Disciplines", "Industries"):
+        listed = _listed(skill, name)
+        if set(listed) != set(app[name]):
+            faults.append(f"{name} names {sorted(listed)}")
+        for slug, (said, rest) in listed.items():
+            if said != app[name].get(slug):
+                faults.append(f"{slug} is {said!r}, the app says {app[name].get(slug)!r}")
+            if name == "Industries" and rest != app["Hints"][slug]:
+                faults.append(f"{slug} holds {rest!r}, the app says {app['Hints'][slug]!r}")
+    return faults
+
+
+def test_every_value_is_named_as_the_app_names_it():
+    assert _name_faults(SKILL) == []
+    renamed = SKILL.replace("- `technical` Technical IC:", "- `technical` Hands-on specialist:")
+    assert renamed != SKILL
+    assert _name_faults(renamed) == ["technical is 'Hands-on specialist', the app says 'Technical IC'"]
+
+
+def _example_faults(skill: str) -> list[str]:
+    """Each title the file gives as an example is filed where the app files
+    the postings that carry it. An example filed elsewhere teaches the
+    assistant to save a radar that never reads the person's roles."""
+    faults = []
+    for slug, (_, rest) in _listed(skill, "Disciplines").items():
+        titles = re.findall(r'"([^"]+)"', rest)
+        if not titles:
+            faults.append(f"{slug} has no example")
+        faults += [f"{title!r} files under {classify_role(title)}, not {slug}"
+                   for title in titles if classify_role(title) != slug]
+    for slug, (_, rest) in _listed(skill, "Tracks").items():
+        for title in re.findall(r'"([^"]+)"', rest):
+            filed = classify_track(title, classify_role(title)).value
+            if filed != slug:
+                faults.append(f"{title!r} files under {filed}, not {slug}")
+    return faults
+
+
+def test_every_example_title_is_filed_where_the_app_files_it():
+    assert _example_faults(SKILL) == []
+    # A director of product leads people, and is still a product role.
+    misfiled = SKILL.replace('"VP of Engineering", "Head of\n  Sales"', '"VP of Engineering", "Director of\n  Product"')
+    assert misfiled != SKILL
+    assert _example_faults(misfiled) == ["'Director of Product' files under product_program, not management"]
+
+
+def _pairing_faults(skill: str) -> list[str]:
+    """The line that says which track reads which discipline states the
+    patch's rule, so the assistant never saves a pair the patch refuses."""
+    said = _words(skill[skill.index("The discipline is never its own question"):].split("\n\n", 1)[0])
+    filed = named_pairs()
+    reads = {group.slug: {track.slug for track in TRACKS if (track.slug, group.slug) in filed} for group in ROLE_GROUPS}
+    listed = list(_listed(skill, "Disciplines"))
+    business = set(listed[listed.index("sales_business_development"):listed.index("legal_policy") + 1])
+    business -= {"operations_facilities"}
+    faults = []
+    for family, tracks in reads.items():
+        stated = (
+            {"product_program"} if family in ("product_management", "technical_program_management", "program_management")
+            else {"management"} if family == "engineering_management"
+            else {"management", "technical", "business_customer"} if family in business
+            else {"management", "technical"}
+        )
+        if tracks != stated:
+            faults.append(f"{family} is read by {sorted(tracks)}, the file says {sorted(stated)}")
+    for line in (
+        "Product and program disciplines go with `product_program` and Engineering Management with `management`",
+        "every other discipline goes with `management` or `technical`",
+        "the business ones from Sales to Legal with `business_customer` too",
+    ):
+        if line not in said:
+            faults.append(f"the file no longer says: {line}")
+    return faults
+
+
+def test_the_file_says_which_track_reads_each_discipline_as_the_patch_does():
+    assert _pairing_faults(SKILL) == []
+    narrowed = SKILL.replace("and the business ones from Sales to Legal with\n`business_customer` too", "and no other")
+    assert narrowed != SKILL
+    assert "the file no longer says: the business ones from Sales to Legal with `business_customer` too" in _pairing_faults(narrowed)

@@ -672,11 +672,15 @@ class SetPlan:
     directory: bool
 
 
-async def plan_set(session: AsyncSession, company_set: CompanySet) -> tuple[dict[str, TrackedCompany], SetPlan]:
+async def plan_set(
+    session: AsyncSession, company_set: CompanySet, *, seed: bool = True,
+) -> tuple[dict[str, TrackedCompany], SetPlan]:
     """The roster as this write reads it, and what following `company_set`
     would change in it. The curated list changes nothing: a new install
-    already follows it."""
-    await ensure_builtins(session)
+    already follows it. `seed` false plans on the roster as stored, for a
+    read that must write nothing: startup and every write seed it."""
+    if seed:
+        await ensure_builtins(session)
     tracked = {row.slug: row for row in await get_tracked_companies(session)}
     if company_set == "well_known":
         return tracked, SetPlan(company_set, (), (), None, False)
