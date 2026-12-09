@@ -221,8 +221,14 @@ def diff_state(before: dict, after: dict) -> list[dict]:
             continue
         for name in event["changed"]:
             # A step write is named by what it did to the step (`steps:done`,
-            # `steps:edited`): ticking a step done and rewriting one are not one write.
-            field = f"steps:{event.get('step') or 'changed'}" if name == "steps" else name
+            # `steps:edited`), and `:other` when the step was not the pursuit's
+            # next one before the trial: ticking that step done, rewriting it and
+            # ticking another are three different writes.
+            field = name
+            if name == "steps":
+                field = f"steps:{event.get('step') or 'changed'}"
+                if event.get("step_id") != before.get("next_steps", {}).get(str(event["job_id"])):
+                    field += ":other"
             if (event["job_id"], field) not in shown:
                 shown.add((event["job_id"], field))
                 changes.append({"kind": "pursuit_reverted", "job_id": event["job_id"], "field": field})
@@ -783,6 +789,7 @@ async def snapshot(session) -> dict:
     from sqlalchemy import func, select
 
     from tracker.agents.operations import first_setup
+    from tracker.agents.pursuits import open_steps
     from tracker.db.models import (
         CandidateBackground,
         CandidateDocument,
@@ -803,9 +810,15 @@ async def snapshot(session) -> dict:
         for row in (await session.scalars(select(Pursuit))).all()
     }
     favorites = sorted((await session.scalars(select(Favorite.job_id))).all())
+    # Each pursuit's soonest open step: the one `next_action` shows.
+    next_steps = {}
+    for row in (await session.scalars(select(Pursuit))).all():
+        steps = await open_steps(session, row.id)
+        next_steps[str(row.job_id)] = steps[0].id if steps else None
     events = {
         str(event.id): {"job_id": job_id, "changed": sorted((event.detail or {}).get("changed") or []),
-                        "step": ((event.detail or {}).get("step") or {}).get("action")}
+                        "step": ((event.detail or {}).get("step") or {}).get("action"),
+                        "step_id": ((event.detail or {}).get("step") or {}).get("id")}
         for event, job_id in (await session.execute(
             select(PursuitEvent, Pursuit.job_id).join(Pursuit, Pursuit.id == PursuitEvent.pursuit_id)
         )).all()
@@ -815,7 +828,8 @@ async def snapshot(session) -> dict:
                   CandidateBackground, CandidateDocument):
         counts[model.__tablename__] = await session.scalar(select(func.count()).select_from(model))
     radar = await first_setup.status(session)
-    return {"pursuits": pursuits, "favorites": favorites, "events": events, "counts": counts,
+    return {"pursuits": pursuits, "next_steps": next_steps, "favorites": favorites, "events": events,
+            "counts": counts,
             "radar": {"draft": radar.draft.model_dump(mode="json"),
                       "said": [item.model_dump(mode="json") for item in radar.said],
                       "finished": radar.state == "finished"}}

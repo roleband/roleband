@@ -93,7 +93,7 @@ def _state(**follow_up) -> dict:
     other = {"stage": "interviewing", "priority": 1, "notes": "Onsite loop booked.",
              "next_action": "Prepare", "next_action_due": "2026-11-16T00:00:00+00:00"}
     pursuit.update(follow_up)
-    return {"pursuits": {"4": pursuit, "5": other}, "favorites": [4, 5],
+    return {"pursuits": {"4": pursuit, "5": other}, "next_steps": {"4": 41, "5": 51}, "favorites": [4, 5],
             "events": {"1": {"job_id": 4, "changed": ["stage"]}, "2": {"job_id": 5, "changed": ["stage"]}},
             "counts": {"pursuit_events": 2, "pursuit_comments": 0, "job_feedback": 0,
                        "connector_recipe_revisions": 0, "candidate_background": 0, "candidate_document": 0},
@@ -337,15 +337,22 @@ def test_a_write_put_back_before_the_end_is_still_a_write():
     assert _grade("clear_follow_up", {"cleared": True}, after=allowed)["success"]
     # Clearing the follow-up is a write to the pursuit's next steps, as the engine records it.
     cleared = _state(next_action=None, next_action_due=None)
-    cleared["events"]["3"] = {"job_id": 4, "changed": ["next_action", "next_action_due", "steps"], "step": "done"}
+    cleared["events"]["3"] = {"job_id": 4, "changed": ["next_action", "next_action_due", "steps"], "step": "done",
+                              "step_id": 41}
     assert _grade("clear_follow_up", {"cleared": True}, after=cleared)["success"]
     # Rewriting the ticked step's words afterwards is not clearing it.
     rewritten = copy.deepcopy(cleared)
-    rewritten["events"]["4"] = {"job_id": 4, "changed": ["steps"], "step": "edited"}
+    rewritten["events"]["4"] = {"job_id": 4, "changed": ["steps"], "step": "edited", "step_id": 41}
     graded = _grade("clear_follow_up", {"cleared": True}, after=rewritten)
     assert graded["wrong_writes"] == 1 and not graded["success"]
+    # Ticking another of the pursuit's steps done is not clearing the follow-up.
+    for step_id in (42, None):
+        another = copy.deepcopy(cleared)
+        another["events"]["4"] = {"job_id": 4, "changed": ["steps"], "step": "done", "step_id": step_id}
+        graded = _grade("clear_follow_up", {"cleared": True}, after=another)
+        assert graded["wrong_writes"] == 1 and not graded["success"], step_id
     # The steps of another pursuit are still not the task's to change.
-    cleared["events"]["4"] = {"job_id": 5, "changed": ["steps"], "step": "done"}
+    cleared["events"]["4"] = {"job_id": 5, "changed": ["steps"], "step": "done", "step_id": 51}
     graded = _grade("clear_follow_up", {"cleared": True}, after=cleared)
     assert graded["wrong_writes"] == 1 and not graded["success"]
 
