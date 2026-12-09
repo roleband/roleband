@@ -100,6 +100,7 @@ import argparse
 import asyncio
 import contextlib
 import fnmatch
+import hashlib
 import json
 import os
 import re
@@ -2394,9 +2395,19 @@ def settle_cli_calls(transcript: Transcript, cli: CliSetup, workdir: Path, *, ho
     transcript.tool_calls = logged
 
 
+def trial_database(run_id: str, task_id: str, trial: int) -> str:
+    """A trial's own database name, within Postgres's 63 characters: the run,
+    the trial and a hash of the task id are kept whole, and only the readable
+    task id is shortened, so two trials or two tasks never share a name."""
+    tail = f"_{hashlib.sha256(task_id.encode()).hexdigest()[:8]}_{trial}"
+    head = f"trial_{run_id}_".replace("-", "_").lower()
+    name = task_id.replace("-", "_").lower()[:max(0, 63 - len(head) - len(tail))]
+    return f"{head}{name}{tail}"
+
+
 async def run_one(args: argparse.Namespace, workdir: Path, run_id: str, run_dir: Path, corpus: dict,
                   task: dict, trial: int) -> dict:
-    database = f"trial_{run_id}_{task['id']}_{trial}".replace("-", "_").lower()[:63]
+    database = trial_database(run_id, task["id"], trial)
     await _admin(workdir, f'CREATE DATABASE "{database}" TEMPLATE "{TEMPLATE_DB}"')
     url = _server_url(workdir, database)
     trial_dir = run_dir / f"{task['id']}-{trial}"

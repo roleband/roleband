@@ -715,3 +715,18 @@ async def test_a_draft_saved_through_first_setup_is_graded_from_what_radar_statu
     leader = grade_trial(TASKS["setup_director_of_product"], EXPECTATIONS, {"track": "management", "work_read": True},
                          before, await snapshot(db_session), [])
     assert not leader["success"] and not leader["checks"]["track"]
+
+
+def test_every_trial_of_every_task_gets_its_own_database_within_postgres_s_limit():
+    run_id = "codex-cli-20261209T023828Z"
+    names = {(task["id"], trial): bench.trial_database(run_id, task["id"], trial)
+             for task in load_corpus()["tasks"] for trial in range(3)}
+    assert all(len(name) <= 63 and name.startswith("trial_codex_cli_20261209t023828z_") for name in names.values())
+    assert len(set(names.values())) == len(names)
+    # Two ids that share their first characters still differ once shortened.
+    long_a, long_b = "setup_" + "x" * 60 + "_a", "setup_" + "x" * 60 + "_b"
+    assert bench.trial_database(run_id, long_a, 0) != bench.trial_database(run_id, long_b, 0)
+    # The cut this replaced: the longest setup id loses its trial number.
+    cut = {f"trial_{run_id}_setup_staff_engineer_weighing_management_{trial}".replace("-", "_").lower()[:63]
+           for trial in range(3)}
+    assert len(cut) == 1
