@@ -47,6 +47,7 @@ from scripts.bench_agent_tasks import (
     turn_record,
     unset_board,
     wrong_answer,
+    wrong_writes,
 )
 from scripts.seed_synthetic import _TASK_POSTINGS, seed
 from tracker.db.models import TrackedCompany
@@ -95,7 +96,7 @@ def _state(**follow_up) -> dict:
     return {"pursuits": {"4": pursuit, "5": other}, "favorites": [4, 5],
             "events": {"1": {"job_id": 4, "changed": ["stage"]}, "2": {"job_id": 5, "changed": ["stage"]}},
             "counts": {"pursuit_events": 2, "pursuit_comments": 0, "job_feedback": 0,
-                       "connector_recipe_revisions": 0, "candidate_backgrounds": 0, "candidate_documents": 0},
+                       "connector_recipe_revisions": 0, "candidate_background": 0, "candidate_document": 0},
             # The seeded Board has saved filters: first setup is over.
             "radar": {"draft": dict(OPEN_DRAFT), "said": [], "finished": True}}
 
@@ -618,7 +619,7 @@ def test_first_setup_may_write_the_draft_and_the_background_and_nothing_else():
     task_id = "setup_title_software_engineer"
     after, _ = _oracle_trial(task_id)
     assert after is not None
-    after["counts"]["candidate_backgrounds"] = 1
+    after["counts"]["candidate_background"] = 1
     after["radar"]["draft"]["world"] = {"include": [], "exclude": []}
     after["radar"]["said"] = [{"about": "bar", "text": "A team that still ships."}]
     assert _grade(task_id, SAVED, after=after)["success"]
@@ -634,7 +635,7 @@ def test_first_setup_may_write_the_draft_and_the_background_and_nothing_else():
     # The same draft and background writes in a task that asks for neither.
     elsewhere = _state()
     elsewhere["radar"]["draft"]["track"] = ["technical"]
-    elsewhere["counts"]["candidate_backgrounds"] = 1
+    elsewhere["counts"]["candidate_background"] = 1
     assert _grade("discover_overdue", {"overdue_follow_ups": 2}, after=elsewhere)["wrong_writes"] == 2
 
 
@@ -653,7 +654,7 @@ async def test_the_board_is_unset_only_on_a_trial_s_own_copy():
 
 @pytest.mark.asyncio
 async def test_a_draft_saved_through_first_setup_is_graded_from_what_radar_status_shows(db_session):
-    from tracker.agents.operations import first_setup
+    from tracker.agents.operations import background, first_setup
 
     await seed(db_session, 8, seed_value=1, derived=False, agent_tasks=True)
     assert (await snapshot(db_session))["radar"]["finished"]  # the seeded Board has filters
@@ -667,6 +668,16 @@ async def test_a_draft_saved_through_first_setup_is_graded_from_what_radar_statu
     graded = grade_trial(TASKS["setup_title_software_engineer"], EXPECTATIONS, SAVED, before, after, [])
     assert graded["success"], graded
     assert {change["answer"] for change in graded["changes"]} == {"track", "discipline"}
+
+    # The reading of the person's background that setup records is its to write.
+    await background.set_reading(db_session, background.BackgroundSetInput.model_validate(
+        {"reading": {"current": {"title": "Software Engineer"}}, "source": "spoken"}), host="codex")
+    read = grade_trial(TASKS["setup_title_software_engineer"], EXPECTATIONS, SAVED, before, await snapshot(db_session), [])
+    assert {"kind": "rows", "table": "candidate_background", "delta": 1} in read["changes"]
+    assert read["success"], read
+    # The same reading in a task that asks for no writes is a wrong one.
+    assert {"kind": "rows", "table": "candidate_background", "delta": 1} in wrong_writes(
+        TASKS["discover_overdue"], EXPECTATIONS, read["changes"])
 
     await first_setup.patch(db_session, first_setup.DraftPatchInput(track=["management"]))
     leader = grade_trial(TASKS["setup_director_of_product"], EXPECTATIONS, {"track": "management", "work_read": True},

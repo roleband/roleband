@@ -133,7 +133,7 @@ ANSWER_LINE = re.compile(r"^[\s`*]*ANSWER:[\s`*]*(\{.*\})[\s`*]*$", re.MULTILINE
 #: The skill every host gets unless a task names another.
 DEFAULT_SKILL = "roleband"
 #: The tables a first-setup reading of the person's background writes.
-BACKGROUND_TABLES = frozenset({"candidate_backgrounds", "candidate_documents"})
+BACKGROUND_TABLES = frozenset({"candidate_background", "candidate_document"})
 #: What ends a question, in the scripts the corpus is written in.
 QUESTION_MARKS = ("?", "？", "¿")
 
