@@ -190,6 +190,29 @@ async def test_roles_wait_for_a_kind_of_work_and_go_with_it(engine, api_client, 
     assert cleared["draft"]["discipline"] is None and "discipline" not in cleared["saved"]
 
 
+async def test_a_role_no_saved_kind_of_work_reads_is_refused_naming_the_one_that_does(engine, api_client, db_session):
+    """Product managers of every level, directors included, file under
+    Product & Program. Saved under Management alone, the start would drop the
+    role and the radar shown would promise product roles it never reads."""
+    _data(*await _patch(api_client, track=["management"]))
+    error = _refused(*await _patch(api_client, discipline=["product_management"]), "invalid_input")
+    assert error["details"] == {
+        "field": "discipline", "reason": "unfiled",
+        "unfiled": [{"value": "product_management", "tracks": ["product_program"]}],
+    }
+    assert (await _draft(db_session)).discipline is None
+    both = _data(*await _patch(
+        api_client, track=["management", "product_program"], discipline=["product_management", "engineering_management"],
+    ))
+    assert both["draft"]["discipline"] == ["product_management", "engineering_management"]
+    # Narrowing the kind of work again may not strand a role either.
+    error = _refused(*await _patch(api_client, track=["management"]), "invalid_input")
+    assert error["details"]["unfiled"] == [{"value": "product_management", "tracks": ["product_program"]}]
+    # Every discipline is an answer for any kind of work.
+    every = _data(*await _patch(api_client, track=["technical"], discipline=["all"]))
+    assert every["draft"]["track"] == ["technical"] and every["draft"]["discipline"] == []
+
+
 async def test_an_unknown_value_refuses_the_whole_patch_and_saves_nothing(engine, api_client, db_session):
     _data(*await _patch(api_client, track=["technical"]))
     error = _refused(*await _patch(api_client, track=["management"], places=["Qqzzxv"]), "invalid_input")
@@ -511,6 +534,46 @@ async def test_a_named_company_that_needs_agreeing_to_is_followed_only_with_its_
 
     _data(*await _start(api_client, agreements=[expected]))
     assert await _followed(db_session, WALLED)
+
+
+async def test_the_save_that_completes_the_radar_answers_what_starting_would_do(engine, api_client, db_session):
+    """The radar is shown for approval from the save's own answer: its
+    preview is the dry run's, and a start bound to the save's revision is the
+    radar the person saw. Before the radar can start there is no preview."""
+    _data(*await _patch(api_client, track=["management"]))
+    early = _data(*await _patch(api_client, level_now="senior", level_aim="director_plus"))
+    assert early["can_start"] is False and early["preview"] is None
+
+    saved = _data(*await _patch(
+        api_client, places=["London"], work_modes=["all"], companies=[WALLED], company_set="listed",
+    ))
+    assert saved["can_start"] is True
+    plan = _data(*await _start(api_client, dry_run=True))
+    assert saved["preview"] == {
+        "following": plan["following"], "named": plan["named"], "directory": plan["directory"],
+        "agreements": plan["agreements"],
+    }
+    assert len(saved["preview"]["agreements"]) == 2 and saved["revision"] == plan["revision"]
+    assert (await _status(api_client))["preview"] == saved["preview"]
+
+    started = _data(*await _start(
+        api_client, if_revision=saved["revision"], agreements=saved["preview"]["agreements"],
+    ))
+    assert started["started"] is True and started["following"] == saved["preview"]["following"]
+    assert await _followed(db_session, WALLED)
+
+
+async def test_the_preview_names_no_company_while_postings_are_not_shared(engine, api_client, db_session):
+    await set_agent_access(db_session, AgentAccessConfig(
+        enabled=True, allow_writes=True, categories={"public_posting": "not_shared"},
+    ))
+    await db_session.commit()
+    await _deciding(api_client)
+    saved = _data(*await _patch(api_client, companies=[WALLED]))
+    assert saved["preview"]["named"] == []
+    # The agreement is the consent wording itself, so it stays.
+    assert saved["preview"]["agreements"] == [agreement_text("Google DeepMind", walled=True, directed=False)]
+    assert (await _status(api_client))["preview"]["named"] == []
 
 
 async def test_named_companies_are_left_out_of_the_answer_while_postings_are_not_shared(

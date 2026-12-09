@@ -36008,6 +36008,16 @@
       "title": "Next Actions",
       "type": "array"
      },
+     "preview": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/StartPreview"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "revision": {
       "title": "Revision",
       "type": "string",
@@ -42673,6 +42683,43 @@
      "last_reconcile_at"
     ],
     "title": "StaleBinding",
+    "type": "object"
+   },
+   "StartPreview": {
+    "additionalProperties": false,
+    "description": "What starting would do now, as a dry run of `radar.start` answers it.",
+    "properties": {
+     "agreements": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Agreements",
+      "type": "array",
+      "x-text": "record"
+     },
+     "directory": {
+      "title": "Directory",
+      "type": "boolean"
+     },
+     "following": {
+      "title": "Following",
+      "type": "integer"
+     },
+     "named": {
+      "items": {
+       "$ref": "#/components/schemas/NamedCompany"
+      },
+      "title": "Named",
+      "type": "array"
+     }
+    },
+    "required": [
+     "following",
+     "named",
+     "directory",
+     "agreements"
+    ],
+    "title": "StartPreview",
     "type": "object"
    },
    "StartResult": {

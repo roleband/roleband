@@ -138,6 +138,26 @@ class LastCall(Shape):
     at: datetime
 
 
+class NamedCompany(Shape):
+    slug: str = Field(json_schema_extra=_IDENTIFIER)
+    name: str = Field(json_schema_extra=_CONTENT)
+    #: Following it needs the person's agreement, which `agreements` carries.
+    needs_agreement: bool
+
+
+class StartPreview(Shape):
+    """What starting would do now, as a dry run of `radar.start` answers it."""
+
+    #: Companies followed once started.
+    following: int
+    #: Empty while the person keeps public postings from assistants.
+    named: list[NamedCompany]
+    #: The set also follows every other company RoleBand can scan.
+    directory: bool
+    #: The texts the person agrees to with their yes to the radar, word for word.
+    agreements: list[str] = Field(json_schema_extra=_RECORD)
+
+
 class RadarStatus(Shape):
     #: `open` (nothing saved), `under_way`, `ready` (all seven saved) or
     #: `finished` (the Board has saved filters: nothing here may write).
@@ -156,6 +176,9 @@ class RadarStatus(Shape):
     can_start: bool
     #: The draft's answers as a digest; a start names the one the person approved.
     revision: str = Field(json_schema_extra=_IDENTIFIER)
+    #: Once the radar can start, what starting would do, so the radar is shown
+    #: for approval without a dry run; null before, and in the app's own reads.
+    preview: StartPreview | None = None
     next_actions: list[NextAction] = Field(default_factory=list)
 
 
@@ -260,13 +283,6 @@ class StartInput(Shape):
         default=None, max_length=24,
         description="The open routine run making this call. First setup is the person's: it is refused.",
     )
-
-
-class NamedCompany(Shape):
-    slug: str = Field(json_schema_extra=_IDENTIFIER)
-    name: str = Field(json_schema_extra=_CONTENT)
-    #: Following it needs the person's agreement, which `agreements` carries.
-    needs_agreement: bool
 
 
 class StartResult(Shape):
@@ -409,7 +425,10 @@ def draft_view(draft: Draft) -> DraftView:
     )
 
 
-async def status_of(session: AsyncSession, draft: Draft | None = None) -> RadarStatus:
+async def status_of(session: AsyncSession, draft: Draft | None = None, *, preview: bool = False) -> RadarStatus:
+    """Where first setup stands. `preview` adds what starting would do once
+    the radar can start: the assistant shows it for approval, the app's own
+    screen does not need it."""
     draft = draft if draft is not None else await store.read(session)
     finished = await store.board_configured(session)
     saved = draft.saved()
@@ -428,6 +447,7 @@ async def status_of(session: AsyncSession, draft: Draft | None = None) -> RadarS
         said=[SaidView(about=item.about, text=item.text) for item in draft.said],
         can_start=can_start,
         revision=draft.revision(),
+        preview=(await _start_plan(session, draft)).preview if preview and can_start else None,
         next_actions=(
             [NextAction(operation="picks.status")] if finished
             else [NextAction(operation=RADAR_START.id, arguments={"dry_run": True})] if can_start
@@ -436,8 +456,15 @@ async def status_of(session: AsyncSession, draft: Draft | None = None) -> RadarS
     )
 
 
-async def status(session: AsyncSession) -> RadarStatus:
-    return await status_of(session)
+async def status(session: AsyncSession, *, preview: bool = False) -> RadarStatus:
+    return await status_of(session, preview=preview)
+
+
+def status_shown(result: RadarStatus, *, postings: bool) -> RadarStatus:
+    """The status under the person's sharing, as `shown` gives a start's."""
+    if postings or result.preview is None:
+        return result
+    return result.model_copy(update={"preview": result.preview.model_copy(update={"named": []})})
 
 
 # --- the patch ----------------------------------------------------------------- #
@@ -666,6 +693,23 @@ async def patched(session: AsyncSession, draft: Draft, params: DraftPatchInput, 
                 details={"field": "discipline", "reason": "no_track"},
             )
         result = result.model_copy(update={"discipline": None})
+    # A family no chosen track files would be dropped at the start without a
+    # word ("Product Management" under Management reads no product roles:
+    # product managers of every level file under Product & Program), so the
+    # radar shown would promise roles it never reads.
+    if result.track and result.discipline and (params.track is not None or params.discipline is not None):
+        filed = named_pairs()
+        unfiled = [
+            {"value": family, "tracks": sorted(track for track in all_track_slugs() if (track, family) in filed)}
+            for family in result.discipline if not any((track, family) in filed for track in result.track)
+        ]
+        if unfiled:
+            raise OperationError(
+                "invalid_input",
+                "No kind of work saved reads these roles. Save the kind of work details.unfiled names with them, "
+                "or leave them out.",
+                details={"field": "discipline", "reason": "unfiled", "unfiled": unfiled},
+            )
     return result
 
 
@@ -679,7 +723,7 @@ async def patch(
     draft = await store.write(
         session, await patched(session, await store.read(session), params, postings=postings), now,
     )
-    return await status_of(session, draft)
+    return await status_of(session, draft, preview=True)
 
 
 @dataclass(frozen=True)
@@ -767,6 +811,37 @@ async def _named_needs(
     return tracked, named, texts
 
 
+@dataclass
+class _StartPlan:
+    tracked: dict[str, TrackedCompany]
+    named: list[NamedCompany]
+    named_texts: dict[str, str]
+    plan: following.SetPlan
+    needed: list[str]
+    to_follow: set[str]
+    preview: StartPreview
+
+
+async def _start_plan(session: AsyncSession, draft: Draft) -> _StartPlan:
+    """What starting from `draft` would follow and ask the person to agree to."""
+    companies = draft.companies or store.Companies()
+    tracked, named, named_texts = await _named_needs(session, list(companies.named))
+    _, plan = await following.plan_set(session, companies.set)
+    needed = [*([plan.agreement] if plan.agreement else []), *named_texts.values()]
+    following_now = int(await session.scalar(
+        select(func.count()).select_from(TrackedCompany).where(TrackedCompany.enabled.is_(True))
+    ) or 0)
+    to_follow = set(plan.to_follow) | {item.slug for item in named if not (
+        item.slug in tracked and tracked[item.slug].enabled
+    )}
+    return _StartPlan(
+        tracked=tracked, named=named, named_texts=named_texts, plan=plan, needed=needed, to_follow=to_follow,
+        preview=StartPreview(
+            following=following_now + len(to_follow), named=named, directory=plan.directory, agreements=needed,
+        ),
+    )
+
+
 def shown(result: StartResult, *, postings: bool) -> StartResult:
     """The answer under the person's sharing: while they keep public postings
     from assistants, no company is named in it, in `named` or in the draft;
@@ -802,23 +877,19 @@ async def start(
             next_actions=[NextAction(operation=RADAR_DRAFT_PATCH.id)],
         )
     companies = draft.companies or store.Companies()
-    tracked, named, named_texts = await _named_needs(session, list(companies.named))
-    _, plan = await following.plan_set(session, companies.set)
-    needed = [*([plan.agreement] if plan.agreement else []), *named_texts.values()]
+    planned = await _start_plan(session, draft)
+    tracked, named, named_texts, plan, needed = (
+        planned.tracked, planned.named, planned.named_texts, planned.plan, planned.needed,
+    )
+    to_follow = planned.to_follow
     given = {text.strip() for text in params.agreements}
-    following_now = int(await session.scalar(
-        select(func.count()).select_from(TrackedCompany).where(TrackedCompany.enabled.is_(True))
-    ) or 0)
-    to_follow = set(plan.to_follow) | {item.slug for item in named if not (
-        item.slug in tracked and tracked[item.slug].enabled
-    )}
     revision = draft.revision()
     approve = {"if_revision": revision, **({"agreements": needed} if needed else {})}
     if (to_follow or plan.directory) and not collecting:
         raise collecting_disabled()
     if params.dry_run:
         return StartResult(
-            started=False, draft=draft_view(draft), open_roles=None, following=following_now + len(to_follow),
+            started=False, draft=draft_view(draft), open_roles=None, following=planned.preview.following,
             named=named, directory=plan.directory, agreements=needed, first_scan=False, revision=revision,
             next_actions=[NextAction(operation=RADAR_START.id, arguments=approve)],
         )

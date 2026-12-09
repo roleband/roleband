@@ -277,11 +277,17 @@ landing; it reads values strictly, as `vocabulary.list` does, and asks which
 place is meant when two share a name. It takes companies by the name the
 person said, as `companies.find` matches a name or alias, and refuses a name
 that fits none or several with `details.candidates`, so an assistant saves an
-answer in one call. `radar.start` is the one commit, after
+answer in one call. It refuses a discipline no saved career track reads
+(`details.unfiled`): a Director of Product files under Product & Program, so
+Management with Product Management would read no product role. Once the
+radar can start, the patch and `radar.status` also answer `preview`, what a
+start would do, so the radar is shown for approval without another call.
+`radar.start` is the one commit, after
 the person approves the radar in the chat: it writes the Board's filters and
 the pay floor as the walk's Start does, follows the companies the person named
 and the set they chose, and asks for the first scan; `dry_run` answers what it
-would do, every agreement text it needs and the draft's `revision`. A start
+would do, every agreement text it needs and the draft's `revision`, as
+`preview` does. A start
 names that revision in `if_revision`, so it writes only the radar the person
 said yes to: a draft changed since answers `revision_conflict` (exit status 6),
 and is shown again. All three write under `tuning_radar`, and a start that

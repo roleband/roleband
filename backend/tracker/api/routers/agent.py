@@ -175,7 +175,9 @@ async def radar_summary(
 async def radar_setup_status(
     op: Annotated[OperationContext, Depends(admitted(first_setup.RADAR_STATUS))],
 ) -> Envelope[Any]:
-    return op.ok(await first_setup.status(op.session))
+    return op.ok(first_setup.status_shown(
+        await first_setup.status(op.session, preview=True), postings=op.shares("public_posting"),
+    ))
 
 
 @router.patch(
@@ -189,6 +191,7 @@ async def radar_setup_draft_patch(
     params = op.input_as(first_setup.DraftPatchInput)
     return await op.write(
         lambda: first_setup.patch(op.session, params, postings=op.shares("public_posting")),
+        shown=partial(first_setup.status_shown, postings=op.shares("public_posting")),
         described=first_setup.PatchActivity(),
     )
 
