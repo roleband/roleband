@@ -573,7 +573,25 @@ async def test_the_preview_names_no_company_while_postings_are_not_shared(engine
     assert saved["preview"]["named"] == []
     # The agreement is the consent wording itself, so it stays.
     assert saved["preview"]["agreements"] == [agreement_text("Google DeepMind", walled=True, directed=False)]
-    assert (await _status(api_client))["preview"]["named"] == []
+    assert saved["draft"]["companies"]["named"] == []
+    status = await _status(api_client)
+    assert status["preview"]["named"] == [] and status["draft"]["companies"]["named"] == []
+
+
+async def test_a_draft_names_no_company_before_the_radar_can_start_while_postings_are_not_shared(
+    engine, api_client, db_session,
+):
+    await set_agent_access(db_session, AgentAccessConfig(
+        enabled=True, allow_writes=True, categories={"public_posting": "not_shared"},
+    ))
+    await db_session.commit()
+    saved = _data(*await _patch(api_client, companies=[WALLED]))
+    assert saved["preview"] is None and saved["draft"]["companies"]["named"] == []
+    status = await _status(api_client)
+    assert status["preview"] is None and status["draft"]["companies"]["named"] == []
+    # The company is saved all the same.
+    draft = await _draft(db_session)
+    assert draft.companies is not None and draft.companies.named == [WALLED]
 
 
 async def test_named_companies_are_left_out_of_the_answer_while_postings_are_not_shared(

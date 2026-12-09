@@ -461,10 +461,17 @@ async def status(session: AsyncSession, *, preview: bool = False) -> RadarStatus
 
 
 def status_shown(result: RadarStatus, *, postings: bool) -> RadarStatus:
-    """The status under the person's sharing, as `shown` gives a start's."""
-    if postings or result.preview is None:
+    """The status under the person's sharing, as `shown` gives a start's: no
+    company is named, in the preview or in the draft."""
+    if postings:
         return result
-    return result.model_copy(update={"preview": result.preview.model_copy(update={"named": []})})
+    update: dict[str, Any] = {}
+    if result.preview is not None:
+        update["preview"] = result.preview.model_copy(update={"named": []})
+    if result.draft.companies is not None:
+        update["draft"] = result.draft.model_copy(
+            update={"companies": result.draft.companies.model_copy(update={"named": []})})
+    return result.model_copy(update=update) if update else result
 
 
 # --- the patch ----------------------------------------------------------------- #
