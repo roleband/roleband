@@ -868,6 +868,20 @@ def test_codex_through_the_command_has_no_mcp_server_and_connect_s_network_setti
     assert tomllib.loads(instructions)["developer_instructions"] == cli.instructions
 
 
+def test_an_effort_reaches_codex_only_when_one_is_asked_for(tmp_path):
+    cli = _codex_cli(tmp_path)
+
+    def efforts(command: list[str]) -> list[str]:
+        return [command[index + 1] for index, part in enumerate(command)
+                if part == "-c" and command[index + 1].startswith("model_reasoning_effort")]
+
+    asked = codex_command("codex", "go", cwd=tmp_path, cli=cli, model="gpt-6.2-sol", effort="medium")
+    assert [tomllib.loads(item)["model_reasoning_effort"] for item in efforts(asked)] == ["medium"]
+    assert asked[asked.index("-m") + 1] == "gpt-6.2-sol" and asked[-2:] == ["--", "go"]
+    # Without one, the model's own default holds: the person's config is ignored either way.
+    assert efforts(codex_command("codex", "go", cwd=tmp_path, cli=cli)) == []
+
+
 def test_settings_reach_codex_as_toml_that_reads_back_the_same():
     settings = {"a": {"b": True, "c": 'quote " and \\ and\nnewline', "d": ["x", 2], "e": {"f": "g"}}}
     pairs = codex_overrides(settings)

@@ -1684,7 +1684,12 @@ def codex_overrides(settings: dict, prefix: str = "") -> list[str]:
     return arguments
 
 
-def codex_command(codex: str, prompt: str, *, cwd: Path, cli: CliSetup, model: str | None = None) -> list[str]:
+#: The reasoning efforts `codex exec` takes as `model_reasoning_effort`.
+CODEX_EFFORTS = ("minimal", "low", "medium", "high", "xhigh")
+
+
+def codex_command(codex: str, prompt: str, *, cwd: Path, cli: CliSetup, model: str | None = None,
+                  effort: str | None = None) -> list[str]:
     """The `codex exec` call of one trial: no MCP server, the shell in
     `workspace-write` with what `connect codex` sets, the skill as developer
     instructions, and the trial's log folder writable."""
@@ -1698,6 +1703,9 @@ def codex_command(codex: str, prompt: str, *, cwd: Path, cli: CliSetup, model: s
     command += ["-c", f"developer_instructions={_toml_value(cli.instructions)}"]
     if model:
         command += ["-m", model]
+    # The person's own config is ignored, so an effort is set here or not at all.
+    if effort:
+        command += ["-c", f"model_reasoning_effort={_toml_value(effort)}"]
     return [*command, "--", prompt]
 
 
@@ -1766,11 +1774,12 @@ def parse_codex_events(text: str) -> Transcript:
     return transcript
 
 
-async def run_codex(prompt: str, trial_dir: Path, *, model: str | None, cli: CliSetup) -> Transcript:
+async def run_codex(prompt: str, trial_dir: Path, *, model: str | None, cli: CliSetup,
+                    effort: str | None = None) -> Transcript:
     codex = codex_binary()
     cwd = cli.cwd
     cwd.mkdir(exist_ok=True)
-    command = codex_command(codex, prompt, cwd=cwd, cli=cli, model=model)
+    command = codex_command(codex, prompt, cwd=cwd, cli=cli, model=model, effort=effort)
     env = {key: os.environ[key] for key in _CLAUDE_ENV if key in os.environ and key != "ANTHROPIC_API_KEY"}
     env.update(cli.env)
     started = time.monotonic()
@@ -1786,7 +1795,7 @@ async def run_codex(prompt: str, trial_dir: Path, *, model: str | None, cli: Cli
         return Transcript(error="timeout after 900 s", wall_s=time.monotonic() - started)
     transcript = parse_codex_events(stdout.decode("utf-8", "replace"))
     transcript.wall_s = time.monotonic() - started
-    transcript.host.update({"codex": codex, "model_requested": model})
+    transcript.host.update({"codex": codex, "model_requested": model, "effort_requested": effort})
     (trial_dir / "codex-stderr.txt").write_text(stderr.decode("utf-8", "replace"))
     if transcript.final_text is None:
         transcript.error = transcript.error or f"no answer (exit {process.returncode}): {stderr.decode()[-500:]}"
@@ -2331,7 +2340,7 @@ async def run_trials(args: argparse.Namespace) -> Path:
     results = workdir / "runs" / f"{run_id}.ndjson"
     header = {
         "record": "run", "run_id": run_id, "host": args.host,
-        "model_requested": args.model, "trials": args.trials, "corpus_version": corpus["version"],
+        "model_requested": args.model, "effort_requested": getattr(args, "effort", None), "trials": args.trials, "corpus_version": corpus["version"],
         "code": code_version(), "started_at": datetime.now(UTC).isoformat(),
     }
     args.connect = prepare_connect(run_dir)
@@ -2372,7 +2381,7 @@ async def _run_host(args: argparse.Namespace, url: str, trial_dir: Path, task: d
     if args.host == "claude-code":
         return await run_claude_code(prompt, trial_dir, model=args.model, cli=cli)
     if args.host == "codex":
-        return await run_codex(prompt, trial_dir, model=args.model, cli=cli)
+        return await run_codex(prompt, trial_dir, model=args.model, cli=cli, effort=getattr(args, "effort", None))
     if args.host in LOCAL_SERVERS:
         info = args.local_info
         return await run_local(prompt, host=args.host, model=args.model, base_url=args.base_url, cli=cli,
@@ -2606,6 +2615,8 @@ def main() -> None:
         if name == "run":
             sub.add_argument("--host", choices=HOSTS, required=True)
             sub.add_argument("--model", help="model id (required for omlx and lmstudio; claude-code and codex use their default)")
+            sub.add_argument("--effort", choices=CODEX_EFFORTS,
+                             help="codex only: the model's reasoning effort (default: the model's own)")
             sub.add_argument("--trials", type=int, default=3)
             sub.add_argument("--base-url", help="the local server's OpenAI-compatible endpoint (default per host)")
     sub = commands.add_parser("report")
@@ -2616,6 +2627,8 @@ def main() -> None:
     elif args.command == "run":
         if args.host in LOCAL_SERVERS and not args.model:
             parser.error(f"--model is required for {args.host}")
+        if args.effort and args.host != "codex":
+            parser.error("--effort is for --host codex")
         asyncio.run(run_trials(args))
     elif args.command == "selfcheck":
         sys.exit(asyncio.run(selfcheck(args)))
