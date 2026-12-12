@@ -1774,12 +1774,18 @@ def parse_codex_events(text: str) -> Transcript:
     return transcript
 
 
+#: How long one Codex trial may run before it is stopped and graded as an error.
+CODEX_TIMEOUT_S: float = 900
+
+
 async def run_codex(prompt: str, trial_dir: Path, *, model: str | None, cli: CliSetup,
                     effort: str | None = None) -> Transcript:
     codex = codex_binary()
     cwd = cli.cwd
     cwd.mkdir(exist_ok=True)
     command = codex_command(codex, prompt, cwd=cwd, cli=cli, model=model, effort=effort)
+    # What the trial asked for, kept on every outcome, a timeout's too.
+    requested = {"codex": codex, "model_requested": model, "effort_requested": effort}
     env = {key: os.environ[key] for key in _CLAUDE_ENV if key in os.environ and key != "ANTHROPIC_API_KEY"}
     env.update(cli.env)
     started = time.monotonic()
@@ -1788,14 +1794,15 @@ async def run_codex(prompt: str, trial_dir: Path, *, model: str | None, cli: Cli
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
     )
     try:
-        stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=900)
+        stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=CODEX_TIMEOUT_S)
     except TimeoutError:
         process.kill()
         await process.wait()
-        return Transcript(error="timeout after 900 s", wall_s=time.monotonic() - started)
+        return Transcript(error=f"timeout after {CODEX_TIMEOUT_S:g} s", wall_s=time.monotonic() - started,
+                          host=dict(requested))
     transcript = parse_codex_events(stdout.decode("utf-8", "replace"))
     transcript.wall_s = time.monotonic() - started
-    transcript.host.update({"codex": codex, "model_requested": model, "effort_requested": effort})
+    transcript.host.update(requested)
     (trial_dir / "codex-stderr.txt").write_text(stderr.decode("utf-8", "replace"))
     if transcript.final_text is None:
         transcript.error = transcript.error or f"no answer (exit {process.returncode}): {stderr.decode()[-500:]}"

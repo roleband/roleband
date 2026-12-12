@@ -882,6 +882,19 @@ def test_an_effort_reaches_codex_only_when_one_is_asked_for(tmp_path):
     assert efforts(codex_command("codex", "go", cwd=tmp_path, cli=cli)) == []
 
 
+@pytest.mark.asyncio
+async def test_a_trial_that_times_out_still_records_the_model_and_effort_it_asked_for(tmp_path, monkeypatch):
+    slow = tmp_path / "slow-codex"
+    slow.write_text("#!/bin/sh\nexec sleep 30\n")
+    slow.chmod(0o755)
+    monkeypatch.setenv(bench.CODEX_ENV, str(slow))
+    monkeypatch.setattr(bench, "CODEX_TIMEOUT_S", 0.2)
+    cli = _codex_cli(tmp_path)
+    timed_out = await bench.run_codex("go", tmp_path, model="gpt-6.2-sol", cli=cli, effort="medium")
+    assert timed_out.error == "timeout after 0.2 s"
+    assert timed_out.host == {"codex": str(slow), "model_requested": "gpt-6.2-sol", "effort_requested": "medium"}
+
+
 def test_settings_reach_codex_as_toml_that_reads_back_the_same():
     settings = {"a": {"b": True, "c": 'quote " and \\ and\nnewline', "d": ["x", 2], "e": {"f": "g"}}}
     pairs = codex_overrides(settings)
