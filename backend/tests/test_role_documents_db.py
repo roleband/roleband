@@ -321,6 +321,32 @@ async def test_a_replacement_that_rolls_back_keeps_the_draft_it_would_replace(db
     assert [(r.id, r.filename) for r in rows] == [(first_id, "cv.pdf")]
 
 
+async def test_a_replaced_file_that_will_not_go_leaves_the_replacement_kept(
+    api_client, db_session, roles, folder, monkeypatch,
+):
+    job, _ = roles
+    await _move(api_client, job, "researching")
+    first = await _kept(api_client, job, "cv", CV_ONE, "cv.pdf")
+    [old_file] = list(folder.iterdir())
+    unlink = Path.unlink
+
+    def refuse(self: Path, missing_ok: bool = False) -> None:
+        if self.name == old_file.name:
+            raise PermissionError(13, "in use by another program")
+        unlink(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, "unlink", refuse)
+    response = await _keep(api_client, job, "cv", CV_TWO, "cv2.pdf", replaces=first["id"])
+
+    # The replacement committed: the request says so, and the new draft reads.
+    assert response.status_code == 200, response.text
+    [draft] = (await _documents(api_client, job))["drafts"]
+    assert draft["filename"] == "cv2.pdf"
+    assert await _bytes(api_client, job, draft["id"]) == CV_TWO
+    # The old file stays in the private folder with no row naming it.
+    assert old_file.exists()
+
+
 # --- the upgrade from one CV per role ----------------------------------------------------
 
 

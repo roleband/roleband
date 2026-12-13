@@ -276,16 +276,18 @@ export function usePostingWorkspace(
     [card],
   );
 
-  /** A comment or interview write, in order with the role's others; its
-   *  announcement reads the role again everywhere it shows. True when it
-   *  saved. An interview's form says a failure itself, so it is not told. */
+  /** A comment, interview or document write, in order with the role's
+   *  others; its announcement reads the role again everywhere it shows. True
+   *  when it saved. A refusal says why in the engine's words for it, and any
+   *  other failure in `failed`. An interview's form says a failure itself, so
+   *  it is not told. */
   const send = useCallback(
     async (call: (jobId: number) => Promise<unknown>, failed: string | null): Promise<boolean> => {
       if (!card) return false;
       try {
         await writeRole(card, () => call(card.job_id));
-      } catch {
-        if (failed) toast({ key: "applications", tone: "error", text: failed });
+      } catch (caught) {
+        if (failed) toast({ key: "applications", tone: "error", text: errorText(caught, failed) });
         return false;
       }
       return true;

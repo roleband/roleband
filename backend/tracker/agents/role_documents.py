@@ -142,23 +142,24 @@ async def documents_of(session: AsyncSession, pursuit_id: int | None) -> dict:
     latest first, each with the copies that went with it."""
     if pursuit_id is None:
         return {"drafts": [], "submissions": []}
-    rows = (await session.scalars(
-        select(PursuitDocument).where(PursuitDocument.pursuit_id == pursuit_id).order_by(PursuitDocument.kind)
+    # One statement, so the drafts and the sends are one moment's: a send
+    # committed between two reads would list a copy as both. A submission
+    # always holds a copy, so the documents name every one.
+    rows = (await session.execute(
+        select(PursuitDocument, PursuitSubmission.sent_at)
+        .outerjoin(PursuitSubmission, PursuitDocument.submission_id == PursuitSubmission.id)
+        .where(PursuitDocument.pursuit_id == pursuit_id)
+        .order_by(PursuitSubmission.sent_at.desc().nulls_first(), PursuitDocument.submission_id.desc(),
+                  PursuitDocument.kind)
     )).all()
-    submissions = (await session.scalars(
-        select(PursuitSubmission)
-        .where(PursuitSubmission.pursuit_id == pursuit_id)
-        .order_by(PursuitSubmission.sent_at.desc(), PursuitSubmission.id.desc())
-    )).all()
-    copies: dict[int, list[dict]] = {}
-    for row in rows:
+    submissions: dict[int, dict] = {}
+    for row, sent_at in rows:
         if row.submission_id is not None:
-            copies.setdefault(row.submission_id, []).append(public_document(row))
+            submissions.setdefault(row.submission_id, {"id": row.submission_id, "sent_at": sent_at, "documents": []})
+            submissions[row.submission_id]["documents"].append(public_document(row))
     return {
-        "drafts": [public_document(row) for row in rows if row.submission_id is None],
-        "submissions": [
-            {"id": sub.id, "sent_at": sub.sent_at, "documents": copies.get(sub.id, [])} for sub in submissions
-        ],
+        "drafts": [public_document(row) for row, _ in rows if row.submission_id is None],
+        "submissions": list(submissions.values()),
     }
 
 

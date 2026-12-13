@@ -1130,7 +1130,7 @@ close up by transform: nothing animates a height or a margin.
   count rises into its place. A step opened again leaves the
   done list the same way. A second tick never waits for the first one's motion.
   In the Workspace, everything around the steps in the page's column closes up
-  with them: in the side column that reaches the Pipeline and CV blocks. When
+  with them: in the side column that reaches the Pipeline block and the CV and letter block. When
   that column is held in the window at its foot, what is above the steps comes
   down instead: the block that holds them travels as one, its hairline with
   it, and each copy stays where its row was.
@@ -1584,18 +1584,21 @@ the way, offered at the end of the read and by the Workspace's step.
 - **A role's CV and cover letter sit under Pipeline in the Workspace's side
   column** (`DocumentsSection`), each drawn as a page (`FilePage`), the CV's
   first, side by side, named under it with its state and day. While the role
-  is in Researching, Networking or a stage after applying, an empty page
-  (`FileDrop`) takes a file the person made, chosen or dropped on it. Kept,
-  the page is marked Ready to send. When the person's move applies to the role,
-  or they press Mark as sent, the drafts go with the application: the pages
-  then show the copies that went, marked Sent, and New version brings the
-  empty pages back for the next one. Each application sent before is a line
-  under Sent before, with its day and a button per file that went. Pressed, a
+  is in Researching, Networking, Applied, Interviewing, Offer or Accepted, an
+  empty page (`FileDrop`) takes a file the person made, chosen or dropped on
+  it. Kept, the page is marked Ready to send. When the person's move applies
+  to the role, or they press Mark as sent, the drafts go with the
+  application: the pages then show the copies that went, marked Sent, and New
+  version brings the empty pages back for the next one. Each application sent
+  before is a line under Sent before, with its day and a button per file that
+  went. Pressed, a
   page opens its file in a dialog (a PDF in the browser's own viewer, text as
   text) with Download; a draft adds Replace and a bin that asks first, and
   once the role is applied to Mark as sent, which turns into Undo in its place
-  while the dialog is open; a copy that went is read only. Pointed at, the
-  page's corner offers Download.
+  while the dialog is open; a copy that went is read only. While a file of its
+  kind is on its way, Mark as sent, Replace and the bin wait for it, and a
+  reader closed after following a replacement gives the keyboard to the page
+  in its place. Pointed at, the page's corner offers Download.
   The Workspace's Tailor your CV step reads in the person's language from its
   kind, and its words open the Tailor CV hand-off at the step.
 - **A posting that opened with no text reads it** from the employer's site

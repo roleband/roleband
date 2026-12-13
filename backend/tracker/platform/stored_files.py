@@ -4,12 +4,15 @@ row names them."""
 
 from __future__ import annotations
 
+import logging
 import os
 from pathlib import Path
 
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import SessionTransaction
+
+logger = logging.getLogger(__name__)
 
 
 def _inside(folder: Path, name: str) -> Path:
@@ -74,8 +77,14 @@ def _unlink_when_ended(session: AsyncSession, path: Path, *, committed: bool) ->
         if ended or transaction is not root:
             return
         ended = True
-        if kept == committed:
+        if kept != committed:
+            return
+        # The transaction has already ended: a file that will not go is left
+        # in the private folder with no row naming it, never a failed write.
+        try:
             path.unlink(missing_ok=True)
+        except OSError as error:
+            logger.warning("could not remove %s: %s", path.name, error)
 
     event.listen(sync, "after_commit", keep)
     event.listen(sync, "after_transaction_end", end)

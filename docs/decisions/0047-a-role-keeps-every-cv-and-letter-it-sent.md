@@ -2,12 +2,11 @@
 
 ## Context
 
-[Decision 0034](0034-a-role-keeps-the-cv-sent-with-it.md) gave a role one CV
-and ruled out versions: `sent_at` on the one row said whether it went. That
-held only while a role was sent once with one file. A person who applies again
-with a new CV, or who edits the CV after applying, had to discard the one that
-went, so the record of what an employer received was lost; and the cover letter
-that went with it had no place at all.
+What an employer received is part of the record of an application, and the
+person goes on working on their CV and letter after it goes. A CV or letter
+that was sent has to stay exactly as it went whatever is edited later; a role
+applied to again needs a copy of its own for that application; and a cover
+letter goes with an application as the CV does.
 
 ## Decision
 

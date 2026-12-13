@@ -301,6 +301,59 @@ describe("the reader", () => {
     expect(reader(replacement)).not.toBeNull();
   });
 
+  it("holds Mark as sent, Replace and the bin while a replacement is on its way", async () => {
+    vi.mocked(api.documentFile).mockResolvedValue(PDF);
+    const cv = cvDoc();
+    const { onKeep, onSend } = renderSection({ documents: drafted(cv), preparing: false, applied: true });
+    let land!: (kept: boolean) => void;
+    onKeep.mockImplementation(() => new Promise<boolean>((resolve) => (land = resolve)));
+    await userEvent.click(cvPage());
+    const dialog = reader(cv)!;
+    await userEvent.upload(dialog.querySelector<HTMLInputElement>('input[type="file"]')!, new File(["v2"], "cv v2.pdf"));
+
+    const mark = within(dialog).getByRole("button", { name: msg("applications-cv-mark-sent") });
+    expect(mark).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: msg("applications-document-replace") })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: msg("applications-cv-discard-label") })).toBeDisabled();
+    await userEvent.click(mark);
+    expect(onSend).not.toHaveBeenCalled();
+    await act(async () => land(false));
+    expect(mark).toBeEnabled();
+  });
+
+  it("drops the discard question once the draft it asks about is sent from the same reader", async () => {
+    vi.mocked(api.documentFile).mockResolvedValue(PDF);
+    const cv = cvDoc();
+    const { onSend, onDiscard, show } = renderSection({ documents: drafted(cv), preparing: false, applied: true });
+    await userEvent.click(cvPage());
+    await userEvent.click(within(reader(cv)!).getByRole("button", { name: msg("applications-cv-discard-label") }));
+    expect(within(reader(cv)!).getByRole("group", { name: msg("applications-cv-discard-confirm") })).toBeInTheDocument();
+
+    await userEvent.click(within(reader(cv)!).getByRole("button", { name: msg("applications-cv-mark-sent") }));
+    expect(onSend).toHaveBeenCalledTimes(1);
+    show({ drafts: [], submissions: [submission(9, "2026-11-21T11:59:00Z", cv)] });
+    expect(within(reader(cv)!).queryByRole("group", { name: msg("applications-cv-discard-confirm") })).toBeNull();
+    // Escape is no longer held by the question: it closes the reader.
+    await userEvent.keyboard("{Escape}");
+    expect(reader(cv)).toBeNull();
+    expect(onDiscard).not.toHaveBeenCalled();
+  });
+
+  it("hands the keyboard back to the page in the replaced draft's place when its reader closes", async () => {
+    vi.mocked(api.documentFile).mockResolvedValue(PDF);
+    const cv = cvDoc();
+    const { show } = renderSection({ documents: drafted(cv) });
+    await userEvent.click(cvPage());
+    await userEvent.upload(reader(cv)!.querySelector<HTMLInputElement>('input[type="file"]')!, new File(["v2"], "cv v2.pdf"));
+    const replacement = cvDoc({ id: 8, filename: "cv v2.pdf" });
+    show(drafted(replacement));
+    expect(reader(replacement)).not.toBeNull();
+
+    await userEvent.keyboard("{Escape}");
+    expect(reader(replacement)).toBeNull();
+    await waitFor(() => expect(cvPage()).toHaveFocus());
+  });
+
   it("marks the drafts sent once the role is applied to, and Undo in its place takes that send back", async () => {
     vi.mocked(api.documentFile).mockResolvedValue(PDF);
     const cv = cvDoc();
@@ -424,6 +477,23 @@ describe("the keyboard, and files let go elsewhere", () => {
     expect(onDiscard).toHaveBeenCalledWith(letter);
     show(drafted());
     await waitFor(() => expect(emptyLetter()).toHaveFocus());
+  });
+
+  it("gives each page the keyboard when its own file lands, a CV and a letter on their way at once", async () => {
+    const settle: Record<string, (kept: boolean) => void> = {};
+    const onKeep = vi.fn((kind: "cv" | "letter") => new Promise<boolean>((resolve) => (settle[kind] = resolve)));
+    const { show } = drawn(drafted(), onKeep);
+    emptyCv()!.focus();
+    await userEvent.upload(fileInputs()[0], new File(["cv"], "cv.pdf"));
+    emptyLetter()!.focus();
+    await userEvent.upload(fileInputs()[1], new File(["Dear Wallet"], "letter.txt"));
+
+    // The CV lands first; the letter's request waits for the letter's page.
+    await act(async () => settle.cv(true));
+    show(drafted(cvDoc()));
+    await act(async () => settle.letter(true));
+    show(drafted(cvDoc(), letterDoc()));
+    await waitFor(() => expect(letterPage()).toHaveFocus());
   });
 
   it("leaves the keyboard where it is when the file was refused", async () => {

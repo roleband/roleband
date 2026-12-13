@@ -153,12 +153,15 @@ function useDocumentFile(jobId: number, doc: ApplicationDocument) {
  *  for a draft, Mark as sent once the role is applied to, Replace and the
  *  bin; Download and Close for every one; the file below. A copy that was
  *  sent is read only. The bin asks first. */
-function DocumentReader({ jobId, doc, sentAt, applied, now, onClose, onMarkSent, onUndoSent, onReplace, onDiscard }: {
+function DocumentReader({ jobId, doc, sentAt, applied, pending, now, onClose, onMarkSent, onUndoSent, onReplace, onDiscard }: {
   jobId: number;
   doc: ApplicationDocument;
   /** The day the application it went with was sent; null for a draft. */
   sentAt: string | null;
   applied: boolean;
+  /** A file of this kind is on its way: until it is kept, the draft shown is
+   *  not the one a send or another replacement would name. */
+  pending: boolean;
   now: Date;
   onClose: () => void;
   onMarkSent: () => Promise<boolean>;
@@ -190,10 +193,12 @@ function DocumentReader({ jobId, doc, sentAt, applied, now, onClose, onMarkSent,
     setConfirming(false);
     bin.current?.focus();
   };
-  // While the question is open, Escape leaves just that.
-  useEscapeLayer(confirming, keep);
   const { state, when } = documentState(doc, sentAt, now);
   const draft = sentAt === null;
+  // The question is about a draft: once the copy is sent it no longer stands.
+  const asking = confirming && draft && !said;
+  // While the question is open, Escape leaves just that.
+  useEscapeLayer(asking, keep);
   return (
     <Dialog isOpen onClose={onClose} label={doc.filename} width={720} surface="solid" className="app-overlay app-cv-reader">
       <div className="app-cv-reader-head">
@@ -202,14 +207,14 @@ function DocumentReader({ jobId, doc, sentAt, applied, now, onClose, onMarkSent,
           <span className="app-cv-when">{when}</span>
         </p>
         {applied && (said !== null || draft) && (
-          <Button variant="ghost" size="sm" onClick={() => void mark()}>
+          <Button variant="ghost" size="sm" disabled={pending} onClick={() => void mark()}>
             <Icon name={said ? "undo" : "send"} size={16} />
             {said ? applicationsCvMarkSentUndo() : applicationsCvMarkSent()}
           </Button>
         )}
         {draft && !said && (
           <>
-            <Button variant="ghost" size="sm" onClick={() => chooser.current?.click()}>
+            <Button variant="ghost" size="sm" disabled={pending} onClick={() => chooser.current?.click()}>
               <Icon name="upload" size={16} />
               {applicationsDocumentReplace()}
             </Button>
@@ -221,7 +226,7 @@ function DocumentReader({ jobId, doc, sentAt, applied, now, onClose, onMarkSent,
               onChange={(event) => {
                 const chosen = event.currentTarget.files?.[0];
                 event.currentTarget.value = "";
-                if (chosen) onReplace(chosen);
+                if (chosen && !pending) onReplace(chosen);
               }}
             />
           </>
@@ -231,7 +236,7 @@ function DocumentReader({ jobId, doc, sentAt, applied, now, onClose, onMarkSent,
           {applicationsCvDownload()}
         </Button>
         {draft && !said && (
-          <Button ref={bin} variant="icon" size="sm" aria-label={words.discardLabel()} onClick={() => setConfirming(true)}>
+          <Button ref={bin} variant="icon" size="sm" disabled={pending} aria-label={words.discardLabel()} onClick={() => setConfirming(true)}>
             <Icon name="trash" size={16} />
           </Button>
         )}
@@ -240,7 +245,7 @@ function DocumentReader({ jobId, doc, sentAt, applied, now, onClose, onMarkSent,
           <Icon name="close" size={16} />
         </Button>
       </div>
-      {confirming && (
+      {asking && (
         <div className="app-comment-confirm app-cv-reader-confirm" role="group" aria-label={words.discardConfirm()}>
           <span>{words.discardConfirm()}</span>
           <Button variant="ghost" size="sm" onClick={keep}>{applicationsInterviewCancel()}</Button>
@@ -329,19 +334,42 @@ export function DocumentsSection({ jobId, documents, preparing, applied, now, on
   }
   // A keep or a discard swaps a page for another element: the keyboard moves
   // to the one in its place, unless it is somewhere else by then. While the
-  // computer's file chooser hands a file over, nothing holds it.
-  const refocus = useRef<DocumentKind | null>(null);
-  const draftIds = drafts.map((d) => d.id).join(",");
-  useEffect(() => {
-    const kind = refocus.current;
-    if (!kind) return;
-    refocus.current = null;
+  // computer's file chooser hands a file over, nothing holds it. Each kind's
+  // request waits for its own page to change, so a CV landing first leaves a
+  // letter's request for the letter's page.
+  const refocus = useRef(new Map<DocumentKind, string>());
+  const pageOf = (kind: DocumentKind) => `${drafts.find((d) => d.kind === kind)?.id ?? "-"}:${adding}`;
+  const awaitPage = (kind: DocumentKind) => refocus.current.set(kind, pageOf(kind));
+  const focusPage = (kind: DocumentKind) => {
     // The person may have moved on while the file was on its way: the
     // keyboard follows the page only from nothing or from this section.
     const held = document.activeElement;
     if (held && held !== document.body && !box.current?.contains(held)) return;
     box.current?.querySelector<HTMLElement>(`[data-kind="${kind}"] .ui-file-sheet`)?.focus();
-  }, [draftIds, adding]);
+  };
+  useEffect(() => {
+    for (const [kind, before] of refocus.current) {
+      if (pageOf(kind) === before) continue;
+      refocus.current.delete(kind);
+      focusPage(kind);
+    }
+  });
+  // The document a reader was opened on, and the kind whose page takes the
+  // keyboard back when a reader that followed a replacement closes.
+  const opening = useRef<number | null>(null);
+  const returnTo = useRef<DocumentKind | null>(null);
+  const open = (doc: ApplicationDocument) => {
+    opening.current = doc.id;
+    setReading({ id: doc.id, kind: doc.kind });
+  };
+  useEffect(() => {
+    const kind = returnTo.current;
+    if (reading || !kind) return;
+    returnTo.current = null;
+    // Only where the dialog could hand the keyboard back to nothing.
+    if (document.activeElement && document.activeElement !== document.body) return;
+    box.current?.querySelector<HTMLElement>(`[data-kind="${kind}"] .ui-file-sheet`)?.focus();
+  }, [reading]);
 
   const opened = shownIn(documents, reading);
   // A reader that followed a replacement holds on to it by its own id, so it
@@ -365,9 +393,10 @@ export function DocumentsSection({ jobId, documents, preparing, applied, now, on
     setBusy((pending) => new Set(pending).add(kind));
     const held = document.activeElement;
     const follow = !held || held === document.body || (box.current?.contains(held) ?? false);
-    refocus.current = follow ? kind : null;
+    if (follow) awaitPage(kind);
+    else refocus.current.delete(kind);
     try {
-      if (!(await onKeep(kind, file, replaces))) refocus.current = null;
+      if (!(await onKeep(kind, file, replaces))) refocus.current.delete(kind);
     } finally {
       setBusy((pending) => {
         const left = new Set(pending);
@@ -382,7 +411,7 @@ export function DocumentsSection({ jobId, documents, preparing, applied, now, on
       <div className="app-docs-slot" data-kind={doc.kind} key={doc.id}>
         <FilePage
           label={WORDS[doc.kind].open()}
-          onOpen={() => setReading({ id: doc.id, kind: doc.kind })}
+          onOpen={() => open(doc)}
           mark={sentAt ? "sent" : "ready"}
           corner={{ label: WORDS[doc.kind].downloadLabel(), onPress: () => void download(doc) }}
         />
@@ -428,7 +457,7 @@ export function DocumentsSection({ jobId, documents, preparing, applied, now, on
             variant="ghost"
             size="sm"
             onClick={() => {
-              refocus.current = "cv";
+              awaitPage("cv");
               setAdding(true);
             }}
           >
@@ -446,7 +475,7 @@ export function DocumentsSection({ jobId, documents, preparing, applied, now, on
                     {recordDay(submission.sent_at, now)}
                   </time>
                   {submission.documents.map((doc) => (
-                    <Button key={doc.id} variant="link" size="sm" title={doc.filename} onClick={() => setReading({ id: doc.id, kind: doc.kind })}>
+                    <Button key={doc.id} variant="link" size="sm" title={doc.filename} onClick={() => open(doc)}>
                       {WORDS[doc.kind].name()}
                     </Button>
                   ))}
@@ -463,8 +492,14 @@ export function DocumentsSection({ jobId, documents, preparing, applied, now, on
           doc={opened.doc}
           sentAt={opened.submission?.sent_at ?? null}
           applied={applied}
+          pending={busy.has(opened.doc.kind)}
           now={now}
-          onClose={() => setReading(null)}
+          onClose={() => {
+            // A reader that followed a replacement was opened from a page
+            // that is gone: the keyboard goes back to the page in its place.
+            if (opened.doc.id !== opening.current) returnTo.current = opened.doc.kind;
+            setReading(null);
+          }}
           onMarkSent={onSend}
           onUndoSent={async () => {
             const sent = place(documents, opened.doc.id)?.submission;
@@ -474,9 +509,9 @@ export function DocumentsSection({ jobId, documents, preparing, applied, now, on
           onDiscard={() => {
             const gone = opened.doc;
             setReading(null);
-            refocus.current = gone.kind;
+            awaitPage(gone.kind);
             void onDiscard(gone).then((done) => {
-              if (!done) refocus.current = null;
+              if (!done) refocus.current.delete(gone.kind);
             });
           }}
         />

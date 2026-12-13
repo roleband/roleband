@@ -616,7 +616,7 @@ describe("the role's CV and cover letter", () => {
   const none = { drafts: [], submissions: [] };
   const emptyPage = () => within(column()).queryByRole("button", { name: msg("applications-cv-empty") });
   const choose = async (file: File) => userEvent.upload(column().querySelector<HTMLInputElement>('input[type="file"]')!, file);
-  const sentLine = () => within(column()).queryByText(msg("applications-cv-sent", { day: recordDay(daysAgo(0), new Date()) }));
+  const sentLine = () => within(column()).queryByText(msg("applications-cv-sent", { day: recordDay(sent.submissions[0].sent_at, new Date()) }));
 
   beforeEach(() => {
     vi.mocked(api.keepDocument).mockImplementation(async () => {
@@ -697,6 +697,24 @@ describe("the role's CV and cover letter", () => {
     expect(await screen.findByText(msg("applications-documents-sent-failed"))).toBeInTheDocument();
     expect(within(column()).getByText(msg("applications-cv-ready"))).toBeInTheDocument();
     expect(within(reader).getByRole("button", { name: msg("applications-cv-mark-sent") })).toBeInTheDocument();
+  });
+
+  it("says why Undo cannot take a send back while a newer draft of its kind is held", async () => {
+    detail = { ...at("applied"), documents: drafted };
+    vi.mocked(api.documentFile).mockReturnValue(new Promise(() => undefined));
+    vi.mocked(api.sendDrafts).mockImplementation(async () => {
+      if (detail) detail = { ...detail, documents: sent };
+      return { documents: sent };
+    });
+    vi.mocked(api.takeBack).mockRejectedValueOnce(new ApiError("a newer draft is held", 409, "draft-held"));
+    renderPosting(posting({ is_favorite: true, pursuit: pursuit("applied") }), "workspace");
+    await userEvent.click(await within(column()).findByRole("button", { name: msg("applications-cv-open") }));
+    const reader = await screen.findByRole("dialog", { name: kept.filename });
+    await userEvent.click(within(reader).getByRole("button", { name: msg("applications-cv-mark-sent") }));
+    await userEvent.click(await within(reader).findByRole("button", { name: msg("applications-cv-mark-sent-undo") }));
+    expect(api.takeBack).toHaveBeenCalledWith(101, 9);
+    expect(await screen.findByText(msg("error-draft-held"))).toBeInTheDocument();
+    expect(screen.queryByText(msg("applications-cv-unsent-failed"))).toBeNull();
   });
 
   it("shows the documents each write leaves the role with, even when the read after it fails", async () => {

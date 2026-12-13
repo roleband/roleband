@@ -440,15 +440,14 @@ def _event_step(step: Any) -> dict | None:
 
 
 def _event_changed(changed: list[str]) -> list[str]:
-    """The fields an event changed. An event told a change to the role's CV
-    as `cv` before letters were kept; it reads as `documents` like any since."""
+    """The fields an event changed. `cv`, one change to the role's CV, reads
+    as `documents`, the field of every change to the role's documents."""
     return sorted({"documents" if field == "cv" else field for field in changed})
 
 
 def _event_documents(detail: dict) -> list[dict]:
     """The changes to the role's documents an event told, as History reads
-    them. An event written before letters were kept told one CV change under
-    `cv`."""
+    them: `documents` is a list of changes, `cv` one change to the CV."""
     told = detail.get("documents")
     if told is None and isinstance(detail.get("cv"), dict):
         told = [{"kind": "cv", **detail["cv"]}]
