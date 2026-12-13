@@ -517,7 +517,7 @@
    },
    "AgentAppState": {
     "additionalProperties": false,
-    "description": "One assistant app as Settings shows it: a host `roleband connect` sets\nup, or `other` for every other caller.\n\n`connection` is what the host's own files say (`agent_hosts.connection`):\nnull when it was never connected, and always null for `other`, which has\nno files to read. `last_call_at` is the app's most recent recorded call.\n\n`categories` and `groups` are the app's own choices, every category and\ngroup named and a missing choice filled in as open. They only narrow the\nchoices for all apps: the app gets what both allow.",
+    "description": "One assistant app as Settings shows it: a host `roleband connect` sets\nup, or `other` for every other caller.\n\n`connection` is what the host's own files say (`agent_hosts.connection`):\nnull when it was never connected, and always null for `other`, which has\nno files to read. `last_call_at` is the app's most recent recorded call.\n\n`categories` and `groups` are the app's own choices, every category and\ngroup named and a missing choice filled in as open. They only narrow the\nchoices for all apps: the app gets what both allow.\n\n`credential` is null for `other`, which never holds one.",
     "properties": {
      "app": {
       "enum": [
@@ -565,6 +565,16 @@
       ],
       "title": "Connection"
      },
+     "credential": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AgentCredentialState"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "groups": {
       "additionalProperties": {
        "enum": [
@@ -601,6 +611,7 @@
      "app",
      "connection",
      "last_call_at",
+     "credential",
      "categories",
      "groups"
     ],
@@ -630,6 +641,51 @@
      "command"
     ],
     "title": "AgentConnectCommand",
+    "type": "object"
+   },
+   "AgentCredentialState": {
+    "additionalProperties": false,
+    "description": "An app's credential (decision 0046). `state` is `active`, `pending`\n(one waits for the person and none is active), `revoked` (the last one was\nrevoked) or null (the app never registered one); `since` is when the\nactive one was allowed, the pending one registered or the last one revoked.\n`waiting` is a newer credential waiting beside an active one.",
+    "properties": {
+     "since": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Since"
+     },
+     "state": {
+      "anyOf": [
+       {
+        "enum": [
+         "active",
+         "pending",
+         "revoked"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "State"
+     },
+     "waiting": {
+      "title": "Waiting",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "state",
+     "since",
+     "waiting"
+    ],
+    "title": "AgentCredentialState",
     "type": "object"
    },
    "AgentSwitchState": {
@@ -3400,6 +3456,26 @@
      "step_kind"
     ],
     "title": "CalendarStepEntry",
+    "type": "object"
+   },
+   "CallerState": {
+    "additionalProperties": false,
+    "properties": {
+     "app": {
+      "title": "App",
+      "type": "string",
+      "x-text": "code"
+     },
+     "credential": {
+      "title": "Credential",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "app",
+     "credential"
+    ],
+    "title": "CallerState",
     "type": "object"
    },
    "CapabilitiesFull": {
@@ -7071,6 +7147,33 @@
      "since"
     ],
     "title": "CoverageWindow",
+    "type": "object"
+   },
+   "CredentialRegistered": {
+    "properties": {
+     "app": {
+      "enum": [
+       "claude-code",
+       "codex"
+      ],
+      "title": "App",
+      "type": "string"
+     },
+     "state": {
+      "enum": [
+       "active",
+       "pending",
+       "revoked"
+      ],
+      "title": "State",
+      "type": "string"
+     }
+    },
+    "required": [
+     "app",
+     "state"
+    ],
+    "title": "CredentialRegistered",
     "type": "object"
    },
    "Criterion": {
@@ -10816,6 +10919,84 @@
      "error"
     ],
     "title": "Envelope[ContextExport]",
+    "type": "object"
+   },
+   "Envelope_CredentialRegistered_": {
+    "additionalProperties": false,
+    "properties": {
+     "contract_version": {
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CredentialRegistered"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "error": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EnvelopeError"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "meta": {
+      "$ref": "#/components/schemas/EnvelopeMeta"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "operation": {
+      "title": "Operation",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "request_id": {
+      "title": "Request Id",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "warnings": {
+      "items": {
+       "$ref": "#/components/schemas/EnvelopeNotice"
+      },
+      "title": "Warnings",
+      "type": "array"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workspace Id",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "request_id",
+     "workspace_id",
+     "operation",
+     "ok",
+     "data",
+     "meta",
+     "error"
+    ],
+    "title": "Envelope[CredentialRegistered]",
     "type": "object"
    },
    "Envelope_DecideResult_": {
@@ -43104,6 +43285,9 @@
      "access": {
       "$ref": "#/components/schemas/AgentSwitchState"
      },
+     "caller": {
+      "$ref": "#/components/schemas/CallerState"
+     },
      "contract_version": {
       "title": "Contract Version",
       "type": "string",
@@ -43134,7 +43318,8 @@
      "engine_version",
      "contract_version",
      "trust",
-     "access"
+     "access",
+     "caller"
     ],
     "title": "StatusResult",
     "type": "object"
@@ -46483,6 +46668,27 @@
     "summary": "Agent Activity Entry",
     "tags": [
      "agent-activity"
+    ]
+   }
+  },
+  "/api/agent/credentials": {
+   "post": {
+    "operationId": "register_credential_api_agent_credentials_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Envelope_CredentialRegistered_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Register Credential",
+    "tags": [
+     "agent"
     ]
    }
   },
@@ -54744,6 +54950,94 @@
      }
     },
     "summary": "Patch App Access Ep"
+   }
+  },
+  "/api/intelligence/agents/apps/{app}/credential/allow": {
+   "post": {
+    "description": "Let the app call with the credential that waits for the person, in place of its current one.",
+    "operationId": "allow_app_credential_ep_api_intelligence_agents_apps__app__credential_allow_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app",
+      "required": true,
+      "schema": {
+       "enum": [
+        "claude-code",
+        "codex"
+       ],
+       "title": "App",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AgentAccessResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Allow App Credential Ep"
+   }
+  },
+  "/api/intelligence/agents/apps/{app}/credential/revoke": {
+   "post": {
+    "description": "Stop the app's credential, and any waiting one, from working. The app's\ncalls are refused until the person connects it again and allows it.",
+    "operationId": "revoke_app_credential_ep_api_intelligence_agents_apps__app__credential_revoke_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app",
+      "required": true,
+      "schema": {
+       "enum": [
+        "claude-code",
+        "codex"
+       ],
+       "title": "App",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AgentAccessResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Revoke App Credential Ep"
    }
   },
   "/api/intelligence/cloud-models": {

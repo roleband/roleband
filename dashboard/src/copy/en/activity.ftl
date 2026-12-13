@@ -124,6 +124,12 @@ activity-asked-profile = Asked for your profile
 activity-asked-while-off = Asked while access was off
 # kind=status note="An app tried to change something while changes by assistant apps were switched off"
 activity-tried-while-changes-off = Tried a change while changes were off
+# kind=status note="An app was refused because of its own access: pending is a new connection the person has not allowed yet on its card, revoked is access the person revoked there, unknown is access from another computer or an older copy of the data"
+activity-refused-credential = { $state ->
+    [pending] Called before you allowed it
+    [revoked] Called after you revoked its access
+   *[unknown] Called with access this computer did not give it
+}
 # kind=status note="$title is a role's title and $company its company, as written"
 activity-saved-role = Saved { $title } at { $company }
 # kind=status note="$stage is a stage of a role the person pursues, such as Interviewing"

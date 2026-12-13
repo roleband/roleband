@@ -42,6 +42,16 @@ RoleBand is a single-user application that runs on your own computer.
   in the answer. `doctor` redacts secrets, credentials in URLs and paths outside
   the data folder before it answers
   ([agent operations](docs/architecture.md#api-contract)).
+- Each connected assistant app (Claude Code, Codex) calls with a credential of
+  its own, kept in that app's settings folder and readable by your account
+  only; the engine keeps only its SHA-256 hash. Revoke on the app's card in
+  Settings › AI stops it at once, and a new credential after the first waits
+  until you allow it there. The credential decides which app's access a call
+  gets, not a header the caller sets. Any program running as your account can
+  read an app's folder and use its credential, as it can reach the engine
+  itself, so it tells your apps apart; it does not wall one off from another
+  program of yours
+  ([decision 0047](docs/decisions/0047-each-assistant-app-holds-a-credential.md)).
 - Top picks keeps what your assistant learns about you in that database: its
   reading of your background, your brief and its verdicts. When you give your
   assistant your CV as a file, it can store a copy as the file came, in the

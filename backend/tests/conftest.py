@@ -542,9 +542,13 @@ def _no_test_touches_the_machines_secret_key(monkeypatch, tmp_path):
 def _no_test_touches_the_persons_agent_hosts(monkeypatch, tmp_path):
     """`roleband capabilities` updates the skill `connect` installed in an
     agent host's folder. No test reaches the person's own: each run of the
-    client in this process, and every process it starts, gets scratch ones."""
+    client in this process, and every process it starts, gets scratch ones.
+    Nor does a run inherit the host it was started in: a call under a host
+    sends and registers a credential, so a test names its host itself."""
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "hosts" / "claude"))
     monkeypatch.setenv("CODEX_HOME", str(tmp_path / "hosts" / "codex"))
+    for name in ("CLAUDECODE", "CODEX_THREAD_ID", "CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED"):
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture(autouse=True)

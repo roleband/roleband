@@ -14,11 +14,12 @@ from dataclasses import dataclass
 from typing import Literal, get_args
 
 import httpx
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tracker.agents import credentials
 from tracker.agents.activity import last_calls
 from tracker.agents.config import (
     AgentAccessChoices,
@@ -31,6 +32,7 @@ from tracker.agents.config import (
     set_agent_access,
 )
 from tracker.agents.operations.descriptor import ActionGroup, DataClass
+from tracker.agents.operations.workspace import get_workspace_id
 from tracker.api.deps import OffBoardDep, SessionDep, end_read
 from tracker.api.errors import ErrorCode, api_error
 from tracker.api.schemas.intelligence import (
@@ -558,11 +560,20 @@ CONNECT_HOSTS = agent_hosts.HOSTS
 
 async def _agent_apps(session: AsyncSession) -> list[dict]:
     """Each app's state for the Assistant apps card: what its host's files say,
-    read off the event loop, and its most recent recorded call."""
+    read off the event loop, its most recent recorded call and its credential."""
     connections = await asyncio.to_thread(lambda: {host: agent_hosts.connection(host) for host in agent_hosts.HOSTS})
     calls = await last_calls(session)
+    workspace_id = await get_workspace_id(session)
+    held = {} if workspace_id is None else await credentials.summary(session, workspace_id)
     return [
-        {"app": app, "connection": connections.get(app), "last_call_at": calls.get(app)}
+        {
+            "app": app, "connection": connections.get(app), "last_call_at": calls.get(app),
+            "credential": None if app == agent_hosts.OTHER else {
+                "state": held[app].state if app in held else None,
+                "since": held[app].since if app in held else None,
+                "waiting": app in held and held[app].waiting,
+            },
+        }
         for app in (*agent_hosts.HOSTS, agent_hosts.OTHER)
     ]
 
@@ -616,6 +627,32 @@ async def patch_app_access_ep(app: App, payload: AppAccessChoices, session: Sess
     saved = await patch_app_access(session, app, payload)
     await session.commit()
     return _agent_connection_state(saved, await _agent_apps(session))
+
+
+async def _workspace(session: AsyncSession) -> str:
+    workspace_id = await get_workspace_id(session)
+    if workspace_id is None:
+        raise HTTPException(status_code=503, detail="The engine has not finished preparing the workspace.")
+    return workspace_id
+
+
+@router.post("/api/intelligence/agents/apps/{app}/credential/allow", response_model=AgentAccessResponse)
+async def allow_app_credential_ep(app: agent_hosts.Host, session: SessionDep) -> dict:
+    """Let the app call with the credential that waits for the person, in place of its current one."""
+    if not await credentials.allow(session, await _workspace(session), app):
+        raise HTTPException(status_code=409, detail="No credential of this app waits to be allowed.")
+    await session.commit()
+    return _agent_connection_state(await get_agent_access(session), await _agent_apps(session))
+
+
+@router.post("/api/intelligence/agents/apps/{app}/credential/revoke", response_model=AgentAccessResponse)
+async def revoke_app_credential_ep(app: agent_hosts.Host, session: SessionDep) -> dict:
+    """Stop the app's credential, and any waiting one, from working. The app's
+    calls are refused until the person connects it again and allows it."""
+    if not await credentials.revoke(session, await _workspace(session), app):
+        raise HTTPException(status_code=409, detail="This app holds no credential to revoke.")
+    await session.commit()
+    return _agent_connection_state(await get_agent_access(session), await _agent_apps(session))
 
 
 # --------------------------------------------------------------------------- #

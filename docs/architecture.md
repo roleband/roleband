@@ -1715,6 +1715,11 @@ commits its domain change and event together and checks its own durable
 identity on every call. `pursuits.revision`
 counts every write of a pursuit, the dashboard's included; the mapper advances
 it. The actor of an agent write comes from its principal, never its input.
+The principal is the app an active credential names, or `agent` for a call
+without one (`tracker/agents/credentials.py`,
+[0047](decisions/0047-each-assistant-app-holds-a-credential.md)); an app's
+lookup also replays an `agent` receipt it made under the key before its first
+credential.
 Duplicate verdict retries and receipt reads check whether both postings of
 each pair are still visible. An unavailable pair answers `not_found` and
 counts as refused in the reply. The stored verdict and receipt stay intact.
@@ -1839,7 +1844,7 @@ untouched, and a null stage or priority is an input error. Its `next_action`
 and `next_action_due` change the soonest open next step, add one when there is
 none, and null words tick it done. A save may state the revision; without
 one it is last-writer-wins on priority. `receipts.get` reads a write's receipt
-back by operation and key, in this workspace and for the engine's principal;
+back by operation and key, in this workspace and for the caller's principal;
 it is a read, so it answers with writes off.
 A pursuit's next steps are rows of `pursuit_steps`, listed soonest first in
 `steps` by `pursuits.get`, `applications.board` and `applications.calendar`

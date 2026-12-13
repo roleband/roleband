@@ -302,6 +302,11 @@ ai-assistants-card-app-state = { $state ->
    *[none] { $service }
 }
 ai-assistants-card-other-used = { $age }使用过
+ai-assistants-card-credential-state = { $state ->
+    [pending] { $service } · 等待你允许
+   *[revoked] { $service } · 访问已撤销
+}
+ai-assistants-card-allow = 允许
 ai-assistants-card-connected = 已连接
 ai-assistants-card-reconnect = 再次运行命令即可重新连接
 ai-access-dialog-title = 所有应用可获取的内容
@@ -313,6 +318,8 @@ ai-access-dialog-shared = 共享
 ai-access-dialog-held-for-all = 已对所有应用保留。
 ai-access-dialog-locked-cell = { $row }：已对所有应用保留
 ai-access-dialog-match-all-apps = 与所有应用一致
+ai-access-dialog-revoke = 撤销访问
+ai-access-dialog-revoke-note = 该应用会立即停止工作。要再次使用，请重新连接，并在它的卡片上允许它。
 ai-access-dialog-data = 应用读取的数据
 ai-access-dialog-changes = 应用可做的更改
 ai-access-dialog-any-model = 任何 AI 模型

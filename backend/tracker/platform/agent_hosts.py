@@ -25,9 +25,13 @@ HOSTS: tuple[Host, ...] = ("claude-code", "codex")
 #: A call from any host not named in `HOSTS`, a script or the person's own terminal included.
 OTHER = "other"
 
-#: The header the command names its host in. The engine records it with each
-#: activity row and reads nothing else from it.
+#: The header the command names its host in. Once an app has held a credential
+#: the engine no longer takes the header's word for that app (decision 0047).
 HOST_HEADER = "X-RoleBand-Host"
+#: The header a call under a host carries its app's credential in: `<id>.<secret>`.
+CREDENTIAL_HEADER = "X-RoleBand-Credential"
+#: Where the command keeps a host's credentials, one per workspace, in the host's own folder.
+CREDENTIALS_FILE = "roleband-credentials.json"
 
 CLAUDE_EXCLUDED = "roleband *"
 CLAUDE_RULE = "Bash(roleband *)"
@@ -93,6 +97,10 @@ def codex_dir() -> Path:
 
 def host_dir(host: Host) -> Path:
     return claude_dir() if host == "claude-code" else codex_dir()
+
+
+def credentials_path(host: Host) -> Path:
+    return host_dir(host) / CREDENTIALS_FILE
 
 
 def skill_dir(host: Host, skill: Skill = ROLEBAND_SKILL) -> Path:

@@ -77,6 +77,9 @@ OUTCOMES: dict[str, Outcome] = {
     # First setup is over: the Board has saved filters, and only the person
     # changes them.
     "setup_finished": Outcome(EXIT_REFUSED, 409, False),
+    # The person revoked the app's credential, or the engine does not know the one sent.
+    "credential_revoked": Outcome(EXIT_REFUSED, 403, False),
+    "credential_unknown": Outcome(EXIT_REFUSED, 403, False),
     # 5: the resource does not exist.
     "not_found": Outcome(EXIT_NOT_FOUND, 404, False),
     # 6: the resource changed, or the key was used for another request.
@@ -86,6 +89,8 @@ OUTCOMES: dict[str, Outcome] = {
     "approval_required": Outcome(EXIT_INPUT_REQUIRED, 409, False),
     # A change only the person makes was tried with no person present.
     "needs_the_person": Outcome(EXIT_INPUT_REQUIRED, 409, False),
+    # The app's new credential waits for the person to allow it in Settings.
+    "credential_pending": Outcome(EXIT_INPUT_REQUIRED, 409, False),
     # 8: out of time or budget.
     "deadline_exceeded": Outcome(EXIT_DEADLINE, 504, True),
     "rate_limited": Outcome(EXIT_DEADLINE, 429, True),

@@ -42,6 +42,7 @@ import secrets
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Literal, TypeVar
 
 from fastapi import Request, Response
@@ -51,7 +52,7 @@ from fastapi.routing import APIRoute
 from pydantic import BaseModel, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tracker.agents import activity
+from tracker.agents import activity, credentials
 from tracker.agents.config import AgentAccessConfig, get_agent_access
 from tracker.agents.operations.catalog import CATALOG
 from tracker.agents.operations.descriptor import DataClass, OperationDescriptor
@@ -78,7 +79,7 @@ from tracker.agents.receipts import (
     input_hash,
 )
 from tracker.api.deps import SessionDep, get_session
-from tracker.platform.agent_hosts import HOST_HEADER, OTHER, caller
+from tracker.platform.agent_hosts import CREDENTIAL_HEADER, HOST_HEADER, OTHER, caller
 
 log = logging.getLogger(__name__)
 
@@ -138,11 +139,14 @@ class OperationContext:
     switches: AgentAccessConfig
     #: The request's session; a write commits it through `write`.
     session: AsyncSession
-    #: Who is calling, named by the engine. One legacy principal until
-    #: assistants have credentials of their own.
+    #: Who is calling, named by the engine: the app an active credential
+    #: names, else the legacy principal (`tracker/agents/credentials.py`).
     principal_id: str = LEGACY_AGENT_PRINCIPAL
-    #: The host the call names (`agent_hosts.caller`), recorded with its activity row.
+    #: The app the call acts as, recorded with its activity row.
     host: str = OTHER
+    #: When the calling app's first credential became active: a legacy receipt
+    #: or feed position from before then is its own. None without a credential.
+    legacy_before: datetime | None = None
     #: A write's key from `IDEMPOTENCY_KEY_HEADER`; None on a read.
     idempotency_key: str | None = None
     #: This request's activity, shared with the route that lists it.
@@ -266,7 +270,8 @@ class OperationContext:
                     descriptor.id, descriptor.version, self.input.model_dump(mode="json", exclude_unset=True)
                 )
                 executed = await execute_once(
-                    self.session, key, request_hash=request_hash, contract_version=descriptor.version, write=run
+                    self.session, key, request_hash=request_hash, contract_version=descriptor.version, write=run,
+                    legacy_before=self.legacy_before,
                 )
             await self.session.commit()
         except IdempotencyConflict:
@@ -316,11 +321,12 @@ def admitted(descriptor: OperationDescriptor) -> Callable[..., Awaitable[Operati
 
     async def dependency(request: Request, session: SessionDep) -> OperationContext:
         request.state.agent_session = session
+        workspace_id = await get_workspace_id(session)
+        who = await _identify(request, session, workspace_id)
         # Narrowed to the calling app before any check reads it (decision 0033).
         access = request.state.agent_access = await get_agent_access(session)
         switches = access.for_app(request.state.agent_host)
         admit(descriptor, switches)
-        workspace_id = await get_workspace_id(session)
         if workspace_id is None:
             raise OperationError("engine_not_ready", "The engine has not finished preparing the workspace.")
         request.state.agent_workspace_id = workspace_id
@@ -354,11 +360,45 @@ def admitted(descriptor: OperationDescriptor) -> Callable[..., Awaitable[Operati
             idempotency_key=key,
             heard=request.state.agent_heard,
             host=request.state.agent_host,
+            principal_id=request.state.agent_principal,
+            legacy_before=who.since if who is not None and who.credentialed else None,
         )
         context.heard.categories = context.answered_classes
         return context
 
     return dependency
+
+
+#: What a credential the engine will not act on is answered with.
+_CREDENTIAL_REFUSALS: dict[str, str] = {
+    "credential_pending": "This app's new credential waits for the person to allow it on the app's card in "
+    "Settings > AI. Ask them to allow it, then try again.",
+    "credential_revoked": "The person revoked this app's credential in Settings > AI. Only they can connect it "
+    "again: they run roleband connect and allow the app on its card.",
+    "credential_unknown": "This engine does not know the credential sent. Run roleband connect to register one.",
+}
+
+
+async def _identify(request: Request, session: AsyncSession, workspace_id: str | None) -> credentials.Caller | None:
+    """Name the app and principal of this call from its credential (decision
+    0047), or refuse the credential. An engine with no workspace yet names the
+    header's app; the call is refused as not ready right after."""
+    if workspace_id is None:
+        return None
+    try:
+        who = await credentials.identify(
+            session, workspace_id, host_header=request.headers.get(HOST_HEADER),
+            credential=request.headers.get(CREDENTIAL_HEADER),
+        )
+    except credentials.CredentialRefused as refused:
+        request.state.agent_host = refused.app
+        raise OperationError(
+            refused.code, _CREDENTIAL_REFUSALS[refused.code],
+            details={"app": refused.app, "setting": "credentials"},
+        ) from None
+    request.state.agent_host = who.app
+    request.state.agent_principal = who.principal_id
+    return who
 
 
 def idempotency_key_of(request: Request) -> str | None:
@@ -526,6 +566,7 @@ class AgentRoute(APIRoute):
         async def answer(request: Request) -> Response:
             request.state.agent_request_id = request_id_or_new(request.headers.get(REQUEST_ID_HEADER))
             request.state.agent_host = caller(request.headers.get(HOST_HEADER))
+            request.state.agent_principal = LEGACY_AGENT_PRINCIPAL
             request.state.agent_workspace_id = None
             request.state.agent_access = None
             request.state.agent_idempotency_key = idempotency_key_of(request) if keyed else None
@@ -592,7 +633,7 @@ async def _list_read(request: Request, descriptor: OperationDescriptor, heard: H
             session,
             activity.row_of(
                 entry,
-                principal_id=LEGACY_AGENT_PRINCIPAL,
+                principal_id=request.state.agent_principal,
                 workspace_id=request.state.agent_workspace_id,
                 request_id=request.state.agent_request_id,
                 host=request.state.agent_host,
@@ -636,7 +677,7 @@ async def _list_refusal(request: Request, operation: str, refused: OperationErro
                 session,
                 activity.row_of(
                     entry,
-                    principal_id=LEGACY_AGENT_PRINCIPAL,
+                    principal_id=request.state.agent_principal,
                     workspace_id=request.state.agent_workspace_id,
                     request_id=request.state.agent_request_id,
                     host=request.state.agent_host,

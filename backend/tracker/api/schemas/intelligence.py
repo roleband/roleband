@@ -329,6 +329,18 @@ class AgentConnectCommand(Built):
     command: str = Field(json_schema_extra=text("code"))
 
 
+class AgentCredentialState(Built):
+    """An app's credential (decision 0047). `state` is `active`, `pending`
+    (one waits for the person and none is active), `revoked` (the last one was
+    revoked) or null (the app never registered one); `since` is when the
+    active one was allowed, the pending one registered or the last one revoked.
+    `waiting` is a newer credential waiting beside an active one."""
+
+    state: Literal["active", "pending", "revoked"] | None
+    since: datetime | None
+    waiting: bool
+
+
 class AgentAppState(Built):
     """One assistant app as Settings shows it: a host `roleband connect` sets
     up, or `other` for every other caller.
@@ -339,11 +351,14 @@ class AgentAppState(Built):
 
     `categories` and `groups` are the app's own choices, every category and
     group named and a missing choice filled in as open. They only narrow the
-    choices for all apps: the app gets what both allow."""
+    choices for all apps: the app gets what both allow.
+
+    `credential` is null for `other`, which never holds one."""
 
     app: App
     connection: Literal["connected", "outdated", "rule_missing", "read_only"] | None
     last_call_at: datetime | None
+    credential: AgentCredentialState | None
     categories: dict[DataClass, AppCategoryChoice]
     groups: dict[ActionGroup, GroupChoice]
 
