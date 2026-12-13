@@ -1,4 +1,4 @@
-# 0046: The Microsoft Store copy is its own app
+# 0049: The Microsoft Store copy is its own app
 
 ## Context
 
@@ -49,6 +49,8 @@ that keeps a package's data out of its own folders, `unvirtualizedResources`, as
   to the same file ([decision 0038](0038-cli-discovery-and-workspace-preconditions.md)), so an
   assistant works in that copy's history. Both serve the browser at `roleband.localhost`, so a
   browser's saved view choices for a port are shared by whichever copy is on it.
+  Both can run at once: the one that starts second finds the browser port taken, and its
+  Settings opens with a free port to move to, as for any other program holding it.
 
 ## Consequences
 

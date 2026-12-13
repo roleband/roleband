@@ -275,7 +275,7 @@ package. Its package, publisher and both display names come from
 copied in; `--store-test` builds it under a test identity instead, to try on one machine.
 A release or Store build names the other channel's package and publisher in `build.json`
 (`other_copy`) when both are known, and Settings says when Windows has that copy installed
-([decision 0046](decisions/0046-the-store-copy-is-its-own-app.md)). A bundle naming both
+([decision 0049](decisions/0049-the-store-copy-is-its-own-app.md)). A bundle naming both
 a trial and a release or Store channel, or neither, is refused.
 `Package.ps1` refuses a bundle that differs from its assembly hashes
 (`bundle-hashes.json`), then validates and packs an unsigned MSIX: a trial keeps
