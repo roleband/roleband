@@ -55,6 +55,7 @@ internal sealed class TrayApp
     private SetupRecord setup = SetupRecord.Finished;
     private readonly ILoginItem loginItem = new StartupLoginItem();
     private LoginState login = LoginState.Unavailable;
+    private string? otherCopy;
     private bool loginBusy, loginError, openFailed;
 
     // Settings.
@@ -376,7 +377,7 @@ internal sealed class TrayApp
             var history = statePath ?? "";
             var licence = configuration is null ? null : Path.Combine(configuration.Resources, "LICENSE");
             var window = new SettingsWindow(copy, AboutPanel.Version(configuration?.Version ?? "", Native.PackageVersion()), history,
-                                            licence is not null && File.Exists(licence));
+                                            configuration is not { Store: true }, licence is not null && File.Exists(licence));
             window.Restart += async () => await StartAsync();
             window.PortSelected += async port =>
             {
@@ -441,7 +442,21 @@ internal sealed class TrayApp
     {
         login = await loginItem.ReadAsync();
         await ReadUpdateAsync();
+        otherCopy = await ReadOtherCopyAsync();
         RenderSettings();
+    }
+
+    /// <summary>Whether Windows has the other channel's copy installed, asked each time Settings refreshes since either
+    /// can be installed or removed while this one runs. A question Windows does not answer shows nothing.</summary>
+    private async Task<string?> ReadOtherCopyAsync()
+    {
+        if (configuration is null || OtherCopy.Of(configuration.Resources) is not { } other) return null;
+        try { return await Task.Run(() => OtherCopy.Notice(copy, other, OtherCopy.InstalledForUser)); }
+        catch (Exception error) when (error is System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
+        {
+            Debug.WriteLine(error);
+            return null;
+        }
     }
 
     private void RenderSettings()
@@ -459,7 +474,8 @@ internal sealed class TrayApp
             updateChoosing,
             settingsError is null ? null : copy[settingsError],
             windowRecord.Shows,
-            snapshot is null ? null : PortSetting.Card(snapshot, portMove)));
+            snapshot is null ? null : PortSetting.Card(snapshot, portMove),
+            otherCopy));
     }
 
     // The clock the engine session's move grace runs on. A move's Since is when the session's grace for it began, so the

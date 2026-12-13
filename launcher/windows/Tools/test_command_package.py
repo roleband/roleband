@@ -10,6 +10,9 @@ import unittest
 from pathlib import Path
 from xml.etree import ElementTree
 
+from store import check
+from test_store import PARTNER_CENTER, package
+
 WINDOWS = Path(__file__).resolve().parents[1]
 SHELL = shutil.which("pwsh") or "powershell"
 SDK = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Windows Kits/10/bin/10.0.26100.0/x64"
@@ -38,15 +41,21 @@ class CommandManifestTests(unittest.TestCase):
     def manifest(self, channel, script=WINDOWS):
         """The manifest `script`'s Package.ps1 writes into the bundle for `channel`; it reads the manifest beside it."""
         resources = self.bundle / "Resources"
+        for stale in ("trial.json", "build.json", "release-identity.json", "store-identity.json"):
+            (resources / stale).unlink(missing_ok=True)
         if channel == "trial":
             marker = {"format": 1, "trial_only": True, "trial_id": "a" * 32, "dirty_paths": []}
             name = "trial.json"
-        else:
+        elif channel == "release":
             marker = {"format": 1, "channel": "release", "version": "0.0.0", "dirty_paths": []}
             name = "build.json"
             (resources / "release-identity.json").write_text(json.dumps({
                 "package_name": "RoleBand.RoleBand", "publisher": "CN=RoleBand Manifest Fixture",
             }), encoding="utf-8")
+        else:
+            marker = {"format": 1, "channel": "store", "version": "0.4.1", "store_test": False, "dirty_paths": []}
+            name = "build.json"
+            (resources / "store-identity.json").write_text(json.dumps(PARTNER_CENTER), encoding="utf-8")
         (resources / name).write_text(json.dumps(marker), encoding="utf-8")
         hashes = {str(file.relative_to(self.bundle)): hashlib.sha256(file.read_bytes()).hexdigest()
                   for file in self.bundle.rglob("*") if file.is_file()}
@@ -61,7 +70,9 @@ class CommandManifestTests(unittest.TestCase):
 
     NAMESPACE = {"m": "http://schemas.microsoft.com/appx/manifest/foundation/windows10",
                  "uap": "http://schemas.microsoft.com/appx/manifest/uap/windows10",
-                 "uap5": "http://schemas.microsoft.com/appx/manifest/uap/windows10/5"}
+                 "uap5": "http://schemas.microsoft.com/appx/manifest/uap/windows10/5",
+                 "rescap": "http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities",
+                 "virtualization": "http://schemas.microsoft.com/appx/manifest/virtualization/windows10"}
 
     def names(self, manifest):
         """Each application's display name and description, by its Id."""
@@ -75,7 +86,6 @@ class CommandManifestTests(unittest.TestCase):
         self.assertEqual(["roleband-trial.exe"], [alias.get("Alias") for alias in trial.findall(".//uap5:ExecutionAlias", namespace)])
         self.assertEqual({"App": ("RoleBand Windows trial", "RoleBand synthetic development trial"),
                           "Command": ("RoleBand command", "RoleBand command")}, self.names(trial))
-        (self.bundle / "Resources/trial.json").unlink()
         release = self.manifest("release")
         self.assertEqual(["roleband.exe"], [alias.get("Alias") for alias in release.findall(".//uap5:ExecutionAlias", namespace)])
         self.assertEqual({"App": ("RoleBand", "RoleBand"), "Command": ("RoleBand command", "RoleBand command")}, self.names(release))
@@ -85,6 +95,48 @@ class CommandManifestTests(unittest.TestCase):
         self.assertEqual("console", application.get(uap10 + "Subsystem"))
         self.assertEqual("true", application.get(uap10 + "SupportsMultipleInstances"))
         self.assertEqual("RoleBand.App.exe", release.find("m:Applications/m:Application[@Id='App']", namespace).get("Executable"))
+
+    def test_the_store_copy_is_partner_center_s_package_with_its_data_in_its_own_folder(self):
+        namespace = self.NAMESPACE
+        store = self.manifest("store")
+        identity = store.find("m:Identity", namespace)
+        self.assertEqual((PARTNER_CENTER["package_name"], PARTNER_CENTER["publisher"], "0.4.1.0", "x64"),
+                         (identity.get("Name"), identity.get("Publisher"), identity.get("Version"),
+                          identity.get("ProcessorArchitecture")))
+        self.assertEqual((PARTNER_CENTER["display_name"], PARTNER_CENTER["publisher_display_name"]),
+                         (store.findtext("m:Properties/m:DisplayName", namespaces=namespace),
+                          store.findtext("m:Properties/m:PublisherDisplayName", namespaces=namespace)))
+        self.assertIsNone(store.find(".//virtualization:FileSystemWriteVirtualization", namespace))
+        self.assertEqual(["runFullTrust"], [capability.get("Name") for capability in store.findall(".//rescap:Capability", namespace)])
+        self.assertEqual(["roleband.exe"], [alias.get("Alias") for alias in store.findall(".//uap5:ExecutionAlias", namespace)])
+        self.assertEqual({"App": ("RoleBand", "RoleBand"), "Command": ("RoleBand command", "RoleBand command")}, self.names(store))
+        self.assertEqual([], check(package(self.root, (self.bundle / "AppxManifest.xml").read_text(encoding="utf-8")), PARTNER_CENTER))
+        # Negative control: the GitHub release's manifest keeps its folder and capability, which the check refuses.
+        self.manifest("release")
+        release = (self.bundle / "AppxManifest.xml").read_text(encoding="utf-8")
+        problems = check(package(self.root, release), PARTNER_CENTER)
+        self.assertIn("The package declares unvirtualizedResources, which the Store copy does not use", problems)
+        self.assertIn("The package keeps a folder outside its own: a Store copy keeps its data in its package's folder", problems)
+
+    def test_a_store_bundle_without_partner_center_s_identity_is_refused(self):
+        resources = self.bundle / "Resources"
+        (resources / "build.json").write_text(json.dumps({"format": 1, "channel": "store", "version": "0.4.1",
+                                                          "dirty_paths": []}), encoding="utf-8")
+        for identity, reason in ((None, "needs the identity Partner Center names"),
+                                 ({**PARTNER_CENTER, "publisher": None}, "needs the identity Partner Center names"),
+                                 ({**PARTNER_CENTER, "display_name": " "}, "needs the identity Partner Center names")):
+            with self.subTest(identity=identity):
+                (resources / "store-identity.json").unlink(missing_ok=True)
+                if identity is not None:
+                    (resources / "store-identity.json").write_text(json.dumps(identity), encoding="utf-8")
+                hashes = {str(file.relative_to(self.bundle)): hashlib.sha256(file.read_bytes()).hexdigest()
+                          for file in self.bundle.rglob("*") if file.is_file()}
+                (self.bundle / "bundle-hashes.json").write_text(json.dumps(hashes), encoding="utf-8")
+                result = subprocess.run([SHELL, "-NoProfile", "-File", str(WINDOWS / "Package.ps1"), "-Bundle", str(self.bundle),
+                                         "-Destination", str(self.root / "refused.msix")],
+                                        capture_output=True, text=True, encoding="utf-8", timeout=60)
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn(reason, result.stdout + result.stderr)
 
     def test_a_release_names_its_app_whichever_application_the_manifest_lists_first(self):
         # A copy of the script beside a manifest that lists the command first: the release name still goes to the app.
@@ -109,9 +161,7 @@ class CommandManifestTests(unittest.TestCase):
         shutil.copyfile(system / "notepad.exe", self.bundle / "RoleBand.App.exe")
         (self.bundle / "Command").mkdir()
         shutil.copyfile(system / "where.exe", self.bundle / "Command/roleband.exe")
-        for channel in ("trial", "release"):
-            if channel == "release":
-                (self.bundle / "Resources/trial.json").unlink()
+        for channel in ("trial", "release", "store"):
             self.manifest(channel)
             result = subprocess.run([str(SDK / "makeappx.exe"), "pack", "/d", str(self.bundle),
                                      "/p", str(self.root / f"{channel}.msix"), "/o"],
