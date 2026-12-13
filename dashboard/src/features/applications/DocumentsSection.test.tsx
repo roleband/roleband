@@ -460,6 +460,22 @@ describe("the keyboard, and files let go elsewhere", () => {
     expect(target).not.toHaveAttribute("aria-busy");
   });
 
+  it("keeps each page busy until its own file is kept, a CV and a letter on their way at once", async () => {
+    const settle: Record<string, (kept: boolean) => void> = {};
+    const onKeep = vi.fn((kind: "cv" | "letter") => new Promise<boolean>((resolve) => (settle[kind] = resolve)));
+    drawn(drafted(), onKeep);
+    await userEvent.upload(fileInputs()[0], new File(["cv"], "cv.pdf"));
+    await userEvent.upload(fileInputs()[1], new File(["letter"], "letter.txt"));
+    expect(emptyCv()).toHaveAttribute("aria-busy", "true");
+    expect(emptyLetter()).toHaveAttribute("aria-busy", "true");
+
+    await act(async () => settle.letter(false));
+    expect(emptyLetter()).not.toHaveAttribute("aria-busy");
+    expect(emptyCv(), "the CV is still on its way").toHaveAttribute("aria-busy", "true");
+    await act(async () => settle.cv(false));
+    expect(emptyCv()).not.toHaveAttribute("aria-busy");
+  });
+
   it("closes only the discard question on Escape, with the keyboard back on the bin, then the reader", async () => {
     vi.mocked(api.documentFile).mockResolvedValue(PDF);
     const cv = cvDoc();

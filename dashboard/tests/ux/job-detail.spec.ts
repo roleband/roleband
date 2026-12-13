@@ -1471,7 +1471,7 @@ test("an application sent twice keeps the CV and letter of each send, and a repl
     drafts = [...drafts.filter((d) => d.id !== body.replaces), added];
     return route.fulfill({ json: { documents: documents() } });
   });
-  await page.route(/\/api\/jobs\/303\/pursuit\/documents\/\d+$/, (route) => {
+  await mockGet(page, "/api/jobs/303/pursuit/documents/*", (route) => {
     const id = Number(route.request().url().split("/").pop());
     return route.fulfill({ contentType: id === 2 ? "text/plain" : "application/pdf", body: bodies[id] });
   });
@@ -1493,7 +1493,11 @@ test("an application sent twice keeps the CV and letter of each send, and a repl
   await column.getByRole("button", { name: msg("applications-documents-new-version") }).click();
   const addCv = column.getByRole("button", { name: msg("applications-cv-empty") });
   await expect(addCv).toBeFocused();
-  await column.locator('[data-kind="cv"] input[type="file"]').setInputFiles({
+  // The empty page is what a pointer lands on, and pressing it opens the file chooser.
+  await expectOnTop(addCv, "the CV's empty page");
+  const chooser = page.waitForEvent("filechooser");
+  await pointAndClick(page, addCv);
+  await (await chooser).setFiles({
     name: "Ana CV, May.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n% May CV\n%%EOF\n"),
   });
   await expect(column.getByText(msg("applications-cv-ready"))).toBeVisible();

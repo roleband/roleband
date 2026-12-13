@@ -99,7 +99,7 @@ describe("the feed", () => {
       documents: [{ kind: "cv", action: "sent", filename: "CV.pdf" }, { kind: "letter", action: "sent", filename: "Letter.txt" }],
     }));
     expect(both).toEqual([
-      msg("applications-feed-moved", { stage: "Applied" }),
+      msg("applications-feed-moved", { stage: msg("taxonomy-stage-applied") }),
       msg("applications-feed-cv-sent", { file: "CV.pdf" }),
       msg("applications-feed-letter-sent", { file: "Letter.txt" }),
     ]);

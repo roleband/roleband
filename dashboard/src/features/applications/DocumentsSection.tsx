@@ -313,7 +313,8 @@ export function DocumentsSection({ jobId, documents, preparing, applied, now, on
 }) {
   const { toast } = useToast();
   const { drafts, submissions } = documents;
-  const [busy, setBusy] = useState<DocumentKind | null>(null);
+  // The kinds whose file is on its way: a CV and a letter can be sent at once.
+  const [busy, setBusy] = useState<ReadonlySet<DocumentKind>>(() => new Set());
   const [adding, setAdding] = useState(false);
   const [reading, setReading] = useState<{ id: number; kind: DocumentKind } | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -361,14 +362,18 @@ export function DocumentsSection({ jobId, documents, preparing, applied, now, on
     }
   };
   const keep = async (kind: DocumentKind, file: File, replaces: ApplicationDocument | null) => {
-    setBusy(kind);
+    setBusy((pending) => new Set(pending).add(kind));
     const held = document.activeElement;
     const follow = !held || held === document.body || (box.current?.contains(held) ?? false);
     refocus.current = follow ? kind : null;
     try {
       if (!(await onKeep(kind, file, replaces))) refocus.current = null;
     } finally {
-      setBusy(null);
+      setBusy((pending) => {
+        const left = new Set(pending);
+        left.delete(kind);
+        return left;
+      });
     }
   };
   const page = (doc: ApplicationDocument, sentAt: string | null) => {
@@ -405,7 +410,7 @@ export function DocumentsSection({ jobId, documents, preparing, applied, now, on
                     description={WORDS[kind].add()}
                     dropText={applicationsCvDrop()}
                     accept={DOCUMENT_ACCEPT}
-                    busy={busy === kind}
+                    busy={busy.has(kind)}
                     onFile={(file) => void keep(kind, file, null)}
                   >
                     {WORDS[kind].empty()}
