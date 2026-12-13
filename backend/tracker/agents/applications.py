@@ -23,7 +23,7 @@ from tracker.agents.pursuits import (
     public_interview,
     steps_of,
 )
-from tracker.agents.role_cv import cv_of, public_cv
+from tracker.agents.role_documents import documents_of
 from tracker.db.models import (
     ENDED_STAGES,
     OWES_NOTHING,
@@ -279,10 +279,9 @@ async def application(session: AsyncSession, job_id: int, *, now: datetime) -> d
     if starred_at is not None and not any(r["stage"] == "saved" for r in reached):
         reached.append({"stage": "saved", "at": starred_at})
     reached.sort(key=lambda r: r["at"])
-    cv = None if card["pursuit_id"] is None else await cv_of(session, card["pursuit_id"])
     return {
         "application": card, "interviews": interviews, "stages_reached": reached, "done_steps": done,
-        "cv": None if cv is None else public_cv(cv),
+        "documents": await documents_of(session, card["pursuit_id"]),
     }
 
 
@@ -412,9 +411,9 @@ async def activity(
                 "event_type": e.event_type,
                 "from_stage": e.from_stage,
                 "to_stage": e.to_stage,
-                "changed": list(detail.get("changed", [])),
+                "changed": _event_changed(detail.get("changed", [])),
                 "step": _event_step(detail.get("step")),
-                "cv": _event_cv(detail.get("cv")),
+                "documents": _event_documents(detail),
             })
         else:
             c = comment_rows[i]
@@ -440,11 +439,22 @@ def _event_step(step: Any) -> dict | None:
     }
 
 
-def _event_cv(cv: Any) -> dict | None:
-    """The change to the role's CV an event told, as History reads it."""
-    if not isinstance(cv, dict):
-        return None
-    return {"action": cv["action"], "filename": cv["filename"]}
+def _event_changed(changed: list[str]) -> list[str]:
+    """The fields an event changed. An event told a change to the role's CV
+    as `cv` before letters were kept; it reads as `documents` like any since."""
+    return sorted({"documents" if field == "cv" else field for field in changed})
+
+
+def _event_documents(detail: dict) -> list[dict]:
+    """The changes to the role's documents an event told, as History reads
+    them. An event written before letters were kept told one CV change under
+    `cv`."""
+    told = detail.get("documents")
+    if told is None and isinstance(detail.get("cv"), dict):
+        told = [{"kind": "cv", **detail["cv"]}]
+    if not isinstance(told, list):
+        return []
+    return [{"kind": d["kind"], "action": d["action"], "filename": d["filename"]} for d in told]
 
 
 def _on_board():

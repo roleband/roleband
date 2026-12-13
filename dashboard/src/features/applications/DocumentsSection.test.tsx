@@ -1,0 +1,496 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError, api, type ApplicationDocument, type ApplicationDocuments, type ApplicationSubmission } from "../../api";
+import { msg } from "../../test/msg";
+import { ToastProvider } from "../../ui";
+import { recordDay } from "./recordDays";
+import { DocumentsSection } from "./DocumentsSection";
+
+/* The CV and cover letter kept with a role, under Pipeline in the side
+ * column: two pages for the drafts while the role is prepared for or applied
+ * to, the copies that went with the latest application once it is sent, and
+ * a line for each one sent before. A page opens its file to read. */
+
+vi.mock("../../api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../api")>()),
+  api: { documentFile: vi.fn() },
+}));
+
+const NOW = new Date("2026-11-21T12:00:00Z");
+const PDF = new Blob(["%PDF-1.7 the CV"], { type: "application/pdf" });
+
+function cvDoc(overrides: Partial<ApplicationDocument> = {}): ApplicationDocument {
+  return {
+    id: 5,
+    kind: "cv",
+    filename: "Ana Ruiz, CV for Wallet.pdf",
+    media_type: "application/pdf",
+    size_bytes: 2048,
+    attached_at: "2026-11-18T10:00:00Z",
+    ...overrides,
+  };
+}
+
+function letterDoc(overrides: Partial<ApplicationDocument> = {}): ApplicationDocument {
+  return {
+    id: 6,
+    kind: "letter",
+    filename: "Letter to Wallet.txt",
+    media_type: "text/plain",
+    size_bytes: 120,
+    attached_at: "2026-11-18T11:00:00Z",
+    ...overrides,
+  };
+}
+
+const drafted = (...drafts: ApplicationDocument[]): ApplicationDocuments => ({ drafts, submissions: [] });
+const submission = (id: number, sentAt: string, ...documents: ApplicationDocument[]): ApplicationSubmission => ({
+  id, sent_at: sentAt, documents,
+});
+
+function renderSection(props: { documents?: ApplicationDocuments; preparing?: boolean; applied?: boolean } = {}) {
+  const onKeep = vi.fn(async () => true);
+  const onSend = vi.fn(async () => true);
+  const onTakeBack = vi.fn(async () => true);
+  const onDiscard = vi.fn(async () => true);
+  const tree = (documents: ApplicationDocuments) => (
+    <ToastProvider>
+      <DocumentsSection
+        jobId={101}
+        documents={documents}
+        preparing={props.preparing ?? true}
+        applied={props.applied ?? false}
+        now={NOW}
+        onKeep={onKeep}
+        onSend={onSend}
+        onTakeBack={onTakeBack}
+        onDiscard={onDiscard}
+      />
+    </ToastProvider>
+  );
+  const view = render(tree(props.documents ?? drafted()));
+  return { onKeep, onSend, onTakeBack, onDiscard, show: (documents: ApplicationDocuments) => view.rerender(tree(documents)) };
+}
+
+const emptyCv = () => screen.queryByRole("button", { name: msg("applications-cv-empty") });
+const emptyLetter = () => screen.queryByRole("button", { name: msg("applications-letter-empty") });
+const cvPage = () => screen.getByRole("button", { name: msg("applications-cv-open") });
+const letterPage = () => screen.getByRole("button", { name: msg("applications-letter-open") });
+const reader = (doc: ApplicationDocument) => screen.queryByRole("dialog", { name: doc.filename });
+const fileInputs = () => [...document.querySelectorAll<HTMLInputElement>('input[type="file"]')];
+/** What a file drag carries: files, or only text dragged from a page. */
+const carrying = (types: string[], files: File[] = []) => ({ dataTransfer: { types, files, dropEffect: "none" } });
+
+let saved: { name: string; href: string }[];
+beforeEach(() => {
+  saved = [];
+  vi.mocked(api.documentFile).mockReset();
+  URL.createObjectURL = vi.fn(() => "blob:the-file");
+  URL.revokeObjectURL = vi.fn();
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    saved.push({ name: this.download, href: this.href });
+  });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("the drafts", () => {
+  it("offers an empty page for the CV and one for the letter while the role is prepared for", () => {
+    renderSection({ preparing: true });
+    expect(screen.getByText(msg("applications-documents-title"))).toBeInTheDocument();
+    expect(emptyCv()).toHaveTextContent(msg("applications-cv-empty"));
+    expect(emptyLetter()).toHaveTextContent(msg("applications-letter-empty"));
+    expect(screen.getByText(msg("applications-cv-name"))).toBeInTheDocument();
+    expect(screen.getByText(msg("applications-letter-name"))).toBeInTheDocument();
+    expect(screen.queryByText(msg("applications-cv-ready"))).toBeNull();
+  });
+
+  it("names each empty page by the words on it, and says after them what a press does", () => {
+    renderSection({ preparing: true });
+    expect(emptyCv()).toHaveAccessibleDescription(msg("applications-cv-add"));
+    expect(emptyLetter()).toHaveAccessibleDescription(msg("applications-letter-add"));
+  });
+
+  it("draws nothing for a role saved or ended that has nothing kept", () => {
+    renderSection({ preparing: false, applied: false });
+    expect(screen.queryByText(msg("applications-documents-title"))).toBeNull();
+    expect(emptyCv()).toBeNull();
+  });
+
+  it("keeps a file chosen for each kind as that kind's draft", async () => {
+    const { onKeep } = renderSection({ preparing: false, applied: true });
+    const [cvInput, letterInput] = fileInputs();
+    expect(cvInput).toHaveAttribute("accept", expect.stringContaining(".pdf"));
+    const cv = new File(["my CV"], "cv.pdf", { type: "application/pdf" });
+    const letter = new File(["Dear Wallet"], "letter.txt", { type: "text/plain" });
+    await userEvent.upload(cvInput, cv);
+    await userEvent.upload(letterInput, letter);
+    expect(onKeep).toHaveBeenNthCalledWith(1, "cv", cv, null);
+    expect(onKeep).toHaveBeenNthCalledWith(2, "letter", letter, null);
+  });
+
+  it("takes a file dropped on the letter's empty page as the letter, and says so while one is held over it", () => {
+    const { onKeep } = renderSection();
+    const file = new File(["Dear Wallet"], "letter.docx");
+    const target = emptyLetter()!;
+    fireEvent.dragEnter(target, carrying(["text/plain"]));
+    expect(target).toHaveTextContent(msg("applications-letter-empty"));
+    fireEvent.dragEnter(target, carrying(["Files"], [file]));
+    expect(target).toHaveTextContent(msg("applications-cv-drop"));
+    fireEvent.drop(target, carrying(["Files"], [file]));
+    expect(onKeep).toHaveBeenCalledWith("letter", file, null);
+  });
+
+  it("marks each kept draft ready to send with the day it was added, beside the other's empty page", () => {
+    const cv = cvDoc();
+    renderSection({ documents: drafted(cv) });
+    expect(screen.getByText(msg("applications-cv-ready"))).toBeInTheDocument();
+    expect(screen.getByText(recordDay(cv.attached_at, NOW))).toBeInTheDocument();
+    expect(emptyCv()).toBeNull();
+    expect(emptyLetter()).not.toBeNull();
+  });
+
+  it("downloads from a page's corner without opening the file", async () => {
+    vi.mocked(api.documentFile).mockResolvedValue(new Blob(["Dear Wallet"]));
+    const letter = letterDoc();
+    renderSection({ documents: drafted(cvDoc(), letter) });
+    await userEvent.click(screen.getByRole("button", { name: msg("applications-letter-download-label") }));
+    await waitFor(() => expect(saved).toEqual([{ name: letter.filename, href: "blob:the-file" }]));
+    expect(api.documentFile).toHaveBeenCalledWith(101, letter.id);
+    expect(reader(letter)).toBeNull();
+  });
+
+  it("says a download that failed, in the person's words for that kind", async () => {
+    vi.mocked(api.documentFile).mockRejectedValue(new TypeError("Failed to fetch"));
+    renderSection({ documents: drafted(letterDoc()) });
+    await userEvent.click(screen.getByRole("button", { name: msg("applications-letter-download-label") }));
+    expect(await screen.findByText(msg("applications-letter-download-failed"))).toBeInTheDocument();
+    expect(saved).toEqual([]);
+  });
+});
+
+describe("what was sent", () => {
+  const cv = cvDoc();
+  const letter = letterDoc();
+  const went = "2026-11-20T09:00:00Z";
+
+  it("shows the copies that went with the latest application, marked sent, with no empty page", () => {
+    renderSection({ documents: { drafts: [], submissions: [submission(9, went, cv, letter)] }, preparing: false, applied: true });
+    const sentDay = msg("applications-cv-sent", { day: recordDay(went, NOW) });
+    expect(screen.getAllByText(sentDay)).toHaveLength(2);
+    expect(cvPage()).toBeInTheDocument();
+    expect(letterPage()).toBeInTheDocument();
+    expect(emptyCv()).toBeNull();
+    expect(screen.queryByText(msg("applications-cv-ready"))).toBeNull();
+    expect(screen.queryByText(msg("applications-documents-earlier"))).toBeNull();
+  });
+
+  it("brings the empty pages back on Add a new version, with the keyboard on the CV's", async () => {
+    renderSection({ documents: { drafts: [], submissions: [submission(9, went, cv)] }, preparing: false, applied: true });
+    await userEvent.click(screen.getByRole("button", { name: msg("applications-documents-new-version") }));
+    expect(emptyCv()).not.toBeNull();
+    expect(emptyLetter()).not.toBeNull();
+    await waitFor(() => expect(emptyCv()).toHaveFocus());
+    // What went stays in view, under Sent before.
+    expect(screen.getByText(msg("applications-documents-earlier"))).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: msg("applications-cv-name") })).toHaveAttribute("title", cv.filename);
+  });
+
+  it("offers no new version for a role ended after applying", () => {
+    renderSection({ documents: { drafts: [], submissions: [submission(9, went, cv)] }, preparing: false, applied: false });
+    expect(cvPage()).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: msg("applications-documents-new-version") })).toBeNull();
+  });
+
+  it("lists each application sent before the latest with its day, and opens the copy that went", async () => {
+    vi.mocked(api.documentFile).mockResolvedValue(PDF);
+    const first = cvDoc({ id: 3, filename: "Ana Ruiz CV, first.pdf" });
+    const second = cvDoc({ id: 7, filename: "Ana Ruiz CV, second.pdf" });
+    const documents = {
+      drafts: [],
+      submissions: [submission(12, "2026-11-20T09:00:00Z", second), submission(9, "2026-11-10T09:00:00Z", first, letter)],
+    };
+    renderSection({ documents, preparing: false, applied: true });
+    const earlier = screen.getByText(msg("applications-documents-earlier")).parentElement!;
+    const line = within(earlier).getByRole("listitem");
+    expect(line).toHaveTextContent(recordDay("2026-11-10T09:00:00Z", NOW));
+    await userEvent.click(within(line).getByRole("button", { name: msg("applications-cv-name") }));
+
+    const dialog = reader(first)!;
+    expect(api.documentFile).toHaveBeenCalledWith(101, first.id, expect.any(AbortSignal));
+    expect(within(dialog).getByText(msg("applications-cv-sent", { day: recordDay("2026-11-10T09:00:00Z", NOW) }))).toBeInTheDocument();
+    // A copy that went is read only: no Mark as sent, no Replace, no bin.
+    expect(within(dialog).queryByRole("button", { name: msg("applications-cv-mark-sent") })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: msg("applications-document-replace") })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: msg("applications-cv-discard-label") })).toBeNull();
+    await userEvent.click(within(dialog).getByRole("button", { name: msg("applications-cv-download") }));
+    expect(saved).toEqual([{ name: first.filename, href: "blob:the-file" }]);
+  });
+});
+
+describe("the reader", () => {
+  it("opens from the page with its state, and shows a PDF in the browser's own viewer", async () => {
+    vi.mocked(api.documentFile).mockResolvedValue(PDF);
+    const cv = cvDoc();
+    renderSection({ documents: drafted(cv) });
+    await userEvent.click(cvPage());
+    const dialog = reader(cv)!;
+    expect(within(dialog).getByText(msg("applications-cv-ready"))).toBeInTheDocument();
+    const frame = await waitFor(() => dialog.querySelector("iframe")!);
+    expect(frame).toHaveAttribute("title", cv.filename);
+    expect(frame.getAttribute("src")).toMatch(/^blob:the-file#/);
+    expect(api.documentFile).toHaveBeenCalledWith(101, cv.id, expect.any(AbortSignal));
+  });
+
+  it("shows a text letter as its text, and a Word file as a word to download it", async () => {
+    vi.mocked(api.documentFile).mockResolvedValueOnce(new Blob(["Dear Wallet,\nI would like to apply."], { type: "text/plain" }));
+    const letter = letterDoc();
+    const { show } = renderSection({ documents: drafted(letter) });
+    await userEvent.click(letterPage());
+    expect(await within(reader(letter)!).findByText(/I would like to apply/)).toBeInTheDocument();
+    expect(reader(letter)!.querySelector("iframe")).toBeNull();
+    await userEvent.click(within(reader(letter)!).getByRole("button", { name: msg("applications-letter-close") }));
+
+    vi.mocked(api.documentFile).mockResolvedValue(new Blob(["PK"]));
+    const word = cvDoc({ filename: "cv.docx", media_type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+    show(drafted(word, letter));
+    await userEvent.click(cvPage());
+    expect(await within(reader(word)!).findByText(msg("applications-cv-no-preview"))).toBeInTheDocument();
+  });
+
+  it("asks before discarding a letter: Cancel keeps it, Discard lets it go and closes the reader", async () => {
+    vi.mocked(api.documentFile).mockResolvedValue(new Blob(["Dear Wallet"]));
+    const letter = letterDoc();
+    const { onDiscard } = renderSection({ documents: drafted(letter) });
+    await userEvent.click(letterPage());
+    const bin = within(reader(letter)!).getByRole("button", { name: msg("applications-letter-discard-label") });
+    const question = () => screen.queryByRole("group", { name: msg("applications-letter-discard-confirm") });
+
+    await userEvent.click(bin);
+    await userEvent.click(within(question()!).getByRole("button", { name: msg("applications-interview-cancel") }));
+    expect(question()).toBeNull();
+    expect(bin).toHaveFocus();
+    expect(onDiscard).not.toHaveBeenCalled();
+
+    await userEvent.click(bin);
+    await userEvent.click(within(question()!).getByRole("button", { name: msg("applications-cv-discard") }));
+    expect(onDiscard).toHaveBeenCalledWith(letter);
+    expect(reader(letter)).toBeNull();
+  });
+
+  it("puts a chosen file in the draft's place, and follows the new draft", async () => {
+    vi.mocked(api.documentFile).mockResolvedValue(PDF);
+    const cv = cvDoc();
+    const { onKeep, show } = renderSection({ documents: drafted(cv) });
+    await userEvent.click(cvPage());
+    const dialog = reader(cv)!;
+    expect(within(dialog).getByRole("button", { name: msg("applications-document-replace") })).toBeInTheDocument();
+    const chosen = new File(["my newer CV"], "cv v2.pdf", { type: "application/pdf" });
+    await userEvent.upload(dialog.querySelector<HTMLInputElement>('input[type="file"]')!, chosen);
+    expect(onKeep).toHaveBeenCalledWith("cv", chosen, cv);
+
+    const replacement = cvDoc({ id: 8, filename: "cv v2.pdf" });
+    show(drafted(replacement));
+    expect(reader(replacement)).not.toBeNull();
+    await waitFor(() => expect(api.documentFile).toHaveBeenLastCalledWith(101, replacement.id, expect.any(AbortSignal)));
+
+    // Sent, the replacement leaves no draft of its kind: the reader stays on the copy that went.
+    show({ drafts: [], submissions: [submission(9, "2026-11-21T11:59:00Z", replacement)] });
+    expect(reader(replacement)).not.toBeNull();
+  });
+
+  it("marks the drafts sent once the role is applied to, and Undo in its place takes that send back", async () => {
+    vi.mocked(api.documentFile).mockResolvedValue(PDF);
+    const cv = cvDoc();
+    const letter = letterDoc();
+    const { onSend, onTakeBack, show } = renderSection({ documents: drafted(cv, letter), preparing: false, applied: true });
+    await userEvent.click(cvPage());
+    const mark = within(reader(cv)!).getByRole("button", { name: msg("applications-cv-mark-sent") });
+
+    await userEvent.click(mark);
+    expect(onSend).toHaveBeenCalledTimes(1);
+    // The role read again: both went, and Undo holds the keyboard in Mark as sent's place.
+    const went = submission(9, "2026-11-21T11:59:00Z", cv, letter);
+    show({ drafts: [], submissions: [went] });
+    expect(within(reader(cv)!).getByText(msg("applications-cv-sent", { day: recordDay(went.sent_at, NOW) }))).toBeInTheDocument();
+    expect(mark).toHaveTextContent(msg("applications-cv-mark-sent-undo"));
+    expect(mark).toHaveFocus();
+    expect(within(reader(cv)!).queryByRole("button", { name: msg("applications-cv-discard-label") })).toBeNull();
+
+    await userEvent.click(mark);
+    expect(onTakeBack).toHaveBeenCalledWith(went);
+    show(drafted(cv, letter));
+    expect(mark).toHaveTextContent(msg("applications-cv-mark-sent"));
+    expect(mark).toHaveFocus();
+  });
+
+  it("offers Mark as sent only for a draft once the role is applied to", async () => {
+    vi.mocked(api.documentFile).mockResolvedValue(PDF);
+    renderSection({ documents: drafted(cvDoc()), preparing: true, applied: false });
+    await userEvent.click(cvPage());
+    expect(reader(cvDoc())).not.toBeNull();
+    // Before applying, the move that applies sends it.
+    expect(screen.queryByRole("button", { name: msg("applications-cv-mark-sent") })).toBeNull();
+  });
+
+  it("keeps Mark as sent as it was when the send is refused", async () => {
+    vi.mocked(api.documentFile).mockResolvedValue(PDF);
+    const cv = cvDoc();
+    const { onSend } = renderSection({ documents: drafted(cv), preparing: false, applied: true });
+    onSend.mockResolvedValueOnce(false);
+    await userEvent.click(cvPage());
+    const mark = within(reader(cv)!).getByRole("button", { name: msg("applications-cv-mark-sent") });
+    await userEvent.click(mark);
+    expect(onSend).toHaveBeenCalled();
+    expect(mark).toHaveTextContent(msg("applications-cv-mark-sent"));
+  });
+
+  it("says a file it could not read, and reads it again on Try again", async () => {
+    vi.mocked(api.documentFile).mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValueOnce(PDF);
+    const cv = cvDoc();
+    renderSection({ documents: drafted(cv) });
+    await userEvent.click(cvPage());
+    const dialog = reader(cv)!;
+    expect(await within(dialog).findByText(msg("applications-cv-read-failed"))).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: msg("common-try-again") }));
+    await waitFor(() => expect(dialog.querySelector("iframe")).not.toBeNull());
+  });
+
+  it("says a file discarded elsewhere is gone, with nothing to try again", async () => {
+    vi.mocked(api.documentFile).mockRejectedValue(new ApiError("gone", 404, "document-not-found"));
+    const letter = letterDoc();
+    renderSection({ documents: drafted(letter) });
+    await userEvent.click(letterPage());
+    expect(await within(reader(letter)!).findByText(msg("error-document-not-found"))).toBeInTheDocument();
+    expect(within(reader(letter)!).queryByRole("button", { name: msg("common-try-again") })).toBeNull();
+  });
+});
+
+describe("the keyboard, and files let go elsewhere", () => {
+  /** The section as the posting draws it, drawn again with the documents it reads next. */
+  function drawn(
+    documents: ApplicationDocuments,
+    onKeep: (kind: "cv" | "letter", file: File, replaces: ApplicationDocument | null) => Promise<boolean>,
+    onDiscard = vi.fn(async () => true),
+  ) {
+    const tree = (shown: ApplicationDocuments) => (
+      <ToastProvider>
+        <DocumentsSection
+          jobId={101} documents={shown} preparing applied={false} now={NOW}
+          onKeep={onKeep} onSend={vi.fn(async () => true)} onTakeBack={vi.fn(async () => true)} onDiscard={onDiscard}
+        />
+      </ToastProvider>
+    );
+    const view = render(tree(documents));
+    return { show: (next: ApplicationDocuments) => view.rerender(tree(next)), view, onDiscard };
+  }
+
+  it("leaves the keyboard where the person moved it while the file was on its way", async () => {
+    let land: (kept: boolean) => void = () => undefined;
+    const onKeep = vi.fn(() => new Promise<boolean>((resolve) => {
+      land = resolve;
+    }));
+    const { show } = drawn(drafted(), onKeep);
+    emptyCv()!.focus();
+    await userEvent.upload(fileInputs()[0], new File(["my CV"], "cv.pdf"));
+    await waitFor(() => expect(onKeep).toHaveBeenCalled());
+    const elsewhere = document.createElement("button");
+    document.body.append(elsewhere);
+    elsewhere.focus();
+
+    await act(async () => land(true));
+    show(drafted(cvDoc()));
+
+    expect(elsewhere).toHaveFocus();
+    elsewhere.remove();
+  });
+
+  it("moves the keyboard to the page that replaces the one pressed, after adding and after discarding", async () => {
+    vi.mocked(api.documentFile).mockResolvedValue(new Blob(["Dear Wallet"]));
+    const letter = letterDoc();
+    const onKeep = vi.fn(async () => true);
+    const { show, onDiscard } = drawn(drafted(), onKeep);
+    emptyLetter()!.focus();
+    await userEvent.upload(fileInputs()[1], new File(["Dear Wallet"], "letter.txt"));
+    await waitFor(() => expect(onKeep).toHaveBeenCalled());
+    show(drafted(letter));
+    await waitFor(() => expect(letterPage()).toHaveFocus());
+
+    await userEvent.click(letterPage());
+    await userEvent.click(within(reader(letter)!).getByRole("button", { name: msg("applications-letter-discard-label") }));
+    await userEvent.click(screen.getByRole("button", { name: msg("applications-cv-discard") }));
+    expect(onDiscard).toHaveBeenCalledWith(letter);
+    show(drafted());
+    await waitFor(() => expect(emptyLetter()).toHaveFocus());
+  });
+
+  it("leaves the keyboard where it is when the file was refused", async () => {
+    const onKeep = vi.fn(async () => false);
+    const { show } = drawn(drafted(), onKeep);
+    emptyCv()!.focus();
+    await userEvent.upload(fileInputs()[0], new File(["my CV"], "cv.pdf"));
+    await waitFor(() => expect(onKeep).toHaveBeenCalled());
+    const elsewhere = document.createElement("button");
+    document.body.append(elsewhere);
+    elsewhere.focus();
+    // A CV kept from another window later does not take the keyboard.
+    show(drafted(cvDoc()));
+    await screen.findByText(msg("applications-cv-ready"));
+    expect(elsewhere).toHaveFocus();
+    elsewhere.remove();
+  });
+
+  it("keeps the keyboard on the empty page while a file is on its way, and takes no other for it", async () => {
+    let settle!: (kept: boolean) => void;
+    const onKeep = vi.fn(() => new Promise<boolean>((resolve) => (settle = resolve)));
+    drawn(drafted(), onKeep);
+    const target = emptyCv()!;
+    target.focus();
+    await userEvent.upload(fileInputs()[0], new File(["first"], "first.pdf"));
+    expect(target).toHaveAttribute("aria-busy", "true");
+    expect(target).toHaveAttribute("aria-disabled", "true");
+    expect(emptyLetter()).not.toHaveAttribute("aria-busy");
+    target.focus();
+    expect(target).toHaveFocus();
+    fireEvent.drop(target, carrying(["Files"], [new File(["second"], "second.pdf")]));
+    expect(onKeep).toHaveBeenCalledTimes(1);
+    await act(async () => settle(false));
+    expect(target).not.toHaveAttribute("aria-busy");
+  });
+
+  it("closes only the discard question on Escape, with the keyboard back on the bin, then the reader", async () => {
+    vi.mocked(api.documentFile).mockResolvedValue(PDF);
+    const cv = cvDoc();
+    renderSection({ documents: drafted(cv) });
+    await userEvent.click(cvPage());
+    const bin = within(reader(cv)!).getByRole("button", { name: msg("applications-cv-discard-label") });
+    await userEvent.click(bin);
+    expect(screen.getByRole("group", { name: msg("applications-cv-discard-confirm") })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("group", { name: msg("applications-cv-discard-confirm") })).toBeNull();
+    expect(reader(cv)).not.toBeNull();
+    expect(bin).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(reader(cv)).toBeNull();
+  });
+
+  it("refuses a file let go beside an empty page, but not text, a field's own drop, or once no page takes one", () => {
+    const file = new File(["my CV"], "cv.pdf");
+    const { show } = drawn(drafted(), vi.fn(async () => true));
+    // fireEvent answers false when the drop was refused.
+    expect(fireEvent.dragOver(document.body, carrying(["Files"], [file]))).toBe(false);
+    expect(fireEvent.drop(document.body, carrying(["Files"], [file]))).toBe(false);
+    expect(fireEvent.drop(document.body, carrying(["text/plain"]))).toBe(true);
+    const field = document.createElement("textarea");
+    document.body.append(field);
+    expect(fireEvent.drop(field, carrying(["Files"], [file]))).toBe(true);
+    field.remove();
+    // One empty page left still takes a file.
+    show(drafted(cvDoc()));
+    expect(fireEvent.drop(document.body, carrying(["Files"], [file]))).toBe(false);
+    show(drafted(cvDoc(), letterDoc()));
+    expect(fireEvent.drop(document.body, carrying(["Files"], [file]))).toBe(true);
+  });
+});

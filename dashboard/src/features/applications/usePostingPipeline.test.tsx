@@ -9,6 +9,7 @@ import { ToastProvider } from "../../ui/Toast";
 import { applicationCardFixture, applicationDetailFixture, jobDetailFixture } from "../../test/fixtures";
 import { msg } from "../../test/msg";
 import { interviewWhen } from "./interviewWords";
+import { recordDay } from "./recordDays";
 import type { RoleTab } from "./roleLink";
 import { usePostingPipeline } from "./usePostingPipeline";
 
@@ -30,10 +31,11 @@ vi.mock("../../api", async (importOriginal) => ({
     deleteInterview: vi.fn(),
     activity: vi.fn(),
     updateStep: vi.fn(),
-    attachCv: vi.fn(),
-    cvFile: vi.fn(),
-    markCvSent: vi.fn(),
-    discardCv: vi.fn(),
+    keepDocument: vi.fn(),
+    documentFile: vi.fn(),
+    sendDrafts: vi.fn(),
+    takeBack: vi.fn(),
+    discardDraft: vi.fn(),
   },
 }));
 
@@ -604,41 +606,48 @@ describe("a role's two tabs", () => {
   });
 });
 
-describe("the role's CV", () => {
+describe("the role's CV and cover letter", () => {
   const at = (stage: PursuitStage) => applicationDetailFixture({
     application: applicationCardFixture({ pursuit_id: 10, stage, stage_since: daysAgo(3) }),
   });
-  const kept = { id: 5, filename: "cv.pdf", media_type: "application/pdf", size_bytes: 5, attached_at: daysAgo(0), sent_at: null };
+  const kept = { id: 5, kind: "cv" as const, filename: "cv.pdf", media_type: "application/pdf", size_bytes: 5, attached_at: daysAgo(0) };
+  const drafted = { drafts: [kept], submissions: [] };
+  const sent = { drafts: [], submissions: [{ id: 9, sent_at: daysAgo(0), documents: [kept] }] };
+  const none = { drafts: [], submissions: [] };
   const emptyPage = () => within(column()).queryByRole("button", { name: msg("applications-cv-empty") });
   const choose = async (file: File) => userEvent.upload(column().querySelector<HTMLInputElement>('input[type="file"]')!, file);
+  const sentLine = () => within(column()).queryByText(msg("applications-cv-sent", { day: recordDay(daysAgo(0), new Date()) }));
 
   beforeEach(() => {
-    vi.mocked(api.attachCv).mockImplementation(async () => {
-      if (detail) detail = { ...detail, cv: kept };
-      return { cv: kept };
+    vi.mocked(api.keepDocument).mockImplementation(async () => {
+      if (detail) detail = { ...detail, documents: drafted };
+      return { documents: drafted };
     });
   });
 
-  it("offers the empty page in the Workspace's side column while the role is in Researching, and keeps the file chosen", async () => {
+  it("offers the empty pages in the Workspace's side column while the role is in Researching, and keeps the file chosen", async () => {
     detail = at("researching");
     renderPosting(posting({ is_favorite: true, pursuit: pursuit("researching") }), "workspace");
     await waitFor(() => expect(emptyPage()).not.toBeNull());
+    expect(within(column()).getByRole("button", { name: msg("applications-letter-empty") })).toBeInTheDocument();
     await choose(new File(["my CV"], "cv.pdf", { type: "application/pdf" }));
     // The API takes JSON: the bytes go as base64, under the file's own name.
-    await waitFor(() => expect(api.attachCv).toHaveBeenCalledWith(101, { filename: "cv.pdf", content_base64: btoa("my CV") }));
+    await waitFor(() => expect(api.keepDocument).toHaveBeenCalledWith(101, {
+      kind: "cv", filename: "cv.pdf", content_base64: btoa("my CV"), replaces: null,
+    }));
     expect(await within(column()).findByText(msg("applications-cv-ready"))).toBeInTheDocument();
     expect(emptyPage()).toBeNull();
   });
 
-  it("keeps the CV to the Workspace: the posting's own tab shows no page", async () => {
+  it("keeps the documents to the Workspace: the posting's own tab shows no page", async () => {
     detail = at("researching");
     renderPosting(posting({ is_favorite: true, pursuit: pursuit("researching") }));
     await findRow(msg("applications-posting-stage"));
     expect(emptyPage()).toBeNull();
-    expect(within(column()).queryByText(msg("applications-cv-title"))).toBeNull();
+    expect(within(column()).queryByText(msg("applications-documents-title"))).toBeNull();
   });
 
-  it("still offers the empty page once the role has been applied to", async () => {
+  it("still offers the empty pages once the role has been applied to", async () => {
     detail = at("applied");
     renderPosting(posting({ is_favorite: true, pursuit: pursuit("applied") }), "workspace");
     await waitFor(() => expect(emptyPage()).not.toBeNull());
@@ -651,13 +660,16 @@ describe("the role's CV", () => {
     expect(emptyPage()).toBeNull();
   });
 
-  it("marks a CV kept after applying sent only when the person says so in the reader", async () => {
-    detail = { ...at("applied"), cv: kept };
-    vi.mocked(api.cvFile).mockReturnValue(new Promise(() => undefined));
-    vi.mocked(api.markCvSent).mockImplementation(async (_job, _cv, sent) => {
-      const cv = { ...kept, sent_at: sent ? daysAgo(0) : null };
-      if (detail) detail = { ...detail, cv };
-      return { cv };
+  it("sends a CV kept after applying only when the person says so in the reader, and Undo takes it back", async () => {
+    detail = { ...at("applied"), documents: drafted };
+    vi.mocked(api.documentFile).mockReturnValue(new Promise(() => undefined));
+    vi.mocked(api.sendDrafts).mockImplementation(async () => {
+      if (detail) detail = { ...detail, documents: sent };
+      return { documents: sent };
+    });
+    vi.mocked(api.takeBack).mockImplementation(async () => {
+      if (detail) detail = { ...detail, documents: drafted };
+      return { documents: drafted };
     });
     renderPosting(posting({ is_favorite: true, pursuit: pursuit("applied") }), "workspace");
     expect(await within(column()).findByText(msg("applications-cv-ready"))).toBeInTheDocument();
@@ -665,33 +677,34 @@ describe("the role's CV", () => {
     await userEvent.click(within(column()).getByRole("button", { name: msg("applications-cv-open") }));
     const reader = await screen.findByRole("dialog", { name: kept.filename });
     await userEvent.click(within(reader).getByRole("button", { name: msg("applications-cv-mark-sent") }));
-    expect(api.markCvSent).toHaveBeenCalledWith(101, kept.id, true);
-    expect(await within(column()).findByText(msg("applications-cv-sent-with"))).toBeInTheDocument();
+    expect(api.sendDrafts).toHaveBeenCalledWith(101);
+    await waitFor(() => expect(sentLine()).not.toBeNull());
     expect(within(column()).queryByText(msg("applications-cv-ready"))).toBeNull();
 
     await userEvent.click(within(reader).getByRole("button", { name: msg("applications-cv-mark-sent-undo") }));
-    expect(api.markCvSent).toHaveBeenLastCalledWith(101, kept.id, false);
+    expect(api.takeBack).toHaveBeenLastCalledWith(101, 9);
     expect(await within(column()).findByText(msg("applications-cv-ready"))).toBeInTheDocument();
   });
 
   it("says a mark that failed, and the CV still reads ready to send", async () => {
-    detail = { ...at("interviewing"), cv: kept };
-    vi.mocked(api.cvFile).mockReturnValue(new Promise(() => undefined));
-    vi.mocked(api.markCvSent).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    detail = { ...at("interviewing"), documents: drafted };
+    vi.mocked(api.documentFile).mockReturnValue(new Promise(() => undefined));
+    vi.mocked(api.sendDrafts).mockRejectedValueOnce(new TypeError("Failed to fetch"));
     renderPosting(posting({ is_favorite: true, pursuit: pursuit("interviewing") }), "workspace");
     await userEvent.click(await within(column()).findByRole("button", { name: msg("applications-cv-open") }));
     const reader = await screen.findByRole("dialog", { name: kept.filename });
     await userEvent.click(within(reader).getByRole("button", { name: msg("applications-cv-mark-sent") }));
-    expect(await screen.findByText(msg("applications-cv-sent-failed"))).toBeInTheDocument();
+    expect(await screen.findByText(msg("applications-documents-sent-failed"))).toBeInTheDocument();
     expect(within(column()).getByText(msg("applications-cv-ready"))).toBeInTheDocument();
     expect(within(reader).getByRole("button", { name: msg("applications-cv-mark-sent") })).toBeInTheDocument();
   });
 
-  it("shows the CV each write leaves the role with, even when the read after it fails", async () => {
+  it("shows the documents each write leaves the role with, even when the read after it fails", async () => {
     detail = at("applied");
-    vi.mocked(api.cvFile).mockReturnValue(new Promise(() => undefined));
-    vi.mocked(api.markCvSent).mockImplementation(async (_job, _cv, sent) => ({ cv: { ...kept, sent_at: sent ? daysAgo(0) : null } }));
-    vi.mocked(api.discardCv).mockResolvedValue({} as Awaited<ReturnType<typeof api.discardCv>>);
+    vi.mocked(api.documentFile).mockReturnValue(new Promise(() => undefined));
+    vi.mocked(api.sendDrafts).mockResolvedValue({ documents: sent });
+    vi.mocked(api.takeBack).mockResolvedValue({ documents: drafted });
+    vi.mocked(api.discardDraft).mockResolvedValue({ documents: none });
     renderPosting(posting({ is_favorite: true, pursuit: pursuit("applied") }), "workspace");
     await waitFor(() => expect(emptyPage()).not.toBeNull());
     // From here on every read of the role fails: what the page shows is what
@@ -706,7 +719,9 @@ describe("the role's CV", () => {
     await userEvent.click(within(column()).getByRole("button", { name: msg("applications-cv-open") }));
     const reader = await screen.findByRole("dialog", { name: kept.filename });
     await userEvent.click(within(reader).getByRole("button", { name: msg("applications-cv-mark-sent") }));
-    expect(await within(column()).findByText(msg("applications-cv-sent-with"))).toBeInTheDocument();
+    await waitFor(() => expect(sentLine()).not.toBeNull());
+    await userEvent.click(within(reader).getByRole("button", { name: msg("applications-cv-mark-sent-undo") }));
+    expect(await within(column()).findByText(msg("applications-cv-ready"))).toBeInTheDocument();
 
     await userEvent.click(within(reader).getByRole("button", { name: msg("applications-cv-discard-label") }));
     await userEvent.click(screen.getByRole("button", { name: msg("applications-cv-discard") }));
@@ -719,18 +734,18 @@ describe("the role's CV", () => {
     renderPosting(posting({ is_favorite: true, pursuit: pursuit("networking") }), "workspace");
     await waitFor(() => expect(emptyPage()).not.toBeNull());
     await choose(new File([new Uint8Array(10 * 1024 * 1024 + 1)], "big.pdf", { type: "application/pdf" }));
-    expect(await screen.findByText(msg("error-cv-refused", { reason: "too_large" }))).toBeInTheDocument();
-    expect(api.attachCv).not.toHaveBeenCalled();
+    expect(await screen.findByText(msg("error-document-refused", { reason: "too_large" }))).toBeInTheDocument();
+    expect(api.keepDocument).not.toHaveBeenCalled();
     expect(emptyPage()).not.toBeNull();
   });
 
   it("says why the engine refused a CV, and keeps the empty page", async () => {
     detail = at("researching");
-    vi.mocked(api.attachCv).mockRejectedValueOnce(new ApiError("held", 409, "cv-held"));
+    vi.mocked(api.keepDocument).mockRejectedValueOnce(new ApiError("held", 409, "document-held"));
     renderPosting(posting({ is_favorite: true, pursuit: pursuit("researching") }), "workspace");
     await waitFor(() => expect(emptyPage()).not.toBeNull());
     await choose(new File(["my CV"], "cv.pdf", { type: "application/pdf" }));
-    expect(await screen.findByText(msg("error-cv-held"))).toBeInTheDocument();
+    expect(await screen.findByText(msg("error-document-held"))).toBeInTheDocument();
     expect(emptyPage()).not.toBeNull();
     expect(within(column()).queryByText(msg("applications-cv-ready"))).toBeNull();
   });

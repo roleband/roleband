@@ -62,22 +62,49 @@ describe("the feed", () => {
     expect(new Set((["added", "edited", "done", "reopened", "removed"] as const).map((action) => step(action)[0])).size).toBe(5);
   });
 
-  it("names every change to the CV by its file, after the move that marked it sent and before the step it ticked", () => {
-    const cv = (action: NonNullable<ActivityEvent["cv"]>["action"], over: Partial<ActivityEvent> = {}) =>
-      eventChanges(event(1, { changed: ["cv"], cv: { action, filename: "Acme CV.pdf" }, ...over }));
-    const file = { file: "Acme CV.pdf" };
-    expect(cv("added")).toEqual([msg("applications-feed-cv-added", file)]);
-    expect(cv("sent")).toEqual([msg("applications-feed-cv-sent", file)]);
-    expect(cv("unsent")).toEqual([msg("applications-feed-cv-unsent", file)]);
-    expect(cv("discarded")).toEqual([msg("applications-feed-cv-discarded", file)]);
+  it("names every change to the CV and the letter by its file, after the move that sent them and before the step a CV ticked", () => {
+    type Kind = NonNullable<ActivityEvent["documents"]>[number]["kind"];
+    type Action = NonNullable<ActivityEvent["documents"]>[number]["action"];
+    const told = (kind: Kind, action: Action, over: Partial<ActivityEvent> = {}) =>
+      eventChanges(event(1, { changed: ["documents"], documents: [{ kind, action, filename: "Acme.pdf" }], ...over }));
+    const file = { file: "Acme.pdf" };
+    const actions = ["added", "replaced", "sent", "unsent", "discarded"] as const;
+    const said: Record<Kind, Record<Action, string>> = {
+      cv: {
+        added: msg("applications-feed-cv-added", file),
+        replaced: msg("applications-feed-cv-replaced", file),
+        sent: msg("applications-feed-cv-sent", file),
+        unsent: msg("applications-feed-cv-unsent", file),
+        discarded: msg("applications-feed-cv-discarded", file),
+      },
+      letter: {
+        added: msg("applications-feed-letter-added", file),
+        replaced: msg("applications-feed-letter-replaced", file),
+        sent: msg("applications-feed-letter-sent", file),
+        unsent: msg("applications-feed-letter-unsent", file),
+        discarded: msg("applications-feed-letter-discarded", file),
+      },
+    };
+    for (const action of actions) {
+      expect(told("cv", action)).toEqual([said.cv[action]]);
+      expect(told("letter", action)).toEqual([said.letter[action]]);
+    }
     // None reads as a bare Updated, and each reads differently.
-    const read = (["added", "sent", "unsent", "discarded"] as const).map((action) => cv(action)[0]);
+    const read = actions.flatMap((action) => [told("cv", action)[0], told("letter", action)[0]]);
     expect(read).not.toContain(msg("applications-feed-updated"));
-    expect(new Set(read).size).toBe(4);
-    expect(cv("sent", { from_stage: "researching", to_stage: "applied", changed: ["stage", "cv"] }))
-      .toEqual([msg("applications-feed-moved", { stage: "Applied" }), msg("applications-feed-cv-sent", file)]);
+    expect(new Set(read).size).toBe(10);
+    // A send of both tells both, the CV first, after the move that sent them.
+    const both = eventChanges(event(1, {
+      from_stage: "researching", to_stage: "applied", changed: ["documents", "stage"],
+      documents: [{ kind: "cv", action: "sent", filename: "CV.pdf" }, { kind: "letter", action: "sent", filename: "Letter.txt" }],
+    }));
+    expect(both).toEqual([
+      msg("applications-feed-moved", { stage: "Applied" }),
+      msg("applications-feed-cv-sent", { file: "CV.pdf" }),
+      msg("applications-feed-letter-sent", { file: "Letter.txt" }),
+    ]);
     const tailor = { id: 7, action: "done" as const, text: "Tailor your CV", kind: "tailor_cv" as const, due: null };
-    expect(cv("added", { changed: ["cv", "next_action", "steps"], step: tailor }))
+    expect(told("cv", "added", { changed: ["documents", "next_action", "steps"], step: tailor }))
       .toEqual([msg("applications-feed-cv-added", file), msg("applications-feed-step-done", { step: "Tailor your CV" })]);
   });
 

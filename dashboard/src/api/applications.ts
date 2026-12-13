@@ -9,7 +9,7 @@ import { localFetch } from "./localAuthentication";
 import { deleteJSON, getJSON, httpError, patchJSON, postJSON, putJSON, unanswered } from "./transport";
 
 /** A file the API serves, as its bytes and the type it was served with. Only
- *  the CV reader reads one, so it lives here, out of the app's first load. */
+ *  the document reader reads one, so it lives here, out of the app's first load. */
 async function getBlob(url: string, signal?: AbortSignal): Promise<Blob> {
   let res: Response;
   try {
@@ -56,8 +56,17 @@ export type StepWrite = Schemas["StepWrite"];
 /** A partial step write: an absent field is left as it is; `done` ticks it or opens it again. */
 export type StepUpdate = Schemas["StepUpdate"];
 
-/** The CV the person keeps with a role; the file itself is `cvFile`. */
-export type ApplicationCv = Schemas["ApplicationCv"];
+/** A CV or cover letter the person keeps with a role; the file itself is `documentFile`. */
+export type ApplicationDocument = Schemas["ApplicationDocument"];
+
+/** One application the person sent for a role, with the copies that went. */
+export type ApplicationSubmission = Schemas["ApplicationSubmission"];
+
+/** A role's drafts and every application it sent. */
+export type ApplicationDocuments = Schemas["ApplicationDocuments"];
+
+/** The kinds of document a role keeps. */
+export type DocumentKind = ApplicationDocument["kind"];
 
 /** One interview or dated next step on the calendar, naming its application by job id. */
 export type ApplicationCalendarItem = Schemas["ApplicationCalendarResponse"]["items"][number];
@@ -96,14 +105,19 @@ export const applicationsApi = {
     patchJSON<Schemas["ApplicationStepResponse"]>(`/api/jobs/${jobId}/pursuit/steps/${stepId}`, update),
   deleteStep: (jobId: number, stepId: number) =>
     deleteJSON<Schemas["ApplicationDeleted"]>(`/api/jobs/${jobId}/pursuit/steps/${stepId}`),
-  /** Keeps a CV the person made with the role; the bytes go as base64, the
-   *  API taking JSON only. */
-  attachCv: (jobId: number, cv: Schemas["CvWrite"]) =>
-    postJSON<Schemas["ApplicationCvResponse"]>(`/api/jobs/${jobId}/pursuit/cv`, cv),
-  cvFile: (jobId: number, cvId: number, signal?: AbortSignal) =>
-    getBlob(`/api/jobs/${jobId}/pursuit/cv/${cvId}`, signal),
-  markCvSent: (jobId: number, cvId: number, sent: boolean) =>
-    patchJSON<Schemas["ApplicationCvResponse"]>(`/api/jobs/${jobId}/pursuit/cv/${cvId}`, { sent } satisfies Schemas["CvSentWrite"]),
-  discardCv: (jobId: number, cvId: number) =>
-    deleteJSON<Schemas["ApplicationDeleted"]>(`/api/jobs/${jobId}/pursuit/cv/${cvId}`),
+  /** Keeps a CV or letter the person made as the role's draft of its kind,
+   *  in place of the draft `replaces` names; the bytes go as base64, the API
+   *  taking JSON only. Every document write answers the role's documents. */
+  keepDocument: (jobId: number, document: Schemas["DocumentWrite"]) =>
+    postJSON<Schemas["ApplicationDocumentsResponse"]>(`/api/jobs/${jobId}/pursuit/documents`, document),
+  documentFile: (jobId: number, documentId: number, signal?: AbortSignal) =>
+    getBlob(`/api/jobs/${jobId}/pursuit/documents/${documentId}`, signal),
+  discardDraft: (jobId: number, documentId: number) =>
+    deleteJSON<Schemas["ApplicationDocumentsResponse"]>(`/api/jobs/${jobId}/pursuit/documents/${documentId}`),
+  /** The role's drafts went with an application: they become its sent copies. */
+  sendDrafts: (jobId: number) =>
+    postJSON<Schemas["ApplicationDocumentsResponse"]>(`/api/jobs/${jobId}/pursuit/submissions`),
+  /** The send did not happen: its copies are the role's drafts again. */
+  takeBack: (jobId: number, submissionId: number) =>
+    deleteJSON<Schemas["ApplicationDocumentsResponse"]>(`/api/jobs/${jobId}/pursuit/submissions/${submissionId}`),
 };

@@ -1859,21 +1859,31 @@ a role applied to first never gets it), while the view choice `pipeline.tailor-c
 is on and the role holds no CV. `_write_pursuit` adds it with the stage move,
 and ticks it when the role reaches Applied or later; rewording it clears the
 kind ([0034](decisions/0034-a-role-keeps-the-cv-sent-with-it.md)).
-A role holds at most one CV, a `pursuit_documents` row with its file in the
-data folder's `role-documents` directory (`tracker/agents/role_cv.py`). The
-person's dashboard adds, reads, marks sent and discards it through
-`/api/jobs/{job_id}/pursuit/cv`; no agent operation reaches it. Keeping one
-ticks the `tailor_cv` step. The person's own move that applies (from Saved,
-Researching or Networking to Applied or later) marks it sent, and so does the
-person in the reader, who can take that back (`PATCH .../cv/{cv_id}`); an
-assistant's move, a later move, a return from an ending, or a CV kept after
-applying leaves it as it was.
-Every change to the CV is a `pursuit_events` row whose `detail.cv` names
-what was done (`added`, `sent`, `unsent`, `discarded`) and the file's name, so
-History tells it: kept with the role, marked sent by the person or by their
-move that applies (on the move's own event), the mark taken back, discarded.
-Reading or downloading the file, or saying again what is already so, records
-nothing; `backend/tests/test_tailor_cv_step_db.py` holds both.
+A role keeps a CV and a cover letter (`tracker/agents/role_documents.py`):
+`pursuit_documents` rows of kind `cv` or `letter`, each file in the data
+folder's `role-documents` directory. A row with no `submission_id` is the
+role's draft of its kind, at most one each; the person's dashboard adds one
+(`POST /api/jobs/{job_id}/pursuit/documents`), puts another in its place
+(`replaces`, the old file deleted once the new row commits), reads and
+discards it (`.../documents/{id}`); no agent operation reaches them. Keeping
+a CV ticks the `tailor_cv` step. Each application sent is a
+`pursuit_submissions` row: the person's own move that applies (from Saved,
+Researching or Networking to Applied or later), or Mark as sent in the reader
+(`POST .../submissions`), moves every draft onto a new submission, where it
+never changes; a copy that was sent is refused replace and discard
+(`document-sent`). Taking a send back (`DELETE .../submissions/{id}`) returns
+its copies to drafts. An assistant's move, a later move, a return from an
+ending, or a draft kept after applying sends nothing
+([0047](decisions/0047-a-role-keeps-every-cv-and-letter-it-sent.md)).
+Every change to a document is a `pursuit_events` row whose `detail.documents`
+names each kind, what was done (`added`, `replaced`, `sent`, `unsent`,
+`discarded`) and the file's name, so History tells it: kept with the role,
+replaced, sent by the person or by their move that applies (on the move's own
+event), the send taken back, discarded. An event from before letters were
+kept tells one CV change as `detail.cv` and reads the same way. Reading or
+downloading a file, or sending with nothing to send, records nothing;
+`backend/tests/test_tailor_cv_step_db.py` and `test_role_documents_db.py` hold
+them.
 The role's page saves the notes over the text it started from (`notes_was`):
 notes written elsewhere meanwhile are refused with `notes-moved`, and the page
 merges the two and saves again. The person's saves from the page fold into
@@ -1980,7 +1990,7 @@ Every file of the dashboard build is served under one Content-Security-Policy
 configured usage-statistics host), with `X-Content-Type-Options: nosniff` and
 `X-Frame-Options: SAMEORIGIN`: scripts from this origin only, connections to
 this origin and that host alone, and no other site may frame it. The dashboard
-frames only a file it holds in memory (`frame-src blob:`): a role's CV opened
+frames only a file it holds in memory (`frame-src blob:`): a role's CV or letter opened
 to read. Safari gives such a file the page's own policy, so `frame-ancestors`
 is `'self'` rather than `'none'`, or the reader's frame would be refused.
 The API serves no documentation pages and no schema route;

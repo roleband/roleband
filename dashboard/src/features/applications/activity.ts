@@ -13,8 +13,14 @@ import {
   applicationsFeedAddedAt,
   applicationsFeedCvAdded,
   applicationsFeedCvDiscarded,
+  applicationsFeedCvReplaced,
   applicationsFeedCvSent,
   applicationsFeedCvUnsent,
+  applicationsFeedLetterAdded,
+  applicationsFeedLetterDiscarded,
+  applicationsFeedLetterReplaced,
+  applicationsFeedLetterSent,
+  applicationsFeedLetterUnsent,
   applicationsFeedMoved,
   applicationsFeedNextStep,
   applicationsFeedNotes,
@@ -68,17 +74,29 @@ const STEP_PHRASE: Record<NonNullable<ActivityEvent["step"]>["action"], (args: {
   removed: applicationsFeedStepRemoved,
 };
 
-const CV_PHRASE: Record<NonNullable<ActivityEvent["cv"]>["action"], (args: { file: string }) => string> = {
-  added: applicationsFeedCvAdded,
-  sent: applicationsFeedCvSent,
-  unsent: applicationsFeedCvUnsent,
-  discarded: applicationsFeedCvDiscarded,
+type DocumentChange = NonNullable<ActivityEvent["documents"]>[number];
+
+const DOCUMENT_PHRASE: Record<DocumentChange["kind"], Record<DocumentChange["action"], (args: { file: string }) => string>> = {
+  cv: {
+    added: applicationsFeedCvAdded,
+    replaced: applicationsFeedCvReplaced,
+    sent: applicationsFeedCvSent,
+    unsent: applicationsFeedCvUnsent,
+    discarded: applicationsFeedCvDiscarded,
+  },
+  letter: {
+    added: applicationsFeedLetterAdded,
+    replaced: applicationsFeedLetterReplaced,
+    sent: applicationsFeedLetterSent,
+    unsent: applicationsFeedLetterUnsent,
+    discarded: applicationsFeedLetterDiscarded,
+  },
 };
 
 /** What one recorded change did, one phrase per field it touched. A move
  *  names the stage; a next step is named by its words and what was done to
- *  it; the CV by its file and what was done to it, after the move that marked
- *  it sent and before the step its arrival ticked. A change written before steps were listed names no step, only
+ *  it; the CV and the letter each by its file and what was done to it, after
+ *  the move that sent them and before the step a CV's arrival ticked. A change written before steps were listed names no step, only
  *  that the one next step changed. */
 export function eventChanges(event: ActivityEvent): string[] {
   const changes: string[] = [];
@@ -89,7 +107,7 @@ export function eventChanges(event: ActivityEvent): string[] {
   }
   if (event.changed.includes("priority")) changes.push(applicationsFeedPriority());
   if (event.changed.includes("notes")) changes.push(applicationsFeedNotes());
-  if (event.cv) changes.push(CV_PHRASE[event.cv.action]({ file: event.cv.filename }));
+  for (const doc of event.documents ?? []) changes.push(DOCUMENT_PHRASE[doc.kind][doc.action]({ file: doc.filename }));
   if (event.step) {
     changes.push(STEP_PHRASE[event.step.action]({ step: stepWords(event.step) }));
   } else if (event.changed.includes("next_action") || event.changed.includes("next_action_due")) {

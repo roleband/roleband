@@ -1186,9 +1186,10 @@ test("on the Workspace the side column keeps where the role stands, under the sh
 });
 
 /* The Tailor your CV step hands the role to the person's assistant from the
-   step itself. The CV kept with the role sits under Pipeline as a page: chosen,
-   it is ready to send and the step is ticked; pressed, it opens to read and
-   download; discarded after a question, the empty page takes another. */
+   step itself. The CV kept with the role sits under Pipeline as a page beside
+   the cover letter's: chosen, it is ready to send and the step is ticked;
+   pressed, it opens to read and download; discarded after a question, the
+   empty page takes another. */
 test("the Tailor your CV step opens the hand-off at the step, and the CV under Pipeline is added, read and discarded", async ({ page, isMobile }) => {
   await assistant(page, true);
   const tailor = stepFixture({ id: 31, text: "Tailor your CV", kind: "tailor_cv" });
@@ -1210,19 +1211,19 @@ test("the Tailor your CV step opens the hand-off at the step, and the CV under P
     }),
     done_steps: ticked ? [{ ...tailor, done_at: new Date().toISOString() }] : [],
     stages_reached: [{ stage: "researching", at: new Date(Date.now() - DAY).toISOString() }],
-    cv: cv as never,
+    documents: { drafts: cv ? [cv] : [], submissions: [] } as never,
   }) }));
-  await mockApi(page, "POST", "/api/jobs/303/pursuit/cv", (route, request) => {
+  await mockApi(page, "POST", "/api/jobs/303/pursuit/documents", (route, request) => {
     sent.push(request.postDataJSON());
-    cv = { id: 5, filename: NAME, media_type: "application/pdf", size_bytes: PDF.length, attached_at: new Date().toISOString(), sent_at: null };
+    cv = { id: 5, kind: "cv", filename: NAME, media_type: "application/pdf", size_bytes: PDF.length, attached_at: new Date().toISOString() };
     ticked = true;
-    return route.fulfill({ json: { cv } });
+    return route.fulfill({ json: { documents: { drafts: [cv], submissions: [] } } });
   });
-  await mockApi(page, ["GET", "DELETE"], "/api/jobs/303/pursuit/cv/5", (route, request) => {
+  await mockApi(page, ["GET", "DELETE"], "/api/jobs/303/pursuit/documents/5", (route, request) => {
     if (request.method() === "GET") return route.fulfill({ contentType: "application/pdf", body: PDF });
     discarded += 1;
     cv = null;
-    return route.fulfill({ json: { id: 5, deleted: true } });
+    return route.fulfill({ json: { documents: { drafts: [], submissions: [] } } });
   });
   // The reader frames the CV from memory: a refusal by the page's policy is a blank reader.
   const refused: string[] = [];
@@ -1245,12 +1246,19 @@ test("the Tailor your CV step opens the hand-off at the step, and the CV under P
   await page.keyboard.press("Escape");
   await expect(handOff).toHaveCount(0);
 
-  // A CV chosen from the empty page is kept, ready to send, and ticks the step.
+  // The CV's empty page and the cover letter's sit side by side under one heading.
+  await expect(column.getByText(msg("applications-documents-title"))).toBeVisible();
   const add = column.getByRole("button", { name: msg("applications-cv-empty") });
+  const addLetter = column.getByRole("button", { name: msg("applications-letter-empty") });
   await expect(add).toContainText(msg("applications-cv-empty"));
-  await column.locator('input[type="file"]').setInputFiles({ name: NAME, mimeType: "application/pdf", buffer: Buffer.from(PDF) });
+  const [cvBox, letterBox] = [(await add.boundingBox())!, (await addLetter.boundingBox())!];
+  expect(Math.abs(cvBox.y - letterBox.y), "the two pages share a row").toBeLessThanOrEqual(1);
+  expect(cvBox.x + cvBox.width, "the CV's first").toBeLessThan(letterBox.x);
+
+  // A CV chosen from the empty page is kept, ready to send, and ticks the step.
+  await column.locator('[data-kind="cv"] input[type="file"]').setInputFiles({ name: NAME, mimeType: "application/pdf", buffer: Buffer.from(PDF) });
   await expect(column.getByText(msg("applications-cv-ready"))).toBeVisible();
-  expect(sent).toEqual([{ filename: NAME, content_base64: Buffer.from(PDF).toString("base64") }]);
+  expect(sent).toEqual([{ kind: "cv", filename: NAME, content_base64: Buffer.from(PDF).toString("base64"), replaces: null }]);
   await expect(add).toHaveCount(0);
   await expect(step, "keeping a CV ticks the step").toHaveCount(0);
 
@@ -1301,6 +1309,10 @@ test("a CV added after applying reads ready to send until the person marks it se
   const PDF = "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n";
   const NAME = "Ana Ruiz CV, after applying.pdf";
   let cv: Record<string, unknown> | null = null;
+  let sentAt: string | null = null;
+  const documents = () => sentAt
+    ? { drafts: [], submissions: [{ id: 9, sent_at: sentAt, documents: [cv] }] }
+    : { drafts: cv ? [cv] : [], submissions: [] };
   const marks: unknown[] = [];
   await mockGet(page, "/api/applications/303/activity", (route) => route.fulfill({ json: { items: [] } }));
   await openLongPosting(page, { width: 1440, height: 1000 });
@@ -1312,25 +1324,29 @@ test("a CV added after applying reads ready to send until the person marks it se
       job_id: 303, pursuit_id: 10, stage: "applied", company: "apple", stage_since: new Date(Date.now() - DAY).toISOString(), steps: [],
     }),
     stages_reached: [{ stage: "applied", at: new Date(Date.now() - DAY).toISOString() }],
-    cv: cv as never,
+    documents: documents() as never,
   }) }));
-  await mockApi(page, "POST", "/api/jobs/303/pursuit/cv", (route) => {
-    cv = { id: 5, filename: NAME, media_type: "application/pdf", size_bytes: PDF.length, attached_at: new Date().toISOString(), sent_at: null };
-    return route.fulfill({ json: { cv } });
+  await mockApi(page, "POST", "/api/jobs/303/pursuit/documents", (route) => {
+    cv = { id: 5, kind: "cv", filename: NAME, media_type: "application/pdf", size_bytes: PDF.length, attached_at: new Date().toISOString() };
+    return route.fulfill({ json: { documents: documents() } });
   });
-  await mockApi(page, ["GET", "PATCH"], "/api/jobs/303/pursuit/cv/5", (route, request) => {
-    if (request.method() === "GET") return route.fulfill({ contentType: "application/pdf", body: PDF });
-    const { sent } = request.postDataJSON() as { sent: boolean };
-    marks.push(sent);
-    cv = { ...cv!, sent_at: sent ? new Date().toISOString() : null };
-    return route.fulfill({ json: { cv } });
+  await mockGet(page, "/api/jobs/303/pursuit/documents/5", (route) => route.fulfill({ contentType: "application/pdf", body: PDF }));
+  await mockApi(page, "POST", "/api/jobs/303/pursuit/submissions", (route) => {
+    marks.push(true);
+    sentAt = new Date().toISOString();
+    return route.fulfill({ json: { documents: documents() } });
+  });
+  await mockApi(page, "DELETE", "/api/jobs/303/pursuit/submissions/9", (route) => {
+    marks.push(false);
+    sentAt = null;
+    return route.fulfill({ json: { documents: documents() } });
   });
   await page.goto("/company/apple/job/303?tab=workspace");
   const column = detail(page).locator(".jd-aside");
 
   const add = column.getByRole("button", { name: msg("applications-cv-empty") });
   await expect(add, "the empty page still takes a CV after applying").toContainText(msg("applications-cv-empty"));
-  await column.locator('input[type="file"]').setInputFiles({ name: NAME, mimeType: "application/pdf", buffer: Buffer.from(PDF) });
+  await column.locator('[data-kind="cv"] input[type="file"]').setInputFiles({ name: NAME, mimeType: "application/pdf", buffer: Buffer.from(PDF) });
   await expect(column.getByText(msg("applications-cv-ready")), "kept after applying, it is not said to have gone").toBeVisible();
   expect(marks).toEqual([]);
 
@@ -1364,25 +1380,34 @@ test("a CV added after applying reads ready to send until the person marks it se
    marks it sent and after they take that back, and names the file each time. */
 test("marking the CV sent and taking it back each show in Activity, by the file's name", async ({ page }) => {
   const NAME = "Ana Ruiz CV.pdf";
-  let cv = { id: 5, filename: NAME, media_type: "application/pdf", size_bytes: 40, attached_at: new Date(Date.now() - DAY).toISOString(), sent_at: null as string | null };
+  const cv = { id: 5, kind: "cv", filename: NAME, media_type: "application/pdf", size_bytes: 40, attached_at: new Date(Date.now() - DAY).toISOString() };
+  let sentAt: string | null = null;
+  const documents = () => sentAt
+    ? { drafts: [], submissions: [{ id: 9, sent_at: sentAt, documents: [cv] }] }
+    : { drafts: [cv], submissions: [] };
   const told: Record<string, unknown>[] = [];
+  const tell = (action: "sent" | "unsent") => told.push({
+    kind: "event", id: told.length + 1, created_at: new Date().toISOString(), actor: "user", source: "app", event_type: "updated",
+    from_stage: "applied", to_stage: "applied", changed: ["documents"], documents: [{ kind: "cv", action, filename: NAME }],
+  });
   await mockGet(page, "/api/applications/303/activity", (route) => route.fulfill({ json: { items: [...told].reverse() } }));
   await openLongPosting(page, { width: 1440, height: 1000 });
   await mockGet(page, "/api/applications/303", (route) => route.fulfill({ json: applicationDetailFixture({
     application: applicationCardFixture({
       job_id: 303, pursuit_id: 10, stage: "applied", company: "apple", stage_since: new Date(Date.now() - DAY).toISOString(), steps: [],
     }),
-    cv: cv as never,
+    documents: documents() as never,
   }) }));
-  await mockApi(page, ["GET", "PATCH"], "/api/jobs/303/pursuit/cv/5", (route, request) => {
-    if (request.method() === "GET") return route.fulfill({ contentType: "application/pdf", body: "%PDF-1.4\n%%EOF\n" });
-    const { sent } = request.postDataJSON() as { sent: boolean };
-    cv = { ...cv, sent_at: sent ? new Date().toISOString() : null };
-    told.push({
-      kind: "event", id: told.length + 1, created_at: new Date().toISOString(), actor: "user", source: "app", event_type: "updated",
-      from_stage: "applied", to_stage: "applied", changed: ["cv"], cv: { action: sent ? "sent" : "unsent", filename: NAME },
-    });
-    return route.fulfill({ json: { cv } });
+  await mockGet(page, "/api/jobs/303/pursuit/documents/5", (route) => route.fulfill({ contentType: "application/pdf", body: "%PDF-1.4\n%%EOF\n" }));
+  await mockApi(page, "POST", "/api/jobs/303/pursuit/submissions", (route) => {
+    sentAt = new Date().toISOString();
+    tell("sent");
+    return route.fulfill({ json: { documents: documents() } });
+  });
+  await mockApi(page, "DELETE", "/api/jobs/303/pursuit/submissions/9", (route) => {
+    sentAt = null;
+    tell("unsent");
+    return route.fulfill({ json: { documents: documents() } });
   });
   await page.goto("/company/apple/job/303?tab=workspace");
   const panel = detail(page);
@@ -1407,10 +1432,113 @@ test("marking the CV sent and taking it back each show in Activity, by the file'
   await expect(feed.getByText(msg("applications-feed-updated"), { exact: true })).toHaveCount(0);
 });
 
+/* An application sent twice keeps both versions. The pages show the CV and
+   letter of the latest send, marked sent; New version brings back the empty
+   pages, a draft is replaced from its reader, and Mark as sent freezes the new
+   CV while the first send's CV and letter stay under Sent before, each opening
+   the file that went. */
+test("an application sent twice keeps the CV and letter of each send, and a replaced draft never touches what went", async ({ page }) => {
+  type Doc = { id: number; kind: "cv" | "letter"; filename: string; media_type: string; size_bytes: number; attached_at: string };
+  const at = (days: number) => new Date(Date.now() - days * DAY).toISOString();
+  const doc = (id: number, kind: Doc["kind"], filename: string): Doc => ({
+    id, kind, filename, media_type: kind === "cv" ? "application/pdf" : "text/plain", size_bytes: 64, attached_at: at(9),
+  });
+  const bodies: Record<number, string> = {
+    1: "%PDF-1.4\n% first CV\n%%EOF\n",
+    2: "Dear Apple, the first letter.",
+  };
+  let drafts: Doc[] = [];
+  const submissions = [{ id: 9, sent_at: at(8), documents: [doc(1, "cv", "Ana CV, March.pdf"), doc(2, "letter", "Letter, March.txt")] }];
+  const documents = () => ({ drafts, submissions });
+  const kept: unknown[] = [];
+  let nextId = 7;
+  await mockGet(page, "/api/applications/303/activity", (route) => route.fulfill({ json: { items: [] } }));
+  await openLongPosting(page, { width: 1440, height: 1000 });
+  await mockGet(page, "/api/jobs/303", (route) => route.fulfill({
+    json: { ...longPosting, pursuit: { ...longPosting.pursuit, stage: "interviewing" } },
+  }));
+  await mockGet(page, "/api/applications/303", (route) => route.fulfill({ json: applicationDetailFixture({
+    application: applicationCardFixture({
+      job_id: 303, pursuit_id: 10, stage: "interviewing", company: "apple", stage_since: at(2), steps: [],
+    }),
+    documents: documents() as never,
+  }) }));
+  await mockApi(page, "POST", "/api/jobs/303/pursuit/documents", (route, request) => {
+    const body = request.postDataJSON() as { kind: Doc["kind"]; filename: string; content_base64: string; replaces: number | null };
+    kept.push({ kind: body.kind, filename: body.filename, replaces: body.replaces });
+    const added = doc(nextId++, body.kind, body.filename);
+    bodies[added.id] = Buffer.from(body.content_base64, "base64").toString();
+    drafts = [...drafts.filter((d) => d.id !== body.replaces), added];
+    return route.fulfill({ json: { documents: documents() } });
+  });
+  await page.route(/\/api\/jobs\/303\/pursuit\/documents\/\d+$/, (route) => {
+    const id = Number(route.request().url().split("/").pop());
+    return route.fulfill({ contentType: id === 2 ? "text/plain" : "application/pdf", body: bodies[id] });
+  });
+  await mockApi(page, "POST", "/api/jobs/303/pursuit/submissions", (route) => {
+    submissions.unshift({ id: 12, sent_at: new Date().toISOString(), documents: drafts });
+    drafts = [];
+    return route.fulfill({ json: { documents: documents() } });
+  });
+  await page.goto("/company/apple/job/303?tab=workspace");
+  const column = detail(page).locator(".jd-aside");
+
+  // The first send's CV and letter are the pages, marked sent, with no empty page.
+  const sentMarks = column.locator(".ui-file-mark[data-mark='sent']");
+  await expect(sentMarks).toHaveCount(2);
+  await expect(column.getByText(msg("applications-cv-sent-with"))).toHaveCount(2);
+  await expect(column.getByRole("button", { name: msg("applications-cv-empty") })).toHaveCount(0);
+
+  // New version brings the empty pages back, the keyboard on the CV's.
+  await column.getByRole("button", { name: msg("applications-documents-new-version") }).click();
+  const addCv = column.getByRole("button", { name: msg("applications-cv-empty") });
+  await expect(addCv).toBeFocused();
+  await column.locator('[data-kind="cv"] input[type="file"]').setInputFiles({
+    name: "Ana CV, May.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n% May CV\n%%EOF\n"),
+  });
+  await expect(column.getByText(msg("applications-cv-ready"))).toBeVisible();
+
+  // The draft is replaced from its reader; what went the first time is untouched.
+  await column.getByRole("button", { name: msg("applications-cv-open") }).click();
+  const mayReader = page.getByRole("dialog", { name: "Ana CV, May.pdf" });
+  await mayReader.locator('input[type="file"]').setInputFiles({
+    name: "Ana CV, June.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n% June CV\n%%EOF\n"),
+  });
+  const juneReader = page.getByRole("dialog", { name: "Ana CV, June.pdf" });
+  await expect(juneReader, "the reader follows the draft put in its place").toBeVisible();
+  expect(kept).toEqual([
+    { kind: "cv", filename: "Ana CV, May.pdf", replaces: null },
+    { kind: "cv", filename: "Ana CV, June.pdf", replaces: 7 },
+  ]);
+
+  // Marked sent, the June CV is the latest send's; Undo takes Mark as sent's place.
+  await juneReader.getByRole("button", { name: msg("applications-cv-mark-sent") }).click();
+  await expect(juneReader.getByRole("button", { name: msg("applications-cv-mark-sent-undo") })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(juneReader).toHaveCount(0);
+  await expect(sentMarks).toHaveCount(1);
+  await expect(column.getByText(msg("applications-cv-sent-with"))).toBeVisible();
+  await expect(column.getByRole("button", { name: msg("applications-letter-open") }), "the June send went with no letter").toHaveCount(0);
+
+  // The first send's CV and letter stay under Sent before, each opening what went.
+  const earlier = column.locator(".app-docs-earlier");
+  await expect(earlier).toContainText(msg("applications-documents-earlier"));
+  await expect(earlier.getByRole("listitem")).toHaveCount(1);
+  await earlier.getByRole("button", { name: msg("applications-letter-name") }).click();
+  const letterReader = page.getByRole("dialog", { name: "Letter, March.txt" });
+  await expect(letterReader.getByText("Dear Apple, the first letter.")).toBeVisible();
+  await expect(letterReader.getByText(msg("applications-cv-sent-with"))).toBeVisible();
+  await expect(letterReader.getByRole("button", { name: msg("applications-letter-discard-label") }), "a copy that went has no bin").toHaveCount(0);
+  await expect(letterReader.getByRole("button", { name: msg("applications-document-replace") })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await earlier.getByRole("button", { name: msg("applications-cv-name") }).click();
+  await expect(page.getByRole("dialog", { name: "Ana CV, March.pdf" })).toBeVisible();
+});
+
 test("in a contrast theme the CV page keeps its strokes and its mark", async ({ page, isMobile }) => {
   test.skip(isMobile, "desktop screens only");
   await page.emulateMedia({ forcedColors: "active" });
-  const cv = { id: 5, filename: "Ana Ruiz CV.pdf", media_type: "application/pdf", size_bytes: 64, attached_at: new Date().toISOString(), sent_at: null };
+  const cv = { id: 5, kind: "cv", filename: "Ana Ruiz CV.pdf", media_type: "application/pdf", size_bytes: 64, attached_at: new Date().toISOString() };
   await mockGet(page, "/api/applications/303/activity", (route) => route.fulfill({ json: { items: [] } }));
   await openLongPosting(page, { width: 1440, height: 1000 });
   await mockGet(page, "/api/jobs/303", (route) => route.fulfill({
@@ -1420,7 +1548,7 @@ test("in a contrast theme the CV page keeps its strokes and its mark", async ({ 
     application: applicationCardFixture({
       job_id: 303, pursuit_id: 10, stage: "applied", company: "apple", stage_since: new Date(Date.now() - DAY).toISOString(), steps: [],
     }),
-    cv: cv as never,
+    documents: { drafts: [cv], submissions: [] } as never,
   }) }));
   await page.goto("/company/apple/job/303?tab=workspace");
   await expect(detail(page).locator(".jd-aside .ui-file-mark")).toBeVisible();

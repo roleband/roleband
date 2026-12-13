@@ -1881,12 +1881,28 @@
   font-size: var(--app-type-meta);
 }
 
-/* The CV kept with the role: its page, and beside it its state over its
-   day, read from the page's top edge. */
-.app-cv {
+/* The CV and cover letter kept with the role: the two pages side by side,
+   each named under it with its state and day; then Add a new version, and
+   the applications sent before as lines. */
+.app-docs {
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--app-space-3);
+}
+
+.app-docs-pages {
+  display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--app-space-4);
+}
+
+.app-docs-slot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  width: 96px;
 }
 
 .app-cv-text {
@@ -1895,7 +1911,35 @@
   gap: 2px;
   min-width: 0;
   margin: 0;
-  padding-top: var(--app-space-1);
+}
+
+.app-docs-earlier {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-1);
+  min-width: 0;
+}
+
+.app-docs-earlier-title {
+  margin: 0;
+  color: var(--app-text-muted);
+  font-size: var(--app-type-meta);
+}
+
+.app-docs-earlier ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.app-docs-earlier li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--app-space-2);
 }
 
 .app-cv-state {

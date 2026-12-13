@@ -1581,15 +1581,20 @@ the way, offered at the end of the read and by the Workspace's step.
   *Saves the role to your pipeline* shows while it is unsaved; a role already
   saved takes no second write. A role already applied ends on nothing, and the
   bar's Apply leaves with the steps.
-- **A role's CV sits under Pipeline in the Workspace's side column**
-  (`CvSection`), drawn as a page (`FilePage`). While the role is in
-  Researching, Networking or a stage after applying, an empty page
-  (`FileDrop`) takes a CV the person made, chosen or dropped on it. Kept, the
-  page is marked Ready to send, then Sent with the application when the
-  person's move applies to the role. Pressed, it opens the CV in a dialog (a
-  PDF in the browser's own viewer, text as text) with Download and a bin that
-  asks first; once the role is applied to, a CV not sent offers Mark as sent,
-  which turns into Undo in its place while the dialog is open. Pointed at, the
+- **A role's CV and cover letter sit under Pipeline in the Workspace's side
+  column** (`DocumentsSection`), each drawn as a page (`FilePage`), the CV's
+  first, side by side, named under it with its state and day. While the role
+  is in Researching, Networking or a stage after applying, an empty page
+  (`FileDrop`) takes a file the person made, chosen or dropped on it. Kept,
+  the page is marked Ready to send. When the person's move applies to the role,
+  or they press Mark as sent, the drafts go with the application: the pages
+  then show the copies that went, marked Sent, and New version brings the
+  empty pages back for the next one. Each application sent before is a line
+  under Sent before, with its day and a button per file that went. Pressed, a
+  page opens its file in a dialog (a PDF in the browser's own viewer, text as
+  text) with Download; a draft adds Replace and a bin that asks first, and
+  once the role is applied to Mark as sent, which turns into Undo in its place
+  while the dialog is open; a copy that went is read only. Pointed at, the
   page's corner offers Download.
   The Workspace's Tailor your CV step reads in the person's language from its
   kind, and its words open the Tailor CV hand-off at the step.
@@ -1823,7 +1828,7 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | Axe in both themes | `a11y.spec.ts` |
 | Pay split bar: hatch strength, gaps, forced colours; the split label's help mark | `pay-split-bar.spec.ts` |
 | Visible primaries counted | `job-detail.spec.ts`, `profile.spec.ts` |
-| The posting's side column stays in view with no scroll of its own and keeps its first rows, folds More like this, and follows the description in one column; the pay panel's small copy grows with the scroll; a section's heading sticks; the bar carries the role; a posting opened from a list has no way to step to another row; the posting ends on two numbered next steps, Tailor your CV then Apply, which save the role first and leave once it is applied; Tailor CV hands over one sentence in the copy control, offers to connect an assistant when none is set up, and offers both when the engine cannot say; the Tailor your CV step opens the hand-off at the step, and the CV under Pipeline is added, opened, downloaded and discarded after a question; the bar's actions end on the text's right edge on a wide window; the next posting turns in place, in one cover, with no loading line | `job-detail.spec.ts` |
+| The posting's side column stays in view with no scroll of its own and keeps its first rows, folds More like this, and follows the description in one column; the pay panel's small copy grows with the scroll; a section's heading sticks; the bar carries the role; a posting opened from a list has no way to step to another row; the posting ends on two numbered next steps, Tailor your CV then Apply, which save the role first and leave once it is applied; Tailor CV hands over one sentence in the copy control, offers to connect an assistant when none is set up, and offers both when the engine cannot say; the Tailor your CV step opens the hand-off at the step, and the CV under Pipeline, beside the cover letter's page, is added, opened, downloaded and discarded after a question; an application sent twice keeps each send's CV and letter, a replaced draft leaves what went alone, and the first send's files open read only under Sent before; the bar's actions end on the text's right edge on a wide window; the next posting turns in place, in one cover, with no loading line | `job-detail.spec.ts` |
 | On a short, a column-tall and a long text, from the Radar and the Pipeline, with motion on and under reduced motion, the side column folds More like this with the scroll, holds at its stop line, shows the pay copy whole whenever it shows, and a short page reaches the end of the pay hand-over | `job-detail-scroll.spec.ts` |
 | A posting steps by its box's width alone: frame, columns and type together, the text across its column, the bar, menus and pop-ups at their size, nothing zoomed | `job-detail-steps.spec.ts` |
 | A posting that opened with no text reads it once and says so under a running line, offers the posting when the site is slow and Try again when the read failed, and asks nothing when nothing can read it; text that came in leaves its held headings' ground on the page's own pixels | `job-detail.spec.ts`, `features/job-detail/postingText.test.tsx` |

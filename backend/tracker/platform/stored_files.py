@@ -41,27 +41,40 @@ def write_new(folder: Path, name: str, content: bytes) -> Path:
 
 def unlink_unless_committed(session: AsyncSession, path: Path) -> None:
     """Delete the file at `path` unless the transaction that names it commits,
-    so no file stays on disk without the row that finds it. A session closed
-    with the transaction open ends it as a rollback does, and fires no
-    rollback event, so the end of the transaction is what is watched. A
-    savepoint inside it fires the commit and end events too, and is neither
-    the commit nor the end."""
+    so no file stays on disk without the row that finds it."""
+    _unlink_when_ended(session, path, committed=False)
+
+
+def unlink_once_committed(session: AsyncSession, path: Path) -> None:
+    """Delete the file at `path` once the transaction that stops naming it
+    commits, and keep it if that transaction ends any other way: a row put in
+    another's place leaves the old file until the new row is kept."""
+    _unlink_when_ended(session, path, committed=True)
+
+
+def _unlink_when_ended(session: AsyncSession, path: Path, *, committed: bool) -> None:
+    """Delete the file at `path` when the session's transaction ends, if it
+    ended committed or not as `committed` says. A session closed with the
+    transaction open ends it as a rollback does, and fires no rollback event,
+    so the end of the transaction is what is watched. A savepoint inside it
+    fires the commit and end events too, and is neither the commit nor the
+    end."""
     sync = session.sync_session
     root = sync.get_transaction() or sync.begin()
-    committed = False
+    kept = False
     ended = False
 
     def keep(_session: object) -> None:
-        nonlocal committed
+        nonlocal kept
         if sync.get_transaction() is root and not sync.in_nested_transaction():
-            committed = True
+            kept = True
 
     def end(_session: object, transaction: SessionTransaction) -> None:
         nonlocal ended
         if ended or transaction is not root:
             return
         ended = True
-        if not committed:
+        if kept == committed:
             path.unlink(missing_ok=True)
 
     event.listen(sync, "after_commit", keep)

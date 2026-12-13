@@ -48,8 +48,10 @@ error-comment-not-found = That comment is gone.
 error-interview-not-found = That interview is gone.
 # kind=error next=none
 error-step-not-found = That next step is gone.
-# kind=error next=none note="The CV asked for was discarded, or belongs to another role"
-error-cv-not-found = That CV is gone.
+# kind=error next=none note="The CV or cover letter asked for was discarded, or belongs to another role"
+error-document-not-found = That file is gone.
+# kind=error next=none note="Undo after Mark as sent, for an application that is no longer marked sent"
+error-submission-not-found = That application isn't marked as sent anymore.
 # kind=error next=none
 error-plugin-not-found = That plugin isn't installed anymore.
 
@@ -150,12 +152,18 @@ error-scheduling-unavailable-unnamed = Scanning is paused or turned off for this
 
 # kind=sentence same-as=companies-add-more-companies-try-again note="The next step after a failure its error does not explain, after the screen's own first sentence: Couldn't save your decision. Try again."
 error-try-again = Try again.
-# kind=error note="A CV file the engine does not keep: a kind it does not take, empty, or too large. $reason is unsupported_type, empty, too_large or not_base64"
-error-cv-refused = { $reason ->
-        [unsupported_type] A CV is a PDF, Word, OpenDocument, RTF, text or Markdown file. Try again.
-        [too_large] A CV is at most 10 MB. Try again.
+# kind=error note="A CV or cover letter file the engine does not keep: a kind it does not take, empty, or too large. $reason is unsupported_type, empty, too_large or not_base64"
+error-document-refused = { $reason ->
+        [unsupported_type] A CV or letter is a PDF, Word, OpenDocument, RTF, text or Markdown file. Try again.
+        [too_large] A CV or letter is at most 10 MB. Try again.
         [empty] That file is empty. Try again.
        *[other] Couldn't read that file. Try again.
     }
-# kind=error next=none note="A CV given to a role that has one already; the page shows the one it has"
-error-cv-held = This role has a CV already. Discard it to add another.
+# kind=error next=none note="A CV or letter given to a role that has one waiting to be sent, from another window; the page shows the one it has"
+error-document-held = This role has one ready to send already. Replace it from its page.
+# kind=error next=none note="A replace or discard of a CV or letter that went with an application: that copy is kept as it was sent"
+error-document-sent = That copy went with an application, so it stays as it was.
+# kind=error next=none note="Mark as sent when the role has no CV or letter waiting to be sent"
+error-nothing-to-send = There's no CV or letter waiting to be sent.
+# kind=error next=none note="Undo after Mark as sent, refused because a newer CV or letter of the same kind now waits to be sent"
+error-draft-held = A newer one is ready to send. Discard it first to undo.

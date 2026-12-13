@@ -19,6 +19,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     Numeric,
@@ -1562,13 +1563,38 @@ class PursuitStep(Base):
     )
 
 
+class PursuitSubmission(Base):
+    """One time the person sent an application for a role: when, and, through
+    the documents that name it, the CV and cover letter that went with it.
+
+    A submission's documents never change: a draft becomes part of one when
+    it is sent, and only taking the send back returns it to a draft.
+    """
+
+    __tablename__ = "pursuit_submissions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    pursuit_id: Mapped[int] = mapped_column(
+        ForeignKey("pursuits.id", ondelete="CASCADE"), nullable=False
+    )
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    __table_args__ = (
+        # The target of the documents' foreign key, which keeps a document on
+        # a submission of its own role.
+        UniqueConstraint("id", "pursuit_id", name="uq_pursuit_submission_pursuit"),
+        Index("ix_pursuit_submissions_pursuit", "pursuit_id", "sent_at"),
+    )
+
+
 class PursuitDocument(Base):
-    """A file the person keeps with one role: the CV for it, one per role.
+    """A file the person keeps with one role: a CV or a cover letter.
 
     The bytes are a file named `stored_name` in the data folder's
     `role-documents` directory, never a column, so a dump of the database
-    holds no CV. `sent_at` is set when the person moves the role from a stage
-    before applying to Applied or past it, or marks the CV sent themselves.
+    holds no CV. A document with no `submission_id` is the role's draft of
+    its kind, at most one each; one with a submission is the copy that went
+    with that application, at most one of each kind per submission.
     """
 
     __tablename__ = "pursuit_documents"
@@ -1577,6 +1603,7 @@ class PursuitDocument(Base):
     pursuit_id: Mapped[int] = mapped_column(
         ForeignKey("pursuits.id", ondelete="CASCADE"), nullable=False
     )
+    submission_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     kind: Mapped[str] = mapped_column(String(16), nullable=False)
     filename: Mapped[str] = mapped_column(Text, nullable=False)
     media_type: Mapped[str] = mapped_column(String(128), nullable=False)
@@ -1586,11 +1613,19 @@ class PursuitDocument(Base):
     attached_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
-    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
-        UniqueConstraint("pursuit_id", "kind", name="uq_pursuit_document_kind"),
-        CheckConstraint("kind IN ('cv')", name="ck_pursuit_document_kind"),
+        ForeignKeyConstraint(
+            ["submission_id", "pursuit_id"],
+            ["pursuit_submissions.id", "pursuit_submissions.pursuit_id"],
+            name="fk_pursuit_document_submission",
+        ),
+        Index(
+            "uq_pursuit_document_draft", "pursuit_id", "kind",
+            unique=True, postgresql_where=text("submission_id IS NULL"),
+        ),
+        UniqueConstraint("submission_id", "kind", name="uq_pursuit_document_submission_kind"),
+        CheckConstraint("kind IN ('cv', 'letter')", name="ck_pursuit_document_kind"),
         CheckConstraint("sha256 ~ '^[0-9a-f]{64}$'", name="ck_pursuit_document_sha256"),
         CheckConstraint("size_bytes >= 0", name="ck_pursuit_document_size"),
     )
