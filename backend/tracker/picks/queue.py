@@ -14,8 +14,7 @@ per place set). The scope is the feed's own, apart from the Board's filters
 
 A role that was already open when the mode was turned on is in the queue like
 any other, so the first runs read the open roles as they stand, a day's limit
-at a time. The rest is ordered by fit, best first. Fit orders the work and
-never cuts it: a low-fit posting is judged later, not dropped.
+at a time. Routine runs under sustained load reserve places for older work.
 
 A newer brief does not reopen every case. It takes a second look at the picks
 the person has not reacted to, at recent near misses, and at recent postings
@@ -201,6 +200,35 @@ async def best_first(session: AsyncSession, stmt: Select[Any], body: BriefBody, 
     intent = await build_intent_vector(session, stored["vector"] if stored else None)
     order = [fit_expr(intent).desc().nullslast()] if intent is not None else []
     return list((await session.scalars(kept.order_by(*order, listed_since().desc(), Job.id.desc()).limit(limit))).all())
+
+
+async def routine_order(
+    session: AsyncSession, stmt: Select[Any], body: BriefBody, *, limit: int, counted: QueueCounts, now: datetime,
+) -> list[Job]:
+    """Keep good new matches moving while draining roles that have waited a day."""
+    aged_before = now - timedelta(days=1)
+    if (
+        limit <= 0 or counted.waiting <= limit or counted.oldest_waiting_since is None
+        or counted.oldest_waiting_since > aged_before
+    ):
+        return await best_first(session, stmt, body, limit=limit)
+
+    overdue = list(await session.scalars(
+        stmt.where(Job.first_seen <= aged_before, not_(ruled_out(body)))
+        .order_by(Job.first_seen, Job.id)
+        .limit(max(1, limit // 4))
+    ))
+    best = iter(await best_first(
+        session, stmt.where(Job.id.notin_([job.id for job in overdue])), body, limit=limit - len(overdue),
+    ))
+    ordered: list[Job] = []
+    for job in overdue:
+        for _ in range(3):
+            if (match := next(best, None)) is not None:
+                ordered.append(match)
+        ordered.append(job)
+    ordered.extend(best)
+    return ordered
 
 
 async def rules_to_read(session: AsyncSession, body: BriefBody, job_ids: Collection[int]) -> dict[int, list[str]]:

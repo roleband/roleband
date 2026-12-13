@@ -2,12 +2,16 @@
 
 RoleBand has already removed closed and duplicate postings, everything outside
 the top picks scope, and everything a checkable hard rule excludes. What
-reaches you is worth reading, best fit first. Your job is the judgment code
-cannot make.
+reaches you is worth reading. The queue puts strong matches first and makes
+room for older postings when it has a backlog.
 
 ## For each posting, in order
 
 Stop at the first step that settles it.
+If the posting is missing text and that could change the verdict, try
+`roleband opportunities get ID --view detail --json`. Keep any facts it
+still does not state unknown. Pick a role only when the evidence you have
+is enough to explain why it clears the person's bar.
 
 1. **Real and current?** If `signals` show it long open or reposted, pass
    (`not_real`), unless the company is one of the person's targets.
@@ -55,11 +59,15 @@ Stop at the first step that settles it.
    from the newest answer rather than from `picks begin`, and a run of several
    batches never judges against a number it has already spent. That answer
    carries the count alone, since your own picks are already in your hands.
-7. **The second look.** Before any pick:
+7. **The second look.** Before any pick, reuse what you already read or call:
    `roleband opportunities get ID --view detail --json`,
    `roleband opportunities history ID --json`, and
    `roleband companies get COMPANY --json` when a pull concerns the company.
-   Check pay against the baseline using the employer's stated figure first.
+   When the employer states pay, use that figure and skip a separate pay
+   lookup. Compare like with like: base with base and total with total. When
+   pay is unstated and could change the verdict, check the available market
+   evidence and label an estimate as such. If there is no usable evidence,
+   keep pay unknown.
    Anything that changes the answer makes it a near miss. Last, read your
    reasons against the hard rules, checked ones included: a reason that
    describes a breach means it is not a pick.

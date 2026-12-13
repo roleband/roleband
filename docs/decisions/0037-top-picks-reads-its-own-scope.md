@@ -50,11 +50,8 @@ changes a filter, the assistant also has to say how many roles it hides.
 
 - A person can keep a narrow Board and let the assistant read a wider net, or
   the reverse.
-- A scan keeps as a role only what the Board's scope admits; the rest stays in
-  the posting inventory. A scope wider than the Board therefore reaches only
-  the roles RoleBand holds, and `not_collected` counts the inventory postings
-  it would admit beside them. Reaching those needs scans that keep a posting
-  either scope admits.
+- Collection for the two scopes is governed by
+  [0046](0046-collect-for-the-board-and-top-picks.md).
 - Within the Board, counts equal `opportunities.search` with the same filters
   when the brief has no checked rule and no open role shares a duplicate stack
   or a closed case: the counts leave out what checked rules rule out, count a

@@ -53,7 +53,7 @@ from tracker.platform.http import RetryDeadlineExceeded
 from tracker.platform.transport_tally import tally_transport
 from tracker.platform.util import describe_exception
 from tracker.provider_pacing import HostScope, pacing_for
-from tracker.schema import EnrichedJob, RawJob
+from tracker.schema import EnrichedJob, RawJob, WorkplaceType
 from tracker.scope.catalog_store import scanned_places
 from tracker.source_policy import CollectionPolicyDenied, collection_access
 from tracker.taxonomy.role_catalog import CatalogTallies, add_to_catalog, catalog_drop_reason
@@ -71,6 +71,7 @@ from tracker.workflows.collection_types import (
     failed_collection,
     judge_listing,
 )
+from tracker.workflows.scope_filter import PicksCollectionFilter
 
 if TYPE_CHECKING:
     from tracker.company_store import ScanTarget
@@ -114,6 +115,7 @@ async def collect_source(
     scan_mode: ScanMode = ScanMode.RECONCILE,
     lookups: SourceLookups | None = None,
     on_row: Callable[[EnrichedJob], None] | None = None,
+    picks: PicksCollectionFilter | None = None,
 ) -> SourceCollection:
     """Fetch, filter, hydrate, and enrich one source without touching the DB.
 
@@ -142,6 +144,8 @@ async def collect_source(
     """
     if lookups is None:
         lookups = SourceLookups()
+    if picks is not None and company in picks.hidden:
+        picks = None
     started = time.monotonic()
     # Watches for the host going down underneath this source. Started next to
     # `started` because it measures the same span: the two clocks agree until
@@ -159,6 +163,8 @@ async def collect_source(
         else None
     )
     detail_fetches = 0
+    picks_detail_fetches = 0
+    picks_detail_budget = get_settings().scraper_discovery_detail_budget
     enriched_jobs = []
     seen_keys: set[str] = set()
     scope_by_key: dict[str, bool] = {}
@@ -174,18 +180,24 @@ async def collect_source(
     stalled = False
     bounded = False
 
-    async def read_detail(raw: RawJob) -> bool:
+    async def read_detail(raw: RawJob, *, for_board: bool) -> bool:
         """One detail read of `raw` within this source's budget; False when
         the budget is spent and the read was deferred."""
-        nonlocal detail_fetches
+        nonlocal detail_fetches, picks_detail_fetches
         assert adapter is not None
-        if detail_budget is not None and detail_fetches >= detail_budget:
+        if for_board and detail_budget is not None and detail_fetches >= detail_budget:
             # A probe stays a probe. A kept row still persists (blank) and the
             # backfill pass drains it; counted, because a cap nobody can see
             # reads as complete coverage.
             stats["detail_deferred"] += 1
             return False
-        detail_fetches += 1
+        if not for_board and picks_detail_fetches >= picks_detail_budget:
+            stats["detail_deferred"] += 1
+            return False
+        if for_board:
+            detail_fetches += 1
+        else:
+            picks_detail_fetches += 1
         try:
             await adapter.hydrate(raw)
         except (CircuitOpenError, RetryDeadlineExceeded):
@@ -230,6 +242,7 @@ async def collect_source(
                 catalog_unplaced += 1
         excluded = rule_excluded(raw, scope.company_exclusions)
         in_scope = passes_filters(ann, scope) and not excluded
+        in_picks = picks is not None and not excluded and picks.admits(ann, raw.workplace_type)
         # Read before deciding: a posting
         # that fails the scope only on a level we GUESSED from its title (none
         # stated, "Product Manager", "Engineering Manager") is read in full
@@ -238,22 +251,30 @@ async def collect_source(
         # (`level_awaits_read`): elsewhere the page would change nothing. A
         # row we already hold is re-read from its stored text by
         # `levels_backfill`, never fetched again here.
-        read_for_level = False
+        may_move_level = not in_scope and level_awaits_read(
+            raw, LevelReading(ann.band, ann.confidence, ann.basis), ann.family
+        )
+        board_needs_level = may_move_level and passes_filters_but_level(ann, scope)
+        picks_needs_detail = not (in_scope or in_picks) and picks is not None and (
+            (may_move_level and passes_filters_but_level(ann, picks.scope))
+            or (raw.workplace_type == WorkplaceType.UNKNOWN and passes_filters(ann, picks.scope))
+        )
+        read_for_scope = False
         if (
-            not in_scope and not excluded and network and hydrate
+            not (in_scope or in_picks) and not excluded and network and hydrate
             and key not in lookups.fresh_description_keys
             and not (scan_mode is ScanMode.DISCOVERY and key in lookups.existing_open_keys)
-            and level_awaits_read(raw, LevelReading(ann.band, ann.confidence, ann.basis), ann.family)
-            and passes_filters_but_level(ann, scope)
+            and (board_needs_level or picks_needs_detail)
         ):
-            read_for_level = await read_detail(raw)
-            if read_for_level:
+            read_for_scope = await read_detail(raw, for_board=board_needs_level)
+            if read_for_scope:
                 structure_detail(raw)
                 ann = reread_level(raw, ann)
                 note_inventory()
                 in_scope = passes_filters(ann, scope)
+                in_picks = picks is not None and picks.admits(ann, raw.workplace_type)
         scope_by_key[key] = in_scope
-        if not in_scope:
+        if not (in_scope or in_picks):
             if held is not None or lookups.held_dates is None:
                 held_reads[key] = inventory_row(raw, ann)
             return
@@ -264,7 +285,8 @@ async def collect_source(
         # and cannot create canonical-field churn.
         if scan_mode is ScanMode.DISCOVERY and key in lookups.existing_open_keys:
             return
-        if not read_for_level:
+        work_mode = raw.workplace_type
+        if not read_for_scope:
             # Hydration follows the JOB's need, not the run's mode: a
             # run-level flag cannot express "this row has no text", and
             # would withhold the description from exactly the rows
@@ -272,23 +294,24 @@ async def collect_source(
             # descriptions it already holds. Structured whether or not it
             # was read: a listing can carry the description.
             if network and hydrate and key not in lookups.fresh_description_keys:
-                await read_detail(raw)
+                await read_detail(raw, for_board=in_scope or board_needs_level)
             structure_detail(raw)
         # The detail read can state the posting's base range, which names the
         # rung a bare title did not. The scope decision above read the
         # title alone, so a moved level is decided again: a row the range puts
         # outside the scope is recorded out of scope, never stored as kept.
         reread = reread_level(raw, ann)
-        if reread is not ann:
+        if reread is not ann or raw.workplace_type != work_mode:
             ann = reread
             note_inventory()
-            if not passes_filters(ann, scope):
-                scope_by_key[key] = False
+            in_scope = passes_filters(ann, scope)
+            scope_by_key[key] = in_scope
+            if not in_scope and not (picks is not None and picks.admits(ann, raw.workplace_type)):
                 stats["kept"] -= 1
                 if held is not None or lookups.held_dates is None:
                     held_reads[key] = inventory_row(raw, ann)
                 return
-        enriched = await build_enriched(raw, ann, resolver if network else None)
+        enriched = await build_enriched(raw, ann, resolver if network and in_scope else None)
         enriched_jobs.append(enriched)
         if on_row is not None:
             try:
@@ -319,7 +342,7 @@ async def collect_source(
             deadline=deadline,
             page_budgets=lookups.page_budgets,
             discovery=scan_mode is ScanMode.DISCOVERY,
-            location_groups=scope.enabled_locations,
+            location_groups=scope.enabled_locations | picks.scope.enabled_locations if picks else scope.enabled_locations,
             # The frontier: rows we already hold open. A discovery probe pages
             # until it reaches them, so how deep it reads follows how much the
             # board moved rather than a constant. Empty/absent outside discovery,
@@ -343,9 +366,15 @@ async def collect_source(
         # posting the rest of the scope admits. One that fails the
         # role gate is dropped below whatever its place, so reading it first
         # would spend a detail request on every listed posting.
-        adapter.place_gate = lambda raw: passes_filters(
-            annotate(raw), scope, read_place=False
-        ) and not rule_excluded(raw, scope.company_exclusions)
+        def place_gate(raw: RawJob) -> bool:
+            if rule_excluded(raw, scope.company_exclusions):
+                return False
+            ann = annotate(raw)
+            return passes_filters(ann, scope, read_place=False) or (
+                picks is not None and picks.admits(ann, raw.workplace_type, read_place=False)
+            )
+
+        adapter.place_gate = place_gate
         # Regions the user tracks that this source was never asked about. Recorded
         # BEFORE the scan, because a question we do not send leaves no trace in
         # the response: no error, no drift, no anomaly, and an empty region reads
@@ -753,6 +782,7 @@ async def collect_sources(
     on_collected: Callable[[str, SourceCollection], None] | None = None,
     asked: asyncio.Queue[AskedCompany] | None = None,
     monotonic: Callable[[], float] = time.monotonic,
+    picks: PicksCollectionFilter | None = None,
 ) -> dict[str, SourceCollection]:
     """Collect distinct backends concurrently; queue companies per backend.
 
@@ -987,6 +1017,7 @@ async def collect_sources(
                         adapter_factory=adapter_factory,
                         scan_mode=scan_mode,
                         lookups=company_lookups,
+                        picks=picks,
                         on_row=(
                             functools.partial(on_row, company)
                             if on_row is not None

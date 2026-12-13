@@ -1458,7 +1458,9 @@ person's intent, newest listing first without one, a posting with no
 embedding last); fit orders the work and drops nothing. Roles open before the
 mode was turned on are in the queue like any other, and a role waits from its
 first sighting or from that moment, whichever is later, so an old role does
-not make the routine look late. A trial, at the end of setup, takes every open
+not make the routine look late. When the routine has more work than its
+remaining daily allowance and roles have waited a day, it reserves room for
+older roles alongside the strongest matches. A trial, at the end of setup, takes every open
 role the rules leave, judged or not, up to 30, and its verdicts are kept
 apart. `queue.volume` reads the rules against the last 21 days of arrivals,
 for the expected daily volume and the share each rule removes.
@@ -1471,9 +1473,13 @@ places, domains) and its own work modes, in `app_settings`
 `picks.begin`, `picks.scope.patch`) it reads as the Board's, live, through
 `jobs.in_scope`; that first write stores a copy, and from then on the gate is
 `job_scope_expr` over the scope's own values with the learned exclusions. A
-scan keeps as a role only what the Board admits (`workflows/collection.py`),
-so a scope wider than the Board reaches the roles RoleBand holds;
-`not_collected` counts the inventory postings it would admit beside them.
+scan can keep a posting either scope admits, and for sources that search by
+place it asks for the places either scope names. The Board still projects
+`jobs.in_scope` from its own saved filters. Fresh inventory matches can
+also join Top picks on save or in the bounded inventory pass.
+`not_collected` counts matching inventory postings still to admit. See
+[0046](decisions/0046-collect-for-the-board-and-top-picks.md) for collection
+and reading limits.
 `picks.scope.patch` changes it by values added and removed, with a dry run and
 the change that undoes it; `picks.preflight` compares it with the brief, the
 followed companies and the open roles, and answers typed issues with counts.
