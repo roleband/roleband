@@ -27,7 +27,7 @@ unedited files of an older installed version up to this client's (`refresh_insta
 so a new version reaches a host without a second connect.
 
 `--apply` then gives the host's app a credential for the current context's engine, when one
-answers (decision 0047): a new one when the host holds none, or holds one the engine revoked or
+answers (decision 0048): a new one when the host holds none, or holds one the engine revoked or
 does not know. An app's first credential works at once; a later one waits until the person
 allows it on the app's card in Settings > AI. Without an engine nothing is registered, and the
 first call under the host registers one instead.
@@ -627,7 +627,7 @@ def run(args: argparse.Namespace, environ: Mapping[str, str] | None = None) -> d
         ],
         "skills": [_skill_view(skill) for skill in skills],
         "command": _shim(),
-        # With --apply: the app's credential for the context's engine (decision 0047).
+        # With --apply: the app's credential for the context's engine (decision 0048).
         "credential": credential,
     }
 

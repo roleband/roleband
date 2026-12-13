@@ -51,7 +51,7 @@ RoleBand is a single-user application that runs on your own computer.
   read an app's folder and use its credential, as it can reach the engine
   itself, so it tells your apps apart; it does not wall one off from another
   program of yours
-  ([decision 0047](docs/decisions/0047-each-assistant-app-holds-a-credential.md)).
+  ([decision 0048](docs/decisions/0048-each-assistant-app-holds-a-credential.md)).
 - Top picks keeps what your assistant learns about you in that database: its
   reading of your background, your brief and its verdicts. When you give your
   assistant your CV as a file, it can store a copy as the file came, in the

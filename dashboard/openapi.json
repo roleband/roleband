@@ -645,7 +645,7 @@
    },
    "AgentCredentialState": {
     "additionalProperties": false,
-    "description": "An app's credential (decision 0046). `state` is `active`, `pending`\n(one waits for the person and none is active), `revoked` (the last one was\nrevoked) or null (the app never registered one); `since` is when the\nactive one was allowed, the pending one registered or the last one revoked.\n`waiting` is a newer credential waiting beside an active one.",
+    "description": "An app's credential (decision 0048). `state` is `active`, `pending`\n(one waits for the person and none is active), `revoked` (the last one was\nrevoked) or null (the app never registered one); `since` is when the\nactive one was allowed, the pending one registered or the last one revoked.\n`waiting` is a newer credential waiting beside an active one.",
     "properties": {
      "since": {
       "anyOf": [

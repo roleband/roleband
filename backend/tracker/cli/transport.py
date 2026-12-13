@@ -118,7 +118,7 @@ def send(
 ) -> dict[str, Any]:
     """`get` for any method, with an optional JSON object body and extra headers.
 
-    A call under a host carries that host's credential (decision 0047), made
+    A call under a host carries that host's credential (decision 0048), made
     and registered on the first call that finds none saved for the context's
     workspace. When the engine does not know the credential because the
     context now reaches another workspace, the call is sent once more with
@@ -203,7 +203,7 @@ class Call:
         return state if state in ("active", "pending", "revoked") else None
 
 
-#: Where the command registers a credential, and the operation its envelope names (decision 0047).
+#: Where the command registers a credential, and the operation its envelope names (decision 0048).
 REGISTER_PATH = "/api/agent/credentials"
 REGISTER_OPERATION = "credential.register"
 

@@ -330,7 +330,7 @@ class AgentConnectCommand(Built):
 
 
 class AgentCredentialState(Built):
-    """An app's credential (decision 0047). `state` is `active`, `pending`
+    """An app's credential (decision 0048). `state` is `active`, `pending`
     (one waits for the person and none is active), `revoked` (the last one was
     revoked) or null (the app never registered one); `since` is when the
     active one was allowed, the pending one registered or the last one revoked.

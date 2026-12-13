@@ -26,7 +26,7 @@ HOSTS: tuple[Host, ...] = ("claude-code", "codex")
 OTHER = "other"
 
 #: The header the command names its host in. Once an app has held a credential
-#: the engine no longer takes the header's word for that app (decision 0047).
+#: the engine no longer takes the header's word for that app (decision 0048).
 HOST_HEADER = "X-RoleBand-Host"
 #: The header a call under a host carries its app's credential in: `<id>.<secret>`.
 CREDENTIAL_HEADER = "X-RoleBand-Credential"

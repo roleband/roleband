@@ -1717,7 +1717,7 @@ counts every write of a pursuit, the dashboard's included; the mapper advances
 it. The actor of an agent write comes from its principal, never its input.
 The principal is the app an active credential names, or `agent` for a call
 without one (`tracker/agents/credentials.py`,
-[0047](decisions/0047-each-assistant-app-holds-a-credential.md)); an app's
+[0048](decisions/0048-each-assistant-app-holds-a-credential.md)); an app's
 lookup also replays an `agent` receipt it made under the key before its first
 credential.
 Duplicate verdict retries and receipt reads check whether both postings of

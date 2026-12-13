@@ -1,4 +1,4 @@
-# 0047: Each assistant app holds a credential the engine accepted
+# 0048: Each assistant app holds a credential the engine accepted
 
 ## Context
 

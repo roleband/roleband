@@ -2,7 +2,7 @@
 
 One file per host (`agent_hosts.credentials_path`), readable by the account
 only, holds a credential per workspace and the workspace each context last
-answered with (decision 0047):
+answered with (decision 0048):
 
     {"format": 1,
      "workspaces": {"ws_...": {"id": "<32 hex>", "secret": "<64 hex>", "registered": true}},

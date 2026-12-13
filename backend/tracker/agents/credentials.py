@@ -2,7 +2,7 @@
 
 Each app (`agent_hosts.HOSTS`) holds at most one active credential per
 workspace, and at most one waiting for the person
-([decision 0047](../../../docs/decisions/0047-each-assistant-app-holds-a-credential.md)).
+([decision 0048](../../../docs/decisions/0048-each-assistant-app-holds-a-credential.md)).
 The command makes the secret and registers its SHA-256 hash; a call carries
 `<id>.<secret>` in `CREDENTIAL_HEADER`, and the engine keeps nothing it could
 sign or answer with.

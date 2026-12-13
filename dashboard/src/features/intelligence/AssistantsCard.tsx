@@ -14,7 +14,7 @@
 // (`AgentAppState`: what the app's own settings say, and its most recent
 // call), and two buttons that each do one thing. The connection button shows
 // the command (Connect, Update, or Connected for a reconnect), or Allow while
-// the app's new credential waits for the person (docs/decisions/0047); the
+// the app's new credential waits for the person (docs/decisions/0048); the
 // gear sets what the app gets, and holds Revoke for the app's credential.
 import { errorText } from "../../api/errorText";
 import { useCallback, useEffect, useRef, useState } from "react";

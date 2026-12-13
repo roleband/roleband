@@ -221,7 +221,7 @@ calls.
 ### Credentials
 
 Each app holds a credential of its own
-([decision 0047](decisions/0047-each-assistant-app-holds-a-credential.md),
+([decision 0048](decisions/0048-each-assistant-app-holds-a-credential.md),
 `backend/tracker/agents/credentials.py`, `backend/tracker/cli/credentials.py`).
 The command makes a random secret, saves it in the host's own folder
 (`roleband-credentials.json` in `~/.claude`, `~/.codex`, or the folder

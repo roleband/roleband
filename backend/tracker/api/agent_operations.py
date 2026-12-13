@@ -381,7 +381,7 @@ _CREDENTIAL_REFUSALS: dict[str, str] = {
 
 async def _identify(request: Request, session: AsyncSession, workspace_id: str | None) -> credentials.Caller | None:
     """Name the app and principal of this call from its credential (decision
-    0047), or refuse the credential. An engine with no workspace yet names the
+    0048), or refuse the credential. An engine with no workspace yet names the
     header's app; the call is refused as not ready right after."""
     if workspace_id is None:
         return None

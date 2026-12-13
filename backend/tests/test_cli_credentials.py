@@ -1,6 +1,6 @@
 """The `roleband` command keeps each host's credential and calls with it.
 
-`docs/decisions/0047-each-assistant-app-holds-a-credential.md`. The command runs
+`docs/decisions/0048-each-assistant-app-holds-a-credential.md`. The command runs
 as a process with a scratch HOME, as in `tests/test_cli.py`; a host is named by
 the variable its command runner sets (`CLAUDECODE=1`, `CODEX_THREAD_ID`), and its
 folder by `CLAUDE_CONFIG_DIR` / `CODEX_HOME` under that HOME. A real engine on

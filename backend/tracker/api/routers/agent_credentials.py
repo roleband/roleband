@@ -1,7 +1,7 @@
 """`POST /api/agent/credentials`: the command registers an app's credential.
 
 Registration is part of the agent transport, not a catalogued operation
-(decision 0047): it needs the master switch on and nothing else, so an app the
+(decision 0048): it needs the master switch on and nothing else, so an app the
 person lets only read still gets its credential. The command made the secret
 and sends only its SHA-256 hash; the answer is an envelope of the pseudo
 operation `credential.register`, so the command reads it like any other.

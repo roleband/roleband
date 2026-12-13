@@ -1,6 +1,6 @@
 """Assistant credentials: which app a call comes from, as the engine accepted it.
 
-`docs/decisions/0047-each-assistant-app-holds-a-credential.md`. Each case that
+`docs/decisions/0048-each-assistant-app-holds-a-credential.md`. Each case that
 shows a credential working also shows the same call refused or treated
 differently without it, so none passes because the engine ignores credentials.
 
