@@ -15,7 +15,6 @@ import {
 } from "../../api";
 import { errorText } from "../../api/errorText";
 import { ApiError } from "../../api/transport";
-import { list } from "../../copy/format";
 import {
   aiAimLineCancel,
   aiAimLineSave,
@@ -66,7 +65,7 @@ import {
 } from "./topPicksScopeModel";
 
 /** How long the draft rests before its counts are asked for. */
-export const COUNT_DELAY_MS = 300;
+const COUNT_DELAY_MS = 300;
 /** The most places a search offers at once. */
 const PLACE_RESULTS = 8;
 
@@ -145,7 +144,7 @@ export function TopPicksScopeRow() {
   );
 }
 
-/** The four filters, each a labelled list in the reader's language. */
+/** The four filters, each a name over the values it holds. */
 function ScopeSummary({ read }: { read: PicksScopeRead }) {
   const { filters } = read.scope;
   const byPlace = useMemo(() => new Map(read.places.map((place) => [place.slug, place])), [read.places]);
@@ -155,18 +154,22 @@ function ScopeSummary({ read }: { read: PicksScopeRead }) {
     const place = byPlace.get(slug);
     return place ? placeName(place) : slug;
   });
-  const rows: [string, string][] = [
-    [aiTopPicksCardScopeRoles(), list(roles)],
-    [aiTopPicksCardScopeLevels(), list(filters.levels.map(levelName))],
-    [aiTopPicksCardScopePlaces(), list(places)],
-    [aiTopPicksCardScopeModes(), filters.work_modes === null ? aiTopPicksCardScopeModesAny() : list(filters.work_modes.map(modeName))],
+  const rows: [string, string[]][] = [
+    [aiTopPicksCardScopeRoles(), roles],
+    [aiTopPicksCardScopeLevels(), filters.levels.map(levelName)],
+    [aiTopPicksCardScopePlaces(), places],
+    [aiTopPicksCardScopeModes(), filters.work_modes === null ? [aiTopPicksCardScopeModesAny()] : filters.work_modes.map(modeName)],
   ];
   return (
     <dl className="intel-scope-summary">
-      {rows.map(([name, value]) => (
+      {rows.map(([name, values]) => (
         <div key={name}>
           <dt>{name}</dt>
-          <dd>{value}</dd>
+          <dd>
+            <ul className="intel-scope-values">
+              {values.map((value) => <li key={value}>{value}</li>)}
+            </ul>
+          </dd>
         </div>
       ))}
     </dl>
@@ -343,16 +346,16 @@ function KindChoice({ track, filed, draft, onChange }: {
           {trackName(track)}
         </label>
         {filed.length > 0 && (
-          <button
-            type="button"
-            className="intel-scope-more"
+          <Button
+            variant="icon"
+            size="sm"
             aria-expanded={open}
             aria-controls={familiesId}
             aria-label={aiTopPicksScopeKindMore({ kind: trackName(track) })}
             onClick={() => setOpen((was) => !was)}
           >
             <Icon name={open ? "chevronUp" : "chevronDown"} size={14} />
-          </button>
+          </Button>
         )}
       </div>
       {open && (
@@ -428,14 +431,14 @@ function PlacesField({ read, draft, onChange, empty }: {
         {chosen.map((place) => (
           <li key={place.slug} className="intel-scope-place">
             {place.name}
-            <button
-              type="button"
-              className="intel-scope-place-remove"
+            <Button
+              variant="icon"
+              size="sm"
               aria-label={aiTopPicksScopePlaceRemove({ place: place.name })}
               onClick={() => onChange(toggled(draft, "places", place.slug, false))}
             >
               <Icon name="close" size={12} />
-            </button>
+            </Button>
           </li>
         ))}
       </ul>

@@ -188,8 +188,8 @@ test("the Top picks load failure, card, Remove question and scope dialog say onl
   // Where the checks look, with one kind's families open and a filter emptied.
   await card.locator(".intel-scope-row > .ui-btn").click();
   const scope = page.getByRole("dialog");
-  await scope.locator(".intel-scope-more").first().click();
-  await scope.locator(".intel-scope-place-remove").first().click();
+  await scope.locator(".intel-scope-kind-head .ui-btn").first().click();
+  await scope.locator(".intel-scope-place .ui-btn").first().click();
   await expect(scope.locator(".intel-picks-field-note")).toHaveText(/⟦/);
   expect(await unbracketed(page, "[role='dialog']"), "where the checks look").toEqual([]);
 });

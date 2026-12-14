@@ -1257,13 +1257,24 @@
   overflow-wrap: anywhere;
 }
 
-/* The dialog that changes it: one fieldset a filter, its choices wrapped in
-   rows, and a body that scrolls inside the dialog's height. */
-.intel-scope-form {
-  max-height: min(80vh, 760px);
-  overflow-y: auto;
+/* A filter's values sit in a line, parted by a dot the list draws, so no
+   joining word escapes the catalog. */
+.intel-scope-values {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
+.intel-scope-values > li + li::before {
+  content: "\00B7" / "";
+  margin-inline: var(--app-space-2);
+  color: var(--app-text-muted);
+}
+
+/* The dialog that changes it: one fieldset a filter, its choices wrapped in
+   rows; the dialog itself scrolls past the window's height. */
 .intel-scope-group {
   display: grid;
   gap: var(--app-space-2);
@@ -1298,22 +1309,6 @@
   font-size: var(--app-type-body);
 }
 
-.intel-scope-more,
-.intel-scope-place-remove {
-  display: inline-grid;
-  place-items: center;
-  padding: var(--app-space-1);
-  border: 0;
-  border-radius: var(--app-radius-sm);
-  background: none;
-  color: var(--app-text-muted);
-  cursor: pointer;
-}
-
-.intel-scope-more:hover,
-.intel-scope-place-remove:hover {
-  color: var(--app-text);
-}
 
 .intel-scope-places,
 .intel-scope-found {

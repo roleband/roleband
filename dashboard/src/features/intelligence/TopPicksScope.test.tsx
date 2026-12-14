@@ -73,6 +73,11 @@ describe("TopPicksScopeRow: where the checks look", () => {
     expect(group).toHaveTextContent(msg("ai-top-picks-card-scope-count", { count: 4 }));
     expect(group).not.toHaveTextContent(msg("ai-top-picks-card-scope-follows"));
     expect(group).not.toHaveTextContent(msg("ai-top-picks-card-scope-differs"));
+    // Each value is an item of its own: no joining word outside the catalog.
+    const levels = within(group).getByText(msg("ai-top-picks-card-scope-levels")).nextElementSibling as HTMLElement;
+    expect(within(levels).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      msg("taxonomy-band-principal"), msg("taxonomy-band-director-plus"), msg("taxonomy-level-not-placed"),
+    ]);
   });
 
   it("says it follows the Radar while nothing is stored, and when it differs from it", async () => {
