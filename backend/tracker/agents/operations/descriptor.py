@@ -117,7 +117,8 @@ class OperationDescriptor:
             self.every_class_required or not 1 < self.required_classes < len(self.data_classes)
         ):
             raise ValueError(
-                f"{self.id}: required_classes names more than the first and fewer than every category it declares"
+                f"{self.id}: required_classes is more than 1 and fewer than the categories it declares, "
+                "and is not combined with every_class_required"
             )
         writes = self.engine_effects.state_write or self.engine_effects.external_action
         if writes and self.access != "write":

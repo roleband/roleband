@@ -17,10 +17,12 @@ them, from figures both of them can find.
   Pipeline reads (`user_profile/offer_compare.compare_kept_offers`): the
   terms, the offer by the year, the stated band and the estimate, each with
   its own status, never combined. Every figure with a value carries a ref
-  that names its evidence and its point, and its period beside it:
-  `offer:<id>:base`, `job:<id>:stated:base:high`,
-  `job:<id>:estimate:<source>:total:middle`. A figure the comparison cannot
-  read has no ref, never a zero. A stated band the posting does not call
+  and its period. The offer's own figures are named by what they are and
+  read by the year (`offer:<id>:base`), except the sign-on, which is paid
+  once and has no period. A figure of a range is named by its evidence, its
+  basis and its point (`job:<id>:stated:base:high`,
+  `job:<id>:estimate:<source>:total:middle`) and carries the range's
+  period. A figure the comparison cannot read has no ref, never a zero. A stated band the posting does not call
   base or total, or whose period is unclear, keeps its figures in
   `stated.measure` with its status, and has no ref: there is nothing to cite
   it as.
