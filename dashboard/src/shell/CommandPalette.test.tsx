@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode, useState } from "react";
 import { MemoryRouter, useLocation, useNavigationType } from "react-router-dom";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { msg } from "../test/msg";
 import { Overlay } from "../ui/Overlay";
 import { ToastProvider } from "../ui/Toast";
 import { CommandPalette } from "./CommandPalette";
@@ -46,6 +47,7 @@ function renderPalette({ compareIds = [] as number[], at = "/" as string | { pat
   mocks.compareIds = new Set(compareIds);
   const onClose = vi.fn();
   const onShowShortcuts = vi.fn();
+  const onCapture = vi.fn();
   const tree = (open: boolean) => (
     <MemoryRouter initialEntries={[at]}>
       <ToastProvider>
@@ -55,6 +57,7 @@ function renderPalette({ compareIds = [] as number[], at = "/" as string | { pat
           theme="dark"
           onToggleTheme={vi.fn()}
           onShowShortcuts={onShowShortcuts}
+          onCapture={onCapture}
         />
       </ToastProvider>
       <Location />
@@ -64,6 +67,7 @@ function renderPalette({ compareIds = [] as number[], at = "/" as string | { pat
   return {
     onClose,
     onShowShortcuts,
+    onCapture,
     input: () => screen.getByLabelText("Command query"),
     type: (value: string) => fireEvent.change(screen.getByLabelText("Command query"), { target: { value } }),
     pathname: () => screen.getByTestId("pathname").textContent,
@@ -88,6 +92,23 @@ beforeAll(() => {
 const press = (key: string) => fireEvent.keyDown(window, { key });
 
 describe("CommandPalette", () => {
+  it("offers quick capture from any screen and hands it to the shell without moving", () => {
+    const p = renderPalette({ at: "/statistics/overview" });
+
+    expect(screen.getByRole("option", { name: msg("shell-palette-capture-step") })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: msg("shell-palette-capture-comment") })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: msg("shell-palette-capture-save") })).toBeInTheDocument();
+    p.type("next step");
+    press("ArrowDown");
+    expect(p.selected()).toBe(msg("shell-palette-capture-step"));
+    press("Enter");
+
+    expect(p.onCapture).toHaveBeenCalledExactlyOnceWith("step");
+    expect(p.onClose).toHaveBeenCalledTimes(1);
+    expect(p.pathname()).toBe("/statistics/overview");
+    expect(mocks.setSearch).not.toHaveBeenCalled();
+  });
+
   it("returns focus to the opener across repeated development ref mounts", () => {
     function Harness() {
       const [open, setOpen] = useState(false);
