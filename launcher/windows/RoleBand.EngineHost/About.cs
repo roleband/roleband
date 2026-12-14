@@ -34,17 +34,22 @@ public sealed record UpdateResult(string Version, string? Undone = null);
 /// <param name="Page">The offer's release page, where its notes are.</param>
 /// <param name="Important">The offer carries an important mark its release key signed: its window comes back sooner
 /// and says the update is recommended.</param>
+/// <param name="Store">The Microsoft Store's copy, which the Store updates instead.</param>
 public sealed record UpdateFacts(bool Available, bool Automatic, DateTimeOffset? CheckedAt, string? Offer, DateTimeOffset? RateLimitedUntil,
-                                 LastUpdate? Last = null, string? Page = null, bool Important = false)
+                                 LastUpdate? Last = null, string? Page = null, bool Important = false, bool Store = false)
 {
     /// <summary>A build that does not update itself, or an app without an engine to ask.</summary>
     public static UpdateFacts Unavailable { get; } = new(false, false, null, null, null);
+
+    /// <summary>The Microsoft Store's copy: the Store updates it, and it never asks a release feed.</summary>
+    public static UpdateFacts FromStore { get; } = new(false, false, null, null, null, Store: true);
 
     public static UpdateFacts Read(JsonElement reply)
     {
         if (reply.ValueKind != JsonValueKind.Object || !reply.TryGetProperty("status", out var status) || status.ValueKind != JsonValueKind.String)
             throw new IOException("The update command's answer could not be read.");
-        if (status.GetString() == "unavailable") return Unavailable;
+        if (status.GetString() == "unavailable")
+            return reply.TryGetProperty("store", out var store) && store.ValueKind == JsonValueKind.True ? FromStore : Unavailable;
         var offer = reply.TryGetProperty("offer", out var value) ? value.ValueKind switch
         {
             JsonValueKind.String => value.GetString(),
@@ -206,7 +211,8 @@ public static class AboutPanel
     public static UpdateRow Updates(NativeCopy copy, UpdateFacts? facts, bool checking, string? lastResult, DateTimeOffset now,
                                     UpdateRun? run = null)
     {
-        if (facts is { Available: false }) return new UpdateRow(UpdateRowKind.Unavailable, copy["windows-updates-unavailable"], null, false, false, false);
+        if (facts is { Available: false })
+            return new UpdateRow(UpdateRowKind.Unavailable, copy[facts.Store ? "windows-updates-store" : "windows-updates-unavailable"], null, false, false, false);
         var automatic = facts?.Automatic ?? false;
         var checkedCaption = facts?.CheckedAt is { } at ? copy.Format("panel-checked", ("time", ScanPanel.Clock(copy, at, now))) : null;
         if (run is { Step: UpdateStep.Downloading })

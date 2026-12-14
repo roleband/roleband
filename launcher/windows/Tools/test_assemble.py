@@ -8,8 +8,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from assemble import ROOT, bundle_identity, clean_revision, missing_files
+from assemble import ROOT, bundle_identity, clean_revision, missing_files, other_copy
 from identity import FEED, PACKAGE_NAME, PUBLISHER, REHEARSAL_FEED
+from store import FIELDS
+from test_store import PARTNER_CENTER
 
 PACKAGE = Path(__file__).resolve().parents[1] / "Package.ps1"
 TRIAL_FEED = "roleband/roleband-windows-trials"
@@ -144,6 +146,35 @@ class BundleIdentityTests(unittest.TestCase):
             bundle_identity(self.root, "trial")
 
 
+    def store(self, record):
+        (self.root / "launcher/windows/store-identity.json").write_text(json.dumps(record))
+
+    def test_a_store_build_trusts_no_update_identity_even_beside_the_release_s(self):
+        self.write()
+        self.trial()
+        self.assertIsNone(bundle_identity(self.root, "store"), "the Store updates its copy")
+
+    def test_a_store_build_names_the_github_copy_and_a_release_names_the_store_copy_once_known(self):
+        self.write()
+        self.assertEqual({"channel": "release", "package_name": PACKAGE_NAME, "publisher": PUBLISHER},
+                         other_copy(self.root, "store"))
+        self.assertIsNone(other_copy(self.root, "release"), "no Store identity committed yet")
+        self.store({"format": 1, **dict.fromkeys(FIELDS)})
+        self.assertIsNone(other_copy(self.root, "release"), "the committed file is not filled in yet")
+        self.store(PARTNER_CENTER)
+        self.assertEqual({"channel": "store", "package_name": PARTNER_CENTER["package_name"],
+                          "publisher": PARTNER_CENTER["publisher"]}, other_copy(self.root, "release"))
+        self.assertIsNone(other_copy(self.root, "trial"), "a trial is neither copy")
+        self.store({**PARTNER_CENTER, "publisher": None})
+        with self.assertRaisesRegex(ValueError, "Fill publisher"):
+            other_copy(self.root, "release")
+
+    def test_a_store_build_needs_roleband_s_own_release_identity_to_name_the_github_copy(self):
+        self.write(feed=REHEARSAL_FEED)
+        with self.assertRaisesRegex(ValueError, "updates from roleband/roleband"):
+            other_copy(self.root, "store")
+
+
 class MissingFilesTests(unittest.TestCase):
     # Assembly copies whole folders, so the check that matters reads the bundle itself:
     # a skill missing from it would fail only when a person connects an assistant.
@@ -244,8 +275,20 @@ class PackageProvenanceTests(unittest.TestCase):
 
     def test_a_marker_naming_another_channel_is_refused(self):
         (self.bundle / "Resources/trial.json").unlink()
+        for channel in ("beta", "Store", "trial"):
+            with self.subTest(channel=channel):
+                (self.bundle / "Resources/build.json").write_text(json.dumps({"format": 1, "channel": channel, "dirty_paths": []}))
+                self.assertIn("not one this script packages", self.package())
+
+    def test_a_store_bundle_needs_partner_center_s_identity_and_no_update_identity(self):
+        (self.bundle / "Resources/trial.json").unlink()
         (self.bundle / "Resources/build.json").write_text(json.dumps({"format": 1, "channel": "store", "dirty_paths": []}))
-        self.assertIn("not one this script packages", self.package())
+        self.assertIn("needs the identity Partner Center names", self.package())
+        (self.bundle / "Resources/store-identity.json").write_text(json.dumps({**PARTNER_CENTER, "package_name": ""}))
+        self.assertIn("needs the identity Partner Center names", self.package())
+        (self.bundle / "Resources/store-identity.json").write_text(json.dumps(PARTNER_CENTER))
+        (self.bundle / "Resources/release-identity.json").write_text(json.dumps({"format": 1, "feed": FEED}))
+        self.assertIn("carries no update identity", self.package())
 
     def test_a_bundle_from_a_dirty_tree_is_refused(self):
         self.trial["dirty_paths"] = [" M backend/tracker/config.py"]

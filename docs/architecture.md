@@ -266,12 +266,27 @@ trial's, and a trial without one offers no update. A release (`build.json`,
 own package and publisher on `roleband/roleband` with a spare key. It opens the
 person's own data, in the folder `EngineConfiguration.ReleaseState` names, and
 never takes a fixture; only that engine works in installed data, so Undo can
-restore its database. A bundle naming both channels or neither is refused.
+restore its database. The Microsoft Store copy (`build.json`, `--channel store`) is a
+release the Store updates: it carries no update identity, so its update command answers
+that the Store updates it and asks no feed, and it keeps the person's data in its
+package's own folder (`EngineConfiguration.StoreState`), which Windows deletes with the
+package. Its package, publisher and both display names come from
+`launcher/windows/store-identity.json`, which holds Partner Center's values once they are
+copied in; `--store-test` builds it under a test identity instead, to try on one machine.
+A release or Store build names the other channel's package and publisher in `build.json`
+(`other_copy`) when both are known, and Settings says when Windows has that copy installed
+([decision 0049](decisions/0049-the-store-copy-is-its-own-app.md)). A bundle naming both
+a trial and a release or Store channel, or neither, is refused.
 `Package.ps1` refuses a bundle that differs from its assembly hashes
 (`bundle-hashes.json`), then validates and packs an unsigned MSIX: a trial keeps
-the trial identity, and a release takes the package name and publisher from its
+the trial identity, a release takes the package name and publisher from its
 update identity, and RoleBand's name and kept `LocalAppData\RoleBand` folder
-([decision 0012](decisions/0012-windows-distribution-and-signing.md)).
+([decision 0012](decisions/0012-windows-distribution-and-signing.md)), and the Store copy
+takes Partner Center's identity and declares neither that folder nor
+`unvirtualizedResources`. Every package's version is the release's with a fourth part of 0.
+`Tools/store.py check` reads a Store package's own manifest before it is uploaded and
+refuses one Partner Center would not match to the committed identity, the test identity,
+or one that keeps the GitHub copy's folder or capability.
 
 `launcher/windows/Tools/identity.py generate` makes that identity once: RoleBand's
 self-signed code-signing certificate and the release key in one folder, the spare

@@ -545,6 +545,58 @@ def test_only_a_package_names_an_update_identity(monkeypatch):
     assert windows_update.identity_path() == paths.REPO_ROOT / "release-identity.json"
 
 
+def test_a_store_build_names_no_update_identity_even_when_its_resources_hold_one(monkeypatch):
+    from scripts import windows_update
+    from tracker.platform import paths
+
+    monkeypatch.setattr(paths, "PACKAGED", True)
+    monkeypatch.setattr(paths, "STORE", True)
+    assert windows_update.identity_path() is None
+    assert windows_update.store_build()
+    monkeypatch.setattr(paths, "STORE", False)
+    assert windows_update.identity_path() == paths.REPO_ROOT / "release-identity.json"
+    assert not windows_update.store_build()
+
+
+@windows_only
+@pytest.mark.parametrize("action", [["status"], ["check"], ["check", "--manual"], ["download"],
+                                    ["begin", "--package", "update.msix"], ["recover-begin"]])
+def test_a_store_build_never_asks_the_release_feed(tmp_path, monkeypatch, capsys, action):
+    """The Store updates its copy: every update action answers that, even with a usable identity and a stored offer
+    beside it, and none opens a connection or touches the journal."""
+    from scripts import windows_update
+    from tracker.platform import paths, releases, windows_packages
+    from tracker.platform import windows_update_journal as journal
+    from tracker.platform.windows_private import private_directory
+
+    state = tmp_path / "state"
+    private_directory(state)
+    usable = tmp_path / "release-identity.json"
+    usable.write_text(json.dumps({"format": 1, "feed": "roleband/roleband", "release_public_key": base64.b64encode(
+        bytes(32)).decode(), "package_name": "RoleBand.RoleBand", "publisher": "CN=RoleBand"}), encoding="utf-8")
+    monkeypatch.setattr(windows_update, "identity_path", lambda: usable)
+    monkeypatch.setattr(paths, "PACKAGED", True)
+    monkeypatch.setattr(paths, "STORE", True)
+    monkeypatch.setattr(releases, "running_version", lambda *_: "0.1.2")
+
+    def refuse(*_args, **_kwargs):
+        raise AssertionError("a Store build contacted the release feed")
+
+    monkeypatch.setattr(httpx.Client, "__init__", refuse)
+    for module, name in ((windows_updates, "check"), (windows_updates, "fetch_release"),
+                         (windows_packages, "download"), (windows_packages, "retain_running")):
+        monkeypatch.setattr(module, name, refuse)
+    assert windows_update.main([action[0], "--state", str(state), *action[1:]]) == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "status": "unavailable", "reason": "The Microsoft Store updates this build.", "store": True}
+    assert journal.read(state) is None, "nothing journaled"
+    # Negative control: the same build marked as GitHub's release reads its identity and asks the feed.
+    monkeypatch.setattr(paths, "STORE", False)
+    if action == ["check"]:
+        with pytest.raises(AssertionError, match="contacted the release feed"):
+            windows_update.main([action[0], "--state", str(state), *action[1:]])
+
+
 def _download_command(state, identity, feed, monkeypatch):
     import base64
 

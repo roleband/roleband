@@ -53,6 +53,8 @@
                          AutomationProperties.AutomationId="UpdateStatus" AutomationProperties.LiveSetting="Polite" />
               <TextBlock x:Name="UpdateCaption" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                          AutomationProperties.AutomationId="UpdateCaption" />
+              <TextBlock x:Name="OtherCopyText" FontSize="12" TextWrapping="Wrap" Visibility="Collapsed"
+                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.AutomationId="OtherCopy" />
             </StackPanel>
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
               <ProgressRing x:Name="UpdateBusy" Width="16" Height="16" IsActive="False" Visibility="Collapsed" />
