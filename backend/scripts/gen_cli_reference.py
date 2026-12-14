@@ -55,7 +55,8 @@ GROUP_MESSAGES = {
     "controlling_collection": "ai-access-dialog-controlling-collection",
 }
 
-#: What each exit status means, as `roleband --help` says it.
+#: What each exit status means. `roleband --help` lists the same statuses
+#: (`tracker.cli.main.EPILOG`), which `tests/test_cli_reference.py` holds.
 EXIT_MEANINGS = {
     0: "Success.",
     1: "An internal error.",
@@ -139,12 +140,28 @@ def _option(action: argparse.Action) -> str:
     return f"`{name} {metavar}`"
 
 
-def _argument_line(action: argparse.Action) -> str:
+def _argument_line(action: argparse.Action, required: frozenset[str] = frozenset()) -> str:
     help_text = _sentence(action.help if action.help is not argparse.SUPPRESS else None)
     if action.choices is not None:
         choices = ", ".join(f"`{choice}`" for choice in action.choices)
         help_text = f"{help_text} One of {choices}." if help_text else f"One of {choices}."
-    return f"- {_option(action)}" + (f": {help_text}" if help_text else "")
+    must = " (required)" if _is_required(action, required) else ""
+    return f"- {_option(action)}{must}" + (f": {help_text}" if help_text else "")
+
+
+def _required(parser: argparse.ArgumentParser) -> frozenset[str]:
+    """The options a command cannot run without. A generated command's
+    schema fields are optional to the parser, since `--input` may give them,
+    and the command itself requires them (`commands.payload`)."""
+    generated = parser.get_default("generated")
+    names = {field.option for field in generated.flags if field.required} if generated is not None else set()
+    if generated is not None and generated.reads_file:
+        names.add("--file")
+    return frozenset(names)
+
+
+def _is_required(action: argparse.Action, required: frozenset[str]) -> bool:
+    return bool(action.option_strings) and (action.required or bool(required & set(action.option_strings)))
 
 
 def _optional(action: argparse.Action) -> bool:
@@ -154,12 +171,15 @@ def _optional(action: argparse.Action) -> bool:
     return action.nargs == "?" and not action.dest.startswith("pos_")
 
 
-def _usage(words: tuple[str, ...], parser: argparse.ArgumentParser) -> str:
+def _usage(words: tuple[str, ...], parser: argparse.ArgumentParser, required: frozenset[str]) -> str:
     positional = [f"[{name}]" if _optional(action) else name
                   for action in _arguments(parser) if not action.option_strings
                   for name in [action.metavar or action.dest.upper()]]
-    optional = any(action.option_strings for action in _arguments(parser))
-    return " ".join(["roleband", *words, *(str(name) for name in positional), *(["[options]"] if optional else [])])
+    options = [action for action in _arguments(parser) if action.option_strings]
+    must = [_option(action).strip("`") for action in options if _is_required(action, required)]
+    optional = any(not _is_required(action, required) for action in options)
+    return " ".join(["roleband", *words, *(str(name) for name in positional), *must,
+                     *(["[options]"] if optional else [])])
 
 
 def _labels(names: tuple[str, ...], ids: dict[str, str], copy: dict[str, str]) -> str:
@@ -187,11 +207,12 @@ def _command(words: tuple[str, ...], parser: argparse.ArgumentParser, operation:
     lines.append(_sentence(parser.description))
     if operation is not None:
         lines.append(f"Operation `{operation}`. {_what(operation, copy)}".rstrip())
-    lines += ["", "```", _usage(words, parser), "```"]
+    required = _required(parser)
+    lines += ["", "```", _usage(words, parser, required), "```"]
     arguments = _arguments(parser)
     if arguments:
         lines.append("")
-        lines += [_argument_line(action) for action in arguments]
+        lines += [_argument_line(action, required) for action in arguments]
     lines.append("")
     return lines
 

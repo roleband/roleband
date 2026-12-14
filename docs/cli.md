@@ -116,7 +116,9 @@ again, connect it and allow it on its card. Your own scripts hold no
 credential: they get what **Other app** gets.
 
 **What no assistant does.** No command sends a message, applies to a job,
-contacts anyone, deletes your data or changes these settings. Some changes
+contacts anyone, deletes your data or changes these settings. Two commands
+reach beyond RoleBand, and only to read public careers pages:
+`sources inspect` and `recipes validate`. Some changes
 wait for you in the conversation: following a company whose careers site
 limits automated collection needs your yes to the text RoleBand shows, and a
 scheduled run never changes where Top picks looks or which companies RoleBand
@@ -234,10 +236,10 @@ roleband connect [HOST] [options]
 Write the operations you may call as tool definitions for your own agent.
 
 ```
-roleband tools export [options]
+roleband tools export --dialect VALUE [options]
 ```
 
-- `--dialect VALUE`: openai (OpenAI-compatible servers) or anthropic. One of `openai`, `anthropic`.
+- `--dialect VALUE` (required): openai (OpenAI-compatible servers) or anthropic. One of `openai`, `anthropic`.
 - `--tier VALUE`: small, standard or full (default full: every operation). One of `small`, `standard`, `full`.
 - `--offline`: export every bundled operation of the tier; ask no engine.
 - `--output FILE`: write the definitions to FILE instead of stdout.
@@ -267,12 +269,12 @@ List the interviews and dated next steps in a span of up to six weeks, soonest f
 Operation `applications.calendar`. Reads **Progress and notes**.
 
 ```
-roleband applications calendar [options]
+roleband applications calendar --end END --start START [options]
 ```
 
 - `--cursor CURSOR`: The next_cursor of the previous page, read with the same span.
-- `--end END`: The instant the span stops before, with its offset; at most 42 days after start.
-- `--start START`: The span's first instant, with its offset.
+- `--end END` (required): The instant the span stops before, with its offset; at most 42 days after start.
+- `--start START` (required): The span's first instant, with its offset.
 - `--tier VALUE`: The caller's tool tier, which bounds the page. Default small. One of `small`, `standard`, `full`.
 - `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
 
@@ -286,11 +288,11 @@ Store the file the person gave about themselves (a CV), as it is. The command re
 Operation `background.add_document`. Changes your data under **Tuning the radar**; reads **Profile**.
 
 ```
-roleband background add-document [options]
+roleband background add-document --file PATH [options]
 ```
 
 - `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
-- `--file PATH`: the file to send, read from this computer as it is.
+- `--file PATH` (required): the file to send, read from this computer as it is.
 - `--idempotency-key KEY`: send under this key; a retry under it never writes twice (default: a new one).
 
 #### `roleband background get`
@@ -310,12 +312,12 @@ Save a reading of the person's background as a new version. Set confirmed only a
 Operation `background.set`. Changes your data under **Tuning the radar**; reads **Profile**.
 
 ```
-roleband background set [options]
+roleband background set --source VALUE [options]
 ```
 
 - `--confirmed` / `--no-confirmed`: True only after the person agreed to this reading in the chat.
 - `--document-id DOCUMENT_ID`: The stored file the reading came from.
-- `--source VALUE`: document (read from a file), spoken (the person described it), minimal (three facts only). One of `document`, `spoken`, `minimal`.
+- `--source VALUE` (required): document (read from a file), spoken (the person described it), minimal (three facts only). One of `document`, `spoken`, `minimal`.
 - `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
 - `--idempotency-key KEY`: send under this key; a retry under it never writes twice (default: a new one).
 
@@ -354,14 +356,14 @@ Change parts of the brief: a part given replaces that part, a part left out stay
 Operation `brief.patch`. Changes your data under **Tuning the radar**; reads **Profile**.
 
 ```
-roleband brief patch [options]
+roleband brief patch --if-revision IF_REVISION --reason REASON [options]
 ```
 
 - `--activate` / `--no-activate`: Make the draft the active brief, once the person confirmed it.
 - `--calibrated` / `--no-calibrated`
 - `--gaps GAPS`: What is not known. Repeat for more.
-- `--if-revision IF_REVISION`: The revision of the brief you read (brief.get); 0 when there is none yet.
-- `--reason REASON`: One line: why this change.
+- `--if-revision IF_REVISION` (required): The revision of the brief you read (brief.get); 0 when there is none yet.
+- `--reason REASON` (required): One line: why this change.
 - `--run RUN`: The open run this change belongs to. Only the routine gives it, and it may then change pulls, tradeoffs, examples and proposed_rules only.
 - `--summary SUMMARY`: The whole brief in plain words, at most fifteen lines.
 - `--target VALUE`: draft (start or change the draft) or active (a new active version). Left out: the draft when there is one, else the active brief. One of `draft`, `active`.
@@ -415,11 +417,11 @@ Find any company the person can follow by name, followed or not, with its slug a
 Operation `companies.find`. Reads **Postings**.
 
 ```
-roleband companies find [options]
+roleband companies find --query QUERY [options]
 ```
 
 - `--limit LIMIT`: Most companies to answer. Default 10.
-- `--query QUERY`: Words of the company's name, as the person says it (case, spaces and punctuation set aside).
+- `--query QUERY` (required): Words of the company's name, as the person says it (case, spaces and punctuation set aside).
 - `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
 
 #### `roleband companies follow`
@@ -443,12 +445,12 @@ Follow a set of companies in one decision: the curated list, every listed compan
 Operation `companies.follow_set`. Changes your data under **Controlling collection**; reads **Postings**.
 
 ```
-roleband companies follow-set [options]
+roleband companies follow-set --set VALUE [options]
 ```
 
 - `--agreement AGREEMENT`: The set's agreement text exactly as the person was shown it, sent only after their yes.
 - `--run RUN`: The open routine run making this call. A routine run never changes what is followed: it is refused.
-- `--set VALUE`: well_known: the curated list a new install follows; listed: every company on RoleBand's lists; everything: those and every other company RoleBand can scan. One of `well_known`, `listed`, `everything`.
+- `--set VALUE` (required): well_known: the curated list a new install follows; listed: every company on RoleBand's lists; everything: those and every other company RoleBand can scan. One of `well_known`, `listed`, `everything`.
 - `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
 
 #### `roleband companies get`
@@ -690,13 +692,13 @@ Compare the companies hiring at one level in one country: the pay each posts, an
 Operation `insights.pay_table`. Reads **Market statistics**.
 
 ```
-roleband insights pay-table [options]
+roleband insights pay-table --country COUNTRY --level VALUE [options]
 ```
 
-- `--country COUNTRY`: An ISO 3166-1 alpha-2 country code.
+- `--country COUNTRY` (required): An ISO 3166-1 alpha-2 country code.
 - `--cursor CURSOR`: Read on from where an answer stopped, as its continue_with gives it.
 - `--family FAMILY`: Narrow to these disciplines (role families); vocabulary.list kind=family lists them. Repeat for more.
-- `--level VALUE`: The level band to compare companies at. One of `intern`, `entry`, `mid`, `senior`, `staff`, `principal`, `director_plus`.
+- `--level VALUE` (required): The level band to compare companies at. One of `intern`, `entry`, `mid`, `senior`, `staff`, `principal`, `director_plus`.
 - `--side VALUE`: Which companies: all, yours (the ones you picked) or other (followed through the market sweep). Default all. One of `all`, `yours`, `other`.
 - `--skill SKILL`: Narrow the companies to roles naming this skill (its slug).
 - `--tier VALUE`: The caller's tool tier, which bounds the answer. Default small. One of `small`, `standard`, `full`.
@@ -821,10 +823,10 @@ Read several opportunities by id in one call, as search's summary rows.
 Operation `opportunities.get_many`. Reads **Postings**, **Market statistics**, **Progress and notes**.
 
 ```
-roleband opportunities get-many [options]
+roleband opportunities get-many --ids IDS [options]
 ```
 
-- `--ids IDS`: Opportunity ids, as search returns them; 1 to 100. A repeated id is read once.
+- `--ids IDS` (required): Opportunity ids, as search returns them; 1 to 100. A repeated id is read once.
 - `--tier VALUE`: The caller's tool tier, which bounds the answer. Default small. One of `small`, `standard`, `full`.
 - `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
 
@@ -923,11 +925,11 @@ Record verdicts on a run's postings: pick, near_miss or pass, each reason a plai
 Operation `picks.decide`. Changes your data under **Tuning the radar**; reads **Profile**.
 
 ```
-roleband picks decide [options]
+roleband picks decide --brief-version BRIEF_VERSION --run RUN [options]
 ```
 
-- `--brief-version BRIEF_VERSION`: The version of the brief you judged against.
-- `--run RUN`: The open run, as picks.begin named it.
+- `--brief-version BRIEF_VERSION` (required): The version of the brief you judged against.
+- `--run RUN` (required): The open run, as picks.begin named it.
 - `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
 - `--idempotency-key KEY`: send under this key; a retry under it never writes twice (default: a new one).
 
@@ -937,12 +939,12 @@ Close a run: finished, or stopped with a line saying why.
 Operation `picks.finish`. Changes your data under **Tuning the radar**; reads **Profile**.
 
 ```
-roleband picks finish [options]
+roleband picks finish --outcome VALUE --run RUN [options]
 ```
 
 - `--note NOTE`: Why it stopped; a stopped run needs one.
-- `--outcome VALUE`: finished, or stopped when you ended early. One of `finished`, `stopped`.
-- `--run RUN`
+- `--outcome VALUE` (required): finished, or stopped when you ended early. One of `finished`, `stopped`.
+- `--run RUN` (required)
 - `--tokens TOKENS`: Tokens the run used, as you count them.
 - `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
 - `--idempotency-key KEY`: send under this key; a retry under it never writes twice (default: a new one).
@@ -967,12 +969,12 @@ Get the next batch of an open run and record each posting's first handoff.
 Operation `picks.next`. Changes your data under **Tuning the radar**; reads **Postings**, **Market statistics**.
 
 ```
-roleband picks next [options]
+roleband picks next --cursor CURSOR --run RUN [options]
 ```
 
-- `--cursor CURSOR`: The next_cursor of the batch before.
+- `--cursor CURSOR` (required): The next_cursor of the batch before.
 - `--limit LIMIT`: Default 50.
-- `--run RUN`: The run, as picks.begin named it.
+- `--run RUN` (required): The run, as picks.begin named it.
 - `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
 
 #### `roleband picks preflight`
@@ -1015,14 +1017,14 @@ Change where top picks looks by adding or removing roles, levels, places or work
 Operation `picks.scope.patch`. Changes your data under **Tuning the radar**; reads **Profile**.
 
 ```
-roleband picks scope patch [options]
+roleband picks scope patch --if-revision IF_REVISION [options]
 ```
 
 - `--add-levels ADD_LEVELS`: Level bands to add (vocabulary.list kind level_band; unstated for roles with no stated level), or all. Repeat for more.
 - `--add-places ADD_PLACES`: Places to add (vocabulary.list kind location), or all. Repeat for more.
 - `--add-work-modes ADD_WORK_MODES`: Work modes to add (vocabulary.list kind workplace_type), or all. Repeat for more.
 - `--dry-run` / `--no-dry-run`: Answer the change and its counts, and save nothing.
-- `--if-revision IF_REVISION`: The revision of the scope you read (picks.scope.get).
+- `--if-revision IF_REVISION` (required): The revision of the scope you read (picks.scope.get).
 - `--remove-levels REMOVE_LEVELS`: Level bands to remove. Repeat for more.
 - `--remove-places REMOVE_PLACES`: Places to remove. Repeat for more.
 - `--remove-work-modes REMOVE_WORK_MODES`: Work modes to remove. Repeat for more.
@@ -1093,11 +1095,11 @@ Change a pursuit's stage, priority, notes or next action against the revision re
 Operation `pursuits.patch`. Changes your data under **Tracking progress**; reads **Progress and notes**, **Postings**.
 
 ```
-roleband pursuits patch OPPORTUNITY_ID [options]
+roleband pursuits patch OPPORTUNITY_ID --if-revision IF_REVISION [options]
 ```
 
 - `OPPORTUNITY_ID`: The opportunity the pursuit is about.
-- `--if-revision IF_REVISION`: The revision you read (pursuits.get or pursuits.list); 0 when the role has no pursuit yet. A pursuit that moved since is not changed.
+- `--if-revision IF_REVISION` (required): The revision you read (pursuits.get or pursuits.list); 0 when the role has no pursuit yet. A pursuit that moved since is not changed.
 - `--next-action NEXT_ACTION`: The next step. null clears it; leave the field out to keep it.
 - `--next-action-due NEXT_ACTION_DUE`: When the next step falls due, with its UTC offset. null clears it; leave the field out to keep it.
 - `--notes NOTES`: Replaces the notes. null clears them; leave the field out to keep them.
@@ -1202,11 +1204,11 @@ Read back what a write sent under an idempotency key did. A miss is not proof it
 Operation `receipts.get`. Reads **Postings**, **Progress and notes**.
 
 ```
-roleband receipts get [options]
+roleband receipts get --key KEY --operation OPERATION [options]
 ```
 
-- `--key KEY`: The idempotency key the write was sent under: its meta.idempotency_key.
-- `--operation OPERATION`: The write's operation id, such as pursuits.patch.
+- `--key KEY` (required): The idempotency key the write was sent under: its meta.idempotency_key.
+- `--operation OPERATION` (required): The write's operation id, such as pursuits.patch.
 - `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
 
 ### recipes
@@ -1257,11 +1259,11 @@ Fetch one public careers page and return its sanitized text, or the elements a C
 Operation `sources.inspect`. Reads **Postings**.
 
 ```
-roleband sources inspect [options]
+roleband sources inspect --url URL [options]
 ```
 
 - `--selector SELECTOR`: A CSS selector: list the sanitized HTML of up to 20 matching elements instead of the text.
-- `--url URL`: A public careers page, http or https.
+- `--url URL` (required): A public careers page, http or https.
 - `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
 
 ### steps
@@ -1274,13 +1276,13 @@ Add a next step to a pursuit, with the day it is due by or none, against the rev
 Operation `steps.add`. Changes your data under **Tracking progress**; reads **Progress and notes**, **Postings**.
 
 ```
-roleband steps add OPPORTUNITY_ID [options]
+roleband steps add OPPORTUNITY_ID --if-revision IF_REVISION --text TEXT [options]
 ```
 
 - `OPPORTUNITY_ID`: The opportunity the pursuit is about.
 - `--due DUE`: The day it is due by, with its UTC offset. Leave it out for a step with no day.
-- `--if-revision IF_REVISION`: The pursuit's revision you read (pursuits.get); 0 when the role has no pursuit yet. A pursuit that moved since is not changed.
-- `--text TEXT`: What to do.
+- `--if-revision IF_REVISION` (required): The pursuit's revision you read (pursuits.get); 0 when the role has no pursuit yet. A pursuit that moved since is not changed.
+- `--text TEXT` (required): What to do.
 - `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
 - `--idempotency-key KEY`: send under this key; a retry under it never writes twice (default: a new one).
 
@@ -1290,12 +1292,12 @@ Tick a next step done: it leaves the open steps and stays in the pursuit's histo
 Operation `steps.done`. Changes your data under **Tracking progress**; reads **Progress and notes**, **Postings**.
 
 ```
-roleband steps done OPPORTUNITY_ID STEP_ID [options]
+roleband steps done OPPORTUNITY_ID STEP_ID --if-revision IF_REVISION [options]
 ```
 
 - `OPPORTUNITY_ID`: The opportunity the pursuit is about.
 - `STEP_ID`: The step's id, from the pursuit's steps (pursuits.get).
-- `--if-revision IF_REVISION`: The pursuit's revision you read (pursuits.get). A pursuit that moved since is not changed.
+- `--if-revision IF_REVISION` (required): The pursuit's revision you read (pursuits.get). A pursuit that moved since is not changed.
 - `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
 - `--idempotency-key KEY`: send under this key; a retry under it never writes twice (default: a new one).
 
@@ -1305,13 +1307,13 @@ Change a next step's words or day against the revision read. A day sent as null 
 Operation `steps.edit`. Changes your data under **Tracking progress**; reads **Progress and notes**, **Postings**.
 
 ```
-roleband steps edit OPPORTUNITY_ID STEP_ID [options]
+roleband steps edit OPPORTUNITY_ID STEP_ID --if-revision IF_REVISION [options]
 ```
 
 - `OPPORTUNITY_ID`: The opportunity the pursuit is about.
 - `STEP_ID`: The step's id, from the pursuit's steps (pursuits.get).
 - `--due DUE`: The step's new day, with its UTC offset. null takes its day off; leave the field out to keep it.
-- `--if-revision IF_REVISION`: The pursuit's revision you read (pursuits.get). A pursuit that moved since is not changed.
+- `--if-revision IF_REVISION` (required): The pursuit's revision you read (pursuits.get). A pursuit that moved since is not changed.
 - `--text TEXT`: The step's new words. Cannot be null.
 - `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
 - `--idempotency-key KEY`: send under this key; a retry under it never writes twice (default: a new one).
@@ -1322,12 +1324,12 @@ Open a next step ticked done again.
 Operation `steps.undo`. Changes your data under **Tracking progress**; reads **Progress and notes**, **Postings**.
 
 ```
-roleband steps undo OPPORTUNITY_ID STEP_ID [options]
+roleband steps undo OPPORTUNITY_ID STEP_ID --if-revision IF_REVISION [options]
 ```
 
 - `OPPORTUNITY_ID`: The opportunity the pursuit is about.
 - `STEP_ID`: The step's id, from the pursuit's steps (pursuits.get).
-- `--if-revision IF_REVISION`: The pursuit's revision you read (pursuits.get). A pursuit that moved since is not changed.
+- `--if-revision IF_REVISION` (required): The pursuit's revision you read (pursuits.get). A pursuit that moved since is not changed.
 - `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
 - `--idempotency-key KEY`: send under this key; a retry under it never writes twice (default: a new one).
 
@@ -1341,12 +1343,12 @@ List the values a search filter accepts, with their names and open roles.
 Operation `vocabulary.list`. Reads **Postings**.
 
 ```
-roleband vocabulary list [options]
+roleband vocabulary list --kind VALUE [options]
 ```
 
 - `--contains CONTAINS`: Only values whose value or a name contains this, ignoring case and separators.
 - `--cursor CURSOR`: The next_cursor of the previous page, read with the same kind and contains.
-- `--kind VALUE`: The filter whose accepted values to list. One of `company`, `family`, `level_band`, `track`, `workplace_type`, `domain`, `location`.
+- `--kind VALUE` (required): The filter whose accepted values to list. One of `company`, `family`, `level_band`, `track`, `workplace_type`, `domain`, `location`.
 - `--limit LIMIT`: Values on one page. Default 100.
 - `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
 

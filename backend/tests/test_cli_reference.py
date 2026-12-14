@@ -8,9 +8,11 @@ operation the client ships a command of its own.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from scripts import gen_cli_reference as gen
+from tracker.agents.operations.outcomes import OUTCOMES
 from tracker.cli import main as cli
 
 #: The document the reference lives in.
@@ -59,10 +61,29 @@ def test_a_reference_naming_an_operation_twice_or_under_another_command_is_caugh
     assert gen.missing_operations(current, ["steps.add", "steps.done"]) == []
 
 
-def test_each_access_label_is_the_one_settings_shows():
+def test_each_access_label_is_a_message_of_the_settings_copy():
     copy = gen.messages()
     for message in (*gen.CATEGORY_MESSAGES.values(), *gen.GROUP_MESSAGES.values()):
         assert message in copy, f"{message} is not a plain message in {gen.COPY}"
     reference = gen.render()
     assert "**Tuning the radar**" in reference
     assert "| Tracking progress | `pursuits patch`, `pursuits save`," in reference
+
+
+def test_the_exit_statuses_are_the_ones_the_help_lists():
+    listed = re.search(r"Exit status: (.*?)\.\n", cli.EPILOG, flags=re.DOTALL)
+    assert listed is not None
+    statuses = {int(status) for status in re.findall(r"(\d+) ", listed.group(1))}
+    assert statuses == set(gen.EXIT_MEANINGS)
+    assert {result.exit_status for result in OUTCOMES.values()} <= statuses
+
+
+def test_a_command_says_which_options_it_cannot_run_without():
+    reference = gen.render()
+    steps = reference.split("#### `roleband steps add`\n", 1)[1].split("#### ", 1)[0]
+    assert "roleband steps add OPPORTUNITY_ID --if-revision IF_REVISION --text TEXT [options]" in steps
+    assert "- `--text TEXT` (required): " in steps
+    assert "- `--due DUE`: " in steps
+    export = reference.split("#### `roleband tools export`\n", 1)[1].split("#### ", 1)[0]
+    assert "roleband tools export --dialect VALUE [options]" in export
+    assert "- `--tier VALUE`: " in export
