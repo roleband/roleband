@@ -51,6 +51,8 @@ import {
   PluginRunView,
   PluginRobots,
   PluginView,
+  PicksScopeRead,
+  PicksScopeView,
   PicksState,
   PluginsResponse,
   ReferenceView,
@@ -1465,6 +1467,41 @@ export function picksStateFixture(overrides: Partial<PicksState> = {}): PicksSta
     setup: picksSetupFixture(),
     reading: null,
     ...overrides,
+  };
+}
+
+/** `GET /api/picks/scope` as the engine answers it after setup: the Board of
+ *  a real setup run (director+ and principal product and program managers in
+ *  Silicon Valley) copied and stored, every work mode, four open roles; the
+ *  kinds and places a change can name, in the taxonomy's order. */
+export function picksScopeFixture(overrides: Partial<PicksScopeView> = {}): PicksScopeRead {
+  return {
+    scope: {
+      source: "copied_from_board",
+      copied_at: "2026-12-10T09:00:00Z",
+      changed_at: null,
+      revision: 1,
+      filters: {
+        roles: [{ track: "product_program", families: ["product_management", "program_management"] }],
+        levels: ["principal", "director_plus", "unstated"],
+        places: ["silicon_valley"],
+        work_modes: null,
+      },
+      copied_along: { excepted_places: [], domains: [], excluded_domains: [] },
+      board_differs: [],
+      counts: { open_roles: 4, expected_per_day: 2, daily_cap: 1000, over_daily_cap: false, not_collected: 0 },
+      ...overrides,
+    },
+    kinds: [
+      { track: "management", families: ["design_ux", "engineering_management", "software_engineering"] },
+      { track: "product_program", families: ["product_management", "program_management", "technical_program_management"] },
+    ],
+    places: [
+      { slug: "silicon_valley", display: "Silicon Valley", kind: "metro" },
+      { slug: "new_york", display: "New York", kind: "metro" },
+      { slug: "uk", display: "United Kingdom", kind: "country" },
+      { slug: "united_states", display: "United States", kind: "country" },
+    ],
   };
 }
 

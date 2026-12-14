@@ -1,11 +1,11 @@
 /* Settings › AI: the Top picks card. Drawn only once Top picks is set up; it
    pauses and resumes the checks, says which assistant checks and when it last
-   did, shows what the person is looking for, bounds the reading a day, and
-   removes what the person gave, asking first. */
+   did, shows what the person is looking for, changes where the checks look,
+   bounds the reading a day, and removes what the person gave, asking first. */
 
 import AxeBuilder from "@axe-core/playwright";
-import type { PicksState } from "../../src/api";
-import { picksStateFixture } from "../../src/test/fixtures";
+import type { PicksScopeInput, PicksScopeResult, PicksScopeView, PicksState } from "../../src/api";
+import { picksScopeFixture, picksStateFixture } from "../../src/test/fixtures";
 import { msg } from "../../src/test/msg";
 import { expect, mockApi, mockGet, test, type Page } from "./fixtures";
 import { expectFullyVisible, laidOut, overlapping } from "./geometry";
@@ -209,6 +209,7 @@ for (const width of [1440, 2000]) {
     expect(widths.scroll).toBeLessThanOrEqual(widths.client);
     for (const control of [
       card.getByRole("button", { name: msg("shared-copy-text", { text: msg("ai-top-picks-card-sentence") }) }),
+      card.getByRole("button", { name: msg("ai-top-picks-card-scope-edit") }),
       card.getByLabel(msg("ai-top-picks-card-limit")),
       card.getByRole("button", { name: msg("ai-top-picks-card-remove") }),
     ]) {
@@ -236,6 +237,7 @@ for (const theme of ["light", "dark"] as const) {
     const stops = [
       toggle,
       card.getByRole("button", { name: msg("shared-copy-text", { text: msg("ai-top-picks-card-sentence") }) }),
+      card.getByRole("button", { name: msg("ai-top-picks-card-scope-edit") }),
       field,
       card.getByRole("button", { name: msg("ai-top-picks-card-remove") }),
     ];
@@ -282,4 +284,141 @@ for (const theme of ["light", "dark"] as const) {
       .map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join("; ")}`);
     expect(inDialog).toEqual([]);
   });
+
+  test(`where the checks look, and its dialog, meet contrast and naming rules (${theme})`, async ({ page }) => {
+    await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
+    await openScope(page);
+    const dialog = await openEditor(page);
+    // Every family of one kind on show, and a place search with its results.
+    await dialog.getByRole("button", { name: msg("ai-top-picks-scope-kind-more", { kind: msg("vocab-track-management") }) }).click();
+    await dialog.getByRole("searchbox", { name: msg("ai-top-picks-scope-place-search") }).fill("United");
+    await expect(dialog.getByRole("button", { name: "United States" })).toBeVisible();
+    await expect.poll(() => dialog.evaluate((el) => el.getAnimations({ subtree: true }).every((one) => one.playState === "finished"))).toBe(true);
+    const inDialog = (await new AxeBuilder({ page }).include("[role='dialog']").analyze()).violations
+      .filter((v) => v.impact === "serious" || v.impact === "critical")
+      .map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join("; ")}`);
+    expect(inDialog).toEqual([]);
+  });
 }
+
+/** The scope as the engine answers it once a change is applied: open roles
+ *  and new ones a day as `counts` says. */
+const scopeAfter = (counts: Partial<PicksScopeView["counts"]>, over: Partial<PicksScopeView> = {}): PicksScopeView => {
+  const stored = picksScopeFixture().scope;
+  return { ...stored, ...over, counts: { ...stored.counts, ...counts } };
+};
+
+/** Settings › AI with Top picks set up and its scope stored; every change is
+ *  recorded. A dry run answers `counted`, a save answers `counted` saved with
+ *  `undo`, and the undo puts the stored scope back. */
+async function openScope(page: Page, { counted = scopeAfter({ open_roles: 7 }), undo }: {
+  counted?: PicksScopeView;
+  undo?: Omit<PicksScopeInput, "dry_run">;
+} = {}) {
+  const changes: PicksScopeInput[] = [];
+  let current = picksScopeFixture();
+  await mockGet(page, "/api/picks/scope", (route) => route.fulfill({ json: current }));
+  await mockApi(page, "PATCH", "/api/picks/scope", (route) => {
+    const change = route.request().postDataJSON() as PicksScopeInput;
+    changes.push(change);
+    const undoing = undo !== undefined && change.if_revision === undo.if_revision && !change.dry_run;
+    const scope = undoing ? scopeAfter({}, { revision: 3 }) : counted;
+    const answer: PicksScopeResult = {
+      saved: !change.dry_run,
+      changed: ["levels"],
+      scope,
+      before: current.scope.counts,
+      more_open_roles: scope.counts.open_roles - current.scope.counts.open_roles,
+      undo: !change.dry_run && !undoing && undo ? { operation: "picks.scope.patch", arguments: undo } : null,
+    };
+    if (!change.dry_run) current = { ...current, scope };
+    return route.fulfill({ json: answer });
+  });
+  await openWith(page, setUp());
+  return { changes };
+}
+
+async function openEditor(page: Page) {
+  const row = page.getByRole("group", { name: msg("ai-top-picks-card-scope") });
+  await row.getByRole("button", { name: msg("ai-top-picks-card-scope-edit") }).click();
+  const dialog = page.getByRole("dialog", { name: msg("ai-top-picks-card-scope") });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+test("where the checks look lists the stored scope under the brief, before the daily limit", async ({ page }) => {
+  await openScope(page);
+  const card = picksCard(page);
+  const row = card.getByRole("group", { name: msg("ai-top-picks-card-scope") });
+
+  await expect(row).toContainText(msg("taxonomy-place-silicon-valley"));
+  await expect(row).toContainText(msg("ai-top-picks-card-scope-count", { count: 4 }));
+  const scope = await row.boundingBox();
+  const brief = await card.getByText(BRIEF).boundingBox();
+  const limit = await card.getByLabel(msg("ai-top-picks-card-limit")).boundingBox();
+  expect(brief!.y).toBeLessThan(scope!.y);
+  expect(scope!.y).toBeLessThan(limit!.y);
+});
+
+test("a scope wider than the Radar is counted before Save, saved with one write, and undone from the toast", async ({ page }) => {
+  const undo: Omit<PicksScopeInput, "dry_run"> = { if_revision: 2, remove_levels: ["senior"], remove_places: ["new_york"] };
+  const { changes } = await openScope(page, { counted: scopeAfter({ open_roles: 7 }, { revision: 2 }), undo });
+  const dialog = await openEditor(page);
+  const save = dialog.getByRole("button", { name: msg("ai-aim-line-save") });
+  await expect(save).toBeDisabled();
+
+  await dialog.getByRole("checkbox", { name: msg("taxonomy-band-senior") }).check();
+  await dialog.getByRole("searchbox", { name: msg("ai-top-picks-scope-place-search") }).fill(msg("taxonomy-place-new-york").slice(0, 3));
+  await dialog.getByRole("button", { name: msg("taxonomy-place-new-york") }).click();
+  await expect(dialog.getByText(msg("ai-top-picks-scope-counts", { count: 7, change: 3, direction: "more" }))).toBeVisible();
+  expect(changes.every((change) => change.dry_run)).toBe(true);
+  expect(changes.at(-1)).toEqual({ if_revision: 1, dry_run: true, add_levels: ["senior"], add_places: ["new_york"] });
+
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  expect(changes.filter((change) => !change.dry_run)).toEqual([
+    { if_revision: 1, dry_run: false, add_levels: ["senior"], add_places: ["new_york"] },
+  ]);
+  const row = picksCard(page).getByRole("group", { name: msg("ai-top-picks-card-scope") });
+  await expect(row).toContainText(msg("ai-top-picks-card-scope-count", { count: 7 }));
+
+  await page.getByRole("button", { name: msg("common-undo") }).click();
+  await expect(page.getByText(msg("ai-top-picks-scope-undone"))).toBeVisible();
+  expect(changes.at(-1)).toEqual({ ...undo, dry_run: false });
+  await expect(row).toContainText(msg("ai-top-picks-card-scope-count", { count: 4 }));
+});
+
+test("a filter left empty blocks Save with its reason, and nothing is sent", async ({ page }) => {
+  const { changes } = await openScope(page);
+  const dialog = await openEditor(page);
+
+  await dialog.getByRole("button", { name: msg("ai-top-picks-scope-place-remove", { place: msg("taxonomy-place-silicon-valley") }) }).click();
+  await expect(dialog.getByText(msg("ai-top-picks-scope-empty", { filter: "places" }))).toBeVisible();
+  await expect(dialog.getByRole("button", { name: msg("ai-aim-line-save") })).toBeDisabled();
+  // Long enough for a count to have been asked, had one been.
+  await page.waitForTimeout(600);
+  expect(changes).toEqual([]);
+
+  // Cancel keeps the stored scope.
+  await dialog.getByRole("button", { name: msg("ai-aim-line-cancel") }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(picksCard(page).getByRole("group", { name: msg("ai-top-picks-card-scope") })).toContainText(msg("taxonomy-place-silicon-valley"));
+});
+
+test("the scope dialog fits a 1440 window with every kind open, and scrolls inside itself", async ({ page, isMobile }) => {
+  test.skip(isMobile, "Settings is a desktop screen");
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await openScope(page);
+  const dialog = await openEditor(page);
+  for (const kind of [msg("vocab-track-management"), msg("vocab-track-product-program")]) {
+    const more = dialog.getByRole("button", { name: msg("ai-top-picks-scope-kind-more", { kind }) });
+    if ((await more.getAttribute("aria-expanded")) === "false") await more.click();
+  }
+  const save = dialog.getByRole("button", { name: msg("ai-aim-line-save") });
+  await save.scrollIntoViewIfNeeded();
+  await expectFullyVisible(save, "Save");
+  const form = dialog.locator(".intel-scope-form");
+  const widths = await form.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+  expect(widths.scroll).toBeLessThanOrEqual(widths.client);
+  expect(overlapping(await laidOut(form, ".intel-scope-choice"))).toEqual([]);
+});

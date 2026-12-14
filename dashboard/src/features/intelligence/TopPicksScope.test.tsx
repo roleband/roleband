@@ -1,0 +1,213 @@
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api, type PicksScopeInput, type PicksScopeResult, type PicksScopeView } from "../../api";
+import { ApiError } from "../../api/transport";
+import { picksScopeFixture } from "../../test/fixtures";
+import { msg } from "../../test/msg";
+import { ToastProvider } from "../../ui";
+import { TopPicksScopeRow } from "./TopPicksScope";
+
+vi.mock("../../api", () => ({
+  api: {
+    picksScope: vi.fn(),
+    changePicksScope: vi.fn(),
+  },
+}));
+
+const mocked = vi.mocked(api);
+const STORED = picksScopeFixture().scope;
+
+/** The scope after a change, as the engine answers it. */
+function after(overrides: Partial<PicksScopeView>): PicksScopeView {
+  return { ...STORED, ...overrides, counts: { ...STORED.counts, ...overrides.counts } };
+}
+
+function answer(scope: PicksScopeView, { saved = false, undo = null as Omit<PicksScopeInput, "dry_run"> | null } = {}): PicksScopeResult {
+  return {
+    saved,
+    changed: ["levels"],
+    scope,
+    before: STORED.counts,
+    more_open_roles: scope.counts.open_roles - STORED.counts.open_roles,
+    undo: undo && { operation: "picks.scope.patch", arguments: undo },
+  };
+}
+
+function mount() {
+  return render(
+    <ToastProvider>
+      <TopPicksScopeRow />
+    </ToastProvider>,
+  );
+}
+
+async function row() {
+  mount();
+  return screen.findByRole("group", { name: msg("ai-top-picks-card-scope") });
+}
+
+async function editor() {
+  const user = userEvent.setup();
+  await user.click(within(await row()).getByRole("button", { name: msg("ai-top-picks-card-scope-edit") }));
+  return { user, dialog: await screen.findByRole("dialog", { name: msg("ai-top-picks-card-scope") }) };
+}
+
+const save = (dialog: HTMLElement) => within(dialog).getByRole("button", { name: msg("ai-aim-line-save") });
+const box = (dialog: HTMLElement, name: string) => within(dialog).getByRole("checkbox", { name });
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocked.picksScope.mockResolvedValue(picksScopeFixture());
+});
+
+afterEach(cleanup);
+
+describe("TopPicksScopeRow: where the checks look", () => {
+  it("lists each filter in words, with the open roles it lets through", async () => {
+    const group = await row();
+
+    expect(group).toHaveTextContent(msg("ai-top-picks-card-scope-roles"));
+    expect(group).toHaveTextContent(msg("taxonomy-place-silicon-valley"));
+    expect(group).toHaveTextContent(msg("ai-top-picks-card-scope-modes-any"));
+    expect(group).toHaveTextContent(msg("ai-top-picks-card-scope-count", { count: 4 }));
+    expect(group).not.toHaveTextContent(msg("ai-top-picks-card-scope-follows"));
+    expect(group).not.toHaveTextContent(msg("ai-top-picks-card-scope-differs"));
+  });
+
+  it("says it follows the Radar while nothing is stored, and when it differs from it", async () => {
+    mocked.picksScope.mockResolvedValueOnce(picksScopeFixture({ source: "board", revision: 0 }));
+    const following = await row();
+    expect(following).toHaveTextContent(msg("ai-top-picks-card-scope-follows"));
+    cleanup();
+
+    mocked.picksScope.mockResolvedValueOnce(picksScopeFixture({ board_differs: ["places"] }));
+    expect(await row()).toHaveTextContent(msg("ai-top-picks-card-scope-differs"));
+  });
+
+  it("offers Retry when the scope cannot be read", async () => {
+    mocked.picksScope.mockRejectedValueOnce(new ApiError("down", 503));
+    mount();
+
+    expect(await screen.findByText(msg("ai-top-picks-card-scope-load-failed"))).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: msg("ai-top-picks-card-scope-edit") })).not.toBeInTheDocument();
+  });
+});
+
+describe("TopPicksScopeRow: changing where the checks look", () => {
+  it("opens on the stored values and sends nothing until one changes", async () => {
+    const { dialog } = await editor();
+
+    expect(box(dialog, msg("taxonomy-band-principal"))).toBeChecked();
+    expect(box(dialog, msg("taxonomy-band-senior"))).not.toBeChecked();
+    expect(within(dialog).getByText(msg("taxonomy-place-silicon-valley"))).toBeInTheDocument();
+    expect(save(dialog)).toBeDisabled();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(mocked.changePicksScope).not.toHaveBeenCalled();
+  });
+
+  it("counts a scope wider than the Radar with a dry run, then saves it and offers Undo", async () => {
+    const wider = after({ revision: 2, counts: { ...STORED.counts, open_roles: 7, expected_per_day: 3 } });
+    const undo: Omit<PicksScopeInput, "dry_run"> = { if_revision: 2, remove_levels: ["senior"], remove_places: ["new_york"] };
+    // Every dry run counts the wider scope; the save answers its undo, and
+    // the undo puts the stored scope back.
+    mocked.changePicksScope.mockImplementation(async (change) => {
+      if (change.dry_run) return answer(wider);
+      if (change.add_levels) return answer(wider, { saved: true, undo });
+      return answer(after({ revision: 3 }), { saved: true });
+    });
+    const { user, dialog } = await editor();
+
+    await user.click(box(dialog, msg("taxonomy-band-senior")));
+    await user.type(within(dialog).getByRole("searchbox", { name: msg("ai-top-picks-scope-place-search") }), "New");
+    await user.click(within(dialog).getByRole("button", { name: msg("taxonomy-place-new-york") }));
+
+    expect(await within(dialog).findByText(msg("ai-top-picks-scope-counts", { count: 7, change: 3, direction: "more" })))
+      .toBeInTheDocument();
+    expect(mocked.changePicksScope).toHaveBeenLastCalledWith({
+      if_revision: 1, dry_run: true, add_levels: ["senior"], add_places: ["new_york"],
+    });
+
+    await user.click(save(dialog));
+
+    expect(mocked.changePicksScope).toHaveBeenLastCalledWith({
+      if_revision: 1, dry_run: false, add_levels: ["senior"], add_places: ["new_york"],
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(await screen.findByText(msg("ai-top-picks-scope-saved"))).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: msg("ai-top-picks-card-scope") }))
+      .toHaveTextContent(msg("ai-top-picks-card-scope-count", { count: 7 }));
+
+    await user.click(screen.getByRole("button", { name: msg("common-undo") }));
+
+    expect(mocked.changePicksScope).toHaveBeenLastCalledWith({ ...undo, dry_run: false });
+    expect(await screen.findByText(msg("ai-top-picks-scope-undone"))).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: msg("ai-top-picks-card-scope") }))
+      .toHaveTextContent(msg("ai-top-picks-card-scope-count", { count: 4 }));
+  });
+
+  it("says when a change brings more new roles a day than the checks read", async () => {
+    const flood = after({ counts: { ...STORED.counts, open_roles: 900, expected_per_day: 1400, over_daily_cap: true } });
+    mocked.changePicksScope.mockResolvedValue(answer(flood));
+    const { user, dialog } = await editor();
+
+    await user.click(box(dialog, msg("taxonomy-band-senior")));
+
+    expect(await within(dialog).findByText(msg("ai-top-picks-scope-over-limit", { perDay: 1400, cap: 1000 })))
+      .toBeInTheDocument();
+  });
+
+  it("blocks Save and sends nothing while a filter is left with nothing chosen", async () => {
+    const { user, dialog } = await editor();
+
+    await user.click(within(dialog).getByRole("button", { name: msg("ai-top-picks-scope-place-remove", { place: msg("taxonomy-place-silicon-valley") }) }));
+
+    expect(within(dialog).getByText(msg("ai-top-picks-scope-empty", { filter: "places" }))).toBeInTheDocument();
+    expect(save(dialog)).toBeDisabled();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(mocked.changePicksScope).not.toHaveBeenCalled();
+  });
+
+  it("counts an unknown level alone as no level", async () => {
+    const { user, dialog } = await editor();
+
+    await user.click(box(dialog, msg("taxonomy-band-principal")));
+    await user.click(box(dialog, msg("taxonomy-band-director-plus")));
+
+    expect(box(dialog, msg("taxonomy-level-not-placed"))).toBeChecked();
+    expect(within(dialog).getByText(msg("ai-top-picks-scope-empty", { filter: "levels" }))).toBeInTheDocument();
+    expect(save(dialog)).toBeDisabled();
+  });
+
+  it("reloads the values when they changed elsewhere, and keeps the dialog open on them", async () => {
+    mocked.changePicksScope.mockRejectedValue(new ApiError("moved", 409, "picks-scope-moved", { current: 2 }));
+    const moved = picksScopeFixture({ revision: 2, filters: { ...STORED.filters, levels: ["senior", "unstated"] } });
+    const { user, dialog } = await editor();
+    mocked.picksScope.mockResolvedValue(moved);
+
+    await user.click(box(dialog, msg("taxonomy-band-staff")));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(msg("error-picks-scope-moved"));
+    await waitFor(() => expect(box(dialog, msg("taxonomy-band-senior"))).toBeChecked());
+    expect(box(dialog, msg("taxonomy-band-staff"))).not.toBeChecked();
+    expect(box(dialog, msg("taxonomy-band-principal"))).not.toBeChecked();
+  });
+
+  it("says why the engine refused a save, and keeps the draft", async () => {
+    const wider = after({ counts: { ...STORED.counts, open_roles: 6 } });
+    mocked.changePicksScope.mockImplementation(async (change) => {
+      if (change.dry_run) return answer(wider);
+      throw new ApiError("refused", 422, "picks-scope-refused", { reason: "empty_filter" });
+    });
+    const { user, dialog } = await editor();
+
+    await user.click(box(dialog, msg("taxonomy-band-senior")));
+    await within(dialog).findByText(msg("ai-top-picks-scope-counts", { count: 6, change: 2, direction: "more" }));
+    await user.click(save(dialog));
+
+    expect(await within(dialog).findByRole("alert"))
+      .toHaveTextContent(msg("error-picks-scope-refused", { reason: "empty_filter" }));
+    expect(box(dialog, msg("taxonomy-band-senior"))).toBeChecked();
+    expect(save(dialog)).toBeEnabled();
+  });
+});

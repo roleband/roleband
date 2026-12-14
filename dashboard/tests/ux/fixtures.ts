@@ -1,4 +1,10 @@
-import { agentAccessFixture, firstSetupStateFixture, picksStateFixture, usageStateFixture } from "../../src/test/fixtures";
+import {
+  agentAccessFixture,
+  firstSetupStateFixture,
+  picksScopeFixture,
+  picksStateFixture,
+  usageStateFixture,
+} from "../../src/test/fixtures";
 import { test as base, expect } from "@playwright/test";
 import type { BrowserContext, Page, Request } from "@playwright/test";
 
@@ -122,6 +128,12 @@ export const test = base.extend<{ apiGuard: void }>({
     await context.route("/api/picks/opened", (route) =>
       route.request().method() === "POST"
         ? route.fulfill({ json: picksStateFixture() })
+        : route.fallback());
+    /* Where its checks look, which the Settings card reads once it is set
+       up: the Board's copy. A spec that changes it routes its own. */
+    await context.route("/api/picks/scope", (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({ json: picksScopeFixture() })
         : route.fallback());
     /* Its onboarding reads which assistants are connected: none, with
        assistant apps not yet allowed. A spec about access routes its own. */

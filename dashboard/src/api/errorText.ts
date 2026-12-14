@@ -69,6 +69,8 @@ import {
   errorCommentNotYours,
   errorApplicationUnderWay,
   errorNotesMoved,
+  errorPicksScopeMoved,
+  errorPicksScopeRefused,
   errorCvNotFound,
   errorCvRefused,
   errorCvHeld,
@@ -160,6 +162,8 @@ const BY_CODE: Record<ErrorCode, (params: ErrorParams) => string> = {
   "comment-not-yours": () => errorCommentNotYours(),
   "application-under-way": () => errorApplicationUnderWay(),
   "notes-moved": () => errorNotesMoved(),
+  "picks-scope-moved": () => errorPicksScopeMoved(),
+  "picks-scope-refused": (params) => errorPicksScopeRefused({ reason: String(params.reason ?? "") }),
   aborted: () => errorGeneric(),
   unknown: () => errorGeneric(),
 };

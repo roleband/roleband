@@ -459,6 +459,9 @@ export type PicksRouteContract = [
   Expect<Equals<Returns<typeof api.setPicksMode>, Ok<"set_picks_mode_api_picks_mode_put">>>,
   Expect<Equals<Returns<typeof api.setPicksDailyLimit>, Ok<"set_picks_mode_api_picks_mode_put">>>,
   Expect<Equals<Returns<typeof api.removePicksSetup>, Ok<"remove_picks_setup_api_picks_setup_delete">>>,
+  Expect<Equals<Returns<typeof api.picksScope>, Ok<"picks_scope_view_api_picks_scope_get">>>,
+  Expect<Equals<Returns<typeof api.changePicksScope>, Ok<"change_picks_scope_api_picks_scope_patch">>>,
+  Expect<Equals<Parameters<typeof api.changePicksScope>[0], Sends<"change_picks_scope_api_picks_scope_patch">>>,
 ];
 
 export type StatisticsRouteContract = [

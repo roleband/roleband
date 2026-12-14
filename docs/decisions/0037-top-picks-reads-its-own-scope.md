@@ -41,6 +41,11 @@ changes a filter, the assistant also has to say how many roles it hides.
   back, and the Activity screen lists the values before and after. Undoing a
   scope's first change restores its values but leaves it a stored copy: it
   does not follow the Board again.
+  The person makes the same change in the app's Top picks settings
+  (`PATCH /api/picks/scope`), with the same dry run, refusals and undo. That
+  route is the app's, like its other Top picks routes: the assistant's switches
+  do not gate it and Activity lists nothing for it, since the person sees the
+  change where they made it.
 - **The engine counts; the assistant presents.** `picks.preflight` compares
   the brief with the scope, the followed companies and the open roles, and
   answers typed issues with exact counts and ready dry-run fixes. A scope that

@@ -158,7 +158,7 @@ test("assistant apps with choices held back, and what apps get, say only the cat
 });
 
 // What the person looks for and the schedule are the assistant's words, marked as such.
-test("the Top picks load failure, card and Remove question say only the catalog's words", async ({ page }) => {
+test("the Top picks load failure, card, Remove question and scope dialog say only the catalog's words", async ({ page }) => {
   await bootPseudo(page);
   await installSettingsRoutes(page);
   let available = false;
@@ -182,6 +182,16 @@ test("the Top picks load failure, card and Remove question say only the catalog'
   await card.locator(".ui-btn-danger").click();
   await expect(page.getByRole("dialog")).toBeVisible();
   expect(await unbracketed(page, "[role='dialog']"), "the Remove question").toEqual([]);
+  await page.getByRole("dialog").locator(".ledger-form-actions .ui-btn:not(.ui-btn-danger)").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // Where the checks look, with one kind's families open and a filter emptied.
+  await card.locator(".intel-scope-row > .ui-btn").click();
+  const scope = page.getByRole("dialog");
+  await scope.locator(".intel-scope-more").first().click();
+  await scope.locator(".intel-scope-place-remove").first().click();
+  await expect(scope.locator(".intel-picks-field-note")).toHaveText(/⟦/);
+  expect(await unbracketed(page, "[role='dialog']"), "where the checks look").toEqual([]);
 });
 
 /* The states a populated fixture never shows: nothing to list, a surface laid
