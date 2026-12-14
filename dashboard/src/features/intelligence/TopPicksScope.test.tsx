@@ -215,4 +215,32 @@ describe("TopPicksScopeRow: changing where the checks look", () => {
     expect(box(dialog, msg("taxonomy-band-senior"))).toBeChecked();
     expect(save(dialog)).toBeEnabled();
   });
+
+  it("holds every field while a save is out, and gives them back when it fails", async () => {
+    const wider = after({ counts: { ...STORED.counts, open_roles: 6 } });
+    let fail!: (reason: unknown) => void;
+    mocked.changePicksScope.mockImplementation((change) => change.dry_run
+      ? Promise.resolve(answer(wider))
+      : new Promise((_, reject) => { fail = reject; }));
+    const { user, dialog } = await editor();
+
+    await user.click(box(dialog, msg("taxonomy-band-senior")));
+    await within(dialog).findByText(msg("ai-top-picks-scope-counts", { count: 6, change: 2, direction: "more" }));
+    await user.click(save(dialog));
+
+    const remove = within(dialog).getByRole("button", { name: msg("ai-top-picks-scope-place-remove", { place: msg("taxonomy-place-silicon-valley") }) });
+    const search = within(dialog).getByRole("searchbox", { name: msg("ai-top-picks-scope-place-search") });
+    for (const field of [box(dialog, msg("taxonomy-band-staff")), box(dialog, msg("vocab-track-management")), remove, search]) {
+      expect(field).toBeDisabled();
+    }
+    await user.click(box(dialog, msg("taxonomy-band-staff")));
+    expect(box(dialog, msg("taxonomy-band-staff"))).not.toBeChecked();
+
+    fail(new ApiError("refused", 422, "picks-scope-refused", { reason: "other" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(msg("error-picks-scope-refused", { reason: "other" }));
+    expect(box(dialog, msg("taxonomy-band-staff"))).toBeEnabled();
+    expect(remove).toBeEnabled();
+    expect(search).toBeEnabled();
+  });
 });

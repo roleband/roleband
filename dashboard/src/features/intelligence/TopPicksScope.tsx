@@ -261,26 +261,29 @@ function ScopeDialog({ read, onCancel, onSaved, onMoved }: {
       <div className="ledger-form intel-scope-form">
         <h3>{aiTopPicksCardScope()}</h3>
         <p className="intel-picks-row-note">{aiTopPicksScopeIntro()}</p>
-        <RolesField read={read} draft={draft} onChange={edit} empty={empty} />
-        <ChoicesField
-          name={aiTopPicksCardScopeLevels()}
-          filter="levels"
-          values={[...BAND_ORDER, UNSTATED]}
-          label={levelName}
-          chosen={draft.levels}
-          onChange={(value, on) => edit((d) => toggled(d, "levels", value, on))}
-          empty={empty}
-        />
-        <PlacesField read={read} draft={draft} onChange={edit} empty={empty} />
-        <ChoicesField
-          name={aiTopPicksCardScopeModes()}
-          filter="work_modes"
-          values={[...WORK_MODES]}
-          label={modeName}
-          chosen={draft.modes}
-          onChange={(value, on) => edit((d) => toggled(d, "modes", value, on))}
-          empty={empty}
-        />
+        {/* Held while a save is out: an edit made then would close unsaved. */}
+        <fieldset className="intel-scope-fields" disabled={busy}>
+          <RolesField read={read} draft={draft} onChange={edit} empty={empty} />
+          <ChoicesField
+            name={aiTopPicksCardScopeLevels()}
+            filter="levels"
+            values={[...BAND_ORDER, UNSTATED]}
+            label={levelName}
+            chosen={draft.levels}
+            onChange={(value, on) => edit((d) => toggled(d, "levels", value, on))}
+            empty={empty}
+          />
+          <PlacesField read={read} draft={draft} onChange={edit} empty={empty} />
+          <ChoicesField
+            name={aiTopPicksCardScopeModes()}
+            filter="work_modes"
+            values={[...WORK_MODES]}
+            label={modeName}
+            chosen={draft.modes}
+            onChange={(value, on) => edit((d) => toggled(d, "modes", value, on))}
+            empty={empty}
+          />
+        </fieldset>
         <Counts counted={counted} />
         {error && (
           <p className="ledger-form-error" role="alert">{errorText(error.cause, error.fallback?.())}</p>

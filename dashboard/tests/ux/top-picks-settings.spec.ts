@@ -9,6 +9,7 @@ import { picksScopeFixture, picksStateFixture } from "../../src/test/fixtures";
 import { msg } from "../../src/test/msg";
 import { expect, mockApi, mockGet, test, type Page } from "./fixtures";
 import { expectFullyVisible, laidOut, overlapping } from "./geometry";
+import { expectOnTop, pointAndClick } from "./paint";
 import { installSettingsRoutes } from "./settingsHarness";
 import { healthyState } from "./topPicksHarness";
 
@@ -338,11 +339,17 @@ async function openScope(page: Page, { counted = scopeAfter({ open_roles: 7 }), 
   return { changes };
 }
 
+/** Change, pointed at where it paints; the dialog opens with its heading
+ *  painted on top, so no layer of the page covers it. */
 async function openEditor(page: Page) {
   const row = page.getByRole("group", { name: msg("ai-top-picks-card-scope") });
-  await row.getByRole("button", { name: msg("ai-top-picks-card-scope-edit") }).click();
+  const change = row.getByRole("button", { name: msg("ai-top-picks-card-scope-edit") });
+  await change.scrollIntoViewIfNeeded();
+  await expectOnTop(change, "Change");
+  await pointAndClick(page, change);
   const dialog = page.getByRole("dialog", { name: msg("ai-top-picks-card-scope") });
   await expect(dialog).toBeVisible();
+  await expectOnTop(dialog.getByRole("heading", { name: msg("ai-top-picks-card-scope") }), "the dialog's heading");
   return dialog;
 }
 

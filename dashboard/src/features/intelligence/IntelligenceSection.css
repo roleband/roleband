@@ -1274,7 +1274,12 @@
 }
 
 /* The dialog that changes it: one fieldset a filter, its choices wrapped in
-   rows; the dialog itself scrolls past the window's height. */
+   rows; the dialog itself scrolls past the window's height. The fieldset
+   around them only holds them while a save is out, and draws nothing. */
+.intel-scope-fields {
+  display: contents;
+}
+
 .intel-scope-group {
   display: grid;
   gap: var(--app-space-2);
