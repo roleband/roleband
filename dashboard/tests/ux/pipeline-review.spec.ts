@@ -38,6 +38,8 @@ test("the funnel lists every stage, keeps the one nobody reached at zero, and sa
   // Reached from another of Insights' tabs, by a pointer on the tab itself.
   await page.goto("/statistics/overview");
   const pipeline = page.getByRole("tab", { name: msg("shell-tab-insights-pipeline") });
+  // A phone's tab strip scrolls: the last tab is brought into it first.
+  await pipeline.scrollIntoViewIfNeeded();
   await expectOnTop(pipeline, "the Pipeline tab");
   await pointAndClick(page, pipeline);
   await expect(page).toHaveURL(/\/statistics\/pipeline$/);
