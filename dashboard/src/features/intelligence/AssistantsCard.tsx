@@ -13,8 +13,9 @@
 // Each card is one row: the app, what the engine knows of it
 // (`AgentAppState`: what the app's own settings say, and its most recent
 // call), and two buttons that each do one thing. The connection button shows
-// the command (Connect, Update, or Connected for a reconnect); the gear sets
-// what the app gets.
+// the command (Connect, Update, or Connected for a reconnect), or Allow while
+// the app's new credential waits for the person (docs/decisions/0048); the
+// gear sets what the app gets, and holds Revoke for the app's credential.
 import { errorText } from "../../api/errorText";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -41,6 +42,7 @@ import {
   aiAccessDialogAppTitle,
   aiAccessDialogTitle,
   aiAssistantsCardAllApps,
+  aiAssistantsCardAllow,
   aiAssistantsCardAnthropic,
   aiAssistantsCardAppState,
   aiAssistantsCardAssistantApps,
@@ -55,6 +57,7 @@ import {
   aiAssistantsCardConnectAnotherApp,
   aiAssistantsCardConnectClaudeCode,
   aiAssistantsCardConnected,
+  aiAssistantsCardCredentialState,
   aiAssistantsCardConnectTheCodexApp,
   aiAssistantsCardCopy,
   aiAssistantsCardActivity,
@@ -114,9 +117,18 @@ type AppState = AgentAccessState["apps"][number];
 function tileView(app: App, state: AppState | undefined, now: number): {
   line: string;
   done: boolean;
-  step: "connect" | "update" | null;
+  step: "connect" | "update" | "allow" | null;
 } {
   const service = APPS[app].service;
+  // A credential that does not work outranks what the files say: the app's
+  // calls are refused until the person allows it, or connects it again.
+  const credential = state?.credential ?? null;
+  if (credential && (credential.state === "pending" || credential.waiting)) {
+    return { line: aiAssistantsCardCredentialState({ state: "pending", service }), done: false, step: "allow" };
+  }
+  if (credential?.state === "revoked") {
+    return { line: aiAssistantsCardCredentialState({ state: "revoked", service }), done: false, step: "connect" };
+  }
   const age = state?.last_call_at
     ? ageLabel(Math.max(0, now - Date.parse(state.last_call_at)) / 3_600_000)
     : null;
@@ -252,6 +264,15 @@ export function AssistantsCard() {
   const connect = (next: boolean) => save(() => api.setAgentAccess({ enabled: next, allow_writes: next }));
   const customize = (choices: AgentAccessChoices) => save(() => api.patchAgentAccess(choices));
   const customizeApp = (app: App) => (choices: AppAccessChoices) => save(() => api.patchAppAccess(app, choices));
+  // Refused only when the app's access changed since the card read it, so the
+  // card reads it again and the error stands beside what is true now.
+  const credentialSave = (write: () => Promise<AgentAccessState>) =>
+    save(() => write().catch(async (e: unknown) => {
+      await read().catch(() => undefined);
+      throw e;
+    }));
+  const allowApp = (app: Exclude<App, "other">) => credentialSave(() => api.allowAppCredential(app));
+  const revokeApp = (app: Exclude<App, "other">) => credentialSave(() => api.revokeAppCredential(app));
 
   // A link to connect lands on the switch while it is off, then on the app it
   // names, or else the first app still to connect; a link to choose what apps
@@ -330,16 +351,18 @@ export function AssistantsCard() {
                   ) : (
                     <Button
                       className={`intel-connect${connected ? " is-connected" : " ui-btn-strong"}`}
-                      disabled={!allowed}
+                      disabled={!allowed || (view.step === "allow" && saving)}
                       title={waiting ?? (connected ? aiAssistantsCardReconnect() : undefined)}
-                      onClick={() => setSetup(app)}
+                      onClick={() => (view.step === "allow" && app !== "other" ? allowApp(app) : setSetup(app))}
                     >
                       {connected && <Icon name="check" size={16} />}
                       {view.step === "update"
                         ? aiAssistantsCardUpdate()
-                        : connected
-                          ? aiAssistantsCardConnected()
-                          : aiAssistantsCardConnect()}
+                        : view.step === "allow"
+                          ? aiAssistantsCardAllow()
+                          : connected
+                            ? aiAssistantsCardConnected()
+                            : aiAssistantsCardConnect()}
                     </Button>
                   )}
                   {gear(aiAccessDialogAppTitle({ app: APPS[app].name }), () => setEditing(app))}
@@ -392,6 +415,7 @@ export function AssistantsCard() {
           saving={saving}
           error={error}
           onChange={customizeApp(editing)}
+          onRevoke={editing === "other" ? undefined : () => revokeApp(editing)}
           onClose={() => setEditing(null)}
         />
       )}

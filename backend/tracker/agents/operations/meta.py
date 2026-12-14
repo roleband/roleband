@@ -54,6 +54,14 @@ class AgentSwitchState(Shape):
     allow_writes: bool
 
 
+class CallerState(Shape):
+    #: The app the engine took this call as: `claude-code`, `codex` or `other`.
+    app: str = Field(json_schema_extra=_CODE)
+    #: Whether an active credential named the app. Without one, the header
+    #: names the app only until that app first holds a credential.
+    credential: bool
+
+
 class StatusResult(Shape):
     workspace_id: str = Field(json_schema_extra=_IDENTIFIER)
     engine_session_id: str = Field(json_schema_extra=_IDENTIFIER)
@@ -61,6 +69,7 @@ class StatusResult(Shape):
     contract_version: str = Field(json_schema_extra=_IDENTIFIER)
     trust: EngineTrust
     access: AgentSwitchState
+    caller: CallerState
 
 
 class AvailabilityShape(Shape):

@@ -26901,6 +26901,26 @@
       "title": "AgentSwitchState",
       "type": "object"
      },
+     "CallerState": {
+      "additionalProperties": false,
+      "properties": {
+       "app": {
+        "title": "App",
+        "type": "string",
+        "x-text": "code"
+       },
+       "credential": {
+        "title": "Credential",
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "app",
+       "credential"
+      ],
+      "title": "CallerState",
+      "type": "object"
+     },
      "EngineTrust": {
       "additionalProperties": false,
       "properties": {
@@ -26930,6 +26950,9 @@
     "properties": {
      "access": {
       "$ref": "#/$defs/AgentSwitchState"
+     },
+     "caller": {
+      "$ref": "#/$defs/CallerState"
      },
      "contract_version": {
       "title": "Contract Version",
@@ -26961,7 +26984,8 @@
      "engine_version",
      "contract_version",
      "trust",
-     "access"
+     "access",
+     "caller"
     ],
     "title": "StatusResult",
     "type": "object"

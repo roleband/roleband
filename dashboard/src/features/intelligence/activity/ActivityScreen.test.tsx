@@ -122,6 +122,28 @@ describe("ActivityScreen: the list", () => {
     expect(headings[1].textContent?.startsWith(msg("activity-day-yesterday"))).toBe(true);
   });
 
+  it("says why an app's own access was refused, and never the stored sentence", async () => {
+    const refused = (id: number, state: string, summary: string) =>
+      entry({ id, kind: "refused", refusal: `credential_${state}`, summary, subject: { topic: "refused.credential", state } });
+    vi.mocked(api.agentActivity).mockResolvedValue(page({
+      items: [
+        refused(9, "pending", "stored pending"),
+        refused(8, "revoked", "stored revoked"),
+        refused(7, "unknown", "stored unknown"),
+        // A state this screen has no words for reads as the safest one, not as a pending app.
+        refused(6, "later", "stored later"),
+      ],
+    }));
+    renderScreen();
+    await screen.findByText(range(1, 4));
+    const [pending, revoked, unknown, later] = rows();
+    expect(pending).toHaveTextContent(msg("activity-refused-credential", { state: "pending" }));
+    expect(revoked).toHaveTextContent(msg("activity-refused-credential", { state: "revoked" }));
+    expect(unknown).toHaveTextContent(msg("activity-refused-credential", { state: "unknown" }));
+    expect(later).toHaveTextContent(msg("activity-refused-credential", { state: "unknown" }));
+    expect(entries()).not.toHaveTextContent(/stored/);
+  });
+
   it("falls back to the stored sentence for a topic it has no words for", async () => {
     vi.mocked(api.agentActivity).mockResolvedValue(page({
       items: [entry({ id: 9, summary: "Ran something new", subject: { topic: "later.topic" } })],

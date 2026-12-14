@@ -15,6 +15,7 @@ error-local-model-not-found = 这个模型已不存在。
 error-cloud-model-not-found = 这个在线模型服务已不存在。请在 设置 › AI 中添加一个。
 error-notification-not-found = 这条通知已不存在。
 error-link-not-found = 这些招聘信息已不再关联。
+error-credential-not-found = 该应用的访问权限已更改。
 error-suggestion-not-found = 这条建议已不存在。
 error-recipe-not-found = 这个扫描方案已不存在。
 error-rule-not-found = 这条排除规则已不存在。

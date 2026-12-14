@@ -39,6 +39,8 @@ vi.mock("../../api", () => ({
     setAgentAccess: vi.fn(),
     patchAgentAccess: vi.fn(),
     patchAppAccess: vi.fn(),
+    allowAppCredential: vi.fn(),
+    revokeAppCredential: vi.fn(),
     setMatchingTier: vi.fn(),
     stopMatchingSwitch: vi.fn(),
     resumeMatchingSwitch: vi.fn(),
@@ -989,6 +991,162 @@ describe("assistants card", () => {
       dialog = screen.getByRole("dialog", { name: title });
       expect(within(dialog).queryByText(/roleband connect/)).toBeNull();
       expect(within(dialog).getAllByRole("radio").length).toBeGreaterThan(0);
+    });
+
+    it("offers Allow while an app's new credential waits, and Allow lets it in", async () => {
+      const waiting = { state: "pending" as const, since: ago(1), waiting: true };
+      withApps([
+        agentAppFixture("claude-code", "connected", ago(5), waiting),
+        agentAppFixture("codex", "connected", null),
+        agentAppFixture("other", null, null),
+      ]);
+      mocked.allowAppCredential.mockResolvedValue({
+        ...agentAccessFixture,
+        enabled: true,
+        apps: [
+          agentAppFixture("claude-code", "connected", ago(5)),
+          agentAppFixture("codex", "connected", null),
+          agentAppFixture("other", null, null),
+        ],
+      });
+      mount();
+
+      const claude = await tile(msg("ai-assistants-card-app-claude-code"));
+      // The waiting credential outranks the last call: the app's calls are refused until the person says yes.
+      expect(claude).toHaveTextContent(
+        msg("ai-assistants-card-credential-state", { state: "pending", service: msg("ai-assistants-card-anthropic") }),
+      );
+      expect(checked(claude)).toBeNull();
+      const allow = within(claude).getByRole("button", { name: msg("ai-assistants-card-allow") });
+      await waitFor(() => expect(allow).toBeEnabled());
+      await userEvent.click(allow);
+
+      expect(mocked.allowAppCredential).toHaveBeenCalledWith("claude-code");
+      // No command dialog: allowing is the whole step.
+      expect(screen.queryByRole("dialog")).toBeNull();
+      await waitFor(() => expect(checked(claude)).not.toBeNull());
+      expect(within(claude).queryByRole("button", { name: msg("ai-assistants-card-allow") })).toBeNull();
+      // The control: an app with no waiting credential is never offered Allow.
+      const codex = await tile(msg("ai-assistants-card-app-codex-app"));
+      expect(within(codex).queryByRole("button", { name: msg("ai-assistants-card-allow") })).toBeNull();
+      expect(mocked.allowAppCredential).toHaveBeenCalledTimes(1);
+    });
+
+    it("says why Allow was refused and shows the app's access as it is now", async () => {
+      const waiting = { state: "pending" as const, since: ago(1), waiting: true };
+      const before = [
+        agentAppFixture("claude-code", "connected", null, waiting),
+        agentAppFixture("codex", null, null),
+        agentAppFixture("other", null, null),
+      ];
+      withApps(before);
+      mount();
+      const claude = await tile(msg("ai-assistants-card-app-claude-code"));
+      const allow = within(claude).getByRole("button", { name: msg("ai-assistants-card-allow") });
+      await waitFor(() => expect(allow).toBeEnabled());
+
+      // Revoked in another window meanwhile: the engine has nothing waiting to allow.
+      const revoked = { state: "revoked" as const, since: ago(0), waiting: false };
+      withApps([agentAppFixture("claude-code", "connected", null, revoked), before[1], before[2]]);
+      mocked.allowAppCredential.mockRejectedValue(
+        new ApiError("no credential of claude-code waits to be allowed", 404, "credential-not-found"),
+      );
+      await userEvent.click(allow);
+
+      expect(await within(await card()).findByRole("alert")).toHaveTextContent(msg("error-credential-not-found"));
+      await waitFor(() =>
+        expect(claude).toHaveTextContent(
+          msg("ai-assistants-card-credential-state", { state: "revoked", service: msg("ai-assistants-card-anthropic") }),
+        ),
+      );
+      expect(within(claude).queryByRole("button", { name: msg("ai-assistants-card-allow") })).toBeNull();
+    });
+
+    it("lets the person refuse a credential that waits, from the app's gear, without allowing it first", async () => {
+      withApps([
+        agentAppFixture("claude-code", "connected", null, { state: "pending", since: ago(1), waiting: true }),
+        agentAppFixture("codex", null, null),
+        agentAppFixture("other", null, null),
+      ]);
+      mocked.revokeAppCredential.mockResolvedValue({
+        ...agentAccessFixture,
+        enabled: true,
+        apps: [
+          agentAppFixture("claude-code", "connected", null, { state: "revoked", since: ago(0), waiting: false }),
+          agentAppFixture("codex", null, null),
+          agentAppFixture("other", null, null),
+        ],
+      });
+      mount();
+      const name = msg("ai-assistants-card-app-claude-code");
+      await userEvent.click(gearOf(await tile(name), name)!);
+      const dialog = screen.getByRole("dialog", { name: msg("ai-access-dialog-app-title", { app: name }) });
+      await userEvent.click(within(dialog).getByRole("button", { name: msg("ai-access-dialog-revoke") }));
+      expect(mocked.revokeAppCredential).toHaveBeenCalledWith("claude-code");
+      expect(mocked.allowAppCredential).not.toHaveBeenCalled();
+    });
+
+    it("says a revoked app is revoked and offers its command again, not Connected", async () => {
+      const revoked = { state: "revoked" as const, since: ago(2), waiting: false };
+      withApps([
+        agentAppFixture("claude-code", "connected", ago(5), revoked),
+        agentAppFixture("codex", null, null),
+        agentAppFixture("other", null, null),
+      ]);
+      mount();
+
+      const claude = await tile(msg("ai-assistants-card-app-claude-code"));
+      expect(claude).toHaveTextContent(
+        msg("ai-assistants-card-credential-state", { state: "revoked", service: msg("ai-assistants-card-anthropic") }),
+      );
+      expect(checked(claude)).toBeNull();
+      const connect = within(claude).getByRole("button", { name: msg("ai-assistants-card-connect") });
+      await waitFor(() => expect(connect).toBeEnabled());
+      await userEvent.click(connect);
+      expect(screen.getByRole("dialog", { name: msg("ai-assistants-card-connect-claude-code") })).toBeInTheDocument();
+    });
+
+    it("revokes an app from its own gear, and only an app with a working credential", async () => {
+      withApps([
+        agentAppFixture("claude-code", "connected", null),
+        agentAppFixture("codex", null, null),
+        agentAppFixture("other", null, null),
+      ]);
+      mocked.revokeAppCredential.mockResolvedValue({
+        ...agentAccessFixture,
+        enabled: true,
+        apps: [
+          agentAppFixture("claude-code", "connected", null, { state: "revoked", since: ago(0), waiting: false }),
+          agentAppFixture("codex", null, null),
+          agentAppFixture("other", null, null),
+        ],
+      });
+      mount();
+
+      const open = async (name: string) => {
+        await userEvent.click(gearOf(await tile(name), name)!);
+        return screen.getByRole("dialog", { name: msg("ai-access-dialog-app-title", { app: name }) });
+      };
+      const revoke = (dialog: HTMLElement) => within(dialog).queryByRole("button", { name: msg("ai-access-dialog-revoke") });
+
+      // The controls: an app with no credential, and the open door, have nothing to revoke.
+      for (const name of [msg("ai-assistants-card-app-codex-app"), msg("ai-assistants-card-app-other-app")]) {
+        const dialog = await open(name);
+        expect(revoke(dialog)).toBeNull();
+        await userEvent.click(within(dialog).getByRole("button", { name: msg("ai-assistants-card-done") }));
+      }
+
+      const dialog = await open(msg("ai-assistants-card-app-claude-code"));
+      expect(within(dialog).getByText(msg("ai-access-dialog-revoke-note"))).toBeInTheDocument();
+      await userEvent.click(revoke(dialog)!);
+      expect(mocked.revokeAppCredential).toHaveBeenCalledWith("claude-code");
+      // Revoked, the dialog no longer offers it, and the tile says so.
+      await waitFor(() => expect(revoke(dialog)).toBeNull());
+      await userEvent.click(within(dialog).getByRole("button", { name: msg("ai-assistants-card-done") }));
+      expect(await tile(msg("ai-assistants-card-app-claude-code"))).toHaveTextContent(
+        msg("ai-assistants-card-credential-state", { state: "revoked", service: msg("ai-assistants-card-anthropic") }),
+      );
+      expect(mocked.revokeAppCredential).toHaveBeenCalledTimes(1);
     });
 
     it("keeps an app's last call but offers Connect again once its skill is gone", async () => {
