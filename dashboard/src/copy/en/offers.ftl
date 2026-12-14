@@ -38,7 +38,7 @@ offers-bonus = Target bonus
 # kind=label note="The grant's value for one year, on average over its vesting"
 offers-equity = Equity a year
 # kind=label note="Base, target bonus and a year of equity, without the sign-on"
-offers-total = Total a year
+offers-total = Total compensation a year
 # kind=label
 offers-sign-on = Sign-on
 # kind=label
@@ -82,9 +82,9 @@ offers-estimated-by = { $source ->
     [roleband] By RoleBand
    *[other] By { $source }
 }
-# kind=label note="A range of base pay: the posting's band or the estimate's"
+# kind=label note="A range of base salary: the posting's range or the estimate's"
 offers-range-base = Base range
-# kind=label note="A range of total pay: the posting's band or the estimate's"
+# kind=label note="A range of total compensation: the posting's range or the estimate's"
 offers-range-total = Total range
 # kind=status note="Where the offer's figure falls against a range"
 offers-position = { $position ->
@@ -98,8 +98,6 @@ offers-middle = { $direction ->
     [under] { $amount } under the middle
    *[at] At the middle
 }
-# kind=sentence
-offers-stated-not-read = The posting's range hasn't been read yet.
 # kind=sentence
 offers-stated-none = The posting gives no range.
 # kind=sentence note="$currency is the posting's currency, $offer the offer's"

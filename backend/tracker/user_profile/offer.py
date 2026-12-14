@@ -21,7 +21,6 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.db.models import Job, Pursuit, PursuitOffer
@@ -201,11 +200,9 @@ async def write_application_offer(
             value = {**OfferTerms.model_validate(value).model_dump(mode="json"), "company": job.company}
         setattr(offer, field, value)
     offer.updated_at = now
-    try:
-        await session.flush()
-    except IntegrityError as err:
-        # Another write recorded the application's first offer meanwhile.
-        raise OfferMoved(None, expected=expected_revision) from err
+    # The application's lock serialises a first offer, so a constraint the
+    # flush breaks is a fault, not a write that lost a race.
+    await session.flush()
     await generate_pursuit_due_notifications(session)
     return offer
 

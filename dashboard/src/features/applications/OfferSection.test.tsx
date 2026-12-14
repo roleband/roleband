@@ -11,7 +11,7 @@ import { fmtMoney } from "../../money";
 import { ToastProvider } from "../../ui";
 import { OfferDialog, offerFrom } from "./OfferDialog";
 import { OfferSection } from "./OfferSection";
-import { deadlineLeft } from "./offerView";
+import { deadlineLeft, statedWhy } from "./offerView";
 
 /* The Offer block at Offer: its figures, the pay the posting states and the
  * pay estimated for the role, each under its own heading; another offer
@@ -288,6 +288,14 @@ describe("OfferDialog", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent(msg("offers-save-failed"));
     expect(screen.getByRole("button", { name: msg("offers-save") })).not.toHaveAttribute("aria-busy");
+  });
+});
+
+describe("statedWhy", () => {
+  it("says nothing for a posting not read yet, and why for one that states no range", () => {
+    const stated = { ...kept().comparison.stated, measure: null, checked_at: null };
+    expect(statedWhy({ ...stated, status: "not_read" }, "USD")).toBeNull();
+    expect(statedWhy({ ...stated, status: "not_stated" }, "USD")).toBe(msg("offers-stated-none"));
   });
 });
 

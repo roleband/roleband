@@ -30,7 +30,7 @@ offers-bonus = 目标奖金
 
 offers-equity = 每年股权
 
-offers-total = 每年总额
+offers-total = 每年总薪酬
 
 offers-sign-on = 签约奖金
 
@@ -87,8 +87,6 @@ offers-middle = { $direction ->
     [under] 比中间值低 { $amount }
    *[at] 正好在中间值
 }
-
-offers-stated-not-read = 还没有读取招聘信息中的薪酬范围。
 
 offers-stated-none = 招聘信息没有写明薪酬范围。
 

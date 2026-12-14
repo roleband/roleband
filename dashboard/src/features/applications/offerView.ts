@@ -22,7 +22,6 @@ import {
   offersStatedCurrency,
   offersStatedMissing,
   offersStatedNone,
-  offersStatedNotRead,
   offersStatedPeriod,
   offersStockOffer,
   offersCompareRole,
@@ -44,15 +43,15 @@ export const offerName = (offer: KeptOffer): string =>
 export const offerChoice = (offer: KeptOffer): string =>
   offer.role ? offersCompareRole({ company: companyName(offer.role.company), title: offer.role.title }) : offersStockOffer();
 
-/** Why the stated band is not compared, or null when it is. */
+/** Why the stated range is not compared, or null when it is or when there
+ *  is nothing to say: a posting not read yet shows no range and no line. */
 export function statedWhy(stated: Stated, offerCurrency: string): string | null {
   switch (stated.status) {
     case "compared":
+    case "not_read":
       return null;
     case "no_role":
       return offersNoRole();
-    case "not_read":
-      return offersStatedNotRead();
     case "not_stated":
       return offersStatedNone();
     case "currency_differs":

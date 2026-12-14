@@ -83,7 +83,7 @@ function fieldsOf(offer: KeptOffer | null): Fields {
 
 /** The most each kind of figure holds, as the engine keeps them: a sum
  *  below 10^13, a bonus up to 1,000% of base, a year vesting up to 100%. */
-export const MOST = { money: 1e13, bonus: 1000, vesting: 100 } as const;
+const MOST = { money: 1e13, bonus: 1000, vesting: 100 } as const;
 type Kind = keyof typeof MOST;
 const fits = (value: number, kind: Kind): boolean => (kind === "money" ? value < MOST.money : value <= MOST[kind]);
 

@@ -21,6 +21,7 @@ from tests.api_errors import code_of
 from tests.factories import add_pursuit, make_job
 from tracker.api.usage_counter import ACTIONS, NOT_COUNTED
 from tracker.db.models import AppSetting, Notification, Pursuit, PursuitOffer
+from tracker.notifications.offer_expiry import reconcile_offer_expiry
 from tracker.notifications.pursuit_due import generate_pursuit_due_notifications
 from tracker.settings_store import set_setting_dict
 
@@ -284,6 +285,37 @@ async def test_an_expiring_offer_rings_and_its_reminder_follows_a_changed_deadli
     # A lapsed offer cannot be accepted as it stands: its body asks, never offers to accept.
     assert lapsed.meta["say"]["body"][0]["k"] == "notif-offer-expired-body"
     assert "accept" not in lapsed.body.lower()
+
+
+async def test_a_deadline_that_passes_rings_again_though_its_reminder_was_read(api_client, db_session):
+    roles = await _roles(db_session)
+    deadline = datetime.now(UTC) + timedelta(hours=5)
+    await _put(api_client, roles["northwind"], expires_at=deadline.isoformat())
+    [soon] = await _reminders(db_session)
+    assert soon.meta["say"]["title"]["p"]["when"] == {"k": "notif-offer-expires-soon", "p": {}}
+    soon.read_at = datetime.now(UTC)
+    await db_session.commit()
+
+    # A pass before the deadline keeps the read reminder as it is.
+    await reconcile_offer_expiry(db_session, deadline - timedelta(hours=1))
+    await db_session.commit()
+    [still] = await _reminders(db_session)
+    assert (still.id, still.read_at is not None) == (soon.id, True)
+
+    # The deadline passes: a new reminder, unread, that says it expired.
+    await reconcile_offer_expiry(db_session, deadline + timedelta(hours=1))
+    await db_session.commit()
+    [lapsed] = await _reminders(db_session)
+    assert lapsed.id != soon.id and lapsed.read_at is None
+    assert lapsed.meta["say"]["title"]["p"]["when"] == {"k": "notif-offer-expired", "p": {}}
+
+    # Later passes leave it as the person left it.
+    lapsed.read_at = datetime.now(UTC)
+    await db_session.commit()
+    await reconcile_offer_expiry(db_session, deadline + timedelta(days=1))
+    await db_session.commit()
+    [kept] = await _reminders(db_session)
+    assert (kept.id, kept.read_at is not None) == (lapsed.id, True)
 
 
 async def test_an_offer_that_ends_its_application_or_is_removed_rings_no_more(api_client, db_session):

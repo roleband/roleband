@@ -546,6 +546,8 @@ export type OffersRouteContract = [
   Expect<Equals<Parameters<typeof api.updateOffer>[1], Sends<"update_offer_ep_api_jobs__job_id__pursuit_offer_patch">>>,
   Expect<Equals<Returns<typeof api.removeOffer>, Ok<"remove_offer_ep_api_jobs__job_id__pursuit_offer_delete">>>,
   Expect<Equals<Returns<typeof api.attachOffer>, Ok<"attach_offer_ep_api_jobs__job_id__pursuit_offer_attach_post">>>,
+  // The remove sends its revision argument as the whole query.
+  Expect<Equals<{ revision: Parameters<typeof api.removeOffer>[1] }, Query<"remove_offer_ep_api_jobs__job_id__pursuit_offer_delete">>>,
   // The attach sends its revision argument as the whole body.
   Expect<Equals<{ revision: Parameters<typeof api.attachOffer>[1] }, Sends<"attach_offer_ep_api_jobs__job_id__pursuit_offer_attach_post">>>,
 ];

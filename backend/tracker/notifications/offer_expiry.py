@@ -5,9 +5,9 @@ Reconciled, not appended, as `pursuit_due` is: each pass rewrites the
 `offer` rows to match the offers that are due a reminder now. An offer rings
 from `NOTICE` before its deadline, and goes on ringing once it has passed,
 until its application ends (accepted, declined or closed) or the offer is
-removed. A changed deadline is a new reminder: the row for the old one is
-deleted, so the new one rings unread instead of inheriting the read or
-dismissed state the person gave the old.
+removed. A changed deadline is a new reminder, and so is the deadline
+passing: the row for the old state is deleted, so the new one rings unread
+instead of inheriting the read or dismissed state the person gave the old.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import DateTime, cast, delete, select
+from sqlalchemy import DateTime, cast, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.db.models import ENDED_STAGES, Job, Notification, Pursuit, PursuitOffer
@@ -94,11 +94,17 @@ async def reconcile_offer_expiry(
     for offer, pursuit, job in rows:
         # Compared as instants, in UTC, as `pursuit_due` compares a step's due time.
         expires = offer.expires_at.astimezone(UTC)  # type: ignore[union-attr]
+        lapsed = expires <= now
+        # A new deadline, or the deadline passing, is a new reminder: the row
+        # read or dismissed before rings again, unread.
         await session.execute(
             delete(Notification).where(
                 Notification.source_type == SOURCE,
                 Notification.source_id == offer.id,
-                cast(Notification.meta["expires_at"].astext, DateTime(timezone=True)).is_distinct_from(expires),
+                or_(
+                    cast(Notification.meta["expires_at"].astext, DateTime(timezone=True)).is_distinct_from(expires),
+                    func.coalesce(Notification.meta["lapsed"].astext, "false") != ("true" if lapsed else "false"),
+                ),
             )
         )
         classified = classify_offer_expiry(job.company, job.title, pursuit.stage, expires, now, names=names)
@@ -114,7 +120,7 @@ async def reconcile_offer_expiry(
                 "run_id": None,
                 "source_type": SOURCE,
                 "source_id": offer.id,
-                "meta": {**(classified.meta or {}), "expires_at": expires.isoformat()},
+                "meta": {**(classified.meta or {}), "expires_at": expires.isoformat(), "lapsed": lapsed},
             },
             refresh=("title", "body", "meta"),
         )

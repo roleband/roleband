@@ -30,7 +30,7 @@ offers-bonus = Bono objetivo
 
 offers-equity = Acciones al año
 
-offers-total = Total al año
+offers-total = Compensación total al año
 
 offers-sign-on = Prima inicial
 
@@ -76,7 +76,7 @@ offers-estimated-by = { $source ->
 
 offers-range-base = Rango del salario base
 
-offers-range-total = Rango del total
+offers-range-total = Rango de compensación total
 
 offers-position = { $position ->
     [below] Por debajo del rango
@@ -89,8 +89,6 @@ offers-middle = { $direction ->
     [under] { $amount } por debajo del valor central
    *[at] En el valor central
 }
-
-offers-stated-not-read = El rango de la oferta de empleo aún no se ha leído.
 
 offers-stated-none = La oferta de empleo no indica ningún rango.
 
