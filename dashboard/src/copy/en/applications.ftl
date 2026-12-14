@@ -841,3 +841,50 @@ applications-week-due = What is due
 applications-week-due-none = Nothing is due in the next seven days.
 # kind=status note="A step whose day has passed"
 applications-week-due-overdue = Overdue
+
+## Quick capture (QuickCapture.tsx): a next step, a comment or a saved role,
+## added from the command palette without leaving the screen
+# kind=heading same-as=applications-ws-next-add note="The capture dialog's title when it adds a next step"
+applications-capture-step-title = Add a next step
+# kind=heading note="The capture dialog's title when it adds a comment to a role's activity"
+applications-capture-comment-title = Add a comment
+# kind=heading note="The capture dialog's title when it saves a role from the Radar to the pipeline"
+applications-capture-save-title = Save a role
+# kind=status note="The role the capture is for. $title is the role's title, $company its company"
+applications-capture-for = For { $title } at { $company }
+# kind=button note="Beside the role the capture is for: shows the role search instead"
+applications-capture-change = Choose another role
+# kind=status
+applications-capture-loading = Loading roles…
+# kind=label note="Over the search field that finds the role to capture for"
+applications-capture-find = Find a role
+# kind=empty note="Under the role search while saving a role, before anything is typed"
+applications-capture-find-hint = Type a title or a company to find a role on the Radar.
+# kind=aria note="The list of roles the search found"
+applications-capture-matches = Matching roles
+# kind=empty
+applications-capture-no-matches = No role matches that.
+# kind=status note="When the role to save is in the pipeline already: the Save button is off"
+applications-capture-saved-already = This role is in your pipeline already.
+# kind=label same-as=applications-posting-next-step note="Over the field the next step's words are typed in"
+applications-capture-step = Next step
+# kind=label same-as=applications-comment-label note="Over the field the comment is typed in"
+applications-capture-comment = Comment
+# kind=label same-as=applications-ws-next-due note="Over the next step's optional day"
+applications-capture-due = Due
+# kind=error note="In the capture dialog when the write or the role search failed; the dialog stays open with what was typed"
+applications-capture-failed = Couldn't save it. Try again.
+# kind=button same-as=applications-interview-cancel
+applications-capture-cancel = Cancel
+# kind=button
+applications-capture-step-add = Add step
+# kind=button
+applications-capture-comment-add = Add comment
+# kind=button
+applications-capture-save = Save role
+# kind=status note="A toast once the next step was added. $title is the role's title"
+applications-capture-step-added = Next step added to { $title }.
+# kind=status note="A toast once the comment was added. $title is the role's title"
+applications-capture-comment-added = Comment added to { $title }.
+# kind=status note="A toast once the role was saved. $title is the role's title"
+applications-capture-saved = { $title } saved to your pipeline.

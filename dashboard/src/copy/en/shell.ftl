@@ -290,6 +290,12 @@ shell-palette-query-aria = Command query
 shell-palette-list-aria = Commands
 # kind=label
 shell-palette-empty = No matching commands
+# kind=label same-as=applications-ws-next-add note="A palette action: adds a next step to a role without leaving the screen"
+shell-palette-capture-step = Add a next step
+# kind=label same-as=applications-capture-comment-title note="A palette action: adds a comment to a role without leaving the screen"
+shell-palette-capture-comment = Add a comment
+# kind=label same-as=applications-capture-save-title note="A palette action: saves a role from the Radar to the pipeline without leaving the screen"
+shell-palette-capture-save = Save a role
 
 ## The notification bell and categories (features/notifications/NotificationBell.tsx, notifIcons.tsx)
 # kind=label

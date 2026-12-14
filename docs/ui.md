@@ -1075,6 +1075,12 @@ carries a control sets `data-above-cover` to join the cover's Tab ring.
 - `⌘K` / `Ctrl-K` opens the command palette anywhere, except over words
   selected in a role's notes, where it links them; `/` focuses search; `?`
   opens the shortcuts sheet (`shell/KeyboardShortcuts.tsx`).
+- The palette's Add a next step, Add a comment and Save a role open quick
+  capture (`features/applications/QuickCapture.tsx`) over the screen, which
+  stays where it was. Over a role's posting it is for that role; elsewhere the
+  person finds one, on the board for a step or a comment and on the Radar for a
+  role to save. Each write goes through the role's save command, so a board, a
+  posting or an application page behind the dialog reads the role again.
 - In a role's notes, selected words show a bar of styles over them; `Alt F10`
   moves the keyboard into it, the arrows walk it and Escape leaves it.
 - On a job list, `j` / `k` (or the arrow keys) move between rows, Enter opens

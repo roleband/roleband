@@ -1,8 +1,9 @@
 import { installJobDetailRoutes } from "./boardHarness";
-import { expect, mockGet, test } from "./fixtures";
+import { expect, mockApi, mockGet, test } from "./fixtures";
 import type { Locator, Page } from "@playwright/test";
 import { detail } from "./boardHarness";
 import {
+  applicationCardFixture,
   facetsFixture,
   jobFixture,
   jobListFixture,
@@ -10,6 +11,7 @@ import {
   historyFixture, overviewFixture,
   statsFixture,
   statusFixture,
+  stepFixture,
   syncStartedFixture,
 } from "../../src/test/fixtures";
 import { msg } from "../../src/test/msg";
@@ -90,6 +92,43 @@ test("cmd-k opens the palette and arrow+enter navigates to a route", async ({ pa
   await expect(palette).toBeHidden();
   // Insights opens on its Overview sub-tab, whose hero names it.
   await expect(page.locator(".insight-hero .eyebrow")).toHaveText("Overview");
+});
+
+/* Quick capture: a next step added to a role from a tab that is not the
+   Pipeline, through the palette, with the screen left where it was. */
+test("a next step is captured from another tab, and the tab stays", async ({ page }) => {
+  const card = applicationCardFixture({ job_id: 101, pursuit_id: 10, stage: "applied", starred: true, title: "Staff PM, API" });
+  await mockGet(page, "/api/applications", (route) => route.fulfill({ json: { applications: [card] } }));
+  const sent: unknown[] = [];
+  await mockApi(page, "POST", "/api/jobs/101/pursuit/steps", (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: { step: stepFixture({ id: 9, text: "Email the recruiter" }) } });
+  });
+  await page.goto("/statistics/velocity");
+  // A precondition: the shell has mounted, so its key listener is there.
+  await expect(page.getByRole("tab", { name: "Pace" })).toHaveAttribute("aria-selected", "true", { timeout: 15_000 });
+
+  await page.keyboard.press("ControlOrMeta+k");
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  await page.keyboard.type("next step");
+  await page.keyboard.press("ArrowDown");
+  await expect(palette.getByRole("option", { name: msg("shell-palette-capture-step") })).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+  await expect(palette).toBeHidden();
+
+  const capture = page.getByRole("dialog", { name: msg("applications-capture-step-title") });
+  await capture.getByRole("list", { name: msg("applications-capture-matches") }).getByRole("button", { name: /Staff PM, API/ }).click();
+  await expect(capture.getByText(msg("applications-capture-for", { title: "Staff PM, API", company: "OpenAI" }))).toBeVisible();
+  await capture.getByLabel(msg("applications-capture-step")).fill("Email the recruiter");
+  await capture.getByLabel(msg("applications-capture-due")).fill("2026-12-18");
+  await capture.getByRole("button", { name: msg("applications-capture-step-add") }).click();
+
+  await expect(capture).toBeHidden();
+  await expect(page.getByText(msg("applications-capture-step-added", { title: "Staff PM, API" }))).toBeVisible();
+  // Due by the end of the day picked, in the reader's own zone.
+  const endOfDay = await page.evaluate(() => new Date(2026, 11, 18, 23, 59).toISOString());
+  expect(sent).toEqual([{ text: "Email the recruiter", due: endOfDay }]);
+  await expect(page).toHaveURL(/\/statistics\/velocity$/);
 });
 
 test("the palette deep-links to a section's sub-tab", async ({ page }) => {

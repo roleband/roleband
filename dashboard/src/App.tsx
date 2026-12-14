@@ -1,4 +1,5 @@
 import { CommandPalette } from "./shell/CommandPalette";
+import type { CaptureKind } from "./features/applications/QuickCapture";
 import { chooseTheme, shownTheme, useChosenTheme } from "./hooks/theme";
 import {
   shellBreadcrumbAria,
@@ -140,6 +141,7 @@ function Shell() {
   const [navExpanded, toggleNav] = useSideBarExpanded();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [capturing, setCapturing] = useState<CaptureKind | null>(null);
   const location = useLocation();
   const navigate = useNavigate();
   const initialPath = useRef(location.pathname).current;
@@ -529,7 +531,19 @@ function Shell() {
         theme={theme}
         onToggleTheme={toggleTheme}
         onShowShortcuts={() => setShortcutsOpen(true)}
+        onCapture={setCapturing}
       />
+
+      {capturing && !muted && (
+        <ErrorBoundary
+          onError={(error, info) => recordClientError(error, "overlay", info.componentStack)}
+          fallback={() => null}
+        >
+          <Suspense fallback={null}>
+            <QuickCapture kind={capturing} onClose={() => setCapturing(null)} />
+          </Suspense>
+        </ErrorBoundary>
+      )}
 
       {shortcutsOpen && (
         <ErrorBoundary
@@ -563,6 +577,12 @@ function Shell() {
    palette.spec.ts holds this). */
 const KeyboardShortcuts = lazy(() =>
   import("./shell/KeyboardShortcuts").then((m) => ({ default: m.KeyboardShortcuts })),
+);
+
+/* Lazy for the same reason: the dialog, its role search and its styles are
+   read when a capture is asked for, not at startup. */
+const QuickCapture = lazy(() =>
+  import("./features/applications/QuickCapture").then((m) => ({ default: m.QuickCapture })),
 );
 
 export default function App() {
