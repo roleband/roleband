@@ -340,6 +340,22 @@ def test_a_secondary_category_switched_off_admits_the_operation_and_is_withheld(
     assert shared(switches, "public_posting") and not shared(switches, "private_pursuit")
 
 
+PURSUITS_AND_BACKGROUND = _descriptor(
+    id="widgets.read", data_classes=("private_pursuit", "candidate"), every_class_required=True,
+)
+
+
+def test_a_read_that_needs_every_category_is_refused_for_a_later_one_kept_back():
+    switches = Switches(True, False, {"candidate": "not_shared"})
+    with pytest.raises(OperationError) as caught:
+        admit(PURSUITS_AND_BACKGROUND, switches)
+    assert caught.value.details["category"] == "candidate"
+    assert availability(PURSUITS_AND_BACKGROUND, switches) == Availability("unavailable", "category_disabled")
+    assert availability(PURSUITS_AND_BACKGROUND, Switches(True, False)).state == "available"
+    with pytest.raises(ValueError, match="more than one category"):
+        _descriptor(data_classes=("candidate",), every_class_required=True)
+
+
 def test_a_category_with_no_choice_is_shared_and_enabled_off_shares_nothing():
     assert shared(Switches(True, False), "offer")
     assert shared(Switches(True, False, {"offer": "any_model"}), "offer")
@@ -540,7 +556,7 @@ async def test_capabilities_lists_each_operation_with_live_availability(api_clie
 DISCOVERY_BUDGET = 1_500 * 4
 #: The most the default index may take, with room under the budget for the
 #: operations still to come.
-INDEX_BUDGET = 1_400 * 4
+INDEX_BUDGET = 1_450 * 4
 
 
 @pytest.mark.asyncio

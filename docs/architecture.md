@@ -1673,8 +1673,11 @@ these operations is outside the engine, so only `any_model` shares a category
 (`policy.shared`). A category that is not shared is absent, not masked: an
 operation whose first declared data class is not shared is refused as
 `category_disabled` (exit 4, HTTP 403, `details.setting` naming the choice),
-and `capabilities` shows it unavailable for that reason. An operation leaves
-out the part of its answer from any other class it declares: its keys are
+and `capabilities` shows it unavailable for that reason. An operation that
+declares `every_class_required` is refused, and shown unavailable, the same way
+while any class it declares is not shared, because each class is in every
+answer it gives (`pursuits.documents`, `pursuits.document_file`). Otherwise an
+operation leaves out the part of its answer from any other class it declares: its keys are
 absent, never null, and optional in the result schema (a search column leaves
 `columns` and every row). It refuses an input that selects by that part, and
 lists in `meta.data_classes` the classes it declares that are shared: those
@@ -1781,7 +1784,8 @@ without `--input` whose standard input already holds data is refused too, since
 that data would otherwise be dropped; the check reads only what is there without
 waiting (`select` on macOS and Linux, `PeekNamedPipe` on Windows), so an empty,
 closed or unwritten standard input runs as given. An operation whose answer is a
-document (`context.export`, the `file_write` client effect) takes `--output FILE`:
+document (`context.export` and `pursuits.document_file`, the `file_write` client
+effect) takes `--output FILE`:
 the client reads every part, checks the whole against the manifest's hash and
 writes it at once, readable by its owner only, never over a file already there
 unless `--overwrite` says so (`backend/tracker/cli/output.py`). An operation that
@@ -1908,7 +1912,13 @@ folder's `role-documents` directory. A row with no `submission_id` is the
 role's draft of its kind, at most one each; the person's dashboard adds one
 (`POST /api/jobs/{job_id}/pursuit/documents`), puts another in its place
 (`replaces`, the old file deleted once the new row commits), reads and
-discards it (`.../documents/{id}`); no agent operation reaches them. Keeping
+discards it (`.../documents/{id}`). Each row names the reading of the
+person's background that stood when it was kept (`background_version`, null
+when none did), and keeps it when sent. An assistant reads the drafts, the
+sends and that evidence (`pursuits.documents`) and a file's bytes in parts
+(`pursuits.document_file`) while the person shares both `private_pursuit` and
+`candidate`; no operation writes one
+([0053](decisions/0053-an-assistant-reads-what-a-role-sent.md)). Keeping
 a CV ticks the `tailor_cv` step. Each application sent is a
 `pursuit_submissions` row: the person's own move that applies (from Saved,
 Researching or Networking to Applied or later), or Mark as sent in the reader

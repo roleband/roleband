@@ -129,7 +129,7 @@
    "method": "DELETE",
    "path": "/api/jobs/{job_id}/pursuit/documents/{document_id}",
    "excluded": "person_only",
-   "reason": "Deletes a draft CV or cover letter the person keeps with a role; the file is the person's own and no operation reads or writes it."
+   "reason": "Deletes a draft CV or cover letter the person keeps with a role; which files a role keeps is the person's choice, and no operation writes one."
   },
   {
    "method": "DELETE",
@@ -415,8 +415,7 @@
   {
    "method": "GET",
    "path": "/api/jobs/{job_id}/pursuit/documents/{document_id}",
-   "excluded": "person_only",
-   "reason": "Serves the bytes of a CV or cover letter the person keeps with a role, to the person's own dashboard only; an agent reads none of a document's bytes."
+   "operation": "pursuits.document_file"
   },
   {
    "method": "GET",

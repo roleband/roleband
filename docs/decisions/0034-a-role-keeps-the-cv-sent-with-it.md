@@ -3,6 +3,8 @@
 [Decision 0047](0047-a-role-keeps-every-cv-and-letter-it-sent.md) replaces the
 rule of one CV per role, `sent_at` on it, and the rejection of versions below:
 a role keeps a draft CV and cover letter and every copy it sent.
+[Decision 0053](0053-an-assistant-reads-what-a-role-sent.md) lets an assistant
+read them while the person shares their pipeline and their background.
 
 ## Context
 
