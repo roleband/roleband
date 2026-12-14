@@ -23,6 +23,7 @@ from tracker.agents.operations import (
     brief,
     changes,
     companies,
+    documents,
     duplicates,
     export,
     first_setup,
@@ -339,6 +340,37 @@ async def pursuit_get(
 ) -> Envelope[Any]:
     wanted = op.input_as(pursuits.PursuitGetInput).opportunity_id
     return op.ok(await pursuits.pursuit_of(session, wanted, postings=op.shares("public_posting")))
+
+
+@router.get(
+    f"{PREFIX}/pursuits/{{opportunity_id}}/documents",
+    response_model=Envelope[documents.RoleDocuments],
+    openapi_extra=operation_route(documents.PURSUITS_DOCUMENTS),
+)
+async def pursuit_documents(
+    session: SessionDep,
+    op: Annotated[OperationContext, Depends(admitted(documents.PURSUITS_DOCUMENTS))],
+) -> Envelope[Any]:
+    wanted = op.input_as(documents.DocumentsInput).opportunity_id
+    return op.ok(await documents.documents_of(session, wanted))
+
+
+@router.get(
+    f"{PREFIX}/pursuits/{{opportunity_id}}/documents/{{document_id}}/file",
+    response_model=Envelope[documents.DocumentFile],
+    openapi_extra=operation_route(documents.PURSUITS_DOCUMENT_FILE),
+)
+async def pursuit_document_file(
+    session: SessionDep,
+    op: Annotated[OperationContext, Depends(admitted(documents.PURSUITS_DOCUMENT_FILE))],
+) -> Envelope[Any]:
+    part = await documents.document_file(session, op.input_as(documents.DocumentFileInput))
+    if part.continue_with:
+        return op.ok(part, warnings=[EnvelopeNotice(
+            code="page_shortened",
+            message="The file is larger than the tool tier's budget; continue_with reads the next part.",
+        )])
+    return op.ok(part)
 
 
 @router.put(

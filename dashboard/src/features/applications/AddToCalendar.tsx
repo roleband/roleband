@@ -1,15 +1,17 @@
-import type { ApplicationCard, ApplicationInterview } from "../../api";
+import type { ApplicationCard } from "../../api";
 import { applicationsInterviewCalendar, applicationsInterviewCalendarLabel } from "../../copy/gen/applications";
 import { Button, Icon } from "../../ui";
-import { interviewCalendar, interviewCalendarName, saveCalendarFile } from "./interviewCalendar";
+import { interviewCalendar, interviewCalendarName, saveCalendarFile, type CalendarRound } from "./interviewCalendar";
+import { isDated } from "./interviewWords";
 
 /** Saves one round to come as a file the person's calendar app imports. A
  *  row's own tool: its glyph, named for a pointer that rests on it and for
- *  assistive technology. */
+ *  assistive technology. A round with no date yet has nothing to save. */
 export function AddToCalendar({ interview, role }: {
-  interview: Pick<ApplicationInterview, "id" | "label" | "scheduled_at" | "all_day" | "format" | "link">;
+  interview: CalendarRound;
   role: Pick<ApplicationCard, "job_id" | "company" | "title">;
 }) {
+  if (!isDated(interview)) return null;
   return (
     <Button
       variant="icon"

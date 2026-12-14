@@ -685,7 +685,7 @@ async def test_an_interview_records_its_outcome_and_keeps_what_the_patch_leaves_
     assert datetime.fromisoformat(body["scheduled_at"]) == at
 
 
-@pytest.mark.parametrize("field", ["label", "scheduled_at", "all_day"])
+@pytest.mark.parametrize("field", ["label", "all_day", "prepared"])
 async def test_an_interview_refuses_a_null_for_what_it_cannot_lose(api_client, db_session, field):
     job = await _job(db_session)
     created = await api_client.post(
@@ -767,7 +767,7 @@ async def test_an_unknown_interview_format_is_refused(api_client, db_session):
 # --- one application and its activity --------------------------------------------
 
 
-async def test_an_application_lists_interviews_newest_first_and_when_each_stage_was_reached(
+async def test_an_application_lists_interviews_in_their_sequence_and_when_each_stage_was_reached(
     api_client, db_session
 ):
     job = await _job(db_session)
@@ -786,7 +786,8 @@ async def test_an_application_lists_interviews_newest_first_and_when_each_stage_
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["application"]["stage"] == "interviewing"
-    assert [i["label"] for i in body["interviews"]] == ["Technical", "Screen"]
+    # The order they were added, not newest first.
+    assert [(i["label"], i["position"]) for i in body["interviews"]] == [("Screen", 1), ("Technical", 2)]
     assert [r["stage"] for r in body["stages_reached"]] == ["saved", "applied", "interviewing"]
 
 

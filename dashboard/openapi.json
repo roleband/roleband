@@ -1205,6 +1205,16 @@
       "title": "Title",
       "type": "string",
       "x-text": "content"
+     },
+     "unscheduled_round": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ApplicationCardInterview"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     },
     "required": [
@@ -1224,6 +1234,7 @@
      "steps",
      "next_interview",
      "awaiting_outcome",
+     "unscheduled_round",
      "comment_count",
      "stage_since",
      "last_activity_at",
@@ -1239,6 +1250,11 @@
      "all_day": {
       "title": "All Day",
       "type": "boolean"
+     },
+     "calendar_uid": {
+      "title": "Calendar Uid",
+      "type": "string",
+      "x-text": "identifier"
      },
      "format": {
       "anyOf": [
@@ -1277,14 +1293,27 @@
       "title": "Link",
       "x-text": "identifier"
      },
+     "position": {
+      "title": "Position",
+      "type": "integer"
+     },
      "scheduled_at": {
-      "format": "date-time",
-      "title": "Scheduled At",
-      "type": "string"
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scheduled At"
      }
     },
     "required": [
      "id",
+     "position",
+     "calendar_uid",
      "label",
      "scheduled_at",
      "all_day",
@@ -1388,7 +1417,7 @@
    },
    "ApplicationDetailResponse": {
     "additionalProperties": false,
-    "description": "`GET /api/applications/{job_id}`: interviews newest first, stages in the\norder reached, the steps ticked done, the latest done first, and the CV\nand cover letter kept with the role.",
+    "description": "`GET /api/applications/{job_id}`: interviews in their sequence, stages in the\norder reached, the steps ticked done, the latest done first, and the CV\nand cover letter kept with the role.",
     "properties": {
      "application": {
       "$ref": "#/components/schemas/ApplicationCard"
@@ -1703,6 +1732,11 @@
       "title": "All Day",
       "type": "boolean"
      },
+     "calendar_uid": {
+      "title": "Calendar Uid",
+      "type": "string",
+      "x-text": "identifier"
+     },
      "created_at": {
       "format": "date-time",
       "title": "Created At",
@@ -1773,10 +1807,29 @@
       ],
       "title": "Outcome"
      },
+     "position": {
+      "title": "Position",
+      "type": "integer"
+     },
+     "prepared": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Prepared",
+      "type": "array",
+      "x-text": "code"
+     },
      "scheduled_at": {
-      "format": "date-time",
-      "title": "Scheduled At",
-      "type": "string"
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scheduled At"
      },
      "updated_at": {
       "format": "date-time",
@@ -1786,6 +1839,7 @@
     },
     "required": [
      "id",
+     "position",
      "label",
      "scheduled_at",
      "all_day",
@@ -1793,6 +1847,8 @@
      "link",
      "outcome",
      "notes",
+     "prepared",
+     "calendar_uid",
      "created_at",
      "updated_at"
     ],
@@ -2800,6 +2856,16 @@
       "title": "Title",
       "type": "string",
       "x-text": "content"
+     },
+     "unscheduled_round": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/BoardNextInterview"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     },
     "required": [
@@ -2814,6 +2880,7 @@
      "steps",
      "next_interview",
      "awaiting_outcome",
+     "unscheduled_round",
      "comment_count",
      "stage_since",
      "last_activity_at",
@@ -2855,6 +2922,11 @@
       "title": "All Day",
       "type": "boolean"
      },
+     "calendar_uid": {
+      "title": "Calendar Uid",
+      "type": "string",
+      "x-text": "identifier"
+     },
      "format": {
       "anyOf": [
        {
@@ -2893,14 +2965,27 @@
       "title": "Link",
       "x-text": "identifier"
      },
+     "position": {
+      "title": "Position",
+      "type": "integer"
+     },
      "scheduled_at": {
-      "format": "date-time",
-      "title": "Scheduled At",
-      "type": "string"
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scheduled At"
      }
     },
     "required": [
      "id",
+     "position",
+     "calendar_uid",
      "label",
      "scheduled_at",
      "all_day",
@@ -8895,6 +8980,99 @@
     "title": "DocumentAdded",
     "type": "object"
    },
+   "DocumentEvidence": {
+    "additionalProperties": false,
+    "description": "The reading of the person's background a document was made from.",
+    "properties": {
+     "confirmed": {
+      "title": "Confirmed",
+      "type": "boolean"
+     },
+     "document": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/StoredDocument"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "saved_at": {
+      "format": "date-time",
+      "title": "Saved At",
+      "type": "string"
+     },
+     "source": {
+      "enum": [
+       "document",
+       "spoken",
+       "minimal"
+      ],
+      "title": "Source",
+      "type": "string",
+      "x-text": "code"
+     },
+     "superseded_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Superseded At"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "version",
+     "source",
+     "confirmed",
+     "saved_at",
+     "superseded_at",
+     "document"
+    ],
+    "title": "DocumentEvidence",
+    "type": "object"
+   },
+   "DocumentFile": {
+    "additionalProperties": false,
+    "properties": {
+     "content_base64": {
+      "title": "Content Base64",
+      "type": "string",
+      "x-text": "content"
+     },
+     "continue_with": {
+      "items": {
+       "$ref": "#/components/schemas/NextAction"
+      },
+      "title": "Continue With",
+      "type": "array"
+     },
+     "manifest": {
+      "$ref": "#/components/schemas/FileManifest"
+     },
+     "offset": {
+      "minimum": 0.0,
+      "title": "Offset",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "manifest",
+     "offset",
+     "content_base64"
+    ],
+    "title": "DocumentFile",
+    "type": "object"
+   },
    "DocumentWrite": {
     "additionalProperties": false,
     "description": "A CV or cover letter the person made, given to one role as its draft:\nthe kind, the file's name and its bytes.",
@@ -11523,6 +11701,84 @@
      "error"
     ],
     "title": "Envelope[DocumentAdded]",
+    "type": "object"
+   },
+   "Envelope_DocumentFile_": {
+    "additionalProperties": false,
+    "properties": {
+     "contract_version": {
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/DocumentFile"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "error": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EnvelopeError"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "meta": {
+      "$ref": "#/components/schemas/EnvelopeMeta"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "operation": {
+      "title": "Operation",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "request_id": {
+      "title": "Request Id",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "warnings": {
+      "items": {
+       "$ref": "#/components/schemas/EnvelopeNotice"
+      },
+      "title": "Warnings",
+      "type": "array"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workspace Id",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "request_id",
+     "workspace_id",
+     "operation",
+     "ok",
+     "data",
+     "meta",
+     "error"
+    ],
+    "title": "Envelope[DocumentFile]",
     "type": "object"
    },
    "Envelope_DuplicateQueue_": {
@@ -14177,6 +14433,84 @@
     "title": "Envelope[RecipeValidation]",
     "type": "object"
    },
+   "Envelope_RoleDocuments_": {
+    "additionalProperties": false,
+    "properties": {
+     "contract_version": {
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RoleDocuments"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "error": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EnvelopeError"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "meta": {
+      "$ref": "#/components/schemas/EnvelopeMeta"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "operation": {
+      "title": "Operation",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "request_id": {
+      "title": "Request Id",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "warnings": {
+      "items": {
+       "$ref": "#/components/schemas/EnvelopeNotice"
+      },
+      "title": "Warnings",
+      "type": "array"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workspace Id",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "request_id",
+     "workspace_id",
+     "operation",
+     "ok",
+     "data",
+     "meta",
+     "error"
+    ],
+    "title": "Envelope[RoleDocuments]",
+    "type": "object"
+   },
    "Envelope_RunStart_": {
     "additionalProperties": false,
     "properties": {
@@ -16416,6 +16750,54 @@
      "verdict"
     ],
     "title": "FeedbackPayload",
+    "type": "object"
+   },
+   "FileManifest": {
+    "additionalProperties": false,
+    "properties": {
+     "document_id": {
+      "title": "Document Id",
+      "type": "integer"
+     },
+     "filename": {
+      "title": "Filename",
+      "type": "string",
+      "x-text": "content"
+     },
+     "kind": {
+      "enum": [
+       "cv",
+       "letter"
+      ],
+      "title": "Kind",
+      "type": "string",
+      "x-text": "code"
+     },
+     "media_type": {
+      "title": "Media Type",
+      "type": "string",
+      "x-text": "code"
+     },
+     "sha256": {
+      "title": "Sha256",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "size_bytes": {
+      "minimum": 0.0,
+      "title": "Size Bytes",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "document_id",
+     "kind",
+     "filename",
+     "media_type",
+     "size_bytes",
+     "sha256"
+    ],
+    "title": "FileManifest",
     "type": "object"
    },
    "FilterExcludesWanted": {
@@ -20505,6 +20887,22 @@
       ],
       "title": "Outcome"
      },
+     "prepared": {
+      "anyOf": [
+       {
+        "items": {
+         "pattern": "^(pay|company|skill:[a-z0-9][a-z0-9_-]{0,79})$",
+         "type": "string"
+        },
+        "maxItems": 40,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Prepared"
+     },
      "scheduled_at": {
       "anyOf": [
        {
@@ -20592,15 +20990,37 @@
       ],
       "title": "Outcome"
      },
+     "prepared": {
+      "anyOf": [
+       {
+        "items": {
+         "pattern": "^(pay|company|skill:[a-z0-9][a-z0-9_-]{0,79})$",
+         "type": "string"
+        },
+        "maxItems": 40,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Prepared"
+     },
      "scheduled_at": {
-      "format": "date-time",
-      "title": "Scheduled At",
-      "type": "string"
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scheduled At"
      }
     },
     "required": [
-     "label",
-     "scheduled_at"
+     "label"
     ],
     "title": "InterviewWrite",
     "type": "object"
@@ -36515,6 +36935,17 @@
       "title": "Steps",
       "type": "array"
      },
+     "unscheduled_round": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PursuitRound"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Unscheduled Round"
+     },
      "updated_at": {
       "format": "date-time",
       "title": "Updated At",
@@ -36781,6 +37212,11 @@
       "title": "All Day",
       "type": "boolean"
      },
+     "calendar_uid": {
+      "title": "Calendar Uid",
+      "type": "string",
+      "x-text": "identifier"
+     },
      "format": {
       "anyOf": [
        {
@@ -36819,10 +37255,21 @@
       "title": "Link",
       "x-text": "identifier"
      },
+     "position": {
+      "title": "Position",
+      "type": "integer"
+     },
      "scheduled_at": {
-      "format": "date-time",
-      "title": "Scheduled At",
-      "type": "string"
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scheduled At"
      }
     },
     "required": [
@@ -38853,6 +39300,123 @@
      "families"
     ],
     "title": "RoleChoice",
+    "type": "object"
+   },
+   "RoleDocument": {
+    "additionalProperties": false,
+    "properties": {
+     "evidence": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/DocumentEvidence"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "filename": {
+      "title": "Filename",
+      "type": "string",
+      "x-text": "content"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "kept_at": {
+      "format": "date-time",
+      "title": "Kept At",
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "cv",
+       "letter"
+      ],
+      "title": "Kind",
+      "type": "string",
+      "x-text": "code"
+     },
+     "media_type": {
+      "title": "Media Type",
+      "type": "string",
+      "x-text": "code"
+     },
+     "size_bytes": {
+      "minimum": 0.0,
+      "title": "Size Bytes",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "filename",
+     "media_type",
+     "size_bytes",
+     "kept_at",
+     "evidence"
+    ],
+    "title": "RoleDocument",
+    "type": "object"
+   },
+   "RoleDocuments": {
+    "additionalProperties": false,
+    "properties": {
+     "drafts": {
+      "items": {
+       "$ref": "#/components/schemas/RoleDocument"
+      },
+      "title": "Drafts",
+      "type": "array"
+     },
+     "opportunity_id": {
+      "title": "Opportunity Id",
+      "type": "integer"
+     },
+     "submissions": {
+      "items": {
+       "$ref": "#/components/schemas/RoleSubmission"
+      },
+      "title": "Submissions",
+      "type": "array"
+     }
+    },
+    "required": [
+     "opportunity_id",
+     "drafts",
+     "submissions"
+    ],
+    "title": "RoleDocuments",
+    "type": "object"
+   },
+   "RoleSubmission": {
+    "additionalProperties": false,
+    "properties": {
+     "documents": {
+      "items": {
+       "$ref": "#/components/schemas/RoleDocument"
+      },
+      "title": "Documents",
+      "type": "array"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "sent_at": {
+      "format": "date-time",
+      "title": "Sent At",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "sent_at",
+     "documents"
+    ],
+    "title": "RoleSubmission",
     "type": "object"
    },
    "RollbackPayload": {
@@ -53272,6 +53836,140 @@
      "agent"
     ],
     "x-operation": "pursuits.save"
+   }
+  },
+  "/api/agent/v1/pursuits/{opportunity_id}/documents": {
+   "get": {
+    "operationId": "pursuit_documents_api_agent_v1_pursuits__opportunity_id__documents_get",
+    "parameters": [
+     {
+      "description": "The opportunity the pursuit is about.",
+      "in": "path",
+      "name": "opportunity_id",
+      "required": true,
+      "schema": {
+       "minimum": 1,
+       "title": "Opportunity Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Envelope_RoleDocuments_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Pursuit Documents",
+    "tags": [
+     "agent"
+    ],
+    "x-operation": "pursuits.documents"
+   }
+  },
+  "/api/agent/v1/pursuits/{opportunity_id}/documents/{document_id}/file": {
+   "get": {
+    "operationId": "pursuit_document_file_api_agent_v1_pursuits__opportunity_id__documents__document_id__file_get",
+    "parameters": [
+     {
+      "description": "The opportunity the pursuit is about.",
+      "in": "path",
+      "name": "opportunity_id",
+      "required": true,
+      "schema": {
+       "minimum": 1,
+       "title": "Opportunity Id",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "The document's id, as pursuits.documents gives it.",
+      "in": "path",
+      "name": "document_id",
+      "required": true,
+      "schema": {
+       "minimum": 1,
+       "title": "Document Id",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "The caller's tool tier, which bounds one part of the file.",
+      "in": "query",
+      "name": "tier",
+      "required": false,
+      "schema": {
+       "default": "small",
+       "enum": [
+        "small",
+        "standard",
+        "full"
+       ],
+       "title": "Tier",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Read the file from this byte on, as continue_with gives it.",
+      "in": "query",
+      "name": "file_from",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "File From"
+      }
+     },
+     {
+      "description": "The manifest's sha256, as continue_with gives it, so parts of two files are never joined.",
+      "in": "query",
+      "name": "file_sha256",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[0-9a-f]{64}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "File Sha256",
+       "x-text": "identifier"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Envelope_DocumentFile_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Pursuit Document File",
+    "tags": [
+     "agent"
+    ],
+    "x-operation": "pursuits.document_file"
    }
   },
   "/api/agent/v1/pursuits/{opportunity_id}/steps": {

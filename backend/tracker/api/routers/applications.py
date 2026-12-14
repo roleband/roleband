@@ -20,6 +20,7 @@ from tracker.agents.pursuits import (
     CommentWrite,
     InterviewUpdate,
     InterviewWrite,
+    RoundNeedsDay,
     StepUpdate,
     StepWrite,
     add_comment,
@@ -208,6 +209,8 @@ async def update_interview_ep(
         interview = await update_interview(session, job_id, interview_id, payload)
     except LookupError as err:
         raise api_error(404, ErrorCode.INTERVIEW_NOT_FOUND, str(err)) from err
+    except RoundNeedsDay as err:
+        raise api_error(422, ErrorCode.INVALID_INPUT, str(err), field="all_day") from err
     await session.commit()
     return {"interview": public_interview(interview)}
 

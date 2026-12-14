@@ -4,6 +4,7 @@
 
 import type { ApplicationCard, ApplicationCardInterview, ApplicationStep } from "../../api";
 import { dayOffset, dueState, owesNothing } from "./board";
+import { isDated } from "./interviewWords";
 
 /** A row of Up next: a coming interview, a dated next step, or an interview
  *  that took place and waits for its outcome. */
@@ -19,7 +20,8 @@ export interface UpNextDay {
 }
 
 /** Every card's next interview and each of its dated next steps, but an
- *  ended card's. A step on a day before today leads, under Overdue; the rest
+ *  ended card's. A round with no date yet is on no day, as a step with no day
+ *  is: the card names it. A step on a day before today leads, under Overdue; the rest
  *  fall on their day, today first. An interview is never overdue: once it has
  *  taken place it asks how it went, in the last group, until its outcome is
  *  in. */
@@ -30,10 +32,10 @@ export function upNext(cards: readonly ApplicationCard[], now: Date): UpNextDay[
   for (const card of cards) {
     if (owesNothing(card)) continue;
     const past = card.awaiting_outcome;
-    if (past) awaiting.push({ kind: "outcome", card, at: new Date(past.scheduled_at), interview: past });
+    if (past && isDated(past)) awaiting.push({ kind: "outcome", card, at: new Date(past.scheduled_at), interview: past });
     // A round that has begun is asked about, not listed again as coming.
     const next = card.next_interview;
-    if (next && next.id !== past?.id) {
+    if (next && isDated(next) && next.id !== past?.id) {
       const at = new Date(next.scheduled_at);
       const offset = Math.max(0, dayOffset(at, now));
       byDay.set(offset, [...(byDay.get(offset) ?? []), { kind: "interview", card, at, interview: next }]);

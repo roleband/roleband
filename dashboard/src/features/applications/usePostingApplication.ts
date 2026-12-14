@@ -47,6 +47,7 @@ function provisionalCard(job: Job): ApplicationCard {
     // that replaces this card lists them all.
     steps: [],
     next_interview: null,
+    unscheduled_round: null,
     awaiting_outcome: null,
     comment_count: 0,
     stage_since: null,

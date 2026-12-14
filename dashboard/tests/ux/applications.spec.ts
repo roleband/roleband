@@ -98,7 +98,7 @@ async function installPipeline(page: Page, start: ApplicationCard[] = cards) {
     const [start, end] = ["start", "end"].map((key) => new Date(url.searchParams.get(key)!).getTime());
     const inSpan = (at: string) => new Date(at).getTime() >= start && new Date(at).getTime() < end;
     const items = stored.flatMap((card) => [
-      ...(card.next_interview && inSpan(card.next_interview.scheduled_at) ? [{
+      ...(card.next_interview?.scheduled_at && inSpan(card.next_interview.scheduled_at) ? [{
         kind: "interview", job_id: card.job_id, at: card.next_interview.scheduled_at,
         interview_id: card.next_interview.id, label: card.next_interview.label, all_day: card.next_interview.all_day,
         format: card.next_interview.format, outcome: null,
@@ -712,8 +712,8 @@ test("a coming round's notes start from three lines to write under, and what is 
   const card = applicationCardFixture({ job_id: 505, pursuit_id: 50, stage: "interviewing", title: "Group Product Manager", company: "stripe" });
   await installPipeline(page, [card]);
   const round = {
-    id: 31, label: "Panel", scheduled_at: new Date(2026, 10, 10, 15, 0).toISOString(), all_day: false,
-    format: "video" as const, link: null, outcome: null, notes: null,
+    id: 31, position: 31, calendar_uid: "interview-31@roleband", label: "Panel", scheduled_at: new Date(2026, 10, 10, 15, 0).toISOString(), all_day: false,
+    format: "video" as const, link: null, outcome: null, notes: null, prepared: [],
     created_at: "2026-11-01T09:00:00Z", updated_at: "2026-11-01T09:00:00Z",
   };
   await mockGet(page, "/api/applications/505", (route) => route.fulfill({
@@ -751,8 +751,8 @@ test("the interview notes stand clear of the box's top and bottom edge, and the 
   const card = applicationCardFixture({ job_id: 505, pursuit_id: 50, stage: "interviewing", title: "Group Product Manager", company: "stripe" });
   await installPipeline(page, [card]);
   const round = {
-    id: 31, label: "Panel", scheduled_at: new Date(2026, 10, 10, 15, 0).toISOString(), all_day: false,
-    format: "video" as const, link: null, outcome: null, notes: null,
+    id: 31, position: 31, calendar_uid: "interview-31@roleband", label: "Panel", scheduled_at: new Date(2026, 10, 10, 15, 0).toISOString(), all_day: false,
+    format: "video" as const, link: null, outcome: null, notes: null, prepared: [],
     created_at: "2026-11-01T09:00:00Z", updated_at: "2026-11-01T09:00:00Z",
   };
   await mockGet(page, "/api/applications/505", (route) => route.fulfill({
@@ -1830,7 +1830,7 @@ test("Up next lists what is due by day, overdue first, and a row opens its appli
   await installPipeline(page, [
     { ...cards[0], next_action: "Ask for an intro", next_action_due: new Date(Date.now() - 2 * day).toISOString() },
     { ...cards[1], next_interview: {
-      id: 5, label: "Hiring manager call", scheduled_at: new Date(Date.now() + 5 * day).toISOString(), all_day: false,
+      id: 5, position: 5, calendar_uid: "interview-5@roleband", label: "Hiring manager call", scheduled_at: new Date(Date.now() + 5 * day).toISOString(), all_day: false,
       format: "video", link: null,
     } },
     cards[2],
@@ -1883,7 +1883,7 @@ test("Up next stands beside its month: a day says what is on it, and picking one
   await installPipeline(page, [
     intro,
     { ...cards[1], next_interview: {
-      id: 5, label: "Hiring manager call", scheduled_at: new Date(2026, 10, 20, 14, 0).toISOString(), all_day: false,
+      id: 5, position: 5, calendar_uid: "interview-5@roleband", label: "Hiring manager call", scheduled_at: new Date(2026, 10, 20, 14, 0).toISOString(), all_day: false,
       format: "video", link: null,
     } },
     cards[2],
@@ -1970,7 +1970,7 @@ test("the month pages to the next one with its own read, and a filter leaves the
   await installPipeline(page, [
     { ...cards[0], next_action: "Ask for an intro", next_action_due: new Date(2026, 11, 3, 23, 59).toISOString() },
     { ...cards[1], next_interview: {
-      id: 5, label: "Hiring manager call", scheduled_at: new Date(2026, 11, 8, 14, 0).toISOString(), all_day: false,
+      id: 5, position: 5, calendar_uid: "interview-5@roleband", label: "Hiring manager call", scheduled_at: new Date(2026, 11, 8, 14, 0).toISOString(), all_day: false,
       format: "video", link: null,
     } },
     cards[2],
@@ -2066,7 +2066,7 @@ test("moving into Interviewing asks when the interview is, and records it with t
     format: "video",
     link: "https://meet.google.com/abc-defg-hij",
   });
-  const sent = new Date(interviews[0].scheduled_at);
+  const sent = new Date(interviews[0].scheduled_at!);
   expect([sent.getFullYear(), sent.getMonth(), sent.getDate(), sent.getHours()]).toEqual([2026, 10, 12, 14]);
 });
 
@@ -2580,17 +2580,17 @@ test("Up next asks a past interview once, with the three outcomes behind the que
   const past = new Date(Date.now() - 2 * 86_400_000);
   past.setHours(14, 0, 0, 0);
   await installPipeline(page, [
-    { ...cards[1], next_interview: { id: 41, label: "Hiring manager", scheduled_at: soon.toISOString(), all_day: false, format: "video", link: null } },
+    { ...cards[1], next_interview: { id: 41, position: 41, calendar_uid: "interview-41@roleband", label: "Hiring manager", scheduled_at: soon.toISOString(), all_day: false, format: "video", link: null } },
     applicationCardFixture({
       job_id: 808, pursuit_id: 80, stage: "interviewing", title: "Panel role", company: "openai",
-      awaiting_outcome: { id: 42, label: "Panel", scheduled_at: past.toISOString(), all_day: false, format: null, link: null },
+      awaiting_outcome: { id: 42, position: 42, calendar_uid: "interview-42@roleband", label: "Panel", scheduled_at: past.toISOString(), all_day: false, format: null, link: null },
     }),
   ]);
   const outcomes: unknown[] = [];
   await mockApi(page, "PATCH", "/api/jobs/808/pursuit/interviews/42", async (route, request) => {
     outcomes.push(request.postDataJSON());
-    await route.fulfill({ json: { interview: { id: 42, label: "Panel", scheduled_at: past.toISOString(), all_day: false, format: null, link: null,
-      notes: null, outcome: "passed", created_at: past.toISOString(), updated_at: new Date().toISOString() } } });
+    await route.fulfill({ json: { interview: { id: 42, position: 42, calendar_uid: "interview-42@roleband", label: "Panel", scheduled_at: past.toISOString(), all_day: false, format: null, link: null,
+      notes: null, outcome: "passed", prepared: [], created_at: past.toISOString(), updated_at: new Date().toISOString() } } });
   });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/pipeline/up-next");
