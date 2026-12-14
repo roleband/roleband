@@ -92,7 +92,8 @@ def withheld(descriptor: OperationDescriptor, switches: AgentSwitches) -> frozen
 def availability(descriptor: OperationDescriptor, switches: AgentSwitches) -> Availability:
     if not switches.enabled:
         return Availability("unavailable", "access_disabled")
-    if descriptor.data_classes and not shared(switches, descriptor.data_classes[0]):
+    required = descriptor.data_classes if descriptor.every_class_required else descriptor.data_classes[:1]
+    if any(not shared(switches, category) for category in required):
         return Availability("unavailable", "category_disabled")
     if descriptor.access == "write" and not switches.allow_writes:
         return Availability("unavailable", "writes_disabled")
@@ -128,7 +129,7 @@ def admit(descriptor: OperationDescriptor, switches: AgentSwitches) -> None:
             details={"setting": "agent_access.enabled"},
         )
     if state.reason == "category_disabled":
-        raise category_disabled(descriptor.data_classes[0])
+        raise category_disabled(next(c for c in descriptor.data_classes if not shared(switches, c)))
     group = descriptor.action_group
     if not switches.allow_writes or group is None:
         raise OperationError(

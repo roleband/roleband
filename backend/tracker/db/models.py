@@ -1595,6 +1595,9 @@ class PursuitDocument(Base):
     holds no CV. A document with no `submission_id` is the role's draft of
     its kind, at most one each; one with a submission is the copy that went
     with that application, at most one of each kind per submission.
+    `background_version` is the evidence it was made from: the reading of the
+    person's background that stood when they kept it. It moves with the row
+    into its submission, so each copy that went names its own.
     """
 
     __tablename__ = "pursuit_documents"
@@ -1612,6 +1615,11 @@ class PursuitDocument(Base):
     stored_name: Mapped[str] = mapped_column(String(96), nullable=False, unique=True)
     attached_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    #: Null when no reading stood, the file was kept before readings were
+    #: linked, or the person removed their background.
+    background_version: Mapped[int | None] = mapped_column(
+        ForeignKey("candidate_background.version", ondelete="SET NULL"), nullable=True
     )
 
     __table_args__ = (

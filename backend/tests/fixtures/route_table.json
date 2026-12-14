@@ -325,6 +325,16 @@
   },
   {
    "method": "GET",
+   "path": "/api/agent/v1/pursuits/{opportunity_id}/documents",
+   "response_schema": "Envelope[RoleDocuments]"
+  },
+  {
+   "method": "GET",
+   "path": "/api/agent/v1/pursuits/{opportunity_id}/documents/{document_id}/file",
+   "response_schema": "Envelope[DocumentFile]"
+  },
+  {
+   "method": "GET",
    "path": "/api/agent/v1/radar/setup",
    "response_schema": "Envelope[RadarStatus]"
   },
