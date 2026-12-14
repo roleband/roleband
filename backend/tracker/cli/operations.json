@@ -14426,6 +14426,933 @@
    "client_effects": [],
    "contract_version": "1.0",
    "data_classes": [
+    "offer",
+    "private_pursuit",
+    "public_posting",
+    "market_statistic"
+   ],
+   "engine_effects": {
+    "external_action": false,
+    "model_egress": false,
+    "outbound_network": false,
+    "state_write": false
+   },
+   "examples": [
+    {
+     "opportunity_id": 4821
+    }
+   ],
+   "idempotency": "read",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "opportunity_id": {
+      "description": "The opportunity whose application holds the offer.",
+      "minimum": 1,
+      "title": "Opportunity Id",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "opportunity_id"
+    ],
+    "title": "OfferCompareInput",
+    "type": "object"
+   },
+   "introduced": "1.0",
+   "metadata_source": "bundled",
+   "operation": "offer.compare",
+   "output_schema": {
+    "$defs": {
+     "CitedFigure": {
+      "additionalProperties": false,
+      "description": "One figure a note can cite by its ref. An offer's figure is the\nperson's, by the year in the offer's currency (the sign-on paid once);\na stated or estimated one is a point of the range it belongs to.",
+      "properties": {
+       "currency": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Currency",
+        "x-text": "code"
+       },
+       "evidence": {
+        "enum": [
+         "offer",
+         "stated",
+         "estimated"
+        ],
+        "title": "Evidence",
+        "type": "string",
+        "x-text": "code"
+       },
+       "figure": {
+        "enum": [
+         "base",
+         "bonus",
+         "equity",
+         "sign_on_year_1",
+         "sign_on_year_2",
+         "total"
+        ],
+        "title": "Figure",
+        "type": "string",
+        "x-text": "code"
+       },
+       "point": {
+        "anyOf": [
+         {
+          "enum": [
+           "low",
+           "middle",
+           "high"
+          ],
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Point",
+        "x-text": "code"
+       },
+       "ref": {
+        "title": "Ref",
+        "type": "string",
+        "x-text": "identifier"
+       },
+       "value": {
+        "title": "Value",
+        "type": "number"
+       }
+      },
+      "required": [
+       "ref",
+       "evidence",
+       "figure",
+       "point",
+       "value",
+       "currency"
+      ],
+      "title": "CitedFigure",
+      "type": "object"
+     },
+     "EstimatedEvidence": {
+      "additionalProperties": false,
+      "description": "The shown source's estimate for the role's level, company and place,\nand the offer against its base and its total.",
+      "properties": {
+       "as_of": {
+        "anyOf": [
+         {
+          "format": "date",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "As Of"
+       },
+       "base": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/Measure"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "currency": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Currency",
+        "x-text": "code"
+       },
+       "level": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Level",
+        "x-text": "code"
+       },
+       "place": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Place",
+        "x-text": "code"
+       },
+       "provenance": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Provenance",
+        "x-text": "code"
+       },
+       "provider": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Provider",
+        "x-text": "identifier"
+       },
+       "ref": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Ref",
+        "x-text": "identifier"
+       },
+       "source": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Source",
+        "x-text": "identifier"
+       },
+       "status": {
+        "enum": [
+         "compared",
+         "no_role",
+         "no_estimate",
+         "level_unplaced",
+         "currency_differs",
+         "offer_figure_missing"
+        ],
+        "title": "Status",
+        "type": "string",
+        "x-text": "code"
+       },
+       "total": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/Measure"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      "required": [
+       "status",
+       "ref",
+       "source",
+       "provider",
+       "provenance",
+       "as_of",
+       "currency",
+       "level",
+       "place",
+       "base",
+       "total"
+      ],
+      "title": "EstimatedEvidence",
+      "type": "object"
+     },
+     "KeptOfferInputs": {
+      "additionalProperties": false,
+      "description": "What the person entered. A null figure is blank, never zero.",
+      "properties": {
+       "base": {
+        "anyOf": [
+         {
+          "exclusiveMaximum": 10000000000000.0,
+          "minimum": 0,
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Base"
+       },
+       "bonus_pct": {
+        "anyOf": [
+         {
+          "maximum": 1000,
+          "minimum": 0,
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Bonus Pct"
+       },
+       "company": {
+        "maxLength": 120,
+        "pattern": "^(|[a-z0-9][a-z0-9-]*)$",
+        "title": "Company",
+        "type": "string",
+        "x-text": "identifier"
+       },
+       "grant": {
+        "anyOf": [
+         {
+          "exclusiveMaximum": 10000000000000.0,
+          "minimum": 0,
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Grant"
+       },
+       "grant_unit": {
+        "enum": [
+         "dollars",
+         "shares"
+        ],
+        "title": "Grant Unit",
+        "type": "string",
+        "x-text": "code"
+       },
+       "listed": {
+        "title": "Listed",
+        "type": "boolean"
+       },
+       "price": {
+        "anyOf": [
+         {
+          "exclusiveMaximum": 10000000000000.0,
+          "minimum": 0,
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Price"
+       },
+       "sign_on": {
+        "items": {
+         "anyOf": [
+          {
+           "exclusiveMaximum": 10000000000000.0,
+           "minimum": 0,
+           "type": "number"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "maxItems": 2,
+        "minItems": 2,
+        "title": "Sign On",
+        "type": "array"
+       },
+       "strike": {
+        "anyOf": [
+         {
+          "exclusiveMaximum": 10000000000000.0,
+          "minimum": 0,
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Strike"
+       },
+       "vehicle": {
+        "enum": [
+         "rsu",
+         "options"
+        ],
+        "title": "Vehicle",
+        "type": "string",
+        "x-text": "code"
+       },
+       "vesting": {
+        "anyOf": [
+         {
+          "items": {
+           "anyOf": [
+            {
+             "maximum": 100,
+             "minimum": 0,
+             "type": "number"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "maxItems": 4,
+          "minItems": 1,
+          "type": "array"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Vesting"
+       }
+      },
+      "required": [
+       "company",
+       "listed",
+       "base",
+       "bonus_pct",
+       "vehicle",
+       "grant_unit",
+       "grant",
+       "strike",
+       "price",
+       "vesting",
+       "sign_on"
+      ],
+      "title": "KeptOfferInputs",
+      "type": "object"
+     },
+     "Measure": {
+      "additionalProperties": false,
+      "description": "One reference range beside the offer's own figure for it. `middle` is\nthe estimate's median, or the middle of a stated band; `difference` is\nthe offer's figure less it. Position and difference are null while the\noffer lacks the figure.",
+      "properties": {
+       "difference": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Difference"
+       },
+       "figure": {
+        "enum": [
+         "base",
+         "total"
+        ],
+        "title": "Figure",
+        "type": "string",
+        "x-text": "code"
+       },
+       "high": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "High"
+       },
+       "low": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Low"
+       },
+       "middle": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Middle"
+       },
+       "offer": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Offer"
+       },
+       "position": {
+        "anyOf": [
+         {
+          "enum": [
+           "below",
+           "within",
+           "above"
+          ],
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Position",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "figure",
+       "low",
+       "middle",
+       "high",
+       "offer",
+       "position",
+       "difference"
+      ],
+      "title": "Measure",
+      "type": "object"
+     },
+     "OfferFigures": {
+      "additionalProperties": false,
+      "description": "The offer by the year, in its own currency. `equity` is a year of the\ngrant on average over the schedule's years, at the grant's value; `total`\nis base, target bonus and that equity, the figure an estimate of total pay\nis read against, and null while any of the three cannot be read. The\nsign-on is a one-off and in no total.",
+      "properties": {
+       "base": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Base"
+       },
+       "bonus": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Bonus"
+       },
+       "currency": {
+        "title": "Currency",
+        "type": "string",
+        "x-text": "code"
+       },
+       "equity": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Equity"
+       },
+       "equity_missing": {
+        "anyOf": [
+         {
+          "enum": [
+           "price",
+           "strike",
+           "valuation",
+           "share_count"
+          ],
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Equity Missing",
+        "x-text": "code"
+       },
+       "sign_on": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Sign On"
+       },
+       "total": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Total"
+       },
+       "valued": {
+        "anyOf": [
+         {
+          "enum": [
+           "entered",
+           "priced"
+          ],
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Valued",
+        "x-text": "code"
+       },
+       "vesting_from": {
+        "enum": [
+         "you",
+         "assumed"
+        ],
+        "title": "Vesting From",
+        "type": "string",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "currency",
+       "base",
+       "bonus",
+       "equity",
+       "equity_missing",
+       "vesting_from",
+       "valued",
+       "sign_on",
+       "total"
+      ],
+      "title": "OfferFigures",
+      "type": "object"
+     },
+     "OfferedRole": {
+      "additionalProperties": false,
+      "description": "The role the offer is for, as its posting names it.",
+      "properties": {
+       "company": {
+        "title": "Company",
+        "type": "string",
+        "x-text": "identifier"
+       },
+       "title": {
+        "title": "Title",
+        "type": "string",
+        "x-text": "content"
+       }
+      },
+      "required": [
+       "title",
+       "company"
+      ],
+      "title": "OfferedRole",
+      "type": "object"
+     },
+     "StatedEvidence": {
+      "additionalProperties": false,
+      "description": "The band the posting states, and the offer against it.",
+      "properties": {
+       "basis": {
+        "anyOf": [
+         {
+          "enum": [
+           "base",
+           "total"
+          ],
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Basis",
+        "x-text": "code"
+       },
+       "checked_at": {
+        "anyOf": [
+         {
+          "format": "date-time",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Checked At"
+       },
+       "currency": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Currency",
+        "x-text": "code"
+       },
+       "measure": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/Measure"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "period": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Period",
+        "x-text": "code"
+       },
+       "ref": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Ref",
+        "x-text": "identifier"
+       },
+       "status": {
+        "enum": [
+         "compared",
+         "no_role",
+         "not_read",
+         "not_stated",
+         "currency_differs",
+         "period_differs",
+         "basis_unclear",
+         "offer_figure_missing"
+        ],
+        "title": "Status",
+        "type": "string",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "status",
+       "ref",
+       "basis",
+       "currency",
+       "period",
+       "checked_at",
+       "measure"
+      ],
+      "title": "StatedEvidence",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "description": "An application's offer and the pay evidence it is read against. The\nstated band and the estimate are kept apart and never combined; each\nsays in its `status` why it is not compared when it is not. Null\n`stated` or `estimated` means the person does not share that category\n(postings, market statistics) with assistants.",
+    "properties": {
+     "currency": {
+      "title": "Currency",
+      "type": "string",
+      "x-text": "code"
+     },
+     "estimated": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/EstimatedEvidence"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "expires_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expires At"
+     },
+     "figures": {
+      "items": {
+       "$ref": "#/$defs/CitedFigure"
+      },
+      "title": "Figures",
+      "type": "array"
+     },
+     "notes": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Notes",
+      "x-text": "content"
+     },
+     "offer": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/OfferFigures"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "opportunity_id": {
+      "title": "Opportunity Id",
+      "type": "integer"
+     },
+     "revision": {
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+     },
+     "role": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/OfferedRole"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "saved_at": {
+      "format": "date-time",
+      "title": "Saved At",
+      "type": "string"
+     },
+     "start_date": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Start Date"
+     },
+     "stated": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/StatedEvidence"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "terms": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/KeptOfferInputs"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "opportunity_id",
+     "role",
+     "revision",
+     "currency",
+     "terms",
+     "start_date",
+     "expires_at",
+     "notes",
+     "saved_at",
+     "offer",
+     "stated",
+     "estimated",
+     "figures"
+    ],
+    "title": "OfferWorkbench",
+    "type": "object"
+   },
+   "output_schema_ref": "#/output_schema",
+   "required_scopes": [
+    "agent_access.enabled"
+   ],
+   "summary": "Read an application's offer against the pay the posting states and the pay estimated for the role, kept apart, with a ref for each figure.",
+   "supports_dry_run": false,
+   "tool_tiers": [
+    "small",
+    "standard",
+    "full"
+   ]
+  },
+  {
+   "access": "read",
+   "availability": {
+    "reason": "offline",
+    "state": "unknown"
+   },
+   "client_effects": [],
+   "contract_version": "1.0",
+   "data_classes": [
     "offer"
    ],
    "engine_effects": {
@@ -14831,6 +15758,958 @@
     "agent_access.enabled"
    ],
    "summary": "Read the person's own offer and the private-company valuations they entered.",
+   "supports_dry_run": false,
+   "tool_tiers": [
+    "small",
+    "standard",
+    "full"
+   ]
+  },
+  {
+   "access": "write",
+   "availability": {
+    "reason": "offline",
+    "state": "unknown"
+   },
+   "client_effects": [],
+   "contract_version": "1.0",
+   "data_classes": [
+    "offer",
+    "private_pursuit",
+    "public_posting",
+    "market_statistic"
+   ],
+   "engine_effects": {
+    "external_action": false,
+    "model_egress": false,
+    "outbound_network": false,
+    "state_write": true
+   },
+   "examples": [
+    {
+     "if_revision": 3,
+     "notes": "Ask for base at the posted top [job:4821:stated:high]; ours is [offer:4821:base].",
+     "opportunity_id": 4821
+    }
+   ],
+   "idempotency": "required_key",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "if_revision": {
+      "description": "The offer's revision as offer.compare read it. An offer that moved since is not changed.",
+      "minimum": 1,
+      "title": "If Revision",
+      "type": "integer"
+     },
+     "notes": {
+      "anyOf": [
+       {
+        "maxLength": 20000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Replaces the offer's negotiation notes; null clears them. Cite a figure by its ref in square brackets, as offer.compare names it: [offer:4821:base].",
+      "title": "Notes",
+      "x-text": "content"
+     },
+     "opportunity_id": {
+      "description": "The opportunity whose application holds the offer.",
+      "minimum": 1,
+      "title": "Opportunity Id",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "opportunity_id",
+     "if_revision",
+     "notes"
+    ],
+    "title": "OfferNotesPatchInput",
+    "type": "object"
+   },
+   "introduced": "1.0",
+   "metadata_source": "bundled",
+   "operation": "offer.notes.patch",
+   "output_schema": {
+    "$defs": {
+     "CitedFigure": {
+      "additionalProperties": false,
+      "description": "One figure a note can cite by its ref. An offer's figure is the\nperson's, by the year in the offer's currency (the sign-on paid once);\na stated or estimated one is a point of the range it belongs to.",
+      "properties": {
+       "currency": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Currency",
+        "x-text": "code"
+       },
+       "evidence": {
+        "enum": [
+         "offer",
+         "stated",
+         "estimated"
+        ],
+        "title": "Evidence",
+        "type": "string",
+        "x-text": "code"
+       },
+       "figure": {
+        "enum": [
+         "base",
+         "bonus",
+         "equity",
+         "sign_on_year_1",
+         "sign_on_year_2",
+         "total"
+        ],
+        "title": "Figure",
+        "type": "string",
+        "x-text": "code"
+       },
+       "point": {
+        "anyOf": [
+         {
+          "enum": [
+           "low",
+           "middle",
+           "high"
+          ],
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Point",
+        "x-text": "code"
+       },
+       "ref": {
+        "title": "Ref",
+        "type": "string",
+        "x-text": "identifier"
+       },
+       "value": {
+        "title": "Value",
+        "type": "number"
+       }
+      },
+      "required": [
+       "ref",
+       "evidence",
+       "figure",
+       "point",
+       "value",
+       "currency"
+      ],
+      "title": "CitedFigure",
+      "type": "object"
+     },
+     "EstimatedEvidence": {
+      "additionalProperties": false,
+      "description": "The shown source's estimate for the role's level, company and place,\nand the offer against its base and its total.",
+      "properties": {
+       "as_of": {
+        "anyOf": [
+         {
+          "format": "date",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "As Of"
+       },
+       "base": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/Measure"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "currency": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Currency",
+        "x-text": "code"
+       },
+       "level": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Level",
+        "x-text": "code"
+       },
+       "place": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Place",
+        "x-text": "code"
+       },
+       "provenance": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Provenance",
+        "x-text": "code"
+       },
+       "provider": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Provider",
+        "x-text": "identifier"
+       },
+       "ref": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Ref",
+        "x-text": "identifier"
+       },
+       "source": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Source",
+        "x-text": "identifier"
+       },
+       "status": {
+        "enum": [
+         "compared",
+         "no_role",
+         "no_estimate",
+         "level_unplaced",
+         "currency_differs",
+         "offer_figure_missing"
+        ],
+        "title": "Status",
+        "type": "string",
+        "x-text": "code"
+       },
+       "total": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/Measure"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      "required": [
+       "status",
+       "ref",
+       "source",
+       "provider",
+       "provenance",
+       "as_of",
+       "currency",
+       "level",
+       "place",
+       "base",
+       "total"
+      ],
+      "title": "EstimatedEvidence",
+      "type": "object"
+     },
+     "KeptOfferInputs": {
+      "additionalProperties": false,
+      "description": "What the person entered. A null figure is blank, never zero.",
+      "properties": {
+       "base": {
+        "anyOf": [
+         {
+          "exclusiveMaximum": 10000000000000.0,
+          "minimum": 0,
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Base"
+       },
+       "bonus_pct": {
+        "anyOf": [
+         {
+          "maximum": 1000,
+          "minimum": 0,
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Bonus Pct"
+       },
+       "company": {
+        "maxLength": 120,
+        "pattern": "^(|[a-z0-9][a-z0-9-]*)$",
+        "title": "Company",
+        "type": "string",
+        "x-text": "identifier"
+       },
+       "grant": {
+        "anyOf": [
+         {
+          "exclusiveMaximum": 10000000000000.0,
+          "minimum": 0,
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Grant"
+       },
+       "grant_unit": {
+        "enum": [
+         "dollars",
+         "shares"
+        ],
+        "title": "Grant Unit",
+        "type": "string",
+        "x-text": "code"
+       },
+       "listed": {
+        "title": "Listed",
+        "type": "boolean"
+       },
+       "price": {
+        "anyOf": [
+         {
+          "exclusiveMaximum": 10000000000000.0,
+          "minimum": 0,
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Price"
+       },
+       "sign_on": {
+        "items": {
+         "anyOf": [
+          {
+           "exclusiveMaximum": 10000000000000.0,
+           "minimum": 0,
+           "type": "number"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "maxItems": 2,
+        "minItems": 2,
+        "title": "Sign On",
+        "type": "array"
+       },
+       "strike": {
+        "anyOf": [
+         {
+          "exclusiveMaximum": 10000000000000.0,
+          "minimum": 0,
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Strike"
+       },
+       "vehicle": {
+        "enum": [
+         "rsu",
+         "options"
+        ],
+        "title": "Vehicle",
+        "type": "string",
+        "x-text": "code"
+       },
+       "vesting": {
+        "anyOf": [
+         {
+          "items": {
+           "anyOf": [
+            {
+             "maximum": 100,
+             "minimum": 0,
+             "type": "number"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "maxItems": 4,
+          "minItems": 1,
+          "type": "array"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Vesting"
+       }
+      },
+      "required": [
+       "company",
+       "listed",
+       "base",
+       "bonus_pct",
+       "vehicle",
+       "grant_unit",
+       "grant",
+       "strike",
+       "price",
+       "vesting",
+       "sign_on"
+      ],
+      "title": "KeptOfferInputs",
+      "type": "object"
+     },
+     "Measure": {
+      "additionalProperties": false,
+      "description": "One reference range beside the offer's own figure for it. `middle` is\nthe estimate's median, or the middle of a stated band; `difference` is\nthe offer's figure less it. Position and difference are null while the\noffer lacks the figure.",
+      "properties": {
+       "difference": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Difference"
+       },
+       "figure": {
+        "enum": [
+         "base",
+         "total"
+        ],
+        "title": "Figure",
+        "type": "string",
+        "x-text": "code"
+       },
+       "high": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "High"
+       },
+       "low": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Low"
+       },
+       "middle": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Middle"
+       },
+       "offer": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Offer"
+       },
+       "position": {
+        "anyOf": [
+         {
+          "enum": [
+           "below",
+           "within",
+           "above"
+          ],
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Position",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "figure",
+       "low",
+       "middle",
+       "high",
+       "offer",
+       "position",
+       "difference"
+      ],
+      "title": "Measure",
+      "type": "object"
+     },
+     "OfferFigures": {
+      "additionalProperties": false,
+      "description": "The offer by the year, in its own currency. `equity` is a year of the\ngrant on average over the schedule's years, at the grant's value; `total`\nis base, target bonus and that equity, the figure an estimate of total pay\nis read against, and null while any of the three cannot be read. The\nsign-on is a one-off and in no total.",
+      "properties": {
+       "base": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Base"
+       },
+       "bonus": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Bonus"
+       },
+       "currency": {
+        "title": "Currency",
+        "type": "string",
+        "x-text": "code"
+       },
+       "equity": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Equity"
+       },
+       "equity_missing": {
+        "anyOf": [
+         {
+          "enum": [
+           "price",
+           "strike",
+           "valuation",
+           "share_count"
+          ],
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Equity Missing",
+        "x-text": "code"
+       },
+       "sign_on": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Sign On"
+       },
+       "total": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Total"
+       },
+       "valued": {
+        "anyOf": [
+         {
+          "enum": [
+           "entered",
+           "priced"
+          ],
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Valued",
+        "x-text": "code"
+       },
+       "vesting_from": {
+        "enum": [
+         "you",
+         "assumed"
+        ],
+        "title": "Vesting From",
+        "type": "string",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "currency",
+       "base",
+       "bonus",
+       "equity",
+       "equity_missing",
+       "vesting_from",
+       "valued",
+       "sign_on",
+       "total"
+      ],
+      "title": "OfferFigures",
+      "type": "object"
+     },
+     "OfferedRole": {
+      "additionalProperties": false,
+      "description": "The role the offer is for, as its posting names it.",
+      "properties": {
+       "company": {
+        "title": "Company",
+        "type": "string",
+        "x-text": "identifier"
+       },
+       "title": {
+        "title": "Title",
+        "type": "string",
+        "x-text": "content"
+       }
+      },
+      "required": [
+       "title",
+       "company"
+      ],
+      "title": "OfferedRole",
+      "type": "object"
+     },
+     "StatedEvidence": {
+      "additionalProperties": false,
+      "description": "The band the posting states, and the offer against it.",
+      "properties": {
+       "basis": {
+        "anyOf": [
+         {
+          "enum": [
+           "base",
+           "total"
+          ],
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Basis",
+        "x-text": "code"
+       },
+       "checked_at": {
+        "anyOf": [
+         {
+          "format": "date-time",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Checked At"
+       },
+       "currency": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Currency",
+        "x-text": "code"
+       },
+       "measure": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/Measure"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "period": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Period",
+        "x-text": "code"
+       },
+       "ref": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Ref",
+        "x-text": "identifier"
+       },
+       "status": {
+        "enum": [
+         "compared",
+         "no_role",
+         "not_read",
+         "not_stated",
+         "currency_differs",
+         "period_differs",
+         "basis_unclear",
+         "offer_figure_missing"
+        ],
+        "title": "Status",
+        "type": "string",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "status",
+       "ref",
+       "basis",
+       "currency",
+       "period",
+       "checked_at",
+       "measure"
+      ],
+      "title": "StatedEvidence",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "description": "An application's offer and the pay evidence it is read against. The\nstated band and the estimate are kept apart and never combined; each\nsays in its `status` why it is not compared when it is not. Null\n`stated` or `estimated` means the person does not share that category\n(postings, market statistics) with assistants.",
+    "properties": {
+     "currency": {
+      "title": "Currency",
+      "type": "string",
+      "x-text": "code"
+     },
+     "estimated": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/EstimatedEvidence"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "expires_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expires At"
+     },
+     "figures": {
+      "items": {
+       "$ref": "#/$defs/CitedFigure"
+      },
+      "title": "Figures",
+      "type": "array"
+     },
+     "notes": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Notes",
+      "x-text": "content"
+     },
+     "offer": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/OfferFigures"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "opportunity_id": {
+      "title": "Opportunity Id",
+      "type": "integer"
+     },
+     "revision": {
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+     },
+     "role": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/OfferedRole"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "saved_at": {
+      "format": "date-time",
+      "title": "Saved At",
+      "type": "string"
+     },
+     "start_date": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Start Date"
+     },
+     "stated": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/StatedEvidence"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "terms": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/KeptOfferInputs"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "opportunity_id",
+     "role",
+     "revision",
+     "currency",
+     "terms",
+     "start_date",
+     "expires_at",
+     "notes",
+     "saved_at",
+     "offer",
+     "stated",
+     "estimated",
+     "figures"
+    ],
+    "title": "OfferWorkbench",
+    "type": "object"
+   },
+   "output_schema_ref": "#/output_schema",
+   "required_scopes": [
+    "agent_access.enabled",
+    "agent_access.allow_writes"
+   ],
+   "summary": "Replace an application's offer notes against the revision read, citing the figures offer.compare names. The terms stay the person's.",
    "supports_dry_run": false,
    "tool_tiers": [
     "small",
@@ -29472,7 +31351,7 @@
   "doctor": "The engine's checks and settings.",
   "duplicates": "Duplicate postings: pairs worth deciding, and verdicts.",
   "insights": "Market figures: open roles, pay by level and country, trends, skills.",
-  "offer": "The person's own offer.",
+  "offer": "The person's offers.",
   "opportunities": "Open roles: search, one posting, its history, similar and duplicates.",
   "picks": "Top picks: roles to judge, verdicts, the mode.",
   "pursuits": "Saved and pursued roles: stage, priority, notes, next steps.",
@@ -29625,9 +31504,17 @@
    "method": "GET",
    "path": "/api/agent/v1/insights/velocity"
   },
+  "offer.compare": {
+   "method": "GET",
+   "path": "/api/agent/v1/offers/{opportunity_id}"
+  },
   "offer.get": {
    "method": "GET",
    "path": "/api/agent/v1/offer"
+  },
+  "offer.notes.patch": {
+   "method": "PATCH",
+   "path": "/api/agent/v1/offers/{opportunity_id}/notes"
   },
   "opportunities.duplicates": {
    "method": "GET",

@@ -54,6 +54,7 @@ import {
   activityStepRole,
   activityUnfollowedCompany,
   activityUpdatedRole,
+  activityDraftedOfferNotesRole,
   activityValueDraft,
 } from "../../../copy/gen/activity";
 
@@ -190,6 +191,7 @@ export function entryText(entry: ActivityEntry, { plain = false }: { plain?: boo
   }
   if (role && topic === "pursuit.saved") return <Msg of={activitySavedRole} elems={role} />;
   if (role && topic === "pursuit.changed") return <Msg of={activityUpdatedRole} elems={role} />;
+  if (role && topic === "offer.noted") return <Msg of={activityDraftedOfferNotesRole} elems={role} />;
   if (role && topic === "pursuit.step" && typeof subject.action === "string") {
     return <Msg of={activityStepRole} elems={role} args={{ action: subject.action }} />;
   }

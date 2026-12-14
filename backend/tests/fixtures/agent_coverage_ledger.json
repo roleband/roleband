@@ -88,6 +88,14 @@
   {
    "operation": "companies.follow_set",
    "why": "The dashboard follows a set through its own selection and directory switch; an assistant names the set and the one agreement text that covers it."
+  },
+  {
+   "operation": "offer.compare",
+   "why": "The dashboard reads every offer at once in its own shape (/api/offers): an assistant reads one application's offer, with a ref for each figure its notes can cite."
+  },
+  {
+   "operation": "offer.notes.patch",
+   "why": "The dashboard's offer write records the terms, which only the person does: an assistant replaces the notes alone, against the offer's revision, citing figures offer.compare names."
   }
  ],
  "rows": [
@@ -707,7 +715,7 @@
    "method": "PATCH",
    "path": "/api/jobs/{job_id}/pursuit/offer",
    "excluded": "person_only",
-   "reason": "The terms of an offer are what the person was offered: only the person records or corrects them."
+   "reason": "The terms of an offer are what the person was offered: only the person records or corrects them. An assistant drafts the notes through offer.notes.patch."
   },
   {
    "method": "PATCH",
@@ -1151,7 +1159,7 @@
    "method": "PUT",
    "path": "/api/jobs/{job_id}/pursuit/offer",
    "excluded": "person_only",
-   "reason": "The terms of an offer are what the person was offered: only the person records or corrects them."
+   "reason": "The terms of an offer are what the person was offered: only the person records or corrects them. An assistant drafts the notes through offer.notes.patch."
   },
   {
    "method": "PUT",

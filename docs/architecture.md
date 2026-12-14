@@ -2013,6 +2013,8 @@ tier's budget with a `page` whose `continue_with` reads on, never cut.
 `backend/tests/test_agent_insights.py` holds each operation to its route.
 
 `offer.get` (the offer, [0019](decisions/0019-assistants-read-the-offer.md)),
+`offer.compare` (an application's offer through the Pipeline's comparison,
+[0055](decisions/0055-an-assistant-drafts-offer-notes.md)),
 `applications.board` and `applications.calendar` (the pursuits) call the stores
 their dashboard routes call and answer the same fields, paged to the tool tier's
 budget. `doctor` turns `GET /api/status` into checks and lists the settings that

@@ -600,7 +600,8 @@ async def test_a_category_kept_back_shows_in_the_index_with_its_reason(api_clien
     await ensure_workspace_id(db_session)
     await db_session.commit()
     data = (await api_client.get(f"{PREFIX}/capabilities")).json()["data"]
-    assert data["unavailable"] == {"offer.get": "category_disabled"}
+    assert data["unavailable"] == dict.fromkeys(
+        ("offer.compare", "offer.get", "offer.notes.patch"), "category_disabled")
 
 
 def test_every_resource_has_a_one_line_summary_and_every_summary_a_resource():

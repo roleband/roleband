@@ -286,6 +286,15 @@ or changes these settings. Every pursuit write appends a `pursuit_events` row
 with actor `agent` in the same transaction, so the person can correct any agent
 write in the dashboard and the event log keeps both versions.
 
+An application's offer is read through `offer.compare`, the comparison the
+Pipeline shows, with a ref for each figure; `offer.notes.patch` replaces its
+negotiation notes against the offer's revision (action group
+`tracking_progress`), and nothing else about the offer. A note cites a figure
+by its ref in square brackets, and one citing a ref the offer does not answer
+is refused. Both need the offer and the pursuits shared; the stated band and
+the estimate are left out while postings or market statistics are not
+([decision 0055](decisions/0055-an-assistant-drafts-offer-notes.md)).
+
 A duplicate verdict (`duplicates.decide`, action group `tuning_radar`) records
 `decided_by` `agent` and the assistant's one-line reason on the pair; a row
 with no `decided_by` was decided by the person. An assistant never replaces the

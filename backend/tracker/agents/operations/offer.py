@@ -1,5 +1,8 @@
-"""`offer.get`: the person's own offer and the private-company valuations they
-entered, as the Stock tab's offer flow reads them (`GET /api/profile/offer`).
+"""The person's offers. `offer.get` reads the Stock tab's own offer and the
+private-company valuations they entered, as the Stock tab's offer flow reads
+them (`GET /api/profile/offer`). `offer.compare` reads one application's offer
+through the comparison the Pipeline reads (`user_profile.offer_compare`), and
+`offer.notes.patch` drafts its negotiation notes.
 
 Both come from `tracker.user_profile.offer`, the store that route reads, and
 are checked against the same shape on the way out: a stored value this shape
@@ -7,23 +10,64 @@ cannot read is left out, as the route leaves it out, never answered as other
 figures. The valuations are a list by company slug, paged to the tool tier's
 budget; every page carries the offer.
 
-The offer is its own data category, this read's only one: when the person
-does not share it, the switches refuse the read before it runs.
+The offer is its own data category, the first each of them declares: when
+the person does not share it, the switches refuse the call before it runs. An
+application's offer is also the person's pursuit, so the two that address one
+need that category too. Its stated band is the posting's and its estimate a
+market statistic: either one the person does not share is left out of the
+answer, with every figure cited from it.
+
+Every figure the comparison reads carries a ref (`offer:<id>:base`,
+`job:<id>:stated:high`, `job:<id>:estimate:<source>:total:middle`), a name a
+note can cite in square brackets. A note that cites a ref the offer does not
+answer now is refused, so drafted notes reason from figures the person can
+find on the same offer. The notes are the only thing an assistant writes: the
+terms are what the person was offered, and only the person records them
+(docs/decisions/0055-an-assistant-drafts-offer-notes.md).
 """
 
 from __future__ import annotations
 
-from datetime import datetime
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import Field, ValidationError, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator
 from pydantic.config import JsonDict
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tracker.agents.activity import Changed, FieldChange, Said
 from tracker.agents.operations import cursor
-from tracker.agents.operations.descriptor import EngineEffects, OperationDescriptor, Shape, ToolTier
+from tracker.agents.operations.descriptor import (
+    DataClass,
+    EngineEffects,
+    OperationDescriptor,
+    Shape,
+    ToolTier,
+)
+from tracker.agents.operations.envelope import NextAction, OperationError
+from tracker.agents.operations.policy import category_disabled
 from tracker.agents.operations.search import PAGE_BUDGET_BYTES
-from tracker.user_profile.offer import read_offer, read_valuations
+from tracker.agents.receipts import RevisionConflict
+from tracker.db.models import Job, Pursuit, PursuitOffer
+from tracker.user_profile.offer import (
+    OfferMoved,
+    held_application_offer,
+    read_offer,
+    read_valuations,
+    readable_terms,
+    write_application_offer,
+)
+from tracker.user_profile.offer_compare import (
+    EstimatedEvidence,
+    Measure,
+    OfferFigures,
+    StatedEvidence,
+    compare_kept_offers,
+)
 
 _CODE: JsonDict = {"x-text": "code"}
 _IDENTIFIER: JsonDict = {"x-text": "identifier"}
@@ -123,7 +167,120 @@ OFFER_GET = OperationDescriptor(
     examples=({},),
 )
 
-OPERATIONS: tuple[OperationDescriptor, ...] = (OFFER_GET,)
+
+# --- one application's offer, against its pay evidence ------------------------ #
+
+#: A citation in a note: a ref in square brackets.
+_CITED = re.compile(r"\[((?:offer|job):[^\]\s]+)\]")
+_NOTES_MAX = 20_000
+
+
+class OfferCompareInput(Shape):
+    opportunity_id: int = Field(ge=1, description="The opportunity whose application holds the offer.")
+
+
+class OfferedRole(Shape):
+    """The role the offer is for, as its posting names it."""
+
+    title: str = Field(json_schema_extra=_CONTENT)
+    company: str = Field(json_schema_extra=_IDENTIFIER)
+
+
+class CitedFigure(Shape):
+    """One figure a note can cite by its ref. An offer's figure is the
+    person's, by the year in the offer's currency (the sign-on paid once);
+    a stated or estimated one is a point of the range it belongs to."""
+
+    ref: str = Field(json_schema_extra=_IDENTIFIER)
+    evidence: Literal["offer", "stated", "estimated"] = Field(json_schema_extra=_CODE)
+    figure: Literal["base", "bonus", "equity", "sign_on_year_1", "sign_on_year_2", "total"] = Field(
+        json_schema_extra=_CODE
+    )
+    #: The point of a range; null for the offer's own figure.
+    point: Literal["low", "middle", "high"] | None = Field(json_schema_extra=_CODE)
+    value: float
+    currency: str | None = Field(json_schema_extra=_CODE)
+
+
+class OfferWorkbench(Shape):
+    """An application's offer and the pay evidence it is read against. The
+    stated band and the estimate are kept apart and never combined; each
+    says in its `status` why it is not compared when it is not. Null
+    `stated` or `estimated` means the person does not share that category
+    (postings, market statistics) with assistants."""
+
+    opportunity_id: int
+    #: Null when the person does not share postings with assistants.
+    role: OfferedRole | None
+    #: The offer's revision, which `offer.notes.patch` names in `if_revision`.
+    revision: int = Field(ge=1)
+    currency: str = Field(json_schema_extra=_CODE)
+    #: Null when the stored terms cannot be read.
+    terms: KeptOfferInputs | None
+    start_date: date | None
+    expires_at: datetime | None
+    notes: str | None = Field(json_schema_extra=_CONTENT)
+    saved_at: datetime
+    #: The offer by the year; null when its terms cannot be read.
+    offer: OfferFigures | None
+    stated: StatedEvidence | None
+    estimated: EstimatedEvidence | None
+    #: Every figure above that has a value, by its ref.
+    figures: list[CitedFigure]
+
+
+class OfferNotesPatchInput(Shape):
+    opportunity_id: int = Field(ge=1, description="The opportunity whose application holds the offer.")
+    if_revision: int = Field(
+        ge=1, description="The offer's revision as offer.compare read it. An offer that moved since is not changed.",
+    )
+    notes: str | None = Field(
+        max_length=_NOTES_MAX, json_schema_extra=_CONTENT,
+        description=(
+            "Replaces the offer's negotiation notes; null clears them. Cite a figure by its ref in square "
+            "brackets, as offer.compare names it: [offer:4821:base]."
+        ),
+    )
+
+
+OFFER_COMPARE = OperationDescriptor(
+    id="offer.compare",
+    summary=(
+        "Read an application's offer against the pay the posting states and the pay estimated for the role, "
+        "kept apart, with a ref for each figure."
+    ),
+    input=OfferCompareInput,
+    result=OfferWorkbench,
+    access="read",
+    idempotency="read",
+    engine_effects=EngineEffects(),
+    tool_tiers=_EVERY_TIER,
+    data_classes=("offer", "private_pursuit", "public_posting", "market_statistic"),
+    examples=({"opportunity_id": 4821},),
+)
+
+OFFER_NOTES_PATCH = OperationDescriptor(
+    id="offer.notes.patch",
+    summary=(
+        "Replace an application's offer notes against the revision read, citing the figures offer.compare "
+        "names. The terms stay the person's."
+    ),
+    input=OfferNotesPatchInput,
+    result=OfferWorkbench,
+    access="write",
+    action_group="tracking_progress",
+    idempotency="required_key",
+    engine_effects=EngineEffects(state_write=True),
+    tool_tiers=_EVERY_TIER,
+    data_classes=("offer", "private_pursuit", "public_posting", "market_statistic"),
+    expects_revision=True,
+    examples=(
+        {"opportunity_id": 4821, "if_revision": 3,
+         "notes": "Ask for base at the posted top [job:4821:stated:high]; ours is [offer:4821:base]."},
+    ),
+)
+
+OPERATIONS: tuple[OperationDescriptor, ...] = (OFFER_GET, OFFER_COMPARE, OFFER_NOTES_PATCH)
 
 
 # --- the read ---------------------------------------------------------------- #
@@ -185,3 +342,201 @@ def fitting(items: list[Any], budget: int) -> int:
             return taken
         used += size
     return len(items)
+
+
+# --- an application's offer --------------------------------------------------- #
+
+
+@dataclass(frozen=True)
+class Shared:
+    """The categories beside the offer this call may answer."""
+
+    postings: bool
+    estimates: bool
+
+
+def shared_of(shares: Callable[[DataClass], bool]) -> Shared:
+    """The categories beside the offer a call may answer. An application's
+    offer is addressed by its pursuit, so a call that cannot read pursuits is
+    refused rather than answered without its subject."""
+    if not shares("private_pursuit"):
+        raise category_disabled("private_pursuit", field="opportunity_id")
+    return Shared(postings=shares("public_posting"), estimates=shares("market_statistic"))
+
+
+def shown(result: Any, shared: Shared) -> OfferWorkbench:
+    """A notes write's answer under this call's categories: a replay answers
+    from its receipt, which kept the whole answer."""
+    if not isinstance(result, OfferWorkbench):
+        raise TypeError(f"an offer notes write answers OfferWorkbench, not {type(result).__name__}")
+    stated = result.stated if shared.postings else None
+    estimated = result.estimated if shared.estimates else None
+    figures = [
+        figure for figure in result.figures
+        if figure.evidence == "offer"
+        or (figure.evidence == "stated" and stated is not None)
+        or (figure.evidence == "estimated" and estimated is not None)
+    ]
+    return result.model_copy(update={
+        "role": result.role if shared.postings else None, "stated": stated, "estimated": estimated,
+        "figures": figures,
+    })
+
+
+def _no_offer(opportunity_id: int) -> OperationError:
+    return OperationError(
+        "not_found",
+        "This opportunity's application has no offer. The person records one in its Offer block.",
+        details={"opportunity_id": opportunity_id},
+    )
+
+
+def _measured(ref: str, evidence: Literal["stated", "estimated"], measure: Measure | None,
+              currency: str | None) -> list[CitedFigure]:
+    if measure is None:
+        return []
+    points: tuple[tuple[Literal["low", "middle", "high"], float | None], ...] = (
+        ("low", measure.low), ("middle", measure.middle), ("high", measure.high),
+    )
+    return [
+        CitedFigure(ref=f"{ref}:{measure.figure}:{point}", evidence=evidence, figure=measure.figure, point=point,
+                    value=value, currency=currency)
+        for point, value in points if value is not None
+    ]
+
+
+def cited_figures(opportunity_id: int, offer: OfferFigures | None, sign_on: list[float | None],
+                  stated: StatedEvidence | None, estimated: EstimatedEvidence | None) -> list[CitedFigure]:
+    """Every figure with a value, by its ref: the offer's own, then the stated
+    band's, then the estimate's. A figure the comparison cannot read is not
+    here, never here as zero."""
+    figures: list[CitedFigure] = []
+    if offer is not None:
+        own: list[tuple[Any, float | None]] = [
+            ("base", offer.base), ("bonus", offer.bonus), ("equity", offer.equity),
+            ("sign_on_year_1", sign_on[0]), ("sign_on_year_2", sign_on[1]), ("total", offer.total),
+        ]
+        figures += [
+            CitedFigure(ref=f"offer:{opportunity_id}:{name}", evidence="offer", figure=name, point=None,
+                        value=value, currency=offer.currency)
+            for name, value in own if value is not None
+        ]
+    if stated is not None and stated.ref is not None and stated.measure is not None:
+        # A stated band's point names its basis, base or total, as the measure does.
+        figures += _measured(stated.ref, "stated", stated.measure, stated.currency)
+    if estimated is not None and estimated.ref is not None:
+        figures += _measured(estimated.ref, "estimated", estimated.base, estimated.currency)
+        figures += _measured(estimated.ref, "estimated", estimated.total, estimated.currency)
+    return figures
+
+
+async def _application(session: AsyncSession, opportunity_id: int) -> tuple[Pursuit, Job]:
+    found = (
+        await session.execute(
+            select(Pursuit, Job).join(Job, Job.id == Pursuit.job_id).where(Pursuit.job_id == opportunity_id)
+        )
+    ).first()
+    if found is None:
+        raise OperationError(
+            "not_found", "There is no pursuit for this opportunity.", details={"opportunity_id": opportunity_id},
+        )
+    return found[0], found[1]
+
+
+async def workbench_of(session: AsyncSession, offer: PursuitOffer, job: Job, shared: Shared) -> OfferWorkbench:
+    """The offer through the Pipeline's comparison, with what `shared` does
+    not admit left out."""
+    [comparison] = await compare_kept_offers(session, [(offer, job)])
+    terms = readable_terms(offer.terms)
+    kept = None if terms is None else KeptOfferInputs.model_validate(terms.model_dump(mode="json"))
+    stated = comparison.stated if shared.postings else None
+    estimated = comparison.estimated if shared.estimates else None
+    sign_on: list[float | None] = list(terms.sign_on) if terms is not None else [None, None]
+    return OfferWorkbench(
+        opportunity_id=job.id,
+        role=OfferedRole(title=job.title, company=job.company) if shared.postings else None,
+        revision=offer.revision,
+        currency=offer.currency,
+        terms=kept,
+        start_date=offer.start_date,
+        expires_at=offer.expires_at,
+        notes=offer.notes,
+        saved_at=offer.updated_at,
+        offer=comparison.offer,
+        stated=stated,
+        estimated=estimated,
+        figures=cited_figures(job.id, comparison.offer, sign_on, stated, estimated),
+    )
+
+
+async def offer_compare(session: AsyncSession, params: OfferCompareInput, shared: Shared) -> OfferWorkbench:
+    _, job = await _application(session, params.opportunity_id)
+    offer = await held_application_offer(session, params.opportunity_id)
+    if offer is None:
+        raise _no_offer(params.opportunity_id)
+    return await workbench_of(session, offer, job, shared)
+
+
+def uncited(notes: str | None, figures: list[CitedFigure]) -> list[str]:
+    """The refs `notes` cites that none of `figures` carries, in order, once each."""
+    known = {figure.ref for figure in figures}
+    cited = _CITED.findall(notes or "")
+    return list(dict.fromkeys(ref for ref in cited if ref not in known))
+
+
+async def patch_offer_notes(session: AsyncSession, params: OfferNotesPatchInput, shared: Shared) -> OfferWorkbench:
+    """Replace the notes against the revision read. The write and the read
+    of what it cites share the offer's lock, so a note is checked against
+    the figures it lands beside; one that cites a ref they do not carry is
+    refused and nothing is written."""
+    _, job = await _application(session, params.opportunity_id)
+    try:
+        offer = await write_application_offer(
+            session, params.opportunity_id, {"notes": params.notes},
+            expected_revision=params.if_revision, now=datetime.now(UTC),
+        )
+    except OfferMoved as moved:
+        if moved.current is None:
+            raise _no_offer(params.opportunity_id) from None
+        raise RevisionConflict(expected=moved.expected, current=moved.current.revision) from None
+    written = await workbench_of(session, offer, job, shared)
+    unknown = uncited(params.notes, written.figures)
+    if unknown:
+        raise OperationError(
+            "invalid_input",
+            "The notes cite figures this offer does not answer. Cite only the refs offer.compare names.",
+            details={"field": "notes", "reason": "unknown_ref", "refs": unknown},
+            next_actions=reread(params.opportunity_id),
+        )
+    return written
+
+
+def reread(opportunity_id: int) -> list[NextAction]:
+    """What a refused notes write suggests: read the offer again."""
+    return [NextAction(operation=OFFER_COMPARE.id, arguments={"opportunity_id": opportunity_id})]
+
+
+@dataclass(frozen=True)
+class OfferNotesActivity:
+    """What a notes write lists on the Activity screen: the role, and the
+    notes before and after, so the person sees what changed and can put
+    their own back. `before` reads the offer under the lock the write then
+    takes again."""
+
+    opportunity_id: int
+
+    async def before(self, session: AsyncSession) -> str | None:
+        try:
+            offer = await held_application_offer(session, self.opportunity_id)
+        except LookupError:
+            return None
+        return None if offer is None else offer.notes
+
+    def entry(self, before: Any, result: BaseModel) -> Changed:
+        if not isinstance(result, OfferWorkbench):
+            raise TypeError(f"an offer notes write answers OfferWorkbench, not {type(result).__name__}")
+        role = result.role
+        facts: dict[str, Any] = {} if role is None else {"title": role.title, "company": role.company}
+        at = f" for {role.title} at {role.company}" if role is not None else ""
+        changes = (FieldChange("notes", before, result.notes),) if before != result.notes else ()
+        return Changed(Said("offer.noted", f"Drafted the offer notes{at}", facts), changes)

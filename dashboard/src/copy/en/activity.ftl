@@ -136,6 +136,8 @@ activity-saved-role = Saved { $title } at { $company }
 activity-moved-role = Moved { $title } at { $company } to { $stage }
 # kind=status
 activity-updated-role = Updated { $title } at { $company }
+# kind=status note="An app wrote the negotiation notes of the offer on a role"
+activity-drafted-offer-notes-role = Drafted the offer notes for { $title } at { $company }
 # kind=status note="An app changed a next step on a role; $action says what it did to it"
 activity-step-role = { $action ->
         [add] Added a next step to { $title } at { $company }

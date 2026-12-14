@@ -168,6 +168,13 @@ async def _held_offer(session: AsyncSession, job_id: int) -> tuple[Pursuit, Job,
     return pursuit, job, await _offer_on(session, pursuit.id)
 
 
+async def held_application_offer(session: AsyncSession, job_id: int) -> PursuitOffer | None:
+    """The application's offer, or None, read under the lock its writes take,
+    so no write lands between this read and one that follows it in the same
+    transaction. Raises `LookupError` for a role not on the board."""
+    return (await _held_offer(session, job_id))[2]
+
+
 async def _locked_offer(session: AsyncSession, job_id: int, expected_revision: int) -> tuple[Pursuit, Job, PursuitOffer | None]:
     """The application's offer under its lock, refused with `OfferMoved` when
     its revision is not `expected_revision` (0: no offer yet)."""

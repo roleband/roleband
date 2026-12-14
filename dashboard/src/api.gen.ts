@@ -601,6 +601,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/v1/offers/{opportunity_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Offer Compare */
+        get: operations["offer_compare_api_agent_v1_offers__opportunity_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/v1/offers/{opportunity_id}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Offer Notes Patch */
+        patch: operations["offer_notes_patch_api_agent_v1_offers__opportunity_id__notes_patch"];
+        trace?: never;
+    };
     "/api/agent/v1/operations/{operation}": {
         parameters: {
             query?: never;
@@ -6320,6 +6354,32 @@ export interface components {
             /** Unavailable */
             unavailable: components["schemas"]["UnavailableKind"][];
         };
+        /**
+         * CitedFigure
+         * @description One figure a note can cite by its ref. An offer's figure is the
+         *     person's, by the year in the offer's currency (the sign-on paid once);
+         *     a stated or estimated one is a point of the range it belongs to.
+         */
+        CitedFigure: {
+            /** Currency */
+            currency: string | null;
+            /**
+             * Evidence
+             * @enum {string}
+             */
+            evidence: "offer" | "stated" | "estimated";
+            /**
+             * Figure
+             * @enum {string}
+             */
+            figure: "base" | "bonus" | "equity" | "sign_on_year_1" | "sign_on_year_2" | "total";
+            /** Point */
+            point: ("low" | "middle" | "high") | null;
+            /** Ref */
+            ref: string;
+            /** Value */
+            value: number;
+        };
         /** CloudLLMProfileInput */
         CloudLLMProfileInput: {
             /** Api Key */
@@ -9117,6 +9177,27 @@ export interface components {
              */
             contract_version: string;
             data: components["schemas"]["OfferRead"] | null;
+            error: components["schemas"]["EnvelopeError"] | null;
+            meta: components["schemas"]["EnvelopeMeta"];
+            /** Ok */
+            ok: boolean;
+            /** Operation */
+            operation: string;
+            /** Request Id */
+            request_id: string;
+            /** Warnings */
+            warnings?: components["schemas"]["EnvelopeNotice"][];
+            /** Workspace Id */
+            workspace_id: string | null;
+        };
+        /** Envelope[OfferWorkbench] */
+        Envelope_OfferWorkbench_: {
+            /**
+             * Contract Version
+             * @default 1.0
+             */
+            contract_version: string;
+            data: components["schemas"]["OfferWorkbench"] | null;
             error: components["schemas"]["EnvelopeError"] | null;
             meta: components["schemas"]["EnvelopeMeta"];
             /** Ok */
@@ -13928,6 +14009,50 @@ export interface components {
             /** Start Date */
             start_date: string | null;
             terms: components["schemas"]["OfferInputs"] | null;
+        };
+        /**
+         * OfferWorkbench
+         * @description An application's offer and the pay evidence it is read against. The
+         *     stated band and the estimate are kept apart and never combined; each
+         *     says in its `status` why it is not compared when it is not. Null
+         *     `stated` or `estimated` means the person does not share that category
+         *     (postings, market statistics) with assistants.
+         */
+        OfferWorkbench: {
+            /** Currency */
+            currency: string;
+            estimated: components["schemas"]["EstimatedEvidence"] | null;
+            /** Expires At */
+            expires_at: string | null;
+            /** Figures */
+            figures: components["schemas"]["CitedFigure"][];
+            /** Notes */
+            notes: string | null;
+            offer: components["schemas"]["OfferFigures"] | null;
+            /** Opportunity Id */
+            opportunity_id: number;
+            /** Revision */
+            revision: number;
+            role: components["schemas"]["OfferedRole"] | null;
+            /**
+             * Saved At
+             * Format: date-time
+             */
+            saved_at: string;
+            /** Start Date */
+            start_date: string | null;
+            stated: components["schemas"]["StatedEvidence"] | null;
+            terms: components["schemas"]["KeptOfferInputs"] | null;
+        };
+        /**
+         * OfferedRole
+         * @description The role the offer is for, as its posting names it.
+         */
+        OfferedRole: {
+            /** Company */
+            company: string;
+            /** Title */
+            title: string;
         };
         /**
          * OffersResponse
@@ -21336,6 +21461,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_OfferRead_"];
+                };
+            };
+        };
+    };
+    offer_compare_api_agent_v1_offers__opportunity_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The opportunity whose application holds the offer. */
+                opportunity_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_OfferWorkbench_"];
+                };
+            };
+        };
+    };
+    offer_notes_patch_api_agent_v1_offers__opportunity_id__notes_patch: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-RoleBand-Idempotency-Key": string;
+            };
+            path: {
+                /** @description The opportunity whose application holds the offer. */
+                opportunity_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * If Revision
+                     * @description The offer's revision as offer.compare read it. An offer that moved since is not changed.
+                     */
+                    if_revision: number;
+                    /**
+                     * Notes
+                     * @description Replaces the offer's negotiation notes; null clears them. Cite a figure by its ref in square brackets, as offer.compare names it: [offer:4821:base].
+                     */
+                    notes: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_OfferWorkbench_"];
                 };
             };
         };

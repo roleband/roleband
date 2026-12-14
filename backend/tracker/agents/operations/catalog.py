@@ -110,7 +110,7 @@ RESOURCES: dict[str, str] = {
     "doctor": "The engine's checks and settings.",
     "duplicates": "Duplicate postings: pairs worth deciding, and verdicts.",
     "insights": "Market figures: open roles, pay by level and country, trends, skills.",
-    "offer": "The person's own offer.",
+    "offer": "The person's offers.",
     "opportunities": "Open roles: search, one posting, its history, similar and duplicates.",
     "picks": "Top picks: roles to judge, verdicts, the mode.",
     "pursuits": "Saved and pursued roles: stage, priority, notes, next steps.",

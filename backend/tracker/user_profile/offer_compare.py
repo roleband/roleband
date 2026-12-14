@@ -1,5 +1,6 @@
 """An offer read against the pay measured for its role: the one comparison
-every reader of it calls (the Pipeline's, through `GET /api/offers`).
+every reader of it calls (the Pipeline's, through `GET /api/offers`, and the
+assistant's, through `offer.compare`).
 
 Two kinds of evidence, never mixed: what the posting states (its band, as Job
 detail reads it) and what the shown source estimates for the role's level,
