@@ -333,12 +333,24 @@ would do, every agreement text it needs and the draft's `revision`, as
 names that revision in `if_revision`, so it writes only the radar the person
 said yes to: a draft changed since answers `revision_conflict` (exit status 6),
 and is shown again. All three write under `tuning_radar`, and a start that
-would follow a company also needs `controlling_collection`. An assistant sets
+would follow a company also needs `controlling_collection`. First setup writes
 the Board's filters only this once: every first setup write answers
 `setup_finished` (exit status 4) once the Board has saved filters, by either
 way of setting up, checked under a lock every Board save takes too, and a call
 that names a routine run answers `needs_the_person`
 ([decision 0045](decisions/0045-an-assistant-sets-the-radar-once-at-first-setup.md)).
+
+After first setup an assistant changes the Board's filters with
+`radar.filters.patch`, for the person's request or a task they set up, and asks
+nothing again ([decision 0055](decisions/0055-an-assistant-tunes-the-radar-for-the-person.md)).
+`radar.filters.get` reads them with a `revision`, a digest of every value a
+change can touch, so a save by hand moves it. A change adds and removes values
+per filter, moves the level span (the person's two level markers, as the
+Settings screen sends them) or sets the pay floor, and is saved through the
+Settings save itself (`write_board_scope`) under first setup's lock. It answers
+`revision_conflict` (exit status 6) when the filters moved since the read, and
+`invalid_input` before first setup is over. Each change answers its `undo`, and
+Activity lists each filter before and after. It writes under `tuning_radar`.
 `picks.status` hands what first setup heard to Top picks in
 `known.first_setup`, so its setup asks none of it again.
 

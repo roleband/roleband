@@ -1,8 +1,8 @@
 ---
 name: roleband
-description: Read and update the person's job search in RoleBand (opportunities, pursuits, companies they follow, recipes, radar) through the `roleband` command. Use when the person asks about roles, companies, pay or applications they track in RoleBand, or asks to follow or stop following a company.
+description: Read and update the person's job search in RoleBand (opportunities, pursuits, companies they follow, recipes, radar) through the `roleband` command. Use when the person asks about roles, companies, pay or applications they track in RoleBand, asks to follow or stop following a company, or asks for roles their radar does not show.
 ---
-<!-- roleband skill, version 9. `roleband connect` installed this file and `roleband capabilities` keeps it current; once you edit it, neither changes it. -->
+<!-- roleband skill, version 10. `roleband connect` installed this file and `roleband capabilities` keeps it current; once you edit it, neither changes it. -->
 
 # RoleBand
 
@@ -53,6 +53,17 @@ When the person asks you to follow a company, or to stop following one, do it he
 4. `roleband companies unfollow SLUG --expected-workspace WORKSPACE --json` stops following it. Its history is kept, and following it again brings it back.
 
 These two need no `--idempotency-key`: repeating one changes nothing.
+
+## Tuning the radar
+
+The radar's filters are what the person browses: kinds of role, the level span, places, worlds and the pay floor. Change them when the person asks for it ("show me Berlin too", "nothing under 180k"), or when their request is best met by a change ("why don't I see staff roles?"). Do not ask again for a change they asked for.
+
+1. `roleband radar filters get --json` reads them, with `data.revision` and the open roles they let through.
+2. Make the change: `echo '{"if_revision": "REV", "add_places": ["Berlin"]}' | roleband radar filters patch --input - --expected-workspace WORKSPACE --idempotency-key KEY --json`. Values are added and removed per filter; `level` sets where the person is and where they aim, and the Board holds every level between. `--dry-run` answers the counts and saves nothing, when you want them before deciding.
+3. Tell the person in one line what changed and how many open roles it adds or hides (`data.more_open_roles`). Keep `data.undo`: when they want it back, run it as given.
+4. Exit 6 means the filters changed since you read them: read them again and make the change on what is there now, without asking again.
+
+A task the person set up, such as a scheduled one, may change the filters too when that is what it is for.
 
 ## Tidying duplicate postings
 

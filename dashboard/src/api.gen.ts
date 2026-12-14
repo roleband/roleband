@@ -1063,6 +1063,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/v1/radar/filters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Radar Filters Get */
+        get: operations["radar_filters_get_api_agent_v1_radar_filters_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Radar Filters Patch */
+        patch: operations["radar_filters_patch_api_agent_v1_radar_filters_patch"];
+        trace?: never;
+    };
     "/api/agent/v1/radar/setup": {
         parameters: {
             query?: never;
@@ -9228,6 +9246,48 @@ export interface components {
             /** Workspace Id */
             workspace_id: string | null;
         };
+        /** Envelope[RadarFiltersChange] */
+        Envelope_RadarFiltersChange_: {
+            /**
+             * Contract Version
+             * @default 1.0
+             */
+            contract_version: string;
+            data: components["schemas"]["RadarFiltersChange"] | null;
+            error: components["schemas"]["EnvelopeError"] | null;
+            meta: components["schemas"]["EnvelopeMeta"];
+            /** Ok */
+            ok: boolean;
+            /** Operation */
+            operation: string;
+            /** Request Id */
+            request_id: string;
+            /** Warnings */
+            warnings?: components["schemas"]["EnvelopeNotice"][];
+            /** Workspace Id */
+            workspace_id: string | null;
+        };
+        /** Envelope[RadarFilters] */
+        Envelope_RadarFilters_: {
+            /**
+             * Contract Version
+             * @default 1.0
+             */
+            contract_version: string;
+            data: components["schemas"]["RadarFilters"] | null;
+            error: components["schemas"]["EnvelopeError"] | null;
+            meta: components["schemas"]["EnvelopeMeta"];
+            /** Ok */
+            ok: boolean;
+            /** Operation */
+            operation: string;
+            /** Request Id */
+            request_id: string;
+            /** Warnings */
+            warnings?: components["schemas"]["EnvelopeNotice"][];
+            /** Workspace Id */
+            workspace_id: string | null;
+        };
         /** Envelope[RadarStatus] */
         Envelope_RadarStatus_: {
             /**
@@ -12538,6 +12598,17 @@ export interface components {
             same_as: string | null;
             /** Slug */
             slug: string;
+        };
+        /**
+         * LevelSpan
+         * @description The person's two level markers: where they are and where they aim. The
+         *     Board holds every level between them.
+         */
+        LevelSpan: {
+            /** Aim */
+            aim: string;
+            /** Now */
+            now: string;
         };
         /**
          * LevelUnstatedDropped
@@ -16151,6 +16222,57 @@ export interface components {
             price: number;
             /** Ticker */
             ticker: string;
+        };
+        /** RadarFilterValues */
+        RadarFilterValues: {
+            /** Domains */
+            domains: string[];
+            /** Excepted Places */
+            excepted_places: string[];
+            /** Excluded Domains */
+            excluded_domains: string[];
+            level: components["schemas"]["LevelSpan"] | null;
+            /** Levels */
+            levels: string[];
+            pay_floor: components["schemas"]["RadarPayFloor"] | null;
+            /** Places */
+            places: string[];
+            /** Roles */
+            roles: components["schemas"]["RoleChoice"][];
+        };
+        /** RadarFilters */
+        RadarFilters: {
+            filters: components["schemas"]["RadarFilterValues"];
+            /** Open Roles */
+            open_roles: number;
+            /** Revision */
+            revision: string;
+        };
+        /** RadarFiltersChange */
+        RadarFiltersChange: {
+            /** Before Open Roles */
+            before_open_roles: number;
+            /** Changed */
+            changed: string[];
+            /** More Open Roles */
+            more_open_roles: number;
+            radar: components["schemas"]["RadarFilters"];
+            /** Saved */
+            saved: boolean;
+            undo: components["schemas"]["NextAction"] | null;
+        };
+        /** RadarPayFloor */
+        RadarPayFloor: {
+            /**
+             * Amount
+             * @description The lowest yearly base pay worth a look, in whole units.
+             */
+            amount: number;
+            /**
+             * Currency
+             * @description Its ISO 4217 code, such as USD.
+             */
+            currency: string;
         };
         /** RadarStatus */
         RadarStatus: {
@@ -22173,6 +22295,167 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_PursuitItem_"];
+                };
+            };
+        };
+    };
+    radar_filters_get_api_agent_v1_radar_filters_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_RadarFilters_"];
+                };
+            };
+        };
+    };
+    radar_filters_patch_api_agent_v1_radar_filters_patch: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-RoleBand-Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Add Domains
+                     * @description Worlds to add (vocabulary.list kind domain), or all.
+                     */
+                    add_domains?: string[];
+                    /**
+                     * Add Excepted Places
+                     * @description Places to leave out inside an included place, such as one city of a country.
+                     */
+                    add_excepted_places?: string[];
+                    /**
+                     * Add Excluded Domains
+                     * @description Worlds to veto: their roles never show.
+                     */
+                    add_excluded_domains?: string[];
+                    /**
+                     * Add Places
+                     * @description Places to add (vocabulary.list kind location), or all.
+                     */
+                    add_places?: string[];
+                    /**
+                     * Add Roles
+                     * @description Kinds of role to add.
+                     */
+                    add_roles?: {
+                        /**
+                         * Families
+                         * @description Role families of this track. Left out: the whole track, every family of it. Not with all.
+                         */
+                        families?: string[] | null;
+                        /**
+                         * Track
+                         * @description A track, as vocabulary.list kind track names it, or all (add only) for every role of every kind.
+                         */
+                        track: string;
+                    }[];
+                    /**
+                     * Clear Pay Floor
+                     * @description Remove the pay floor. Not with pay_floor.
+                     * @default false
+                     */
+                    clear_pay_floor?: boolean;
+                    /**
+                     * Dry Run
+                     * @description Answer the change and its counts, and save nothing.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    /**
+                     * If Revision
+                     * @description The revision of the radar's filters you read (radar.filters.get).
+                     */
+                    if_revision: string;
+                    /**
+                     * Include Unstated Level
+                     * @description Whether a role that states no level passes. Left out: as it is.
+                     */
+                    include_unstated_level?: boolean | null;
+                    /** @description Where the person is and where they aim (vocabulary.list kind level_band); the Board holds every level between. Left out: as it is. */
+                    level?: {
+                        /** Aim */
+                        aim: string;
+                        /** Now */
+                        now: string;
+                    } | null;
+                    /** @description The pay floor to set. Left out: as it is. */
+                    pay_floor?: {
+                        /**
+                         * Amount
+                         * @description The lowest yearly base pay worth a look, in whole units.
+                         */
+                        amount: number;
+                        /**
+                         * Currency
+                         * @description Its ISO 4217 code, such as USD.
+                         */
+                        currency: string;
+                    } | null;
+                    /**
+                     * Remove Domains
+                     * @description Worlds to remove.
+                     */
+                    remove_domains?: string[];
+                    /**
+                     * Remove Excepted Places
+                     * @description Excepted places to take back in.
+                     */
+                    remove_excepted_places?: string[];
+                    /**
+                     * Remove Excluded Domains
+                     * @description Vetoed worlds to allow again.
+                     */
+                    remove_excluded_domains?: string[];
+                    /**
+                     * Remove Places
+                     * @description Places to remove.
+                     */
+                    remove_places?: string[];
+                    /**
+                     * Remove Roles
+                     * @description Kinds of role to remove.
+                     */
+                    remove_roles?: {
+                        /**
+                         * Families
+                         * @description Role families of this track. Left out: the whole track, every family of it. Not with all.
+                         */
+                        families?: string[] | null;
+                        /**
+                         * Track
+                         * @description A track, as vocabulary.list kind track names it, or all (add only) for every role of every kind.
+                         */
+                        track: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_RadarFiltersChange_"];
                 };
             };
         };
