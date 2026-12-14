@@ -5,7 +5,7 @@
    are that list with `dismissed_only`. */
 
 import type { Schemas } from "./schemas";
-import { deleteJSON, getJSON, putJSON } from "./transport";
+import { deleteJSON, getJSON, patchJSON, putJSON } from "./transport";
 
 /** `GET /api/picks/state`: the mode, the last check, and whether a pick
  *  arrived since the person last opened Top picks (`unseen_pick`). */
@@ -19,6 +19,19 @@ export type PassCode = PassedOver["passes"][number]["code"];
 /** `DELETE /api/picks/setup`: how much was deleted. */
 export type PicksSetupRemoved = Schemas["PicksRemovedResponse"];
 
+/** `GET /api/picks/scope`: where top picks looks, and the kinds of role and
+ *  places a change can name. */
+export type PicksScopeRead = Schemas["PicksScopeResponse"];
+export type PicksScopeView = Schemas["ScopeView"];
+export type PicksScopeFilters = Schemas["ScopeFilters"];
+/** `PATCH /api/picks/scope`: a change as values added and removed. */
+export type PicksScopeInput = Schemas["ScopeChangeInput"];
+/** The values a change adds and removes, without its revision and dry run. */
+export type PicksScopeChange = Omit<PicksScopeInput, "if_revision" | "dry_run">;
+/** What a change answers: the scope after it, the counts before it, and the
+ *  change that undoes a save. */
+export type PicksScopeResult = Schemas["ScopeChange"];
+
 export const picksApi = {
   /** Pause or resume the checks. */
   setPicksMode: (state: "on" | "off") => putJSON<PicksState>("/api/picks/mode", { state }),
@@ -28,4 +41,7 @@ export const picksApi = {
   /** Delete the CV, what was read from it, the brief and the reasons on past
    *  picks; the mode goes back to never set up. */
   removePicksSetup: () => deleteJSON<PicksSetupRemoved>("/api/picks/setup"),
+  picksScope: (signal?: AbortSignal) => getJSON<PicksScopeRead>("/api/picks/scope", signal),
+  /** A dry run answers the counts and saves nothing. */
+  changePicksScope: (change: PicksScopeInput) => patchJSON<PicksScopeResult>("/api/picks/scope", change),
 };

@@ -133,6 +133,8 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "a consent the user gives a plugin past its sites' robots rules: recorded on its install, "
         "not counted"),
     ("PUT", "/api/picks/mode"): "pausing the person's own top picks or changing its daily limit: a new action would re-ask every sharer",
+    ("PATCH", "/api/picks/scope"): (
+        "where the person's own top picks look, its dry runs included: a new action would re-ask every sharer"),
     ("POST", "/api/picks/opened"): "a visit mark that puts out the rail's dot: opening a screen is not an action",
     ("DELETE", "/api/picks/setup"): "the person taking back their CV and brief must not leave a trace",
     ("POST", "/api/usage/install-id/reset"): "usage sharing's own control: a reset must not leave a trace",

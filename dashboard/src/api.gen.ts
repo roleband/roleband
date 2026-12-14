@@ -3478,6 +3478,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/picks/scope": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Picks Scope View
+         * @description Where top picks looks, with the open roles it lets through and where it
+         *     differs from the Board's filters, and the kinds of role and places a
+         *     change can name (`picks_scope.vocabularies` accepts the same).
+         */
+        get: operations["picks_scope_view_api_picks_scope_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change Picks Scope
+         * @description The person changes where top picks looks: values added and removed, the
+         *     same change the assistant makes with `picks.scope.patch`. A dry run answers
+         *     the counts and saves nothing; a save answers the change that undoes it.
+         *     The Board's filters never change here.
+         */
+        patch: operations["change_picks_scope_api_picks_scope_patch"];
+        trace?: never;
+    };
     "/api/picks/setup": {
         parameters: {
             query?: never;
@@ -9784,7 +9813,7 @@ export interface components {
          * ErrorCode
          * @enum {string}
          */
-        ErrorCode: "engine-locked" | "job-not-found" | "company-not-found" | "company-profile-not-found" | "local-model-not-found" | "cloud-model-not-found" | "notification-not-found" | "activity-entry-not-found" | "link-not-found" | "suggestion-not-found" | "recipe-not-found" | "rule-not-found" | "fit-band-not-found" | "schedule-not-found" | "page-not-found" | "application-not-found" | "comment-not-found" | "interview-not-found" | "step-not-found" | "document-not-found" | "submission-not-found" | "plugin-not-found" | "credential-not-found" | "invalid-input" | "careers-page-refused" | "careers-page-unreachable" | "company-conflict" | "company-refused" | "consent-required" | "scope-refused" | "schedule-refused" | "scheduling-unavailable" | "discovery-unsupported" | "manual-scan-queued" | "switch-running" | "switch-not-started" | "no-switch-running" | "switch-not-stopped" | "price-key-refused" | "switch-not-managed" | "server-not-managed" | "model-unreachable" | "local-models-off" | "ai-egress-off" | "no-local-model" | "model-profiles-unreadable" | "key-saved-for-another-address" | "plugin-not-runnable" | "plugin-running" | "plugin-approval-stale" | "plugin-still-enabled" | "plugin-confirm-mismatch" | "plugin-estimates-moving" | "field-answered-by-plugin" | "link-to-itself" | "already-linked" | "verdict-decided" | "pair-refused" | "not-a-member" | "suggestion-decided" | "last-world" | "recipe-invalid" | "recipe-conflict" | "usage-catalogue-changed" | "comment-not-yours" | "document-refused" | "document-held" | "document-sent" | "nothing-to-send" | "draft-held" | "application-under-way" | "notes-moved" | "offer-moved" | "offer-held" | "offer-not-found";
+        ErrorCode: "engine-locked" | "job-not-found" | "company-not-found" | "company-profile-not-found" | "local-model-not-found" | "cloud-model-not-found" | "notification-not-found" | "activity-entry-not-found" | "link-not-found" | "suggestion-not-found" | "recipe-not-found" | "rule-not-found" | "fit-band-not-found" | "schedule-not-found" | "page-not-found" | "application-not-found" | "comment-not-found" | "interview-not-found" | "step-not-found" | "document-not-found" | "submission-not-found" | "plugin-not-found" | "credential-not-found" | "invalid-input" | "careers-page-refused" | "careers-page-unreachable" | "company-conflict" | "company-refused" | "consent-required" | "scope-refused" | "schedule-refused" | "scheduling-unavailable" | "discovery-unsupported" | "manual-scan-queued" | "switch-running" | "switch-not-started" | "no-switch-running" | "switch-not-stopped" | "price-key-refused" | "switch-not-managed" | "server-not-managed" | "model-unreachable" | "local-models-off" | "ai-egress-off" | "no-local-model" | "model-profiles-unreadable" | "key-saved-for-another-address" | "plugin-not-runnable" | "plugin-running" | "plugin-approval-stale" | "plugin-still-enabled" | "plugin-confirm-mismatch" | "plugin-estimates-moving" | "field-answered-by-plugin" | "link-to-itself" | "already-linked" | "verdict-decided" | "pair-refused" | "not-a-member" | "suggestion-decided" | "last-world" | "recipe-invalid" | "recipe-conflict" | "usage-catalogue-changed" | "comment-not-yours" | "document-refused" | "document-held" | "document-sent" | "nothing-to-send" | "draft-held" | "application-under-way" | "notes-moved" | "picks-scope-moved" | "picks-scope-refused" | "offer-moved" | "offer-held" | "offer-not-found";
         /**
          * ErrorDetail
          * @description The `detail` of every error the API answers on purpose.
@@ -14865,6 +14894,43 @@ export interface components {
             verdicts: number;
         };
         /**
+         * PicksScopeKind
+         * @description A kind of role the scope can hold: a track and every family filed under it.
+         */
+        PicksScopeKind: {
+            /** Families */
+            families: string[];
+            /** Track */
+            track: string;
+        };
+        /**
+         * PicksScopePlace
+         * @description A place a change can name.
+         */
+        PicksScopePlace: {
+            /** Display */
+            display: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "metro" | "country" | "region" | "city";
+            /** Slug */
+            slug: string;
+        };
+        /**
+         * PicksScopeResponse
+         * @description `GET /api/picks/scope`: where top picks looks, and the values a change
+         *     can name, in the taxonomy's order.
+         */
+        PicksScopeResponse: {
+            /** Kinds */
+            kinds: components["schemas"]["PicksScopeKind"][];
+            /** Places */
+            places: components["schemas"]["PicksScopePlace"][];
+            scope: components["schemas"]["ScopeView"];
+        };
+        /**
          * PicksSetup
          * @description Where the setup conversation in the person's assistant stands, read
          *     from what it has saved, as `picks.status` tells the assistant.
@@ -17102,6 +17168,19 @@ export interface components {
             /** Track */
             track: string;
         };
+        /** RoleChange */
+        RoleChange: {
+            /**
+             * Families
+             * @description Role families of this track. Left out: the whole track, every family of it. Not with all.
+             */
+            families?: string[] | null;
+            /**
+             * Track
+             * @description A track, as vocabulary.list kind track names it, or all (add only) for every role of every kind.
+             */
+            track: string;
+        };
         /**
          * RoleChoice
          * @description One kind of role the scope holds: a track, and the role families of it.
@@ -17941,6 +18020,63 @@ export interface components {
             saved: boolean;
             scope: components["schemas"]["ScopeView"];
             undo: components["schemas"]["NextAction"] | null;
+        };
+        /**
+         * ScopeChangeInput
+         * @description A change of where top picks looks, as values added and removed.
+         */
+        ScopeChangeInput: {
+            /**
+             * Add Levels
+             * @description Level bands to add (vocabulary.list kind level_band; unstated for roles with no stated level), or all.
+             */
+            add_levels?: string[];
+            /**
+             * Add Places
+             * @description Places to add (vocabulary.list kind location), or all.
+             */
+            add_places?: string[];
+            /**
+             * Add Roles
+             * @description Kinds of role to add.
+             */
+            add_roles?: components["schemas"]["RoleChange"][];
+            /**
+             * Add Work Modes
+             * @description Work modes to add (vocabulary.list kind workplace_type), or all.
+             */
+            add_work_modes?: string[];
+            /**
+             * Dry Run
+             * @description Answer the change and its counts, and save nothing.
+             * @default false
+             */
+            dry_run: boolean;
+            /**
+             * If Revision
+             * @description The revision of the scope you read (picks.scope.get).
+             */
+            if_revision: number;
+            /**
+             * Remove Levels
+             * @description Level bands to remove.
+             */
+            remove_levels?: string[];
+            /**
+             * Remove Places
+             * @description Places to remove.
+             */
+            remove_places?: string[];
+            /**
+             * Remove Roles
+             * @description Kinds of role to remove.
+             */
+            remove_roles?: components["schemas"]["RoleChange"][];
+            /**
+             * Remove Work Modes
+             * @description Work modes to remove.
+             */
+            remove_work_modes?: string[];
         };
         /**
          * ScopeCounts
@@ -26987,6 +27123,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PassedOverResponse"];
+                };
+            };
+        };
+    };
+    picks_scope_view_api_picks_scope_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PicksScopeResponse"];
+                };
+            };
+        };
+    };
+    change_picks_scope_api_picks_scope_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScopeChangeInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeChange"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

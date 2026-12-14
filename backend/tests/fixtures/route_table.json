@@ -615,6 +615,11 @@
   },
   {
    "method": "GET",
+   "path": "/api/picks/scope",
+   "response_schema": "PicksScopeResponse"
+  },
+  {
+   "method": "GET",
    "path": "/api/picks/state",
    "response_schema": "PicksStateResponse"
   },
@@ -877,6 +882,11 @@
    "method": "PATCH",
    "path": "/api/jobs/{job_id}/pursuit/steps/{step_id}",
    "response_schema": "ApplicationStepResponse"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/picks/scope",
+   "response_schema": "ScopeChange"
   },
   {
    "method": "PATCH",

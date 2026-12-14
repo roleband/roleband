@@ -114,6 +114,12 @@ class ErrorCode(StrEnum):
     # The role's notes changed after the text a save started from; the
     # answer carries them as `current`, for the page to merge.
     NOTES_MOVED = "notes-moved"
+    # Where top picks looks changed after the screen read it; `current` is the
+    # revision it holds now.
+    PICKS_SCOPE_MOVED = "picks-scope-moved"
+    # A change of where top picks looks that the engine refuses; `reason` says
+    # why (`empty_filter` with its `filters`, `unknown_value`, `family_not_in_track`).
+    PICKS_SCOPE_REFUSED = "picks-scope-refused"
     # The offer changed after the revision a write named; the answer carries
     # the revision it is at now as `current` (0: there is none).
     OFFER_MOVED = "offer-moved"

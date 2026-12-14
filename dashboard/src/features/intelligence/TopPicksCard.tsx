@@ -1,8 +1,9 @@
 // Card: Top picks. The person's own assistant reads the
 // new roles of each scan through the `roleband` command and keeps the few
 // worth a move. This card is where the person pauses it, sees which assistant
-// checks and when it last did, reads what it looks for, bounds how much it
-// reads a day, and takes back what they gave it.
+// checks and when it last did, reads what it looks for, changes where it
+// looks (`TopPicksScope`), bounds how much it reads a day, and takes back what
+// they gave it.
 //
 // Setup starts on the Top picks screen, so a successful read before setup
 // leaves no card here.
@@ -37,6 +38,7 @@ import { picksHost, picksResumeFailed } from "../../copy/gen/picks";
 import { shellNavTopPicks } from "../../copy/gen/shell";
 import { Button, CardMessage, Content, CopyField, Dialog, ResourceLoadState, Switch, useToast } from "../../ui";
 import { OriginBadge } from "./OriginBadge";
+import { TopPicksScopeRow } from "./TopPicksScope";
 
 /** The status line's case. */
 export type StatusCase =
@@ -161,6 +163,8 @@ export function TopPicksCard() {
         </div>
         <CopyField text={aiTopPicksCardSentence()} className="intel-picks-copy" />
       </div>
+
+      <TopPicksScopeRow />
 
       <DailyLimit value={state.daily_limit} max={state.daily_limit_max} saving={saving} onSave={saveLimit} />
 
