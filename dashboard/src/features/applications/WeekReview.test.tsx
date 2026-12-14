@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api, type ApplicationBoard, type ApplicationCard, type ApplicationWeek } from "../../api";
+import { useJobWorkspace } from "../../context/JobWorkspace";
 import type { AsyncResource } from "../../hooks/useAsyncResource";
 import { applicationCardFixture } from "../../test/fixtures";
 import { msg } from "../../test/msg";
@@ -16,6 +17,8 @@ vi.mock("../../api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api")>()),
   api: { week: vi.fn() },
 }));
+
+vi.mock("../../context/JobWorkspace", () => ({ useJobWorkspace: vi.fn() }));
 
 const now = new Date(2026, 11, 14, 10, 30);
 
@@ -41,13 +44,21 @@ function week(overrides: Partial<ApplicationWeek> = {}): ApplicationWeek {
   };
 }
 
-const show = (cards: ApplicationCard[]) =>
-  render(<MemoryRouter><WeekReview resource={resource(cards)} now={now} /></MemoryRouter>);
+/** The version every reader of a saved role re-reads on: a write the server
+ *  confirmed, anywhere in the app, moves it on. */
+const announced = (favVersion: number) =>
+  vi.mocked(useJobWorkspace).mockReturnValue({ favVersion } as ReturnType<typeof useJobWorkspace>);
+
+const tree = (cards: ApplicationCard[]) => <MemoryRouter><WeekReview resource={resource(cards)} now={now} /></MemoryRouter>;
+const show = (cards: ApplicationCard[]) => render(tree(cards));
 
 const section = async (name: string) => within(await screen.findByRole("region", { name }));
 
 describe("WeekReview", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    announced(0);
+  });
 
   it("asks for the six days before today and today, in local days", async () => {
     vi.mocked(api.week).mockResolvedValue(week());
@@ -120,6 +131,24 @@ describe("WeekReview", () => {
     expect(within(rows[0]).getByText(msg("applications-week-due-overdue"))).toBeInTheDocument();
     expect(within(rows[1]).getByText(msg("applications-step-tailor-cv"))).toBeInTheDocument();
     expect(within(rows[2]).getByText("Panel")).toBeInTheDocument();
+  });
+
+  it("reads the week again when a write to a role lands, so a step ticked over it is no longer due", async () => {
+    const step = { kind: "step" as const, job_id: 1, company: "openai", title: "Staff PM, API",
+      at: new Date(2026, 11, 13).toISOString(), step_id: 7, text: "Send the portfolio", step_kind: null, overdue: true };
+    vi.mocked(api.week).mockResolvedValueOnce(week({ due: [step] })).mockResolvedValue(week());
+    const { rerender } = show([openai]);
+    expect(await (await section(msg("applications-week-due"))).findByText("Send the portfolio")).toBeInTheDocument();
+
+    // A role page over the week ticks the step; nothing else about the week changed.
+    rerender(tree([openai]));
+    expect(api.week).toHaveBeenCalledTimes(1);
+    announced(1);
+    rerender(tree([openai]));
+
+    expect(await (await section(msg("applications-week-due"))).findByText(msg("applications-week-due-none"))).toBeInTheDocument();
+    expect(api.week).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(api.week).mock.calls[1].slice(0, 2)).toEqual(vi.mocked(api.week).mock.calls[0].slice(0, 2));
   });
 
   it("says when nothing moved, nothing waited and nothing is due", async () => {

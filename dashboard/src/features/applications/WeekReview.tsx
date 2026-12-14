@@ -23,7 +23,8 @@ import {
 } from "../../copy/gen/applications";
 import { STAGE_LABEL, type StageSlug } from "../../copy/vocabulary";
 import { companyName } from "../../format";
-import { useAsyncResource, type AsyncResource } from "../../hooks/useAsyncResource";
+import { useJobWorkspace } from "../../context/JobWorkspace";
+import { useAsyncResource, useRefetchOn, type AsyncResource } from "../../hooks/useAsyncResource";
 import { AsyncBoundary, CompanyIcon, Content } from "../../ui";
 import { ResourceLoadState } from "../../ui/ResourceLoadState";
 import { PipelineEmpty } from "./PipelineEmpty";
@@ -176,6 +177,10 @@ export function WeekReview({ resource, now }: { resource: AsyncResource<Applicat
     [from, to],
     { keep: "pipeline/week" },
   );
+  // A role opened from the week is written over it: a step ticked or a stage
+  // moved there is announced, and the week reads again as the board does.
+  const { favVersion } = useJobWorkspace();
+  useRefetchOn(favVersion, week.refresh);
   const stages = useMemo(
     () => new Map((resource.data?.applications ?? []).map((card) => [card.job_id, card.stage] as const)),
     [resource.data],

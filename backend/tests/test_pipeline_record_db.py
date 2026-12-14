@@ -396,6 +396,27 @@ async def test_what_is_due_is_open_and_dated_before_a_week_past_the_end(api_clie
     assert {d["company"] for d in due} == {"acme"}
 
 
+async def test_an_all_day_round_stays_due_all_its_day_and_a_timed_one_twelve_hours(api_client, db_session):
+    # Read in the afternoon: an all-day round is stored at its day's midnight,
+    # fifteen hours back, as a timed round that began then would be.
+    job_id = await _history(api_client, db_session, "a", [("interviewing", NOW - 10 * DAY)], starred_at=NOW - 11 * DAY)
+    for label, at, all_day in (
+        ("Onsite day", NOW - timedelta(hours=15), True),
+        ("Morning screen", NOW - timedelta(hours=15), False),
+        ("Yesterday's onsite", NOW - timedelta(hours=40), True),
+        ("Lunch chat", NOW - timedelta(hours=3), False),
+    ):
+        response = await api_client.post(
+            f"/api/jobs/{job_id}/pursuit/interviews",
+            json={"label": label, "scheduled_at": at.isoformat(), "all_day": all_day},
+        )
+        assert response.status_code == 200, response.text
+
+    due = (await _week(api_client, NOW - 6 * DAY, NOW + DAY))["due"]
+
+    assert [(d["text"], d["all_day"]) for d in due] == [("Onsite day", True), ("Lunch chat", False)]
+
+
 @pytest.mark.parametrize(
     ("start", "end"),
     [

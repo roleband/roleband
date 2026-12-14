@@ -33,7 +33,7 @@ from typing import Literal
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tracker.agents.applications import NEXT_INTERVIEW_GRACE
+from tracker.agents.applications import ALL_DAY_SPAN, NEXT_INTERVIEW_GRACE
 from tracker.db.models import (
     ENDED_STAGES,
     OWES_NOTHING,
@@ -296,7 +296,12 @@ async def _due(session: AsyncSession, by_job: dict[int, Record], *, until: datet
         .where(
             Pursuit.job_id.in_(open_ids),
             PursuitInterview.outcome.is_(None),
-            PursuitInterview.scheduled_at >= now - NEXT_INTERVIEW_GRACE,
+            # As the board's next round: a timed one for twelve hours after it
+            # began, an all-day one, stored at its local midnight, all day.
+            or_(
+                and_(PursuitInterview.all_day.is_(False), PursuitInterview.scheduled_at >= now - NEXT_INTERVIEW_GRACE),
+                and_(PursuitInterview.all_day.is_(True), PursuitInterview.scheduled_at >= now - ALL_DAY_SPAN),
+            ),
             PursuitInterview.scheduled_at < until,
         )
     )
