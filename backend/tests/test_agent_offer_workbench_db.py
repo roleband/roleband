@@ -135,6 +135,9 @@ async def test_every_figure_has_a_ref_named_by_its_evidence(api_client, roles):
     assert [refs[f"job:{job}:stated:base:{point}"] for point in ("low", "middle", "high")] == [180_000, 200_000, 220_000]
     assert refs[f"job:{job}:estimate:{source}:base:middle"] == 210_000
     assert refs[f"job:{job}:estimate:{source}:total:high"] == 360_000
+    periods = {figure["ref"]: figure["period"] for figure in body["data"]["figures"]}
+    assert periods[f"offer:{job}:base"] == "year" and periods[f"offer:{job}:sign_on_year_2"] is None
+    assert periods[f"job:{job}:stated:base:high"] == "year"
     evidence = {figure["ref"]: figure["evidence"] for figure in body["data"]["figures"]}
     assert evidence[f"job:{job}:stated:base:high"] == "stated"
     assert evidence[f"job:{job}:estimate:{source}:base:high"] == "estimated"
@@ -179,6 +182,30 @@ async def test_a_band_the_posting_does_not_call_base_or_total_has_no_ref(api_cli
         "if_revision": body["data"]["revision"], "notes": f"Under the band [job:{unclear.id}:stated:base:high]",
     })
     assert (status, refused["error"]["code"]) == (422, "invalid_input")
+
+
+async def test_a_band_paid_per_an_unclear_period_has_no_ref(api_client, roles, db_session):
+    unclear = make_job(
+        "p1", company="globex", disclosed_base_min=180_000, disclosed_base_max=220_000,
+        disclosed_currency="USD", disclosed_pay_basis="base", disclosed_pay_period="unclear", structured_at=READ,
+        level_basis="stated",
+    )
+    db_session.add(unclear)
+    await db_session.flush()
+    await add_pursuit(db_session, unclear.id, stage="offer")
+    await db_session.commit()
+    recorded = await api_client.put(
+        f"/api/jobs/{unclear.id}/pursuit/offer",
+        json={"revision": 0, "terms": {**TERMS, "company": "globex"}, "currency": "USD"},
+    )
+    assert recorded.status_code == 200, recorded.text
+
+    status, body = await _compare(api_client, unclear.id)
+    assert status == 200, body
+    # The band is still there to read, with why it is not compared.
+    assert body["data"]["stated"]["status"] == "period_differs"
+    assert body["data"]["stated"]["measure"]["high"] == 220_000
+    assert all(figure["evidence"] != "stated" for figure in body["data"]["figures"])
 
 
 async def test_an_application_with_no_offer_or_a_role_with_no_pursuit_is_not_found(api_client, roles, db_session):
@@ -269,6 +296,14 @@ async def test_null_clears_the_notes_and_a_replay_writes_once(api_client, roles,
     assert await _stored_notes(db_session, job) == (None, first["data"]["revision"])
 
 
+async def test_a_note_postgres_cannot_store_is_invalid_input(api_client, roles, db_session):
+    job = roles["northwind"]
+    _, read = await _compare(api_client, job)
+    status, body = await _notes(api_client, job, {"if_revision": read["data"]["revision"], "notes": "a\u0000b"})
+    assert (status, body["error"]["code"]) == (422, "invalid_input")
+    assert (await _stored_notes(db_session, job))[0] == "Mine: ask about remote"
+
+
 async def test_the_write_takes_notes_only(api_client, roles):
     job = roles["northwind"]
     _, read = await _compare(api_client, job)
@@ -301,6 +336,9 @@ async def test_an_offer_or_pursuits_kept_back_refuse_both_and_carry_no_figure(ap
         assert body["error"]["details"]["category"] == category
         assert "200000" not in str(body)
     assert (await _stored_notes(db_session, job))[0] == "Mine: ask about remote"
+    # Discovery says so before any call: neither is offered while either category is kept back.
+    unavailable = (await api_client.get(f"{PREFIX}/capabilities")).json()["data"]["unavailable"]
+    assert unavailable["offer.compare"] == unavailable["offer.notes.patch"] == "category_disabled"
 
 
 async def test_estimates_kept_back_leave_the_estimate_out_and_cannot_be_cited(api_client, roles, db_session):
@@ -311,7 +349,7 @@ async def test_estimates_kept_back_leave_the_estimate_out_and_cannot_be_cited(ap
 
     status, body = await _compare(api_client, job)
     assert status == 200, body
-    assert body["data"]["estimated"] is None
+    assert "estimated" not in body["data"]
     assert {figure["evidence"] for figure in body["data"]["figures"]} == {"offer", "stated"}
     assert "market_statistic" not in body["meta"]["data_classes"]
 
@@ -335,7 +373,7 @@ async def test_postings_kept_back_leave_the_role_and_its_band_out_of_reads_and_r
     status, replay = await _notes(api_client, job, write)
     assert status == 200 and replay["meta"]["replayed"] is True
     for data in (body["data"], replay["data"]):
-        assert data["role"] is None and data["stated"] is None
+        assert "role" not in data and "stated" not in data
         assert all(figure["evidence"] != "stated" for figure in data["figures"])
         # The terms name their company, which is the offer's; the posting's title is not in the answer.
         assert written["data"]["role"]["title"] not in str(data)

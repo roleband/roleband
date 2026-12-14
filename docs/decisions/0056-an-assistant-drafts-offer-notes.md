@@ -17,20 +17,25 @@ them, from figures both of them can find.
   Pipeline reads (`user_profile/offer_compare.compare_kept_offers`): the
   terms, the offer by the year, the stated band and the estimate, each with
   its own status, never combined. Every figure with a value carries a ref
-  that names its evidence and its point: `offer:<id>:base`,
-  `job:<id>:stated:base:high`, `job:<id>:estimate:<source>:total:middle`. A
-  figure the comparison cannot read has no ref, never a zero.
+  that names its evidence and its point, and its period beside it:
+  `offer:<id>:base`, `job:<id>:stated:base:high`,
+  `job:<id>:estimate:<source>:total:middle`. A figure the comparison cannot
+  read has no ref, never a zero. A stated band the posting does not call
+  base or total, or whose period is unclear, keeps its figures in
+  `stated.measure` with its status, and has no ref: there is nothing to cite
+  it as.
 - `offer.notes.patch` replaces that offer's notes, and nothing else. It names
   the offer's revision as `offer.compare` read it; an offer that moved since
   is refused (`revision_conflict`) and left as it is. A note cites a figure
   by its ref in square brackets, and one that cites a ref the offer does not
   answer now, under the categories this call may read, is refused
   (`invalid_input`, the refs in `details.refs`) with nothing written.
-- The offer is the first category both declare. An application's offer is
-  also the person's pursuit, so both are refused (`category_disabled`, field
-  `opportunity_id`) while pursuits are not shared. The stated band is the
-  posting's and the estimate a market statistic: either one not shared is
-  left out of the answer, with its figures, and cannot be cited.
+- The offer is the first category both declare, and the pursuit the second.
+  An application's offer is also the person's pursuit, so both declare
+  `required_classes=2`: they are refused (`category_disabled`), and shown
+  unavailable, while either is not shared. The stated band is the posting's
+  and the estimate a market statistic: either one not shared is left out of
+  the answer, its keys absent and its figures with it, and cannot be cited.
 - The write belongs to `tracking_progress`, as every pursuit write does. It
   lists itself on the Activity screen with the notes before and after, so the
   person sees what changed and can put their own words back.
@@ -43,8 +48,9 @@ them, from figures both of them can find.
 - An assistant can show the person where an offer sits against what the
   posting states and what is estimated, and draft what to ask for from
   figures the person finds on the same offer in its Offer block.
-- `capabilities` lists both as available while pursuits are withheld, as it
-  does for any second category; the call itself is refused.
+- An operation can now require its first few categories without requiring
+  every one (`required_classes` on its descriptor); before, only the first
+  or all of them could be.
 - `backend/tests/test_agent_offer_workbench_db.py` holds the read to
   `GET /api/offers`, and holds the refs, the stale and uncited writes, the
   Activity row and every category and switch that refuses.

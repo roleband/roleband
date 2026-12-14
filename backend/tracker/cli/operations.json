@@ -14503,6 +14503,18 @@
         "type": "string",
         "x-text": "code"
        },
+       "period": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Period",
+        "x-text": "code"
+       },
        "point": {
         "anyOf": [
          {
@@ -14536,7 +14548,8 @@
        "figure",
        "point",
        "value",
-       "currency"
+       "currency",
+       "period"
       ],
       "title": "CitedFigure",
       "type": "object"
@@ -15199,7 +15212,7 @@
      }
     },
     "additionalProperties": false,
-    "description": "An application's offer and the pay evidence it is read against. The\nstated band and the estimate are kept apart and never combined; each\nsays in its `status` why it is not compared when it is not. Null\n`stated` or `estimated` means the person does not share that category\n(postings, market statistics) with assistants, or, in the replay of a\nnotes write, did not when the write ran: a replay answers what that\nwrite answered, less what is not shared now.",
+    "description": "An application's offer and the pay evidence it is read against. The\nstated band and the estimate are kept apart and never combined; each\nsays in its `status` why it is not compared when it is not. `role` and\n`stated` are absent while the person does not share postings with\nassistants, and `estimated` while they do not share market statistics;\nin the replay of a notes write, also when they did not when the write\nran: a replay answers what that write answered, less what is not shared\nnow.",
     "properties": {
      "currency": {
       "title": "Currency",
@@ -15207,14 +15220,8 @@
       "x-text": "code"
      },
      "estimated": {
-      "anyOf": [
-       {
-        "$ref": "#/$defs/EstimatedEvidence"
-       },
-       {
-        "type": "null"
-       }
-      ]
+      "$ref": "#/$defs/EstimatedEvidence",
+      "title": "Estimated"
      },
      "expires_at": {
       "anyOf": [
@@ -15267,14 +15274,8 @@
       "type": "integer"
      },
      "role": {
-      "anyOf": [
-       {
-        "$ref": "#/$defs/OfferedRole"
-       },
-       {
-        "type": "null"
-       }
-      ]
+      "$ref": "#/$defs/OfferedRole",
+      "title": "Role"
      },
      "saved_at": {
       "format": "date-time",
@@ -15294,14 +15295,8 @@
       "title": "Start Date"
      },
      "stated": {
-      "anyOf": [
-       {
-        "$ref": "#/$defs/StatedEvidence"
-       },
-       {
-        "type": "null"
-       }
-      ]
+      "$ref": "#/$defs/StatedEvidence",
+      "title": "Stated"
      },
      "terms": {
       "anyOf": [
@@ -15316,7 +15311,6 @@
     },
     "required": [
      "opportunity_id",
-     "role",
      "revision",
      "currency",
      "terms",
@@ -15325,8 +15319,6 @@
      "notes",
      "saved_at",
      "offer",
-     "stated",
-     "estimated",
      "figures"
     ],
     "title": "OfferWorkbench",
@@ -15875,6 +15867,18 @@
         "type": "string",
         "x-text": "code"
        },
+       "period": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Period",
+        "x-text": "code"
+       },
        "point": {
         "anyOf": [
          {
@@ -15908,7 +15912,8 @@
        "figure",
        "point",
        "value",
-       "currency"
+       "currency",
+       "period"
       ],
       "title": "CitedFigure",
       "type": "object"
@@ -16571,7 +16576,7 @@
      }
     },
     "additionalProperties": false,
-    "description": "An application's offer and the pay evidence it is read against. The\nstated band and the estimate are kept apart and never combined; each\nsays in its `status` why it is not compared when it is not. Null\n`stated` or `estimated` means the person does not share that category\n(postings, market statistics) with assistants, or, in the replay of a\nnotes write, did not when the write ran: a replay answers what that\nwrite answered, less what is not shared now.",
+    "description": "An application's offer and the pay evidence it is read against. The\nstated band and the estimate are kept apart and never combined; each\nsays in its `status` why it is not compared when it is not. `role` and\n`stated` are absent while the person does not share postings with\nassistants, and `estimated` while they do not share market statistics;\nin the replay of a notes write, also when they did not when the write\nran: a replay answers what that write answered, less what is not shared\nnow.",
     "properties": {
      "currency": {
       "title": "Currency",
@@ -16579,14 +16584,8 @@
       "x-text": "code"
      },
      "estimated": {
-      "anyOf": [
-       {
-        "$ref": "#/$defs/EstimatedEvidence"
-       },
-       {
-        "type": "null"
-       }
-      ]
+      "$ref": "#/$defs/EstimatedEvidence",
+      "title": "Estimated"
      },
      "expires_at": {
       "anyOf": [
@@ -16639,14 +16638,8 @@
       "type": "integer"
      },
      "role": {
-      "anyOf": [
-       {
-        "$ref": "#/$defs/OfferedRole"
-       },
-       {
-        "type": "null"
-       }
-      ]
+      "$ref": "#/$defs/OfferedRole",
+      "title": "Role"
      },
      "saved_at": {
       "format": "date-time",
@@ -16666,14 +16659,8 @@
       "title": "Start Date"
      },
      "stated": {
-      "anyOf": [
-       {
-        "$ref": "#/$defs/StatedEvidence"
-       },
-       {
-        "type": "null"
-       }
-      ]
+      "$ref": "#/$defs/StatedEvidence",
+      "title": "Stated"
      },
      "terms": {
       "anyOf": [
@@ -16688,7 +16675,6 @@
     },
     "required": [
      "opportunity_id",
-     "role",
      "revision",
      "currency",
      "terms",
@@ -16697,8 +16683,6 @@
      "notes",
      "saved_at",
      "offer",
-     "stated",
-     "estimated",
      "figures"
     ],
     "title": "OfferWorkbench",

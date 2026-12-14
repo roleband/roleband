@@ -20,6 +20,7 @@ Every reference figure carries `ref`, a stable name for it (`job:<id>:stated`,
 
 from __future__ import annotations
 
+import math
 from datetime import date, datetime
 from typing import Any, Literal
 
@@ -205,7 +206,11 @@ def _grant_value(
         pps = tested / kept["share_count"]
     else:
         return None, "share_count", None
-    return terms.grant * _per_share(pps, terms), None, valued
+    value = terms.grant * _per_share(pps, terms)
+    if not math.isfinite(value):
+        # A share count so small that the price per share overflows values nothing.
+        return None, "share_count", None
+    return value, None, valued
 
 
 def offer_figures(terms: OfferTerms, currency: str, valuation: dict | None) -> OfferFigures:

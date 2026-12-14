@@ -356,21 +356,23 @@ def _routes() -> dict[str, AgentRoute]:
     "descriptor", [d for d in REGISTERED if d.data_classes], ids=lambda descriptor: descriptor.id,
 )
 async def test_each_operation_is_refused_while_its_primary_category_is_not_shared(api_client, workspace, descriptor):
-    """The switches are read before the input, so any path reaches the refusal."""
-    primary = descriptor.data_classes[0]
-    await _choose(workspace, **{primary: "not_shared"})
+    """The switches are read before the input, so any path reaches the
+    refusal. An operation that needs its first few categories is refused
+    for each of them."""
     route = _routes()[descriptor.id]
     (method,) = route.methods
     path = route.path.replace("{opportunity_id}", str(await _job(workspace, "INTERVIEW"))).replace(
         "{company}", "acme"
     )
+    for primary in descriptor.data_classes[:descriptor.required_classes]:
+        await _choose(workspace, **{primary: "not_shared"})
 
-    response = await api_client.request(method, path, json={} if method != "GET" else None,
-                                        headers={IDEMPOTENCY_KEY_HEADER: KEY})
+        response = await api_client.request(method, path, json={} if method != "GET" else None,
+                                            headers={IDEMPOTENCY_KEY_HEADER: KEY})
 
-    body = response.json()
-    assert body["operation"] == descriptor.id
-    _disabled(response, body, primary)
+        body = response.json()
+        assert body["operation"] == descriptor.id
+        _disabled(response, body, primary)
 
 
 async def test_postings_off_refuses_the_posting_reads(api_client, workspace):

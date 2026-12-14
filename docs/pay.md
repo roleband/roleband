@@ -406,7 +406,8 @@ action.
 `user_profile/offer_compare.compare_offer` reads an offer against its role; the
 Pipeline reads it through `GET /api/offers`, and any other reader of an offer's
 comparison calls the same function: the assistant's `offer.compare` reads one
-application's offer through it, with a ref for each figure, and
+application's offer through it, with a ref for each figure it can cite (a
+stated band of unclear basis or period keeps its figures and has none), and
 `offer.notes.patch` drafts its notes
 ([0056](decisions/0056-an-assistant-drafts-offer-notes.md)). `offer.get` does
 not compare: it reads the Stock tab's offer and the valuations. The offer is

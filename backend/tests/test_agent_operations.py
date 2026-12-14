@@ -356,6 +356,27 @@ def test_a_read_that_needs_every_category_is_refused_for_a_later_one_kept_back()
         _descriptor(data_classes=("candidate",), every_class_required=True)
 
 
+OFFER_PURSUIT_AND_POSTING = _descriptor(
+    id="widgets.read", data_classes=("offer", "private_pursuit", "public_posting"), required_classes=2,
+)
+
+
+def test_a_read_that_needs_its_leading_categories_is_refused_for_them_and_admitted_without_a_later_one():
+    for category in ("offer", "private_pursuit"):
+        switches = Switches(True, False, {category: "not_shared"})
+        with pytest.raises(OperationError) as caught:
+            admit(OFFER_PURSUIT_AND_POSTING, switches)
+        assert caught.value.details["category"] == category
+        assert availability(OFFER_PURSUIT_AND_POSTING, switches) == Availability("unavailable", "category_disabled")
+    postings_off = Switches(True, False, {"public_posting": "not_shared"})
+    admit(OFFER_PURSUIT_AND_POSTING, postings_off)
+    assert withheld(OFFER_PURSUIT_AND_POSTING, postings_off) == {"public_posting"}
+    for count, every in ((3, False), (2, True), (0, False)):
+        with pytest.raises(ValueError, match="required_classes"):
+            _descriptor(data_classes=("offer", "private_pursuit", "public_posting"), required_classes=count,
+                        every_class_required=every)
+
+
 def test_a_category_with_no_choice_is_shared_and_enabled_off_shares_nothing():
     assert shared(Switches(True, False), "offer")
     assert shared(Switches(True, False, {"offer": "any_model"}), "offer")

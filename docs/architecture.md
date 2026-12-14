@@ -1679,7 +1679,10 @@ operation whose first declared data class is not shared is refused as
 and `capabilities` shows it unavailable for that reason. An operation that
 declares `every_class_required` is refused, and shown unavailable, the same way
 while any class it declares is not shared, because each class is in every
-answer it gives (`pursuits.documents`, `pursuits.document_file`). Otherwise an
+answer it gives (`pursuits.documents`, `pursuits.document_file`); one that
+declares `required_classes` is, while any of that many leading classes is not
+shared (`offer.compare` and `offer.notes.patch` need the offer and the pursuit,
+not the posting or the estimate). Otherwise an
 operation leaves out the part of its answer from any other class it declares: its keys are
 absent, never null, and optional in the result schema (a search column leaves
 `columns` and every row). It refuses an input that selects by that part, and

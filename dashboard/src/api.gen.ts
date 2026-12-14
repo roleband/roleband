@@ -6373,6 +6373,8 @@ export interface components {
              * @enum {string}
              */
             figure: "base" | "bonus" | "equity" | "sign_on_year_1" | "sign_on_year_2" | "total";
+            /** Period */
+            period: string | null;
             /** Point */
             point: ("low" | "middle" | "high") | null;
             /** Ref */
@@ -14014,16 +14016,18 @@ export interface components {
          * OfferWorkbench
          * @description An application's offer and the pay evidence it is read against. The
          *     stated band and the estimate are kept apart and never combined; each
-         *     says in its `status` why it is not compared when it is not. Null
-         *     `stated` or `estimated` means the person does not share that category
-         *     (postings, market statistics) with assistants, or, in the replay of a
-         *     notes write, did not when the write ran: a replay answers what that
-         *     write answered, less what is not shared now.
+         *     says in its `status` why it is not compared when it is not. `role` and
+         *     `stated` are absent while the person does not share postings with
+         *     assistants, and `estimated` while they do not share market statistics;
+         *     in the replay of a notes write, also when they did not when the write
+         *     ran: a replay answers what that write answered, less what is not shared
+         *     now.
          */
         OfferWorkbench: {
             /** Currency */
             currency: string;
-            estimated: components["schemas"]["EstimatedEvidence"] | null;
+            /** Estimated */
+            estimated?: components["schemas"]["EstimatedEvidence"];
             /** Expires At */
             expires_at: string | null;
             /** Figures */
@@ -14035,7 +14039,8 @@ export interface components {
             opportunity_id: number;
             /** Revision */
             revision: number;
-            role: components["schemas"]["OfferedRole"] | null;
+            /** Role */
+            role?: components["schemas"]["OfferedRole"];
             /**
              * Saved At
              * Format: date-time
@@ -14043,7 +14048,8 @@ export interface components {
             saved_at: string;
             /** Start Date */
             start_date: string | null;
-            stated: components["schemas"]["StatedEvidence"] | null;
+            /** Stated */
+            stated?: components["schemas"]["StatedEvidence"];
             terms: components["schemas"]["KeptOfferInputs"] | null;
         };
         /**

@@ -36,6 +36,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from pydantic.config import JsonDict
+from pydantic.experimental.missing_sentinel import MISSING
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -49,7 +50,6 @@ from tracker.agents.operations.descriptor import (
     ToolTier,
 )
 from tracker.agents.operations.envelope import NextAction, OperationError
-from tracker.agents.operations.policy import category_disabled
 from tracker.agents.operations.search import PAGE_BUDGET_BYTES
 from tracker.agents.receipts import RevisionConflict
 from tracker.db.models import Job, Pursuit, PursuitOffer
@@ -199,23 +199,24 @@ class CitedFigure(Shape):
     )
     #: The point of a range; null for the offer's own figure.
     point: Literal["low", "middle", "high"] | None = Field(json_schema_extra=_CODE)
-    value: float
+    value: float = Field(allow_inf_nan=False)
     currency: str | None = Field(json_schema_extra=_CODE)
+    #: What the value is paid per (`year`, `month`, `hour`...); null for a sign-on, paid once.
+    period: str | None = Field(json_schema_extra=_CODE)
 
 
 class OfferWorkbench(Shape):
     """An application's offer and the pay evidence it is read against. The
     stated band and the estimate are kept apart and never combined; each
-    says in its `status` why it is not compared when it is not. Null
-    `stated` or `estimated` means the person does not share that category
-    (postings, market statistics) with assistants, or, in the replay of a
-    notes write, did not when the write ran: a replay answers what that
-    write answered, less what is not shared now."""
+    says in its `status` why it is not compared when it is not. `role` and
+    `stated` are absent while the person does not share postings with
+    assistants, and `estimated` while they do not share market statistics;
+    in the replay of a notes write, also when they did not when the write
+    ran: a replay answers what that write answered, less what is not shared
+    now."""
 
     opportunity_id: int
-    #: Null when the person does not share postings with assistants (in a
-    #: replay, now or when the write ran).
-    role: OfferedRole | None
+    role: OfferedRole | MISSING = MISSING
     #: The offer's revision, which `offer.notes.patch` names in `if_revision`.
     revision: int = Field(ge=1)
     currency: str = Field(json_schema_extra=_CODE)
@@ -227,8 +228,8 @@ class OfferWorkbench(Shape):
     saved_at: datetime
     #: The offer by the year; null when its terms cannot be read.
     offer: OfferFigures | None
-    stated: StatedEvidence | None
-    estimated: EstimatedEvidence | None
+    stated: StatedEvidence | MISSING = MISSING
+    estimated: EstimatedEvidence | MISSING = MISSING
     #: Every figure above that has a value, by its ref.
     figures: list[CitedFigure]
 
@@ -246,6 +247,14 @@ class OfferNotesPatchInput(Shape):
         ),
     )
 
+    @field_validator("notes")
+    @classmethod
+    def _storable(cls, notes: str | None) -> str | None:
+        # Postgres text cannot hold U+0000.
+        if notes is not None and "\x00" in notes:
+            raise ValueError("notes cannot contain the NUL character")
+        return notes
+
 
 OFFER_COMPARE = OperationDescriptor(
     id="offer.compare",
@@ -260,6 +269,7 @@ OFFER_COMPARE = OperationDescriptor(
     engine_effects=EngineEffects(),
     tool_tiers=_EVERY_TIER,
     data_classes=("offer", "private_pursuit", "public_posting", "market_statistic"),
+    required_classes=2,
     examples=({"opportunity_id": 4821},),
 )
 
@@ -277,6 +287,7 @@ OFFER_NOTES_PATCH = OperationDescriptor(
     engine_effects=EngineEffects(state_write=True),
     tool_tiers=_EVERY_TIER,
     data_classes=("offer", "private_pursuit", "public_posting", "market_statistic"),
+    required_classes=2,
     expects_revision=True,
     examples=(
         {"opportunity_id": 4821, "if_revision": 3,
@@ -360,11 +371,7 @@ class Shared:
 
 
 def shared_of(shares: Callable[[DataClass], bool]) -> Shared:
-    """The categories beside the offer a call may answer. An application's
-    offer is addressed by its pursuit, so a call that cannot read pursuits is
-    refused rather than answered without its subject."""
-    if not shares("private_pursuit"):
-        raise category_disabled("private_pursuit", field="opportunity_id")
+    """The categories beside the offer and its pursuit a call may answer."""
     return Shared(postings=shares("public_posting"), estimates=shares("market_statistic"))
 
 
@@ -373,18 +380,15 @@ def shown(result: Any, shared: Shared) -> OfferWorkbench:
     from its receipt, which kept the whole answer."""
     if not isinstance(result, OfferWorkbench):
         raise TypeError(f"an offer notes write answers OfferWorkbench, not {type(result).__name__}")
-    stated = result.stated if shared.postings else None
-    estimated = result.estimated if shared.estimates else None
-    figures = [
-        figure for figure in result.figures
-        if figure.evidence == "offer"
-        or (figure.evidence == "stated" and stated is not None)
-        or (figure.evidence == "estimated" and estimated is not None)
-    ]
-    return result.model_copy(update={
-        "role": result.role if shared.postings else None, "stated": stated, "estimated": estimated,
-        "figures": figures,
-    })
+    update: dict[str, Any] = {}
+    if not shared.postings:
+        update |= {"role": MISSING, "stated": MISSING}
+    if not shared.estimates:
+        update["estimated"] = MISSING
+    withheld = {"stated"} if not shared.postings else set()
+    withheld |= {"estimated"} if not shared.estimates else set()
+    figures = [figure for figure in result.figures if figure.evidence not in withheld]
+    return result.model_copy(update={**update, "figures": figures})
 
 
 def _no_offer(opportunity_id: int) -> OperationError:
@@ -396,7 +400,7 @@ def _no_offer(opportunity_id: int) -> OperationError:
 
 
 def _measured(ref: str, evidence: Literal["stated", "estimated"], measure: Measure | None,
-              currency: str | None) -> list[CitedFigure]:
+              currency: str | None, period: str) -> list[CitedFigure]:
     if measure is None:
         return []
     points: tuple[tuple[Literal["low", "middle", "high"], float | None], ...] = (
@@ -404,7 +408,7 @@ def _measured(ref: str, evidence: Literal["stated", "estimated"], measure: Measu
     )
     return [
         CitedFigure(ref=f"{ref}:{measure.figure}:{point}", evidence=evidence, figure=measure.figure, point=point,
-                    value=value, currency=currency)
+                    value=value, currency=currency, period=period)
         for point, value in points if value is not None
     ]
 
@@ -422,16 +426,18 @@ def cited_figures(opportunity_id: int, offer: OfferFigures | None, sign_on: list
         ]
         figures += [
             CitedFigure(ref=f"offer:{opportunity_id}:{name}", evidence="offer", figure=name, point=None,
-                        value=value, currency=offer.currency)
+                        value=value, currency=offer.currency, period=None if name.startswith("sign_on") else "year")
             for name, value in own if value is not None
         ]
-    if stated is not None and stated.basis is not None and stated.ref is not None and stated.measure is not None:
-        # A stated band's point names its basis; a band the posting does not
-        # say is base or total has no name to cite it by.
-        figures += _measured(stated.ref, "stated", stated.measure, stated.currency)
+    if (stated is not None and stated.ref is not None and stated.measure is not None
+            and stated.basis is not None and stated.period not in (None, "unclear")):
+        # A stated band's point names its basis and carries its period; a band
+        # the posting does not say is base or total, or what it is paid per,
+        # has nothing to cite it as.
+        figures += _measured(stated.ref, "stated", stated.measure, stated.currency, stated.period)
     if estimated is not None and estimated.ref is not None:
-        figures += _measured(estimated.ref, "estimated", estimated.base, estimated.currency)
-        figures += _measured(estimated.ref, "estimated", estimated.total, estimated.currency)
+        figures += _measured(estimated.ref, "estimated", estimated.base, estimated.currency, "year")
+        figures += _measured(estimated.ref, "estimated", estimated.total, estimated.currency, "year")
     return figures
 
 
@@ -457,9 +463,14 @@ async def workbench_of(session: AsyncSession, offer: PursuitOffer, job: Job, sha
     stated = comparison.stated if shared.postings else None
     estimated = comparison.estimated if shared.estimates else None
     sign_on: list[float | None] = list(terms.sign_on) if terms is not None else [None, None]
+    parts: dict[str, Any] = {}
+    if shared.postings:
+        parts |= {"role": OfferedRole(title=job.title, company=job.company), "stated": stated}
+    if shared.estimates:
+        parts["estimated"] = estimated
     return OfferWorkbench(
+        **parts,
         opportunity_id=job.id,
-        role=OfferedRole(title=job.title, company=job.company) if shared.postings else None,
         revision=offer.revision,
         currency=offer.currency,
         terms=kept,
@@ -468,8 +479,6 @@ async def workbench_of(session: AsyncSession, offer: PursuitOffer, job: Job, sha
         notes=offer.notes,
         saved_at=offer.updated_at,
         offer=comparison.offer,
-        stated=stated,
-        estimated=estimated,
         figures=cited_figures(job.id, comparison.offer, sign_on, stated, estimated),
     )
 
@@ -540,7 +549,7 @@ class OfferNotesActivity:
     def entry(self, before: Any, result: BaseModel) -> Changed:
         if not isinstance(result, OfferWorkbench):
             raise TypeError(f"an offer notes write answers OfferWorkbench, not {type(result).__name__}")
-        role = result.role
+        role = result.role if isinstance(result.role, OfferedRole) else None
         facts: dict[str, Any] = {} if role is None else {"title": role.title, "company": role.company}
         at = f" for {role.title} at {role.company}" if role is not None else ""
         changes = (FieldChange("notes", before, result.notes),) if before != result.notes else ()

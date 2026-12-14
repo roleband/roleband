@@ -79,6 +79,10 @@ class OperationDescriptor:
     #: available only while all of them are shared; otherwise a later category
     #: is a part the answer leaves out while it is withheld.
     every_class_required: bool = False
+    #: How many of the leading categories are part of every answer: the
+    #: operation is available only while each of them is shared, and leaves
+    #: out the part of a later one that is withheld.
+    required_classes: int = 1
     #: The action group a write belongs to; a read belongs to none.
     action_group: ActionGroup | None = None
     client_effects: tuple[ClientEffect, ...] = ()
@@ -109,6 +113,12 @@ class OperationDescriptor:
                 raise ValueError(f"{self.id}: {name} repeats a value")
         if self.every_class_required and len(self.data_classes) < 2:
             raise ValueError(f"{self.id}: only an operation of more than one category requires every one")
+        if self.required_classes != 1 and (
+            self.every_class_required or not 1 < self.required_classes < len(self.data_classes)
+        ):
+            raise ValueError(
+                f"{self.id}: required_classes names more than the first and fewer than every category it declares"
+            )
         writes = self.engine_effects.state_write or self.engine_effects.external_action
         if writes and self.access != "write":
             raise ValueError(f"{self.id}: an operation that writes state needs write access")
