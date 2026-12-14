@@ -374,7 +374,21 @@ async def collect_source(
                 picks is not None and picks.admits(ann, raw.workplace_type, read_place=False)
             )
 
+        def place_read_allowed(raw: RawJob) -> bool:
+            # A place read the Board needs is spent as before; one only Top
+            # picks needs is a detail request like any other it makes, so it
+            # draws on the same per-source allowance.
+            nonlocal picks_detail_fetches
+            if picks is None or passes_filters(annotate(raw), scope, read_place=False):
+                return True
+            if picks_detail_fetches >= picks_detail_budget:
+                stats["detail_deferred"] += 1
+                return False
+            picks_detail_fetches += 1
+            return True
+
         adapter.place_gate = place_gate
+        adapter.place_read_allowed = place_read_allowed
         # Regions the user tracks that this source was never asked about. Recorded
         # BEFORE the scan, because a question we do not send leaves no trace in
         # the response: no error, no drift, no anomaly, and an empty region reads
