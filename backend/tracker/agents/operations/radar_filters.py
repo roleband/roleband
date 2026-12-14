@@ -568,7 +568,7 @@ class RadarFiltersActivity:
             raise TypeError("a radar filters change answers RadarFiltersChange")
         after = result.radar.filters
         changes = tuple(
-            FieldChange(f"radar.{name}", _shown(getattr(before, name)), _shown(getattr(after, name)))
+            FieldChange(f"radar.{name}", _listed(before, name), _listed(after, name))
             for name in result.changed
         )
         english = (
@@ -576,6 +576,15 @@ class RadarFiltersActivity:
             if result.changed else "Left your radar's filters as they were"
         )
         return Changed(Said("radar.filters.changed", english, {"changed": list(result.changed)}), changes)
+
+
+def _listed(values: RadarFilterValues, name: str) -> object:
+    # A level change can move the markers, the bands or only whether a role
+    # stating no level passes: all three are listed, so before and after
+    # differ in what changed.
+    if name == "level":
+        return {"level": _shown(values.level), "levels": list(values.levels)}
+    return _shown(getattr(values, name))
 
 
 def _shown(value: object) -> object:

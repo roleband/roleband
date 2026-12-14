@@ -271,3 +271,18 @@ async def test_a_replay_answers_the_first_change_and_changes_nothing_twice(api_c
         select(func.count()).select_from(AgentActivity).where(AgentActivity.operation == OPERATION)
     ) or 0)
     assert receipts == 1
+
+
+async def test_a_change_of_only_the_unstated_level_lists_what_it_changed(api_client, db_session, roles):
+    radar = await _filters(api_client)
+    assert "unstated" in radar["filters"]["levels"]
+
+    change = ok_data(*await _patch(api_client, if_revision=radar["revision"], include_unstated_level=False))
+
+    assert change["changed"] == ["level"]
+    assert "unstated" not in change["radar"]["filters"]["levels"]
+    [entry] = await _changes(db_session)
+    [field] = entry.changes
+    assert field["field"] == "radar.level"
+    assert field["before"]["level"] == field["after"]["level"]
+    assert "unstated" in field["before"]["levels"] and "unstated" not in field["after"]["levels"]
