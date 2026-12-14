@@ -791,7 +791,7 @@ applications-documents-earlier = Sent before
 applications-documents-sent-failed = Couldn't mark them as sent. Try again.
 
 ## This week (WeekReview.tsx): the weekly review, read from the same record
-## as Insights' funnel (decision 0054). It reports and judges nothing.
+## as Insights' funnel. It reports and judges nothing.
 # kind=status
 applications-week-loading = Loading this week…
 # kind=heading

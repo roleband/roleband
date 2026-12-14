@@ -91,7 +91,7 @@ export const applicationsApi = {
       signal,
     ),
   funnel: (signal?: AbortSignal) => getJSON<ApplicationFunnel>("/api/applications/funnel", signal),
-  /** The week from `start` up to `end`, seven days at most. */
+  /** The week from `start` up to `end`: seven days, an hour more across a clock change. */
   week: (start: Date, end: Date, signal?: AbortSignal) =>
     getJSON<ApplicationWeek>(
       `/api/applications/week?${new URLSearchParams({ start: start.toISOString(), end: end.toISOString() })}`,

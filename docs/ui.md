@@ -943,8 +943,9 @@ at its start, and each view draws its own tools into it
 (`PipelineRowContext`). The filters that are on take a line of their own
 under the row's hairline, so a filter never moves the row. The Board and
 Considering fill the window under the row with a frame that scrolls both
-ways, its column heads at its top. Up next and This week scroll the page under the row,
-and its month sticks under it.
+ways, its column heads at its top. Up next scrolls the page under the row,
+and its month sticks under it. This week scrolls the page under the row too,
+with no month heads.
 Under the header, a list screen's count and its Reset all live in
 `patterns/ResultsSummary`; Reset all clears every filter and lens, never the
 search query.

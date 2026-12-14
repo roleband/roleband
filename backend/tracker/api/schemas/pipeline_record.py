@@ -67,7 +67,8 @@ class WeekMove(Built):
     from_stage: PursuitStage | None
     to_stage: PursuitStage
     at: datetime
-    #: Null for a star, which no actor field records.
+    #: Null for the application joining the board at Considering, whether a
+    #: star or a pursuit's creation began it: the join names no actor.
     actor: Actor | None
 
 

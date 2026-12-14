@@ -226,13 +226,13 @@
    "method": "GET",
    "path": "/api/applications/funnel",
    "excluded": "internal",
-   "reason": "Draws the person's own record as Insights' funnel; an assistant reads the moves it counts from applications.board and pursuits.get and draws no figure of its own."
+   "reason": "Draws the person's own record as Insights' funnel from each application's stage history, which no agent operation returns; an assistant reads each application's current stage from applications.board and pursuits.get."
   },
   {
    "method": "GET",
    "path": "/api/applications/week",
    "excluded": "internal",
-   "reason": "Lays out the Pipeline's weekly review page; an assistant reads what moved and what is due from applications.board, applications.calendar and pursuits.get."
+   "reason": "Lays out the Pipeline's weekly review page from each application's stage history, which no agent operation returns; an assistant reads each application's current stage from applications.board and what is due from applications.calendar."
   },
   {
    "method": "GET",

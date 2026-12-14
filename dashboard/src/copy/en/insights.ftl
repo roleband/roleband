@@ -1255,8 +1255,8 @@ insights-pay-table-loading = Loading the companies at this level…
 # kind=heading note="The company table's read failed"
 insights-pay-table-load-failed = Couldn't load the companies at this level
 
-## features/statistics/FunnelPanel.tsx: the person's own Pipeline, counted by
-## the rules of decision 0054. It reports the record and judges nothing.
+## features/statistics/FunnelPanel.tsx: the person's own Pipeline, counted
+## from one record of each application. It reports the record and judges nothing.
 # kind=status
 insights-funnel-loading = Loading your pipeline…
 # kind=heading

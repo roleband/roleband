@@ -97,6 +97,7 @@ describe("StatisticsView", () => {
     expect(screen.getByText("Funnel content")).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: msg("insights-common-companies") })).not.toBeInTheDocument();
     expect(screen.queryByRole("group", { name: msg("insights-statistics-view-window") })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /discipline/i })).not.toBeInTheDocument();
   });
 
   it("keeps the scope and the window when the reader switches tabs", async () => {

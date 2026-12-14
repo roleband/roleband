@@ -870,7 +870,8 @@
   overflow-x: auto;
 }
 
-.vel-open {
+.vel-open,
+.funnel-reached {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
@@ -878,13 +879,15 @@
   width: 100%;
 }
 
-.vel-open .bar-track {
+.vel-open .bar-track,
+.funnel-reached .bar-track {
   display: block;
   flex: none;
   width: 96px;
 }
 
-.vel-open .bar-fill {
+.vel-open .bar-fill,
+.funnel-reached .bar-fill {
   display: block;
 }
 
@@ -1301,24 +1304,6 @@
 
 .funnel-table {
   width: 100%;
-}
-
-.funnel-reached {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--app-space-2);
-  width: 100%;
-}
-
-.funnel-reached .bar-track {
-  display: block;
-  flex: none;
-  width: 96px;
-}
-
-.funnel-reached .bar-fill {
-  display: block;
 }
 
 .funnel-sub,

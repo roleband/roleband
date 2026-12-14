@@ -33,7 +33,12 @@ import { InsightHero, n } from "./InsightHero";
  * rate called good or bad. Insights lists no roles, so it names stages only;
  * the weekly review in the Pipeline names the roles. */
 
-const ENDINGS: ReadonlySet<string> = new Set(["accepted", "declined", "withdrawn", "rejected", "role_closed"]);
+/** Keyed by the server's own list of endings, so an ending it adds or drops
+ *  is a type error here rather than a stage drawn on the wrong side. */
+const ENDING: Record<FunnelStage["stopped"][number]["ending"], true> = {
+  accepted: true, declined: true, withdrawn: true, rejected: true, role_closed: true,
+};
+const ENDINGS: ReadonlySet<string> = new Set(Object.keys(ENDING));
 
 function StageRow({ stage, total }: { stage: FunnelStage; total: number }) {
   const ending = ENDINGS.has(stage.stage);
