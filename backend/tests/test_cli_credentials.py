@@ -48,6 +48,14 @@ def _saved(folder: Path) -> dict:
     return json.loads((folder / CREDENTIALS_FILE).read_text(encoding="utf-8"))
 
 
+def _seed(path: Path, document: dict) -> None:
+    """Put `document` in a credentials file as the command writes one: on
+    Windows a file that grants another account access is not read."""
+    from tracker.cli.credentials import Store
+
+    Store("claude-code", path)._write(document)
+
+
 def _post(running, path: str) -> int:
     connection = http.client.HTTPConnection("127.0.0.1", running.port, timeout=10)
     connection.request("POST", path, body=b"{}", headers={"Content-Type": "application/json"})
@@ -131,9 +139,7 @@ def test_a_context_that_reaches_another_workspace_gets_that_workspaces_credentia
     folder.mkdir(parents=True)
     elsewhere = "ws_" + "e" * 32
     stale = {"id": "c" * 32, "secret": "d" * 64, "registered": True}
-    (folder / CREDENTIALS_FILE).write_text(json.dumps(
-        {"format": 1, "workspaces": {elsewhere: stale}, "contexts": {"dev": elsewhere}}
-    ), encoding="utf-8")
+    _seed(folder / CREDENTIALS_FILE, {"format": 1, "workspaces": {elsewhere: stale}, "contexts": {"dev": elsewhere}})
 
     result = cli(home, "status", "--json", **_claude(home))
     assert result.status == 0, result
@@ -149,9 +155,7 @@ def test_a_credential_this_workspace_does_not_know_is_refused_not_replaced(home,
     folder = home.root / ".claude"
     folder.mkdir(parents=True)
     unknown = {"id": "c" * 32, "secret": "d" * 64, "registered": True}
-    (folder / CREDENTIALS_FILE).write_text(json.dumps(
-        {"format": 1, "workspaces": {workspace: unknown}, "contexts": {"dev": workspace}}
-    ), encoding="utf-8")
+    _seed(folder / CREDENTIALS_FILE, {"format": 1, "workspaces": {workspace: unknown}, "contexts": {"dev": workspace}})
 
     refused = cli(home, "status", "--json", **_claude(home))
     assert refused.status == 4, refused
@@ -168,7 +172,7 @@ def test_a_credentials_file_of_another_shape_keeps_what_it_can_and_never_fails(t
     from tracker.cli.credentials import Store
 
     path = tmp_path / CREDENTIALS_FILE
-    path.write_text(json.dumps({"format": 1, "workspaces": workspaces, "contexts": contexts}), encoding="utf-8")
+    _seed(path, {"format": 1, "workspaces": workspaces, "contexts": contexts})
     document = Store("codex", path).read()
     kept = workspaces if isinstance(workspaces, dict) else {}
     assert document["workspaces"] == kept
