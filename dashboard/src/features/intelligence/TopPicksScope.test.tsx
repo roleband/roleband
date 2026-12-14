@@ -95,6 +95,7 @@ describe("TopPicksScopeRow: where the checks look", () => {
     mount();
 
     expect(await screen.findByText(msg("ai-top-picks-card-scope-load-failed"))).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: msg("common-try-again") })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: msg("ai-top-picks-card-scope-edit") })).not.toBeInTheDocument();
   });
 });
@@ -149,6 +150,41 @@ describe("TopPicksScopeRow: changing where the checks look", () => {
     expect(await screen.findByText(msg("ai-top-picks-scope-undone"))).toBeInTheDocument();
     expect(screen.getByRole("group", { name: msg("ai-top-picks-card-scope") }))
       .toHaveTextContent(msg("ai-top-picks-card-scope-count", { count: 4 }));
+  });
+
+  it("keeps Save for a draft whose own count has answered, and a failed count still saves", async () => {
+    let answerCount!: (result: PicksScopeResult) => void;
+    let failCount!: (reason: unknown) => void;
+    let counts = 0;
+    mocked.changePicksScope.mockImplementation((change) => {
+      if (!change.dry_run) return Promise.resolve(answer(after({ revision: 2 }), { saved: true }));
+      counts += 1;
+      return new Promise((resolve, reject) => {
+        if (counts === 1) answerCount = resolve;
+        else failCount = reject;
+      });
+    });
+    const { user, dialog } = await editor();
+
+    await user.click(box(dialog, msg("taxonomy-band-senior")));
+    expect(save(dialog)).toBeDisabled();
+    await waitFor(() => expect(counts).toBe(1));
+    expect(save(dialog)).toBeDisabled();
+    answerCount(answer(after({ counts: { ...STORED.counts, open_roles: 6 } })));
+    await waitFor(() => expect(save(dialog)).toBeEnabled());
+
+    // The next draft is not the one counted: Save waits again.
+    await user.click(box(dialog, msg("taxonomy-band-staff")));
+    expect(save(dialog)).toBeDisabled();
+    await waitFor(() => expect(counts).toBe(2));
+    failCount(new ApiError("down", 503));
+    expect(await within(dialog).findByText(msg("ai-top-picks-scope-count-failed"))).toBeInTheDocument();
+    expect(save(dialog)).toBeEnabled();
+
+    await user.click(save(dialog));
+    expect(mocked.changePicksScope).toHaveBeenLastCalledWith({
+      if_revision: 1, dry_run: false, add_levels: ["senior", "staff"],
+    });
   });
 
   it("says when a change brings more new roles a day than the checks read", async () => {

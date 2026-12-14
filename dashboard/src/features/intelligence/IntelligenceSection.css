@@ -1306,12 +1306,18 @@
   gap: var(--app-space-2);
 }
 
-.intel-scope-choice {
+/* A choice names a value, not a field: it beats the uppercase mono field
+   label .ledger-form label (0-1-1) by specificity and resets its type. */
+.ledger-form label.intel-scope-choice {
   display: inline-flex;
   align-items: center;
   gap: var(--app-space-2);
   color: var(--app-text);
+  font-family: var(--app-font-sans);
   font-size: var(--app-type-body);
+  font-weight: var(--app-weight-body);
+  letter-spacing: normal;
+  text-transform: none;
 }
 
 

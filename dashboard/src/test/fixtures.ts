@@ -1482,8 +1482,9 @@ export function picksStateFixture(overrides: Partial<PicksState> = {}): PicksSta
 
 /** `GET /api/picks/scope` as the engine answers it after setup: the Board of
  *  a real setup run (director+ and principal product and program managers in
- *  Silicon Valley) copied and stored, every work mode, four open roles; the
- *  kinds and places a change can name, in the taxonomy's order. */
+ *  Silicon Valley) copied and stored, every work mode, four open roles; two
+ *  of the kinds and four of the places a change can name, in the taxonomy's
+ *  order: enough for a kind's families, a place search and its misses. */
 export function picksScopeFixture(overrides: Partial<PicksScopeView> = {}): PicksScopeRead {
   return {
     scope: {

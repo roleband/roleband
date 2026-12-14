@@ -428,4 +428,11 @@ test("the scope dialog fits a 1440 window with every kind open, and scrolls insi
   const widths = await form.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
   expect(widths.scroll).toBeLessThanOrEqual(widths.client);
   expect(overlapping(await laidOut(form, ".intel-scope-choice"))).toEqual([]);
+  // A choice names a value in body type, not in the form's uppercase field-label style.
+  const choice = await dialog.getByRole("checkbox", { name: msg("taxonomy-band-senior") }).evaluate((el) => {
+    const style = getComputedStyle(el.closest("label")!);
+    return { transform: style.textTransform, family: style.fontFamily };
+  });
+  expect(choice.transform).toBe("none");
+  expect(choice.family).not.toMatch(/mono/i);
 });

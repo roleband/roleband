@@ -759,12 +759,12 @@ ai-top-picks-scope-counts = { $direction ->
        *[other] { $count } open { -role(num: "other") } fit, { $change } fewer than now.
     }
    *[same] { $count ->
-        [one] One open { -role(num: "one") } fits, as now.
-       *[other] { $count } open { -role(num: "other") } fit, as now.
+        [one] One open { -role(num: "one") } fits, the same as now.
+       *[other] { $count } open { -role(num: "other") } fit, the same as now.
     }
 }
 # kind=sentence note="Under the counts when the change brings more new roles a day than the checks read a day. $perDay and $cap are counts"
-ai-top-picks-scope-over-limit = About { $perDay } new a day, more than the { $cap } read a day, so some wait for a later day.
+ai-top-picks-scope-over-limit = About { $perDay } new { -role(num: "other") } a day, more than the { $cap } the checks read a day, so some wait for a later day.
 # kind=error next=none note="The counts of a change could not be read; Save still works"
 ai-top-picks-scope-count-failed = Couldn't count the open roles.
 # kind=error

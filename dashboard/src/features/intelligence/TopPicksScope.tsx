@@ -8,6 +8,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import {
   api,
+  type PicksScopeChange,
   type PicksScopeInput,
   type PicksScopeRead,
   type PicksScopeResult,
@@ -176,11 +177,13 @@ function ScopeSummary({ read }: { read: PicksScopeRead }) {
   );
 }
 
+/** The counts of one change: of is the change they were asked for, so a
+ *  draft that moved on is not taken as counted. */
 type Counted =
   | { state: "idle" }
-  | { state: "counting" }
-  | { state: "counted"; result: PicksScopeResult }
-  | { state: "failed" };
+  | { state: "counting"; of: PicksScopeChange }
+  | { state: "counted"; of: PicksScopeChange; result: PicksScopeResult }
+  | { state: "failed"; of: PicksScopeChange };
 
 function ScopeDialog({ read, onCancel, onSaved, onMoved }: {
   read: PicksScopeRead;
@@ -223,19 +226,23 @@ function ScopeDialog({ read, onCancel, onSaved, onMoved }: {
       setCounted({ state: "idle" });
       return;
     }
-    setCounted({ state: "counting" });
+    setCounted({ state: "counting", of: change });
     const timer = window.setTimeout(() => {
       api.changePicksScope({ ...change, if_revision: base.revision, dry_run: true }).then(
-        (result) => { if (ask === asked.current) setCounted({ state: "counted", result }); },
+        (result) => { if (ask === asked.current) setCounted({ state: "counted", of: change, result }); },
         (e: unknown) => {
           if (ask !== asked.current) return;
-          setCounted({ state: "failed" });
+          setCounted({ state: "failed", of: change });
           if (isMoved(e)) void moved(e);
         },
       );
     }, COUNT_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, [base.revision, change, moved, ready]);
+
+  // Save waits for this draft's own count; one that failed still saves, as
+  // the failure says.
+  const saveable = ready && (counted.state === "counted" || counted.state === "failed") && counted.of === change;
 
   const save = async () => {
     setBusy(true);
@@ -290,7 +297,7 @@ function ScopeDialog({ read, onCancel, onSaved, onMoved }: {
         )}
         <div className="ledger-form-actions">
           <Button onClick={onCancel} disabled={busy}>{aiAimLineCancel()}</Button>
-          <Button variant="primary" onClick={() => void save()} disabled={busy || !ready}>
+          <Button variant="primary" onClick={() => void save()} disabled={busy || !saveable}>
             {aiAimLineSave()}
           </Button>
         </div>
