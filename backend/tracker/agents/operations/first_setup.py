@@ -380,9 +380,9 @@ def needs_the_person() -> OperationError:
 def setup_finished() -> OperationError:
     return OperationError(
         "setup_finished",
-        "The radar is already set, so first setup is over. Only the person changes the Board's filters, "
-        "in Profile; offer to carry on with Top picks instead.",
-        next_actions=[NextAction(operation="picks.status")],
+        "The radar is already set, so first setup is over. Change its filters with radar.filters.patch, "
+        "or carry on with Top picks.",
+        next_actions=[NextAction(operation="radar.filters.get"), NextAction(operation="picks.status")],
     )
 
 
@@ -490,7 +490,7 @@ async def _place_words(session: AsyncSession, draft: Draft) -> vocabulary.Vocabu
     return vocabulary.Vocabulary.of("location", location_names(held))
 
 
-def _places(
+def place_slugs(
     words: vocabulary.Vocabulary, values: list[str], unknown: list[vocabulary.Unknown], shared: list[dict[str, Any]],
 ) -> list[str]:
     """`values` as place slugs. A place's own value is taken as given. A city
@@ -620,10 +620,10 @@ async def patched(session: AsyncSession, draft: Draft, params: DraftPatchInput, 
         words = await _place_words(session, draft)
         current = draft.places
         shared: list[dict[str, Any]] = []
-        include = _places(words, params.places, unknown, shared) if params.places is not None else (
+        include = place_slugs(words, params.places, unknown, shared) if params.places is not None else (
             list(current.include) if current else []
         )
-        exclude = _places(words, params.except_places, unknown, shared) if params.except_places is not None else (
+        exclude = place_slugs(words, params.except_places, unknown, shared) if params.except_places is not None else (
             list(current.exclude) if current else []
         )
         if shared:

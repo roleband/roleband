@@ -78,6 +78,14 @@
    "why": "The walk's Start is the dashboard's own Board save, the route settings covers; an assistant names first setup's one commit as its own write, locked to an install whose Board has no saved filters."
   },
   {
+   "operation": "radar.filters.get",
+   "why": "The Settings screen reads the whole settings document, which scope.get covers; an assistant reads only the Board's filters, with a revision over every value a change can touch and the open roles they let through."
+  },
+  {
+   "operation": "radar.filters.patch",
+   "why": "The Settings screen saves the whole settings document, which scope.propose covers; an assistant adds and removes values per filter through the same save, with a dry run, the undo and Activity's before and after."
+  },
+  {
    "operation": "companies.follow_set",
    "why": "The dashboard follows a set through its own selection and directory switch; an assistant names the set and the one agreement text that covers it."
   }

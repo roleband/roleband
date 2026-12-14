@@ -25919,6 +25919,824 @@
    ]
   },
   {
+   "access": "read",
+   "availability": {
+    "reason": "offline",
+    "state": "unknown"
+   },
+   "client_effects": [],
+   "contract_version": "1.0",
+   "data_classes": [
+    "candidate"
+   ],
+   "engine_effects": {
+    "external_action": false,
+    "model_egress": false,
+    "outbound_network": false,
+    "state_write": false
+   },
+   "examples": [],
+   "idempotency": "read",
+   "input_schema": {
+    "additionalProperties": false,
+    "description": "The input of an operation that takes none.",
+    "properties": {},
+    "title": "NoInput",
+    "type": "object"
+   },
+   "introduced": "1.0",
+   "metadata_source": "bundled",
+   "operation": "radar.filters.get",
+   "output_schema": {
+    "$defs": {
+     "LevelSpan": {
+      "additionalProperties": false,
+      "description": "The person's two level markers: where they are and where they aim. The\nBoard holds every level between them.",
+      "properties": {
+       "aim": {
+        "maxLength": 80,
+        "minLength": 1,
+        "title": "Aim",
+        "type": "string",
+        "x-text": "code"
+       },
+       "now": {
+        "maxLength": 80,
+        "minLength": 1,
+        "title": "Now",
+        "type": "string",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "now",
+       "aim"
+      ],
+      "title": "LevelSpan",
+      "type": "object"
+     },
+     "RadarFilterValues": {
+      "additionalProperties": false,
+      "properties": {
+       "domains": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Domains",
+        "type": "array",
+        "x-text": "code"
+       },
+       "excepted_places": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Excepted Places",
+        "type": "array",
+        "x-text": "code"
+       },
+       "excluded_domains": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Excluded Domains",
+        "type": "array",
+        "x-text": "code"
+       },
+       "level": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/LevelSpan"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "levels": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Levels",
+        "type": "array",
+        "x-text": "code"
+       },
+       "pay_floor": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/RadarPayFloor"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "places": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Places",
+        "type": "array",
+        "x-text": "code"
+       },
+       "roles": {
+        "items": {
+         "$ref": "#/$defs/RoleChoice"
+        },
+        "title": "Roles",
+        "type": "array"
+       }
+      },
+      "required": [
+       "roles",
+       "level",
+       "levels",
+       "places",
+       "excepted_places",
+       "domains",
+       "excluded_domains",
+       "pay_floor"
+      ],
+      "title": "RadarFilterValues",
+      "type": "object"
+     },
+     "RadarPayFloor": {
+      "additionalProperties": false,
+      "properties": {
+       "amount": {
+        "description": "The lowest yearly base pay worth a look, in whole units.",
+        "maximum": 100000000,
+        "minimum": 1,
+        "title": "Amount",
+        "type": "integer"
+       },
+       "currency": {
+        "description": "Its ISO 4217 code, such as USD.",
+        "maxLength": 3,
+        "minLength": 3,
+        "pattern": "^[A-Za-z]{3}$",
+        "title": "Currency",
+        "type": "string",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "amount",
+       "currency"
+      ],
+      "title": "RadarPayFloor",
+      "type": "object"
+     },
+     "RoleChoice": {
+      "additionalProperties": false,
+      "description": "One kind of role the scope holds: a track, and the role families of it.",
+      "properties": {
+       "families": {
+        "anyOf": [
+         {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Families",
+        "x-text": "code"
+       },
+       "track": {
+        "title": "Track",
+        "type": "string",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "track",
+       "families"
+      ],
+      "title": "RoleChoice",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "filters": {
+      "$ref": "#/$defs/RadarFilterValues"
+     },
+     "open_roles": {
+      "minimum": 0,
+      "title": "Open Roles",
+      "type": "integer"
+     },
+     "revision": {
+      "title": "Revision",
+      "type": "string",
+      "x-text": "code"
+     }
+    },
+    "required": [
+     "revision",
+     "filters",
+     "open_roles"
+    ],
+    "title": "RadarFilters",
+    "type": "object"
+   },
+   "output_schema_ref": "#/output_schema",
+   "required_scopes": [
+    "agent_access.enabled"
+   ],
+   "summary": "Read the radar's filters, what the person browses on the Board: kinds of role, levels, places and worlds, with the revision a change names and the open roles they let through. The pay floor is read and changed here too; it hides no role, and each role's pay is read against it.",
+   "supports_dry_run": false,
+   "tool_tiers": [
+    "standard",
+    "full"
+   ]
+  },
+  {
+   "access": "write",
+   "availability": {
+    "reason": "offline",
+    "state": "unknown"
+   },
+   "client_effects": [],
+   "contract_version": "1.0",
+   "data_classes": [
+    "candidate"
+   ],
+   "engine_effects": {
+    "external_action": false,
+    "model_egress": false,
+    "outbound_network": false,
+    "state_write": true
+   },
+   "examples": [
+    {
+     "add_places": [
+      "Berlin"
+     ],
+     "dry_run": true,
+     "if_revision": "3f2a9c1d0b7e4a65"
+    },
+    {
+     "if_revision": "3f2a9c1d0b7e4a65",
+     "level": {
+      "aim": "staff",
+      "now": "senior"
+     },
+     "pay_floor": {
+      "amount": 180000,
+      "currency": "USD"
+     }
+    }
+   ],
+   "idempotency": "required_key",
+   "input_schema": {
+    "$defs": {
+     "LevelSpan": {
+      "additionalProperties": false,
+      "description": "The person's two level markers: where they are and where they aim. The\nBoard holds every level between them.",
+      "properties": {
+       "aim": {
+        "maxLength": 80,
+        "minLength": 1,
+        "title": "Aim",
+        "type": "string",
+        "x-text": "code"
+       },
+       "now": {
+        "maxLength": 80,
+        "minLength": 1,
+        "title": "Now",
+        "type": "string",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "now",
+       "aim"
+      ],
+      "title": "LevelSpan",
+      "type": "object"
+     },
+     "RadarPayFloor": {
+      "additionalProperties": false,
+      "properties": {
+       "amount": {
+        "description": "The lowest yearly base pay worth a look, in whole units.",
+        "maximum": 100000000,
+        "minimum": 1,
+        "title": "Amount",
+        "type": "integer"
+       },
+       "currency": {
+        "description": "Its ISO 4217 code, such as USD.",
+        "maxLength": 3,
+        "minLength": 3,
+        "pattern": "^[A-Za-z]{3}$",
+        "title": "Currency",
+        "type": "string",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "amount",
+       "currency"
+      ],
+      "title": "RadarPayFloor",
+      "type": "object"
+     },
+     "RoleChange": {
+      "additionalProperties": false,
+      "properties": {
+       "families": {
+        "anyOf": [
+         {
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 40,
+          "minItems": 1,
+          "type": "array"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "Role families of this track. Left out: the whole track, every family of it. Not with all.",
+        "title": "Families"
+       },
+       "track": {
+        "description": "A track, as vocabulary.list kind track names it, or all (add only) for every role of every kind.",
+        "maxLength": 80,
+        "minLength": 1,
+        "title": "Track",
+        "type": "string"
+       }
+      },
+      "required": [
+       "track"
+      ],
+      "title": "RoleChange",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "add_domains": {
+      "description": "Worlds to add (vocabulary.list kind domain), or all.",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 40,
+      "title": "Add Domains",
+      "type": "array"
+     },
+     "add_excepted_places": {
+      "description": "Places to leave out inside an included place, such as one city of a country.",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 1000,
+      "title": "Add Excepted Places",
+      "type": "array"
+     },
+     "add_excluded_domains": {
+      "description": "Worlds to veto: their roles never show.",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 40,
+      "title": "Add Excluded Domains",
+      "type": "array"
+     },
+     "add_places": {
+      "description": "Places to add (vocabulary.list kind location), or all.",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 1000,
+      "title": "Add Places",
+      "type": "array"
+     },
+     "add_roles": {
+      "description": "Kinds of role to add.",
+      "items": {
+       "$ref": "#/$defs/RoleChange"
+      },
+      "maxItems": 20,
+      "title": "Add Roles",
+      "type": "array"
+     },
+     "clear_pay_floor": {
+      "default": false,
+      "description": "Remove the pay floor. Not with pay_floor.",
+      "title": "Clear Pay Floor",
+      "type": "boolean"
+     },
+     "dry_run": {
+      "default": false,
+      "description": "Answer the change and its counts, and save nothing.",
+      "title": "Dry Run",
+      "type": "boolean"
+     },
+     "if_revision": {
+      "description": "The revision of the radar's filters you read (radar.filters.get).",
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "If Revision",
+      "type": "string"
+     },
+     "include_unstated_level": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Whether a role that states no level passes. Left out: as it is.",
+      "title": "Include Unstated Level"
+     },
+     "level": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/LevelSpan"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Where the person is and where they aim (vocabulary.list kind level_band); the Board holds every level between. Left out: as it is."
+     },
+     "levels": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 12,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The level bands the Board holds, exactly, when they are not one span. It takes the person's two level markers off, so prefer level. Not with level. Left out: as it is.",
+      "title": "Levels"
+     },
+     "pay_floor": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/RadarPayFloor"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The pay floor to set. Left out: as it is."
+     },
+     "remove_domains": {
+      "description": "Worlds to remove.",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 40,
+      "title": "Remove Domains",
+      "type": "array"
+     },
+     "remove_excepted_places": {
+      "description": "Excepted places to take back in.",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 1000,
+      "title": "Remove Excepted Places",
+      "type": "array"
+     },
+     "remove_excluded_domains": {
+      "description": "Vetoed worlds to allow again.",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 40,
+      "title": "Remove Excluded Domains",
+      "type": "array"
+     },
+     "remove_places": {
+      "description": "Places to remove.",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 1000,
+      "title": "Remove Places",
+      "type": "array"
+     },
+     "remove_roles": {
+      "description": "Kinds of role to remove.",
+      "items": {
+       "$ref": "#/$defs/RoleChange"
+      },
+      "maxItems": 20,
+      "title": "Remove Roles",
+      "type": "array"
+     }
+    },
+    "required": [
+     "if_revision"
+    ],
+    "title": "RadarFiltersPatchInput",
+    "type": "object"
+   },
+   "introduced": "1.0",
+   "metadata_source": "bundled",
+   "operation": "radar.filters.patch",
+   "output_schema": {
+    "$defs": {
+     "LevelSpan": {
+      "additionalProperties": false,
+      "description": "The person's two level markers: where they are and where they aim. The\nBoard holds every level between them.",
+      "properties": {
+       "aim": {
+        "maxLength": 80,
+        "minLength": 1,
+        "title": "Aim",
+        "type": "string",
+        "x-text": "code"
+       },
+       "now": {
+        "maxLength": 80,
+        "minLength": 1,
+        "title": "Now",
+        "type": "string",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "now",
+       "aim"
+      ],
+      "title": "LevelSpan",
+      "type": "object"
+     },
+     "NextAction": {
+      "additionalProperties": false,
+      "description": "A typed suggestion of an operation to call next. Never a shell string,\nand never a permission the caller did not already have.",
+      "properties": {
+       "arguments": {
+        "additionalProperties": true,
+        "title": "Arguments",
+        "type": "object"
+       },
+       "operation": {
+        "title": "Operation",
+        "type": "string",
+        "x-text": "identifier"
+       }
+      },
+      "required": [
+       "operation"
+      ],
+      "title": "NextAction",
+      "type": "object"
+     },
+     "RadarFilterValues": {
+      "additionalProperties": false,
+      "properties": {
+       "domains": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Domains",
+        "type": "array",
+        "x-text": "code"
+       },
+       "excepted_places": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Excepted Places",
+        "type": "array",
+        "x-text": "code"
+       },
+       "excluded_domains": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Excluded Domains",
+        "type": "array",
+        "x-text": "code"
+       },
+       "level": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/LevelSpan"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "levels": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Levels",
+        "type": "array",
+        "x-text": "code"
+       },
+       "pay_floor": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/RadarPayFloor"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "places": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Places",
+        "type": "array",
+        "x-text": "code"
+       },
+       "roles": {
+        "items": {
+         "$ref": "#/$defs/RoleChoice"
+        },
+        "title": "Roles",
+        "type": "array"
+       }
+      },
+      "required": [
+       "roles",
+       "level",
+       "levels",
+       "places",
+       "excepted_places",
+       "domains",
+       "excluded_domains",
+       "pay_floor"
+      ],
+      "title": "RadarFilterValues",
+      "type": "object"
+     },
+     "RadarFilters": {
+      "additionalProperties": false,
+      "properties": {
+       "filters": {
+        "$ref": "#/$defs/RadarFilterValues"
+       },
+       "open_roles": {
+        "minimum": 0,
+        "title": "Open Roles",
+        "type": "integer"
+       },
+       "revision": {
+        "title": "Revision",
+        "type": "string",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "revision",
+       "filters",
+       "open_roles"
+      ],
+      "title": "RadarFilters",
+      "type": "object"
+     },
+     "RadarPayFloor": {
+      "additionalProperties": false,
+      "properties": {
+       "amount": {
+        "description": "The lowest yearly base pay worth a look, in whole units.",
+        "maximum": 100000000,
+        "minimum": 1,
+        "title": "Amount",
+        "type": "integer"
+       },
+       "currency": {
+        "description": "Its ISO 4217 code, such as USD.",
+        "maxLength": 3,
+        "minLength": 3,
+        "pattern": "^[A-Za-z]{3}$",
+        "title": "Currency",
+        "type": "string",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "amount",
+       "currency"
+      ],
+      "title": "RadarPayFloor",
+      "type": "object"
+     },
+     "RoleChoice": {
+      "additionalProperties": false,
+      "description": "One kind of role the scope holds: a track, and the role families of it.",
+      "properties": {
+       "families": {
+        "anyOf": [
+         {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Families",
+        "x-text": "code"
+       },
+       "track": {
+        "title": "Track",
+        "type": "string",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "track",
+       "families"
+      ],
+      "title": "RoleChoice",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "before_open_roles": {
+      "minimum": 0,
+      "title": "Before Open Roles",
+      "type": "integer"
+     },
+     "changed": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Changed",
+      "type": "array",
+      "x-text": "code"
+     },
+     "more_open_roles": {
+      "title": "More Open Roles",
+      "type": "integer"
+     },
+     "radar": {
+      "$ref": "#/$defs/RadarFilters"
+     },
+     "saved": {
+      "title": "Saved",
+      "type": "boolean"
+     },
+     "undo": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/NextAction"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "saved",
+     "changed",
+     "radar",
+     "before_open_roles",
+     "more_open_roles",
+     "undo"
+    ],
+    "title": "RadarFiltersChange",
+    "type": "object"
+   },
+   "output_schema_ref": "#/output_schema",
+   "required_scopes": [
+    "agent_access.enabled",
+    "agent_access.allow_writes"
+   ],
+   "summary": "Change the radar's filters for the person by adding or removing kinds of role, places or worlds, moving the level span or setting the pay floor, as the Settings screen saves them; a dry run answers the counts first, and every change answers its undo.",
+   "supports_dry_run": true,
+   "tool_tiers": [
+    "standard",
+    "full"
+   ]
+  },
+  {
    "access": "write",
    "availability": {
     "reason": "offline",
@@ -29476,7 +30294,7 @@
   "opportunities": "Open roles: search, one posting, its history, similar and duplicates.",
   "picks": "Top picks: roles to judge, verdicts, the mode.",
   "pursuits": "Saved and pursued roles: stage, priority, notes, next steps.",
-  "radar": "Counts of open roles, pursuits and overdue steps; first setup of the radar.",
+  "radar": "Counts of open roles, pursuits and overdue steps; first setup of the radar and its filters.",
   "receipts": "What a write sent under an idempotency key did.",
   "recipes": "Careers-site listing recipes: the contract, a live preview, drafts.",
   "sources": "One public careers page, fetched.",
@@ -29728,6 +30546,14 @@
   "radar.draft.patch": {
    "method": "PATCH",
    "path": "/api/agent/v1/radar/setup/draft"
+  },
+  "radar.filters.get": {
+   "method": "GET",
+   "path": "/api/agent/v1/radar/filters"
+  },
+  "radar.filters.patch": {
+   "method": "PATCH",
+   "path": "/api/agent/v1/radar/filters"
   },
   "radar.start": {
    "method": "POST",

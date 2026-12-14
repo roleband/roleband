@@ -36,6 +36,7 @@ from tracker.agents.operations import (
     picks_scope,
     pursuits,
     radar,
+    radar_filters,
     receipts,
     recipes,
     relations,
@@ -250,6 +251,52 @@ async def radar_setup_start(
         # A directory the set followed is read by `after_board_scope`, which
         # rings it for any saved radar that follows it.
         await op.session.commit()
+    return envelope
+
+
+@router.get(
+    f"{PREFIX}/radar/filters",
+    response_model=Envelope[radar_filters.RadarFilters],
+    openapi_extra=operation_route(radar_filters.RADAR_FILTERS_GET),
+)
+async def radar_filters_get(
+    op: Annotated[OperationContext, Depends(admitted(radar_filters.RADAR_FILTERS_GET))],
+) -> Envelope[Any]:
+    return op.ok(await radar_filters.get(op.session))
+
+
+@router.patch(
+    f"{PREFIX}/radar/filters",
+    response_model=Envelope[radar_filters.RadarFiltersChange],
+    openapi_extra=operation_route(radar_filters.RADAR_FILTERS_PATCH),
+)
+async def radar_filters_patch(
+    op: Annotated[OperationContext, Depends(admitted(radar_filters.RADAR_FILTERS_PATCH))],
+) -> Envelope[Any]:
+    params = op.input_as(radar_filters.RadarFiltersPatchInput)
+    outcome = radar_filters.PatchOutcome()
+
+    async def write_board(request: dict[str, Any]) -> tuple[dict[str, Any], Any]:
+        # The Settings screen saves through this same write.
+        try:
+            return await settings_routes.write_board_scope(op.session, settings_routes.SettingsPayload(**request))
+        except HTTPException as refused:
+            raise OperationError(
+                "invalid_input", "These filters make no radar the Board can hold.",
+                details={"reason": "scope_refused", "detail": refused.detail},
+            ) from None
+
+    async def change() -> radar_filters.RadarFiltersChange:
+        return await radar_filters.patch(op.session, params, write_board=write_board, outcome=outcome)
+
+    if params.dry_run:
+        # Saves nothing, so it keeps no receipt and lists as a read.
+        return op.ok(await change())
+    envelope = await op.write(change, described=radar_filters.RadarFiltersActivity())
+    if outcome.promotion is not None:
+        # After the commit, as a save by hand: the follow-up scan of what the
+        # change promoted, and a fresh read of the directory.
+        await settings_routes.after_board_scope(op.session, outcome.promotion)
     return envelope
 
 

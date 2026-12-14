@@ -179,7 +179,7 @@ Each command that changes your data belongs to one kind of change, which Setting
 |---|---|
 | Tracking progress | `pursuits patch`, `pursuits save`, `steps add`, `steps done`, `steps edit`, `steps undo` |
 | Keeping findings | — |
-| Tuning the radar | `background add-document`, `background set`, `brief patch`, `duplicates decide`, `picks begin`, `picks decide`, `picks finish`, `picks next`, `picks scope patch`, `picks switch`, `radar draft patch`, `radar start` |
+| Tuning the radar | `background add-document`, `background set`, `brief patch`, `duplicates decide`, `picks begin`, `picks decide`, `picks finish`, `picks next`, `picks scope patch`, `picks switch`, `radar draft patch`, `radar filters patch`, `radar start` |
 | Controlling collection | `companies follow`, `companies follow-set`, `companies unfollow`, `recipes draft save` |
 
 ### The command's own commands
@@ -1155,7 +1155,7 @@ roleband pursuits save OPPORTUNITY_ID [options]
 
 ### radar
 
-Counts of open roles, pursuits and overdue steps; first setup of the radar.
+Counts of open roles, pursuits and overdue steps; first setup of the radar and its filters.
 
 #### `roleband radar draft patch`
 
@@ -1185,6 +1185,42 @@ roleband radar draft patch [options]
 - `--world WORLD`: Worlds the person wants (vocabulary.list kind domain), or all. Repeat for more.
 - `--world-excluded WORLD_EXCLUDED`: Worlds the person will not work in. Repeat for more.
 - `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
+
+#### `roleband radar filters get`
+
+Read the radar's filters, what the person browses on the Board: kinds of role, levels, places and worlds, with the revision a change names and the open roles they let through. The pay floor is read and changed here too; it hides no role, and each role's pay is read against it.
+Operation `radar.filters.get`. Reads **Profile**.
+
+```
+roleband radar filters get [options]
+```
+
+- `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
+
+#### `roleband radar filters patch`
+
+Change the radar's filters for the person by adding or removing kinds of role, places or worlds, moving the level span or setting the pay floor, as the Settings screen saves them; a dry run answers the counts first, and every change answers its undo.
+Operation `radar.filters.patch`. Changes your data under **Tuning the radar**; reads **Profile**.
+
+```
+roleband radar filters patch --if-revision IF_REVISION [options]
+```
+
+- `--add-domains ADD_DOMAINS`: Worlds to add (vocabulary.list kind domain), or all. Repeat for more.
+- `--add-excepted-places ADD_EXCEPTED_PLACES`: Places to leave out inside an included place, such as one city of a country. Repeat for more.
+- `--add-excluded-domains ADD_EXCLUDED_DOMAINS`: Worlds to veto: their roles never show. Repeat for more.
+- `--add-places ADD_PLACES`: Places to add (vocabulary.list kind location), or all. Repeat for more.
+- `--clear-pay-floor` / `--no-clear-pay-floor`: Remove the pay floor. Not with pay_floor.
+- `--dry-run` / `--no-dry-run`: Answer the change and its counts, and save nothing.
+- `--if-revision IF_REVISION` (required): The revision of the radar's filters you read (radar.filters.get).
+- `--include-unstated-level` / `--no-include-unstated-level`: Whether a role that states no level passes. Left out: as it is.
+- `--levels LEVELS`: The level bands the Board holds, exactly, when they are not one span. It takes the person's two level markers off, so prefer level. Not with level. Left out: as it is. Repeat for more.
+- `--remove-domains REMOVE_DOMAINS`: Worlds to remove. Repeat for more.
+- `--remove-excepted-places REMOVE_EXCEPTED_PLACES`: Excepted places to take back in. Repeat for more.
+- `--remove-excluded-domains REMOVE_EXCLUDED_DOMAINS`: Vetoed worlds to allow again. Repeat for more.
+- `--remove-places REMOVE_PLACES`: Places to remove. Repeat for more.
+- `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
+- `--idempotency-key KEY`: send under this key; a retry under it never writes twice (default: a new one).
 
 #### `roleband radar start`
 
@@ -1709,12 +1745,25 @@ would do, every agreement text it needs and the draft's `revision`, as
 names that revision in `if_revision`, so it writes only the radar the person
 said yes to: a draft changed since answers `revision_conflict` (exit status 6),
 and is shown again. All three write under `tuning_radar`, and a start that
-would follow a company also needs `controlling_collection`. An assistant sets
+would follow a company also needs `controlling_collection`. First setup writes
 the Board's filters only this once: every first setup write answers
 `setup_finished` (exit status 4) once the Board has saved filters, by either
 way of setting up, checked under a lock every Board save takes too, and a call
 that names a routine run answers `needs_the_person`
 ([decision 0045](decisions/0045-an-assistant-sets-the-radar-once-at-first-setup.md)).
+
+After first setup an assistant changes the Board's filters with
+`radar.filters.patch`, for the person's request or a task they set up, and asks
+nothing again ([decision 0055](decisions/0055-an-assistant-tunes-the-radar-for-the-person.md)).
+`radar.filters.get` reads them with a `revision`, a digest of every value a
+change can touch, so a save by hand moves it. A change adds and removes values
+per filter, moves the level span (the person's two level markers, as the
+Settings screen sends them) or sets exact `levels` (which takes the markers
+off), or sets the pay floor, which hides no role, and is saved through the
+Settings save itself (`write_board_scope`) under first setup's lock. It answers
+`revision_conflict` (exit status 6) when the filters moved since the read, and
+`invalid_input` before first setup is over. Each change answers its `undo`, and
+Activity lists each filter before and after. It writes under `tuning_radar`.
 `picks.status` hands what first setup heard to Top picks in
 `known.first_setup`, so its setup asks none of it again.
 

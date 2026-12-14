@@ -157,6 +157,7 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
             ("PUT", "/api/agent/v1/background"),
             ("POST", "/api/agent/v1/background/documents"),
             ("PATCH", "/api/agent/v1/brief"),
+            ("PATCH", "/api/agent/v1/radar/filters"),
             ("POST", "/api/agent/v1/picks/runs"),
             ("POST", "/api/agent/v1/picks/verdicts"),
             ("POST", "/api/agent/v1/picks/runs/finish"),

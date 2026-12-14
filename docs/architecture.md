@@ -2162,7 +2162,9 @@ window is visible, a newer answer of each kind winning, and writes nothing but
 access. By hand turns the draft into the walk's selection in the browser
 (`features/scope/firstSetup/handOff.ts`) and leaves it in the setup stash, so
 the walk's Start stays its one commit. The engine's side is in
-[cli.md](cli.md) and [decision 0045](decisions/0045-an-assistant-sets-the-radar-once-at-first-setup.md).
+[cli.md](cli.md) and [decision 0045](decisions/0045-an-assistant-sets-the-radar-once-at-first-setup.md);
+the filters an assistant changes after it, in
+[decision 0055](decisions/0055-an-assistant-tunes-the-radar-for-the-person.md).
 
 ## What can leave the computer
 
