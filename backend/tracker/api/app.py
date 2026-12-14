@@ -43,6 +43,7 @@ from tracker.api.routers import (
     lineage,
     local_auth,
     notifications,
+    offers,
     ops,
     picks,
     plugins,
@@ -174,6 +175,7 @@ app.include_router(notifications.router)
 app.include_router(settings.router)
 app.include_router(profile.router)
 app.include_router(applications.router)
+app.include_router(offers.router)
 app.include_router(intelligence.router)
 app.include_router(companies.router)
 app.include_router(recipes.router)

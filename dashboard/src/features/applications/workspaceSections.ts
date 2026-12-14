@@ -8,7 +8,7 @@ import type { ApplicationCard } from "../../api";
 import { setViewChoice, viewChoicesNow } from "../../hooks/viewChoices";
 import { boardStage, isMoving } from "./board";
 
-export type WorkspaceSection = "interviews" | "next" | "notes" | "activity";
+export type WorkspaceSection = "interviews" | "next" | "notes" | "activity" | "offer";
 export type WorkspaceStage = "saved" | "researching" | "applied" | "interviewing" | "offer" | "accepted" | "ended";
 interface Layout {
   hidden: WorkspaceSection[];
@@ -21,10 +21,10 @@ const OFFERED: Record<WorkspaceStage, readonly WorkspaceSection[]> = {
   researching: ["notes", "next", "activity"],
   applied: ["next", "notes", "activity"],
   interviewing: ["interviews", "next", "notes", "activity"],
-  offer: ["next", "notes", "activity"],
+  offer: ["offer", "next", "notes", "activity"],
   // An accepted offer has ended its search and still owes steps: signing, a start date.
   // How and when a role ended stands in the stage facts beside the Workspace.
-  accepted: ["next", "notes", "activity"],
+  accepted: ["offer", "next", "notes", "activity"],
   ended: ["notes", "activity"],
 };
 

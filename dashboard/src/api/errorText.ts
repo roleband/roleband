@@ -77,6 +77,9 @@ import {
   errorDocumentSent,
   errorNothingToSend,
   errorDraftHeld,
+  errorOfferHeld,
+  errorOfferMoved,
+  errorOfferNotFound,
 } from "../copy/gen/errors";
 import { ApiError, type ErrorCode, type ErrorParams } from "./transport";
 
@@ -170,6 +173,9 @@ const BY_CODE: Record<ErrorCode, (params: ErrorParams) => string> = {
   "comment-not-yours": () => errorCommentNotYours(),
   "application-under-way": () => errorApplicationUnderWay(),
   "notes-moved": () => errorNotesMoved(),
+  "offer-moved": () => errorOfferMoved(),
+  "offer-held": () => errorOfferHeld(),
+  "offer-not-found": () => errorOfferNotFound(),
   aborted: () => errorGeneric(),
   unknown: () => errorGeneric(),
 };

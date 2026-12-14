@@ -4,7 +4,7 @@
    plugin routes (`PluginRouteContract`), the AI settings, matching, self-test,
    fit and agent routes, the local and cloud model connection routes, the
    company-profile routes and company card, the statistics and demand routes,
-   the skills and cluster routes, the pursuit and application routes, the similar-postings and
+   the skills and cluster routes, the pursuit, application and offer routes, the similar-postings and
    facets routes, the connector schedule read and move, and the velocity route.
 
    `tsc -b` (the first step of `npm run build`) type-checks every file under
@@ -536,6 +536,20 @@ export type ApplicationsRouteContract = [
     Parameters<typeof api.updateInterview>[2],
     Sends<"update_interview_ep_api_jobs__job_id__pursuit_interviews__interview_id__patch">
   >>,
+];
+
+export type OffersRouteContract = [
+  Expect<Equals<Returns<typeof api.offers>, Ok<"offers_ep_api_offers_get">>>,
+  Expect<Equals<Returns<typeof api.writeOffer>, Ok<"write_offer_ep_api_jobs__job_id__pursuit_offer_put">>>,
+  Expect<Equals<Parameters<typeof api.writeOffer>[1], Sends<"write_offer_ep_api_jobs__job_id__pursuit_offer_put">>>,
+  Expect<Equals<Returns<typeof api.updateOffer>, Ok<"update_offer_ep_api_jobs__job_id__pursuit_offer_patch">>>,
+  Expect<Equals<Parameters<typeof api.updateOffer>[1], Sends<"update_offer_ep_api_jobs__job_id__pursuit_offer_patch">>>,
+  Expect<Equals<Returns<typeof api.removeOffer>, Ok<"remove_offer_ep_api_jobs__job_id__pursuit_offer_delete">>>,
+  Expect<Equals<Returns<typeof api.attachOffer>, Ok<"attach_offer_ep_api_jobs__job_id__pursuit_offer_attach_post">>>,
+  // The remove sends its revision argument as the whole query.
+  Expect<Equals<{ revision: Parameters<typeof api.removeOffer>[1] }, Query<"remove_offer_ep_api_jobs__job_id__pursuit_offer_delete">>>,
+  // The attach sends its revision argument as the whole body.
+  Expect<Equals<{ revision: Parameters<typeof api.attachOffer>[1] }, Sends<"attach_offer_ep_api_jobs__job_id__pursuit_offer_attach_post">>>,
 ];
 
 declare const cardWithoutStage: Omit<ApplicationCard, "stage">;

@@ -402,6 +402,18 @@ notifications-priority-high = alta
 notifications-priority-normal = normal
 notifications-priority-low = baja
 
+## La fecha límite de una oferta.
+notif-offer-expires = Oferta de { $company } · { $when }
+notif-offer-expires-soon = vence en menos de un día
+notif-offer-expires-in = { $days ->
+    [one] vence en { $days } día
+    [many] vence en { $days } días
+   *[other] vence en { $days } días
+}
+notif-offer-expired = vencida
+notif-offer-expires-body = { $title }: acepta, negocia o pide más tiempo
+notif-offer-expired-body = { $title }: pregunta si la oferta sigue en pie
+
 ## Una candidatura sin noticias.
 notif-gone-quiet = Sin noticias de { $company } desde hace { $days } días
 notif-gone-quiet-body = { $title } ({ $stage }): es hora de hacer seguimiento o fijar un siguiente paso

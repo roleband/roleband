@@ -16,6 +16,7 @@ import { NextSteps } from "./NextSteps";
 import type { NotesSaved } from "./NotesEditor";
 import { loadNotesEditor, notesEditorNow } from "./notesEditorChunk";
 import { NotesHelp } from "./NotesHelp";
+import { OfferSection } from "./OfferSection";
 import { useReorder } from "./useReorder";
 import { useSectionLayout } from "./useSectionLayout";
 import { Block, SECTION_ABOUT, SECTION_LABEL, type BlockReorder } from "./WorkspaceBlock";
@@ -182,6 +183,7 @@ export function Workspace(props: WorkspaceProps) {
   });
 
   const content: Record<WorkspaceSection, () => ReactNode> = {
+    offer: () => <OfferSection key={card.job_id} card={card} now={now} />,
     interviews: () => (
       <Interviews
         interviews={detail.interviews}

@@ -9,9 +9,12 @@ import { fromDayKey } from "./monthGrid";
  *  opens the month the interview form picks its day from. A click on a day
  *  takes it and closes the month; the arrows walk the days first. A day set
  *  can be cleared from under the month. */
-export function DueField({ id, day, onDay, now }: {
+export function DueField({ id, day, onDay, now, label = applicationsWsNextDue(), none = applicationsWsNextDueNone() }: {
   /** The field's id, for the label beside it. */
   id: string;
+  /** The field's name, and what it says with no day set: a step's by default. */
+  label?: string;
+  none?: string;
   /** "YYYY-MM-DD", or "" for no day. */
   day: string;
   onDay: (day: string) => void;
@@ -31,7 +34,7 @@ export function DueField({ id, day, onDay, now }: {
 
   return (
     <>
-      <label id={labelId} className="app-ws-step-due-label" htmlFor={id}>{applicationsWsNextDue()}</label>
+      <label id={labelId} className="app-ws-step-due-label" htmlFor={id}>{label}</label>
       <button
         ref={setAnchor}
         id={id}
@@ -45,11 +48,11 @@ export function DueField({ id, day, onDay, now }: {
       >
         <Icon name="calendar" size={14} />
         <span id={valueId} className="app-ws-due-value">
-          {day ? formatDate(fromDayKey(day), "weekday") : applicationsWsNextDueNone()}
+          {day ? formatDate(fromDayKey(day), "weekday") : none}
         </span>
         <Icon name="chevronDown" size={14} />
       </button>
-      <Popover isOpen={open} onClose={() => setOpen(false)} anchor={anchor} label={applicationsWsNextDue()} className="app-overlay app-ws-due-pop">
+      <Popover isOpen={open} onClose={() => setOpen(false)} anchor={anchor} label={label} className="app-overlay app-ws-due-pop">
         <div ref={month}>
           <DayPicker
             value={day}
