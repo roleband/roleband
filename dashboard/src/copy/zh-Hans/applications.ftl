@@ -687,6 +687,7 @@ applications-capture-change = 选择其他职位
 applications-capture-loading = 正在加载职位…
 applications-capture-find = 查找职位
 applications-capture-find-hint = 输入职位名称或公司，在雷达中查找职位。
+applications-capture-find-failed = 无法加载职位
 applications-capture-matches = 匹配的职位
 applications-capture-no-matches = 没有匹配的职位。
 applications-capture-saved-already = 这个职位已在求职进展中。

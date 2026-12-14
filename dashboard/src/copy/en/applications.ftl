@@ -860,6 +860,8 @@ applications-capture-loading = Loading roles…
 applications-capture-find = Find a role
 # kind=empty note="Under the role search while saving a role, before anything is typed"
 applications-capture-find-hint = Type a title or a company to find a role on the Radar.
+# kind=heading note="The board or the Radar could not be read for the role search; Try again is beside it"
+applications-capture-find-failed = Couldn't load the roles
 # kind=aria note="The list of roles the search found"
 applications-capture-matches = Matching roles
 # kind=empty

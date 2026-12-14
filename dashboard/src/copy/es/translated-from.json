@@ -281,6 +281,7 @@
  "applications-capture-due": "v2:7373a77dd29df4d589b1e2dd95c3d8243e60c2c37f5239a63a116a6a35172990",
  "applications-capture-failed": "v2:4c16fced212dad744550850a8642f493da1901478e93a5697918c4f5ccc386b2",
  "applications-capture-find": "v2:4ba8a1ba038d253134add2543e23927f28e1b6f3dbef4c4d2c2e74f444556f1f",
+ "applications-capture-find-failed": "v2:109c489c7598228b18fa755800a38ecaf6c9379fc5efd96e79feffc34b1de887",
  "applications-capture-find-hint": "v2:34c3aa4d6c16a2cb8b19179a3d853669362d736537801737d4da5fbb1ccff8cc",
  "applications-capture-for": "v2:3561ced7f6f44c61b8c484dec450f229a86410a17d458e6034c8e39a3f6cb9ad",
  "applications-capture-loading": "v2:1b403fc09dfc24679863bd9183a39765e3eac55fc983a1513fefb9ea2a06730a",

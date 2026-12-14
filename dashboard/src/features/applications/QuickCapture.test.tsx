@@ -58,12 +58,19 @@ const show = (kind: CaptureKind, at: string) =>
 
 const dialog = () => within(screen.getByRole("dialog"));
 
+/** The line naming the role, whole: its title and company are each their own
+ *  content element inside it. */
+const roleLine = (title: string, company: string) =>
+  screen.findByText((_, el) =>
+    el?.matches(".capture-role > span") === true &&
+    el.textContent === msg("applications-capture-for", { title, company }));
+
 describe("QuickCapture", () => {
   it("over a role's posting, adds the next step to that role with its day, and says so to every reader", async () => {
     const user = userEvent.setup();
     show("step", "/company/openai/job/101?tab=posting");
 
-    expect(await screen.findByText(msg("applications-capture-for", { title: "Staff PM, API", company: "OpenAI" }))).toBeInTheDocument();
+    expect(await roleLine("Staff PM, API", "OpenAI")).toBeInTheDocument();
     expect(api.applications).not.toHaveBeenCalled();
     await user.type(dialog().getByLabelText(msg("applications-capture-step")), "Email the recruiter");
     await user.type(dialog().getByLabelText(msg("applications-capture-due")), "2026-12-18");
@@ -85,7 +92,7 @@ describe("QuickCapture", () => {
     expect(within(matches).getAllByRole("button").map((b) => b.textContent)).toEqual(["Principal PM, PaymentsAnthropic"]);
     await user.click(within(matches).getByRole("button", { name: /Principal PM, Payments/ }));
 
-    expect(screen.getByText(msg("applications-capture-for", { title: "Principal PM, Payments", company: "Anthropic" }))).toBeInTheDocument();
+    expect(await roleLine("Principal PM, Payments", "Anthropic")).toBeInTheDocument();
     // Nothing is written until there are words to write.
     const add = dialog().getByRole("button", { name: msg("applications-capture-comment-add") });
     expect(add).toBeDisabled();
@@ -120,6 +127,34 @@ describe("QuickCapture", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(api.setFavorite).toHaveBeenCalledExactlyOnceWith(301, true);
     expect(savedChanged).toHaveBeenCalledExactlyOnceWith({ jobId: 301, saved: true });
+  });
+
+  it("reads past a page of saved roles to find unsaved ones to save", async () => {
+    const user = userEvent.setup();
+    const saved = Array.from({ length: 50 }, (_, i) => ({ ...jobFixture, id: 400 + i, title: `Saved PM ${i}`, is_favorite: true }));
+    vi.mocked(api.jobs)
+      .mockResolvedValueOnce({ ...jobListFixture, total: 51, limit: 50, offset: 0, items: saved })
+      .mockResolvedValueOnce({ ...jobListFixture, total: 51, limit: 50, offset: 50, items: [{ ...jobFixture, id: 501, title: "Group PM, Maps", is_favorite: false }] });
+    show("save", "/");
+
+    await user.type(screen.getByRole("searchbox", { name: msg("applications-capture-find") }), "pm");
+    const matches = await screen.findByRole("list", { name: msg("applications-capture-matches") });
+
+    expect(within(matches).getAllByRole("button").map((b) => b.textContent)).toEqual(["Group PM, MapsOpenAI"]);
+    expect(vi.mocked(api.jobs).mock.calls.map(([filters]) => filters.offset)).toEqual([0, 50]);
+  });
+
+  it("offers Try again when the board cannot be read, and finds the role once it can", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.applications).mockRejectedValueOnce(new Error("offline"));
+    show("comment", "/statistics/overview");
+
+    expect(await screen.findByText(msg("applications-capture-find-failed"))).toBeInTheDocument();
+    await user.click(dialog().getByRole("button", { name: msg("common-try-again") }));
+
+    const matches = await screen.findByRole("list", { name: msg("applications-capture-matches") });
+    expect(within(matches).getAllByRole("button")).toHaveLength(2);
+    expect(api.applications).toHaveBeenCalledTimes(2);
   });
 
   it("over a role already saved, says so and writes nothing", async () => {
@@ -163,6 +198,11 @@ describe("QuickCapture", () => {
     await waitFor(() => expect(words).toBeDisabled());
     expect(dialog().getByLabelText(msg("applications-capture-due"))).toBeDisabled();
     expect(dialog().getByRole("button", { name: msg("applications-capture-change") })).toBeDisabled();
+    // Nor can the dialog go while the write is the draft's only copy.
+    expect(dialog().getByRole("button", { name: msg("applications-capture-cancel") })).toBeDisabled();
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
     land({ step: {} } as never);
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });

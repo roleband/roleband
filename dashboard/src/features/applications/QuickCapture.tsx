@@ -11,6 +11,7 @@ import {
   applicationsCaptureDue,
   applicationsCaptureFailed,
   applicationsCaptureFind,
+  applicationsCaptureFindFailed,
   applicationsCaptureFindHint,
   applicationsCaptureFor,
   applicationsCaptureLoading,
@@ -49,6 +50,11 @@ interface Role {
 }
 
 const SHOWN = 8;
+/** Radar rows read per page while filling the matches with unsaved roles. */
+const RADAR_PAGE = 50;
+/** The server's longest step and comment (`StepWrite`, `CommentWrite`). */
+const STEP_MAX = 2_000;
+const COMMENT_MAX = 20_000;
 
 /** The role the page shows, when the palette was opened over one: a
  *  posting's address is the same whether it is a page or opened over a list. */
@@ -110,6 +116,12 @@ export function QuickCapture({ kind, onClose }: { kind: CaptureKind; onClose: ()
     : kind === "comment" ? applicationsCaptureCommentTitle() : applicationsCaptureSaveTitle();
   const savedAlready = kind === "save" && role?.starred === true;
   const ready = role != null && !savedAlready && (kind === "save" || text.trim() !== "") && !saving;
+  // A write on its way is the draft's only copy until it lands, so the dialog
+  // stays until then: closing it would let a later capture open, and this
+  // write's landing would close that one.
+  const dismiss = () => {
+    if (!saving) onClose();
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -146,12 +158,17 @@ export function QuickCapture({ kind, onClose }: { kind: CaptureKind; onClose: ()
   };
 
   return (
-    <Dialog isOpen onClose={onClose} label={title} width={520} className="app-overlay capture">
+    <Dialog isOpen onClose={dismiss} label={title} width={520} className="app-overlay capture">
       <form className="ledger-form capture-form" onSubmit={(event) => void submit(event)} noValidate>
         <h2 className="capture-title">{title}</h2>
         {role ? (
           <p className="capture-role">
-            <span>{applicationsCaptureFor({ title: role.title, company: companyName(role.company) })}</span>
+            <span>
+              <Msg
+                of={applicationsCaptureFor}
+                elems={{ title: <Content text={role.title} />, company: <Content text={companyName(role.company)} /> }}
+              />
+            </span>
             <Button
               variant="link"
               disabled={saving}
@@ -183,6 +200,7 @@ export function QuickCapture({ kind, onClose }: { kind: CaptureKind; onClose: ()
             <textarea
               id={textId}
               rows={kind === "step" ? 2 : 4}
+              maxLength={kind === "step" ? STEP_MAX : COMMENT_MAX}
               value={text}
               onChange={(event) => {
                 setText(event.target.value);
@@ -210,7 +228,7 @@ export function QuickCapture({ kind, onClose }: { kind: CaptureKind; onClose: ()
         )}
         {failed && <p className="ledger-form-error" role="alert">{applicationsCaptureFailed()}</p>}
         <div className="ledger-form-actions">
-          <Button variant="ghost" onClick={onClose}>{applicationsCaptureCancel()}</Button>
+          <Button variant="ghost" onClick={dismiss} disabled={saving}>{applicationsCaptureCancel()}</Button>
           <Button type="submit" variant="primary" disabled={!ready}>
             {kind === "step"
               ? applicationsCaptureStepAdd()
@@ -220,6 +238,21 @@ export function QuickCapture({ kind, onClose }: { kind: CaptureKind; onClose: ()
       </form>
     </Dialog>
   );
+}
+
+/** The Radar's open roles matching `q` that are not saved yet, the first
+ *  SHOWN of them. Saved roles are left out after the read, so pages are read
+ *  until SHOWN are found or the matches run out. */
+async function unsavedMatches(q: string, signal: AbortSignal): Promise<Role[]> {
+  const found: Role[] = [];
+  for (let offset = 0; found.length < SHOWN; offset += RADAR_PAGE) {
+    const page = await api.jobs({ ...DEFAULT_FILTERS, q, limit: RADAR_PAGE, offset }, signal);
+    for (const job of page.items) {
+      if (!job.is_favorite) found.push({ job_id: job.id, title: job.title, company: job.company, starred: false });
+    }
+    if (page.items.length < RADAR_PAGE || offset + RADAR_PAGE >= page.total) break;
+  }
+  return found.slice(0, SHOWN);
 }
 
 /** Finds the role to capture for. A step or a comment is for a role in the
@@ -251,10 +284,7 @@ function RolePicker({ kind, onPick }: { kind: CaptureKind; onPick: (role: Role) 
     (signal) =>
       kind !== "save" || !asked
         ? Promise.resolve(null)
-        : api.jobs({ ...DEFAULT_FILTERS, q: asked, limit: SHOWN }, signal).then((found) =>
-          found.items
-            .filter((job) => !job.is_favorite)
-            .map((job) => ({ job_id: job.id, title: job.title, company: job.company, starred: false }))),
+        : unsavedMatches(asked, signal),
     [kind, asked],
   );
 
@@ -276,7 +306,11 @@ function RolePicker({ kind, onPick }: { kind: CaptureKind; onPick: (role: Role) 
         autoComplete="off"
       />
       {failed ? (
-        <p className="ledger-form-error" role="alert">{applicationsCaptureFailed()}</p>
+        <ResourceLoadState
+          error={failed}
+          failed={applicationsCaptureFindFailed()}
+          onRetry={kind === "save" ? radar.retry : board.retry}
+        />
       ) : waiting ? (
         <p className="capture-note">{applicationsCaptureFindHint()}</p>
       ) : loading && !found ? (

@@ -728,6 +728,7 @@ applications-capture-change = Elegir otro puesto
 applications-capture-loading = Cargando puestos…
 applications-capture-find = Buscar un puesto
 applications-capture-find-hint = Escribe un título o una empresa para buscar un puesto en el Radar.
+applications-capture-find-failed = No se pudieron cargar los puestos
 applications-capture-matches = Puestos que coinciden
 applications-capture-no-matches = Ningún puesto coincide.
 applications-capture-saved-already = Este puesto ya está en tu seguimiento.
