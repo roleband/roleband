@@ -3,6 +3,7 @@ import { matchPath, useLocation } from "react-router-dom";
 import { api, DEFAULT_FILTERS } from "../../api";
 import {
   applicationsCaptureCancel,
+  applicationsCaptureBoardEmpty,
   applicationsCaptureChange,
   applicationsCaptureComment,
   applicationsCaptureCommentAdd,
@@ -14,6 +15,7 @@ import {
   applicationsCaptureFindFailed,
   applicationsCaptureFindHint,
   applicationsCaptureFor,
+  applicationsCaptureRoleFailed,
   applicationsCaptureLoading,
   applicationsCaptureMatches,
   applicationsCaptureNoMatches,
@@ -183,6 +185,13 @@ export function QuickCapture({ kind, onClose }: { kind: CaptureKind; onClose: ()
           </p>
         ) : under != null && opened.loading && !choosing ? (
           <ResourceLoadState error={null} loading={applicationsCaptureLoading()} />
+        ) : under != null && opened.error && !choosing ? (
+          // The posting under the dialog could not be read: say so, rather
+          // than offer a search as if there were no role here.
+          <div className="capture-role-failed">
+            <ResourceLoadState error={opened.error} failed={applicationsCaptureRoleFailed()} onRetry={opened.retry} />
+            <Button variant="link" onClick={() => setChoosing(true)}>{applicationsCaptureChange()}</Button>
+          </div>
         ) : (
           <RolePicker
             kind={kind}
@@ -316,7 +325,9 @@ function RolePicker({ kind, onPick }: { kind: CaptureKind; onPick: (role: Role) 
       ) : loading && !found ? (
         <ResourceLoadState error={null} loading={applicationsCaptureLoading()} />
       ) : found && found.length === 0 ? (
-        <p className="capture-note" role="status">{applicationsCaptureNoMatches()}</p>
+        <p className="capture-note" role="status">
+          {kind !== "save" && board.data?.length === 0 ? applicationsCaptureBoardEmpty() : applicationsCaptureNoMatches()}
+        </p>
       ) : (
         <ul id={listId} className="capture-matches" aria-label={applicationsCaptureMatches()}>
           {found?.map((role) => (

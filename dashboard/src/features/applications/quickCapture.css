@@ -44,6 +44,11 @@
   text-align: start;
 }
 
+/* The list scrolls and clips, so a match's ring is drawn inside it. */
+.capture-matches .ui-btn.capture-match:focus-visible {
+  outline-offset: calc(-1 * var(--app-ring-offset));
+}
+
 .capture-match-title {
   overflow: hidden;
   text-overflow: ellipsis;

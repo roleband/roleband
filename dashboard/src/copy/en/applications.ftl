@@ -844,7 +844,7 @@ applications-week-due-overdue = Overdue
 
 ## Quick capture (QuickCapture.tsx): a next step, a comment or a saved role,
 ## added from the command palette without leaving the screen
-# kind=heading same-as=applications-ws-next-add note="The capture dialog's title when it adds a next step"
+# kind=heading note="The capture dialog's title when it adds a next step"
 applications-capture-step-title = Add a next step
 # kind=heading note="The capture dialog's title when it adds a comment to a role's activity"
 applications-capture-comment-title = Add a comment
@@ -856,6 +856,8 @@ applications-capture-for = For { $title } at { $company }
 applications-capture-change = Choose another role
 # kind=status
 applications-capture-loading = Loading roles…
+# kind=heading note="The role of the posting under the dialog could not be read; Try again is beside it"
+applications-capture-role-failed = Couldn't load this role
 # kind=label note="Over the search field that finds the role to capture for"
 applications-capture-find = Find a role
 # kind=empty note="Under the role search while saving a role, before anything is typed"
@@ -866,11 +868,13 @@ applications-capture-find-failed = Couldn't load the roles
 applications-capture-matches = Matching roles
 # kind=empty
 applications-capture-no-matches = No role matches that.
+# kind=empty note="The board search for a step or a comment while nothing is saved or pursued"
+applications-capture-board-empty = Nothing in your pipeline yet. Save a role first.
 # kind=status note="When the role to save is in the pipeline already: the Save button is off"
 applications-capture-saved-already = This role is in your pipeline already.
 # kind=label same-as=applications-posting-next-step note="Over the field the next step's words are typed in"
 applications-capture-step = Next step
-# kind=label same-as=applications-comment-label note="Over the field the comment is typed in"
+# kind=label note="Over the field the comment is typed in"
 applications-capture-comment = Comment
 # kind=label same-as=applications-ws-next-due note="Over the next step's optional day"
 applications-capture-due = Due

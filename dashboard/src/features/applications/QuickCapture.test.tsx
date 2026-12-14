@@ -157,6 +157,41 @@ describe("QuickCapture", () => {
     expect(api.applications).toHaveBeenCalledTimes(2);
   });
 
+  it("says when the role under the dialog cannot be read, and reads it again on Try again", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.job).mockRejectedValueOnce(new Error("offline"));
+    show("step", "/company/openai/job/101");
+
+    expect(await screen.findByText(msg("applications-capture-role-failed"))).toBeInTheDocument();
+    // No search stands in for the role that could not be read.
+    expect(screen.queryByRole("searchbox", { name: msg("applications-capture-find") })).not.toBeInTheDocument();
+    await user.click(dialog().getByRole("button", { name: msg("common-try-again") }));
+
+    expect(await roleLine("Staff PM, API", "OpenAI")).toBeInTheDocument();
+    expect(api.job).toHaveBeenCalledTimes(2);
+  });
+
+  it("over a role that cannot be read, another can still be chosen", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.job).mockRejectedValue(new Error("offline"));
+    show("comment", "/company/openai/job/101");
+
+    await user.click(await screen.findByRole("button", { name: msg("applications-capture-change") }));
+
+    expect(await screen.findByRole("list", { name: msg("applications-capture-matches") })).toBeInTheDocument();
+  });
+
+  it("with nothing in the pipeline, says so rather than that nothing matched", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.applications).mockResolvedValue({ applications: [] });
+    show("step", "/statistics/overview");
+
+    expect(await screen.findByText(msg("applications-capture-board-empty"))).toBeInTheDocument();
+    await user.type(screen.getByRole("searchbox", { name: msg("applications-capture-find") }), "staff");
+    expect(screen.getByText(msg("applications-capture-board-empty"))).toBeInTheDocument();
+    expect(screen.queryByText(msg("applications-capture-no-matches"))).not.toBeInTheDocument();
+  });
+
   it("over a role already saved, says so and writes nothing", async () => {
     show("save", "/company/openai/job/101");
 
