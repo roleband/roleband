@@ -340,6 +340,59 @@ async def test_another_app_does_not_replay_a_legacy_receipt_it_did_not_make(api_
     _refused(found, found.json(), "not_found", status=404)
 
 
+async def test_an_app_refused_under_a_key_does_not_replay_another_apps_receipt_for_it(api_client, workspace):
+    """Only the write's own change row carries the key and names the app that
+    wrote; the refused app's attempt under the same key does not let it adopt
+    the receipt."""
+    key = "idk_" + "5" * 32
+    await api_client.patch(f"{SETTINGS}/apps/codex", json={"categories": {"private_pursuit": "not_shared"}})
+    item = await _first_pursuit(api_client, {HOST_HEADER: "claude-code"})
+    response, refused = await _patch(api_client, item, key, {HOST_HEADER: "codex"})
+    _refused(response, refused, "category_disabled")
+    response, _written = await _patch(api_client, item, key, {HOST_HEADER: "claude-code"})
+    assert response.status_code == 200
+    keyed = (await workspace.execute(
+        select(AgentActivity.host, AgentActivity.kind).where(AgentActivity.idempotency_key == key)
+    )).all()
+    assert [tuple(row) for row in keyed] == [("claude-code", "change")]
+    refusals = (await workspace.scalars(
+        select(AgentActivity.host).where(AgentActivity.kind == "refused", AgentActivity.refusal == "category_disabled")
+    )).all()
+    assert refusals == ["codex"]
+
+    await api_client.patch(f"{SETTINGS}/apps/codex", json={"categories": {"private_pursuit": "shared"}})
+    codex, claude = Credential("codex"), Credential("claude-code")
+    await _register(api_client, codex)
+    await _register(api_client, claude)
+    found = await api_client.get(f"{PREFIX}/receipts", params={"operation": "pursuits.patch", "key": key},
+                                 headers=codex.headers())
+    _refused(found, found.json(), "not_found", status=404)
+    # The control: the app that wrote it still finds it.
+    found = await api_client.get(f"{PREFIX}/receipts", params={"operation": "pursuits.patch", "key": key},
+                                 headers=claude.headers())
+    assert found.status_code == 200, found.json()
+
+
+async def test_registration_for_another_workspace_is_refused(api_client, workspace):
+    response = await api_client.post(f"{REGISTER}?_roleband_workspace=ws_{'e' * 32}",
+                                     json=Credential("codex").registration)
+    _refused(response, response.json(), "workspace_mismatch", status=409)
+    apps = {app["app"]: app for app in (await api_client.get(SETTINGS)).json()["apps"]}
+    assert apps["codex"]["credential"]["state"] is None
+    # The control: the workspace it reaches takes it.
+    answered = response.json()["workspace_id"]
+    response = await api_client.post(f"{REGISTER}?_roleband_workspace={answered}", json=Credential("codex").registration)
+    assert response.status_code == 200 and response.json()["data"]["state"] == "active"
+
+
+async def test_a_registration_larger_than_the_engine_takes_is_refused(api_client, workspace):
+    body = {**Credential("codex").registration, "padding": "x" * 5000}
+    response = await api_client.post(REGISTER, json=body)
+    _refused(response, response.json(), "invalid_input", status=422)
+    apps = {app["app"]: app for app in (await api_client.get(SETTINGS)).json()["apps"]}
+    assert apps["codex"]["credential"]["state"] is None
+
+
 async def test_each_app_keeps_its_own_receipts_under_one_key(api_client, workspace):
     """Two apps that happen to send one key write their own changes; without
     credentials the same pair is one principal, and the second is a conflict."""

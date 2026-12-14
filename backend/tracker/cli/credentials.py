@@ -72,16 +72,19 @@ class Store:
             return _empty()
         workspaces = document.get("workspaces")
         contexts = document.get("contexts")
+        if not isinstance(workspaces, dict):
+            workspaces = {}
+        if not isinstance(contexts, dict):
+            contexts = {}
         return {
             "format": _FORMAT,
             "workspaces": {
-                workspace: entry for workspace, entry in (workspaces or {}).items()
-                if isinstance(workspaces, dict) and _WORKSPACE.fullmatch(str(workspace)) and _entry(entry) is not None
+                workspace: entry for workspace, entry in workspaces.items()
+                if _WORKSPACE.fullmatch(str(workspace)) and _entry(entry) is not None
             },
             "contexts": {
-                name: workspace for name, workspace in (contexts or {}).items()
-                if isinstance(contexts, dict) and isinstance(name, str) and isinstance(workspace, str)
-                and _WORKSPACE.fullmatch(workspace)
+                name: workspace for name, workspace in contexts.items()
+                if isinstance(name, str) and isinstance(workspace, str) and _WORKSPACE.fullmatch(workspace)
             },
         }
 

@@ -224,12 +224,12 @@ export function AppAccessDialog({
   saving: boolean;
   error: string | null;
   onChange: (choices: AppAccessChoices) => void;
-  /** Revokes the app's credential; offered only while it has an active one. */
+  /** Revokes the app's credentials; offered while one works or waits to be allowed. */
   onRevoke?: () => void;
   onClose: () => void;
 }) {
   const own = state.apps.find((item) => item.app === app);
-  const revocable = onRevoke != null && own?.credential?.state === "active";
+  const revocable = onRevoke != null && (own?.credential?.state === "active" || own?.credential?.state === "pending");
   const title = aiAccessDialogAppTitle({ app: name });
   const held = appHeldBack(state, own);
   const locks = CATEGORIES.some((c) => categoryLocked(state, c.id)) || GROUPS.some((g) => groupLocked(state, g.id));

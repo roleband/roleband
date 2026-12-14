@@ -10,6 +10,7 @@ operation `credential.register`, so the command reads it like any other.
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, Literal
 
 from fastapi import APIRouter, Request
@@ -25,7 +26,7 @@ from tracker.agents.operations.envelope import (
     request_id_or_new,
     success,
 )
-from tracker.agents.operations.outcomes import outcome
+from tracker.agents.operations.outcomes import EXPECTED_WORKSPACE_QUERY, outcome
 from tracker.agents.operations.workspace import get_workspace_id
 from tracker.api.agent_operations import REQUEST_ID_HEADER
 from tracker.api.deps import SessionDep
@@ -36,6 +37,7 @@ router = APIRouter(tags=["agent"])
 REGISTER_PATH = "/api/agent/credentials"
 REGISTER_OPERATION = "credential.register"
 _MAX_BODY = 4096
+_WORKSPACE = re.compile(r"ws_[0-9a-f]{32}")
 
 
 class CredentialRegistration(BaseModel):
@@ -66,6 +68,19 @@ def _answer(request_id: str, workspace_id: str | None, *, data: BaseModel | None
     return JSONResponse(envelope.model_dump(mode="json"), status_code=status)
 
 
+async def _bounded_body(request: Request) -> bytes:
+    """The body, read in chunks and refused past `_MAX_BODY`, so an oversized
+    one is never held whole."""
+    chunks: list[bytes] = []
+    size = 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > _MAX_BODY:
+            raise ValueError("too large")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 @router.post(REGISTER_PATH, response_model=Envelope[CredentialRegistered])
 async def register_credential(request: Request, session: SessionDep) -> JSONResponse:
     request_id = request_id_or_new(request.headers.get(REQUEST_ID_HEADER))
@@ -74,10 +89,11 @@ async def register_credential(request: Request, session: SessionDep) -> JSONResp
             "access_disabled", "Agent access is off. The person can turn it on in Settings.",
             details={"setting": "agent_access.enabled"},
         ))
-    raw = await request.body()
+    expected = request.query_params.getlist(EXPECTED_WORKSPACE_QUERY)
     try:
-        if len(raw) > _MAX_BODY:
-            raise ValueError("too large")
+        raw = await _bounded_body(request)
+        if expected and (len(expected) != 1 or not _WORKSPACE.fullmatch(expected[0])):
+            raise ValueError("expected workspace")
         body: Any = json.loads(raw)
         registration = CredentialRegistration.model_validate(body)
     except (ValueError, ValidationError):
@@ -88,6 +104,11 @@ async def register_credential(request: Request, session: SessionDep) -> JSONResp
     if workspace_id is None:
         return _answer(request_id, None, error=OperationError(
             "engine_not_ready", "The engine has not finished preparing the workspace.",
+        ))
+    if expected and expected[0] != workspace_id:
+        return _answer(request_id, workspace_id, error=OperationError(
+            "workspace_mismatch", "This credential was made for another workspace; nothing was registered.",
+            details={"expected": expected[0], "answered": workspace_id},
         ))
     state = await credentials.register(
         session, workspace_id, registration.app, registration.id, registration.secret_sha256,

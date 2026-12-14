@@ -130,9 +130,10 @@ async def find_receipt(session: AsyncSession, key: ReceiptKey) -> CommandReceipt
 async def find_own_receipt(session: AsyncSession, key: ReceiptKey, *,
                            legacy_before: datetime | None = None) -> CommandReceipt | None:
     """The receipt under `key`, else, when `legacy_before` is given, the one the
-    same key left under `LEGACY_AGENT_PRINCIPAL` before that moment, from a
-    call whose activity row named this principal's app: another app that
-    reuses the key does not reach it."""
+    same key left under `LEGACY_AGENT_PRINCIPAL` before that moment by a write
+    this principal's app ran: the write's own change row, recorded in the
+    receipt's transaction, names the app. A replay records no row and a refusal
+    records another kind, so another app that reused the key does not reach it."""
     found = await find_receipt(session, key)
     if found is not None or legacy_before is None or key.principal_id == LEGACY_AGENT_PRINCIPAL:
         return found
@@ -145,6 +146,7 @@ async def find_own_receipt(session: AsyncSession, key: ReceiptKey, *,
             AgentActivity.workspace_id == key.workspace_id,
             AgentActivity.operation == key.operation,
             AgentActivity.idempotency_key == key.idempotency_key,
+            AgentActivity.kind == "change",
             AgentActivity.host == key.principal_id,
         ).limit(1)
     )
@@ -174,7 +176,11 @@ async def execute_once(
     `RevisionConflict` or any domain error, and then no receipt is added. The
     caller commits on success and rolls back on any exception.
     `legacy_before` is the caller's first credential (`find_own_receipt`).
+    The legacy key's lock is taken too, first, so a retry waits for a write the
+    same app started before it held a credential and then finds its receipt.
     """
+    if legacy_before is not None and key.principal_id != LEGACY_AGENT_PRINCIPAL:
+        await lock_key(session, replace(key, principal_id=LEGACY_AGENT_PRINCIPAL))
     await lock_key(session, key)
     receipt = await find_own_receipt(session, key, legacy_before=legacy_before)
     if receipt is not None:

@@ -158,6 +158,23 @@ def test_a_credential_this_workspace_does_not_know_is_refused_not_replaced(home,
     assert _saved(folder)["workspaces"][workspace] == unknown
 
 
+@pytest.mark.parametrize(("workspaces", "contexts"), [
+    (["not", "a", "map"], {"dev": "ws_" + "a" * 32}),
+    ({"ws_" + "a" * 32: {"id": "c" * 32, "secret": "d" * 64, "registered": True}}, "not a map"),
+    (None, ["dev"]),
+])
+def test_a_credentials_file_of_another_shape_keeps_what_it_can_and_never_fails(tmp_path, workspaces, contexts):
+    from tracker.cli.credentials import Store
+
+    path = tmp_path / CREDENTIALS_FILE
+    path.write_text(json.dumps({"format": 1, "workspaces": workspaces, "contexts": contexts}), encoding="utf-8")
+    document = Store("codex", path).read()
+    kept = workspaces if isinstance(workspaces, dict) else {}
+    assert document["workspaces"] == kept
+    assert document["contexts"] == (contexts if isinstance(contexts, dict) else {})
+    assert Store("codex", path).for_context("dev") is None
+
+
 # --------------------------------------------------------------------------- #
 # The signed boundary (packaged Windows, or ROLEBAND_LOCAL_AUTH=1)
 # --------------------------------------------------------------------------- #

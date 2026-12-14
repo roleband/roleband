@@ -136,13 +136,16 @@ def send(
     if store is None or credential is None or _refused_as(envelope) != "credential_unknown":
         return envelope
     moved = call.workspace()
-    if moved is None or moved == (store.for_context(context.name) or ("", None))[0]:
+    if moved is None:
         return envelope
-    try:
-        with store.locked():
-            store.remember(context.name, moved)
-    except OSError:
-        return envelope
+    if moved != (store.for_context(context.name) or ("", None))[0]:
+        try:
+            with store.locked():
+                store.remember(context.name, moved)
+        except OSError:
+            return envelope
+    # Another command may have moved the context already: what decides is
+    # whether the workspace it reaches now holds a credential other than the one sent.
     again = _credential(call, store)
     if again is None or again == credential:
         return envelope
@@ -189,14 +192,17 @@ class Call:
         workspace = envelope.get("workspace_id") if envelope.get("ok") is True else None
         return workspace if isinstance(workspace, str) and WORKSPACE.fullmatch(workspace) else None
 
-    def register(self, host: Host, saved: credentials.Saved) -> str | None:
-        """Register `saved` for `host`'s app and say the state the engine gave
-        it; None when the engine did not take it."""
+    def register(self, host: Host, saved: credentials.Saved, workspace: str) -> str | None:
+        """Register `saved` for `host`'s app with the engine of `workspace` and
+        say the state it gave it; None when that engine did not take it, which
+        includes an engine that now holds another workspace."""
         body = {"app": host, "id": saved.id, "secret_sha256": hashlib.sha256(saved.secret.encode()).hexdigest()}
         try:
-            envelope = self.send("POST", REGISTER_PATH, operation=REGISTER_OPERATION, payload=encode_body(body),
-                                 headers=None)
+            envelope = self.send("POST", workspace_target(REGISTER_PATH, workspace), operation=REGISTER_OPERATION,
+                                 payload=encode_body(body), headers=None)
         except ClientError:
+            return None
+        if envelope.get("workspace_id") != workspace:
             return None
         data = envelope.get("data") if envelope.get("ok") is True else None
         state = data.get("state") if isinstance(data, dict) else None
@@ -267,7 +273,7 @@ def ensure_credential(call: Call, store: credentials.Store, *, renew: bool) -> E
                 store.save(workspace, saved, context=context.name)
             else:
                 store.remember(context.name, workspace)
-            state = call.register(store.host, saved)
+            state = call.register(store.host, saved, workspace)
             if state is None:
                 return None
             if not saved.registered:
