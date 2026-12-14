@@ -214,6 +214,7 @@ TABLE_OWNERS: dict[str, TableOwnership] = {
             "tracker/api/routers/notifications.py",
             "tracker/notifications/channels.py",
             "tracker/notifications/coverage.py",
+            "tracker/notifications/offer_expiry.py",
             "tracker/notifications/pursuit_due.py",
             "tracker/notifications/store.py",
             "tracker/notifications/top_picks.py",
