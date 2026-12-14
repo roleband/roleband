@@ -30,7 +30,7 @@ from tracker.agents.operations.descriptor import (
 )
 from tracker.agents.operations.envelope import NextAction, OperationError
 from tracker.agents.operations.policy import category_disabled
-from tracker.agents.receipts import ReceiptKey, find_receipt
+from tracker.agents.receipts import ReceiptKey, find_own_receipt
 
 _CODE: JsonDict = {"x-text": "code"}
 _IDENTIFIER: JsonDict = {"x-text": "identifier"}
@@ -84,7 +84,7 @@ OPERATIONS: tuple[OperationDescriptor, ...] = (RECEIPTS_GET,)
 
 async def receipt_of(
     session: AsyncSession, params: ReceiptGetInput, *, workspace_id: str, principal_id: str, keyed: bool,
-    withheld: Sequence[DataClass] = (),
+    withheld: Sequence[DataClass] = (), legacy_before: datetime | None = None,
 ) -> Receipt:
     """The receipt of one keyed write. `keyed` says whether the operation
     named is one this engine runs under a key; only those keep receipts.
@@ -102,7 +102,9 @@ async def receipt_of(
             details={"field": "operation", "operation": params.operation},
             next_actions=[NextAction(operation="capabilities", arguments={})],
         )
-    found = await find_receipt(session, ReceiptKey(workspace_id, principal_id, params.operation, params.key))
+    found = await find_own_receipt(
+        session, ReceiptKey(workspace_id, principal_id, params.operation, params.key), legacy_before=legacy_before
+    )
     if found is None:
         raise OperationError(
             "not_found",

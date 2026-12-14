@@ -663,11 +663,12 @@ async def test_agent_access_is_off_until_saved_and_names_each_hosts_connect_comm
             {"host": "claude-code", "command": "roleband connect claude-code --apply"},
             {"host": "codex", "command": "roleband connect codex --apply"},
         ],
-        # No host's files say it is connected, no app has called yet, and no
-        # app holds back more than all apps.
+        # No host's files say it is connected, no app has called yet or holds
+        # a credential, and no app holds back more than all apps.
         "apps": [
             {
                 "app": app, "connection": None, "last_call_at": None,
+                "credential": None if app == "other" else {"state": None, "since": None, "waiting": False},
                 "categories": dict.fromkeys(
                     ("public_posting", "market_statistic", "private_pursuit", "offer", "candidate"), "shared",
                 ),

@@ -340,6 +340,11 @@ ai-assistants-card-app-state = { $state ->
 ai-assistants-card-other-used = Usada { $age }
 ai-assistants-card-connected = Conectada
 ai-assistants-card-reconnect = Vuelve a ejecutar el comando para reconectarla
+ai-assistants-card-credential-state = { $state ->
+    [pending] { $service } · espera a que la permitas
+   *[revoked] { $service } · acceso revocado
+}
+ai-assistants-card-allow = Permitir
 ai-access-dialog-title = Lo que reciben todas las apps
 ai-access-dialog-all-apps-note = Se aplica a todas las apps. Ajusta cada una desde su propia tarjeta.
 ai-access-dialog-app-title = Lo que recibe { $app }
@@ -349,6 +354,8 @@ ai-access-dialog-shared = Se comparte
 ai-access-dialog-held-for-all = Retenido para todas las apps.
 ai-access-dialog-locked-cell = { $row }: retenido para todas las apps
 ai-access-dialog-match-all-apps = Igualar a todas las apps
+ai-access-dialog-revoke = Revocar acceso
+ai-access-dialog-revoke-note = La app deja de funcionar al momento. Para volver a usarla, conéctala y permítela en su tarjeta.
 ai-access-dialog-data = Datos que leen las apps
 ai-access-dialog-changes = Qué cambian las apps
 ai-access-dialog-any-model = Cualquier modelo de IA

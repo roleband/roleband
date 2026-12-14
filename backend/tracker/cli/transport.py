@@ -10,6 +10,7 @@ Only plain HTTP is spoken: a discovery record naming an HTTPS engine is refused.
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import http.client
 import json
@@ -17,14 +18,15 @@ import os
 import socket
 import threading
 import time
+from dataclasses import dataclass, replace
 from typing import Any
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 from tracker.agents.operations.outcomes import EXPECTED_WORKSPACE_QUERY, OUTCOMES, compatible
-from tracker.cli import interrupt
+from tracker.cli import credentials, interrupt
 from tracker.cli.contexts import Context
 from tracker.cli.errors import ClientError
-from tracker.platform.agent_hosts import HOST_HEADER, running_host
+from tracker.platform.agent_hosts import CREDENTIAL_HEADER, HOST_HEADER, Host, running_host
 from tracker.platform.cli_context import WORKSPACE
 from tracker.platform.local_http import (
     PROOF_HEADER,
@@ -114,23 +116,186 @@ def send(
     body: dict[str, Any] | None = None,
     headers: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """`get` for any method, with an optional JSON object body and extra headers."""
+    """`get` for any method, with an optional JSON object body and extra headers.
+
+    A call under a host carries that host's credential (decision 0048), made
+    and registered on the first call that finds none saved for the context's
+    workspace. When the engine does not know the credential because the
+    context now reaches another workspace, the call is sent once more with
+    that workspace's credential."""
     payload = encode_body(body)
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         raise ClientError("deadline_exceeded", "The deadline passed before the request was sent.")
-    discovery = _discovery(context)
+    host = running_host(os.environ)
+    store = None if host is None else credentials.Store(host)
+    call = Call(context, deadline=deadline, request_id=request_id, user_agent=user_agent)
+    credential = None if store is None else _credential(call, store)
+    envelope = call.send(method, path, operation=operation, payload=payload,
+                         headers=_with_credential(headers, credential))
+    if store is None or credential is None or _refused_as(envelope) != "credential_unknown":
+        return envelope
+    moved = call.workspace()
+    if moved is None:
+        return envelope
+    if moved != (store.for_context(context.name) or ("", None))[0]:
+        try:
+            with store.locked():
+                store.remember(context.name, moved)
+        except OSError:
+            return envelope
+    # Another command may have moved the context already: what decides is
+    # whether the workspace it reaches now holds a credential other than the one sent.
+    again = _credential(call, store)
+    if again is None or again == credential:
+        return envelope
+    return call.send(method, path, operation=operation, payload=payload, headers=_with_credential(headers, again))
+
+
+@dataclass(frozen=True)
+class Call:
+    """One invocation's way to the engine: its context, deadline and request id."""
+
+    context: Context
+    deadline: float
+    request_id: str
+    user_agent: str
+
+    def send(self, method: str, path: str, *, operation: str, payload: bytes | None,
+             headers: dict[str, str] | None) -> dict[str, Any]:
+        """One request, sent once more to the engine discovery names now when it
+        changed after a failure that allows it (`_FOLLOW_READ`, `_FOLLOW_ANY`)."""
+        context = self.context
+        discovery = _discovery(context)
+        try:
+            return _send(context, method, path, operation=operation, deadline=self.deadline,
+                         request_id=self.request_id, user_agent=self.user_agent, payload=payload,
+                         headers=headers, discovery=discovery)
+        except ClientError as error:
+            if discovery is None or error.code not in (_FOLLOW_READ if method == "GET" else _FOLLOW_ANY):
+                raise
+            refreshed = _discovery(context)
+            if refreshed is None or (refreshed.endpoint, refreshed.secret) == (discovery.endpoint, discovery.secret):
+                raise
+            return _send(context, method, path, operation=operation, deadline=self.deadline,
+                         request_id=self.request_id, user_agent=self.user_agent, payload=payload,
+                         headers=headers, discovery=refreshed)
+
+    def workspace(self, credential: str | None = None) -> str | None:
+        """The workspace the engine's `status` names, asked with `credential` or
+        none; None when it does not answer one."""
+        try:
+            envelope = self.send("GET", path_for("status"), operation="status", payload=None,
+                                 headers=_with_credential(None, credential))
+        except ClientError:
+            return None
+        workspace = envelope.get("workspace_id") if envelope.get("ok") is True else None
+        return workspace if isinstance(workspace, str) and WORKSPACE.fullmatch(workspace) else None
+
+    def register(self, host: Host, saved: credentials.Saved, workspace: str) -> str | None:
+        """Register `saved` for `host`'s app with the engine of `workspace` and
+        say the state it gave it; None when that engine did not take it, which
+        includes an engine that now holds another workspace."""
+        body = {"app": host, "id": saved.id, "secret_sha256": hashlib.sha256(saved.secret.encode()).hexdigest()}
+        try:
+            envelope = self.send("POST", workspace_target(REGISTER_PATH, workspace), operation=REGISTER_OPERATION,
+                                 payload=encode_body(body), headers=None)
+        except ClientError:
+            return None
+        if envelope.get("workspace_id") != workspace:
+            return None
+        data = envelope.get("data") if envelope.get("ok") is True else None
+        state = data.get("state") if isinstance(data, dict) else None
+        return state if state in ("active", "pending", "revoked") else None
+
+
+#: Where the command registers a credential, and the operation its envelope names (decision 0048).
+REGISTER_PATH = "/api/agent/credentials"
+REGISTER_OPERATION = "credential.register"
+
+
+def _with_credential(headers: dict[str, str] | None, credential: str | None) -> dict[str, str] | None:
+    return headers if credential is None else {**(headers or {}), CREDENTIAL_HEADER: credential}
+
+
+def _refused_as(envelope: dict[str, Any]) -> str | None:
+    error = envelope.get("error") if envelope.get("ok") is False else None
+    code = error.get("code") if isinstance(error, dict) else None
+    return code if isinstance(code, str) else None
+
+
+def _credential(call: Call, store: credentials.Store) -> str | None:
+    """The credential header for this call: the one saved for the context's
+    workspace, else a new one made, saved and registered (`ensure_credential`).
+    None when there is none to send."""
+    context = call.context
+    found = store.for_context(context.name)
+    if found is not None and found[1].registered and context.workspace_id in (None, found[0]):
+        return found[1].header
+    result = ensure_credential(call, store, renew=False)
+    return result.header if result is not None else None
+
+
+@dataclass(frozen=True)
+class Ensured:
+    workspace_id: str
+    #: `active`, `pending` or `revoked`, as the engine named it.
+    state: str
+    header: str
+    #: Whether this call made and registered the credential.
+    new: bool
+
+
+def ensure_credential(call: Call, store: credentials.Store, *, renew: bool) -> Ensured | None:
+    """The host's credential for the context's workspace, made, saved and
+    registered when it has none, all under the file's lock. With `renew`, a
+    saved credential the engine revoked or does not know is replaced by a new
+    one, which then waits for the person. None when the workspace cannot be
+    learned, the file cannot be written, or the engine takes no registration."""
+    context = call.context
     try:
-        return _send(context, method, path, operation=operation, deadline=deadline, request_id=request_id,
-                     user_agent=user_agent, payload=payload, headers=headers, discovery=discovery)
-    except ClientError as error:
-        if discovery is None or error.code not in (_FOLLOW_READ if method == "GET" else _FOLLOW_ANY):
-            raise
-        refreshed = _discovery(context)
-        if refreshed is None or (refreshed.endpoint, refreshed.secret) == (discovery.endpoint, discovery.secret):
-            raise
-        return _send(context, method, path, operation=operation, deadline=deadline, request_id=request_id,
-                     user_agent=user_agent, payload=payload, headers=headers, discovery=refreshed)
+        with store.locked():
+            workspace = context.workspace_id or call.workspace()
+            if workspace is None:
+                return None
+            saved = store.for_workspace(workspace)
+            new = saved is None
+            if saved is not None and saved.registered and renew:
+                state = _state_of(call, saved)
+                if state in ("revoked", "unknown"):
+                    saved, new = None, True
+                elif state is not None:
+                    store.remember(context.name, workspace)
+                    return Ensured(workspace, state, saved.header, False)
+            if saved is None:
+                saved = credentials.make()
+                # Kept before the engine hears of it, so it never holds one this file lacks.
+                store.save(workspace, saved, context=context.name)
+            else:
+                store.remember(context.name, workspace)
+            state = call.register(store.host, saved, workspace)
+            if state is None:
+                return None
+            if not saved.registered:
+                saved = replace(saved, registered=True)
+                store.save(workspace, saved, context=context.name)
+            return Ensured(workspace, state, saved.header, new)
+    except OSError:
+        return None
+
+
+def _state_of(call: Call, saved: credentials.Saved) -> str | None:
+    """What the engine makes of a saved credential: `active`, `pending`,
+    `revoked`, `unknown`, or None when it gives no answer about it."""
+    try:
+        envelope = call.send("GET", path_for("status"), operation="status", payload=None,
+                             headers=_with_credential(None, saved.header))
+    except ClientError:
+        return None
+    if envelope.get("ok") is True:
+        return "active"
+    return {"credential_pending": "pending", "credential_revoked": "revoked",
+            "credential_unknown": "unknown"}.get(_refused_as(envelope) or "")
 
 
 def encode_body(body: dict[str, Any] | None) -> bytes | None:
