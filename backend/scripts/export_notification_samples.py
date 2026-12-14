@@ -36,6 +36,7 @@ from tracker.notifications import coverage
 from tracker.notifications.coverage import classify_coverage, classify_coverage_outage
 from tracker.notifications.digest import DigestMatch, classify_daily_digest
 from tracker.notifications.events import ClassifiedNotif, classify_event
+from tracker.notifications.offer_expiry import classify_offer_expiry
 from tracker.notifications.pursuit_due import classify_pursuit_due, classify_pursuit_quiet
 from tracker.notifications.run_result import classify_sync_result, classify_sync_started
 from tracker.notifications.top_picks import Stall, classify_picks_stalled, classify_top_pick
@@ -171,6 +172,18 @@ def cases() -> Iterator[tuple[str, ClassifiedNotif | None]]:
         "openai", "Research Manager", "interviewing", "Send the take-home", 4, names=NAMES
     )
     yield "pursuit-gone-quiet", classify_pursuit_quiet("stripe", "Head of Product", "applied", 23, names=NAMES)
+    yield "offer-expires-in-days", classify_offer_expiry(
+        "openai", "Research Manager", "offer", datetime(2026, 10, 1, 9, tzinfo=UTC) + timedelta(days=2, hours=3), datetime(2026, 10, 1, 9, tzinfo=UTC), names=NAMES
+    )
+    yield "offer-expires-in-a-day", classify_offer_expiry(
+        "stripe", "Head of Product", "offer", datetime(2026, 10, 1, 9, tzinfo=UTC) + timedelta(days=1, hours=3), datetime(2026, 10, 1, 9, tzinfo=UTC), names=NAMES
+    )
+    yield "offer-expires-soon", classify_offer_expiry(
+        "stripe", "Head of Product", "offer", datetime(2026, 10, 1, 9, tzinfo=UTC) + timedelta(hours=5), datetime(2026, 10, 1, 9, tzinfo=UTC), names=NAMES
+    )
+    yield "offer-expired", classify_offer_expiry(
+        "openai", "Research Manager", "offer", datetime(2026, 10, 1, 9, tzinfo=UTC) - timedelta(hours=2), datetime(2026, 10, 1, 9, tzinfo=UTC), names=NAMES
+    )
 
     yield "coverage-unreachable", classify_coverage(_coverage())
     yield "coverage-unreadable-one-day", classify_coverage(_coverage(cause="unreadable", days_since_full_scan=1.2))

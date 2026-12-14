@@ -120,6 +120,13 @@ class ErrorCode(StrEnum):
     # A change of where top picks looks that the engine refuses; `reason` says
     # why (`empty_filter` with its `filters`, `unknown_value`, `family_not_in_track`).
     PICKS_SCOPE_REFUSED = "picks-scope-refused"
+    # The offer changed after the revision a write named; the answer carries
+    # the revision it is at now as `current` (0: there is none).
+    OFFER_MOVED = "offer-moved"
+    # The role has an offer already: another cannot be attached to it.
+    OFFER_HELD = "offer-held"
+    # The Stock tab keeps no offer to attach.
+    OFFER_NOT_FOUND = "offer-not-found"
 
 
 class ErrorDetail(BaseModel):

@@ -79,6 +79,9 @@ import {
   errorDocumentSent,
   errorNothingToSend,
   errorDraftHeld,
+  errorOfferHeld,
+  errorOfferMoved,
+  errorOfferNotFound,
 } from "../copy/gen/errors";
 import { ApiError, type ErrorCode, type ErrorParams } from "./transport";
 
@@ -174,6 +177,9 @@ const BY_CODE: Record<ErrorCode, (params: ErrorParams) => string> = {
   "notes-moved": () => errorNotesMoved(),
   "picks-scope-moved": () => errorPicksScopeMoved(),
   "picks-scope-refused": (params) => errorPicksScopeRefused({ reason: String(params.reason ?? "") }),
+  "offer-moved": () => errorOfferMoved(),
+  "offer-held": () => errorOfferHeld(),
+  "offer-not-found": () => errorOfferNotFound(),
   aborted: () => errorGeneric(),
   unknown: () => errorGeneric(),
 };

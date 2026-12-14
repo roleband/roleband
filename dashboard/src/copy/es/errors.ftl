@@ -82,6 +82,12 @@ error-comment-not-yours = Solo puedes cambiar tus propios comentarios.
 error-application-under-way = Este puesto ya está en proceso, así que sigue guardado. Márcalo como Retirado.
 error-notes-moved = Estas notas se cambiaron en otro lugar desde que se abrieron.
 
+error-offer-moved = Esta oferta se cambió en otro lugar desde que se abrió.
+
+error-offer-held = Este puesto ya tiene una oferta. Quítala primero e inténtalo de nuevo.
+
+error-offer-not-found = La pestaña Acciones ya no guarda ninguna oferta.
+
 error-scheduling-unavailable-unnamed = El escaneo está en pausa o desactivado para esta empresa.
 
 error-try-again = Inténtalo de nuevo.

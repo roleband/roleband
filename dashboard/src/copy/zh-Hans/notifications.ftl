@@ -343,6 +343,16 @@ notifications-priority-high = 高
 notifications-priority-normal = 普通
 notifications-priority-low = 低
 
+## 录用通知的截止日期。
+notif-offer-expires = { $company } 的录用通知 · { $when }
+notif-offer-expires-soon = 一天内到期
+notif-offer-expires-in = { $days ->
+   *[other] { $days } 天后到期
+}
+notif-offer-expired = 已过期
+notif-offer-expires-body = { $title }：接受、谈判或请求更多时间
+notif-offer-expired-body = { $title }：问一问这份录用通知是否仍然有效
+
 ## 一段没有回音的申请。
 notif-gone-quiet = { $company } 已 { $days } 天没有消息
 notif-gone-quiet-body = { $title }（{ $stage }）：该跟进了，或设置下一步
