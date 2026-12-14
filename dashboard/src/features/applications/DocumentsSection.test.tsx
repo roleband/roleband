@@ -410,22 +410,25 @@ describe("the reader", () => {
     vi.mocked(api.documentFile).mockResolvedValue(PDF);
     const cv = cvDoc();
     const letter = letterDoc();
+    const named = (held: "cv" | "letter" | "both") => msg("applications-documents-mark-sent", { held });
+    // Each reading of the label is its own words, so the label tells the three apart.
+    expect(new Set([named("cv"), named("letter"), named("both")]).size).toBe(3);
     const { onSend, show } = renderSection({ documents: drafted(cv), preparing: false, applied: true });
     await userEvent.click(cvPage());
-    const mark = within(reader(cv)!).getByRole("button", { name: msg("applications-documents-mark-sent", { held: "cv" }) });
-    expect(mark).toHaveTextContent("Mark CV sent");
+    const mark = within(reader(cv)!).getByRole("button", { name: named("cv") });
+    expect(mark).toHaveTextContent(named("cv"));
 
     // A letter kept meanwhile goes with the CV: the CV's reader says so.
     show(drafted(cv, letter));
-    expect(mark).toHaveAccessibleName(msg("applications-documents-mark-sent", { held: "both" }));
-    expect(mark).toHaveTextContent("Mark both sent");
+    expect(mark).toHaveAccessibleName(named("both"));
+    expect(mark).toHaveTextContent(named("both"));
     await userEvent.keyboard("{Escape}");
 
     // The letter alone: its reader names only the letter.
     show(drafted(letter));
     await userEvent.click(letterPage());
-    const markLetter = within(reader(letter)!).getByRole("button", { name: msg("applications-documents-mark-sent", { held: "letter" }) });
-    expect(markLetter).toHaveTextContent("Mark letter sent");
+    const markLetter = within(reader(letter)!).getByRole("button", { name: named("letter") });
+    expect(markLetter).toHaveTextContent(named("letter"));
     await userEvent.click(markLetter);
     expect(onSend).toHaveBeenCalledTimes(1);
   });
