@@ -903,7 +903,7 @@ describe("assistants card", () => {
   });
 
   it("links each app's Connect dialog to the guide to the command, in a new tab", async () => {
-    const guide = (await vi.importActual<typeof import("../../api/intelligence")>("../../api/intelligence")).CLI_GUIDE_URL;
+    const guide = (await vi.importActual<typeof import("../../api")>("../../api")).CLI_GUIDE_URL;
     expect(guide).toBe("https://github.com/roleband/roleband/blob/main/docs/cli.md");
     mocked.agentAccess.mockResolvedValue({
       ...agentAccessFixture,

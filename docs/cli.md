@@ -112,7 +112,9 @@ wait for you in the conversation: following a company whose careers site
 limits automated collection needs your yes to the text RoleBand shows, and a
 scheduled run never changes where Top picks looks or which companies RoleBand
 follows. An assistant sets up your radar's filters only once, at first setup.
-Every call, and every refusal, is listed under **Activity**.
+Every command that reaches the app, and every refusal, is listed under
+**Activity**; `roleband capabilities --offline` reads only the client's own
+index and is not.
 
 ## Moving from the MCP server
 
