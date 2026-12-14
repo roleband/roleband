@@ -46,6 +46,7 @@ class ErrorCode(StrEnum):
     STEP_NOT_FOUND = "step-not-found"
     CV_NOT_FOUND = "cv-not-found"
     PLUGIN_NOT_FOUND = "plugin-not-found"
+    CREDENTIAL_NOT_FOUND = "credential-not-found"
     # The request itself is malformed: a client defect, said generically.
     INVALID_INPUT = "invalid-input"
     # What the person asked for cannot be done, and why.

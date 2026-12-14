@@ -264,8 +264,15 @@ export function AssistantsCard() {
   const connect = (next: boolean) => save(() => api.setAgentAccess({ enabled: next, allow_writes: next }));
   const customize = (choices: AgentAccessChoices) => save(() => api.patchAgentAccess(choices));
   const customizeApp = (app: App) => (choices: AppAccessChoices) => save(() => api.patchAppAccess(app, choices));
-  const allowApp = (app: Exclude<App, "other">) => save(() => api.allowAppCredential(app));
-  const revokeApp = (app: Exclude<App, "other">) => save(() => api.revokeAppCredential(app));
+  // Refused only when the app's access changed since the card read it, so the
+  // card reads it again and the error stands beside what is true now.
+  const credentialSave = (write: () => Promise<AgentAccessState>) =>
+    save(() => write().catch(async (e: unknown) => {
+      await read().catch(() => undefined);
+      throw e;
+    }));
+  const allowApp = (app: Exclude<App, "other">) => credentialSave(() => api.allowAppCredential(app));
+  const revokeApp = (app: Exclude<App, "other">) => credentialSave(() => api.revokeAppCredential(app));
 
   // A link to connect lands on the switch while it is off, then on the app it
   // names, or else the first app still to connect; a link to choose what apps

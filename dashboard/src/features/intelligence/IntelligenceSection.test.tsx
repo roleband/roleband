@@ -1032,6 +1032,36 @@ describe("assistants card", () => {
       expect(mocked.allowAppCredential).toHaveBeenCalledTimes(1);
     });
 
+    it("says why Allow was refused and shows the app's access as it is now", async () => {
+      const waiting = { state: "pending" as const, since: ago(1), waiting: true };
+      const before = [
+        agentAppFixture("claude-code", "connected", null, waiting),
+        agentAppFixture("codex", null, null),
+        agentAppFixture("other", null, null),
+      ];
+      withApps(before);
+      mount();
+      const claude = await tile(msg("ai-assistants-card-app-claude-code"));
+      const allow = within(claude).getByRole("button", { name: msg("ai-assistants-card-allow") });
+      await waitFor(() => expect(allow).toBeEnabled());
+
+      // Revoked in another window meanwhile: the engine has nothing waiting to allow.
+      const revoked = { state: "revoked" as const, since: ago(0), waiting: false };
+      withApps([agentAppFixture("claude-code", "connected", null, revoked), before[1], before[2]]);
+      mocked.allowAppCredential.mockRejectedValue(
+        new ApiError("no credential of claude-code waits to be allowed", 404, "credential-not-found"),
+      );
+      await userEvent.click(allow);
+
+      expect(await within(await card()).findByRole("alert")).toHaveTextContent(msg("error-credential-not-found"));
+      await waitFor(() =>
+        expect(claude).toHaveTextContent(
+          msg("ai-assistants-card-credential-state", { state: "revoked", service: msg("ai-assistants-card-anthropic") }),
+        ),
+      );
+      expect(within(claude).queryByRole("button", { name: msg("ai-assistants-card-allow") })).toBeNull();
+    });
+
     it("says a revoked app is revoked and offers its command again, not Connected", async () => {
       const revoked = { state: "revoked" as const, since: ago(2), waiting: false };
       withApps([

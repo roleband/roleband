@@ -14844,6 +14844,7 @@
      "step-not-found",
      "cv-not-found",
      "plugin-not-found",
+     "credential-not-found",
      "invalid-input",
      "careers-page-refused",
      "careers-page-unreachable",

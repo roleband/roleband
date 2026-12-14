@@ -28,6 +28,8 @@ error-notification-not-found = That notification is gone.
 error-activity-entry-not-found = That entry isn't in the activity log.
 # kind=error next=none
 error-link-not-found = Those postings aren't linked anymore.
+# kind=error next=none note="Allow or Revoke access on an assistant app's card, when the app's access had already changed (in another window, or the app connected again): the card then shows its access as it is now"
+error-credential-not-found = That app's access has already changed.
 # kind=error next=none
 error-suggestion-not-found = That suggestion is gone.
 # kind=error next=none

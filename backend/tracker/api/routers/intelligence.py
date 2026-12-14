@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Literal, get_args
 
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -629,18 +629,12 @@ async def patch_app_access_ep(app: App, payload: AppAccessChoices, session: Sess
     return _agent_connection_state(saved, await _agent_apps(session))
 
 
-async def _workspace(session: AsyncSession) -> str:
-    workspace_id = await get_workspace_id(session)
-    if workspace_id is None:
-        raise HTTPException(status_code=503, detail="The engine has not finished preparing the workspace.")
-    return workspace_id
-
-
 @router.post("/api/intelligence/agents/apps/{app}/credential/allow", response_model=AgentAccessResponse)
 async def allow_app_credential_ep(app: agent_hosts.Host, session: SessionDep) -> dict:
     """Let the app call with the credential that waits for the person, in place of its current one."""
-    if not await credentials.allow(session, await _workspace(session), app):
-        raise HTTPException(status_code=409, detail="No credential of this app waits to be allowed.")
+    workspace_id = await get_workspace_id(session)
+    if workspace_id is None or not await credentials.allow(session, workspace_id, app):
+        raise api_error(404, ErrorCode.CREDENTIAL_NOT_FOUND, f"no credential of {app} waits to be allowed")
     await session.commit()
     return _agent_connection_state(await get_agent_access(session), await _agent_apps(session))
 
@@ -649,8 +643,9 @@ async def allow_app_credential_ep(app: agent_hosts.Host, session: SessionDep) ->
 async def revoke_app_credential_ep(app: agent_hosts.Host, session: SessionDep) -> dict:
     """Stop the app's credential, and any waiting one, from working. The app's
     calls are refused until the person connects it again and allows it."""
-    if not await credentials.revoke(session, await _workspace(session), app):
-        raise HTTPException(status_code=409, detail="This app holds no credential to revoke.")
+    workspace_id = await get_workspace_id(session)
+    if workspace_id is None or not await credentials.revoke(session, workspace_id, app):
+        raise api_error(404, ErrorCode.CREDENTIAL_NOT_FOUND, f"{app} holds no credential to revoke")
     await session.commit()
     return _agent_connection_state(await get_agent_access(session), await _agent_apps(session))
 

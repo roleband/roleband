@@ -163,7 +163,8 @@ async def test_revoking_one_app_leaves_the_other_working(api_client, workspace):
     assert refused[0]["host"] == "claude-code"
     assert refused[0]["refusal"] == "credential_revoked"
     # Revoking again finds nothing to revoke.
-    assert (await api_client.post(f"{SETTINGS}/apps/claude-code/credential/revoke")).status_code == 409
+    again = await api_client.post(f"{SETTINGS}/apps/claude-code/credential/revoke")
+    assert again.status_code == 404 and again.json()["detail"]["code"] == "credential-not-found"
 
 
 async def test_a_new_credential_after_one_waits_for_the_person(api_client, workspace):
@@ -184,7 +185,8 @@ async def test_a_new_credential_after_one_waits_for_the_person(api_client, works
     response, _body = await _pursuits(api_client, second.headers())
     assert response.status_code == 200
     _refused(*await _pursuits(api_client, first.headers()), "credential_revoked")
-    assert (await api_client.post(f"{SETTINGS}/apps/claude-code/credential/allow")).status_code == 409
+    again = await api_client.post(f"{SETTINGS}/apps/claude-code/credential/allow")
+    assert again.status_code == 404 and again.json()["detail"]["code"] == "credential-not-found"
 
 
 async def test_allowing_a_waiting_credential_retires_the_active_one(api_client, workspace):

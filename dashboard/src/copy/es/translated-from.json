@@ -946,6 +946,7 @@
  "error-company-profile-not-found": "v2:75032b6deda96f7a45bc893e28893f2af69627102bddf936604807397bac7b66",
  "error-company-refused": "v2:4e84ff03bbbbcdb3f2c23ccff0d8ff3ced8ba82473c6b18d6f61da735fc6f4a6",
  "error-consent-required": "v2:6893795b3ea799a1ef89699d3ac609db4385c29947a5cd480ac93cf13b89cfec",
+ "error-credential-not-found": "v2:093a1603262d68269fabfc809cdbe96ccb2a888913b7a3add61a273984188c57",
  "error-cv-held": "v2:a68836c3814ca72277cb99b023d8251cb6449d3a00c147544a5d3cf50b243dac",
  "error-cv-not-found": "v2:d66a19d7c81518b753a89feeb7abe7454ea0993ac714e82d2907d47b9498cc72",
  "error-cv-refused": "v2:303c564a390dc9b60b820d61a6937e148b68c3c26da5a3e93983747b27ae0879",
