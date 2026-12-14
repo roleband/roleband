@@ -65,7 +65,7 @@ async function openOffer(page: Page, offers: KeptOffer[]) {
       stage_since: new Date(Date.now() - 2 * DAY).toISOString(),
     }),
   }) }));
-  await mockGet(page, "/api/offers", (route) => route.fulfill({ json: { items: offers } }));
+  await mockGet(page, "/api/offers", (route) => route.fulfill({ json: { offers } }));
   await page.goto("/company/openai/job/404?tab=workspace");
   const block = detail(page).locator(".app-offer");
   await expect(block.getByRole("table")).toBeVisible();
