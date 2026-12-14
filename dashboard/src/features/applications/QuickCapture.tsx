@@ -145,7 +145,7 @@ export function QuickCapture({ kind, onClose }: { kind: CaptureKind; onClose: ()
   };
 
   return (
-    <Dialog isOpen onClose={onClose} label={title} width={520} className="capture">
+    <Dialog isOpen onClose={onClose} label={title} width={520} className="app-overlay capture">
       <form className="ledger-form capture-form" onSubmit={(event) => void submit(event)} noValidate>
         <h2 className="capture-title">{title}</h2>
         {role ? (
