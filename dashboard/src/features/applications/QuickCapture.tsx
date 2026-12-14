@@ -29,7 +29,8 @@ import { useSaveCommand } from "../../context/useSaveCommand";
 import { companyName } from "../../format";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { POSITION_ROUTE } from "../../routing/paths";
-import { Button, Content, Dialog, SEARCH_DEBOUNCE_MS, useToast } from "../../ui";
+import { Button, Content, Dialog, Msg, SEARCH_DEBOUNCE_MS, useToast } from "../../ui";
+import { ResourceLoadState } from "../../ui/ResourceLoadState";
 import "../../design/materials/register-material.css";
 import { dueFromDay } from "./monthGrid";
 import { useRoleWrite } from "./useRoleWrite";
@@ -115,7 +116,7 @@ export function QuickCapture({ kind, onClose }: { kind: CaptureKind; onClose: ()
     if (!ready || role == null) return;
     setSaving(true);
     setFailed(false);
-    const name = { title: role.title };
+    const name = { title: <Content text={role.title} /> };
     try {
       if (kind === "save") {
         const { outcome } = await saveRole({
@@ -123,7 +124,7 @@ export function QuickCapture({ kind, onClose }: { kind: CaptureKind; onClose: ()
           send: () => api.setFavorite(role.job_id, true),
         });
         if (outcome !== "saved") throw new Error("The save did not land.");
-        toast({ key: "capture", text: applicationsCaptureSaved(name) });
+        toast({ key: "capture", text: <Msg of={applicationsCaptureSaved} elems={name} /> });
       } else {
         const words = text.trim();
         await writeRole(
@@ -134,7 +135,7 @@ export function QuickCapture({ kind, onClose }: { kind: CaptureKind; onClose: ()
         );
         toast({
           key: "capture",
-          text: kind === "step" ? applicationsCaptureStepAdded(name) : applicationsCaptureCommentAdded(name),
+          text: <Msg of={kind === "step" ? applicationsCaptureStepAdded : applicationsCaptureCommentAdded} elems={name} />,
         });
       }
       onClose();
@@ -153,22 +154,25 @@ export function QuickCapture({ kind, onClose }: { kind: CaptureKind; onClose: ()
             <span>{applicationsCaptureFor({ title: role.title, company: companyName(role.company) })}</span>
             <Button
               variant="link"
+              disabled={saving}
               onClick={() => {
                 setPicked(null);
                 setChoosing(true);
+                setFailed(false);
               }}
             >
               {applicationsCaptureChange()}
             </Button>
           </p>
         ) : under != null && opened.loading && !choosing ? (
-          <p className="capture-note" role="status">{applicationsCaptureLoading()}</p>
+          <ResourceLoadState error={null} loading={applicationsCaptureLoading()} />
         ) : (
           <RolePicker
             kind={kind}
             onPick={(next) => {
               setPicked(next);
               setChoosing(false);
+              setFailed(false);
             }}
           />
         )}
@@ -180,7 +184,11 @@ export function QuickCapture({ kind, onClose }: { kind: CaptureKind; onClose: ()
               id={textId}
               rows={kind === "step" ? 2 : 4}
               value={text}
-              onChange={(event) => setText(event.target.value)}
+              onChange={(event) => {
+                setText(event.target.value);
+                setFailed(false);
+              }}
+              disabled={saving}
               ref={words}
             />
           </div>
@@ -188,7 +196,16 @@ export function QuickCapture({ kind, onClose }: { kind: CaptureKind; onClose: ()
         {kind === "step" && (
           <div>
             <label htmlFor={dueId}>{applicationsCaptureDue()}</label>
-            <input id={dueId} type="date" value={day} onChange={(event) => setDay(event.target.value)} />
+            <input
+              id={dueId}
+              type="date"
+              value={day}
+              onChange={(event) => {
+                setDay(event.target.value);
+                setFailed(false);
+              }}
+              disabled={saving}
+            />
           </div>
         )}
         {failed && <p className="ledger-form-error" role="alert">{applicationsCaptureFailed()}</p>}
@@ -263,7 +280,7 @@ function RolePicker({ kind, onPick }: { kind: CaptureKind; onPick: (role: Role) 
       ) : waiting ? (
         <p className="capture-note">{applicationsCaptureFindHint()}</p>
       ) : loading && !found ? (
-        <p className="capture-note" role="status">{applicationsCaptureLoading()}</p>
+        <ResourceLoadState error={null} loading={applicationsCaptureLoading()} />
       ) : found && found.length === 0 ? (
         <p className="capture-note" role="status">{applicationsCaptureNoMatches()}</p>
       ) : (

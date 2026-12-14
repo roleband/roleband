@@ -162,6 +162,7 @@ shell-palette-empty = Ningún comando coincide
 shell-palette-capture-step = Añadir un siguiente paso
 shell-palette-capture-comment = Añadir un comentario
 shell-palette-capture-save = Guardar un puesto
+shell-capture-load-failed = No se pudo abrir la captura rápida.
 
 ## La campana de notificaciones y sus categorías
 shell-notif-digest = Puestos nuevos para ti

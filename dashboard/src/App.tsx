@@ -3,6 +3,7 @@ import type { CaptureKind } from "./features/applications/QuickCapture";
 import { chooseTheme, shownTheme, useChosenTheme } from "./hooks/theme";
 import {
   shellBreadcrumbAria,
+  shellCaptureLoadFailed,
   shellLoadPageFailed,
   shellLoadRoleFailed,
   shellLoadingPage,
@@ -26,7 +27,8 @@ import {
   shellStatsAria,
   shellTopbarAria,
 } from "./copy/gen/shell";
-import { ToastProvider } from "./ui/Toast";
+import { ToastProvider, useToast } from "./ui/Toast";
+import { commonTryAgain } from "./copy/gen/common";
 import { ResourceLoadState } from "./ui/ResourceLoadState";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { recordClientError } from "./diagnostics/clientErrors";
@@ -537,7 +539,7 @@ function Shell() {
       {capturing && !muted && (
         <ErrorBoundary
           onError={(error, info) => recordClientError(error, "overlay", info.componentStack)}
-          fallback={() => null}
+          fallback={() => <CaptureLoadFailed onGone={() => setCapturing(null)} onRetry={reloadDocument} />}
         >
           <Suspense fallback={null}>
             <QuickCapture kind={capturing} onClose={() => setCapturing(null)} />
@@ -584,6 +586,28 @@ const KeyboardShortcuts = lazy(() =>
 const QuickCapture = lazy(() =>
   import("./features/applications/QuickCapture").then((m) => ({ default: m.QuickCapture })),
 );
+
+/** The message a toast keeps: called at each render, so a language switch
+ *  reads it again (docs/copy.md). */
+const Said = ({ of }: { of: () => string }) => <>{of()}</>;
+
+/* Quick capture's chunk did not arrive. The person asked for it, so they are
+   told, and Try again reloads the document: a rejected dynamic import stays
+   rejected for the document's life (see reloadDocument). Clearing the request
+   lets the palette ask again. */
+function CaptureLoadFailed({ onGone, onRetry }: { onGone: () => void; onRetry: () => void }) {
+  const { toast } = useToast();
+  useEffect(() => {
+    toast({
+      key: "capture",
+      tone: "error",
+      text: <Said of={shellCaptureLoadFailed} />,
+      action: { label: commonTryAgain(), onClick: onRetry },
+    });
+    onGone();
+  }, [toast, onGone, onRetry]);
+  return null;
+}
 
 export default function App() {
   return (

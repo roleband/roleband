@@ -142,7 +142,29 @@ describe("QuickCapture", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(msg("applications-capture-failed"));
     expect(onClose).not.toHaveBeenCalled();
     expect(words).toHaveValue("Send the portfolio");
+    expect(words).toBeEnabled();
     expect(savedChanged).not.toHaveBeenCalled();
+
+    // Mending the words takes the earlier failure away.
+    await user.type(words, " deck");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("holds the words still while the write is on its way", async () => {
+    const user = userEvent.setup();
+    let land: (value: never) => void = () => undefined;
+    vi.mocked(api.addStep).mockReturnValue(new Promise((resolve) => { land = resolve; }));
+    show("step", "/company/openai/job/101");
+
+    const words = await screen.findByLabelText(msg("applications-capture-step"));
+    await user.type(words, "Send the portfolio");
+    await user.click(dialog().getByRole("button", { name: msg("applications-capture-step-add") }));
+
+    await waitFor(() => expect(words).toBeDisabled());
+    expect(dialog().getByLabelText(msg("applications-capture-due"))).toBeDisabled();
+    expect(dialog().getByRole("button", { name: msg("applications-capture-change") })).toBeDisabled();
+    land({ step: {} } as never);
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
   it("over a posting, another role can be chosen instead", async () => {

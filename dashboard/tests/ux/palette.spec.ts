@@ -15,6 +15,7 @@ import {
   syncStartedFixture,
 } from "../../src/test/fixtures";
 import { msg } from "../../src/test/msg";
+import { expectOnTop, pointAndClick } from "./paint";
 
 const emptyDemand = {
   open_total: 0, new: 0, closed: 0, companies: [], regions: [], unplaced: 0, employer_dated_share: null,
@@ -106,22 +107,27 @@ test("a next step is captured from another tab, and the tab stays", async ({ pag
   });
   await page.goto("/statistics/velocity");
   // A precondition: the shell has mounted, so its key listener is there.
-  await expect(page.getByRole("tab", { name: "Pace" })).toHaveAttribute("aria-selected", "true", { timeout: 15_000 });
+  await expect(page.getByRole("tab", { name: msg("shell-tab-insights-pace") }))
+    .toHaveAttribute("aria-selected", "true", { timeout: 15_000 });
 
   await page.keyboard.press("ControlOrMeta+k");
-  const palette = page.getByRole("dialog", { name: "Command palette" });
-  await page.keyboard.type("next step");
+  const palette = page.getByRole("dialog", { name: msg("shell-palette-aria") });
+  await page.keyboard.type(msg("shell-palette-capture-step"));
   await page.keyboard.press("ArrowDown");
   await expect(palette.getByRole("option", { name: msg("shell-palette-capture-step") })).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Enter");
   await expect(palette).toBeHidden();
 
   const capture = page.getByRole("dialog", { name: msg("applications-capture-step-title") });
-  await capture.getByRole("list", { name: msg("applications-capture-matches") }).getByRole("button", { name: /Staff PM, API/ }).click();
+  const match = capture.getByRole("list", { name: msg("applications-capture-matches") }).getByRole("button", { name: /Staff PM, API/ });
+  await expectOnTop(match, "the matching role");
+  await pointAndClick(page, match);
   await expect(capture.getByText(msg("applications-capture-for", { title: "Staff PM, API", company: "OpenAI" }))).toBeVisible();
   await capture.getByLabel(msg("applications-capture-step")).fill("Email the recruiter");
   await capture.getByLabel(msg("applications-capture-due")).fill("2026-12-18");
-  await capture.getByRole("button", { name: msg("applications-capture-step-add") }).click();
+  const add = capture.getByRole("button", { name: msg("applications-capture-step-add") });
+  await expectOnTop(add, "Add step");
+  await pointAndClick(page, add);
 
   await expect(capture).toBeHidden();
   await expect(page.getByText(msg("applications-capture-step-added", { title: "Staff PM, API" }))).toBeVisible();
