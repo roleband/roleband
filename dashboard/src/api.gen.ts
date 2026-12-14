@@ -3765,6 +3765,8 @@ export interface paths {
         /**
          * Save Pay Floor
          * @description Save the floor. It narrows nothing: no scope, count or Board query reads it.
+         *     Under first setup's lock, as an assistant's change of the filters is, so
+         *     neither writes over the other.
          */
         put: operations["save_pay_floor_api_profile_pay_floor_put"];
         post?: never;
@@ -22396,6 +22398,11 @@ export interface operations {
                         /** Now */
                         now: string;
                     } | null;
+                    /**
+                     * Levels
+                     * @description The level bands the Board holds, exactly, when they are not one span. It takes the person's two level markers off, so prefer level. Not with level. Left out: as it is.
+                     */
+                    levels?: string[] | null;
                     /** @description The pay floor to set. Left out: as it is. */
                     pay_floor?: {
                         /**

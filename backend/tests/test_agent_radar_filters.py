@@ -286,3 +286,64 @@ async def test_a_change_of_only_the_unstated_level_lists_what_it_changed(api_cli
     assert field["field"] == "radar.level"
     assert field["before"]["level"] == field["after"]["level"]
     assert "unstated" in field["before"]["levels"] and "unstated" not in field["after"]["levels"]
+
+
+async def test_the_undo_of_a_change_to_a_board_without_markers_puts_back_its_exact_levels(
+    api_client, db_session, roles,
+):
+    first = await _filters(api_client)
+    assert first["filters"]["level"] is None
+    exact = ok_data(*await _patch(api_client, if_revision=first["revision"], levels=["Senior", "principal"]))
+    unmarked = exact["radar"]
+    assert unmarked["filters"]["level"] is None
+    assert [band for band in unmarked["filters"]["levels"] if band != "unstated"] == ["senior", "principal"]
+
+    marked = ok_data(*await _patch(
+        api_client, if_revision=unmarked["revision"], level={"now": "senior", "aim": "staff"},
+    ))
+    assert marked["radar"]["filters"]["level"] == {"now": "senior", "aim": "staff"}
+    assert marked["undo"]["arguments"]["levels"] == ["principal", "senior"]
+    assert "level" not in marked["undo"]["arguments"]
+
+    back = ok_data(*await _patch(api_client, **marked["undo"]["arguments"]))
+
+    assert back["radar"] == unmarked
+    db_session.expire_all()
+    profile = await get_persona_profile(db_session)
+    assert profile is None or (profile.get("experience_stage"), profile.get("target_stage")) == (None, None)
+    _settings, flags, _count = await _board(api_client, db_session)
+    assert flags[roles["senior"]] is True
+
+
+async def test_exact_levels_take_the_markers_off_and_the_undo_puts_them_back(api_client, db_session, roles):
+    radar = await _filters(api_client)
+    marked = ok_data(*await _patch(api_client, if_revision=radar["revision"], level={"now": "senior", "aim": "staff"}))
+
+    exact = ok_data(*await _patch(api_client, if_revision=marked["radar"]["revision"], levels=["principal"]))
+
+    assert exact["radar"]["filters"]["level"] is None
+    db_session.expire_all()
+    profile = await get_persona_profile(db_session)
+    assert profile is not None and "experience_stage" not in profile and "target_stage" not in profile
+    assert exact["undo"]["arguments"]["level"] == {"now": "senior", "aim": "staff"}
+    back = ok_data(*await _patch(api_client, **exact["undo"]["arguments"]))
+    assert back["radar"] == marked["radar"]
+
+
+@pytest.mark.parametrize(("change", "field"), [
+    ({"pay_floor": {"amount": 100_000, "currency": "123"}}, "currency"),
+    ({"pay_floor": {"amount": 10**12, "currency": "USD"}}, "amount"),
+    ({"level": {"now": "senior", "aim": "staff"}, "levels": ["senior"]}, "levels"),
+    ({"levels": ["unstated"]}, "levels"),
+])
+async def test_a_value_the_store_cannot_hold_is_refused_before_any_save(api_client, db_session, roles, change, field):
+    radar = await _filters(api_client)
+
+    for dry_run in (True, False):
+        error = _refused(*await _patch(api_client, if_revision=radar["revision"], dry_run=dry_run, **change),
+                         "invalid_input", EXIT_INVALID)
+        assert field in str(error["details"]), error
+
+    assert await _filters(api_client) == radar
+    assert await _changes(db_session) == []
+

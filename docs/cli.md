@@ -346,7 +346,8 @@ nothing again ([decision 0055](decisions/0055-an-assistant-tunes-the-radar-for-t
 `radar.filters.get` reads them with a `revision`, a digest of every value a
 change can touch, so a save by hand moves it. A change adds and removes values
 per filter, moves the level span (the person's two level markers, as the
-Settings screen sends them) or sets the pay floor, and is saved through the
+Settings screen sends them) or sets exact `levels` (which takes the markers
+off), or sets the pay floor, which hides no role, and is saved through the
 Settings save itself (`write_board_scope`) under first setup's lock. It answers
 `revision_conflict` (exit status 6) when the filters moved since the read, and
 `invalid_input` before first setup is over. Each change answers its `undo`, and

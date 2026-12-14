@@ -37184,6 +37184,7 @@
     "properties": {
      "amount": {
       "description": "The lowest yearly base pay worth a look, in whole units.",
+      "maximum": 100000000.0,
       "minimum": 1.0,
       "title": "Amount",
       "type": "integer"
@@ -37192,6 +37193,7 @@
       "description": "Its ISO 4217 code, such as USD.",
       "maxLength": 3,
       "minLength": 3,
+      "pattern": "^[A-Za-z]{3}$",
       "title": "Currency",
       "type": "string",
       "x-text": "code"
@@ -54033,6 +54035,22 @@
           ],
           "description": "Where the person is and where they aim (vocabulary.list kind level_band); the Board holds every level between. Left out: as it is."
          },
+         "levels": {
+          "anyOf": [
+           {
+            "items": {
+             "type": "string"
+            },
+            "maxItems": 12,
+            "type": "array"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "The level bands the Board holds, exactly, when they are not one span. It takes the person's two level markers off, so prefer level. Not with level. Left out: as it is.",
+          "title": "Levels"
+         },
          "pay_floor": {
           "anyOf": [
            {
@@ -54040,6 +54058,7 @@
             "properties": {
              "amount": {
               "description": "The lowest yearly base pay worth a look, in whole units.",
+              "maximum": 100000000,
               "minimum": 1,
               "title": "Amount",
               "type": "integer"
@@ -54048,6 +54067,7 @@
               "description": "Its ISO 4217 code, such as USD.",
               "maxLength": 3,
               "minLength": 3,
+              "pattern": "^[A-Za-z]{3}$",
               "title": "Currency",
               "type": "string",
               "x-text": "code"
@@ -61128,7 +61148,7 @@
     "summary": "Read Pay Floor"
    },
    "put": {
-    "description": "Save the floor. It narrows nothing: no scope, count or Board query reads it.",
+    "description": "Save the floor. It narrows nothing: no scope, count or Board query reads it.\nUnder first setup's lock, as an assistant's change of the filters is, so\nneither writes over the other.",
     "operationId": "save_pay_floor_api_profile_pay_floor_put",
     "requestBody": {
      "content": {

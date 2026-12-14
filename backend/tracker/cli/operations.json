@@ -26064,6 +26064,7 @@
       "properties": {
        "amount": {
         "description": "The lowest yearly base pay worth a look, in whole units.",
+        "maximum": 100000000,
         "minimum": 1,
         "title": "Amount",
         "type": "integer"
@@ -26072,6 +26073,7 @@
         "description": "Its ISO 4217 code, such as USD.",
         "maxLength": 3,
         "minLength": 3,
+        "pattern": "^[A-Za-z]{3}$",
         "title": "Currency",
         "type": "string",
         "x-text": "code"
@@ -26145,7 +26147,7 @@
    "required_scopes": [
     "agent_access.enabled"
    ],
-   "summary": "Read the radar's filters, what the person browses on the Board: kinds of role, levels, places, worlds and the pay floor, with the revision a change names and the open roles they let through.",
+   "summary": "Read the radar's filters, what the person browses on the Board: kinds of role, levels, places and worlds, with the revision a change names and the open roles they let through. The pay floor is read and changed here too; it hides no role, and each role's pay is read against it.",
    "supports_dry_run": false,
    "tool_tiers": [
     "standard",
@@ -26223,6 +26225,7 @@
       "properties": {
        "amount": {
         "description": "The lowest yearly base pay worth a look, in whole units.",
+        "maximum": 100000000,
         "minimum": 1,
         "title": "Amount",
         "type": "integer"
@@ -26231,6 +26234,7 @@
         "description": "Its ISO 4217 code, such as USD.",
         "maxLength": 3,
         "minLength": 3,
+        "pattern": "^[A-Za-z]{3}$",
         "title": "Currency",
         "type": "string",
         "x-text": "code"
@@ -26369,6 +26373,23 @@
       ],
       "default": null,
       "description": "Where the person is and where they aim (vocabulary.list kind level_band); the Board holds every level between. Left out: as it is."
+     },
+     "levels": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 12,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The level bands the Board holds, exactly, when they are not one span. It takes the person's two level markers off, so prefer level. Not with level. Left out: as it is.",
+      "title": "Levels"
      },
      "pay_floor": {
       "anyOf": [
@@ -26600,6 +26621,7 @@
       "properties": {
        "amount": {
         "description": "The lowest yearly base pay worth a look, in whole units.",
+        "maximum": 100000000,
         "minimum": 1,
         "title": "Amount",
         "type": "integer"
@@ -26608,6 +26630,7 @@
         "description": "Its ISO 4217 code, such as USD.",
         "maxLength": 3,
         "minLength": 3,
+        "pattern": "^[A-Za-z]{3}$",
         "title": "Currency",
         "type": "string",
         "x-text": "code"

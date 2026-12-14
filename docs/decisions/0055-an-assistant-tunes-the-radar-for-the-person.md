@@ -3,8 +3,8 @@
 ## Context
 
 After first setup the radar's filters (the kinds of role, the level span, the
-places, the worlds and the pay floor) were the person's alone to change, in
-the app ([0045](0045-an-assistant-sets-the-radar-once-at-first-setup.md),
+places and the worlds) and the pay floor beside them were the person's alone
+to change, in the app ([0045](0045-an-assistant-sets-the-radar-once-at-first-setup.md),
 [0037](0037-top-picks-reads-its-own-scope.md)). A person who tells their
 assistant "show me Berlin too" or "nothing under 180k" then has to switch to
 the app and find the setting, though the assistant knows which setting it is
@@ -22,7 +22,7 @@ and on schedules they set up.
 - **An assistant changes the radar's filters for the person.**
   `radar.filters.patch` (`tracker/agents/operations/radar_filters.py`) adds and
   removes values per filter, moves the level span and sets or clears the pay
-  floor, when the person asked for that change or when the assistant judges a
+  floor (which hides no role: each role's pay is read against it), when the person asked for that change or when the assistant judges a
   change is the way to do what they asked. It asks nothing again. A task the
   person set up, a scheduled one included, may make it too: no `run` is
   refused.
@@ -30,9 +30,12 @@ and on schedules they set up.
   settings save itself (`write_board_scope`): the same normalisation, the same
   re-projection of each role's `in_scope`, the same promotion and the same
   follow-up after the commit, under first setup's lock, so a change and a
-  save by hand never interleave. Levels are the span between the person's two
-  level markers, as the screen sends them, so a level change moves the
-  markers.
+  save by hand never interleave; the pay floor's own save takes that lock
+  too. Levels are the span between the person's two level markers, as the
+  screen sends them, so a level change moves the markers. A Board without
+  markers holds the levels it saved, which need not be one span; exact
+  levels set them so, take the markers off, and are what the undo of a
+  change to such a Board answers.
 - **The safety net comes after, not before.** The change names the revision
   it read, a digest of every value it can touch, so a save by hand moves it
   with no stored counter; a change read before is refused, and the assistant

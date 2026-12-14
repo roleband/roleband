@@ -47,17 +47,19 @@ from tracker.agents.operations.descriptor import (
 from tracker.agents.operations.envelope import NextAction, OperationError
 from tracker.company_store import off_board_company_slugs
 from tracker.db.queries.jobs import open_in_scope_count_stmt
-from tracker.levels import LEVELS, UNSTATED_LEVEL
+from tracker.levels import UNSTATED_LEVEL
 from tracker.picks import scope as picks_store
 from tracker.picks.scope import PicksScope
 from tracker.schema import band_slug
 from tracker.scope import first_setup as first_setup_store
 from tracker.scope.axes import derive_stage_span
 from tracker.settings_store import (
+    PAY_FLOOR_MAX,
     clear_pay_floor,
     get_pay_floor,
     get_persona_profile,
     set_pay_floor,
+    set_persona_profile,
 )
 from tracker.taxonomy.domains import all_slugs as all_domain_slugs
 from tracker.taxonomy.locations import location_names
@@ -86,9 +88,12 @@ class LevelSpan(Shape):
 
 
 class RadarPayFloor(Shape):
-    amount: int = Field(ge=1, description="The lowest yearly base pay worth a look, in whole units.")
+    amount: int = Field(
+        ge=1, le=PAY_FLOOR_MAX, description="The lowest yearly base pay worth a look, in whole units.",
+    )
     currency: str = Field(
-        min_length=3, max_length=3, description="Its ISO 4217 code, such as USD.", json_schema_extra=_CODE,
+        min_length=3, max_length=3, pattern="^[A-Za-z]{3}$", description="Its ISO 4217 code, such as USD.",
+        json_schema_extra=_CODE,
     )
 
 
@@ -103,6 +108,7 @@ class RadarFilterValues(Shape):
     excepted_places: list[str] = Field(json_schema_extra=_CODE)
     domains: list[str] = Field(json_schema_extra=_CODE)
     excluded_domains: list[str] = Field(json_schema_extra=_CODE)
+    #: Hides no role: each role's pay is read against it.
     pay_floor: RadarPayFloor | None
 
 
@@ -128,6 +134,11 @@ class RadarFiltersPatchInput(Shape):
         default=None,
         description="Where the person is and where they aim (vocabulary.list kind level_band); the Board holds "
                     "every level between. Left out: as it is.",
+    )
+    levels: list[str] | None = Field(
+        default=None, max_length=12,
+        description="The level bands the Board holds, exactly, when they are not one span. It takes the person's "
+                    "two level markers off, so prefer level. Not with level. Left out: as it is.",
     )
     include_unstated_level: bool | None = Field(
         default=None, description="Whether a role that states no level passes. Left out: as it is.",
@@ -182,8 +193,9 @@ class RadarFiltersChange(Shape):
 RADAR_FILTERS_GET = OperationDescriptor(
     id="radar.filters.get",
     summary=(
-        "Read the radar's filters, what the person browses on the Board: kinds of role, levels, places, "
-        "worlds and the pay floor, with the revision a change names and the open roles they let through."
+        "Read the radar's filters, what the person browses on the Board: kinds of role, levels, places and "
+        "worlds, with the revision a change names and the open roles they let through. The pay floor is read "
+        "and changed here too; it hides no role, and each role's pay is read against it."
     ),
     input=NoInput,
     result=RadarFilters,
@@ -368,8 +380,23 @@ async def changed_radar(session: AsyncSession, current: Radar, params: RadarFilt
                   resolve=domains, every=None)
 
     stages, levels = current.stages, scope.levels
+    if params.level is not None and params.levels is not None:
+        raise OperationError(
+            "invalid_input", "Name the level span or the exact levels, not both.",
+            details={"field": "levels", "reason": "level_and_levels"},
+        )
+    band_words = await vocabulary.load(session, "level_band")
+    if params.levels is not None:
+        bands = vocabulary.resolve(band_words, params.levels, unknown)
+        if UNSTATED_LEVEL in bands:
+            raise OperationError(
+                "invalid_input", "Whether a role that states no level passes is include_unstated_level.",
+                details={"field": "levels", "reason": "unstated_is_no_marker"},
+            )
+        if not bands and not unknown:
+            _refuse_empty(["level"])
+        stages, levels = None, frozenset(bands)
     if params.level is not None:
-        band_words = await vocabulary.load(session, "level_band")
         marks = [band_words.value_of(params.level.now), band_words.value_of(params.level.aim)]
         unknown += [
             vocabulary.Unknown("level_band", value)
@@ -446,11 +473,6 @@ def board_request(radar: Radar) -> dict[str, Any]:
     return request
 
 
-def _span(levels: frozenset[str]) -> tuple[str, str] | None:
-    order = [level.slug for level in LEVELS if level.slug in levels]
-    return (order[0], order[-1]) if order else None
-
-
 def undo_of(before: Radar, after: Radar, revision: str) -> dict[str, Any]:
     """The arguments of the change that turns `after` back into `before`."""
     arguments: dict[str, Any] = {"if_revision": revision}
@@ -459,9 +481,12 @@ def undo_of(before: Radar, after: Radar, revision: str) -> dict[str, Any]:
         if key in roles:
             arguments[key] = roles[key]
     if before.stages != after.stages or before.scope.levels != after.scope.levels:
-        stages = before.stages or _span(before.scope.levels)
-        if stages is not None:
-            arguments["level"] = {"now": stages[0], "aim": stages[1]}
+        if before.stages is not None:
+            arguments["level"] = {"now": before.stages[0], "aim": before.stages[1]}
+        else:
+            # A Board without markers holds its bands as saved, not always one
+            # span: they come back exactly, and the markers come off again.
+            arguments["levels"] = sorted(before.scope.levels - {UNSTATED_LEVEL})
     if before.scope.include_unstated_level != after.scope.include_unstated_level:
         arguments["include_unstated_level"] = before.scope.include_unstated_level
     pairs = {
@@ -492,13 +517,22 @@ def setup_not_finished() -> OperationError:
     )
 
 
-async def _write(session: AsyncSession, radar: Radar, write_board: BoardWriter) -> Any:
-    """Save `radar` through the settings save; answers what the save promoted."""
+async def _write(session: AsyncSession, current: Radar, radar: Radar, write_board: BoardWriter) -> Any:
+    """Save `radar` through the settings save; answers what the save promoted.
+    The pay floor is written only when it changes, so a change of the other
+    filters never puts back a floor the person saved meanwhile."""
     _answer, promotion = await write_board(board_request(radar))
-    if radar.pay_floor is None:
-        await clear_pay_floor(session)
-    else:
-        await set_pay_floor(session, *radar.pay_floor)
+    if current.stages is not None and radar.stages is None:
+        # The settings save never takes the markers off; exact levels do.
+        profile = await get_persona_profile(session) or {}
+        await set_persona_profile(
+            session, {key: value for key, value in profile.items() if key not in ("experience_stage", "target_stage")},
+        )
+    if radar.pay_floor != current.pay_floor:
+        if radar.pay_floor is None:
+            await clear_pay_floor(session)
+        else:
+            await set_pay_floor(session, *radar.pay_floor)
     return promotion
 
 
@@ -533,7 +567,7 @@ async def patch(
         # no second normalisation to drift from it.
         savepoint = await session.begin_nested()
         try:
-            await _write(session, wanted, write_board)
+            await _write(session, current, wanted, write_board)
             after = await read(session)
             view = await view_of(session, after)
         finally:
@@ -542,7 +576,7 @@ async def patch(
             saved=False, changed=changed_filters(current, after), radar=view, before_open_roles=before_open,
             more_open_roles=view.open_roles - before_open, undo=None,
         )
-    outcome.promotion = await _write(session, wanted, write_board)
+    outcome.promotion = await _write(session, current, wanted, write_board)
     after = await read(session)
     view = await view_of(session, after)
     return RadarFiltersChange(
