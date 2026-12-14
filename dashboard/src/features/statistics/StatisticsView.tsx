@@ -1,4 +1,5 @@
 import { DemandView } from "./Demand";
+import { FunnelPanel } from "./FunnelPanel";
 import { SkillsView } from "./SkillsView";
 import { OverviewPanel } from "./OverviewPanel";
 import { CompensationPanel, PAY_PARAMS } from "./CompensationPanel";
@@ -58,14 +59,16 @@ const PERIODS: { win: string; days: number; label: string }[] = [
 const WINDOW_OPTIONS = PERIODS.map((p) => p.win) as [string, ...string[]];
 
 // The scope narrows every tab but Stock, whose public/private
-// split is per company already. Kept in `?side=` and `?family=` like the window.
+// split is per company already, and Pipeline, which counts the person's own
+// applications rather than the radar's roles. Kept in `?side=` and `?family=`
+// like the window.
 const SIDES = ["all", "yours", "other"] as const;
 const SIDE_OPTIONS = [
   { value: "all" as const, get label() { return insightsCommonAllCompanies(); } },
   { value: "yours" as const, get label() { return insightsYourCompanies(); } },
   { value: "other" as const, get label() { return insightsOtherCompanies(); } },
 ];
-const SCOPE_AWARE = new Set<string>(SUBTAB_SLUGS.filter((slug) => slug !== "trajectory"));
+const SCOPE_AWARE = new Set<string>(SUBTAB_SLUGS.filter((slug) => slug !== "trajectory" && slug !== "pipeline"));
 // Levels is reference data: the side picks whose ladders show, and no
 // discipline narrows a ladder.
 const DISCIPLINE_AWARE = new Set<string>([...SCOPE_AWARE].filter((slug) => slug !== "levels"));
@@ -251,6 +254,7 @@ export function StatisticsView() {
         {view === "levels" && <LevelsPanel scope={scope} onResetSide={() => setSide("all")} />}
         {view === "trajectory" && <StockTrajectoryPanel />}
         {view === "skills" && <SkillsView key={scopeKey} scope={scope} companies={companyOptions} />}
+        {view === "pipeline" && <FunnelPanel />}
       </div>
     </main>
   );

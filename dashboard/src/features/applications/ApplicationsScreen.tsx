@@ -9,7 +9,13 @@ import {
 import { useRememberedParams } from "../../routing/useRememberedParams";
 import { useTabRoute } from "../../routing/useTabRoute";
 import { TabBar } from "../../ui";
-import { shellNavPipeline, shellTabPipelineBoard, shellTabPipelineList, shellTabPipelineUpNext } from "../../copy/gen/shell";
+import {
+  shellNavPipeline,
+  shellTabPipelineBoard,
+  shellTabPipelineList,
+  shellTabPipelineUpNext,
+  shellTabPipelineWeek,
+} from "../../copy/gen/shell";
 import { applicationsMoved, applicationsMovedHidden, applicationsTabsLabel } from "../../copy/gen/applications";
 import { BoardView } from "./BoardView";
 import { ListView } from "./ListView";
@@ -20,15 +26,19 @@ import { columnOf } from "./board";
 import { columnName, readHiddenColumns } from "./columnView";
 import { UpNext } from "./UpNext";
 import { useBoardController } from "./useBoardController";
+import { WeekReview } from "./WeekReview";
 import "./applications.css";
 
-const PIPELINE_SLUGS = ["list", "board", "up-next"] as const;
+const PIPELINE_SLUGS = ["list", "board", "up-next", "week"] as const;
 type PipelineTab = (typeof PIPELINE_SLUGS)[number];
 const TAB_LABEL: Record<PipelineTab, () => string> = {
   list: shellTabPipelineList,
   board: shellTabPipelineBoard,
   "up-next": shellTabPipelineUpNext,
+  week: shellTabPipelineWeek,
 };
+/** The views with filters of their own, which come back on arrival. */
+const FILTERED: ReadonlySet<PipelineTab> = new Set(["list", "board", "up-next"]);
 const isApplication = (slug: string | undefined): slug is string => slug != null && /^\d+$/.test(slug);
 
 /** The application pipeline. A role opens as its posting, so an address
@@ -84,7 +94,7 @@ function PipelineView() {
     // its tools. The List keeps Radar's ledger margin for its compare beacon
     // inside its own frame (ListView).
     <main className="main app-main" data-design-system="app" data-view={tab}>
-      <ViewMemory key={tab} slug={tab} />
+      {FILTERED.has(tab) && <ViewMemory key={tab} slug={tab} />}
       <PageHeader title={shellNavPipeline()} offScreen />
       <div className="app-toolbar app-pipeline-toolbar" data-selection="chrome" ref={setRow}>
         <TabBar
@@ -117,6 +127,7 @@ function PipelineView() {
               actions={{ onFinishStep: board.finishStep, onSetOutcome: board.setOutcome }}
             />
           )}
+          {tab === "week" && <WeekReview resource={board.resource} now={now} />}
         </div>
       </PipelineRowContext.Provider>
     </main>

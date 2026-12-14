@@ -380,6 +380,16 @@
   },
   {
    "method": "GET",
+   "path": "/api/applications/funnel",
+   "response_schema": "ApplicationFunnelResponse"
+  },
+  {
+   "method": "GET",
+   "path": "/api/applications/week",
+   "response_schema": "ApplicationWeekResponse"
+  },
+  {
+   "method": "GET",
    "path": "/api/applications/{job_id}",
    "response_schema": "ApplicationDetailResponse"
   },

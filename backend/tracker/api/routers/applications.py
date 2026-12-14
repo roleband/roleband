@@ -14,6 +14,7 @@ from fastapi import APIRouter, Query
 from fastapi.responses import Response
 
 from tracker.agents import applications as reads
+from tracker.agents import pipeline_record
 from tracker.agents.pursuits import (
     CommentNotEditable,
     CommentWrite,
@@ -62,6 +63,7 @@ from tracker.api.schemas.applications import (
     ApplicationStepResponse,
     NotesVersionsResponse,
 )
+from tracker.api.schemas.pipeline_record import ApplicationFunnelResponse, ApplicationWeekResponse
 
 router = APIRouter()
 
@@ -86,6 +88,26 @@ async def calendar_ep(
     if end - start > reads.CALENDAR_SPAN_MAX:
         raise api_error(422, ErrorCode.INVALID_INPUT, f"a span covers at most {reads.CALENDAR_SPAN_MAX.days} days")
     return {"items": await reads.calendar(session, start=start, end=end)}
+
+
+@router.get("/api/applications/funnel", response_model=ApplicationFunnelResponse)
+async def funnel_ep(session: SessionDep) -> dict:
+    return await pipeline_record.read_funnel(session)
+
+
+@router.get("/api/applications/week", response_model=ApplicationWeekResponse)
+async def week_ep(
+    session: SessionDep,
+    start: Annotated[datetime, Query(description="The week's first instant, with its zone.")],
+    end: Annotated[datetime, Query(description="The instant the week stops before, with its zone.")],
+) -> dict:
+    if start.tzinfo is None or end.tzinfo is None:
+        raise api_error(422, ErrorCode.INVALID_INPUT, "start and end need a time zone")
+    if end <= start:
+        raise api_error(422, ErrorCode.INVALID_INPUT, "end must come after start")
+    if end - start > pipeline_record.WEEK_SPAN_MAX:
+        raise api_error(422, ErrorCode.INVALID_INPUT, "a week covers at most 7 days")
+    return await pipeline_record.week(session, start=start, end=end, now=datetime.now(UTC))
 
 
 @router.get("/api/applications/{job_id}", response_model=ApplicationDetailResponse)
