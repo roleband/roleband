@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, type PicksScopeInput, type PicksScopeResult, type PicksScopeView } from "../../api";
@@ -47,8 +47,15 @@ async function row() {
   return screen.findByRole("group", { name: msg("ai-top-picks-card-scope") });
 }
 
+/** Every timer the dialog has set, run now: a count the draft would ask for
+ *  has been asked once this returns. */
+const settle = () => act(() => vi.runOnlyPendingTimersAsync());
+
 async function editor() {
-  const user = userEvent.setup();
+  // Fake timers that still move on their own, so a test can run the count's
+  // wait out at once instead of sleeping past it.
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
   await user.click(within(await row()).getByRole("button", { name: msg("ai-top-picks-card-scope-edit") }));
   return { user, dialog: await screen.findByRole("dialog", { name: msg("ai-top-picks-card-scope") }) };
 }
@@ -61,7 +68,10 @@ beforeEach(() => {
   mocked.picksScope.mockResolvedValue(picksScopeFixture());
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe("TopPicksScopeRow: where the checks look", () => {
   it("lists each filter in words, with the open roles it lets through", async () => {
@@ -108,7 +118,7 @@ describe("TopPicksScopeRow: changing where the checks look", () => {
     expect(box(dialog, msg("taxonomy-band-senior"))).not.toBeChecked();
     expect(within(dialog).getByText(msg("taxonomy-place-silicon-valley"))).toBeInTheDocument();
     expect(save(dialog)).toBeDisabled();
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await settle();
     expect(mocked.changePicksScope).not.toHaveBeenCalled();
   });
 
@@ -205,7 +215,7 @@ describe("TopPicksScopeRow: changing where the checks look", () => {
 
     expect(within(dialog).getByText(msg("ai-top-picks-scope-empty", { filter: "places" }))).toBeInTheDocument();
     expect(save(dialog)).toBeDisabled();
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await settle();
     expect(mocked.changePicksScope).not.toHaveBeenCalled();
   });
 
@@ -220,7 +230,7 @@ describe("TopPicksScopeRow: changing where the checks look", () => {
     expect(save(dialog)).toBeDisabled();
   });
 
-  it("reloads the values when they changed elsewhere, and keeps the dialog open on them", async () => {
+  it("reloads the values when they changed elsewhere while counting, and keeps the dialog open on them", async () => {
     mocked.changePicksScope.mockRejectedValue(new ApiError("moved", 409, "picks-scope-moved", { current: 2 }));
     const moved = picksScopeFixture({ revision: 2, filters: { ...STORED.filters, levels: ["senior", "unstated"] } });
     const { user, dialog } = await editor();
@@ -232,6 +242,27 @@ describe("TopPicksScopeRow: changing where the checks look", () => {
     await waitFor(() => expect(box(dialog, msg("taxonomy-band-senior"))).toBeChecked());
     expect(box(dialog, msg("taxonomy-band-staff"))).not.toBeChecked();
     expect(box(dialog, msg("taxonomy-band-principal"))).not.toBeChecked();
+  });
+
+  it("reads the values again when they changed elsewhere before Save, and says so", async () => {
+    const wider = after({ counts: { ...STORED.counts, open_roles: 6 } });
+    mocked.changePicksScope.mockImplementation(async (change) => {
+      if (change.dry_run) return answer(wider);
+      throw new ApiError("moved", 409, "picks-scope-moved", { current: 2 });
+    });
+    const moved = picksScopeFixture({ revision: 2, filters: { ...STORED.filters, levels: ["senior", "unstated"] } });
+    const { user, dialog } = await editor();
+
+    await user.click(box(dialog, msg("taxonomy-band-staff")));
+    await within(dialog).findByText(msg("ai-top-picks-scope-counts", { count: 6, change: 2, direction: "more" }));
+    mocked.picksScope.mockResolvedValue(moved);
+    await user.click(save(dialog));
+
+    expect(mocked.changePicksScope).toHaveBeenLastCalledWith({ if_revision: 1, dry_run: false, add_levels: ["staff"] });
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(msg("error-picks-scope-moved"));
+    await waitFor(() => expect(box(dialog, msg("taxonomy-band-senior"))).toBeChecked());
+    expect(box(dialog, msg("taxonomy-band-staff"))).not.toBeChecked();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
   it("says why the engine refused a save, and keeps the draft", async () => {
