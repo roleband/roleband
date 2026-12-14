@@ -121,9 +121,9 @@ function Checklist({ interview, items, onPrepared }: {
           >
             <Icon name="check" size={12} />
           </Button>
-          {item.to
-            ? <RouterLink variant="link" to={item.to} className="app-ws-prep-words">{item.text}</RouterLink>
-            : <span className="app-ws-prep-words">{item.text}</span>}
+          <span className="app-ws-prep-words">
+            {item.to ? <RouterLink variant="link" to={item.to}>{item.text}</RouterLink> : item.text}
+          </span>
         </li>
       ))}
     </ul>
