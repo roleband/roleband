@@ -61,7 +61,7 @@ public sealed class OtherCopyTests
         var copy = new NativeCopy("en");
         var github = new OtherCopy("release", "RoleBand.RoleBand", "CN=RoleBand, O=RoleBand, DC=roleband, DC=com");
         var asked = new List<(string, string)>();
-        Assert.AreEqual("RoleBand from GitHub is also installed. Each copy keeps its own history, and the roleband command works in the one opened last.",
+        Assert.AreEqual("The GitHub copy is also installed. Each copy keeps its own history, and the roleband command works in the one opened last.",
                         OtherCopy.Notice(copy, github, (name, publisher) => { asked.Add((name, publisher)); return true; }));
         CollectionAssert.AreEqual(new[] { ("RoleBand.RoleBand", "CN=RoleBand, O=RoleBand, DC=roleband, DC=com") }, asked);
         Assert.IsNull(OtherCopy.Notice(copy, github, (_, _) => false));
