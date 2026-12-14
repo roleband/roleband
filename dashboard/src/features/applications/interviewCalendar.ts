@@ -5,12 +5,14 @@ import {
 } from "../../copy/gen/applications";
 import { companyName } from "../../format";
 import { positionPath } from "../../routing/paths";
-import { FORMAT_LABEL } from "./interviewWords";
+import { FORMAT_LABEL, type DatedRound } from "./interviewWords";
 
 /* One interview as a calendar file (RFC 5545), for the person's own calendar
  * app to import. It states no method: a method makes it a scheduling message
- * (RFC 5546), which needs an organiser the round does not have. The event's UID is the round's, so importing the file again
- * after the round moves updates the event instead of adding a second one.
+ * (RFC 5546), which needs an organiser the round does not have. The event's
+ * UID is the round's calendar name, kept for as long as the round exists, so
+ * importing the file again after the round moves updates the event instead
+ * of adding a second one. A round with no date yet has no event.
  * A round holds no length: a timed one is given an hour, which the person
  * changes in their calendar; an all-day one is that whole day. */
 
@@ -48,7 +50,8 @@ function folded(line: string): string {
 
 type Role = Pick<ApplicationCard, "job_id" | "company" | "title">;
 /** What a round needs to be a calendar event: the board's card holds as much. */
-type Round = Pick<ApplicationInterview, "id" | "label" | "scheduled_at" | "all_day" | "format" | "link">;
+export type CalendarRound = Pick<ApplicationInterview, "calendar_uid" | "label" | "scheduled_at" | "all_day" | "format" | "link">;
+type Round = DatedRound<CalendarRound>;
 
 /** The calendar file for one round of `role`, stamped at `now`; `origin` is
  *  where the app is served, for the link back to the role. */
@@ -70,7 +73,7 @@ export function interviewCalendar(interview: Round, role: Role, origin: string, 
     "PRODID:-//RoleBand//Interviews//EN",
     "CALSCALE:GREGORIAN",
     "BEGIN:VEVENT",
-    /* not copy */ `UID:interview-${interview.id}@roleband`,
+    `UID:${interview.calendar_uid}`,
     `DTSTAMP:${instant(now)}`,
     ...when,
     `SUMMARY:${escaped(applicationsInterviewCalendarTitle({ label: interview.label, company }))}`,
@@ -83,7 +86,7 @@ export function interviewCalendar(interview: Round, role: Role, origin: string, 
 }
 
 /** The file's name: the company and the round, in letters and digits. */
-export function interviewCalendarName(interview: Pick<Round, "label">, role: Pick<Role, "company">): string {
+export function interviewCalendarName(interview: Pick<CalendarRound, "label">, role: Pick<Role, "company">): string {
   const words = `${role.company} ${interview.label}`
     .normalize("NFKD")
     .toLowerCase()

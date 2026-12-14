@@ -21,6 +21,7 @@ import { useSectionLayout } from "./useSectionLayout";
 import { Block, SECTION_ABOUT, SECTION_LABEL, type BlockReorder } from "./WorkspaceBlock";
 import { type Outcome } from "./OutcomeAsk";
 import { Interviews } from "./WorkspaceInterviews";
+import type { PrepItem } from "./roundPrep";
 import { standsBeside, workspaceStage, type WorkspaceSection } from "./workspaceSections";
 
 /** The notes page. Its editor is a chunk of its own, asked for before the
@@ -98,6 +99,10 @@ export interface WorkspaceProps {
   onAddInterview: () => void;
   onEditInterview: (interview: ApplicationInterview, at?: "notes") => void;
   onOutcome: (interview: ApplicationInterview, outcome: Outcome) => void;
+  /** Keeps what a round's preparation has ticked. */
+  onPrepared: (interview: ApplicationInterview, prepared: string[]) => void;
+  /** What a round to come is prepared from; none, the rounds list no checklist. */
+  prep?: readonly PrepItem[];
   onAddComment: (body: string) => Promise<boolean>;
   onEditComment: (id: number, body: string) => Promise<boolean>;
   onDeleteComment: (id: number) => Promise<boolean>;
@@ -185,6 +190,8 @@ export function Workspace(props: WorkspaceProps) {
         onAdd={props.onAddInterview}
         onEdit={props.onEditInterview}
         onOutcome={props.onOutcome}
+        prep={props.prep ?? []}
+        onPrepared={props.onPrepared}
       />
     ),
     next: () => (

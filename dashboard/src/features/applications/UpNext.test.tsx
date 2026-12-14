@@ -45,7 +45,7 @@ const stripe = applicationCardFixture({
   title: "Principal Engineering Manager",
   company: "stripe",
   next_interview: {
-    id: 5, label: "Hiring manager", scheduled_at: new Date(2026, 10, 6, 14, 0).toISOString(),
+    id: 5, position: 5, calendar_uid: "interview-5@roleband", label: "Hiring manager", scheduled_at: new Date(2026, 10, 6, 14, 0).toISOString(),
     all_day: false, format: "video", link: null,
   },
 });
@@ -69,7 +69,7 @@ const awaiting = (job_id: number, id: number, label: string, day: number) =>
     stage: "interviewing",
     title: `${label} role`,
     awaiting_outcome: {
-      id, label, scheduled_at: new Date(2026, 10, day, 14, 0).toISOString(), all_day: false, format: null, link: null,
+      id, position: 1, calendar_uid: `interview-${id}@roleband`, label, scheduled_at: new Date(2026, 10, day, 14, 0).toISOString(), all_day: false, format: null, link: null,
     },
   });
 

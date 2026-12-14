@@ -623,7 +623,7 @@ describe("the cards and the tabs", () => {
     stored = [
       applicationCardFixture({ ...considering, steps: undefined, next_action: "Ask for an intro", next_action_due: new Date(now - 3 * 86_400_000).toISOString() }),
       { ...applied, next_interview: {
-        id: 5, label: "Hiring manager call", scheduled_at: new Date(now + 7 * 86_400_000).toISOString(), all_day: false, format: "video", link: null,
+        id: 5, position: 5, calendar_uid: "interview-5@roleband", label: "Hiring manager call", scheduled_at: new Date(now + 7 * 86_400_000).toISOString(), all_day: false, format: "video", link: null,
       } },
       rejected,
     ];
@@ -686,7 +686,7 @@ describe("the cards and the tabs", () => {
     const late = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 58);
     stored = [
       applicationCardFixture({ ...considering, steps: undefined, next_action: "Ask for an intro", next_action_due: new Date(Date.now() - 3 * 86_400_000).toISOString() }),
-      { ...applied, next_interview: { id: 5, label: "Hiring manager call", scheduled_at: late.toISOString(), all_day: false, format: "video", link: null } },
+      { ...applied, next_interview: { id: 5, position: 5, calendar_uid: "interview-5@roleband", label: "Hiring manager call", scheduled_at: late.toISOString(), all_day: false, format: "video", link: null } },
     ];
     const scrolled: Element[] = [];
     Element.prototype.scrollIntoView = vi.fn(function (this: Element) { scrolled.push(this); });
@@ -994,7 +994,7 @@ describe("the pipeline's empty states", () => {
 
 describe("the board's writes", () => {
   const step = stepFixture({ id: 12, text: "Ask for an intro", due: "2026-11-03T10:00:00Z" });
-  const round = { id: 5, label: "Hiring manager call", scheduled_at: "2026-11-02T10:00:00Z", all_day: false, format: "video" as const, link: null };
+  const round = { id: 5, position: 5, calendar_uid: "interview-5@roleband", label: "Hiring manager call", scheduled_at: "2026-11-02T10:00:00Z", all_day: false, format: "video" as const, link: null };
   // The board's writes chain on promises alone, with no timer: one turn of
   // the event loop runs every step they have queued.
   const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });

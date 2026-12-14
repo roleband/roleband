@@ -87,10 +87,23 @@ def _awaiting_outcome(now: datetime) -> Select[PursuitInterview]:
     )
 
 
+def _unscheduled_round() -> Select[PursuitInterview]:
+    """Each pursuit's first round in the sequence whose date is not known yet
+    and which has no outcome."""
+    return (
+        select(PursuitInterview)
+        .where(PursuitInterview.outcome.is_(None), PursuitInterview.scheduled_at.is_(None))
+        .ext(distinct_on(PursuitInterview.pursuit_id))
+        .order_by(PursuitInterview.pursuit_id, PursuitInterview.position)
+    )
+
+
 def card_interview(interview: PursuitInterview) -> dict[str, Any]:
     """A round as a card or a pursuit read names it."""
     return {
         "id": interview.id,
+        "position": interview.position,
+        "calendar_uid": interview.calendar_uid,
         "label": interview.label,
         "scheduled_at": interview.scheduled_at,
         "all_day": interview.all_day,
@@ -107,14 +120,21 @@ async def pursuit_marks(
     priority was ever chosen), for
     a read that is not the board's."""
     marks: dict[int, dict[str, Any]] = {
-        pid: {"next_interview": None, "awaiting_outcome": None, "priority_set": False, "steps": []}
+        pid: {
+            "next_interview": None, "awaiting_outcome": None, "unscheduled_round": None,
+            "priority_set": False, "steps": [],
+        }
         for pid in pursuit_ids
     }
     if not pursuit_ids:
         return marks
     for pid, steps in (await steps_of(session, pursuit_ids)).items():
         marks[pid]["steps"] = steps
-    for key, query in (("next_interview", _next_interview(now)), ("awaiting_outcome", _awaiting_outcome(now))):
+    for key, query in (
+        ("next_interview", _next_interview(now)),
+        ("awaiting_outcome", _awaiting_outcome(now)),
+        ("unscheduled_round", _unscheduled_round()),
+    ):
         for interview in (await session.scalars(query.where(PursuitInterview.pursuit_id.in_(pursuit_ids)))).all():
             marks[interview.pursuit_id][key] = card_interview(interview)
     chosen = await session.scalars(
@@ -168,6 +188,7 @@ async def board(session: AsyncSession, *, now: datetime, job_id: int | None = No
     )
     next_interview = aliased(PursuitInterview, _next_interview(now).subquery(), name="next_interview")
     awaiting = aliased(PursuitInterview, _awaiting_outcome(now).subquery(), name="awaiting")
+    unscheduled = aliased(PursuitInterview, _unscheduled_round().subquery(), name="unscheduled")
     interview_touched = (
         select(PursuitInterview.pursuit_id, func.max(PursuitInterview.updated_at).label("last_at"))
         .group_by(PursuitInterview.pursuit_id)
@@ -186,6 +207,7 @@ async def board(session: AsyncSession, *, now: datetime, job_id: int | None = No
             interview_touched.c.last_at.label("last_interview_at"),
             next_interview,
             awaiting,
+            unscheduled,
             priority_chosen(Pursuit.id).label("priority_set"),
         )
         .select_from(on_board)
@@ -197,6 +219,7 @@ async def board(session: AsyncSession, *, now: datetime, job_id: int | None = No
         .outerjoin(comments, comments.c.pursuit_id == Pursuit.id)
         .outerjoin(next_interview, next_interview.pursuit_id == Pursuit.id)
         .outerjoin(awaiting, awaiting.pursuit_id == Pursuit.id)
+        .outerjoin(unscheduled, unscheduled.pursuit_id == Pursuit.id)
         .outerjoin(interview_touched, interview_touched.c.pursuit_id == Pursuit.id)
         .where(or_(Favorite.id.is_not(None), Pursuit.stage != "saved"))
     )
@@ -239,6 +262,7 @@ async def board(session: AsyncSession, *, now: datetime, job_id: int | None = No
             "steps": steps[pursuit.id] if pursuit is not None else [],
             "next_interview": card_interview(row.next_interview) if row.next_interview is not None else None,
             "awaiting_outcome": card_interview(row.awaiting) if row.awaiting is not None else None,
+            "unscheduled_round": card_interview(row.unscheduled) if row.unscheduled is not None else None,
             "comment_count": row.comment_count,
             "stage_since": row.stage_since or row.starred_at,
             "last_activity_at": max(touched) if touched else None,
@@ -248,7 +272,8 @@ async def board(session: AsyncSession, *, now: datetime, job_id: int | None = No
 
 
 async def application(session: AsyncSession, job_id: int, *, now: datetime) -> dict | None:
-    """One application: its card, every interview, when it reached each stage,
+    """One application: its card, every interview in its place in the
+    sequence, when it reached each stage,
     the steps ticked done, which the card leaves out, and the CV kept with it.
 
     `None` when the role is not on the board."""
@@ -264,7 +289,7 @@ async def application(session: AsyncSession, job_id: int, *, now: datetime) -> d
         rows = await session.scalars(
             select(PursuitInterview)
             .where(PursuitInterview.pursuit_id == card["pursuit_id"])
-            .order_by(PursuitInterview.scheduled_at.desc(), PursuitInterview.id.desc())
+            .order_by(PursuitInterview.position)
         )
         interviews = [public_interview(i) for i in rows.all()]
         # The latest time the application entered each stage: a stage it left
@@ -469,8 +494,9 @@ async def calendar(session: AsyncSession, *, start: datetime, end: datetime) -> 
     application the board shows, soonest first.
 
     An interview stays on its day whatever its outcome, so a past week reads
-    as it ran; a cancelled one is left out. A step is on its day while it is
-    open; a ticked one leaves the calendar."""
+    as it ran; a cancelled one is left out, and one with no date yet is on no
+    day. A step is on its day while it is open; a ticked one leaves the
+    calendar."""
     interviews = await session.execute(
         select(PursuitInterview, Pursuit.job_id)
         .join(Pursuit, Pursuit.id == PursuitInterview.pursuit_id)

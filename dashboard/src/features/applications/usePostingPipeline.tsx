@@ -10,6 +10,7 @@ import type { RoleTab } from "./roleLink";
 import { usePostingApplication } from "./usePostingApplication";
 import { loadNotesEditor } from "./notesEditorChunk";
 import { usePostingWorkspace } from "./usePostingWorkspace";
+import { notesToStartFrom } from "./interviewWords";
 
 const InterviewDialog = lazy(() => import("./InterviewDialogLazy"));
 const PostingWorkspace = lazy(() => import("./PostingWorkspace"));
@@ -178,6 +179,7 @@ export function usePostingPipeline(
             onAddInterview={() => setAsking({ kind: "add" })}
             onEditInterview={(interview, at) => setAsking({ kind: "edit", interview, at })}
             onOutcome={actions.setOutcome}
+            onPrepared={actions.setPrepared}
             onAddComment={actions.addComment}
             onEditComment={actions.editComment}
             onDeleteComment={actions.deleteComment}
@@ -221,6 +223,7 @@ export function usePostingPipeline(
               moving={false}
               interview={asking.kind === "edit" ? asking.interview : undefined}
               startAt={asking.kind === "edit" ? asking.at : undefined}
+              startFrom={asking.kind === "edit" && detail ? notesToStartFrom(detail.interviews, asking.interview) : undefined}
               onCancel={() => setAsking(null)}
               onSubmit={submitInterview}
               onDelete={asking.kind === "edit"

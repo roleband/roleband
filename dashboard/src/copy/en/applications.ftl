@@ -155,8 +155,6 @@ applications-remove-failed = Couldn't remove { $title }. Try again.
 applications-interview-title = When is the interview?
 # kind=label note="Names the role an interview belongs to, above the form, when adding, editing or moving into Interviewing"
 applications-interview-for = { $title } at { $company }
-# kind=label note="The summary line before a day is picked"
-applications-interview-pick-day = Pick the day
 # kind=label same-as=applications-next-interview-meta note="The summary line: a day and a time"
 applications-interview-when-timed = { $date } · { $time }
 # kind=heading note="The summary line: a day with no time yet"
@@ -251,6 +249,22 @@ applications-interview-calendar-title = { $label } with { $company }
 applications-interview-delete-failed = Couldn't delete the interview. Try again.
 # kind=label note="Asked in the interview form's actions before an interview is deleted"
 applications-interview-delete-confirm = Delete this interview?
+
+## An application's rounds, in order, each with its own preparation
+# kind=label note="A round with no day yet, where its day and time would stand: the form's summary line, the round in the Workspace, its card"
+applications-round-no-date = No day yet
+# kind=label note="Before a round's name in the Workspace: its place among the role's rounds, 1 for the first"
+applications-round-place = Round { $place }
+# kind=aria note="Names the checklist under one round to come. $label is the round's name"
+applications-round-prep = Preparation for { $label }
+# kind=aria note="One item of a round's checklist, a toggle that is pressed once the item is prepared. $item is the item's words"
+applications-round-prep-tick = Prepared: { $item }
+# kind=label note="A checklist item for a skill the posting asks for: an example of the person's own work with it. $skill is the skill's name"
+applications-prep-skill = Your work with { $skill }
+# kind=label note="A checklist item: the role's comp band at the posting's level and place, as the role's page shows it. $band is that figure"
+applications-prep-pay = Comp band: { $band }
+# kind=link note="A checklist item that opens the company's page: what it does, its size, how it pays. $company is the employer"
+applications-prep-company = Read up on { $company }
 
 ## The pipeline's tabs
 # kind=aria
@@ -553,7 +567,7 @@ applications-ws-next-edit = Edit the next step: { $step }
 applications-ws-next-due = Due
 # kind=status note="In a next step's day field when the step has no day; the field opens a month to pick one"
 applications-ws-next-due-none = No day yet
-# kind=button note="Under the month a next step's day is picked from: takes the day off the step"
+# kind=button note="Under the month a next step's day is picked from, and in the interview form beside the zone: takes the day (and an interview's time) away"
 applications-ws-next-due-clear = Clear the day
 # kind=button note="In a next step's edit, takes the step off the list with nothing kept, for one added by mistake"
 applications-ws-next-remove = Remove
