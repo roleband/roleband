@@ -263,6 +263,7 @@ async def test_an_expiring_offer_rings_and_its_reminder_follows_a_changed_deadli
     [rung] = await _reminders(db_session)
     assert (rung.category, rung.priority, rung.job_id) == ("pursuit_due", "high", roles["northwind"])
     assert rung.meta["say"]["title"]["p"]["when"] == {"k": "notif-offer-expires-in", "p": {"days": 1}}
+    assert rung.meta["say"]["body"][0]["k"] == "notif-offer-expires-body"
     rung.read_at = datetime.now(UTC)
     await db_session.commit()
 
@@ -280,6 +281,9 @@ async def test_an_expiring_offer_rings_and_its_reminder_follows_a_changed_deadli
     await deadline(datetime.now(UTC) - timedelta(hours=3))
     [lapsed] = await _reminders(db_session)
     assert lapsed.meta["say"]["title"]["p"]["when"] == {"k": "notif-offer-expired", "p": {}}
+    # A lapsed offer cannot be accepted as it stands: its body asks, never offers to accept.
+    assert lapsed.meta["say"]["body"][0]["k"] == "notif-offer-expired-body"
+    assert "accept" not in lapsed.body.lower()
 
 
 async def test_an_offer_that_ends_its_application_or_is_removed_rings_no_more(api_client, db_session):
@@ -400,8 +404,18 @@ async def test_among_several_roles_the_upgrade_takes_the_one_at_offer(db_session
     assert (await db_session.get(Pursuit, offer.pursuit_id)).job_id == roles["northwind"]
 
 
-async def test_the_upgrade_leaves_an_offer_it_cannot_read_where_it_was(db_session):
-    unreadable = {"inputs": {"base": "lots"}, "answered": [], "started_from": None}
+@pytest.mark.parametrize("inputs", [
+    {"base": "lots"},
+    # Every term is there, but one holds what the offer's reader refuses.
+    {**CALCULATOR["inputs"], "vesting": [150, None]},
+    {**CALCULATOR["inputs"], "bonus_pct": 2000},
+    {**CALCULATOR["inputs"], "vehicle": "phantom"},
+    {**CALCULATOR["inputs"], "sign_on": [10_000]},
+    {**CALCULATOR["inputs"], "company": "Contoso Ltd"},
+    {**CALCULATOR["inputs"], "unknown": 1},
+])
+async def test_the_upgrade_leaves_an_offer_it_cannot_read_where_it_was(db_session, inputs):
+    unreadable = {"inputs": inputs, "answered": [], "started_from": None}
     await _move(db_session, unreadable)
 
     assert await _kept(db_session) == []

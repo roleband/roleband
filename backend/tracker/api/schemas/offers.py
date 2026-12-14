@@ -66,7 +66,8 @@ class ApplicationOfferWrite(Built):
     notes: str | None = Field(default=None, max_length=20_000, json_schema_extra=text("content"))
 
 
-# A partial write: a field left out keeps its value; a null clears it.
+# A partial write: a field left out keeps its value; a null clears it,
+# except `terms` and `currency`, which a null is refused for.
 class ApplicationOfferUpdate(Built):
     revision: Revision
     terms: OfferInputs | None = None

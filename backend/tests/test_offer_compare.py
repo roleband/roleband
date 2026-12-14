@@ -69,6 +69,21 @@ def test_a_back_loaded_schedule_counts_its_years_and_thirds_vest_the_whole_grant
     assert offer_figures(_terms(vesting=[33, 33, 33]), "USD", None).vesting_from == "you"
 
 
+def test_a_schedule_that_adds_to_more_than_the_grant_vests_the_grant_once():
+    # 50% a year for four years: the grant over four years, never twice it.
+    assert offer_figures(_terms(vesting=[50, 50, 50, 50]), "USD", None).equity == 100_000
+    assert offer_figures(_terms(vesting=[100, 100]), "USD", None).equity == 200_000
+
+
+def test_a_blank_bonus_or_grant_is_not_given_and_a_typed_zero_is_none():
+    blank_bonus = offer_figures(_terms(bonus_pct=None), "USD", None)
+    assert (blank_bonus.bonus, blank_bonus.total) == (None, None)
+    blank_grant = offer_figures(_terms(grant=None), "USD", None)
+    assert (blank_grant.equity, blank_grant.total) == (None, None)
+    nothing_more = offer_figures(_terms(bonus_pct=0, grant=0), "USD", None)
+    assert (nothing_more.bonus, nothing_more.equity, nothing_more.total) == (0, None, 200_000)
+
+
 def test_equity_in_a_private_company_follows_the_valuation_the_person_tests():
     terms = _terms(listed=False, grant_unit="shares", grant=10_000, price=None, vesting=[25, 25, 25, 25])
     tested = offer_figures(terms, "USD", {"unit": "per_share", "grant_at": 40, "test_at": 60, "share_count": None})
@@ -78,6 +93,10 @@ def test_equity_in_a_private_company_follows_the_valuation_the_person_tests():
     options = _terms(listed=False, vehicle="options", grant_unit="shares", grant=10_000, strike=20, price=None)
     priced = offer_figures(options, "USD", {"unit": "company", "grant_at": 4e9, "test_at": None, "share_count": 1e8})
     assert (priced.equity, priced.valued) == (50_000, "priced")
+
+    # A price typed with the offer, and no valuation kept: the grant's price.
+    typed = offer_figures(_terms(listed=False, grant_unit="shares", grant=10_000, price=40), "USD", None)
+    assert (typed.equity, typed.valued) == (100_000, "priced")
 
 
 @pytest.mark.parametrize(

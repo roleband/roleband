@@ -1,5 +1,5 @@
-"""An offer read against the pay measured for its role: one comparison for
-every reader, the dashboard and the assistant's command alike.
+"""An offer read against the pay measured for its role: the one comparison
+every reader of it calls (the Pipeline's, through `GET /api/offers`).
 
 Two kinds of evidence, never mixed: what the posting states (its band, as Job
 detail reads it) and what the shown source estimates for the role's level,
@@ -26,7 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.db.models import Job, PursuitOffer
-from tracker.enrich.shown_estimate import shown_estimate, shown_source
+from tracker.enrich.shown_estimate import shown_estimates, shown_source
 from tracker.pay_disclosure import band_stated, disclosure_known
 from tracker.pay_period import effective_period
 from tracker.plugins.registry import reader_providers
@@ -145,9 +145,10 @@ def _vesting(terms: OfferTerms) -> tuple[list[float], Literal["you", "assumed"]]
 
 def _vested_share(vesting: list[float]) -> float:
     """The share of the grant the schedule vests. A stated 33/33/33 means
-    thirds: a sum a rounding short of 100 vests the whole grant."""
+    thirds: a sum a rounding short of 100 vests the whole grant, and no
+    schedule vests more than it."""
     total = sum(vesting)
-    return 1.0 if 99 <= total < 100 else total / 100
+    return 1.0 if total >= 99 else total / 100
 
 
 def _per_share(price: float, terms: OfferTerms) -> float:
@@ -178,8 +179,11 @@ def _grant_value(
     )
     priced = kept.get("grant_at") if kept else None
     tested = kept.get("test_at") if kept and kept.get("test_at") is not None else priced
+    # A price typed with the offer is the grant's; only a kept valuation
+    # carries one the person tests.
+    entered = valuation is not None and valuation.get("test_at") is not None
     valued: Literal["entered", "priced"] | None = (
-        "entered" if kept and kept.get("test_at") is not None else "priced" if priced is not None else None
+        "entered" if entered else "priced" if priced is not None else None
     )
     if not in_shares:
         ratio = tested / priced if priced and tested else 1.0
@@ -204,10 +208,12 @@ def offer_figures(terms: OfferTerms, currency: str, valuation: dict | None) -> O
     years = max((i + 1 for i, share in enumerate(vesting) if share), default=OFFER_YEARS)
     equity = None if grant is None else grant * _vested_share(vesting) / years
     base = terms.base
-    bonus = None if base is None else base * (terms.bonus_pct or 0.0) / 100
+    bonus = None if base is None or terms.bonus_pct is None else base * terms.bonus_pct / 100
     has_grant = bool(terms.grant)
     total = None
-    if base is not None and bonus is not None and (equity is not None or not has_grant):
+    # A total needs every part stated: a blank bonus or grant is not given,
+    # while a 0 typed for either is none.
+    if base is not None and bonus is not None and terms.grant is not None and (equity is not None or not has_grant):
         total = base + bonus + (equity or 0.0)
     return OfferFigures(
         currency=currency,
@@ -342,12 +348,14 @@ async def compare_kept_offers(
     session: AsyncSession, offers: list[tuple[PursuitOffer, Job | None]]
 ) -> list[OfferComparison]:
     """Each kept offer against its role's evidence, in the order given. One
-    read of the source answering pay and of the valuations serves them all."""
+    read each of the source answering pay, its estimates and the valuations
+    serves them all."""
     if not offers:
         return []
     providers = await reader_providers(session)
     source = shown_source(providers)
     valuations = await read_valuations(session)
+    estimates = await shown_estimates(session, [job for _, job in offers if job is not None], providers)
     compared = []
     for offer, job in offers:
         terms = readable_terms(offer.terms)
@@ -356,7 +364,7 @@ async def compare_kept_offers(
             terms,
             offer.currency,
             job=job,
-            estimate=None if job is None else await shown_estimate(session, job, providers),
+            estimate=None if job is None else estimates[job.id],
             source=source,
             valuation=valuation if isinstance(valuation, dict) else None,
         ))

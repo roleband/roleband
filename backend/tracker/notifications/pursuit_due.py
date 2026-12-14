@@ -144,7 +144,7 @@ async def generate_pursuit_due_notifications(
 ) -> int:
     """Reconcile `pursuit_due` rows against the open steps now overdue, one row
     per step (`source_type` "step"), and the offers near their deadline
-    (`offer_expiry`).
+    (`source_type` "offer", `offer_expiry`).
 
     Callers: every run's finalization, every pursuit write (`_write_pursuit`,
     in the write's transaction, so ending a pursuit retracts its

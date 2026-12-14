@@ -43,8 +43,10 @@ def classify_offer_expiry(
     """The deadline of an offer the person holds: high, as a missed follow-up
     is, since a lapsed offer cannot be taken back."""
     left = expires_at - now
+    body = "notif-offer-expires-body"
     if left <= timedelta(0):
-        when = S.say("notif-offer-expired")
+        # A lapsed offer cannot be accepted as it stands; it can be asked about.
+        when, body = S.say("notif-offer-expired"), "notif-offer-expired-body"
     elif left < timedelta(days=1):
         when = S.say("notif-offer-expires-soon")
     else:
@@ -57,7 +59,7 @@ def classify_offer_expiry(
             "stage": stage,
             "say": _said(
                 S.say("notif-offer-expires", company=company_namer(names)(company), when=when),
-                S.say("notif-offer-expires-body", title=title, stage=stage),
+                S.say(body, title=title, stage=stage),
             ),
         },
     )

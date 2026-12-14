@@ -1,6 +1,6 @@
 offers-block = Oferta recibida
 
-offers-block-about = Las condiciones frente a la paga de este puesto, y tus notas
+offers-block-about = Las condiciones frente a la compensación de este puesto, y tus notas
 
 offers-none = Aún no hay ninguna oferta registrada.
 
@@ -21,6 +21,8 @@ offers-compare = Comparar con
 offers-compare-none = Ninguna otra oferta
 
 offers-stock-offer = Oferta en Acciones
+
+offers-compare-role = { $company } · { $title }
 
 offers-base = Base
 
@@ -53,7 +55,7 @@ offers-valued = { $valued ->
 }
 
 offers-expires-in = { $days ->
-    [0] Hoy
+    [0] En menos de un día
     [one] En { $days } día
     [many] En { $days } días
    *[other] En { $days } días
@@ -72,7 +74,7 @@ offers-estimated-by = { $source ->
    *[other] Por { $source }
 }
 
-offers-range-base = Rango del base
+offers-range-base = Rango del salario base
 
 offers-range-total = Rango del total
 
@@ -88,19 +90,19 @@ offers-middle = { $direction ->
    *[at] En el valor central
 }
 
-offers-stated-not-read = La paga de la oferta de empleo aún no se ha leído.
+offers-stated-not-read = El rango de la oferta de empleo aún no se ha leído.
 
-offers-stated-none = La oferta de empleo no indica la paga.
+offers-stated-none = La oferta de empleo no indica ningún rango.
 
-offers-stated-currency = La oferta de empleo indica la paga en { $currency } y esta oferta está en { $offer }, así que no se comparan.
+offers-stated-currency = El rango de la oferta de empleo está en { $currency } y esta oferta está en { $offer }, así que no se comparan.
 
 offers-stated-period = La oferta de empleo indica una tarifa, no una cifra anual, así que no se compara.
 
 offers-stated-basis = La oferta de empleo no dice si su rango es salario base o compensación total, así que no se compara.
 
 offers-stated-missing = { $figure ->
-    [total] Añade el base, el bono y las acciones de la oferta para compararla.
-   *[base] Añade el base de la oferta para compararla.
+    [total] Añade el salario base, el bono y las acciones de la oferta para compararla.
+   *[base] Añade el salario base de la oferta para compararla.
 }
 
 offers-estimated-none = Aún no hay estimación para este puesto.
@@ -109,15 +111,15 @@ offers-estimated-unplaced = El nivel de este puesto es una suposición, así que
 
 offers-estimated-currency = La estimación está en { $currency } y esta oferta está en { $offer }, así que no se comparan.
 
-offers-estimated-missing = Añade el base de la oferta para compararla.
+offers-estimated-missing = Añade el salario base de la oferta para compararla.
 
-offers-no-role = Esta oferta no pertenece a ningún puesto, así que no hay paga con la que compararla.
+offers-no-role = Esta oferta no pertenece a ningún puesto, así que no hay compensación con la que compararla.
 
 offers-notes = Notas de negociación
 
 offers-notes-hint = Lo que vas a pedir y las cifras que vas a citar.
 
-offers-notes-failed = Tus notas no se guardaron.
+offers-notes-failed = Tus notas no se guardaron. Inténtalo de nuevo.
 
 offers-remove = Quitar
 
@@ -173,10 +175,12 @@ offers-day-none = Sin día aún
 
 offers-figure-invalid = Un número, 0 o más
 
+offers-figure-most = Como máximo { $most }
+
 offers-currency-invalid = Tres letras, como USD
 
 offers-save = Guardar
 
 offers-cancel = Cancelar
 
-offers-save-failed = La oferta no se guardó.
+offers-save-failed = La oferta no se guardó. Inténtalo de nuevo.

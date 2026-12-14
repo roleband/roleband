@@ -171,7 +171,7 @@ error-nothing-to-send = There's no CV or letter waiting to be sent.
 error-draft-held = A newer one is ready to send. Discard it first to undo.
 # kind=error next=none note="An offer write that started from an offer changed elsewhere meanwhile, by the person's assistant or another window; the page reads it again"
 error-offer-moved = This offer was changed elsewhere since it was opened.
-# kind=error next=none note="The Stock tab's offer given to a role that has an offer already"
-error-offer-held = This role has an offer already.
+# kind=error note="The Stock tab's offer given to a role that has an offer already; the page reads again and shows that offer with its Remove control"
+error-offer-held = This role has an offer already. Remove it first, then try again.
 # kind=error next=none note="The Stock tab's offer was asked for after it was removed"
 error-offer-not-found = The Stock tab holds no offer anymore.

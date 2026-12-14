@@ -182,7 +182,7 @@ def cases() -> Iterator[tuple[str, ClassifiedNotif | None]]:
         "stripe", "Head of Product", "offer", datetime(2026, 10, 1, 9, tzinfo=UTC) + timedelta(hours=5), datetime(2026, 10, 1, 9, tzinfo=UTC), names=NAMES
     )
     yield "offer-expired", classify_offer_expiry(
-        "openai", "Research Manager", "accepted", datetime(2026, 10, 1, 9, tzinfo=UTC) - timedelta(hours=2), datetime(2026, 10, 1, 9, tzinfo=UTC), names=NAMES
+        "openai", "Research Manager", "offer", datetime(2026, 10, 1, 9, tzinfo=UTC) - timedelta(hours=2), datetime(2026, 10, 1, 9, tzinfo=UTC), names=NAMES
     )
 
     yield "coverage-unreachable", classify_coverage(_coverage())

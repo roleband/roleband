@@ -25,6 +25,7 @@ import {
   offersStatedNotRead,
   offersStatedPeriod,
   offersStockOffer,
+  offersCompareRole,
 } from "../../copy/gen/offers";
 
 type Stated = OfferComparison["stated"];
@@ -37,6 +38,11 @@ export const offerMoney = (amount: number | null | undefined, currency: string):
 /** The column head of an offer: its company, or the Stock tab's own. */
 export const offerName = (offer: KeptOffer): string =>
   offer.role ? companyName(offer.role.company) : offersStockOffer();
+
+/** An offer in the compare menu: its company and role, so two applications
+ *  at one company stay apart. */
+export const offerChoice = (offer: KeptOffer): string =>
+  offer.role ? offersCompareRole({ company: companyName(offer.role.company), title: offer.role.title }) : offersStockOffer();
 
 /** Why the stated band is not compared, or null when it is. */
 export function statedWhy(stated: Stated, offerCurrency: string): string | null {
@@ -108,8 +114,8 @@ export const bonusPct = (offer: KeptOffer): string | null =>
 
 const DAY = 24 * 60 * 60 * 1000;
 
-/** How long an offer has left, said as the bell says it: whole days, today,
- *  or expired. */
+/** How long an offer has left, said as the bell says it: whole days, within
+ *  a day, or expired. */
 export function deadlineLeft(expiresAt: string, now: Date): string {
   const left = new Date(expiresAt).getTime() - now.getTime();
   if (left <= 0) return offersExpired();

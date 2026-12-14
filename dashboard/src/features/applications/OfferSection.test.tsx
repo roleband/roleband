@@ -1,14 +1,17 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
+import { StrictMode } from "react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api, type KeptOffer } from "../../api";
 import { ApiError } from "../../api/transport";
 import { applicationCardFixture } from "../../test/fixtures";
 import { msg } from "../../test/msg";
+import { companyName } from "../../format";
 import { fmtMoney } from "../../money";
 import { ToastProvider } from "../../ui";
 import { OfferDialog, offerFrom } from "./OfferDialog";
 import { OfferSection } from "./OfferSection";
+import { deadlineLeft } from "./offerView";
 
 /* The Offer block at Offer: its figures, the pay the posting states and the
  * pay estimated for the role, each under its own heading; another offer
@@ -122,6 +125,38 @@ describe("OfferSection", () => {
     expect(screen.getByText(msg("offers-estimated-none"))).toBeInTheDocument();
   });
 
+  it("names each role in the compare menu, so two offers at one company stay apart", async () => {
+    const second = kept({ id: 3, revision: 1, role: { job_id: 303, company: "northwind", title: "Principal Product Manager", stage: "offer" } });
+    vi.mocked(api.offers).mockResolvedValue({ offers: [kept(), second, contoso] });
+    renderOffer();
+    const menu = await screen.findByRole("combobox", { name: msg("offers-compare") });
+    const labels = within(menu).getAllByRole("option").map((option) => option.textContent);
+
+    expect(labels).toContain(msg("offers-compare-role", { company: companyName("northwind"), title: "Principal Product Manager" }));
+    expect(labels).toContain(msg("offers-compare-role", { company: companyName("contoso"), title: "Group Product Manager" }));
+    expect(new Set(labels).size).toBe(labels.length);
+  });
+
+  it("opens Edit on the offer the notes save returned, so the form keeps the notes just typed", async () => {
+    let answer!: (value: { offer: KeptOffer }) => void;
+    vi.mocked(api.updateOffer).mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    vi.mocked(api.writeOffer).mockImplementation(async (_id, write) => ({ offer: kept({ revision: 5, notes: write.notes }) }));
+    renderOffer();
+    const notes = await screen.findByRole("textbox", { name: msg("offers-notes") });
+    await userEvent.clear(notes);
+    await userEvent.type(notes, "Ask for 15% more base");
+    // Clicking Edit leaves the notes: their save starts and is still under way.
+    await userEvent.click(screen.getByRole("button", { name: msg("offers-edit") }));
+    expect(api.updateOffer).toHaveBeenCalledWith(101, { revision: 3, notes: "Ask for 15% more base" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    answer({ offer: kept({ revision: 4, notes: "Ask for 15% more base" }) });
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: msg("offers-save") }));
+
+    expect(api.writeOffer).toHaveBeenCalledWith(101, expect.objectContaining({ revision: 4, notes: "Ask for 15% more base" }));
+  });
+
   it("saves the notes against the revision read, and reads the offer again when it moved", async () => {
     vi.mocked(api.updateOffer).mockRejectedValueOnce(new ApiError("moved", 409, "offer-moved", { current: 4, expected: 3 }));
     renderOffer();
@@ -195,6 +230,15 @@ describe("offerFrom", () => {
     expect(offerFrom({ ...fields, unit: "shares", price: "30" }, card, null)?.terms.price).toBe(30);
   });
 
+  it("sends nothing while a figure is more than the offer holds", () => {
+    expect(offerFrom({ ...fields, bonus: "1001" }, card, null)).toBeNull();
+    expect(offerFrom({ ...fields, vesting: ["101", "", "", ""] }, card, null)).toBeNull();
+    expect(offerFrom({ ...fields, base: "10000000000000" }, card, null)).toBeNull();
+    // The most each holds is still taken.
+    const most = offerFrom({ ...fields, bonus: "1000", vesting: ["100", "", "", ""], base: "9999999999999" }, card, null);
+    expect([most?.terms.bonus_pct, most?.terms.vesting, most?.terms.base]).toEqual([1000, [100], 9_999_999_999_999]);
+  });
+
   it("names the revision of the offer it edits and keeps its notes", () => {
     const sent = offerFrom(fields, card, kept())!;
     expect(sent.revision).toBe(3);
@@ -218,5 +262,43 @@ describe("OfferDialog", () => {
     expect(base).toHaveAccessibleDescription(msg("offers-figure-invalid"));
     // A figure that reads is told nothing.
     expect(screen.getByRole("textbox", { name: msg("offers-field-bonus") })).not.toHaveAttribute("aria-describedby");
+  });
+
+  it("says the most a bonus or a year of vesting holds when one is over it", async () => {
+    const onSubmit = vi.fn(async () => true);
+    render(<ToastProvider><OfferDialog card={card} offer={null} onCancel={vi.fn()} onSubmit={onSubmit} /></ToastProvider>);
+    const bonus = screen.getByRole("textbox", { name: msg("offers-field-bonus") });
+    await userEvent.type(bonus, "1500");
+    await userEvent.type(screen.getByRole("textbox", { name: msg("offers-field-vesting-year", { year: 1 }) }), "120");
+    await userEvent.click(screen.getByRole("button", { name: msg("offers-save") }));
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(bonus).toHaveAccessibleDescription(msg("offers-figure-most", { most: "1,000" }));
+    expect(screen.getByText(msg("offers-figure-most", { most: "100" }))).toBeVisible();
+  });
+
+  it("says a refused save and frees Save again, under StrictMode as in the app", async () => {
+    const onSubmit = vi.fn(async () => false);
+    render(
+      <StrictMode>
+        <ToastProvider><OfferDialog card={card} offer={kept()} onCancel={vi.fn()} onSubmit={onSubmit} /></ToastProvider>
+      </StrictMode>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: msg("offers-save") }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(msg("offers-save-failed"));
+    expect(screen.getByRole("button", { name: msg("offers-save") })).not.toHaveAttribute("aria-busy");
+  });
+});
+
+describe("deadlineLeft", () => {
+  const now = new Date("2026-11-21T12:00:00Z");
+
+  it("says what the bell says: days left, within a day, or expired", () => {
+    expect(deadlineLeft("2026-11-24T13:00:00Z", now)).toBe(msg("offers-expires-in", { days: 3 }));
+    // Five hours left may fall tomorrow morning: it is within a day, never "today".
+    expect(deadlineLeft("2026-11-21T17:00:00Z", now)).toBe(msg("offers-expires-in", { days: 0 }));
+    expect(msg("offers-expires-in", { days: 0 })).toBe("Within a day");
+    expect(deadlineLeft("2026-11-21T11:00:00Z", now)).toBe(msg("offers-expired"));
   });
 });

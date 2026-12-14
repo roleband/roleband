@@ -605,14 +605,14 @@
   "title": "Offer from Stripe · expires within a day"
  },
  {
-  "body": "Research Manager (accepted): accept, negotiate or ask for more time",
+  "body": "Research Manager (offer): ask whether the offer still stands",
   "case": "offer-expired",
   "say": {
    "body": [
     {
-     "k": "notif-offer-expires-body",
+     "k": "notif-offer-expired-body",
      "p": {
-      "stage": "accepted",
+      "stage": "offer",
       "title": "Research Manager"
      }
     }

@@ -6,7 +6,7 @@
 # kind=heading
 offers-block = Offer
 # kind=tooltip note="What the Offer block holds, under its name in the Workspace's add menu"
-offers-block-about = The terms against this role's pay, and your notes
+offers-block-about = The terms against this role's compensation, and your notes
 # kind=empty note="The Offer block while the role has no offer recorded"
 offers-none = No offer recorded yet.
 # kind=button
@@ -27,6 +27,8 @@ offers-compare = Compare with
 offers-compare-none = No other offer
 # kind=label note="An offer in the compare menu or a column head: the Stock tab's own offer, which belongs to no role"
 offers-stock-offer = Stock tab offer
+# kind=label note="An application's offer in the compare menu: its company, then the role's title"
+offers-compare-role = { $company } · { $title }
 
 ## The figures, one row each; a column per offer
 # kind=label
@@ -61,7 +63,7 @@ offers-valued = { $valued ->
 }
 # kind=status note="An offer's deadline still ahead; $days is how many whole days are left"
 offers-expires-in = { $days ->
-    [0] Today
+    [0] Within a day
     [one] In { $days } day
    *[other] In { $days } days
 }
@@ -97,16 +99,16 @@ offers-middle = { $direction ->
    *[at] At the middle
 }
 # kind=sentence
-offers-stated-not-read = The posting's pay hasn't been read yet.
+offers-stated-not-read = The posting's range hasn't been read yet.
 # kind=sentence
-offers-stated-none = The posting states no pay.
+offers-stated-none = The posting gives no range.
 # kind=sentence note="$currency is the posting's currency, $offer the offer's"
-offers-stated-currency = The posting states pay in { $currency } and this offer is in { $offer }, so they aren't compared.
+offers-stated-currency = The posting's range is in { $currency } and this offer is in { $offer }, so they aren't compared.
 # kind=sentence
 offers-stated-period = The posting states a rate, not a yearly figure, so it isn't compared.
 # kind=sentence
-offers-stated-basis = The posting doesn't say whether its band is base salary or total compensation, so it isn't compared.
-# kind=sentence note="The offer lacks the figure the posting's band is compared with"
+offers-stated-basis = The posting doesn't say whether its range is base salary or total compensation, so it isn't compared.
+# kind=sentence note="The offer lacks the figure the posting's range is compared with"
 offers-stated-missing = { $figure ->
     [total] Add the offer's base, bonus and equity to compare it.
    *[base] Add the offer's base to compare it.
@@ -120,15 +122,15 @@ offers-estimated-currency = The estimate is in { $currency } and this offer is i
 # kind=sentence
 offers-estimated-missing = Add the offer's base to compare it.
 # kind=sentence note="In the column of the Stock tab's offer, which belongs to no role"
-offers-no-role = This offer belongs to no role, so there's no pay to read it against.
+offers-no-role = This offer belongs to no role, so there's no compensation to read it against.
 
 ## Negotiation notes
 # kind=label
 offers-notes = Negotiation notes
 # kind=sentence note="The notes field's hint while it is empty"
 offers-notes-hint = What you'll ask for, and the figures you'll cite.
-# kind=error next=none note="A notes save the engine refused; the notes stay as typed"
-offers-notes-failed = Your notes weren't saved.
+# kind=error note="A notes save the engine refused; the notes stay as typed, and leaving the field saves them again"
+offers-notes-failed = Your notes weren't saved. Try again.
 
 ## Removing the offer
 # kind=button
@@ -187,11 +189,13 @@ offers-field-expires = Decide by
 offers-day-none = No day yet
 # kind=status note="Under a figure that is not a number of 0 or more"
 offers-figure-invalid = A number, 0 or more
+# kind=status note="Under a figure above the most the offer holds: a bonus over 1,000%, a year vesting over 100%"
+offers-figure-most = At most { $most }
 # kind=status note="Under a currency that is not three letters"
 offers-currency-invalid = Three letters, such as USD
 # kind=button
 offers-save = Save
 # kind=button
 offers-cancel = Cancel
-# kind=error next=none note="A save of the offer the engine refused or did not answer; the form stays open with what was typed"
-offers-save-failed = The offer wasn't saved.
+# kind=error note="A save of the offer the engine refused or did not answer; the form stays open with what was typed"
+offers-save-failed = The offer wasn't saved. Try again.

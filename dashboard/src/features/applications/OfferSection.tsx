@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { api, type ApplicationCard, type KeptOffer, type OfferWrite } from "../../api";
 import { errorText } from "../../api/errorText";
 import { calendarDay, date as formatDate } from "../../copy/format";
@@ -46,6 +46,7 @@ import {
   equityMissing,
   estimatedWhy,
   offerMoney,
+  offerChoice,
   offerName,
   placement,
   rangeText,
@@ -234,7 +235,7 @@ export function OfferSection({ card, now }: { card: ApplicationCard; now: Date }
     }
   };
 
-  const saveNotes = async () => {
+  const writeNotes = async () => {
     if (!mine || notes == null || notes === (mine.notes ?? "")) return;
     try {
       const { offer } = await api.updateOffer(card.job_id, { revision: mine.revision, notes: notes || null });
@@ -244,6 +245,17 @@ export function OfferSection({ card, now }: { card: ApplicationCard; now: Date }
     } catch (error) {
       await failedWith(error, offersNotesFailed());
     }
+  };
+  // Leaving the notes for Edit starts their save on blur; the form opens on
+  // the offer that save returns, or it would send the notes it read before.
+  const notesSave = useRef<Promise<void>>(Promise.resolve());
+  const saveNotes = () => {
+    notesSave.current = writeNotes();
+    return notesSave.current;
+  };
+  const edit = async () => {
+    await notesSave.current;
+    setEditing(true);
   };
 
   const remove = async () => {
@@ -298,7 +310,7 @@ export function OfferSection({ card, now }: { card: ApplicationCard; now: Date }
                   onChange={setBeside}
                   options={[
                     { value: "", label: offersCompareNone() },
-                    ...others.map((o) => ({ value: String(o.id), label: offerName(o) })),
+                    ...others.map((o) => ({ value: String(o.id), label: offerChoice(o) })),
                   ]}
                 />
               </label>
@@ -313,7 +325,7 @@ export function OfferSection({ card, now }: { card: ApplicationCard; now: Date }
             ) : (
               <>
                 <Button size="sm" variant="ghost" onClick={() => setRemoving(true)}>{offersRemove()}</Button>
-                <Button size="sm" onClick={() => setEditing(true)}>{offersEdit()}</Button>
+                <Button size="sm" onClick={() => void edit()}>{offersEdit()}</Button>
               </>
             )}
           </div>

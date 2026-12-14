@@ -36,7 +36,7 @@ MAX_VALUATIONS = 200
 VALUATIONS_LOCK_KEY = 91251
 #: The two-int lock namespace for the writes to one application's offer, keyed
 #: by pursuit id; the calculator's own offer takes key 0.
-OFFER_LOCK_NAMESPACE = 91252
+OFFER_LOCK_NAMESPACE = 91257
 
 #: A figure in the offer's currency, or a count of shares.
 OfferFigure = Annotated[float, Field(ge=0, lt=1e13, allow_inf_nan=False)]

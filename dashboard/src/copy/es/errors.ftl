@@ -84,7 +84,7 @@ error-notes-moved = Estas notas se cambiaron en otro lugar desde que se abrieron
 
 error-offer-moved = Esta oferta se cambió en otro lugar desde que se abrió.
 
-error-offer-held = Este puesto ya tiene una oferta.
+error-offer-held = Este puesto ya tiene una oferta. Quítala primero e inténtalo de nuevo.
 
 error-offer-not-found = La pestaña Acciones ya no guarda ninguna oferta.
 

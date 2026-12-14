@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useId, useRef, useState } from "react";
 import type { ApplicationCard, KeptOffer, OfferWrite } from "../../api";
-import { numberInput, parseNumber } from "../../copy/format";
+import { number, numberInput, parseNumber } from "../../copy/format";
 import { companyName } from "../../format";
 import { Button, Dialog, Select, Switch } from "../../ui";
 import "../../design/materials/register-material.css";
@@ -27,6 +27,7 @@ import {
   offersFieldVesting,
   offersFieldVestingYear,
   offersFigureInvalid,
+  offersFigureMost,
   offersSave,
   offersSaveFailed,
   offersUnitMoney,
@@ -80,11 +81,18 @@ function fieldsOf(offer: KeptOffer | null): Fields {
   };
 }
 
-/** A typed figure: null when blank, NaN when it is not a number of 0 or more. */
-function figure(text: string): number | null {
+/** The most each kind of figure holds, as the engine keeps them: a sum
+ *  below 10^13, a bonus up to 1,000% of base, a year vesting up to 100%. */
+export const MOST = { money: 1e13, bonus: 1000, vesting: 100 } as const;
+type Kind = keyof typeof MOST;
+const fits = (value: number, kind: Kind): boolean => (kind === "money" ? value < MOST.money : value <= MOST[kind]);
+
+/** A typed figure: null when blank, NaN when it is not a number of 0 or more
+ *  that the offer holds. */
+function figure(text: string, kind: Kind = "money"): number | null {
   if (!text.trim()) return null;
   const value = parseNumber(text);
-  return Number.isFinite(value) && value >= 0 ? value : Number.NaN;
+  return Number.isFinite(value) && value >= 0 && fits(value, kind) ? value : Number.NaN;
 }
 
 /** A share price is asked for shares, and for options to weigh their strike
@@ -104,14 +112,14 @@ function endOfDay(day: string): string {
 export function offerFrom(fields: Fields, card: ApplicationCard, offer: KeptOffer | null): OfferWrite | null {
   const numbers = {
     base: figure(fields.base),
-    bonus: figure(fields.bonus),
+    bonus: figure(fields.bonus, "bonus"),
     first: figure(fields.signOn[0]),
     second: figure(fields.signOn[1]),
     grant: figure(fields.grant),
     strike: fields.vehicle === "options" ? figure(fields.strike) : null,
     price: priceApplies(fields) ? figure(fields.price) : null,
   };
-  const vesting = fields.vesting.map(figure);
+  const vesting = fields.vesting.map((year) => figure(year, "vesting"));
   if ([...Object.values(numbers), ...vesting].some((value) => Number.isNaN(value))) return null;
   if (!/^[A-Z]{3}$/.test(fields.currency.trim().toUpperCase())) return null;
   // Trailing empty years are not part of the schedule; none at all is none.
@@ -158,17 +166,27 @@ export function OfferDialog({ card, offer, onCancel, onSubmit }: OfferDialogProp
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const open = useRef(true);
-  useEffect(() => () => {
-    open.current = false;
+  useEffect(() => {
+    // Set again on mount: StrictMode runs the cleanup once before the form is used.
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
   }, []);
   const ids = { start: useId(), expires: useId(), vesting: useId(), invalid: useId() };
   const invalidId = (field: string) => `${ids.invalid}-${field}`;
   const title = offer ? offersDialogEdit() : offersDialogNew();
   const set = <K extends keyof Fields>(key: K, value: Fields[K]) => setFields((was) => ({ ...was, [key]: value }));
 
-  const bad = (text: string) => tried && Number.isNaN(figure(text));
-  const invalid = (field: string) => (
-    <p id={invalidId(field)} className="app-interview-error">{offersFigureInvalid()}</p>
+  const bad = (text: string, kind: Kind = "money") => tried && Number.isNaN(figure(text, kind));
+  /** Why a figure is refused: too large for what it is, or not a number. */
+  const why = (text: string, kind: Kind) => {
+    const value = parseNumber(text);
+    if (!Number.isFinite(value) || value < 0) return offersFigureInvalid();
+    return offersFigureMost({ most: number(kind === "money" ? MOST.money - 1 : MOST[kind]) });
+  };
+  const invalid = (field: string, text: string, kind: Kind = "money") => (
+    <p id={invalidId(field)} className="app-interview-error">{why(text, kind)}</p>
   );
   const badCurrency = tried && !/^[A-Z]{3}$/.test(fields.currency.trim().toUpperCase());
 
@@ -186,20 +204,23 @@ export function OfferDialog({ card, offer, onCancel, onSubmit }: OfferDialogProp
     setFailed(true);
   };
 
-  const money = (key: "base" | "grant" | "price" | "strike" | "bonus", label: string) => (
+  const money = (key: "base" | "grant" | "price" | "strike" | "bonus", label: string) => {
+    const kind: Kind = key === "bonus" ? "bonus" : "money";
+    return (
     <div className="app-interview-field app-offer-field">
       <label htmlFor={`app-offer-${key}`}>{label}</label>
       <input
         id={`app-offer-${key}`}
         inputMode="decimal"
         value={fields[key]}
-        aria-invalid={bad(fields[key]) || undefined}
-        aria-describedby={bad(fields[key]) ? invalidId(key) : undefined}
+        aria-invalid={bad(fields[key], kind) || undefined}
+        aria-describedby={bad(fields[key], kind) ? invalidId(key) : undefined}
         onChange={(event) => set(key, event.target.value)}
       />
-      {bad(fields[key]) && invalid(key)}
+      {bad(fields[key], kind) && invalid(key, fields[key], kind)}
     </div>
-  );
+    );
+  };
 
   return (
     <Dialog isOpen onClose={onCancel} label={title} width={560} className="app-overlay app-interview-dialog app-offer-dialog">
@@ -242,7 +263,7 @@ export function OfferDialog({ card, offer, onCancel, onSubmit }: OfferDialogProp
                     set("signOn", signOn);
                   }}
                 />
-                {bad(fields.signOn[year]) && invalid(`sign-on-${year}`)}
+                {bad(fields.signOn[year]) && invalid(`sign-on-${year}`, fields.signOn[year])}
               </div>
             ))}
           </div>
@@ -292,8 +313,8 @@ export function OfferDialog({ card, offer, onCancel, onSubmit }: OfferDialogProp
                   inputMode="decimal"
                   aria-label={offersFieldVestingYear({ year: year + 1 })}
                   value={fields.vesting[year]}
-                  aria-invalid={bad(fields.vesting[year]) || undefined}
-                  aria-describedby={bad(fields.vesting[year]) ? invalidId("vesting") : undefined}
+                  aria-invalid={bad(fields.vesting[year], "vesting") || undefined}
+                  aria-describedby={bad(fields.vesting[year], "vesting") ? invalidId("vesting") : undefined}
                   onChange={(event) => {
                     const vesting: Fields["vesting"] = [...fields.vesting];
                     vesting[year] = event.target.value;
@@ -302,7 +323,10 @@ export function OfferDialog({ card, offer, onCancel, onSubmit }: OfferDialogProp
                 />
               ))}
             </div>
-            {fields.vesting.some(bad) && invalid("vesting")}
+            {(() => {
+              const refused = fields.vesting.find((year) => bad(year, "vesting"));
+              return refused !== undefined && invalid("vesting", refused, "vesting");
+            })()}
           </fieldset>
 
           <div className="app-offer-row app-offer-days">

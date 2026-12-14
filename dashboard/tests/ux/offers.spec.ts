@@ -126,5 +126,7 @@ test("a private grant with no valuation says what it needs, and the total is not
   // The estimate's base is still compared; its total range stands unplaced.
   const estimated = table.locator('tbody[data-kind="estimated"]');
   await expect(row(estimated, msg("offers-range-base"))).toContainText(msg("offers-position", { position: "within" }));
-  await expect(row(estimated, msg("offers-range-total"))).not.toContainText(msg("offers-position", { position: "below" }));
+  for (const position of ["below", "within", "above"]) {
+    await expect(row(estimated, msg("offers-range-total"))).not.toContainText(msg("offers-position", { position }));
+  }
 });

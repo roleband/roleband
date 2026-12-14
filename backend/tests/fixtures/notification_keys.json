@@ -133,6 +133,10 @@
  ],
  "notif-no-next-action": [],
  "notif-offer-expired": [],
+ "notif-offer-expired-body": [
+  "stage",
+  "title"
+ ],
  "notif-offer-expires": [
   "company",
   "when"

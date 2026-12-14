@@ -22,6 +22,8 @@ offers-compare-none = 不对比
 
 offers-stock-offer = 股权页录用通知
 
+offers-compare-role = { $company } · { $title }
+
 offers-base = 基本工资
 
 offers-bonus = 目标奖金
@@ -53,7 +55,7 @@ offers-valued = { $valued ->
 }
 
 offers-expires-in = { $days ->
-    [0] 今天
+    [0] 一天内
    *[other] { $days } 天后
 }
 
@@ -86,11 +88,11 @@ offers-middle = { $direction ->
    *[at] 正好在中间值
 }
 
-offers-stated-not-read = 还没有读取招聘信息中的薪酬。
+offers-stated-not-read = 还没有读取招聘信息中的薪酬范围。
 
-offers-stated-none = 招聘信息没有写明薪酬。
+offers-stated-none = 招聘信息没有写明薪酬范围。
 
-offers-stated-currency = 招聘信息以 { $currency } 写明薪酬，而这份录用通知用的是 { $offer }，因此不作比较。
+offers-stated-currency = 招聘信息的薪酬范围以 { $currency } 计，而这份录用通知用的是 { $offer }，因此不作比较。
 
 offers-stated-period = 招聘信息写明的是费率而非年度数字，因此不作比较。
 
@@ -115,7 +117,7 @@ offers-notes = 谈判笔记
 
 offers-notes-hint = 你打算争取什么，以及要引用的数字。
 
-offers-notes-failed = 你的笔记没有保存。
+offers-notes-failed = 你的笔记没有保存。请重试。
 
 offers-remove = 移除
 
@@ -171,10 +173,12 @@ offers-day-none = 尚未选择日期
 
 offers-figure-invalid = 0 或以上的数字
 
+offers-figure-most = 最多 { $most }
+
 offers-currency-invalid = 三个字母，例如 USD
 
 offers-save = 保存
 
 offers-cancel = 取消
 
-offers-save-failed = 录用通知没有保存。
+offers-save-failed = 录用通知没有保存。请重试。

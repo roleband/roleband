@@ -9,6 +9,8 @@ Private-company valuations stay in `app_settings`: they are per company.
 """
 
 import json
+import math
+import re
 from datetime import UTC, datetime
 
 import sqlalchemy as sa
@@ -84,16 +86,46 @@ def _move_kept_offer(bind) -> None:
 
 
 def _readable(stored: object) -> dict | None:
-    """The kept offer when its outline is the one the table takes; the figures
-    themselves are checked by the shape that reads the row."""
+    """The kept offer when the table's reader (`user_profile.offer.OfferTerms`)
+    can read every term of it. A migration keeps its own copy of those rules:
+    the app's shape may change after this revision, the moved row may not."""
     if not isinstance(stored, dict):
         return None
     inputs, answered, origin = stored.get("inputs"), stored.get("answered", []), stored.get("started_from")
-    if not isinstance(inputs, dict) or not _TERMS <= set(inputs) or not isinstance(answered, list):
+    if not _terms_readable(inputs) or not isinstance(answered, list):
         return None
     if origin is not None and not (isinstance(origin, dict) and isinstance(origin.get("company"), str)):
         return None
     return {**stored, "answered": answered, "started_from": origin}
+
+
+def _number(value: object, top: float, *, below: bool = False) -> bool:
+    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+        return False
+    return 0 <= value and (value < top if below else value <= top)
+
+
+def _figure(value: object) -> bool:
+    return value is None or _number(value, 1e13, below=True)
+
+
+def _terms_readable(inputs: object) -> bool:
+    if not isinstance(inputs, dict) or set(inputs) != _TERMS:
+        return False
+    company, vesting, sign_on, bonus = inputs["company"], inputs["vesting"], inputs["sign_on"], inputs["bonus_pct"]
+    return (
+        isinstance(company, str) and len(company) <= 120 and re.fullmatch(r"(|[a-z0-9][a-z0-9-]*)", company) is not None
+        and isinstance(inputs["listed"], bool)
+        and all(_figure(inputs[key]) for key in ("base", "grant", "strike", "price"))
+        and (bonus is None or _number(bonus, 1000))
+        and inputs["vehicle"] in ("rsu", "options")
+        and inputs["grant_unit"] in ("dollars", "shares")
+        and (vesting is None or (
+            isinstance(vesting, list) and 1 <= len(vesting) <= 4
+            and all(year is None or _number(year, 100) for year in vesting)
+        ))
+        and isinstance(sign_on, list) and len(sign_on) == 2 and all(_figure(year) for year in sign_on)
+    )
 
 
 def _matching_pursuit(bind, origin: dict) -> int | None:

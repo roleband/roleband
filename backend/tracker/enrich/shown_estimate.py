@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.db.models import Job, JobCompEstimate
@@ -26,10 +27,19 @@ def stored_estimate(job: Job) -> dict[str, Any]:
     return {name: getattr(job, name) for name in ESTIMATE_FIELDS}
 
 
-async def shown_estimate(session: AsyncSession, job: Job, providers: Providers) -> dict[str, Any]:
-    """`ESTIMATE_FIELDS` of the shown source for one job, or its stored copy
-    when no re-estimate has written that source's row yet."""
-    row = await session.get(JobCompEstimate, (job.id, shown_source(providers)))
-    if row is None:
-        return stored_estimate(job)
-    return {name: getattr(row, name) for name in ESTIMATE_FIELDS}
+async def shown_estimates(session: AsyncSession, jobs: list[Job], providers: Providers) -> dict[int, dict[str, Any]]:
+    """`ESTIMATE_FIELDS` of the shown source for each job, by job id, in one
+    read; a job no re-estimate has written that source's row for gets its
+    stored copy."""
+    if not jobs:
+        return {}
+    rows = (
+        await session.scalars(
+            select(JobCompEstimate).where(
+                JobCompEstimate.job_id.in_({job.id for job in jobs}),
+                JobCompEstimate.source == shown_source(providers),
+            )
+        )
+    ).all()
+    found = {row.job_id: {name: getattr(row, name) for name in ESTIMATE_FIELDS} for row in rows}
+    return {job.id: found.get(job.id) or stored_estimate(job) for job in jobs}
