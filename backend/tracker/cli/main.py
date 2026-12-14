@@ -366,7 +366,9 @@ def _live(args: argparse.Namespace, request_id: str) -> dict[str, Any]:
             following, sent = commands.request(command, arguments)
             part = transport.send(context, command.method, following, operation=operation, deadline=deadline,
                                   request_id=request_id, user_agent=user_agent, body=sent)
-            if part.get("workspace_id") != answered:
+            # As for the first answer: a refusal that names no workspace, such
+            # as admission's, passes on to the reader, which reports it.
+            if part.get("workspace_id") != answered and (part.get("workspace_id") is not None or part["ok"] is True):
                 raise ClientError("workspace_mismatch", "A later part came from another workspace than the first.",
                                   details={"context": context.name, "expected": answered,
                                            "answered": part.get("workspace_id")})

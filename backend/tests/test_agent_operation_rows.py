@@ -38,7 +38,7 @@ DISCOVERY = {"capabilities", "describe"}
 #: Operations that answer what no dashboard route answers.
 OUTSIDE_THE_LEDGER = {
     "status", "receipts.get", "opportunities.get_many", "opportunities.reality",
-    "recipes.contract.get", "sources.inspect",
+    "recipes.contract.get", "sources.inspect", "pursuits.documents",
 }
 
 #: The scopes an operation of each access class requires.

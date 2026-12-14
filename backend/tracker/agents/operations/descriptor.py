@@ -75,6 +75,10 @@ class OperationDescriptor:
     tool_tiers: tuple[ToolTier, ...]
     #: The data classes a result can contain. A handshake operation names none.
     data_classes: tuple[DataClass, ...] = ()
+    #: Every declared category is part of every answer, so the operation is
+    #: available only while all of them are shared; otherwise a later category
+    #: is a part the answer leaves out while it is withheld.
+    every_class_required: bool = False
     #: The action group a write belongs to; a read belongs to none.
     action_group: ActionGroup | None = None
     client_effects: tuple[ClientEffect, ...] = ()
@@ -103,6 +107,8 @@ class OperationDescriptor:
                              ("client_effects", self.client_effects)):
             if len(set(values)) != len(values):
                 raise ValueError(f"{self.id}: {name} repeats a value")
+        if self.every_class_required and len(self.data_classes) < 2:
+            raise ValueError(f"{self.id}: only an operation of more than one category requires every one")
         writes = self.engine_effects.state_write or self.engine_effects.external_action
         if writes and self.access != "write":
             raise ValueError(f"{self.id}: an operation that writes state needs write access")
