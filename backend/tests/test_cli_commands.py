@@ -922,9 +922,11 @@ def _file_next(offset: int, sha: str) -> list:
     (_file_part(_FILE[9:], 8, _FILE_SHA), "internal_error"),
     (_file_part(_FILE[9:], 9, "1" * 64), "internal_error"),
     (_file_part(_FILE[9:-1], 9, _FILE_SHA), "internal_error"),
+    (_file_part(_FILE[9:].swapcase(), 9, _FILE_SHA), "internal_error"),
     (_file_part(b"", 9, _FILE_SHA, following=_file_next(9, _FILE_SHA)), "internal_error"),
     ({**_file_part(_FILE[9:], 9, _FILE_SHA), "content_base64": "not base64!"}, "internal_error"),
-], ids=["joined", "later-part-refused", "other-offset", "other-file", "short", "empty-part-going-on", "not-base64"])
+], ids=["joined", "later-part-refused", "other-offset", "other-file", "short", "same-length-other-bytes",
+        "empty-part-going-on", "not-base64"])
 def test_a_document_file_is_written_only_when_its_parts_join_to_its_hash(out, later, outcome):
     from tracker.cli import output
 

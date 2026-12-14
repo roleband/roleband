@@ -246,6 +246,15 @@ async def test_a_part_of_another_file_and_a_document_of_another_role_are_refused
     status, body = await _file_part(api_client, mine, document, file_from=3)
     assert status == 422 and body["error"]["code"] == "invalid_input"
 
+    # A file cut short on disk is refused at the part it ends early, never
+    # answered with a part that names the same offset again.
+    stored = folders[0] / (await db_session.get(PursuitDocument, document)).stored_name
+    stored.write_bytes(CV_ONE[:10])
+    status, body = await _file_part(api_client, mine, document, file_from=6, file_sha256=hashlib.sha256(CV_ONE).hexdigest())
+    assert status == 500 and body["error"]["code"] == "internal_error", body
+    status, body = await _file_part(api_client, mine, document, file_from=12, file_sha256=hashlib.sha256(CV_ONE).hexdigest())
+    assert status == 500 and body["error"]["code"] == "internal_error", body
+
     # A file gone from the folder is not found, not a crash.
     (folders[0] / (await db_session.get(PursuitDocument, document)).stored_name).unlink()
     status, body = await _file_part(api_client, mine, document)
@@ -273,7 +282,13 @@ async def test_both_reads_need_the_pursuit_and_the_background_shared(
     ))
     await db_session.commit()
 
-    for status, body in (await _documents(api_client, job), await _file_part(api_client, job, document)):
+    # Every part is admitted on its own: a later part, asked for after the
+    # person stopped sharing, is refused like the first.
+    later = {"file_from": 3, "file_sha256": hashlib.sha256(CV_ONE).hexdigest()}
+    for status, body in (
+        await _documents(api_client, job), await _file_part(api_client, job, document),
+        await _file_part(api_client, job, document, **later),
+    ):
         assert status == 403, body
         assert body["error"]["code"] == "category_disabled"
         assert body["error"]["details"]["category"] == withheld

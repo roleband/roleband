@@ -253,8 +253,8 @@ async def document_file(
         _next_part(params, manifest, start=row.size_bytes)
     ])
     room = DETAIL_BUDGET_BYTES[params.tier] - _size(shell.model_dump(mode="json"))
-    # Four base64 characters carry three bytes.
-    length = max(3, room // 4 * 3)
+    # Four base64 characters carry three bytes; no part reads past the size kept.
+    length = min(max(3, room // 4 * 3), row.size_bytes - start)
     path = (directory or role_documents.role_documents_dir()) / row.stored_name
     try:
         with path.open("rb") as handle:
@@ -263,6 +263,13 @@ async def document_file(
     except FileNotFoundError:
         raise _no_document(params.opportunity_id, params.document_id) from None
     end = start + len(content)
+    if len(content) < length:
+        # The file on disk is shorter than the one kept: a next part would
+        # name the same offset for ever.
+        raise OperationError(
+            "internal_error", "The document's file is not the size it was kept at, so it cannot be read whole.",
+            details={"opportunity_id": params.opportunity_id, "document_id": params.document_id},
+        )
     rest = [] if end >= row.size_bytes else [_next_part(params, manifest, start=end)]
     return DocumentFile(
         manifest=manifest, offset=start, content_base64=base64.b64encode(content).decode("ascii"), continue_with=rest,
