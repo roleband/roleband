@@ -209,26 +209,30 @@ async def test_evidence_is_the_reading_a_document_still_names_when_it_is_read(
     assert await documents._evidence(db_session, [document]) == {}
 
 
+@pytest.mark.parametrize("replacing", [False, True], ids=["new", "replacing-a-draft-that-names-it"])
 async def test_a_document_kept_while_the_background_is_removed_names_no_reading(
-    db_session, api_client, roles, folders,
+    db_session, api_client, roles, folders, replacing,
 ):
     job, _ = roles
     _, readings = folders
     await _pipeline(api_client, job)
     await _reading(db_session, readings, title="Product Lead", source="minimal", confirmed=True, with_file=False)
+    # A draft that names the reading: Remove clears its link, so it waits on
+    # an upload that deletes it, and the upload must not then wait on Remove.
+    replaces = await _kept(api_client, job, "cv", CV_TWO, "Jane CV v1.pdf") if replacing else None
 
     # The upload waits for the picks lock that Remove holds, then reads that no
     # reading stands, instead of naming one Remove deletes before it commits.
     async with async_sessionmaker(db_session.bind, expire_on_commit=False)() as holder:
         await lock_picks(holder)
-        upload = asyncio.create_task(_kept(api_client, job, "cv", CV_ONE, "Jane CV.pdf"))
+        upload = asyncio.create_task(_kept(api_client, job, "cv", CV_ONE, "Jane CV.pdf", replaces=replaces))
         await until_waiting(db_session.bind, upload)
         assert not upload.done(), "the upload reads the reading under the picks lock"
         await background.remove_all(holder, directory=readings)
         await holder.commit()
     document = await upload
-    rows = (await db_session.scalars(select(PursuitDocument).where(PursuitDocument.id == document))).all()
-    assert [row.background_version for row in rows] == [None]
+    rows = (await db_session.scalars(select(PursuitDocument).where(PursuitDocument.pursuit_id.is_not(None)))).all()
+    assert [(row.id, row.background_version) for row in rows] == [(document, None)]
 
 
 # --- the file's bytes ------------------------------------------------------------------

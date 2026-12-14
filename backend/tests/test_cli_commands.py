@@ -27,7 +27,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from tests import test_cli
-from tests.test_cli import BACKEND, Reply, Stub, _envelope, cli
+from tests.test_cli import BACKEND, Reply, Stub, _envelope, _failure, cli
 from tracker.agents.operations.catalog import CATALOG
 from tracker.cli import commands
 from tracker.cli.errors import ClientError
@@ -949,6 +949,49 @@ def test_a_document_file_is_written_only_when_its_parts_join_to_its_hash(out, la
             assert outcome == "written" and target.read_bytes() == _FILE
             assert answer["data"]["sha256"] == _FILE_SHA and "content_base64" not in answer["data"]
     assert [entry.name for entry in out.iterdir()] == (["Jane CV.pdf"] if outcome == "written" else [])
+
+
+_OTHER_WORKSPACE = "ws_" + "b" * 32
+
+
+class _ByPart(Stub):
+    """Answers the first part, then `later` for a request that asks for a later one."""
+
+    def __init__(self, first: Reply, later: Reply) -> None:
+        super().__init__()
+        self.first, self.later = first, later
+
+    @property
+    def reply(self) -> Reply:  # type: ignore[override]
+        return self.later if self.requests and "file_from" in self.requests[-1] else self.first
+
+    @reply.setter
+    def reply(self, _value: Reply) -> None:
+        pass
+
+
+@pytest.mark.parametrize(("later", "code"), [
+    (_envelope("pursuits.document_file", ok=False, workspace_id=None, data=None,
+               error=_failure(code="category_disabled", details={"category": "candidate"})), "category_disabled"),
+    (_envelope("pursuits.document_file", ok=False, workspace_id=_OTHER_WORKSPACE, data=None,
+               error=_failure(code="not_found")), "workspace_mismatch"),
+    (_envelope("pursuits.document_file", data=_file_part(_FILE[9:], 9, _FILE_SHA), workspace_id=_OTHER_WORKSPACE),
+     "workspace_mismatch"),
+    (_envelope("pursuits.document_file", data=_file_part(_FILE[9:], 9, _FILE_SHA), workspace_id=None),
+     "workspace_mismatch"),
+], ids=["refused-naming-none", "refused-by-another", "answered-by-another", "answered-naming-none"])
+def test_a_later_part_reports_its_refusal_and_comes_only_from_the_first_parts_workspace(home, out, later, code):
+    first = _envelope("pursuits.document_file",
+                      data=_file_part(_FILE[:9], 0, _FILE_SHA, following=_file_next(9, _FILE_SHA)))
+    target = out / "Jane CV.pdf"
+    with _ByPart(Reply(200, first), Reply(200, later)) as stub:
+        home.contexts(current="dev", dev={"url": stub.url})
+        result = cli(home, "pursuits", "document-file", "4", "7", "--tier", "small", "--output", str(target), "--json")
+    assert len(stub.requests) == 2 and "file_from=9" in stub.requests[1]
+    # A refusal admission gives before it knows the workspace is the refusal
+    # the reader sees, not a workspace mismatch.
+    assert result.envelope["error"]["code"] == code, result
+    assert not target.exists()
 
 
 def test_output_refuses_a_part_field_for_a_document_file():

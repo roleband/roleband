@@ -207,6 +207,11 @@ async def attach_document(
     if len(content) > MAX_DOCUMENT_BYTES:
         raise DocumentRefused("too_large", f"The file is larger than {MAX_DOCUMENT_BYTES // (1024 * 1024)} MiB.")
     await lock_role_writes(session, job_id)
+    # Removing the background deletes every reading under the picks lock, and
+    # clearing a draft's link waits on a draft this call replaces. Taken before
+    # any draft is touched and held to commit, it orders the two, and the
+    # reading named stays the one that stands.
+    await lock_picks(session)
     pursuit = await _pursuit_of(session, job_id)
     held = await _draft_of(session, pursuit.id, payload.kind)
     replaced: PursuitDocument | None = None
@@ -228,9 +233,6 @@ async def attach_document(
         await session.delete(replaced)
         await session.flush()
         unlink_once_committed(session, directory / replaced.stored_name)
-    # Removing the background deletes every reading under the picks lock; held
-    # from here to commit, the reading named stays the one that stands.
-    await lock_picks(session)
     standing = await newest_reading(session)
     row = PursuitDocument(
         pursuit_id=pursuit.id, kind=payload.kind, filename=name, media_type=media_type, size_bytes=len(content),
