@@ -114,7 +114,7 @@ test("a next step is captured from another tab, and the tab stays", async ({ pag
   const palette = page.getByRole("dialog", { name: msg("shell-palette-aria") });
   await page.keyboard.type(msg("shell-palette-capture-step"));
   await page.keyboard.press("ArrowDown");
-  await expect(palette.getByRole("option", { name: msg("shell-palette-capture-step") })).toHaveAttribute("aria-selected", "true");
+  await expect(palette.getByRole("option", { name: msg("shell-palette-capture-step"), exact: true })).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Enter");
   await expect(palette).toBeHidden();
 
