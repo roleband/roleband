@@ -2,8 +2,9 @@
 changed by an assistant for the person.
 
 The radar's filters are what the person browses on the Board: the kinds of
-role, the level span, the places and the places excepted inside them, the
-worlds and the vetoed ones, and the pay floor. Once first setup is over an
+role, the level span, the places and the places excepted inside them, and the
+worlds and the vetoed ones. The pay floor is read and changed with them, but
+hides no role: each role's pay is read against it. Once first setup is over an
 assistant changes them as the person's Settings screen does, for a request of
 the person's or a task they set up, scheduled ones included; nothing asks
 again. Each change is a list of values to add and remove per filter, so it
