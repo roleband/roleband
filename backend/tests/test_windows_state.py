@@ -51,7 +51,7 @@ def test_default_state_and_installed_roots_follow_the_known_folder(monkeypatch):
     monkeypatch.delenv("ROLEBAND_STATE_DIR", raising=False)
     installed = local_app_data() / "RoleBand"
     assert user_data_dir() == installed / "data"
-    assert set(installed_data_roots()) == {installed, Path.home() / ".roleband"}
+    assert set(installed_data_roots()) == {installed, local_app_data() / "Packages", Path.home() / ".roleband"}
 
 
 @pytest.fixture
@@ -100,15 +100,36 @@ def test_an_installed_release_restores_its_own_data_and_nothing_else(installed_r
         pytest.fail("a release started on other state leased the installed root")
 
 
-def test_only_a_release_marker_makes_a_release_build(tmp_path):
-    from tracker.platform.paths import release_channel
+def test_only_a_release_or_store_marker_makes_a_release_build(tmp_path):
+    from tracker.platform.paths import build_channel, release_channel
 
     assert not release_channel(tmp_path), "no marker: a checkout or a trial"
-    (tmp_path / "build.json").write_text('{"format": 1, "channel": "release"}', encoding="utf-8")
-    assert release_channel(tmp_path)
-    for text in ('{"format": 1, "channel": "trial"}', '{"format": 2, "channel": "release"}', "not json", "[]"):
+    for channel in ("release", "store"):
+        (tmp_path / "build.json").write_text(f'{{"format": 1, "channel": "{channel}"}}', encoding="utf-8")
+        assert release_channel(tmp_path)
+        assert build_channel(tmp_path) == channel
+    for text in ('{"format": 1, "channel": "trial"}', '{"format": 1, "channel": "Store"}', '{"format": 2, "channel": "store"}',
+                 '{"format": 2, "channel": "release"}', "not json", "[]"):
         (tmp_path / "build.json").write_text(text, encoding="utf-8")
         assert not release_channel(tmp_path), text
+        assert build_channel(tmp_path) is None, text
+
+
+def test_trial_tools_never_open_the_store_copys_package_folder(installed_roots, monkeypatch):
+    """The Store copy's history lives in its package's own folder under LocalAppData\\Packages; a trial or repair
+    tool refuses it like the GitHub copy's folder, while a release engine started there works in its own state."""
+    from tracker.platform import paths
+    from tracker.platform.windows_recovery import RecoveryError, recovery_leases
+
+    store = installed_roots[0].parent / "Packages" / "RoleBand.Store_8wekyb3d8bbwe" / "LocalState" / "data"
+    monkeypatch.setattr(paths, "RELEASE", False)
+    with pytest.raises(RecoveryError), recovery_leases(store):
+        pytest.fail("a trial leased the Store copy's data")
+    assert not store.exists()
+    monkeypatch.setattr(paths, "DATA_DIR", store)
+    monkeypatch.setattr(paths, "RELEASE", True)
+    with recovery_leases(store):
+        assert (store / "launcher" / "desktop.lock").is_file()
 
 
 def test_checkpoint_command_refuses_installed_state(installed_roots, monkeypatch, tmp_path, capsys):
