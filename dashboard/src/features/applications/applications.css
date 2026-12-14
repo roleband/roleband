@@ -699,6 +699,10 @@
   font-size: var(--app-type-meta);
 }
 
+.app-interview-date-clear.ui-btn {
+  margin-inline-start: var(--app-space-3);
+}
+
 .app-interview-error,
 .app-notes-over {
   margin: var(--app-space-1) 0 0;
@@ -2587,6 +2591,40 @@
 .app-ws-round-prepare {
   margin-top: var(--app-space-1);
   font-size: var(--app-type-meta);
+}
+
+/* A round's place in the sequence, before its name: as quiet as its day. */
+.app-ws-round-place {
+  color: var(--app-text-faint);
+  font-size: var(--app-type-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A round to come's checklist: each item a tick, as a next step is. */
+.app-ws-prep {
+  display: flex;
+  flex-direction: column;
+  margin: var(--app-space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.app-ws-prep-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--app-space-2);
+}
+
+.app-ws-prep-words {
+  flex: 1;
+  min-width: 0;
+  padding-block: calc((var(--app-control-sm) - 1lh) / 2);
+  font-size: var(--app-type-meta);
+  overflow-wrap: anywhere;
+}
+
+.app-ws-prep-item[data-done] .app-ws-prep-words {
+  color: var(--app-text-muted);
 }
 
 /* Notes are the page itself: no box around them and, focused, the caret

@@ -14,8 +14,10 @@ const ORIGIN = "http://127.0.0.1:8010";
 const role = { job_id: 202, company: "stripe", title: "Principal Engineering Manager, Payments" };
 const COMPANY = companyName(role.company);
 
-const round = (over: Partial<ApplicationInterview> = {}): ApplicationInterview => ({
+const round = (over: Partial<ApplicationInterview> = {}) => ({
   id: 41,
+  position: 2,
+  calendar_uid: "interview-41@roleband",
   label: "Hiring manager",
   scheduled_at: "2026-11-25T15:30:00Z",
   all_day: false,
@@ -24,7 +26,7 @@ const round = (over: Partial<ApplicationInterview> = {}): ApplicationInterview =
   outcome: null,
   notes: "Ask about the team; and the roadmap",
   ...over,
-} as ApplicationInterview);
+} as ApplicationInterview & { scheduled_at: string });
 
 /** The file's properties, as a calendar app reads them. */
 function read(file: string): Map<string, string> {
@@ -48,12 +50,13 @@ describe("an interview's calendar file", () => {
     expect(event.get("DTSTAMP")).toBe("20261121T120000Z");
   });
 
-  it("keeps the round's own id, so a second import updates the event instead of adding one", () => {
+  it("is named by the round's calendar name, so a second import after a move updates the event instead of adding one", () => {
     const first = read(interviewCalendar(round(), role, ORIGIN, NOW)).get("UID");
-    const moved = read(interviewCalendar(round({ scheduled_at: "2026-11-27T10:00:00Z" }), role, ORIGIN, NOW)).get("UID");
-    const other = read(interviewCalendar(round({ id: 42 }), role, ORIGIN, NOW)).get("UID");
+    const moved = read(interviewCalendar(round({ scheduled_at: "2026-11-27T10:00:00Z", all_day: true }), role, ORIGIN, NOW)).get("UID");
+    const other = read(interviewCalendar(round({ id: 42, calendar_uid: "5d1c0f2e-8a4b-4c3e-9f6a-2b7d8e9f0a1b@roleband" }), role, ORIGIN, NOW)).get("UID");
+    expect(first).toBe("interview-41@roleband");
     expect(moved).toBe(first);
-    expect(other).not.toBe(first);
+    expect(other).toBe("5d1c0f2e-8a4b-4c3e-9f6a-2b7d8e9f0a1b@roleband");
   });
 
   it("says the role, the format and the call link, links back to the role, and leaves the person's notes out", () => {

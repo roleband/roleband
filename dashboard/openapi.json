@@ -1205,6 +1205,16 @@
       "title": "Title",
       "type": "string",
       "x-text": "content"
+     },
+     "unscheduled_round": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ApplicationCardInterview"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     },
     "required": [
@@ -1224,6 +1234,7 @@
      "steps",
      "next_interview",
      "awaiting_outcome",
+     "unscheduled_round",
      "comment_count",
      "stage_since",
      "last_activity_at",
@@ -1239,6 +1250,11 @@
      "all_day": {
       "title": "All Day",
       "type": "boolean"
+     },
+     "calendar_uid": {
+      "title": "Calendar Uid",
+      "type": "string",
+      "x-text": "identifier"
      },
      "format": {
       "anyOf": [
@@ -1277,14 +1293,27 @@
       "title": "Link",
       "x-text": "identifier"
      },
+     "position": {
+      "title": "Position",
+      "type": "integer"
+     },
      "scheduled_at": {
-      "format": "date-time",
-      "title": "Scheduled At",
-      "type": "string"
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scheduled At"
      }
     },
     "required": [
      "id",
+     "position",
+     "calendar_uid",
      "label",
      "scheduled_at",
      "all_day",
@@ -1388,7 +1417,7 @@
    },
    "ApplicationDetailResponse": {
     "additionalProperties": false,
-    "description": "`GET /api/applications/{job_id}`: interviews newest first, stages in the\norder reached, the steps ticked done, the latest done first, and the CV\nand cover letter kept with the role.",
+    "description": "`GET /api/applications/{job_id}`: interviews in their sequence, stages in the\norder reached, the steps ticked done, the latest done first, and the CV\nand cover letter kept with the role.",
     "properties": {
      "application": {
       "$ref": "#/components/schemas/ApplicationCard"
@@ -1703,6 +1732,11 @@
       "title": "All Day",
       "type": "boolean"
      },
+     "calendar_uid": {
+      "title": "Calendar Uid",
+      "type": "string",
+      "x-text": "identifier"
+     },
      "created_at": {
       "format": "date-time",
       "title": "Created At",
@@ -1773,10 +1807,29 @@
       ],
       "title": "Outcome"
      },
+     "position": {
+      "title": "Position",
+      "type": "integer"
+     },
+     "prepared": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Prepared",
+      "type": "array",
+      "x-text": "code"
+     },
      "scheduled_at": {
-      "format": "date-time",
-      "title": "Scheduled At",
-      "type": "string"
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scheduled At"
      },
      "updated_at": {
       "format": "date-time",
@@ -1786,6 +1839,7 @@
     },
     "required": [
      "id",
+     "position",
      "label",
      "scheduled_at",
      "all_day",
@@ -1793,6 +1847,8 @@
      "link",
      "outcome",
      "notes",
+     "prepared",
+     "calendar_uid",
      "created_at",
      "updated_at"
     ],
@@ -2646,6 +2702,16 @@
       "title": "Title",
       "type": "string",
       "x-text": "content"
+     },
+     "unscheduled_round": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/BoardNextInterview"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     },
     "required": [
@@ -2660,6 +2726,7 @@
      "steps",
      "next_interview",
      "awaiting_outcome",
+     "unscheduled_round",
      "comment_count",
      "stage_since",
      "last_activity_at",
@@ -2701,6 +2768,11 @@
       "title": "All Day",
       "type": "boolean"
      },
+     "calendar_uid": {
+      "title": "Calendar Uid",
+      "type": "string",
+      "x-text": "identifier"
+     },
      "format": {
       "anyOf": [
        {
@@ -2739,14 +2811,27 @@
       "title": "Link",
       "x-text": "identifier"
      },
+     "position": {
+      "title": "Position",
+      "type": "integer"
+     },
      "scheduled_at": {
-      "format": "date-time",
-      "title": "Scheduled At",
-      "type": "string"
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scheduled At"
      }
     },
     "required": [
      "id",
+     "position",
+     "calendar_uid",
      "label",
      "scheduled_at",
      "all_day",
@@ -20198,6 +20283,22 @@
       ],
       "title": "Outcome"
      },
+     "prepared": {
+      "anyOf": [
+       {
+        "items": {
+         "pattern": "^(pay|company|skill:[a-z0-9][a-z0-9_-]{0,79})$",
+         "type": "string"
+        },
+        "maxItems": 40,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Prepared"
+     },
      "scheduled_at": {
       "anyOf": [
        {
@@ -20285,15 +20386,37 @@
       ],
       "title": "Outcome"
      },
+     "prepared": {
+      "anyOf": [
+       {
+        "items": {
+         "pattern": "^(pay|company|skill:[a-z0-9][a-z0-9_-]{0,79})$",
+         "type": "string"
+        },
+        "maxItems": 40,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Prepared"
+     },
      "scheduled_at": {
-      "format": "date-time",
-      "title": "Scheduled At",
-      "type": "string"
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scheduled At"
      }
     },
     "required": [
-     "label",
-     "scheduled_at"
+     "label"
     ],
     "title": "InterviewWrite",
     "type": "object"
@@ -35796,6 +35919,17 @@
       "title": "Steps",
       "type": "array"
      },
+     "unscheduled_round": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PursuitRound"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Unscheduled Round"
+     },
      "updated_at": {
       "format": "date-time",
       "title": "Updated At",
@@ -36062,6 +36196,11 @@
       "title": "All Day",
       "type": "boolean"
      },
+     "calendar_uid": {
+      "title": "Calendar Uid",
+      "type": "string",
+      "x-text": "identifier"
+     },
      "format": {
       "anyOf": [
        {
@@ -36100,10 +36239,21 @@
       "title": "Link",
       "x-text": "identifier"
      },
+     "position": {
+      "title": "Position",
+      "type": "integer"
+     },
      "scheduled_at": {
-      "format": "date-time",
-      "title": "Scheduled At",
-      "type": "string"
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scheduled At"
      }
     },
     "required": [

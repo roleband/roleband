@@ -273,6 +273,16 @@
         "title": "Title",
         "type": "string",
         "x-text": "content"
+       },
+       "unscheduled_round": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/BoardNextInterview"
+         },
+         {
+          "type": "null"
+         }
+        ]
        }
       },
       "required": [
@@ -287,6 +297,7 @@
        "steps",
        "next_interview",
        "awaiting_outcome",
+       "unscheduled_round",
        "comment_count",
        "stage_since",
        "last_activity_at",
@@ -301,6 +312,11 @@
        "all_day": {
         "title": "All Day",
         "type": "boolean"
+       },
+       "calendar_uid": {
+        "title": "Calendar Uid",
+        "type": "string",
+        "x-text": "identifier"
        },
        "format": {
         "anyOf": [
@@ -340,14 +356,27 @@
         "title": "Link",
         "x-text": "identifier"
        },
+       "position": {
+        "title": "Position",
+        "type": "integer"
+       },
        "scheduled_at": {
-        "format": "date-time",
-        "title": "Scheduled At",
-        "type": "string"
+        "anyOf": [
+         {
+          "format": "date-time",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Scheduled At"
        }
       },
       "required": [
        "id",
+       "position",
+       "calendar_uid",
        "label",
        "scheduled_at",
        "all_day",
@@ -23027,6 +23056,11 @@
         "title": "All Day",
         "type": "boolean"
        },
+       "calendar_uid": {
+        "title": "Calendar Uid",
+        "type": "string",
+        "x-text": "identifier"
+       },
        "format": {
         "anyOf": [
          {
@@ -23065,10 +23099,21 @@
         "title": "Link",
         "x-text": "identifier"
        },
+       "position": {
+        "title": "Position",
+        "type": "integer"
+       },
        "scheduled_at": {
-        "format": "date-time",
-        "title": "Scheduled At",
-        "type": "string"
+        "anyOf": [
+         {
+          "format": "date-time",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Scheduled At"
        }
       },
       "required": [
@@ -23193,6 +23238,17 @@
       },
       "title": "Steps",
       "type": "array"
+     },
+     "unscheduled_round": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/PursuitRound"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Unscheduled Round"
      },
      "updated_at": {
       "format": "date-time",
@@ -23461,6 +23517,17 @@
         "title": "Steps",
         "type": "array"
        },
+       "unscheduled_round": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/PursuitRound"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Unscheduled Round"
+       },
        "updated_at": {
         "format": "date-time",
         "title": "Updated At",
@@ -23560,6 +23627,11 @@
         "title": "All Day",
         "type": "boolean"
        },
+       "calendar_uid": {
+        "title": "Calendar Uid",
+        "type": "string",
+        "x-text": "identifier"
+       },
        "format": {
         "anyOf": [
          {
@@ -23598,10 +23670,21 @@
         "title": "Link",
         "x-text": "identifier"
        },
+       "position": {
+        "title": "Position",
+        "type": "integer"
+       },
        "scheduled_at": {
-        "format": "date-time",
-        "title": "Scheduled At",
-        "type": "string"
+        "anyOf": [
+         {
+          "format": "date-time",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Scheduled At"
        }
       },
       "required": [
@@ -23890,6 +23973,11 @@
         "title": "All Day",
         "type": "boolean"
        },
+       "calendar_uid": {
+        "title": "Calendar Uid",
+        "type": "string",
+        "x-text": "identifier"
+       },
        "format": {
         "anyOf": [
          {
@@ -23928,10 +24016,21 @@
         "title": "Link",
         "x-text": "identifier"
        },
+       "position": {
+        "title": "Position",
+        "type": "integer"
+       },
        "scheduled_at": {
-        "format": "date-time",
-        "title": "Scheduled At",
-        "type": "string"
+        "anyOf": [
+         {
+          "format": "date-time",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Scheduled At"
        }
       },
       "required": [
@@ -24056,6 +24155,17 @@
       },
       "title": "Steps",
       "type": "array"
+     },
+     "unscheduled_round": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/PursuitRound"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Unscheduled Round"
      },
      "updated_at": {
       "format": "date-time",
@@ -24267,6 +24377,11 @@
         "title": "All Day",
         "type": "boolean"
        },
+       "calendar_uid": {
+        "title": "Calendar Uid",
+        "type": "string",
+        "x-text": "identifier"
+       },
        "format": {
         "anyOf": [
          {
@@ -24305,10 +24420,21 @@
         "title": "Link",
         "x-text": "identifier"
        },
+       "position": {
+        "title": "Position",
+        "type": "integer"
+       },
        "scheduled_at": {
-        "format": "date-time",
-        "title": "Scheduled At",
-        "type": "string"
+        "anyOf": [
+         {
+          "format": "date-time",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Scheduled At"
        }
       },
       "required": [
@@ -24433,6 +24559,17 @@
       },
       "title": "Steps",
       "type": "array"
+     },
+     "unscheduled_round": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/PursuitRound"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Unscheduled Round"
      },
      "updated_at": {
       "format": "date-time",
@@ -27193,6 +27330,11 @@
         "title": "All Day",
         "type": "boolean"
        },
+       "calendar_uid": {
+        "title": "Calendar Uid",
+        "type": "string",
+        "x-text": "identifier"
+       },
        "format": {
         "anyOf": [
          {
@@ -27231,10 +27373,21 @@
         "title": "Link",
         "x-text": "identifier"
        },
+       "position": {
+        "title": "Position",
+        "type": "integer"
+       },
        "scheduled_at": {
-        "format": "date-time",
-        "title": "Scheduled At",
-        "type": "string"
+        "anyOf": [
+         {
+          "format": "date-time",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Scheduled At"
        }
       },
       "required": [
@@ -27359,6 +27512,17 @@
       },
       "title": "Steps",
       "type": "array"
+     },
+     "unscheduled_round": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/PursuitRound"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Unscheduled Round"
      },
      "updated_at": {
       "format": "date-time",
@@ -27566,6 +27730,11 @@
         "title": "All Day",
         "type": "boolean"
        },
+       "calendar_uid": {
+        "title": "Calendar Uid",
+        "type": "string",
+        "x-text": "identifier"
+       },
        "format": {
         "anyOf": [
          {
@@ -27604,10 +27773,21 @@
         "title": "Link",
         "x-text": "identifier"
        },
+       "position": {
+        "title": "Position",
+        "type": "integer"
+       },
        "scheduled_at": {
-        "format": "date-time",
-        "title": "Scheduled At",
-        "type": "string"
+        "anyOf": [
+         {
+          "format": "date-time",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Scheduled At"
        }
       },
       "required": [
@@ -27732,6 +27912,17 @@
       },
       "title": "Steps",
       "type": "array"
+     },
+     "unscheduled_round": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/PursuitRound"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Unscheduled Round"
      },
      "updated_at": {
       "format": "date-time",
@@ -27963,6 +28154,11 @@
         "title": "All Day",
         "type": "boolean"
        },
+       "calendar_uid": {
+        "title": "Calendar Uid",
+        "type": "string",
+        "x-text": "identifier"
+       },
        "format": {
         "anyOf": [
          {
@@ -28001,10 +28197,21 @@
         "title": "Link",
         "x-text": "identifier"
        },
+       "position": {
+        "title": "Position",
+        "type": "integer"
+       },
        "scheduled_at": {
-        "format": "date-time",
-        "title": "Scheduled At",
-        "type": "string"
+        "anyOf": [
+         {
+          "format": "date-time",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Scheduled At"
        }
       },
       "required": [
@@ -28129,6 +28336,17 @@
       },
       "title": "Steps",
       "type": "array"
+     },
+     "unscheduled_round": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/PursuitRound"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Unscheduled Round"
      },
      "updated_at": {
       "format": "date-time",
@@ -28336,6 +28554,11 @@
         "title": "All Day",
         "type": "boolean"
        },
+       "calendar_uid": {
+        "title": "Calendar Uid",
+        "type": "string",
+        "x-text": "identifier"
+       },
        "format": {
         "anyOf": [
          {
@@ -28374,10 +28597,21 @@
         "title": "Link",
         "x-text": "identifier"
        },
+       "position": {
+        "title": "Position",
+        "type": "integer"
+       },
        "scheduled_at": {
-        "format": "date-time",
-        "title": "Scheduled At",
-        "type": "string"
+        "anyOf": [
+         {
+          "format": "date-time",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Scheduled At"
        }
       },
       "required": [
@@ -28502,6 +28736,17 @@
       },
       "title": "Steps",
       "type": "array"
+     },
+     "unscheduled_round": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/PursuitRound"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Unscheduled Round"
      },
      "updated_at": {
       "format": "date-time",

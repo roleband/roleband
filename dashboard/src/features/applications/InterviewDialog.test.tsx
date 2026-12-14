@@ -8,8 +8,9 @@ import { msg } from "../../test/msg";
 import { InterviewDialog } from "./InterviewDialog";
 
 /* The interview form asks for when first: a day from the month, then a time
- * or none yet. The round and the format wait under Optional, one click each.
- * What it sends is the contract: the reader's own day and clock. */
+ * or none yet; a round whose day is not known yet is saved with neither. The
+ * round and the format wait under Optional, one click each. What it sends is
+ * the contract: the reader's own day and clock, or no date. */
 
 const card = applicationCardFixture({ job_id: 2, stage: "applied", title: "Principal Engineering Manager", company: "stripe" });
 
@@ -42,9 +43,20 @@ describe("the heading", () => {
 });
 
 describe("when", () => {
-  it("asks for the day first: without one it says so and sends nothing", async () => {
+  it("saves a round with no day yet as one with no date, never all day", async () => {
     const { dialog, onSubmit } = open();
-    expect(summary(dialog)).toBe(msg("applications-interview-pick-day"));
+    expect(summary(dialog)).toBe(msg("applications-round-no-date"));
+    await userEvent.click(within(dialog).getByRole("button", { name: msg("applications-interview-round-technical") }));
+    await userEvent.click(add());
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledWith({
+      label: msg("applications-interview-round-technical"), scheduled_at: null, all_day: false, format: null, link: null,
+    });
+  });
+
+  it("asks for the day of a time typed without one, and sends nothing", async () => {
+    const { dialog, onSubmit } = open();
+    await userEvent.click(within(times(dialog)).getByRole("button", { name: "2:30 PM" }));
     await userEvent.click(add());
     expect(within(dialog).getByRole("alert")).toHaveTextContent(msg("applications-interview-day-missing"));
     expect(onSubmit).not.toHaveBeenCalled();
@@ -239,9 +251,9 @@ describe("optional", () => {
 
 describe("changing an interview", () => {
   const stored: ApplicationInterview = {
-    id: 7, label: "Panel", scheduled_at: new Date(2026, 11, 3, 16, 15).toISOString(), all_day: false,
-    format: "phone", link: null, outcome: "passed", notes: "Went well",
-    created_at: "2026-11-01T09:00:00Z", updated_at: "2026-11-01T09:00:00Z",
+    id: 7, position: 2, label: "Panel", scheduled_at: new Date(2026, 11, 3, 16, 15).toISOString(), all_day: false,
+    format: "phone", link: null, outcome: "passed", notes: "Went well", prepared: ["pay"],
+    calendar_uid: "interview-7@roleband", created_at: "2026-11-01T09:00:00Z", updated_at: "2026-11-01T09:00:00Z",
   };
 
   it("opens on its own month and day, with its time, round and format chosen", async () => {
@@ -263,6 +275,24 @@ describe("changing an interview", () => {
       outcome: "passed",
       notes: "Went well",
     });
+  });
+
+  it("takes the day away with Clear the day, and saves the round with no date", async () => {
+    const { dialog, onSubmit } = open({ interview: stored });
+    await userEvent.click(within(dialog).getByRole("button", { name: msg("applications-ws-next-due-clear") }));
+    expect(summary(dialog)).toBe(msg("applications-round-no-date"));
+    expect(within(dialog).getByRole("button", { name: "Thu, Dec 3" })).toHaveAttribute("aria-pressed", "false");
+    expect(within(dialog).queryByRole("button", { name: msg("applications-ws-next-due-clear") }), "nothing left to clear").toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: msg("applications-interview-edit-submit") }));
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ scheduled_at: null, all_day: false, label: "Panel" });
+  });
+
+  it("opens a round with no date on no day, and keeps it so", async () => {
+    const { dialog, onSubmit } = open({ interview: { ...stored, scheduled_at: null } });
+    expect(summary(dialog)).toBe(msg("applications-round-no-date"));
+    expect(within(dialog).queryAllByRole("button", { pressed: true, name: /^\w{3}, \w{3} \d+$/ }), "no day is picked").toHaveLength(0);
+    await userEvent.click(screen.getByRole("button", { name: msg("applications-interview-edit-submit") }));
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ scheduled_at: null, all_day: false });
   });
 
   it("shows a round of its own name as a chosen chip, and an unnamed one as no round", async () => {
@@ -306,9 +336,9 @@ describe("changing an interview", () => {
  * change; left as offered, the round keeps no notes. */
 describe("preparing for a round", () => {
   const coming: ApplicationInterview = {
-    id: 9, label: "Panel", scheduled_at: new Date(2026, 10, 10, 15, 0).toISOString(), all_day: false,
-    format: "video", link: "https://meet.example.com/x", outcome: null, notes: null,
-    created_at: "2026-11-01T09:00:00Z", updated_at: "2026-11-01T09:00:00Z",
+    id: 9, position: 1, label: "Panel", scheduled_at: new Date(2026, 10, 10, 15, 0).toISOString(), all_day: false,
+    format: "video", link: "https://meet.example.com/x", outcome: null, notes: null, prepared: [],
+    calendar_uid: "interview-9@roleband", created_at: "2026-11-01T09:00:00Z", updated_at: "2026-11-01T09:00:00Z",
   };
   const prompts = () => [
     msg("applications-interview-prompt-people"), msg("applications-interview-prompt-questions"), msg("applications-interview-prompt-points"),
@@ -334,6 +364,16 @@ describe("preparing for a round", () => {
     expect(onSubmit.mock.calls[0][0].notes).toBe(
       `${prompts()[0]}\nPriya, head of design\n${prompts()[1]}\n\n${prompts()[2]}`,
     );
+  });
+
+  it("starts from the notes of the round before it, with the caret at their end, and keeps none left as offered", async () => {
+    const earlier = "Priya leads design\nAsk about the roadmap";
+    const { dialog, onSubmit } = open({ interview: { ...coming, scheduled_at: null }, startAt: "notes", startFrom: `${earlier}\n` });
+    const field = notesField(dialog);
+    expect(field.value).toBe(`${earlier}\n`);
+    expect(field.selectionStart).toBe(field.value.length);
+    await save();
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ notes: null });
   });
 
   it("offers no outline to a past round or to notes already written, and an emptied field keeps none", async () => {

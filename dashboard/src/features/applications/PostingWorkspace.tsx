@@ -9,6 +9,7 @@ import {
 } from "../../copy/gen/applications";
 import { crossingKey, latestCrossing, readDismissed, writeDismissed, type Crossing } from "./crossings";
 import { postingNotice } from "./postingNotice";
+import { prepChecklist } from "./roundPrep";
 import { Workspace, type WorkspaceProps } from "./Workspace";
 import "./applications.css";
 
@@ -62,7 +63,7 @@ export default function PostingWorkspace({ job, onShowPosting, ...workspace }: W
           </Button>
         </div>
       )}
-      <Workspace {...workspace} />
+      <Workspace {...workspace} prep={prepChecklist(job)} />
     </>
   );
 }

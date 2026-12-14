@@ -7,6 +7,7 @@
 
 import type { ActivityItem, ApplicationDetail } from "../../api";
 import { STAGE_LABEL } from "../../copy/vocabulary";
+import { isDated } from "./interviewWords";
 import { stepWords } from "./stepWords";
 import {
   applicationsFeedAdded,
@@ -196,6 +197,7 @@ export function jumpPoints(
   if (items.length === 0) return [];
   const reached = (stage: string) => detail.stages_reached.find((step) => step.stage === stage)?.at;
   const held = detail.interviews
+    .filter(isDated)
     .filter((interview) => interview.outcome !== "cancelled" && new Date(interview.scheduled_at) <= now)
     .map((interview) => new Date(interview.scheduled_at).getTime());
   const moments: { kind: JumpKind; at: Date | null }[] = [

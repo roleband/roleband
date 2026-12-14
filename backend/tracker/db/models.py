@@ -1632,11 +1632,18 @@ class PursuitDocument(Base):
 
 
 class PursuitInterview(Base):
-    """One interview round on a pursuit: when, how, and how it went.
+    """One interview round on a pursuit: its place among the rounds, when, how,
+    how it went, and what was prepared for it.
 
-    `outcome` NULL is a round with no outcome yet. `all_day` marks a round
-    whose day is known and whose time is not; `scheduled_at` then holds that
-    day's midnight in the user's zone."""
+    `position` is the round's place in its pursuit's sequence, 1 for the
+    first, with no gaps: a round keeps it when its date changes, and the
+    rounds after a removed one close up. `scheduled_at` NULL is a round whose
+    date is not known yet; such a round is never all-day. `outcome` NULL is a
+    round with no outcome yet. `all_day` marks a round whose day is known and
+    whose time is not; `scheduled_at` then holds that day's midnight in the
+    user's zone. `prepared` lists the keys of the preparation checklist the
+    person ticked for this round (`tracker.agents.pursuits.PrepKey`).
+    `calendar_uid` names the round to a calendar for as long as it exists."""
 
     __tablename__ = "pursuit_interviews"
     __mapper_args__ = {"eager_defaults": True}
@@ -1645,13 +1652,18 @@ class PursuitInterview(Base):
     pursuit_id: Mapped[int] = mapped_column(
         ForeignKey("pursuits.id", ondelete="CASCADE"), index=True
     )
+    position: Mapped[int] = mapped_column(Integer)
     label: Mapped[str] = mapped_column(String(120))
-    scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
     all_day: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     format: Mapped[str | None] = mapped_column(String(16), nullable=True)
     link: Mapped[str | None] = mapped_column(Text, nullable=True)
     outcome: Mapped[str | None] = mapped_column(String(16), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    prepared: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
+    calendar_uid: Mapped[str] = mapped_column(
+        String(255), server_default=text("(gen_random_uuid()::text || '@roleband')")
+    )
     # The id of the matching event in a synced calendar.
     external_ref: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
@@ -1670,6 +1682,18 @@ class PursuitInterview(Base):
             "outcome IS NULL OR outcome IN ('passed','not_passed','cancelled')",
             name="ck_pursuit_interview_outcome",
         ),
+        CheckConstraint(
+            "scheduled_at IS NOT NULL OR NOT all_day",
+            name="ck_pursuit_interview_all_day_dated",
+        ),
+        CheckConstraint("position >= 1", name="ck_pursuit_interview_position"),
+        CheckConstraint("jsonb_typeof(prepared) = 'array'", name="ck_pursuit_interview_prepared"),
+        # Deferrable so that closing up the rounds after a removed one, one
+        # UPDATE over the later rounds, is checked once the statement ends.
+        UniqueConstraint(
+            "pursuit_id", "position", name="uq_pursuit_interview_position", deferrable=True
+        ),
+        UniqueConstraint("calendar_uid", name="uq_pursuit_interview_calendar_uid"),
     )
 
 
