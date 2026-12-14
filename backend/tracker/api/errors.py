@@ -47,6 +47,7 @@ class ErrorCode(StrEnum):
     DOCUMENT_NOT_FOUND = "document-not-found"
     SUBMISSION_NOT_FOUND = "submission-not-found"
     PLUGIN_NOT_FOUND = "plugin-not-found"
+    CREDENTIAL_NOT_FOUND = "credential-not-found"
     # The request itself is malformed: a client defect, said generically.
     INVALID_INPUT = "invalid-input"
     # What the person asked for cannot be done, and why.

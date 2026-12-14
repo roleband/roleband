@@ -683,6 +683,16 @@ TABLE_OWNERS: dict[str, TableOwnership] = {
         writers=("tracker/agents/receipts.py",),
         readers=("tracker/agents/receipts.py",),
     ),
+    # One row per credential an assistant app registered for a workspace. The
+    # app registers it; the person allows or revokes it on the app's card, which
+    # moves its state in place. A revoked or retired row is kept, so a call with
+    # it is refused as revoked rather than unknown; nothing deletes a row.
+    "agent_credentials": TableOwnership(
+        claim="user",
+        lifecycle="canonical",
+        writers=("tracker/agents/credentials.py",),
+        readers=("tracker/agents/credentials.py",),
+    ),
     # One row per agent read, change or refusal, for the Activity screen. A
     # change's row is written in the write's own transaction; nothing updates
     # a row once written. Not `append_only`, because removing top picks deletes

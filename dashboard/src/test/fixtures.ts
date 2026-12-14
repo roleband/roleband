@@ -756,15 +756,22 @@ export const intelligenceFitFixture: IntelligenceFit = {
 type AgentAppFixture = AgentAccessState["apps"][number];
 
 /** One app as `GET /api/intelligence/agents` sends it, holding none of its own
- *  choices back. */
+ *  choices back. A host app holds an active credential when it is connected,
+ *  none otherwise; `other` never holds one. */
 export const agentAppFixture = (
   app: AgentAppFixture["app"],
   connection: AgentAppFixture["connection"] = null,
   last_call_at: string | null = null,
+  credential: AgentAppFixture["credential"] = app === "other"
+    ? null
+    : connection
+      ? { state: "active", since: "2026-08-20T09:00:00Z", waiting: false }
+      : { state: null, since: null, waiting: false },
 ): AgentAppFixture => ({
   app,
   connection,
   last_call_at,
+  credential,
   categories: { public_posting: "shared", market_statistic: "shared", private_pursuit: "shared", offer: "shared", candidate: "shared" },
   groups: { tracking_progress: "on", keeping_findings: "on", tuning_radar: "on", controlling_collection: "on" },
 });

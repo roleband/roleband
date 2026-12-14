@@ -16,6 +16,8 @@ import {
   aiAccessDialogHeldForAll,
   aiAccessDialogLockedCell,
   aiAccessDialogMatchAllApps,
+  aiAccessDialogRevoke,
+  aiAccessDialogRevokeNote,
   aiAccessDialogShared,
   aiAccessDialogAnyModel,
   aiAccessDialogCell,
@@ -212,6 +214,7 @@ export function AppAccessDialog({
   saving,
   error,
   onChange,
+  onRevoke,
   onClose,
 }: {
   app: AppState["app"];
@@ -221,9 +224,12 @@ export function AppAccessDialog({
   saving: boolean;
   error: string | null;
   onChange: (choices: AppAccessChoices) => void;
+  /** Revokes the app's credentials; offered while one works or waits to be allowed. */
+  onRevoke?: () => void;
   onClose: () => void;
 }) {
   const own = state.apps.find((item) => item.app === app);
+  const revocable = onRevoke != null && (own?.credential?.state === "active" || own?.credential?.state === "pending");
   const title = aiAccessDialogAppTitle({ app: name });
   const held = appHeldBack(state, own);
   const locks = CATEGORIES.some((c) => categoryLocked(state, c.id)) || GROUPS.some((g) => groupLocked(state, g.id));
@@ -263,6 +269,8 @@ export function AppAccessDialog({
           disabled={saving}
         />
 
+        {revocable && <p className="intel-dialog-note">{aiAccessDialogRevokeNote()}</p>}
+
         {error && (
           <p className="ledger-form-error" role="alert">
             {error}
@@ -270,6 +278,11 @@ export function AppAccessDialog({
         )}
 
         <div className="ledger-form-actions intel-access-actions">
+          {revocable && (
+            <Button variant="link" disabled={saving} onClick={onRevoke}>
+              {aiAccessDialogRevoke()}
+            </Button>
+          )}
           {(held.categories.length > 0 || held.groups.length > 0) && (
             <Button variant="link" disabled={saving} onClick={() => onChange(MATCH)}>
               {aiAccessDialogMatchAllApps()}

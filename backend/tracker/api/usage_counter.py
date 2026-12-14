@@ -115,6 +115,9 @@ ACTIONS: Mapping[tuple[str, str], str] = {
 NOT_COUNTED: Mapping[tuple[str, str], str] = {
     ("PATCH", "/api/intelligence/agents"): "individual sharing and action choices stay in Settings",
     ("PATCH", "/api/intelligence/agents/apps/{app}"): "one app's sharing and action choices stay in Settings",
+    ("POST", "/api/intelligence/agents/apps/{app}/credential/allow"): "an app's credential stays in Settings",
+    ("POST", "/api/intelligence/agents/apps/{app}/credential/revoke"): "an app's credential stays in Settings",
+    ("POST", "/api/agent/credentials"): "an app registering its credential is the transport, not an action",
     ("POST", "/api/companies/{company}/recipe-rebind"): "source identity review is recorded in the local audit",
     ("POST", "/api/companies/{company}/recipe-rebind/{binding_id}/decisions"): "source identity decisions stay in the local audit",
     ("POST", "/api/companies/{company}/recipe-rebind/{binding_id}/rollback"): "source rollback is recorded in the local audit",

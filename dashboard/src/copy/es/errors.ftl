@@ -15,6 +15,7 @@ error-local-model-not-found = Ese modelo ya no está guardado.
 error-cloud-model-not-found = Ese proveedor de IA ya no está guardado. Añade uno en Ajustes › IA.
 error-notification-not-found = Esa notificación ya no existe.
 error-link-not-found = Esas ofertas ya no están vinculadas.
+error-credential-not-found = El acceso de esa app ya ha cambiado.
 error-suggestion-not-found = Esa sugerencia ya no existe.
 error-recipe-not-found = Esa receta ya no existe.
 error-rule-not-found = Esa exclusión ya no existe.

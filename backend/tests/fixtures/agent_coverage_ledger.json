@@ -695,6 +695,12 @@
   },
   {
    "method": "POST",
+   "path": "/api/agent/credentials",
+   "excluded": "internal",
+   "reason": "How the roleband command registers an app's credential with the engine: the transport, not an action."
+  },
+  {
+   "method": "POST",
    "path": "/api/companies",
    "operation": "companies.follow"
   },
@@ -748,6 +754,18 @@
    "method": "POST",
    "path": "/api/connectors/preview",
    "operation": "recipes.validate"
+  },
+  {
+   "method": "POST",
+   "path": "/api/intelligence/agents/apps/{app}/credential/allow",
+   "excluded": "app_setting",
+   "reason": "Which credential an assistant app calls with stays in Settings, so no app can let itself back in."
+  },
+  {
+   "method": "POST",
+   "path": "/api/intelligence/agents/apps/{app}/credential/revoke",
+   "excluded": "app_setting",
+   "reason": "Which credential an assistant app calls with stays in Settings, so no app can let itself back in."
   },
   {
    "method": "POST",

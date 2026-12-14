@@ -363,9 +363,11 @@ def _refused(reason: str, message: str, *, resume_at: datetime | None = None) ->
     )
 
 
-def decode_position(token: str, *, expected: _Position) -> _Position:
+def decode_position(token: str, *, expected: _Position, also: str | None = None) -> _Position:
     """The position a `since` token resumes, or `invalid_input` naming why it
-    cannot: never a silent restart."""
+    cannot: never a silent restart. `also` is a second principal digest the
+    caller may continue: the legacy principal's, for an app that took its
+    position before it held a credential."""
     try:
         raw = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
         position = _Position.model_validate_json(raw)
@@ -382,7 +384,7 @@ def decode_position(token: str, *, expected: _Position) -> _Position:
         raise _refused("expired", "This since value is from another version of the feed.", resume_at=resume)
     if position.w != expected.w:
         raise _refused("other_workspace", "This since value belongs to another workspace.")
-    if position.p != expected.p:
+    if position.p != expected.p and (also is None or position.p != also):
         raise _refused("other_principal", "This since value belongs to another assistant.")
     if position.k != expected.k:
         raise _refused(
@@ -784,8 +786,10 @@ async def changes_page(
     workspace_id: str,
     principal_id: str,
     shared: frozenset[DataClass] = ALL_CATEGORIES,
+    legacy_principal: str | None = None,
 ) -> ChangesAnswer:
-    """One page of the feed after `params.since`, or from its start."""
+    """One page of the feed after `params.since`, or from its start. A
+    position taken as `legacy_principal` continues as this principal's."""
     asked: tuple[Kind, ...] = tuple(sorted(params.kinds if params.kinds is not None else KINDS))
     for kind in params.kinds or ():
         # A kind asked for by name is refused, as a search filter is; the whole
@@ -803,7 +807,9 @@ async def changes_page(
         c=frontier.cluster, lo=None, hi=None, th=None, tl=None, st=None, a=None,
     )
     if params.since is not None:
-        position = decode_position(params.since, expected=expected)
+        also = None if legacy_principal is None else _digest(workspace_id, legacy_principal)
+        position = decode_position(params.since, expected=expected, also=also)
+        position = position.model_copy(update={"p": expected.p})
         past_end = any(bound is not None and bound > frontier.xmax for bound in (position.lo, position.hi))
         backwards = position.lo is not None and position.hi is not None and position.lo > position.hi
         if past_end or backwards:
