@@ -1406,6 +1406,10 @@ html[data-ground="plain"] body {
   animation-delay: 120ms;
 }
 
+.rail-sub:nth-child(4) {
+  animation-delay: 180ms;
+}
+
 .rail-sub:not(:hover, [aria-current]) {
   color: var(--rail-muted);
 }

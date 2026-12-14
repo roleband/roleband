@@ -1,6 +1,6 @@
 import samples from "../../src/api/notification-samples.json" with { type: "json" };
 import {
-  agentAccessFixture, jobListFixture, notificationsFixture, pluginAdoptingFixture, pluginDetailFixture, pluginFixture, pluginLapsedFixture,
+  agentAccessFixture, applicationCardFixture, funnelFixture, jobListFixture, notificationsFixture, pluginAdoptingFixture, pluginDetailFixture, pluginFixture, pluginLapsedFixture,
   pluginRunContinuingFixture, pluginRunErroredFixture, pluginRunStoppedFixture, pluginsFixture, statusFixture, usageStateFixture,
 } from "../../src/test/fixtures";
 import { expect, mockGet, test, type Page } from "./fixtures";
@@ -44,6 +44,37 @@ const SCREENS: { path: string; install: (page: Page) => Promise<void> }[] = [
   } },
   // Every place's row: its drawing, its two sentences and its switch.
   { path: "/features", install: installBoardRoutes },
+  // The person's own funnel: every stage, a typical time, an ending.
+  { path: "/statistics/pipeline", install: async (page) => {
+    await installEveryRoute(page);
+    await mockGet(page, "/api/applications/funnel", (route) => route.fulfill({ json: funnelFixture(2, {
+      saved: { reached: 2, time_in_stage: { median_days: 1.5, measured: 2 } },
+      applied: { reached: 2, here_now: 1, time_in_stage: { median_days: 6, measured: 1 } },
+      interviewing: { reached: 1, stopped: [{ ending: "rejected", count: 1 }] },
+      rejected: { reached: 1, here_now: 1 },
+    }) }));
+  } },
+  // This week with a row in each list: a move an assistant made, a role
+  // that waited, an overdue step and a round.
+  { path: "/pipeline/week", install: async (page) => {
+    await installEveryRoute(page);
+    const card = applicationCardFixture({ stage: "applied" });
+    const role = { job_id: card.job_id, company: card.company, title: card.title };
+    const at = new Date(Date.now() - 86_400_000).toISOString();
+    await mockGet(page, "/api/applications/week**", (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      return route.fulfill({ json: {
+        start: params.get("start"), end: params.get("end"),
+        moved: [{ ...role, from_stage: "saved", to_stage: "applied", at, actor: "agent" }],
+        entered: [{ stage: "applied", count: 1 }],
+        still: [{ ...role, stage: "applied", since: "2026-11-01T09:00:00Z" }],
+        due: [
+          { kind: "step", ...role, at, step_id: 9, text: "Email the recruiter", step_kind: null, overdue: true },
+          { kind: "interview", ...role, at, interview_id: 3, text: "Panel", all_day: true },
+        ],
+      } });
+    });
+  } },
   ...["companies", "intelligence", "schedule", "language", "recipes", "retention", "scope", "roles", "privacy",
     "plugins"].map(
     (tab) => ({ path: `/settings/${tab}`, install: installSettingsRoutes }),

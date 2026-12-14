@@ -6,8 +6,11 @@ import { pipelineViewUnder } from "../routing/paths";
 import { Icon, type IconName } from "../ui/Icon";
 import type { HandleProps } from "./useRailArrange";
 
-/** Each view's mark: not started yet, columns of cards, what is due by day. */
-const VIEW_ICON: Record<string, IconName> = { list: "circleDashed", board: "board", "up-next": "calendarClock" };
+/** Each view's mark: not started yet, columns of cards, what is due by day,
+ *  the week's movement. */
+const VIEW_ICON: Record<string, IconName> = {
+  list: "circleDashed", board: "board", "up-next": "calendarClock", week: "activity",
+};
 
 /** The width at which the rail becomes the dock (shell.css): the dock has no
  *  star, and lists the views as entries of their own. */
