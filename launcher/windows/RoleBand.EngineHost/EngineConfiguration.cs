@@ -6,8 +6,9 @@ using System.Text.Json;
 
 namespace RoleBand.EngineHost;
 
+/// <param name="Store">The Microsoft Store's copy: a release the Store updates, with its data in its package's own folder.</param>
 public sealed record EngineConfiguration(string Resources, string State, string Python, string NativePython,
-                                         string Version, bool Development, bool SyntheticFixture)
+                                         string Version, bool Development, bool SyntheticFixture, bool Store = false)
 {
     public string EngineDirectory => Path.Combine(Resources, Development ? "backend" : "engine");
 
@@ -47,10 +48,11 @@ public sealed record EngineConfiguration(string Resources, string State, string 
         // data into that history. A bundle that names both or neither is refused, never read as either.
         if (File.Exists(build) && !File.Exists(trial))
         {
-            if (!IsRelease(build)) throw new IOException("Invalid release build marker.");
-            var own = Path.GetFullPath(state ?? ReleaseState);
+            var channel = Channel(build) ?? throw new IOException("Invalid release build marker.");
+            var store = channel == "store";
+            var own = Path.GetFullPath(state ?? (store ? StoreState : ReleaseState));
             if (LeadsInto(own, resources)) throw new IOException("Engine state must be separate from resources.");
-            return new(resources, own, python, python, metadata.RootElement.GetProperty("version").GetString()!, false, false);
+            return new(resources, own, python, python, metadata.RootElement.GetProperty("version").GetString()!, false, false, store);
         }
         if (!File.Exists(trial) || File.Exists(build)) throw new IOException("The development app requires its synthetic trial identity.");
         using var trialMetadata = JsonDocument.Parse(File.ReadAllBytes(trial));
@@ -67,11 +69,15 @@ public sealed record EngineConfiguration(string Resources, string State, string 
     /// access for Administrators too, so the private data lives in a folder RoleBand creates inside it.</summary>
     public static string ReleaseState => Path.Combine(KnownFolders.LocalAppData, "RoleBand", "data");
 
+    /// <summary>The Microsoft Store copy's own data, in a folder RoleBand creates inside its package's own state, which
+    /// Windows keeps across Store updates and deletes with the package. Only a packaged process has one.</summary>
+    public static string StoreState => Path.Combine(Windows.Storage.ApplicationData.Current.LocalFolder.Path, "data");
+
     public static string? CommandContext(string resources, string? configured, string? trialState)
     {
         var build = Path.Combine(resources, "build.json");
         var trial = Path.Combine(resources, "trial.json");
-        if (File.Exists(build) && !File.Exists(trial) && IsRelease(build)) return configured;
+        if (File.Exists(build) && !File.Exists(trial) && Channel(build) is not null) return configured;
         if (!File.Exists(trial) || File.Exists(build)) throw new IOException("The command requires one valid release or trial identity.");
         using var metadata = JsonDocument.Parse(File.ReadAllBytes(trial));
         if (!metadata.RootElement.GetProperty("trial_only").GetBoolean()
@@ -85,7 +91,9 @@ public sealed record EngineConfiguration(string Resources, string State, string 
         return Path.Combine(state, "cli.json");
     }
 
-    private static bool IsRelease(string marker)
+    /// <summary>The channel a build for people's own data names: <c>release</c> for the GitHub copy, <c>store</c> for the
+    /// Microsoft Store's; null for any other marker.</summary>
+    private static string? Channel(string marker)
     {
         try
         {
@@ -94,16 +102,18 @@ public sealed record EngineConfiguration(string Resources, string State, string 
             return root.ValueKind == JsonValueKind.Object
                 && root.TryGetProperty("format", out var format) && format.ValueKind == JsonValueKind.Number && format.GetInt32() == 1
                 && root.TryGetProperty("channel", out var channel) && channel.ValueKind == JsonValueKind.String
-                && channel.GetString() == "release";
+                && channel.GetString() is "release" or "store" ? channel.GetString() : null;
         }
-        catch (JsonException) { return false; }
+        catch (JsonException) { return null; }
     }
 
-    // Default state roots of installed RoleBand apps, which development and trial engines never open.
+    // Default state roots of installed RoleBand apps, which development and trial engines never open: the Store copy's
+    // is in its package's own folder under Packages.
     private static IReadOnlyList<string> InstalledDataRoots() =>
     [
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".roleband"),
         Path.Combine(KnownFolders.LocalAppData, "RoleBand"),
+        Path.Combine(KnownFolders.LocalAppData, "Packages"),
     ];
 
     private static string ValidateState(string resources, string state)

@@ -72,6 +72,25 @@ public sealed class AboutTests
         Assert.AreEqual((UpdateRowKind.Unavailable, false, false), (unavailable.Kind, unavailable.CanCheck, unavailable.AutomaticEnabled));
     }
 
+    [TestMethod]
+    public void TheStoreCopySaysTheStoreUpdatesItAndOffersNoCheck()
+    {
+        Assert.AreEqual(UpdateFacts.FromStore, Facts("""{"status":"unavailable","reason":"The Microsoft Store updates this build.","store":true}"""));
+        Assert.AreEqual(UpdateFacts.Unavailable, Facts("""{"status":"unavailable","reason":"no identity","store":"true"}"""), "only true marks it");
+        Assert.AreEqual(UpdateFacts.Unavailable, Facts("""{"status":"unavailable","reason":"no identity"}"""));
+        foreach (var language in Languages)
+        {
+            var copy = new NativeCopy(language);
+            var row = AboutPanel.Updates(copy, UpdateFacts.FromStore, false, "failed", Now);
+            Assert.AreEqual((UpdateRowKind.Unavailable, copy["windows-updates-store"], false, false, null),
+                            (row.Kind, row.Title, row.CanCheck, row.AutomaticEnabled, row.Action));
+            Assert.AreNotEqual(copy["windows-updates-unavailable"], row.Title, language);
+        }
+        Assert.AreEqual("The Microsoft Store keeps this copy up to date",
+                        AboutPanel.Updates(new NativeCopy("en"), UpdateFacts.FromStore, false, null, Now).Title);
+        Assert.IsNull(AboutPanel.Flyout(new NativeCopy("en"), UpdateFacts.FromStore, null, Now), "no update banner in the flyout");
+    }
+
     private static (UpdateRun Run, string? Package) Downloaded(string json)
     {
         using var document = JsonDocument.Parse(json);

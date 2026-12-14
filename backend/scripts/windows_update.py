@@ -17,10 +17,18 @@ from typing import Any
 
 def identity_path() -> Path | None:
     """The update identity this build trusts, which a package carries in its resources. A source run has none: the
-    checkout's committed identity is what release builds are made from, and a checkout never updates from their feed."""
-    from tracker.platform.paths import PACKAGED, REPO_ROOT
+    checkout's committed identity is what release builds are made from, and a checkout never updates from their feed.
+    A Microsoft Store build has none either, whatever its resources hold: the Store updates it."""
+    from tracker.platform import paths
 
-    return REPO_ROOT / "release-identity.json" if PACKAGED else None
+    return paths.REPO_ROOT / "release-identity.json" if paths.PACKAGED and not paths.STORE else None
+
+
+def store_build() -> bool:
+    """Whether this is the Microsoft Store's copy, which the Store updates and which never asks a release feed."""
+    from tracker.platform import paths
+
+    return paths.PACKAGED and paths.STORE
 
 
 def _journal(state: Path) -> dict[str, Any] | None:
@@ -295,6 +303,9 @@ def main(argv: list[str] | None = None) -> int:
             answer["update"] = update
         return answer
 
+    if store_build():
+        print(json.dumps({**unavailable("The Microsoft Store updates this build."), "store": True}))
+        return 0
     identity_file = identity_path()
     if identity_file is None or not identity_file.is_file():
         print(json.dumps(unavailable("This build carries no update identity.")))
