@@ -6,7 +6,7 @@ import zipfile
 from pathlib import Path
 
 from identity import PACKAGE_NAME, PUBLISHER
-from store import FIELDS, TEST_IDENTITY, check, filled, read_store_identity, store_identity
+from store import FIELDS, TEST_IDENTITY, check, filled, store_identity
 
 WINDOWS = Path(__file__).resolve().parents[1]
 #: As Partner Center's Product identity page shows them; the values are synthetic.
@@ -31,13 +31,22 @@ class StoreIdentityTests(unittest.TestCase):
     def write(self, record):
         (self.root / "launcher/windows/store-identity.json").write_text(json.dumps(record), encoding="utf-8")
 
-    def test_the_committed_file_is_not_filled_in_and_names_where_its_values_come_from(self):
+    def test_the_committed_file_is_empty_or_partner_center_s_whole_identity(self):
         committed = json.loads((WINDOWS / "store-identity.json").read_text(encoding="utf-8"))
-        self.assertEqual({"format": 1, **dict.fromkeys(FIELDS)}, committed)
+        identity = filled(WINDOWS.parents[1])
+        if identity is None:
+            self.assertEqual({"format": 1, **dict.fromkeys(FIELDS)}, committed)
+        else:
+            self.assertEqual(committed, identity)
+            self.assertNotEqual(TEST_IDENTITY["package_name"], identity["package_name"])
+
+    def test_an_empty_file_names_where_its_values_come_from(self):
+        self.write({"format": 1, **dict.fromkeys(FIELDS)})
+        self.assertIsNone(filled(self.root))
         with self.assertRaisesRegex(ValueError, "Fill package_name, publisher, publisher_display_name, display_name "
                                                 "in launcher/windows/store-identity.json from Partner Center: "
                                                 "Product management > Product identity"):
-            read_store_identity(committed)
+            store_identity(self.root)
 
     def test_partner_center_s_identity_is_taken_as_it_is(self):
         self.write(PARTNER_CENTER)
