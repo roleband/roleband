@@ -1,7 +1,9 @@
 import { CommandPalette } from "./shell/CommandPalette";
+import type { CaptureKind } from "./features/applications/QuickCapture";
 import { chooseTheme, shownTheme, useChosenTheme } from "./hooks/theme";
 import {
   shellBreadcrumbAria,
+  shellCaptureLoadFailed,
   shellLoadPageFailed,
   shellLoadRoleFailed,
   shellLoadingPage,
@@ -25,7 +27,8 @@ import {
   shellStatsAria,
   shellTopbarAria,
 } from "./copy/gen/shell";
-import { ToastProvider } from "./ui/Toast";
+import { ToastProvider, useToast } from "./ui/Toast";
+import { commonTryAgain } from "./copy/gen/common";
 import { ResourceLoadState } from "./ui/ResourceLoadState";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { recordClientError } from "./diagnostics/clientErrors";
@@ -140,6 +143,7 @@ function Shell() {
   const [navExpanded, toggleNav] = useSideBarExpanded();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [capturing, setCapturing] = useState<CaptureKind | null>(null);
   const location = useLocation();
   const navigate = useNavigate();
   const initialPath = useRef(location.pathname).current;
@@ -529,7 +533,19 @@ function Shell() {
         theme={theme}
         onToggleTheme={toggleTheme}
         onShowShortcuts={() => setShortcutsOpen(true)}
+        onCapture={setCapturing}
       />
+
+      {capturing && !muted && (
+        <ErrorBoundary
+          onError={(error, info) => recordClientError(error, "overlay", info.componentStack)}
+          fallback={() => <CaptureLoadFailed onGone={() => setCapturing(null)} onRetry={reloadDocument} />}
+        >
+          <Suspense fallback={null}>
+            <QuickCapture kind={capturing} onClose={() => setCapturing(null)} />
+          </Suspense>
+        </ErrorBoundary>
+      )}
 
       {shortcutsOpen && (
         <ErrorBoundary
@@ -564,6 +580,34 @@ function Shell() {
 const KeyboardShortcuts = lazy(() =>
   import("./shell/KeyboardShortcuts").then((m) => ({ default: m.KeyboardShortcuts })),
 );
+
+/* Lazy for the same reason: the dialog, its role search and its styles are
+   read when a capture is asked for, not at startup. */
+const QuickCapture = lazy(() =>
+  import("./features/applications/QuickCapture").then((m) => ({ default: m.QuickCapture })),
+);
+
+/** The message a toast keeps: called at each render, so a language switch
+ *  reads it again (docs/copy.md). */
+const Said = ({ of }: { of: () => string }) => <>{of()}</>;
+
+/* Quick capture's chunk did not arrive. The person asked for it, so they are
+   told, and Try again reloads the document: a rejected dynamic import stays
+   rejected for the document's life (see reloadDocument). Clearing the request
+   lets the palette ask again. */
+function CaptureLoadFailed({ onGone, onRetry }: { onGone: () => void; onRetry: () => void }) {
+  const { toast } = useToast();
+  useEffect(() => {
+    toast({
+      key: "capture",
+      tone: "error",
+      text: <Said of={shellCaptureLoadFailed} />,
+      action: { label: commonTryAgain(), onClick: onRetry },
+    });
+    onGone();
+  }, [toast, onGone, onRetry]);
+  return null;
+}
 
 export default function App() {
   return (
