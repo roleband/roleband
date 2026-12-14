@@ -539,6 +539,12 @@ class BaseAdapter(ABC):
     #: every posting is worth placing.
     place_gate: Callable[[RawJob], bool] | None = None
 
+    #: "May this posting's page be requested for its places now?", asked by
+    #: `place_from_page` only when it is about to send that request, so a
+    #: caller can charge the request to an allowance. Set by the collection
+    #: path; None everywhere else, where every wanted posting is read.
+    place_read_allowed: Callable[[RawJob], bool] | None = None
+
     #: "Is a posting at this place label one the caller could keep?", set ONLY
     #: by the background directory scan (`workflows/directory_sweep.py`), which
     #: asks whether a board has roles for the radar and closes nothing. An
@@ -623,6 +629,8 @@ class BaseAdapter(ABC):
         - only a posting the scope's role gate admits (`place_wanted`);
         - places read within the refresh window are reused, no request
           (`known_places`);
+        - a request the caller's allowance refuses (`place_read_allowed`) is
+          not sent, and the row stays as listed;
         - otherwise `read` fetches the page, keeps what else it states for
           hydration, and returns its places: [] when it names none, None when
           it could not be read (`read` records why; the evidence is the
@@ -635,7 +643,12 @@ class BaseAdapter(ABC):
         if not self.place_wanted(job):
             return
         known = self.known_places.get(job.req_id)
-        places = list(known) if known else await read(job)
+        if known:
+            places: list[str] | None = list(known)
+        elif self.place_read_allowed is not None and not self.place_read_allowed(job):
+            return
+        else:
+            places = await read(job)
         if places:
             set_places(job, places)
         elif places is not None and clear_listed_place:
