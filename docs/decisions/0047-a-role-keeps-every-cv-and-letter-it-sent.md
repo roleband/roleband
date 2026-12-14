@@ -1,5 +1,9 @@
 # 0047: A role keeps every CV and cover letter it sent
 
+[Decision 0053](0053-an-assistant-reads-what-a-role-sent.md) lets an assistant
+read a role's documents, and the reading of the person's background each was
+made from; writing them stays the person's.
+
 ## Context
 
 What an employer received is part of the record of an application, and the

@@ -11,6 +11,8 @@ the content, which stays out of the caller's context.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
 import os
 import sys
@@ -52,10 +54,47 @@ def _context_packet(data: dict[str, Any], follow: Follow) -> tuple[bytes, dict[s
     return content, {"manifest": manifest}
 
 
+def _document_file(data: dict[str, Any], follow: Follow) -> tuple[bytes, dict[str, Any]]:
+    """A role's CV or letter, joined from its parts and checked against the
+    hash and size its manifest names."""
+    manifest = data["manifest"]
+    parts = [_decoded(data["content_base64"])]
+    read = data["offset"] + len(parts[0])
+    if data["offset"] != 0:
+        raise _unverified()
+    while data["continue_with"]:
+        [action] = data["continue_with"]
+        envelope = follow(dict(action["arguments"]))
+        if not envelope["ok"]:
+            raise _Failed(envelope)
+        data = envelope["data"]
+        if data["offset"] != read or data["manifest"]["sha256"] != manifest["sha256"]:
+            raise _unverified()
+        part = _decoded(data["content_base64"])
+        if not part and data["continue_with"]:
+            raise _unverified()
+        parts.append(part)
+        read += len(part)
+    content = b"".join(parts)
+    if len(content) != manifest["size_bytes"] or hashlib.sha256(content).hexdigest() != manifest["sha256"]:
+        raise _unverified()
+    return content, {"manifest": manifest}
+
+
+def _decoded(text: str) -> bytes:
+    try:
+        return base64.b64decode(text, validate=True)
+    except (binascii.Error, ValueError):
+        raise _unverified() from None
+
+
 #: The operations whose answer `--output` writes, and how.
-WRITERS: dict[str, Writer] = {"context.export": _context_packet}
+WRITERS: dict[str, Writer] = {"context.export": _context_packet, "pursuits.document_file": _document_file}
 #: The input fields that ask for part of a document; `--output` writes it whole.
-_PART_FIELDS: dict[str, tuple[str, ...]] = {"context.export": ("packet_from", "packet_sha256")}
+_PART_FIELDS: dict[str, tuple[str, ...]] = {
+    "context.export": ("packet_from", "packet_sha256"),
+    "pursuits.document_file": ("file_from", "file_sha256"),
+}
 
 
 class _Failed(Exception):

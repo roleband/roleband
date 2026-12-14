@@ -22880,6 +22880,487 @@
     "reason": "offline",
     "state": "unknown"
    },
+   "client_effects": [
+    "file_write"
+   ],
+   "contract_version": "1.0",
+   "data_classes": [
+    "private_pursuit",
+    "candidate"
+   ],
+   "engine_effects": {
+    "external_action": false,
+    "model_egress": false,
+    "outbound_network": false,
+    "state_write": false
+   },
+   "examples": [
+    {
+     "document_id": 7,
+     "opportunity_id": 4821
+    }
+   ],
+   "idempotency": "read",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "document_id": {
+      "description": "The document's id, as pursuits.documents gives it.",
+      "minimum": 1,
+      "title": "Document Id",
+      "type": "integer"
+     },
+     "file_from": {
+      "anyOf": [
+       {
+        "minimum": 0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Read the file from this byte on, as continue_with gives it.",
+      "title": "File From"
+     },
+     "file_sha256": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9a-f]{64}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The manifest's sha256, as continue_with gives it, so parts of two files are never joined.",
+      "title": "File Sha256",
+      "x-text": "identifier"
+     },
+     "opportunity_id": {
+      "description": "The opportunity the pursuit is about.",
+      "minimum": 1,
+      "title": "Opportunity Id",
+      "type": "integer"
+     },
+     "tier": {
+      "default": "small",
+      "description": "The caller's tool tier, which bounds one part of the file.",
+      "enum": [
+       "small",
+       "standard",
+       "full"
+      ],
+      "title": "Tier",
+      "type": "string"
+     }
+    },
+    "required": [
+     "opportunity_id",
+     "document_id"
+    ],
+    "title": "DocumentFileInput",
+    "type": "object"
+   },
+   "introduced": "1.0",
+   "metadata_source": "bundled",
+   "operation": "pursuits.document_file",
+   "output_schema": {
+    "$defs": {
+     "FileManifest": {
+      "additionalProperties": false,
+      "properties": {
+       "document_id": {
+        "title": "Document Id",
+        "type": "integer"
+       },
+       "filename": {
+        "title": "Filename",
+        "type": "string",
+        "x-text": "content"
+       },
+       "kind": {
+        "enum": [
+         "cv",
+         "letter"
+        ],
+        "title": "Kind",
+        "type": "string",
+        "x-text": "code"
+       },
+       "media_type": {
+        "title": "Media Type",
+        "type": "string",
+        "x-text": "code"
+       },
+       "sha256": {
+        "title": "Sha256",
+        "type": "string",
+        "x-text": "identifier"
+       },
+       "size_bytes": {
+        "minimum": 0,
+        "title": "Size Bytes",
+        "type": "integer"
+       }
+      },
+      "required": [
+       "document_id",
+       "kind",
+       "filename",
+       "media_type",
+       "size_bytes",
+       "sha256"
+      ],
+      "title": "FileManifest",
+      "type": "object"
+     },
+     "NextAction": {
+      "additionalProperties": false,
+      "description": "A typed suggestion of an operation to call next. Never a shell string,\nand never a permission the caller did not already have.",
+      "properties": {
+       "arguments": {
+        "additionalProperties": true,
+        "title": "Arguments",
+        "type": "object"
+       },
+       "operation": {
+        "title": "Operation",
+        "type": "string",
+        "x-text": "identifier"
+       }
+      },
+      "required": [
+       "operation"
+      ],
+      "title": "NextAction",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "content_base64": {
+      "title": "Content Base64",
+      "type": "string",
+      "x-text": "content"
+     },
+     "continue_with": {
+      "items": {
+       "$ref": "#/$defs/NextAction"
+      },
+      "title": "Continue With",
+      "type": "array"
+     },
+     "manifest": {
+      "$ref": "#/$defs/FileManifest"
+     },
+     "offset": {
+      "minimum": 0,
+      "title": "Offset",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "manifest",
+     "offset",
+     "content_base64"
+    ],
+    "title": "DocumentFile",
+    "type": "object"
+   },
+   "output_schema_ref": "#/output_schema",
+   "required_scopes": [
+    "agent_access.enabled"
+   ],
+   "summary": "Read the bytes of one of a pursuit's CVs or cover letters, in parts, with the file's hash.",
+   "supports_dry_run": false,
+   "tool_tiers": [
+    "small",
+    "standard",
+    "full"
+   ]
+  },
+  {
+   "access": "read",
+   "availability": {
+    "reason": "offline",
+    "state": "unknown"
+   },
+   "client_effects": [],
+   "contract_version": "1.0",
+   "data_classes": [
+    "private_pursuit",
+    "candidate"
+   ],
+   "engine_effects": {
+    "external_action": false,
+    "model_egress": false,
+    "outbound_network": false,
+    "state_write": false
+   },
+   "examples": [
+    {
+     "opportunity_id": 4821
+    }
+   ],
+   "idempotency": "read",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "opportunity_id": {
+      "description": "The opportunity the pursuit is about.",
+      "minimum": 1,
+      "title": "Opportunity Id",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "opportunity_id"
+    ],
+    "title": "DocumentsInput",
+    "type": "object"
+   },
+   "introduced": "1.0",
+   "metadata_source": "bundled",
+   "operation": "pursuits.documents",
+   "output_schema": {
+    "$defs": {
+     "DocumentEvidence": {
+      "additionalProperties": false,
+      "description": "The reading of the person's background a document was made from.",
+      "properties": {
+       "confirmed": {
+        "title": "Confirmed",
+        "type": "boolean"
+       },
+       "document": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/StoredDocument"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "saved_at": {
+        "format": "date-time",
+        "title": "Saved At",
+        "type": "string"
+       },
+       "source": {
+        "enum": [
+         "document",
+         "spoken",
+         "minimal"
+        ],
+        "title": "Source",
+        "type": "string",
+        "x-text": "code"
+       },
+       "superseded_at": {
+        "anyOf": [
+         {
+          "format": "date-time",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Superseded At"
+       },
+       "version": {
+        "title": "Version",
+        "type": "integer"
+       }
+      },
+      "required": [
+       "version",
+       "source",
+       "confirmed",
+       "saved_at",
+       "superseded_at",
+       "document"
+      ],
+      "title": "DocumentEvidence",
+      "type": "object"
+     },
+     "RoleDocument": {
+      "additionalProperties": false,
+      "properties": {
+       "evidence": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/DocumentEvidence"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "filename": {
+        "title": "Filename",
+        "type": "string",
+        "x-text": "content"
+       },
+       "id": {
+        "title": "Id",
+        "type": "integer"
+       },
+       "kept_at": {
+        "format": "date-time",
+        "title": "Kept At",
+        "type": "string"
+       },
+       "kind": {
+        "enum": [
+         "cv",
+         "letter"
+        ],
+        "title": "Kind",
+        "type": "string",
+        "x-text": "code"
+       },
+       "media_type": {
+        "title": "Media Type",
+        "type": "string",
+        "x-text": "code"
+       },
+       "size_bytes": {
+        "minimum": 0,
+        "title": "Size Bytes",
+        "type": "integer"
+       }
+      },
+      "required": [
+       "id",
+       "kind",
+       "filename",
+       "media_type",
+       "size_bytes",
+       "kept_at",
+       "evidence"
+      ],
+      "title": "RoleDocument",
+      "type": "object"
+     },
+     "RoleSubmission": {
+      "additionalProperties": false,
+      "properties": {
+       "documents": {
+        "items": {
+         "$ref": "#/$defs/RoleDocument"
+        },
+        "title": "Documents",
+        "type": "array"
+       },
+       "id": {
+        "title": "Id",
+        "type": "integer"
+       },
+       "sent_at": {
+        "format": "date-time",
+        "title": "Sent At",
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "sent_at",
+       "documents"
+      ],
+      "title": "RoleSubmission",
+      "type": "object"
+     },
+     "StoredDocument": {
+      "additionalProperties": false,
+      "properties": {
+       "added_at": {
+        "format": "date-time",
+        "title": "Added At",
+        "type": "string"
+       },
+       "filename": {
+        "title": "Filename",
+        "type": "string",
+        "x-text": "content"
+       },
+       "id": {
+        "title": "Id",
+        "type": "integer"
+       },
+       "media_type": {
+        "title": "Media Type",
+        "type": "string",
+        "x-text": "code"
+       },
+       "size_bytes": {
+        "minimum": 0,
+        "title": "Size Bytes",
+        "type": "integer"
+       }
+      },
+      "required": [
+       "id",
+       "filename",
+       "media_type",
+       "size_bytes",
+       "added_at"
+      ],
+      "title": "StoredDocument",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "drafts": {
+      "items": {
+       "$ref": "#/$defs/RoleDocument"
+      },
+      "title": "Drafts",
+      "type": "array"
+     },
+     "opportunity_id": {
+      "title": "Opportunity Id",
+      "type": "integer"
+     },
+     "submissions": {
+      "items": {
+       "$ref": "#/$defs/RoleSubmission"
+      },
+      "title": "Submissions",
+      "type": "array"
+     }
+    },
+    "required": [
+     "opportunity_id",
+     "drafts",
+     "submissions"
+    ],
+    "title": "RoleDocuments",
+    "type": "object"
+   },
+   "output_schema_ref": "#/output_schema",
+   "required_scopes": [
+    "agent_access.enabled"
+   ],
+   "summary": "List a pursuit's CV and cover letter: the drafts, every application sent with the copies that went, and the reading of the person's background each file was made from.",
+   "supports_dry_run": false,
+   "tool_tiers": [
+    "small",
+    "standard",
+    "full"
+   ]
+  },
+  {
+   "access": "read",
+   "availability": {
+    "reason": "offline",
+    "state": "unknown"
+   },
    "client_effects": [],
    "contract_version": "1.0",
    "data_classes": [
@@ -28950,6 +29431,14 @@
   "picks.switch": {
    "method": "PUT",
    "path": "/api/agent/v1/picks/mode"
+  },
+  "pursuits.document_file": {
+   "method": "GET",
+   "path": "/api/agent/v1/pursuits/{opportunity_id}/documents/{document_id}/file"
+  },
+  "pursuits.documents": {
+   "method": "GET",
+   "path": "/api/agent/v1/pursuits/{opportunity_id}/documents"
   },
   "pursuits.get": {
    "method": "GET",

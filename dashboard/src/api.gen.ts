@@ -944,6 +944,40 @@ export interface paths {
         patch: operations["pursuit_patch_api_agent_v1_pursuits__opportunity_id__patch"];
         trace?: never;
     };
+    "/api/agent/v1/pursuits/{opportunity_id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pursuit Documents */
+        get: operations["pursuit_documents_api_agent_v1_pursuits__opportunity_id__documents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/v1/pursuits/{opportunity_id}/documents/{document_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pursuit Document File */
+        get: operations["pursuit_document_file_api_agent_v1_pursuits__opportunity_id__documents__document_id__file_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agent/v1/pursuits/{opportunity_id}/steps": {
         parameters: {
             query?: never;
@@ -7594,6 +7628,39 @@ export interface components {
             stored: boolean;
         };
         /**
+         * DocumentEvidence
+         * @description The reading of the person's background a document was made from.
+         */
+        DocumentEvidence: {
+            /** Confirmed */
+            confirmed: boolean;
+            document: components["schemas"]["StoredDocument"] | null;
+            /**
+             * Saved At
+             * Format: date-time
+             */
+            saved_at: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "document" | "spoken" | "minimal";
+            /** Superseded At */
+            superseded_at: string | null;
+            /** Version */
+            version: number;
+        };
+        /** DocumentFile */
+        DocumentFile: {
+            /** Content Base64 */
+            content_base64: string;
+            /** Continue With */
+            continue_with?: components["schemas"]["NextAction"][];
+            manifest: components["schemas"]["FileManifest"];
+            /** Offset */
+            offset: number;
+        };
+        /**
          * DocumentWrite
          * @description A CV or cover letter the person made, given to one role as its draft:
          *     the kind, the file's name and its bytes.
@@ -8337,6 +8404,27 @@ export interface components {
             /** Workspace Id */
             workspace_id: string | null;
         };
+        /** Envelope[DocumentFile] */
+        Envelope_DocumentFile_: {
+            /**
+             * Contract Version
+             * @default 1.0
+             */
+            contract_version: string;
+            data: components["schemas"]["DocumentFile"] | null;
+            error: components["schemas"]["EnvelopeError"] | null;
+            meta: components["schemas"]["EnvelopeMeta"];
+            /** Ok */
+            ok: boolean;
+            /** Operation */
+            operation: string;
+            /** Request Id */
+            request_id: string;
+            /** Warnings */
+            warnings?: components["schemas"]["EnvelopeNotice"][];
+            /** Workspace Id */
+            workspace_id: string | null;
+        };
         /** Envelope[DuplicateQueue] */
         Envelope_DuplicateQueue_: {
             /**
@@ -9051,6 +9139,27 @@ export interface components {
             /** Workspace Id */
             workspace_id: string | null;
         };
+        /** Envelope[RoleDocuments] */
+        Envelope_RoleDocuments_: {
+            /**
+             * Contract Version
+             * @default 1.0
+             */
+            contract_version: string;
+            data: components["schemas"]["RoleDocuments"] | null;
+            error: components["schemas"]["EnvelopeError"] | null;
+            meta: components["schemas"]["EnvelopeMeta"];
+            /** Ok */
+            ok: boolean;
+            /** Operation */
+            operation: string;
+            /** Request Id */
+            request_id: string;
+            /** Warnings */
+            warnings?: components["schemas"]["EnvelopeNotice"][];
+            /** Workspace Id */
+            workspace_id: string | null;
+        };
         /** Envelope[RunStart] */
         Envelope_RunStart_: {
             /**
@@ -9679,6 +9788,24 @@ export interface components {
              * @constant
              */
             verdict: "dismissed";
+        };
+        /** FileManifest */
+        FileManifest: {
+            /** Document Id */
+            document_id: number;
+            /** Filename */
+            filename: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "cv" | "letter";
+            /** Media Type */
+            media_type: string;
+            /** Sha256 */
+            sha256: string;
+            /** Size Bytes */
+            size_bytes: number;
         };
         /**
          * FilterExcludesWanted
@@ -16361,6 +16488,49 @@ export interface components {
             /** Track */
             track: string;
         };
+        /** RoleDocument */
+        RoleDocument: {
+            evidence: components["schemas"]["DocumentEvidence"] | null;
+            /** Filename */
+            filename: string;
+            /** Id */
+            id: number;
+            /**
+             * Kept At
+             * Format: date-time
+             */
+            kept_at: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "cv" | "letter";
+            /** Media Type */
+            media_type: string;
+            /** Size Bytes */
+            size_bytes: number;
+        };
+        /** RoleDocuments */
+        RoleDocuments: {
+            /** Drafts */
+            drafts: components["schemas"]["RoleDocument"][];
+            /** Opportunity Id */
+            opportunity_id: number;
+            /** Submissions */
+            submissions: components["schemas"]["RoleSubmission"][];
+        };
+        /** RoleSubmission */
+        RoleSubmission: {
+            /** Documents */
+            documents: components["schemas"]["RoleDocument"][];
+            /** Id */
+            id: number;
+            /**
+             * Sent At
+             * Format: date-time
+             */
+            sent_at: string;
+        };
         /** RollbackPayload */
         RollbackPayload: {
             /** Reason */
@@ -21421,6 +21591,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_PursuitItem_"];
+                };
+            };
+        };
+    };
+    pursuit_documents_api_agent_v1_pursuits__opportunity_id__documents_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The opportunity the pursuit is about. */
+                opportunity_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_RoleDocuments_"];
+                };
+            };
+        };
+    };
+    pursuit_document_file_api_agent_v1_pursuits__opportunity_id__documents__document_id__file_get: {
+        parameters: {
+            query?: {
+                /** @description The caller's tool tier, which bounds one part of the file. */
+                tier?: "small" | "standard" | "full";
+                /** @description Read the file from this byte on, as continue_with gives it. */
+                file_from?: number | null;
+                /** @description The manifest's sha256, as continue_with gives it, so parts of two files are never joined. */
+                file_sha256?: string | null;
+            };
+            header?: never;
+            path: {
+                /** @description The opportunity the pursuit is about. */
+                opportunity_id: number;
+                /** @description The document's id, as pursuits.documents gives it. */
+                document_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_DocumentFile_"];
                 };
             };
         };

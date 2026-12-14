@@ -2061,6 +2061,7 @@
     "    sha256 VARCHAR(64) NOT NULL,",
     "    stored_name VARCHAR(96) NOT NULL,",
     "    attached_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,",
+    "    background_version INTEGER,",
     "    PRIMARY KEY (id),",
     "    CONSTRAINT fk_pursuit_document_submission FOREIGN KEY(submission_id, pursuit_id) REFERENCES pursuit_submissions (id, pursuit_id),",
     "    CONSTRAINT uq_pursuit_document_submission_kind UNIQUE (submission_id, kind),",
@@ -2068,7 +2069,8 @@
     "    CONSTRAINT ck_pursuit_document_sha256 CHECK (sha256 ~ '^[0-9a-f]{64}$'),",
     "    CONSTRAINT ck_pursuit_document_size CHECK (size_bytes >= 0),",
     "    FOREIGN KEY(pursuit_id) REFERENCES pursuits (id) ON DELETE CASCADE,",
-    "    UNIQUE (stored_name)",
+    "    UNIQUE (stored_name),",
+    "    FOREIGN KEY(background_version) REFERENCES candidate_background (version) ON DELETE SET NULL",
     ")"
    ],
    "indexes": [

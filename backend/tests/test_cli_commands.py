@@ -899,6 +899,64 @@ def test_a_later_part_that_does_not_continue_the_packet_writes_nothing(out, late
     assert [entry.name for entry in out.iterdir()] == (["role-7.json"] if outcome == "written" else [])
 
 
+_FILE = b"%PDF-1.7 Jane Doe CV"
+_FILE_SHA = __import__("hashlib").sha256(_FILE).hexdigest()
+
+
+def _file_part(content: bytes, offset: int, sha: str, *, following: list | None = None) -> dict:
+    manifest = {"document_id": 7, "kind": "cv", "filename": "Jane CV.pdf", "media_type": "application/pdf",
+                "size_bytes": len(_FILE), "sha256": sha}
+    return {"manifest": manifest, "offset": offset,
+            "content_base64": __import__("base64").b64encode(content).decode(), "continue_with": following or []}
+
+
+def _file_next(offset: int, sha: str) -> list:
+    return [{"operation": "pursuits.document_file", "arguments": {
+        "opportunity_id": 4, "document_id": 7, "tier": "small", "file_from": offset, "file_sha256": sha}}]
+
+
+@pytest.mark.parametrize(("later", "outcome"), [
+    (_file_part(_FILE[9:], 9, _FILE_SHA), "written"),
+    ({"ok": False, "operation": "pursuits.document_file",
+      "error": {"code": "revision_conflict", "message": "Another file."}}, "refused"),
+    (_file_part(_FILE[9:], 8, _FILE_SHA), "internal_error"),
+    (_file_part(_FILE[9:], 9, "1" * 64), "internal_error"),
+    (_file_part(_FILE[9:-1], 9, _FILE_SHA), "internal_error"),
+    (_file_part(b"", 9, _FILE_SHA, following=_file_next(9, _FILE_SHA)), "internal_error"),
+    ({**_file_part(_FILE[9:], 9, _FILE_SHA), "content_base64": "not base64!"}, "internal_error"),
+], ids=["joined", "later-part-refused", "other-offset", "other-file", "short", "empty-part-going-on", "not-base64"])
+def test_a_document_file_is_written_only_when_its_parts_join_to_its_hash(out, later, outcome):
+    from tracker.cli import output
+
+    def follow(arguments: dict) -> dict:
+        assert arguments == _file_next(9, _FILE_SHA)[0]["arguments"]
+        return later if "error" in later else {"ok": True, "operation": "pursuits.document_file", "data": later}
+
+    first = {"ok": True, "operation": "pursuits.document_file",
+             "data": _file_part(_FILE[:9], 0, _FILE_SHA, following=_file_next(9, _FILE_SHA))}
+    target = out / "Jane CV.pdf"
+    try:
+        answer = output.write(first, target, overwrite=False, follow=follow)
+    except ClientError as error:
+        assert error.code == outcome
+        assert not target.exists()
+    else:
+        if outcome == "refused":
+            assert answer is later and not target.exists()
+        else:
+            assert outcome == "written" and target.read_bytes() == _FILE
+            assert answer["data"]["sha256"] == _FILE_SHA and "content_base64" not in answer["data"]
+    assert [entry.name for entry in out.iterdir()] == (["Jane CV.pdf"] if outcome == "written" else [])
+
+
+def test_output_refuses_a_part_field_for_a_document_file():
+    from tracker.cli import output
+
+    with pytest.raises(ClientError) as refused:
+        output.destination("x.pdf", operation="pursuits.document_file", data={"file_from": 9}, overwrite=False)
+    assert refused.value.code == "invalid_arguments" and refused.value.details == {"fields": ["file_from"]}
+
+
 def test_a_folder_that_cannot_be_written_is_a_client_error_not_a_traceback(out, monkeypatch):
     from tracker.cli import output
 

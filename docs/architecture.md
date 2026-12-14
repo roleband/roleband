@@ -1750,7 +1750,8 @@ without `--input` whose standard input already holds data is refused too, since
 that data would otherwise be dropped; the check reads only what is there without
 waiting (`select` on macOS and Linux, `PeekNamedPipe` on Windows), so an empty,
 closed or unwritten standard input runs as given. An operation whose answer is a
-document (`context.export`, the `file_write` client effect) takes `--output FILE`:
+document (`context.export` and `pursuits.document_file`, the `file_write` client
+effect) takes `--output FILE`:
 the client reads every part, checks the whole against the manifest's hash and
 writes it at once, readable by its owner only, never over a file already there
 unless `--overwrite` says so (`backend/tracker/cli/output.py`). An operation that
@@ -1865,7 +1866,13 @@ folder's `role-documents` directory. A row with no `submission_id` is the
 role's draft of its kind, at most one each; the person's dashboard adds one
 (`POST /api/jobs/{job_id}/pursuit/documents`), puts another in its place
 (`replaces`, the old file deleted once the new row commits), reads and
-discards it (`.../documents/{id}`); no agent operation reaches them. Keeping
+discards it (`.../documents/{id}`). Each row names the reading of the
+person's background that stood when it was kept (`background_version`, null
+when none did), and keeps it when sent. An assistant reads the drafts, the
+sends and that evidence (`pursuits.documents`) and a file's bytes in parts
+(`pursuits.document_file`) while the person shares both `private_pursuit` and
+`candidate`; no operation writes one
+([0053](decisions/0053-an-assistant-reads-what-a-role-sent.md)). Keeping
 a CV ticks the `tailor_cv` step. Each application sent is a
 `pursuit_submissions` row: the person's own move that applies (from Saved,
 Researching or Networking to Applied or later), or Mark as sent in the reader

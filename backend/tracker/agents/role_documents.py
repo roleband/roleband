@@ -25,9 +25,10 @@ import base64
 import binascii
 import hashlib
 import secrets
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
@@ -43,6 +44,7 @@ from tracker.agents.pursuits import (
 )
 from tracker.db.models import Pursuit, PursuitDocument, PursuitSubmission
 from tracker.picks.background import DOCUMENT_TYPES, MAX_DOCUMENT_BYTES
+from tracker.picks.background import newest as newest_reading
 from tracker.platform.paths import DATA_DIR
 from tracker.platform.stored_files import unlink_once_committed, unlink_unless_committed, write_new
 
@@ -113,7 +115,7 @@ async def _draft_of(session: AsyncSession, pursuit_id: int, kind: str) -> Pursui
     )
 
 
-async def _document_on(session: AsyncSession, job_id: int, document_id: int) -> PursuitDocument:
+async def document_on(session: AsyncSession, job_id: int, document_id: int) -> PursuitDocument:
     """The document, if it is this role's. `LookupError` otherwise, so an id
     from another role is never reached through this one's route."""
     row = await session.scalar(
@@ -137,9 +139,12 @@ def public_document(row: PursuitDocument) -> dict:
     }
 
 
-async def documents_of(session: AsyncSession, pursuit_id: int | None) -> dict:
+async def documents_of(
+    session: AsyncSession, pursuit_id: int | None, *, shape: Callable[[PursuitDocument], Any] = public_document,
+) -> dict:
     """The role's drafts, the CV first, and every application it sent, the
-    latest first, each with the copies that went with it."""
+    latest first, each with the copies that went with it, each document as
+    `shape` gives it."""
     if pursuit_id is None:
         return {"drafts": [], "submissions": []}
     # One statement, so the drafts and the sends are one moment's: a send
@@ -156,9 +161,9 @@ async def documents_of(session: AsyncSession, pursuit_id: int | None) -> dict:
     for row, sent_at in rows:
         if row.submission_id is not None:
             submissions.setdefault(row.submission_id, {"id": row.submission_id, "sent_at": sent_at, "documents": []})
-            submissions[row.submission_id]["documents"].append(public_document(row))
+            submissions[row.submission_id]["documents"].append(shape(row))
     return {
-        "drafts": [public_document(row) for row, _ in rows if row.submission_id is None],
+        "drafts": [shape(row) for row, _ in rows if row.submission_id is None],
         "submissions": list(submissions.values()),
     }
 
@@ -205,7 +210,7 @@ async def attach_document(
     held = await _draft_of(session, pursuit.id, payload.kind)
     replaced: PursuitDocument | None = None
     if payload.replaces is not None:
-        named = await _document_on(session, job_id, payload.replaces)
+        named = await document_on(session, job_id, payload.replaces)
         if named.kind != payload.kind:
             raise LookupError("document not found")
         if named.submission_id is not None:
@@ -222,9 +227,11 @@ async def attach_document(
         await session.delete(replaced)
         await session.flush()
         unlink_once_committed(session, directory / replaced.stored_name)
+    standing = await newest_reading(session)
     row = PursuitDocument(
         pursuit_id=pursuit.id, kind=payload.kind, filename=name, media_type=media_type, size_bytes=len(content),
         sha256=digest, stored_name=stored_name, attached_at=now,
+        background_version=standing.version if standing is not None else None,
     )
     session.add(row)
     try:
@@ -244,7 +251,7 @@ async def read_document(
     session: AsyncSession, job_id: int, document_id: int, *, directory: Path | None = None,
 ) -> tuple[PursuitDocument, bytes]:
     """The document's row and its bytes. A row whose file is gone is a `LookupError`."""
-    row = await _document_on(session, job_id, document_id)
+    row = await document_on(session, job_id, document_id)
     try:
         content = ((directory or role_documents_dir()) / row.stored_name).read_bytes()
     except FileNotFoundError as error:
@@ -258,7 +265,7 @@ async def discard_draft(
     """Delete one of the role's drafts, the file first, and tell History. A
     copy that was sent is `DocumentSent`. The step a CV ticked stays ticked."""
     await lock_role_writes(session, job_id)
-    row = await _document_on(session, job_id, document_id)
+    row = await document_on(session, job_id, document_id)
     if row.submission_id is not None:
         raise DocumentSent("the document went with an application")
     ((directory or role_documents_dir()) / row.stored_name).unlink(missing_ok=True)
