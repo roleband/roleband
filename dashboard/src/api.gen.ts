@@ -14016,7 +14016,9 @@ export interface components {
          *     stated band and the estimate are kept apart and never combined; each
          *     says in its `status` why it is not compared when it is not. Null
          *     `stated` or `estimated` means the person does not share that category
-         *     (postings, market statistics) with assistants.
+         *     (postings, market statistics) with assistants, or, in the replay of a
+         *     notes write, did not when the write ran: a replay answers what that
+         *     write answered, less what is not shared now.
          */
         OfferWorkbench: {
             /** Currency */

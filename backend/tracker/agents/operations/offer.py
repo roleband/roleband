@@ -18,7 +18,7 @@ market statistic: either one the person does not share is left out of the
 answer, with every figure cited from it.
 
 Every figure the comparison reads carries a ref (`offer:<id>:base`,
-`job:<id>:stated:high`, `job:<id>:estimate:<source>:total:middle`), a name a
+`job:<id>:stated:base:high`, `job:<id>:estimate:<source>:total:middle`), a name a
 note can cite in square brackets. A note that cites a ref the offer does not
 answer now is refused, so drafted notes reason from figures the person can
 find on the same offer. The notes are the only thing an assistant writes: the
@@ -207,10 +207,13 @@ class OfferWorkbench(Shape):
     stated band and the estimate are kept apart and never combined; each
     says in its `status` why it is not compared when it is not. Null
     `stated` or `estimated` means the person does not share that category
-    (postings, market statistics) with assistants."""
+    (postings, market statistics) with assistants, or, in the replay of a
+    notes write, did not when the write ran: a replay answers what that
+    write answered, less what is not shared now."""
 
     opportunity_id: int
-    #: Null when the person does not share postings with assistants.
+    #: Null when the person does not share postings with assistants (in a
+    #: replay, now or when the write ran).
     role: OfferedRole | None
     #: The offer's revision, which `offer.notes.patch` names in `if_revision`.
     revision: int = Field(ge=1)
@@ -276,7 +279,7 @@ OFFER_NOTES_PATCH = OperationDescriptor(
     expects_revision=True,
     examples=(
         {"opportunity_id": 4821, "if_revision": 3,
-         "notes": "Ask for base at the posted top [job:4821:stated:high]; ours is [offer:4821:base]."},
+         "notes": "Ask for base at the posted top [job:4821:stated:base:high]; ours is [offer:4821:base]."},
     ),
 )
 

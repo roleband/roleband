@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from tests.factories import add_pursuit, make_job
 from tracker.agents.config import AgentAccessConfig, set_agent_access
+from tracker.agents.operations.offer import OFFER_NOTES_PATCH
 from tracker.agents.operations.workspace import ensure_workspace_id
 from tracker.api.agent_operations import IDEMPOTENCY_KEY_HEADER, PREFIX
 from tracker.db.models import AgentActivity, Pursuit, PursuitOffer
@@ -188,6 +189,16 @@ async def test_notes_cite_figures_and_land_where_the_person_reads_them(api_clien
     assert row.subject["topic"] == "offer.noted" and row.subject["company"] == "northwind"
     # The person's own notes are kept on the row, to put back.
     assert row.changes == [{"field": "notes", "before": "Mine: ask about remote", "after": notes}]
+
+
+async def test_the_operations_own_example_cites_refs_the_read_answers(api_client, roles):
+    job = roles["northwind"]
+    _, read = await _compare(api_client, job)
+    [example] = OFFER_NOTES_PATCH.examples
+    notes = example["notes"].replace(str(example["opportunity_id"]), str(job))
+
+    status, body = await _notes(api_client, job, {"if_revision": read["data"]["revision"], "notes": notes})
+    assert status == 200, body
 
 
 async def test_a_note_written_against_an_old_revision_is_refused_and_changes_nothing(api_client, roles, db_session):

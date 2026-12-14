@@ -29399,7 +29399,7 @@
    },
    "OfferWorkbench": {
     "additionalProperties": false,
-    "description": "An application's offer and the pay evidence it is read against. The\nstated band and the estimate are kept apart and never combined; each\nsays in its `status` why it is not compared when it is not. Null\n`stated` or `estimated` means the person does not share that category\n(postings, market statistics) with assistants.",
+    "description": "An application's offer and the pay evidence it is read against. The\nstated band and the estimate are kept apart and never combined; each\nsays in its `status` why it is not compared when it is not. Null\n`stated` or `estimated` means the person does not share that category\n(postings, market statistics) with assistants, or, in the replay of a\nnotes write, did not when the write ran: a replay answers what that\nwrite answered, less what is not shared now.",
     "properties": {
      "currency": {
       "title": "Currency",
