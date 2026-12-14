@@ -72,7 +72,7 @@ function measured(measure: Measure | null | undefined, currency: string): { main
 /** The offers side by side, a column each: their figures, then what the
  *  posting states, then what is estimated, each under its own heading and
  *  never in one row with the other. */
-export function OfferTable({ offers, now }: { offers: readonly KeptOffer[]; now: Date }) {
+function OfferTable({ offers, now }: { offers: readonly KeptOffer[]; now: Date }) {
   const figure = (offer: KeptOffer, amount: number | null | undefined) =>
     offerMoney(amount, offer.currency) ?? offersNotGiven();
   const rows: { label: string; cell: (offer: KeptOffer) => ReactNode }[] = [
