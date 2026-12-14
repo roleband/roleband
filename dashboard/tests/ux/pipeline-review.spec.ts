@@ -1,6 +1,7 @@
 import { expect, mockGet, test, type Page } from "./fixtures";
 import { applicationCardFixture, funnelFixture } from "../../src/test/fixtures";
 import { msg } from "../../src/test/msg";
+import { expectOnTop, pointAndClick } from "./paint";
 import { installEveryRoute } from "./routesHarness";
 
 /* The person's own record read back: Insights' Pipeline tab counts how far
@@ -36,9 +37,13 @@ test.beforeEach(async ({ page }) => {
 test("the funnel lists every stage, keeps the one nobody reached at zero, and says where applications ended", async ({ page }) => {
   await mockGet(page, "/api/applications/funnel", (route) => route.fulfill({ json: FUNNEL }));
 
-  await page.goto("/statistics/pipeline");
-
-  await expect(page.getByRole("tab", { name: msg("shell-tab-insights-pipeline") })).toHaveAttribute("aria-selected", "true");
+  // Reached from another of Insights' tabs, by a pointer on the tab itself.
+  await page.goto("/statistics/overview");
+  const pipeline = page.getByRole("tab", { name: msg("shell-tab-insights-pipeline") });
+  await expectOnTop(pipeline, "the Pipeline tab");
+  await pointAndClick(page, pipeline);
+  await expect(page).toHaveURL(/\/statistics\/pipeline$/);
+  await expect(pipeline).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(msg("insights-funnel-applications", { count: 3 }));
   const table = page.getByRole("table");
   await expect(table.locator("tr[data-stage]")).toHaveCount(STAGES.length);
@@ -72,7 +77,7 @@ test("This week lists what moved, what waited and what is due, and a row opens i
   // At Applied on the board, as its move this week left it: a role past
   // Considering opens on its Workspace.
   const card = applicationCardFixture({ pursuit_id: 10, stage: "applied" });
-  await page.route("/api/applications", (route) => route.fulfill({ json: { applications: [card] } }));
+  await mockGet(page, "/api/applications", (route) => route.fulfill({ json: { applications: [card] } }));
   const now = Date.now();
   const day = 86_400_000;
   const role = { job_id: card.job_id, company: card.company, title: card.title };

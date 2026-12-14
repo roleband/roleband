@@ -93,10 +93,10 @@ describe("StatisticsView", () => {
 
     // Pipeline counts the person's own applications: no side, no discipline,
     // no window.
-    await user.click(screen.getByRole("tab", { name: "Pipeline" }));
+    await user.click(screen.getByRole("tab", { name: msg("shell-tab-insights-pipeline") }));
     expect(screen.getByText("Funnel content")).toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: "Companies" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: "Time range" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: msg("insights-common-companies") })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: msg("insights-statistics-view-window") })).not.toBeInTheDocument();
   });
 
   it("keeps the scope and the window when the reader switches tabs", async () => {
@@ -245,7 +245,7 @@ describe("StatisticsView", () => {
 });
 
 describe("the basic and advanced views", () => {
-  const BASIC = ["Overview", "Hiring", "Compensation", "Skills", "Pipeline"];
+  const BASIC = ["Overview", "Hiring", "Compensation", "Skills", msg("shell-tab-insights-pipeline")];
   const ADVANCED = ["Pace", "Levels", "Stock"];
   const listed = () => within(screen.getByRole("tablist")).getAllByRole("tab").map((tab) => tab.textContent);
   const advancedSwitch = () => screen.getByRole("checkbox", { name: msg("insights-statistics-view-advanced-view") });
@@ -271,7 +271,7 @@ describe("the basic and advanced views", () => {
     await user.click(within(dialog).getByRole("button", { name: msg("insights-statistics-view-show-me-everything") }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(advancedSwitch()).toBeChecked();
-    expect(listed()).toEqual(["Overview", "Hiring", "Pace", "Compensation", "Levels", "Stock", "Skills", "Pipeline"]);
+    expect(listed()).toEqual(["Overview", "Hiring", "Pace", "Compensation", "Levels", "Stock", "Skills", msg("shell-tab-insights-pipeline")]);
     expect(screen.getByText("Compensation content")).toHaveAttribute("data-advanced", "true");
     expect(readInsightsView()).toBe("advanced");
   });
@@ -315,7 +315,7 @@ describe("the basic and advanced views", () => {
     expect(screen.getByText("Trajectory content")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Stock" })).toHaveAttribute("aria-selected", "true");
     // In its place in the bar, between Compensation and Skills.
-    expect(listed()).toEqual(["Overview", "Hiring", "Compensation", "Stock", "Skills", "Pipeline"]);
+    expect(listed()).toEqual(["Overview", "Hiring", "Compensation", "Stock", "Skills", msg("shell-tab-insights-pipeline")]);
     expect(screen.getByText(msg("insights-statistics-view-part-of-advanced-view"))).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: msg("insights-statistics-view-show-advanced-view") }));

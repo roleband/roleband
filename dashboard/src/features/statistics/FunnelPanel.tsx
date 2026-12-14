@@ -124,7 +124,7 @@ export function FunnelPanel() {
           </tbody>
           <tbody className="funnel-endings">
             <tr>
-              <th scope="colgroup" colSpan={5} className="funnel-group">{insightsFunnelEndings()}</th>
+              <th scope="rowgroup" colSpan={5} className="funnel-group">{insightsFunnelEndings()}</th>
             </tr>
             {endings.map((stage) => <StageRow key={stage.stage} stage={stage} total={data.applications} />)}
           </tbody>

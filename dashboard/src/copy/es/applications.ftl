@@ -696,15 +696,15 @@ applications-documents-sent-failed = No se pudieron marcar como enviados. Intén
 applications-week-loading = Cargando esta semana…
 applications-week-load-failed = No se pudo cargar esta semana
 applications-week-span = Del { $start } al { $end }
-applications-week-moved = Qué avanzó
-applications-week-moved-none = Nada avanzó esta semana.
+applications-week-moved = Qué se movió
+applications-week-moved-none = Nada se movió esta semana.
 applications-week-move = De { $from } a { $to }
 applications-week-joined = Guardado en { $to }
 applications-week-by-assistant = Por tu asistente
 applications-week-entered-label = Entradas de esta semana
 applications-week-entered = { $stage } { $count }
-applications-week-still = Qué no avanzó
-applications-week-still-none = Todos los puestos en los que trabajas avanzaron esta semana.
+applications-week-still = Qué no se movió
+applications-week-still-none = Todos los puestos en los que trabajas se movieron esta semana.
 applications-week-still-since = { $days ->
         [one] { $stage } desde hace { $days } día
         [many] { $stage } desde hace { $days } de días
