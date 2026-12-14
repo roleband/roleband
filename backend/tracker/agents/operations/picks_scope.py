@@ -149,7 +149,9 @@ _Values = list[str]
 PLACES_MAX = 1_000
 
 
-class ScopePatchInput(Shape):
+class ScopeChangeInput(Shape):
+    """A change of where top picks looks, as values added and removed."""
+
     if_revision: int = Field(ge=0, description="The revision of the scope you read (picks.scope.get).")
     add_roles: list[RoleChange] = Field(default_factory=list, max_length=20, description="Kinds of role to add.")
     remove_roles: list[RoleChange] = Field(default_factory=list, max_length=20, description="Kinds of role to remove.")
@@ -169,6 +171,9 @@ class ScopePatchInput(Shape):
     )
     remove_work_modes: _Values = Field(default_factory=list, max_length=5, description="Work modes to remove.")
     dry_run: bool = Field(default=False, description="Answer the change and its counts, and save nothing.")
+
+
+class ScopePatchInput(ScopeChangeInput):
     run: str | None = Field(
         default=None, max_length=24,
         description="The open routine run making this change. A routine run may not change the scope: it is refused.",

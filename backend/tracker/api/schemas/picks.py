@@ -7,7 +7,9 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from tracker.agents.operations.picks_scope import ScopeView
 from tracker.api.schemas.base import Built
+from tracker.api.schemas.scope import LocationKind
 from tracker.api.schemas.text_class import text
 from tracker.picks.setup import Step
 from tracker.picks.verdicts import PassCode
@@ -149,3 +151,29 @@ class PicksRemovedResponse(Built):
     documents: int
     #: Past verdicts whose reasons were cleared.
     verdicts: int
+
+
+class PicksScopeKind(Built):
+    """A kind of role the scope can hold: a track and every family filed under it."""
+
+    track: str = Field(json_schema_extra=text("code"))
+    families: list[str] = Field(json_schema_extra=text("code"))
+
+
+class PicksScopePlace(Built):
+    """A place a change can name."""
+
+    slug: str = Field(json_schema_extra=text("code"))
+    display: str = Field(json_schema_extra=text("content"))
+    kind: LocationKind = Field(json_schema_extra=text("code"))
+
+
+class PicksScopeResponse(Built):
+    """`GET /api/picks/scope`: where top picks looks, and the values a change
+    can name, in the taxonomy's order."""
+
+    scope: ScopeView
+    kinds: list[PicksScopeKind]
+    #: The taxonomy's places, then the Board's tracked cities and any other the
+    #: scope holds.
+    places: list[PicksScopePlace]

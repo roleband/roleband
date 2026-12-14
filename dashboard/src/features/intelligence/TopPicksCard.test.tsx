@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, type PicksState } from "../../api";
 import { activate } from "../../copy/activate";
 import { relative } from "../../copy/format";
-import { picksStateFixture } from "../../test/fixtures";
+import { picksScopeFixture, picksStateFixture } from "../../test/fixtures";
 import { msg } from "../../test/msg";
 import { ToastProvider } from "../../ui";
 import { statusCase, TopPicksCard } from "./TopPicksCard";
@@ -15,6 +15,8 @@ vi.mock("../../api", () => ({
     setPicksMode: vi.fn(),
     setPicksDailyLimit: vi.fn(),
     removePicksSetup: vi.fn(),
+    picksScope: vi.fn(),
+    changePicksScope: vi.fn(),
   },
 }));
 
@@ -75,6 +77,7 @@ const tryAgain = (alert: HTMLElement) =>
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocked.picksScope.mockResolvedValue(picksScopeFixture());
 });
 
 afterEach(cleanup);

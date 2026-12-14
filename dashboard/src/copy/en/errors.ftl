@@ -130,6 +130,13 @@ error-comment-not-yours = Only your own comments can be changed.
 error-application-under-way = This role is under way, so it stays saved. Mark it Withdrawn instead.
 # kind=error next=none note="A notes save started from notes that were changed elsewhere meanwhile, by the person's assistant or another window. The notes page merges both and saves again on its own, so this is said only where a page does not"
 error-notes-moved = These notes were changed elsewhere since they were opened.
+# kind=error next=none note="A change of where the Top picks checks look, started from values changed elsewhere meanwhile, by the person's assistant or another window. The dialog shows the values as they are now"
+error-picks-scope-moved = Where the checks look was changed elsewhere since you opened it. It now shows the new values.
+# kind=error next=none note="A change of where the Top picks checks look that is refused: $reason is empty_filter when it leaves a filter with nothing chosen, and that message is itself the instruction; any other reason ends with Try again"
+error-picks-scope-refused = { $reason ->
+    [empty_filter] That change leaves a filter with nothing chosen. Choose at least one value in each.
+   *[other] Couldn't save that change. Try again.
+}
 
 ## Plugins: what an install allows, and what the person saw
 # kind=error next=none

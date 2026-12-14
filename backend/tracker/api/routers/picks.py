@@ -10,6 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents import activity, receipts
 from tracker.agents.activity import last_call_in
+from tracker.agents.operations import picks_scope
+from tracker.agents.operations.envelope import OperationError
 from tracker.api.deps import SessionDep
 from tracker.api.errors import ErrorCode, api_error
 from tracker.api.schemas.picks import (
@@ -20,6 +22,9 @@ from tracker.api.schemas.picks import (
     PickReason,
     PicksModeInput,
     PicksRemovedResponse,
+    PicksScopeKind,
+    PicksScopePlace,
+    PicksScopeResponse,
     PicksSetup,
     PicksSetupStep,
     PicksStateResponse,
@@ -30,7 +35,11 @@ from tracker.notifications import reconcile_picks_stalled
 from tracker.picks import brief as briefs
 from tracker.picks import mode, queue, runs, setup, verdicts
 from tracker.platform import agent_hosts
-from tracker.settings_store import DAILY_CAP_MAX, get_top_picks_settings
+from tracker.settings_store import DAILY_CAP_MAX, get_enabled_locations, get_top_picks_settings
+from tracker.taxonomy.locations import LOCATION_GROUPS, tracked_city_nodes
+from tracker.taxonomy.role_rows import named_pairs
+from tracker.taxonomy.roles import all_slugs as all_family_slugs
+from tracker.taxonomy.tracks import all_track_slugs
 
 router = APIRouter(tags=["picks"])
 
@@ -136,6 +145,61 @@ async def set_picks_mode(payload: PicksModeInput, session: SessionDep) -> PicksS
     await reconcile_picks_stalled(session)
     await session.commit()
     return await _state(session)
+
+
+@router.get("/api/picks/scope", response_model=PicksScopeResponse)
+async def picks_scope_view(session: SessionDep) -> PicksScopeResponse:
+    """Where top picks looks, with the open roles it lets through and where it
+    differs from the Board's filters, and the kinds of role and places a
+    change can name (`picks_scope.vocabularies` accepts the same)."""
+    view = await picks_scope.get(session)
+    filed = named_pairs()
+    kinds = [
+        PicksScopeKind(track=track, families=[family for family in all_family_slugs() if (track, family) in filed])
+        for track in all_track_slugs()
+    ]
+    tracked = set(await get_enabled_locations(session)) | set(view.filters.places)
+    places = [
+        PicksScopePlace(slug=slug, display=str(group["display"]), kind=group["kind"])
+        for slug, group in LOCATION_GROUPS.items()
+    ] + [
+        PicksScopePlace(slug=slug, display=str(node["display"]), kind="city")
+        for slug, node in tracked_city_nodes(tracked)
+    ]
+    return PicksScopeResponse(scope=view, kinds=kinds, places=places)
+
+
+@router.patch("/api/picks/scope", response_model=picks_scope.ScopeChange)
+async def change_picks_scope(
+    payload: picks_scope.ScopeChangeInput, session: SessionDep,
+) -> picks_scope.ScopeChange:
+    """The person changes where top picks looks: values added and removed, the
+    same change the assistant makes with `picks.scope.patch`. A dry run answers
+    the counts and saves nothing; a save answers the change that undoes it.
+    The Board's filters never change here."""
+    params = picks_scope.ScopePatchInput.model_validate(payload.model_dump())
+    try:
+        change = await picks_scope.patch(session, params)
+    except receipts.RevisionConflict as conflict:
+        await session.rollback()
+        raise api_error(
+            409, ErrorCode.PICKS_SCOPE_MOVED, "where top picks looks changed after it was read",
+            current=conflict.current,
+        ) from None
+    except OperationError as refused:
+        await session.rollback()
+        filters = refused.details.get("filters")
+        raise api_error(
+            422, ErrorCode.PICKS_SCOPE_REFUSED, refused.message,
+            reason=str(refused.details.get("reason", "")),
+            filters=[str(name) for name in filters] if isinstance(filters, list) else [],
+        ) from None
+    if change.saved:
+        await session.commit()
+    else:
+        # A dry run only read, under the scope's locks: let them go.
+        await session.rollback()
+    return change
 
 
 @router.post("/api/picks/opened", response_model=PicksStateResponse)
