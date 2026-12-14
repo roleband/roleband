@@ -408,7 +408,7 @@ Pipeline reads it through `GET /api/offers`, and any other reader of an offer's
 comparison calls the same function: the assistant's `offer.compare` reads one
 application's offer through it, with a ref for each figure, and
 `offer.notes.patch` drafts its notes
-([0055](decisions/0055-an-assistant-drafts-offer-notes.md)). `offer.get` does
+([0056](decisions/0056-an-assistant-drafts-offer-notes.md)). `offer.get` does
 not compare: it reads the Stock tab's offer and the valuations. The offer is
 taken by the year in its own currency: base, target bonus, a year of the grant
 on average over the schedule's years (valued as the calculator values it today,

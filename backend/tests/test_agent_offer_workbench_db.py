@@ -1,6 +1,6 @@
 """An assistant works through an application's offer: `offer.compare` reads it
 through the Pipeline's comparison, and `offer.notes.patch` drafts its notes
-(docs/decisions/0055-an-assistant-drafts-offer-notes.md).
+(docs/decisions/0056-an-assistant-drafts-offer-notes.md).
 
 Over real ASGI against Postgres, with offers recorded through the dashboard's
 own routes. The read is held to `GET /api/offers`, so it fails on a figure

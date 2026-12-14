@@ -23,7 +23,7 @@ note can cite in square brackets. A note that cites a ref the offer does not
 answer now is refused, so drafted notes reason from figures the person can
 find on the same offer. The notes are the only thing an assistant writes: the
 terms are what the person was offered, and only the person records them
-(docs/decisions/0055-an-assistant-drafts-offer-notes.md).
+(docs/decisions/0056-an-assistant-drafts-offer-notes.md).
 """
 
 from __future__ import annotations
