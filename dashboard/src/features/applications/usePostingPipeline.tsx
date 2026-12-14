@@ -3,7 +3,7 @@ import type { ApplicationInterview, InterviewWrite, Job } from "../../api";
 import { applicationsWsLoadFailed } from "../../copy/gen/applications";
 import type { StageSlug } from "../../copy/vocabulary";
 import { AsyncBoundary } from "../../ui";
-import { CvSection } from "./CvSection";
+import { DocumentsSection } from "./DocumentsSection";
 import { PipelineSection } from "./PipelineSection";
 import { PostingStage } from "./PostingStage";
 import type { RoleTab } from "./roleLink";
@@ -17,11 +17,11 @@ const PostingWorkspace = lazy(() => import("./PostingWorkspace"));
 /** The stages before the person has applied: the employer's page is still
  *  where they apply. */
 const BEFORE_APPLYING: ReadonlySet<StageSlug> = new Set(["saved", "researching", "networking"]);
-/** The stages a role is prepared for an application in: the CV section's
- *  empty page takes a CV the person made. */
+/** The stages a role is prepared for an application in: the documents
+ *  section's empty pages take a CV or letter the person made. */
 const PREPARING: ReadonlySet<StageSlug> = new Set(["researching", "networking"]);
 /** The stages of a role applied to, Accepted too: the empty page still takes
- *  a CV, and a CV not marked sent can be. */
+ *  a CV or letter, and the drafts can be marked sent. */
 const APPLIED: ReadonlySet<StageSlug> = new Set(["applied", "interviewing", "offer", "accepted"]);
 
 /** What the posting shows of its role's place in the pipeline. */
@@ -201,16 +201,17 @@ export function usePostingPipeline(
           onPriority={(priority) => void actions.setPriority(priority)}
         />
         {tab === "workspace" && detail && (
-          <CvSection
+          <DocumentsSection
             key={card.job_id}
             jobId={card.job_id}
-            cv={detail.cv}
+            documents={detail.documents}
             preparing={PREPARING.has(card.stage)}
             applied={APPLIED.has(card.stage)}
             now={now}
-            onAttach={actions.attachCv}
-            onMarkSent={actions.markCvSent}
-            onDiscard={actions.discardCv}
+            onKeep={actions.keepDocument}
+            onSend={actions.sendDrafts}
+            onTakeBack={actions.takeBack}
+            onDiscard={actions.discardDraft}
           />
         )}
         {asking && (
