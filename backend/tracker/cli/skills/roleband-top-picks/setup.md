@@ -605,8 +605,8 @@ Then read `roleband picks status --json` once more. If
 `data.volume.expected_per_day` is far below what their ceiling could hold, say
 it plainly as a fact about their bar, never as a reason to lower it: "Your
 rules leave about [number] jobs a day for me to read, so most days will have
-fewer than [count]. Nothing is being held back. There is just nothing else
-worth sending."
+fewer than [count]." If the scope counts show postings awaiting collection,
+say they still need to reach Top picks before you can judge them.
 
 ## `confirm`
 
@@ -650,8 +650,11 @@ Each filter issue carries `fix`: the change, as a dry run. Send its
 `fix.arguments` as they are, for example
 `echo '{"if_revision": N, "add_levels": ["senior", "staff"], "dry_run": true}' | roleband picks scope patch --input - --expected-workspace WORKSPACE --idempotency-key KEY --json`.
 The answer saves nothing and says how many more open roles the change lets
-through (`more_open_roles`). Show the filter against what they said, and the
-count:
+through (`more_open_roles`). If `scope.counts.not_collected` increases over
+`before.not_collected`, show the difference separately as listings RoleBand
+has seen that could join Top picks after the change. The next sync can pick up
+more, including at a place RoleBand has not checked yet. Show the filter
+against what they said, and the counts:
 
 ```
 **[n]. ⚠️ Top picks leaves out jobs you would take**

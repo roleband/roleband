@@ -116,7 +116,7 @@ from tracker.workflows.run_persistence import (
     record_run_finished,
     scan_emits_run_notifications,
 )
-from tracker.workflows.scope_filter import load_scope_filter
+from tracker.workflows.scope_filter import load_picks_collection_filter, load_scope_filter
 from tracker.workflows.tuning_pass import load_page_budgets, load_source_budgets, load_source_costs
 
 logger = logging.getLogger(__name__)
@@ -684,6 +684,7 @@ async def run_pipeline(
             heartbeat_task = _heartbeat_task(run.id, settings.run_heartbeat_seconds, progress)
 
             scope = await load_scope_filter(session)
+            picks = await load_picks_collection_filter(session, scope)
 
             # Every company (built-in + user-added) is a tracked_company row, so the
             # targets are simply the active, enabled, adapter-backed rows. Seed the
@@ -778,6 +779,7 @@ async def run_pipeline(
                     on_row=writer.row,
                     on_collected=writer.collected,
                     asked=asked,
+                    picks=picks,
                 ),
             )
             # Close the reporting gap before the UI can observe it. The fill-in

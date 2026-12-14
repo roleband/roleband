@@ -12,12 +12,16 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+from dataclasses import dataclass, replace
 from enum import Enum
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tracker.company_store import off_board_company_slugs
 from tracker.db.queries.scope import load_scope_exclusions
-from tracker.enrich.enricher import ScopeFilter
+from tracker.enrich.enricher import Annotation, ScopeFilter, passes_filters
+from tracker.picks.scope import for_collection
+from tracker.schema import WorkplaceType
 from tracker.settings_store import (
     get_enabled_bands,
     get_enabled_domains,
@@ -46,6 +50,41 @@ async def load_scope_filter(session: AsyncSession) -> ScopeFilter:
         excluded_locations=frozenset(await get_excluded_locations(session)),
         include_unstated_level=await get_include_unstated_level(session),
     )
+
+
+@dataclass(frozen=True)
+class PicksCollectionFilter:
+    scope: ScopeFilter
+    work_modes: frozenset[str] | None
+    hidden: frozenset[str]
+
+    def admits(self, ann: Annotation, mode: WorkplaceType, *, read_place: bool = True) -> bool:
+        # A page may name the work mode alongside its places.
+        return (
+            self.work_modes is None or mode in self.work_modes
+            or (not read_place and mode == WorkplaceType.UNKNOWN)
+        ) and passes_filters(ann, self.scope, read_place=read_place)
+
+
+async def load_picks_collection_filter(session: AsyncSession, board: ScopeFilter) -> PicksCollectionFilter | None:
+    picks = await for_collection(session)
+    if picks is None:
+        return None
+    # Each scope keeps its own AND-combined filters. Only the source's list of
+    # places to ask about is a union.
+    scope = replace(
+        board,
+        answers=picks.answers,
+        enabled_bands=picks.levels,
+        include_unstated_level=picks.include_unstated_level,
+        enabled_locations=picks.places,
+        excluded_locations=picks.excepted_places,
+        enabled_domains=picks.domains,
+        excluded_domains=picks.excluded_domains,
+    )
+    if scope == board or not picks.answers or not picks.levels or not picks.places:
+        return None
+    return PicksCollectionFilter(scope, picks.work_modes, frozenset(await off_board_company_slugs(session)))
 
 
 def _plain(value: object) -> object:
