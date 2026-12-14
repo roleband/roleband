@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import ctypes
-import msvcrt
 import os
 import re
 import sys
@@ -197,6 +196,8 @@ def create_private_file(path: Path) -> int:
     """A new file at `path`, open for writing as a C runtime descriptor, whose
     own protected ACL grants this account and SYSTEM only, whatever the folder
     around it grants. Raises FileExistsError when the name is taken."""
+    import msvcrt
+
     generic_write, create_new, normal = 0x40000000, 1, 0x80
     _, kernel = _apis()
     with private_attributes() as attributes:

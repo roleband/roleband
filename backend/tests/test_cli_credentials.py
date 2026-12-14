@@ -176,7 +176,7 @@ def test_a_credentials_file_of_another_shape_keeps_what_it_can_and_never_fails(t
     assert Store("codex", path).for_context("dev") is None
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="account-only ACLs are a Windows check")
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows private storage requires Windows")
 def test_on_windows_the_file_is_account_only_and_a_shared_one_is_not_used(tmp_path):
     from tracker.cli.credentials import Saved, Store
     from tracker.platform.windows_private import PrivatePathError, require_private
