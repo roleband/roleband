@@ -14,6 +14,7 @@ import {
   applicationsCardPostingClosed,
   applicationsCardPriority,
   applicationsCardRoundPast,
+  applicationsRoundNoDate,
   applicationsMenuLabel,
   applicationsMenuRemove,
 } from "../../copy/gen/applications";
@@ -62,7 +63,7 @@ function leadOf(card: ApplicationCard, now: Date): ReactNode[] {
   }
   if (stage === "interviewing") {
     const past = card.awaiting_outcome;
-    if (past) {
+    if (past?.scheduled_at) {
       return [
         <span key="main" className="app-tile-lead-main">
           {applicationsCardRoundPast({ label: past.label, day: cardDay(new Date(past.scheduled_at), now) })}
@@ -71,12 +72,21 @@ function leadOf(card: ApplicationCard, now: Date): ReactNode[] {
       ];
     }
     const next = card.next_interview;
-    if (next) {
+    if (next?.scheduled_at) {
       const at = new Date(next.scheduled_at);
       const day = cardDay(at, now);
       return [
         <span key="main" className="app-tile-lead-main"><Content text={next.label} /></span>,
         <span key="when">{next.all_day ? day : applicationsCardDayTime({ day, time: formatTime(at) })}</span>,
+      ];
+    }
+    // With no dated round to come, the first round still waiting for its
+    // date is what is next.
+    const unscheduled = card.unscheduled_round;
+    if (unscheduled) {
+      return [
+        <span key="main" className="app-tile-lead-main"><Content text={unscheduled.label} /></span>,
+        <span key="when">{applicationsRoundNoDate()}</span>,
       ];
     }
   }

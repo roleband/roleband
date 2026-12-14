@@ -111,8 +111,16 @@ class PursuitRound(Shape):
     """An interview round, as the pipeline's card names it."""
 
     id: int
+    #: Its place among the pursuit's rounds, 1 for the first. A new date never
+    #: changes it. Absent only where a same-key retry replays an answer that
+    #: did not name it.
+    position: int | MISSING = MISSING
+    #: The name a calendar knows the round by, kept for as long as it exists;
+    #: absent where `position` is.
+    calendar_uid: str | MISSING = Field(default=MISSING, json_schema_extra=_IDENTIFIER)
     label: str = Field(json_schema_extra=_CONTENT)
-    scheduled_at: datetime
+    #: None for a round whose date is not known yet.
+    scheduled_at: datetime | None
     all_day: bool
     format: Literal["video", "phone", "onsite"] | None = Field(json_schema_extra=_CODE)
     #: Where the round is held: a call's address, as the person entered it.
@@ -140,12 +148,16 @@ class PursuitItem(PursuitState):
     #: Every open next step, soonest first; steps with no day last, in the
     #: order added. `next_action` and `next_action_due` are the first of them.
     steps: list[PursuitNextStep]
-    #: The soonest round with no outcome, until twelve hours after it began.
+    #: The soonest dated round with no outcome, until twelve hours after it
+    #: began.
     next_interview: PursuitRound | None
     #: The latest round that has taken place with no outcome given: a timed
     #: round once it began, an all-day round once its day is over. In the
     #: hours after it began it is also `next_interview`.
     awaiting_outcome: PursuitRound | None
+    #: The first round in the sequence with no date yet and no outcome. Absent
+    #: only where a same-key retry replays an answer that did not name it.
+    unscheduled_round: PursuitRound | None | MISSING = MISSING
     #: False until a priority is chosen for the pursuit: read its priority as
     #: no priority until then, whatever the stored number.
     priority_set: bool

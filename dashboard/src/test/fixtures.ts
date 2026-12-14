@@ -396,6 +396,7 @@ export function applicationCardFixture(overrides: Partial<ApplicationCard> = {})
     next_action_due: steps[0]?.due ?? null,
     next_interview: null,
     awaiting_outcome: null,
+    unscheduled_round: null,
     comment_count: 0,
     stage_since: "2026-11-01T09:00:00Z",
     last_activity_at: "2026-11-01T09:00:00Z",

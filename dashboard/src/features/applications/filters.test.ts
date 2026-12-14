@@ -27,7 +27,7 @@ describe("a quick filter", () => {
   });
 
   it("finds an overdue next step behind a round that comes before it", () => {
-    const round = { id: 9, label: "Screen", scheduled_at: new Date(NOW.getTime() - 2 * 86_400_000 - 3 * 3_600_000).toISOString(), all_day: false, format: null, link: null };
+    const round = { id: 9, position: 9, calendar_uid: "interview-9@roleband", label: "Screen", scheduled_at: new Date(NOW.getTime() - 2 * 86_400_000 - 3 * 3_600_000).toISOString(), all_day: false, format: null, link: null };
     const card = applicationCardFixture({ stage: "interviewing", next_action: "Chase", next_action_due: day(-2), next_interview: round });
     expect(matchesQuick(card, "overdue", NOW)).toBe(true);
   });
@@ -130,7 +130,7 @@ describe("each view's own filters", () => {
     applicationCardFixture({ stage, stage_since: day(-90), last_activity_at: day(-90) }),
     applicationCardFixture({ stage, next_action: "Chase", next_action_due: day(-2) }),
     applicationCardFixture({ stage, next_action: "Chase", next_action_due: day(3), stage_since: day(-90), last_activity_at: day(-90) }),
-    applicationCardFixture({ stage, next_interview: { id: 1, label: "Screen", scheduled_at: day(2), all_day: false, format: "video", link: null } }),
+    applicationCardFixture({ stage, next_interview: { id: 1, position: 1, calendar_uid: "interview-1@roleband", label: "Screen", scheduled_at: day(2), all_day: false, format: "video", link: null } }),
     applicationCardFixture({ stage, priority: 5, priority_set: true, next_action: "Chase", next_action_due: day(1) }),
     applicationCardFixture({ stage, posting_status: "closed", next_action: "Chase", next_action_due: day(1) }),
   ];

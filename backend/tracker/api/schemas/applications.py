@@ -27,8 +27,13 @@ class ApplicationCardInterview(Built):
     """A round as the card names it."""
 
     id: int
+    #: Its place among the application's rounds, 1 for the first.
+    position: int
+    #: The name a calendar knows the round by, kept for as long as it exists.
+    calendar_uid: str = Field(json_schema_extra=text("identifier"))
     label: str = Field(json_schema_extra=text("content"))
-    scheduled_at: datetime
+    #: None for a round whose date is not known yet.
+    scheduled_at: datetime | None
     all_day: bool
     format: InterviewFormat | None
     #: Where the round is held: a call's address, as the person entered it.
@@ -76,12 +81,15 @@ class ApplicationCard(Built):
     next_action_due: datetime | None
     #: Every open next step, soonest first; steps with no day last, in the order added.
     steps: list[ApplicationStep]
-    #: The soonest round with no outcome, until twelve hours after it began.
+    #: The soonest dated round with no outcome, until twelve hours after it
+    #: began.
     next_interview: ApplicationCardInterview | None
     #: The latest round that has taken place with no outcome given: a timed
     #: round once it began, an all-day round once its day is over. In the
     #: hours after it began it is also `next_interview`.
     awaiting_outcome: ApplicationCardInterview | None
+    #: The first round in the sequence with no date yet and no outcome.
+    unscheduled_round: ApplicationCardInterview | None
     comment_count: int
     #: When the application entered its current stage.
     stage_since: datetime | None
@@ -98,13 +106,24 @@ class ApplicationBoardResponse(Built):
 
 class ApplicationInterview(Built):
     id: int
+    #: Its place among the application's rounds, 1 for the first. A new date
+    #: never changes it; the rounds after a removed one close up.
+    position: int
     label: str = Field(json_schema_extra=text("content"))
-    scheduled_at: datetime
+    #: None for a round whose date is not known yet; such a round is never
+    #: all-day.
+    scheduled_at: datetime | None
     all_day: bool
     format: InterviewFormat | None
     link: str | None = Field(json_schema_extra=text("identifier"))
     outcome: InterviewOutcome | None
+    #: What the person prepared, and how the round went.
     notes: str | None = Field(json_schema_extra=text("content"))
+    #: The preparation checklist's keys ticked for this round: `skill:<slug>`,
+    #: `pay`, `company`.
+    prepared: list[str] = Field(json_schema_extra=text("code"))
+    #: The name a calendar knows the round by, kept for as long as it exists.
+    calendar_uid: str = Field(json_schema_extra=text("identifier"))
     created_at: datetime
     updated_at: datetime
 
@@ -130,7 +149,7 @@ class ApplicationCv(Built):
 
 
 class ApplicationDetailResponse(Built):
-    """`GET /api/applications/{job_id}`: interviews newest first, stages in the
+    """`GET /api/applications/{job_id}`: interviews in their sequence, stages in the
     order reached, the steps ticked done, the latest done first, and the CV
     kept with the role."""
 
