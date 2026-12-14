@@ -1063,6 +1063,36 @@ roleband picks switch [options]
 
 Saved and pursued roles: stage, priority, notes, next steps.
 
+#### `roleband pursuits document-file`
+
+Read the bytes of one of a pursuit's CVs or cover letters, in parts, with the file's hash.
+Operation `pursuits.document_file`. Reads **Progress and notes**, **Profile**.
+
+```
+roleband pursuits document-file OPPORTUNITY_ID DOCUMENT_ID [options]
+```
+
+- `OPPORTUNITY_ID`: The opportunity the pursuit is about.
+- `DOCUMENT_ID`: The document's id, as pursuits.documents gives it.
+- `--file-from FILE_FROM`: Read the file from this byte on, as continue_with gives it.
+- `--file-sha256 FILE_SHA256`: The manifest's sha256, as continue_with gives it, so parts of two files are never joined.
+- `--tier VALUE`: The caller's tool tier, which bounds one part of the file. Default small. One of `small`, `standard`, `full`.
+- `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
+- `--output FILE`: write the whole document to FILE, read in every part and checked against its hash, and answer with its path, size and hash instead of its text.
+- `--overwrite`: with --output, replace a file already there.
+
+#### `roleband pursuits documents`
+
+List a pursuit's CV and cover letter: the drafts, every application sent with the copies that went, and the reading of the person's background each file was made from.
+Operation `pursuits.documents`. Reads **Progress and notes**, **Profile**.
+
+```
+roleband pursuits documents OPPORTUNITY_ID [options]
+```
+
+- `OPPORTUNITY_ID`: The opportunity the pursuit is about.
+- `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
+
 #### `roleband pursuits get`
 
 Read one pursuit, notes included, by the opportunity it is about.
