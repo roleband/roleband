@@ -285,6 +285,35 @@ async def test_the_week_and_the_funnel_count_the_same_moves(api_client, db_sessi
     assert len(week["moved"]) == 11
 
 
+async def test_the_funnel_counts_the_stages_each_application_page_lists_as_reached(api_client, db_session):
+    jobs = [
+        await _history(
+            api_client, db_session, "revisits",
+            [("applied", NOW - 9 * DAY), ("interviewing", NOW - 8 * DAY), ("applied", NOW - 7 * DAY)],
+            starred_at=NOW - 10 * DAY,
+        ),
+        await _history(api_client, db_session, "straight", [("applied", NOW - 3 * DAY)], starred_at=None),
+        await _history(
+            api_client, db_session, "reopened",
+            [("networking", NOW - 6 * DAY), ("rejected", NOW - 5 * DAY), ("networking", NOW - 4 * DAY)],
+            starred_at=NOW - 7 * DAY,
+        ),
+        await _history(api_client, db_session, "starred", [], starred_at=NOW - 2 * DAY),
+    ]
+
+    listed: dict[str, int] = {}
+    for job_id in jobs:
+        response = await api_client.get(f"/api/applications/{job_id}")
+        assert response.status_code == 200, response.text
+        for stage in {r["stage"] for r in response.json()["stages_reached"]}:
+            listed[stage] = listed.get(stage, 0) + 1
+    funnel = await _funnel(api_client)
+
+    assert {stage: s["reached"] for stage, s in funnel.items() if s["reached"]} == listed == {
+        "saved": 4, "networking": 1, "applied": 2, "interviewing": 1, "rejected": 1,
+    }
+
+
 async def test_the_week_leaves_out_what_moved_before_it(api_client, db_session):
     start = NOW - 6 * DAY
     job_id = await _history(

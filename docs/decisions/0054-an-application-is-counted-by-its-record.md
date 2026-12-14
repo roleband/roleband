@@ -29,7 +29,9 @@ both views:
 - **Reached:** an application reached a stage when its record holds a stay
   there, and counts once however often it came back. Every application
   reached Considering. A skipped stage is not reached, and the funnel shows
-  it at zero rather than leaving it out.
+  it at zero rather than leaving it out. These are the stages the
+  application's own page lists as reached (`stages_reached`), so the funnel
+  is that list counted over the board.
 - **Recorded without history:** an application recorded straight at a later
   stage reached Considering and that stage, never the stages between, which
   the record does not name. Its clock in that stage starts when it was
