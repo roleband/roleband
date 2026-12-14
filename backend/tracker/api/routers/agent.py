@@ -60,7 +60,7 @@ from tracker.agents.operations.meta import (
     StatusResult,
 )
 from tracker.agents.operations.outcomes import CONTRACT_VERSION
-from tracker.agents.operations.policy import acts, availability, category_disabled, withheld
+from tracker.agents.operations.policy import acts, availability, withheld
 from tracker.agents.receipts import RevisionConflict
 from tracker.api import job_requests, scan_requests
 from tracker.api.agent_operations import (
@@ -349,9 +349,6 @@ async def pursuit_documents(
     session: SessionDep,
     op: Annotated[OperationContext, Depends(admitted(documents.PURSUITS_DOCUMENTS))],
 ) -> Envelope[Any]:
-    # Admission checks the first category; the evidence is the person's background.
-    if not op.shares("candidate"):
-        raise category_disabled("candidate")
     wanted = op.input_as(documents.DocumentsInput).opportunity_id
     return op.ok(await documents.documents_of(session, wanted))
 
@@ -365,10 +362,6 @@ async def pursuit_document_file(
     session: SessionDep,
     op: Annotated[OperationContext, Depends(admitted(documents.PURSUITS_DOCUMENT_FILE))],
 ) -> Envelope[Any]:
-    # A CV or letter is made from the person's background, so it is read only
-    # when both are shared.
-    if not op.shares("candidate"):
-        raise category_disabled("candidate")
     part = await documents.document_file(session, op.input_as(documents.DocumentFileInput))
     if part.continue_with:
         return op.ok(part, warnings=[EnvelopeNotice(

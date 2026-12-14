@@ -45,6 +45,7 @@ from tracker.agents.pursuits import (
 from tracker.db.models import Pursuit, PursuitDocument, PursuitSubmission
 from tracker.picks.background import DOCUMENT_TYPES, MAX_DOCUMENT_BYTES
 from tracker.picks.background import newest as newest_reading
+from tracker.picks.lock import lock_picks
 from tracker.platform.paths import DATA_DIR
 from tracker.platform.stored_files import unlink_once_committed, unlink_unless_committed, write_new
 
@@ -227,6 +228,9 @@ async def attach_document(
         await session.delete(replaced)
         await session.flush()
         unlink_once_committed(session, directory / replaced.stored_name)
+    # Removing the background deletes every reading under the picks lock; held
+    # from here to commit, the reading named stays the one that stands.
+    await lock_picks(session)
     standing = await newest_reading(session)
     row = PursuitDocument(
         pursuit_id=pursuit.id, kind=payload.kind, filename=name, media_type=media_type, size_bytes=len(content),

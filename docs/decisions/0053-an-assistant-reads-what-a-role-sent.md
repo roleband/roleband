@@ -38,7 +38,9 @@ for the person's dashboard alone.
   (`candidate`) shared with assistants. A CV is made of the person's
   background, so the pursuit alone does not open it; either category not
   shared refuses the call (`category_disabled`) with nothing of the role in
-  the answer.
+  the answer. Both descriptors declare `every_class_required`, so admission
+  refuses them, and `capabilities` and `describe` show them unavailable,
+  while either category is withheld.
 - Writing stays the person's: no operation keeps, replaces, sends, takes
   back or discards a document. The file's stored name and folder are never
   in an answer.

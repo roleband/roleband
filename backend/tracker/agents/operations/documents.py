@@ -22,7 +22,7 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 from pydantic.config import JsonDict
-from sqlalchemy import select
+from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents import role_documents
@@ -135,6 +135,7 @@ PURSUITS_DOCUMENTS = OperationDescriptor(
     engine_effects=EngineEffects(),
     tool_tiers=_EVERY_TIER,
     data_classes=("private_pursuit", "candidate"),
+    every_class_required=True,
     examples=({"opportunity_id": 4821},),
 )
 
@@ -148,6 +149,7 @@ PURSUITS_DOCUMENT_FILE = OperationDescriptor(
     engine_effects=EngineEffects(),
     tool_tiers=_EVERY_TIER,
     data_classes=("private_pursuit", "candidate"),
+    every_class_required=True,
     # The CLI's `--output` writes the whole file.
     client_effects=("file_write",),
     examples=({"opportunity_id": 4821, "document_id": 7},),
@@ -170,22 +172,24 @@ def _no_document(opportunity_id: int, document_id: int) -> OperationError:
     )
 
 
-async def _evidence(session: AsyncSession, versions: set[int]) -> dict[int, DocumentEvidence]:
-    if not versions:
+async def _evidence(session: AsyncSession, document_ids: list[int]) -> dict[int, DocumentEvidence]:
+    """Each document's reading, keyed by document. The link is read in the
+    same statement as the reading: removing the background clears the link,
+    and numbering starts again at 1, so a version read apart from its link
+    could name a later, unrelated reading."""
+    if not document_ids:
         return {}
-    readings = (await session.scalars(
-        select(CandidateBackground).where(CandidateBackground.version.in_(versions))
+    rows = (await session.execute(
+        select(PursuitDocument.id, CandidateBackground, CandidateDocument)
+        .join(CandidateBackground, CandidateBackground.version == PursuitDocument.background_version)
+        .outerjoin(CandidateDocument, and_(
+            CandidateDocument.id == CandidateBackground.document_id, CandidateDocument.removed_at.is_(None),
+        ))
+        .where(PursuitDocument.id.in_(document_ids))
     )).all()
-    held = {reading.document_id for reading in readings if reading.document_id is not None}
-    files = {
-        row.id: row for row in (await session.scalars(
-            select(CandidateDocument).where(CandidateDocument.id.in_(held), CandidateDocument.removed_at.is_(None))
-        )).all()
-    } if held else {}
     evidence: dict[int, DocumentEvidence] = {}
-    for reading in readings:
-        stored = files.get(reading.document_id) if reading.document_id is not None else None
-        evidence[reading.version] = DocumentEvidence(
+    for document_id, reading, stored in rows:
+        evidence[document_id] = DocumentEvidence(
             version=reading.version,
             source=reading.source,  # type: ignore[arg-type]
             confirmed=reading.confirmed_at is not None,
@@ -205,14 +209,13 @@ async def documents_of(session: AsyncSession, opportunity_id: int) -> RoleDocume
         raise _no_pursuit(opportunity_id)
     listed = await role_documents.documents_of(session, pursuit_id, shape=lambda row: row)
     kept: list[PursuitDocument] = [*listed["drafts"], *(row for sent in listed["submissions"] for row in sent["documents"])]
-    evidence = await _evidence(session, {row.background_version for row in kept if row.background_version is not None})
+    evidence = await _evidence(session, [row.id for row in kept])
 
     def document(row: PursuitDocument) -> RoleDocument:
-        version = row.background_version
         return RoleDocument(
             id=row.id, kind=row.kind,  # type: ignore[arg-type]
             filename=row.filename, media_type=row.media_type, size_bytes=row.size_bytes, kept_at=row.attached_at,
-            evidence=evidence.get(version) if version is not None else None,
+            evidence=evidence.get(row.id),
         )
 
     return RoleDocuments(

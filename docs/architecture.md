@@ -1673,8 +1673,11 @@ these operations is outside the engine, so only `any_model` shares a category
 (`policy.shared`). A category that is not shared is absent, not masked: an
 operation whose first declared data class is not shared is refused as
 `category_disabled` (exit 4, HTTP 403, `details.setting` naming the choice),
-and `capabilities` shows it unavailable for that reason. An operation leaves
-out the part of its answer from any other class it declares: its keys are
+and `capabilities` shows it unavailable for that reason. An operation that
+declares `every_class_required` is refused, and shown unavailable, the same way
+while any class it declares is not shared, because each class is in every
+answer it gives (`pursuits.documents`, `pursuits.document_file`). Otherwise an
+operation leaves out the part of its answer from any other class it declares: its keys are
 absent, never null, and optional in the result schema (a search column leaves
 `columns` and every row). It refuses an input that selects by that part, and
 lists in `meta.data_classes` the classes it declares that are shared: those

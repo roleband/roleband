@@ -11,6 +11,7 @@ file is stored.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import json
@@ -20,15 +21,20 @@ from pathlib import Path
 
 import pytest
 import pytest_asyncio
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from tests.barriers import until_waiting
 from tracker.agents import role_documents
 from tracker.agents.config import AgentAccessConfig, set_agent_access
+from tracker.agents.operations import documents
 from tracker.agents.operations.opportunities import DETAIL_BUDGET_BYTES
 from tracker.agents.operations.workspace import ensure_workspace_id
 from tracker.api.agent_operations import PREFIX
 from tracker.db.models import Job, PursuitDocument
 from tracker.picks import background
 from tracker.picks.background import Reading
+from tracker.picks.lock import lock_picks
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("no_escape")]
 
@@ -183,6 +189,48 @@ async def test_a_file_kept_with_no_reading_names_none_and_a_removed_background_t
     assert drafts[read]["evidence"] is None
 
 
+async def test_evidence_is_the_reading_a_document_still_names_when_it_is_read(
+    db_session, api_client, roles, folders,
+):
+    job, _ = roles
+    _, readings = folders
+    await _pipeline(api_client, job)
+    first = await _reading(db_session, readings, title="Product Lead", source="minimal", confirmed=True, with_file=False)
+    document = await _kept(api_client, job, "cv", CV_ONE, "Jane CV.pdf")
+    assert (await db_session.get(PursuitDocument, document)).background_version == first
+
+    # Removing the background clears the link, and the next reading takes the
+    # same number. A listing that read the link before both changes asks for
+    # its evidence after them: the evidence is the link as it stands then.
+    await background.remove_all(db_session, directory=readings)
+    await db_session.commit()
+    again = await _reading(db_session, readings, title="Staff PM", source="minimal", confirmed=False, with_file=False)
+    assert again == first
+    assert await documents._evidence(db_session, [document]) == {}
+
+
+async def test_a_document_kept_while_the_background_is_removed_names_no_reading(
+    db_session, api_client, roles, folders,
+):
+    job, _ = roles
+    _, readings = folders
+    await _pipeline(api_client, job)
+    await _reading(db_session, readings, title="Product Lead", source="minimal", confirmed=True, with_file=False)
+
+    # The upload waits for the picks lock that Remove holds, then reads that no
+    # reading stands, instead of naming one Remove deletes before it commits.
+    async with async_sessionmaker(db_session.bind, expire_on_commit=False)() as holder:
+        await lock_picks(holder)
+        upload = asyncio.create_task(_kept(api_client, job, "cv", CV_ONE, "Jane CV.pdf"))
+        await until_waiting(db_session.bind, upload)
+        assert not upload.done(), "the upload reads the reading under the picks lock"
+        await background.remove_all(holder, directory=readings)
+        await holder.commit()
+    document = await upload
+    rows = (await db_session.scalars(select(PursuitDocument).where(PursuitDocument.id == document))).all()
+    assert [row.background_version for row in rows] == [None]
+
+
 # --- the file's bytes ------------------------------------------------------------------
 
 
@@ -293,3 +341,7 @@ async def test_both_reads_need_the_pursuit_and_the_background_shared(
         assert body["error"]["code"] == "category_disabled"
         assert body["error"]["details"]["category"] == withheld
         assert "Jane CV" not in json.dumps(body) and not body.get("data")
+
+    # Discovery says so before any call: both reads are unavailable.
+    unavailable = (await api_client.get(f"{PREFIX}/capabilities")).json()["data"]["unavailable"]
+    assert unavailable["pursuits.documents"] == unavailable["pursuits.document_file"] == "category_disabled"
