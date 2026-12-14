@@ -172,6 +172,10 @@ export const intelligenceApi = {
     patchJSON<AgentAccessState>("/api/intelligence/agents", choices),
   patchAppAccess: (app: AgentAccessState["apps"][number]["app"], choices: AppAccessChoices) =>
     patchJSON<AgentAccessState>(`/api/intelligence/agents/apps/${encodeURIComponent(app)}`, choices),
+  allowAppCredential: (app: "claude-code" | "codex") =>
+    postJSON<AgentAccessState>(`/api/intelligence/agents/apps/${encodeURIComponent(app)}/credential/allow`),
+  revokeAppCredential: (app: "claude-code" | "codex") =>
+    postJSON<AgentAccessState>(`/api/intelligence/agents/apps/${encodeURIComponent(app)}/credential/revoke`),
   cloudLLMProfiles: () => getJSON<CloudLLMState>("/api/intelligence/cloud-models"),
   addCloudLLMProfile: (profile: CloudLLMProfileInput) =>
     postJSON<CloudLLMProfile>("/api/intelligence/cloud-models", profile),

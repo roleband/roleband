@@ -1,9 +1,10 @@
 {
  "_why": "The schema as the models declare it, frozen so a change to a column, index, constraint or default cannot land without showing up in a reviewer's diff. `alembic check` already answers 'do the models and the migrations agree?', but only against a live cluster and only in a CI log; this fixture answers 'did the models change at all?' with no database, in the pull request itself. The two claims are independent: a model edit WITH a matching migration keeps `check` green and still belongs in review, which is what this catches. Regenerate deliberately, in the same change as the migration: `.venv/bin/python -m scripts.freeze_schema_metadata`.",
  "embedding_dim": 768,
- "table_count": 87,
+ "table_count": 88,
  "classes": {
   "AgentActivity": "agent_activity",
+  "AgentCredential": "agent_credentials",
   "AiTaskLog": "ai_task_log",
   "AppSetting": "app_settings",
   "BindingReconciliationDecision": "binding_reconciliation_decisions",
@@ -118,6 +119,31 @@
    "indexes": [
     "CREATE INDEX ix_agent_activity_host ON agent_activity (host, occurred_at)",
     "CREATE INDEX ix_agent_activity_occurred ON agent_activity (occurred_at, id)"
+   ],
+   "python_defaults": {},
+   "python_onupdate": {},
+   "comment": null,
+   "column_comments": {}
+  },
+  "agent_credentials": {
+   "create": [
+    "CREATE TABLE agent_credentials (",
+    "    id VARCHAR(32) NOT NULL,",
+    "    workspace_id VARCHAR(64) NOT NULL,",
+    "    app VARCHAR(32) NOT NULL,",
+    "    secret_hash VARCHAR(64) NOT NULL,",
+    "    state VARCHAR(16) NOT NULL,",
+    "    registered_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,",
+    "    allowed_at TIMESTAMP WITH TIME ZONE,",
+    "    revoked_at TIMESTAMP WITH TIME ZONE,",
+    "    PRIMARY KEY (id),",
+    "    CONSTRAINT ck_agent_credential_state CHECK (state IN ('active', 'pending', 'revoked')),",
+    "    CONSTRAINT ck_agent_credential_hash CHECK (secret_hash ~ '^[0-9a-f]{64}$'),",
+    "    CONSTRAINT ck_agent_credential_id CHECK (id ~ '^[0-9a-f]{32}$')",
+    ")"
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX uq_agent_credential_live ON agent_credentials (workspace_id, app, state) WHERE state IN ('active', 'pending')"
    ],
    "python_defaults": {},
    "python_onupdate": {},

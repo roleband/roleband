@@ -595,7 +595,7 @@ def test_the_insights_window_indexes_come_and_go_without_touching_a_row(baseline
 
 
 _ROUNDS_REVISION = "eba41c1e2124"
-_ROUNDS_PARENT = "f64528a1b69f"
+_ROUNDS_PARENT = "b8e4d1f6a2c9"
 _ROUNDS_QUERY = (
     "select string_agg(label || ':' || position || ':' || calendar_uid || ':' || prepared::text, ','"
     " order by position) from pursuit_interviews where pursuit_id = (select min(id) from pursuits)"
@@ -669,6 +669,41 @@ def test_interview_rounds_take_their_place_in_date_order_and_keep_their_calendar
     result = run_alembic(env, "downgrade", "-1")
     assert result.returncode == 0, (result.stderr + result.stdout)[-2000:]
     assert run_psql(dsn, bin_dir, "select count(*) from pursuit_interviews") == "4"
+
+
+def test_agent_credentials_arrive_empty_and_a_downgrade_keeps_a_stored_one(baseline_database):
+    """The table starts empty and touches no row, so a receipt an assistant
+    wrote before stays as it was for the retry that replays it; once an app
+    holds a credential the downgrade stops rather than lose it."""
+    env, dsn, bin_dir = baseline_database
+    _seed(dsn, bin_dir)
+    result = run_alembic(env, "upgrade", "f64528a1b69f")
+    assert result.returncode == 0, (result.stderr + result.stdout)[-2000:]
+    run_psql(dsn, bin_dir, "insert into command_receipts (workspace_id, principal_id, operation, idempotency_key,"
+                           " input_hash, contract_version, result) values ('ws_" + "a" * 32 + "', 'agent',"
+                           " 'pursuits.patch', 'retry-1', '" + "0" * 64 + "', '1.0', '{\"revision\": 2}')")
+    receipt = "select principal_id, operation, idempotency_key, result::text from command_receipts"
+    before = (_digest(dsn, bin_dir), run_psql(dsn, bin_dir, receipt))
+
+    result = run_alembic(env, "upgrade", "b8e4d1f6a2c9")
+    assert result.returncode == 0, (result.stderr + result.stdout)[-2000:]
+    assert (_digest(dsn, bin_dir), run_psql(dsn, bin_dir, receipt)) == before
+    assert run_psql(dsn, bin_dir, "select count(*) from agent_credentials") == "0"
+
+    run_psql(dsn, bin_dir, "insert into agent_credentials (id, workspace_id, app, secret_hash, state, registered_at,"
+                           " allowed_at) values ('" + "c" * 32 + "', 'ws_" + "a" * 32 + "', 'codex', '"
+                           + "d" * 64 + "', 'active', now(), now())")
+    result = run_alembic(env, "downgrade", "-1")
+    assert result.returncode != 0
+    assert "credentials would be lost" in result.stderr
+    assert run_psql(dsn, bin_dir, "select count(*) from agent_credentials") == "1"
+    assert run_psql(dsn, bin_dir, "select version_num from alembic_version") == "b8e4d1f6a2c9"
+
+    run_psql(dsn, bin_dir, "delete from agent_credentials")
+    result = run_alembic(env, "downgrade", "-1")
+    assert result.returncode == 0, (result.stderr + result.stdout)[-2000:]
+    assert run_psql(dsn, bin_dir, "select version_num from alembic_version") == "f64528a1b69f"
+    assert (_digest(dsn, bin_dir), run_psql(dsn, bin_dir, receipt)) == before
 
 
 def test_the_rehearsal_waits_for_its_opt_in_locally_and_always_runs_in_ci(

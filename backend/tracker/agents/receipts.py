@@ -22,9 +22,12 @@ Nothing here commits: the operation that calls it owns the transaction. Every
 domain lock is taken after the key's lock, never before, in every write, so
 two writes cannot wait on each other in opposite orders.
 
-The principal is the engine's to name, never the caller's. Until assistants
-have their own credentials every agent write acts as one principal,
-`LEGACY_AGENT_PRINCIPAL`.
+The principal is the engine's to name, never the caller's: the app an active
+credential names, or `LEGACY_AGENT_PRINCIPAL` for a call without one
+(`tracker/agents/credentials.py`). An app's own lookup also finds a
+`LEGACY_AGENT_PRINCIPAL` receipt recorded before its first credential by a
+call that named the same app, so a retry that crosses the upgrade replays
+rather than writing twice.
 """
 
 from __future__ import annotations
@@ -32,16 +35,17 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Awaitable, Callable, Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import datetime
 from typing import Any, cast
 
 from sqlalchemy import CursorResult, delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tracker.db.models import CommandReceipt
+from tracker.db.models import AgentActivity, CommandReceipt
 from tracker.platform.locks import advisory_xact_lock_pair
 
-#: The one principal every agent write acts as until per-assistant credentials exist.
+#: The principal of every agent call that carries no credential.
 LEGACY_AGENT_PRINCIPAL = "agent"
 
 #: The two-int lock namespace for one idempotency key (see `tracker/platform/locks.py`).
@@ -123,6 +127,38 @@ async def find_receipt(session: AsyncSession, key: ReceiptKey) -> CommandReceipt
     )
 
 
+async def find_own_receipt(session: AsyncSession, key: ReceiptKey, *,
+                           legacy_before: datetime | None = None) -> CommandReceipt | None:
+    """The receipt under `key`, else, when `legacy_before` is given (the caller
+    holds a credential), the one the same key left under
+    `LEGACY_AGENT_PRINCIPAL` by a write this principal's app ran: the write's
+    own change row, recorded in the receipt's transaction, names the app. A
+    replay records no row and a refusal records another kind, so another app
+    that reused the key does not reach it.
+
+    No time bounds it: a header names an app only until the app's first
+    credential commits (`credentials.identify`), so every such row is from a
+    write admitted before then, including one that ran while the credential
+    was being registered."""
+    found = await find_receipt(session, key)
+    if found is not None or legacy_before is None or key.principal_id == LEGACY_AGENT_PRINCIPAL:
+        return found
+    earlier = await find_receipt(session, replace(key, principal_id=LEGACY_AGENT_PRINCIPAL))
+    if earlier is None:
+        return None
+    same_app = await session.scalar(
+        select(AgentActivity.id).where(
+            AgentActivity.principal_id == LEGACY_AGENT_PRINCIPAL,
+            AgentActivity.workspace_id == key.workspace_id,
+            AgentActivity.operation == key.operation,
+            AgentActivity.idempotency_key == key.idempotency_key,
+            AgentActivity.kind == "change",
+            AgentActivity.host == key.principal_id,
+        ).limit(1)
+    )
+    return earlier if same_app is not None else None
+
+
 def replay(receipt: CommandReceipt, request_hash: str) -> Executed:
     if receipt.input_hash != request_hash:
         raise IdempotencyConflict(
@@ -138,15 +174,21 @@ async def execute_once(
     request_hash: str,
     contract_version: str,
     write: Callable[[], Awaitable[dict[str, Any]]],
+    legacy_before: datetime | None = None,
 ) -> Executed:
     """Replay the receipt for `key`, or run `write` and record its result.
 
     `write` returns the operation's result as JSON-ready data; it may raise
     `RevisionConflict` or any domain error, and then no receipt is added. The
     caller commits on success and rolls back on any exception.
+    `legacy_before` is the caller's first credential (`find_own_receipt`).
+    The legacy key's lock is taken too, first, so a retry waits for a write the
+    same app started before it held a credential and then finds its receipt.
     """
+    if legacy_before is not None and key.principal_id != LEGACY_AGENT_PRINCIPAL:
+        await lock_key(session, replace(key, principal_id=LEGACY_AGENT_PRINCIPAL))
     await lock_key(session, key)
-    receipt = await find_receipt(session, key)
+    receipt = await find_own_receipt(session, key, legacy_before=legacy_before)
     if receipt is not None:
         return replay(receipt, request_hash)
     result = await write()

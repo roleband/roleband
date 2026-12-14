@@ -25,6 +25,12 @@ each installed folder records its version and the hash of every file connect wro
 the person edited is never replaced, file by file. `capabilities` and `picks status` bring the
 unedited files of an older installed version up to this client's (`refresh_installed_skills`),
 so a new version reaches a host without a second connect.
+
+`--apply` then gives the host's app a credential for the current context's engine, when one
+answers (decision 0048): a new one when the host holds none, or holds one the engine revoked or
+does not know. An app's first credential works at once; a later one waits until the person
+allows it on the app's card in Settings > AI. Without an engine nothing is registered, and the
+first call under the host registers one instead.
 """
 
 from __future__ import annotations
@@ -36,6 +42,7 @@ import os
 import re
 import shutil
 import sys
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -53,6 +60,7 @@ from tracker.platform.agent_hosts import (
     SKILL_RECORD,
     SKILLS,
     FilePlan,
+    Host,
     Record,
     Skill,
     claude_conflict,
@@ -597,6 +605,7 @@ def run(args: argparse.Namespace, environ: Mapping[str, str] | None = None) -> d
             ) from None
     changed = (any(change.action != "unchanged" for change in changes)
                or any(skill.action in ("install", "update") for skill in skills))
+    credential = _credential(args, host) if apply else None
     return {
         "host": host,
         # Whether the host was found from the variable it sets rather than named.
@@ -618,7 +627,31 @@ def run(args: argparse.Namespace, environ: Mapping[str, str] | None = None) -> d
         ],
         "skills": [_skill_view(skill) for skill in skills],
         "command": _shim(),
+        # With --apply: the app's credential for the context's engine (decision 0048).
+        "credential": credential,
     }
+
+
+#: How long `--apply` waits for an engine to register a credential with.
+_CREDENTIAL_SECONDS = 8.0
+
+
+def _credential(args: argparse.Namespace, host: Host) -> dict[str, Any]:
+    """Give `host`'s app a credential for the context's engine: `state` as the
+    engine named it, or null with the `reason` none was registered."""
+    from tracker.cli import contexts, credentials, transport
+    from tracker.cli.errors import new_request_id
+
+    try:
+        context = contexts.resolve(getattr(args, "context", None))
+    except ClientError as error:
+        return {"state": None, "reason": error.code, "workspace_id": None, "new": False}
+    call = transport.Call(context, deadline=time.monotonic() + _CREDENTIAL_SECONDS,
+                          request_id=new_request_id(), user_agent="roleband-connect")
+    ensured = transport.ensure_credential(call, credentials.Store(host), renew=True)
+    if ensured is None:
+        return {"state": None, "reason": "not_registered", "workspace_id": None, "new": False}
+    return {"state": ensured.state, "reason": None, "workspace_id": ensured.workspace_id, "new": ensured.new}
 
 
 def _skill_view(plan: SkillPlan) -> dict[str, Any]:
@@ -658,5 +691,16 @@ def human_lines(data: dict[str, Any], escape: Callable[[object], str]) -> list[s
     state = "present" if command["present"] else "missing"
     lines.append(f"  {escape(command['path'])}: {state}, {'on' if command['on_path'] else 'not on'} PATH")
     lines.extend(f"    note: {escape(note)}" for note in command["notes"])
+    credential = data.get("credential")
+    if credential is not None:
+        lines.append(f"  credential: {escape(_CREDENTIAL_SAID.get(credential['state'], _CREDENTIAL_SAID[None]))}")
     lines.append(f"Cost: {escape(data['cost'])}")
     return lines
+
+
+_CREDENTIAL_SAID: dict[str | None, str] = {
+    "active": "registered; the app calls as itself",
+    "pending": "registered; the person allows it on the app's card in Settings > AI before it works",
+    "revoked": "revoked in Settings > AI; run connect again to ask for a new one",
+    None: "not registered: no engine answered; the first call under this host registers one",
+}

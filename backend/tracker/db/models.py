@@ -1944,6 +1944,39 @@ class CommandReceipt(Base):
     )
 
 
+class AgentCredential(Base):
+    """A credential one assistant app holds for one workspace
+    (`tracker/agents/credentials.py`). Only the SHA-256 hash of its secret is
+    kept. `state` is `active` (the app calls with it), `pending` (waiting for
+    the person to allow it) or `revoked`; a row is never deleted, so an app
+    that once held a credential is still known to have held one.
+    """
+
+    __tablename__ = "agent_credentials"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    app: Mapped[str] = mapped_column(String(32), nullable=False)
+    secret_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    state: Mapped[str] = mapped_column(String(16), nullable=False)
+    registered_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    allowed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint("state IN ('active', 'pending', 'revoked')", name="ck_agent_credential_state"),
+        CheckConstraint("secret_hash ~ '^[0-9a-f]{64}$'", name="ck_agent_credential_hash"),
+        CheckConstraint("id ~ '^[0-9a-f]{32}$'", name="ck_agent_credential_id"),
+        # One active and one pending credential per app at most.
+        Index(
+            "uq_agent_credential_live", "workspace_id", "app", "state",
+            unique=True, postgresql_where=text("state IN ('active', 'pending')"),
+        ),
+    )
+
+
 class AgentActivity(Base):
     """One agent operation as the person reads it on the Activity screen: a
     read, a change or a refusal (`tracker/agents/activity.py`).

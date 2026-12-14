@@ -1,8 +1,9 @@
-"""Windows directories whose ACL grants access only to this account and SYSTEM."""
+"""Windows directories and files whose ACL grants access only to this account and SYSTEM."""
 
 from __future__ import annotations
 
 import ctypes
+import os
 import re
 import sys
 from collections.abc import Iterator
@@ -51,6 +52,10 @@ def _apis():
     kernel.CloseHandle.argtypes = [wintypes.HANDLE]
     kernel.LocalFree.argtypes = [wintypes.LPVOID]
     kernel.CreateDirectoryW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(_SecurityAttributes)]
+    kernel.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                                   ctypes.POINTER(_SecurityAttributes), wintypes.DWORD, wintypes.DWORD,
+                                   wintypes.HANDLE]
+    kernel.CreateFileW.restype = wintypes.HANDLE
     return advapi, kernel
 
 
@@ -185,6 +190,28 @@ def private_directory(path: Path, *, exist_ok: bool = True) -> None:
             if error != 183:
                 raise ctypes.WinError(error)
     require_private(path)
+
+
+def create_private_file(path: Path) -> int:
+    """A new file at `path`, open for writing as a C runtime descriptor, whose
+    own protected ACL grants this account and SYSTEM only, whatever the folder
+    around it grants. Raises FileExistsError when the name is taken."""
+    import msvcrt
+
+    generic_write, create_new, normal = 0x40000000, 1, 0x80
+    _, kernel = _apis()
+    with private_attributes() as attributes:
+        handle = kernel.CreateFileW(str(path), generic_write, 0, ctypes.byref(attributes), create_new, normal, None)
+    if handle == wintypes.HANDLE(-1).value:
+        error = ctypes.get_last_error()
+        if error == 80:
+            raise FileExistsError(error, "File already exists", str(path))
+        raise ctypes.WinError(error)
+    try:
+        return msvcrt.open_osfhandle(handle, os.O_WRONLY | os.O_BINARY)
+    except BaseException:
+        kernel.CloseHandle(handle)
+        raise
 
 
 def native_path(path: Path) -> str:

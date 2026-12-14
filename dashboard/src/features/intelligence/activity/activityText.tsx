@@ -12,6 +12,7 @@ import {
   activityAskedProfile,
   activityAskedProgress,
   activityAskedWhileOff,
+  activityRefusedCredential,
   activityCategoryMarketStatistics,
   activityCategoryOffer,
   activityCategoryPostings,
@@ -183,6 +184,10 @@ export function entryText(entry: ActivityEntry, { plain = false }: { plain?: boo
   if (topic === "refused.category" && isCategory(subject.category)) return ASKED[subject.category]();
   if (topic === "refused.access") return activityAskedWhileOff();
   if (topic === "refused.writes") return activityTriedWhileChangesOff();
+  if (topic === "refused.credential") {
+    const state = subject.state === "pending" || subject.state === "revoked" ? subject.state : "unknown";
+    return activityRefusedCredential({ state });
+  }
   if (role && topic === "pursuit.saved") return <Msg of={activitySavedRole} elems={role} />;
   if (role && topic === "pursuit.changed") return <Msg of={activityUpdatedRole} elems={role} />;
   if (role && topic === "pursuit.step" && typeof subject.action === "string") {

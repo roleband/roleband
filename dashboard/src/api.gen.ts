@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Register Credential */
+        post: operations["register_credential_api_agent_credentials_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agent/v1/applications": {
         parameters: {
             query?: never;
@@ -2068,6 +2085,47 @@ export interface paths {
         head?: never;
         /** Patch App Access Ep */
         patch: operations["patch_app_access_ep_api_intelligence_agents_apps__app__patch"];
+        trace?: never;
+    };
+    "/api/intelligence/agents/apps/{app}/credential/allow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Allow App Credential Ep
+         * @description Let the app call with the credential that waits for the person, in place of its current one.
+         */
+        post: operations["allow_app_credential_ep_api_intelligence_agents_apps__app__credential_allow_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/intelligence/agents/apps/{app}/credential/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke App Credential Ep
+         * @description Stop the app's credential, and any waiting one, from working. The app's
+         *     calls are refused until the person connects it again and allows it.
+         */
+        post: operations["revoke_app_credential_ep_api_intelligence_agents_apps__app__credential_revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/intelligence/cloud-models": {
@@ -4961,6 +5019,8 @@ export interface components {
          *     `categories` and `groups` are the app's own choices, every category and
          *     group named and a missing choice filled in as open. They only narrow the
          *     choices for all apps: the app gets what both allow.
+         *
+         *     `credential` is null for `other`, which never holds one.
          */
         AgentAppState: {
             /**
@@ -4974,6 +5034,7 @@ export interface components {
             };
             /** Connection */
             connection: ("connected" | "outdated" | "rule_missing" | "read_only") | null;
+            credential: components["schemas"]["AgentCredentialState"] | null;
             /** Groups */
             groups: {
                 [key: string]: "on" | "off";
@@ -4993,6 +5054,22 @@ export interface components {
              * @enum {string}
              */
             host: "claude-code" | "codex";
+        };
+        /**
+         * AgentCredentialState
+         * @description An app's credential (decision 0048). `state` is `active`, `pending`
+         *     (one waits for the person and none is active), `revoked` (the last one was
+         *     revoked) or null (the app never registered one); `since` is when the
+         *     active one was allowed, the pending one registered or the last one revoked.
+         *     `waiting` is a newer credential waiting beside an active one.
+         */
+        AgentCredentialState: {
+            /** Since */
+            since: string | null;
+            /** State */
+            state: ("active" | "pending" | "revoked") | null;
+            /** Waiting */
+            waiting: boolean;
         };
         /** AgentSwitchState */
         AgentSwitchState: {
@@ -5907,6 +5984,13 @@ export interface components {
             step_id: number;
             /** Step Kind */
             step_kind: "tailor_cv" | null;
+        };
+        /** CallerState */
+        CallerState: {
+            /** App */
+            app: string;
+            /** Credential */
+            credential: boolean;
         };
         /** CapabilitiesFull */
         CapabilitiesFull: {
@@ -7110,6 +7194,19 @@ export interface components {
             /** Since */
             since: string | null;
         };
+        /** CredentialRegistered */
+        CredentialRegistered: {
+            /**
+             * App
+             * @enum {string}
+             */
+            app: "claude-code" | "codex";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "active" | "pending" | "revoked";
+        };
         /** Criterion */
         Criterion: {
             /**
@@ -8281,6 +8378,27 @@ export interface components {
             /** Workspace Id */
             workspace_id: string | null;
         };
+        /** Envelope[CredentialRegistered] */
+        Envelope_CredentialRegistered_: {
+            /**
+             * Contract Version
+             * @default 1.0
+             */
+            contract_version: string;
+            data: components["schemas"]["CredentialRegistered"] | null;
+            error: components["schemas"]["EnvelopeError"] | null;
+            meta: components["schemas"]["EnvelopeMeta"];
+            /** Ok */
+            ok: boolean;
+            /** Operation */
+            operation: string;
+            /** Request Id */
+            request_id: string;
+            /** Warnings */
+            warnings?: components["schemas"]["EnvelopeNotice"][];
+            /** Workspace Id */
+            workspace_id: string | null;
+        };
         /** Envelope[DecideResult] */
         Envelope_DecideResult_: {
             /**
@@ -9314,7 +9432,7 @@ export interface components {
          * ErrorCode
          * @enum {string}
          */
-        ErrorCode: "engine-locked" | "job-not-found" | "company-not-found" | "company-profile-not-found" | "local-model-not-found" | "cloud-model-not-found" | "notification-not-found" | "activity-entry-not-found" | "link-not-found" | "suggestion-not-found" | "recipe-not-found" | "rule-not-found" | "fit-band-not-found" | "schedule-not-found" | "page-not-found" | "application-not-found" | "comment-not-found" | "interview-not-found" | "step-not-found" | "document-not-found" | "submission-not-found" | "plugin-not-found" | "invalid-input" | "careers-page-refused" | "careers-page-unreachable" | "company-conflict" | "company-refused" | "consent-required" | "scope-refused" | "schedule-refused" | "scheduling-unavailable" | "discovery-unsupported" | "manual-scan-queued" | "switch-running" | "switch-not-started" | "no-switch-running" | "switch-not-stopped" | "price-key-refused" | "switch-not-managed" | "server-not-managed" | "model-unreachable" | "local-models-off" | "ai-egress-off" | "no-local-model" | "model-profiles-unreadable" | "key-saved-for-another-address" | "plugin-not-runnable" | "plugin-running" | "plugin-approval-stale" | "plugin-still-enabled" | "plugin-confirm-mismatch" | "plugin-estimates-moving" | "field-answered-by-plugin" | "link-to-itself" | "already-linked" | "verdict-decided" | "pair-refused" | "not-a-member" | "suggestion-decided" | "last-world" | "recipe-invalid" | "recipe-conflict" | "usage-catalogue-changed" | "comment-not-yours" | "document-refused" | "document-held" | "document-sent" | "nothing-to-send" | "draft-held" | "application-under-way" | "notes-moved";
+        ErrorCode: "engine-locked" | "job-not-found" | "company-not-found" | "company-profile-not-found" | "local-model-not-found" | "cloud-model-not-found" | "notification-not-found" | "activity-entry-not-found" | "link-not-found" | "suggestion-not-found" | "recipe-not-found" | "rule-not-found" | "fit-band-not-found" | "schedule-not-found" | "page-not-found" | "application-not-found" | "comment-not-found" | "interview-not-found" | "step-not-found" | "document-not-found" | "submission-not-found" | "plugin-not-found" | "credential-not-found" | "invalid-input" | "careers-page-refused" | "careers-page-unreachable" | "company-conflict" | "company-refused" | "consent-required" | "scope-refused" | "schedule-refused" | "scheduling-unavailable" | "discovery-unsupported" | "manual-scan-queued" | "switch-running" | "switch-not-started" | "no-switch-running" | "switch-not-stopped" | "price-key-refused" | "switch-not-managed" | "server-not-managed" | "model-unreachable" | "local-models-off" | "ai-egress-off" | "no-local-model" | "model-profiles-unreadable" | "key-saved-for-another-address" | "plugin-not-runnable" | "plugin-running" | "plugin-approval-stale" | "plugin-still-enabled" | "plugin-confirm-mismatch" | "plugin-estimates-moving" | "field-answered-by-plugin" | "link-to-itself" | "already-linked" | "verdict-decided" | "pair-refused" | "not-a-member" | "suggestion-decided" | "last-world" | "recipe-invalid" | "recipe-conflict" | "usage-catalogue-changed" | "comment-not-yours" | "document-refused" | "document-held" | "document-sent" | "nothing-to-send" | "draft-held" | "application-under-way" | "notes-moved";
         /**
          * ErrorDetail
          * @description The `detail` of every error the API answers on purpose.
@@ -18152,6 +18270,7 @@ export interface components {
         /** StatusResult */
         StatusResult: {
             access: components["schemas"]["AgentSwitchState"];
+            caller: components["schemas"]["CallerState"];
             /** Contract Version */
             contract_version: string;
             /** Engine Session Id */
@@ -19337,6 +19456,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    register_credential_api_agent_credentials_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_CredentialRegistered_"];
                 };
             };
         };
@@ -23406,6 +23545,68 @@ export interface operations {
                 "application/json": components["schemas"]["AppAccessChoices"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentAccessResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    allow_app_credential_ep_api_intelligence_agents_apps__app__credential_allow_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                app: "claude-code" | "codex";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentAccessResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_app_credential_ep_api_intelligence_agents_apps__app__credential_revoke_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                app: "claude-code" | "codex";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

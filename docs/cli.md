@@ -51,7 +51,9 @@ How the operations and the command are built is in
    (`agent_hosts.running_host`). In a plain terminal no host sets one, so the
    host must be named there and a command without it is refused as
    `invalid_arguments`. The answer's `host_detected` says which way the host
-   was found.
+   was found. With an engine answering, `--apply` also gives the app its
+   credential (see [Credentials](#credentials)); the answer's `credential`
+   says what the engine made of it.
 3. Restart the host and ask the agent to run `roleband capabilities`. It asks
    the engine, so it needs a context: the installed app writes one; a source
    checkout needs the context file below first.
@@ -209,11 +211,48 @@ deny or ask rule covers `roleband`, and blocked when Codex's `sandbox_mode` is
 engine that cannot see the person's home folder shows every host as not
 connected. Each call also names its host in the `X-RoleBand-Host` header, from
 the variable the host sets in every command it runs (`CLAUDECODE=1`;
-`CODEX_THREAD_ID` or `CODEX_SANDBOX` for Codex), and the engine records it on
-the call's activity row (`agent_activity.host`). Any other caller, or a value
-the engine does not know, is recorded as `other`. The card shows each app's
-latest call, and the Activity link at its foot opens the list of every app's
+`CODEX_THREAD_ID` or `CODEX_SANDBOX` for Codex), and carries that host's
+credential. The engine records the app the call acted as on its activity row
+(`agent_activity.host`). Any other caller, or a value the engine does not know,
+is recorded as `other`. The card shows each app's latest call and its
+credential, and the Activity link at its foot opens the list of every app's
 calls.
+
+### Credentials
+
+Each app holds a credential of its own
+([decision 0048](decisions/0048-each-assistant-app-holds-a-credential.md),
+`backend/tracker/agents/credentials.py`, `backend/tracker/cli/credentials.py`).
+The command makes a random secret, saves it in the host's own folder
+(`roleband-credentials.json` in `~/.claude`, `~/.codex`, or the folder
+`CLAUDE_CONFIG_DIR` or `CODEX_HOME` names), readable by the account only and
+keyed by workspace, and then registers its SHA-256 hash with
+`POST /api/agent/credentials`. Each later call under that host sends
+`<id>.<secret>` in `X-RoleBand-Credential`; the engine keeps only the hash.
+
+- An app's first credential in a workspace is active at once. `roleband
+  connect --apply` registers it, and so does the first call under a host that
+  finds none saved, so a connection made before credentials keeps working
+  without a second connect. Where the host's folder cannot be written, nothing
+  is registered and the call goes as before.
+- Once an app has held a credential, a new one is pending until the person
+  allows it on the app's card in Settings > AI, which retires the old one.
+  Revoke on the card stops the app's credential at once.
+- A call with an active credential acts as that app, whatever its header says.
+  A call without one is `other` once the app its header names has held a
+  credential. `status` says which (`caller.app`, `caller.credential`).
+- A call with a pending, revoked or unknown credential is refused:
+  `credential_pending` (exit status 7), `credential_revoked` or
+  `credential_unknown` (exit status 4), each listed in Activity. When the
+  engine does not know the credential because the context now reaches another
+  workspace, the command sends the call once more with that workspace's.
+- The app is the principal of its receipts and changes feed positions, so two
+  apps never share a receipt under one key. A retry that crosses the upgrade
+  replays the `agent` receipt the app's own write left under the key, and a
+  position taken before it continues.
+- Registration needs only the master switch: an app the person lets only read
+  still gets its credential. Under signed local HTTP the request is still
+  signed with the control key and the credential rides inside it.
 
 ## Access
 
@@ -236,8 +275,9 @@ The Settings card saves `allow_writes` with `enabled`, one switch for both, so
 it never saves `allow_writes` on without `enabled`. Each app can also be given
 less than all apps get
 ([decision 0033](decisions/0033-each-assistant-app-gets-its-own-access.md)):
-the engine applies the choices of the app the command names in
-`X-RoleBand-Host`, `other` when it names none. A refusal that the app's own
+the engine applies the choices of the app the call acts as: the app its
+credential names, else the one its `X-RoleBand-Host` header names while that
+app has never held a credential, else `other`. A refusal that the app's own
 choice alone makes names `agent_access.apps.<app>.categories.<category>` or
 `agent_access.apps.<app>.groups.<group>`.
 
