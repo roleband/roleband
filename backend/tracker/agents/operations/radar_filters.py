@@ -87,7 +87,9 @@ class LevelSpan(Shape):
 
 class RadarPayFloor(Shape):
     amount: int = Field(ge=1, description="The lowest yearly base pay worth a look, in whole units.")
-    currency: str = Field(min_length=3, max_length=3, description="Its ISO 4217 code, such as USD.")
+    currency: str = Field(
+        min_length=3, max_length=3, description="Its ISO 4217 code, such as USD.", json_schema_extra=_CODE,
+    )
 
 
 class RadarFilterValues(Shape):

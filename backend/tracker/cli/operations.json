@@ -26073,7 +26073,8 @@
         "maxLength": 3,
         "minLength": 3,
         "title": "Currency",
-        "type": "string"
+        "type": "string",
+        "x-text": "code"
        }
       },
       "required": [
@@ -26231,7 +26232,8 @@
         "maxLength": 3,
         "minLength": 3,
         "title": "Currency",
-        "type": "string"
+        "type": "string",
+        "x-text": "code"
        }
       },
       "required": [
@@ -26607,7 +26609,8 @@
         "maxLength": 3,
         "minLength": 3,
         "title": "Currency",
-        "type": "string"
+        "type": "string",
+        "x-text": "code"
        }
       },
       "required": [
