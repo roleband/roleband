@@ -290,6 +290,14 @@ shell-palette-query-aria = Command query
 shell-palette-list-aria = Commands
 # kind=label
 shell-palette-empty = No matching commands
+# kind=label note="A palette action: adds a next step to a role without leaving the screen"
+shell-palette-capture-step = Add a next step
+# kind=label note="A palette action: adds a comment to a role without leaving the screen"
+shell-palette-capture-comment = Add a comment
+# kind=label note="A palette action: saves a role from the Radar to the pipeline without leaving the screen"
+shell-palette-capture-save = Save a role
+# kind=toast note="Quick capture's code could not be fetched; the toast's Try again reloads the app"
+shell-capture-load-failed = Couldn't open quick capture.
 
 ## The notification bell and categories (features/notifications/NotificationBell.tsx, notifIcons.tsx)
 # kind=label

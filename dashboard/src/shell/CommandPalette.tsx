@@ -1,6 +1,9 @@
 import {
   shellPaletteActions,
   shellPaletteAria,
+  shellPaletteCaptureComment,
+  shellPaletteCaptureSave,
+  shellPaletteCaptureStep,
   shellPaletteClearCompare,
   shellPaletteCompare,
   shellPaletteEmpty,
@@ -23,6 +26,7 @@ import { NAV_TABS } from "../navigation";
 import { listScreenOf, pageUnder } from "../routing/paths";
 import { useJobActions, useJobWorkspace } from "../context/JobWorkspace";
 import { useMissionActions } from "../context/MissionState";
+import type { CaptureKind } from "../features/applications/QuickCapture";
 import { useClearCompare } from "../patterns/compare/useClearCompare";
 import { Icon, type IconName } from "../ui/Icon";
 import { Kbd } from "../ui/Kbd";
@@ -62,6 +66,7 @@ export function CommandPalette({
   theme,
   onToggleTheme,
   onShowShortcuts,
+  onCapture,
 }: {
   open: boolean;
   onClose: () => void;
@@ -69,6 +74,9 @@ export function CommandPalette({
   onToggleTheme: () => void;
   /** Opens the keyboard shortcuts sheet, which the shell owns. */
   onShowShortcuts?: () => void;
+  /** Opens quick capture, which the shell owns: a next step, a comment or a
+   *  saved role, added without leaving the screen. */
+  onCapture?: (kind: CaptureKind) => void;
 }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -140,6 +148,13 @@ export function CommandPalette({
         run: onShowShortcuts,
       });
     }
+    if (onCapture) {
+      actions.push(
+        { id: "capture-step", section: shellPaletteActions(), label: shellPaletteCaptureStep(), icon: "plus", run: () => onCapture("step") },
+        { id: "capture-comment", section: shellPaletteActions(), label: shellPaletteCaptureComment(), icon: "message", run: () => onCapture("comment") },
+        { id: "capture-save", section: shellPaletteActions(), label: shellPaletteCaptureSave(), icon: "star", run: () => onCapture("save") },
+      );
+    }
     // Compare is a cover, not a place, so it is not in NAV_TABS: from two
     // roles the palette offers the comparison itself.
     if (compareIds.size >= 2) {
@@ -161,7 +176,7 @@ export function CommandPalette({
       });
     }
     return [...nav, ...actions];
-  }, [navigate, theme, onToggleTheme, onShowShortcuts, compareIds, clearCompare, openCompare]);
+  }, [navigate, theme, onToggleTheme, onShowShortcuts, onCapture, compareIds, clearCompare, openCompare]);
 
   const q = query.trim().toLowerCase();
   const matches = q ? commands.filter((c) => c.label.toLowerCase().includes(q)) : commands;
