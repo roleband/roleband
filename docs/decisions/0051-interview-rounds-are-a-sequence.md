@@ -2,14 +2,15 @@
 
 ## Context
 
-An interview round was a row of `pursuit_interviews` that needed a day and
-time, and the rounds of an application were ordered by them. A person usually
-knows the shape of a loop (a screen, a technical round, a panel) before the
-recruiter books each date, so a round they knew of but could not date had no
-place to be written. Preparation lived only in a round's notes, which started
-from a three-line outline, with nothing of what the radar already knows of the
-role. Every reader of a round (the board card, Up next and its month, the
-calendar file, History, the CLI) assumed a date.
+A person usually knows the shape of an interview loop (a screen, a technical
+round, a panel) before the recruiter books each date, so a round needs a place
+of its own even while its date is unknown, and a date that moves must not
+reorder the loop. Preparing for a round draws on what the radar already knows
+of the role (the skills its posting asks for, its comp band at the posting's
+level and place, its company), which changes as the posting does, while what
+the person has prepared belongs to that one round. Every reader of a round
+(the board card, Up next and its month, the calendar file, History, the CLI)
+meets both dated and undated rounds.
 
 ## Decision
 

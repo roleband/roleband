@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { interviewEnds, interviewOutline, interviewPast, notesToKeep } from "./interviewWords";
+import { msg } from "../../test/msg";
+import { interviewEnds, interviewOutline, interviewPast, interviewWhen, isDated, notesToKeep, notesToStartFrom } from "./interviewWords";
 
 /* A round is over when it has begun, and an all-day one when its day ends: the
  * same rule wherever a round is called coming or past. */
@@ -20,6 +21,33 @@ describe("when a round is over", () => {
     expect(interviewEnds(round(day, true))).toEqual(new Date(2026, 10, 5));
     expect(interviewPast(round(day, true), new Date(2026, 10, 4, 0, 1))).toBe(false);
     expect(interviewPast(round(day, true), new Date(2026, 10, 5, 0, 1))).toBe(true);
+  });
+
+  it("never calls a round with no date yet past, and says it has no day", () => {
+    const undated = { scheduled_at: null, all_day: false };
+    expect(isDated(undated)).toBe(false);
+    expect(isDated(round(now, false))).toBe(true);
+    expect(interviewPast(undated, new Date(2030, 0, 1))).toBe(false);
+    expect(interviewWhen(undated, now)).toBe(msg("applications-round-no-date"));
+  });
+});
+
+describe("the notes a round starts from", () => {
+  const rounds = [
+    { id: 11, position: 1, notes: "Screen: met Priya" },
+    { id: 12, position: 2, notes: "  \n " },
+    { id: 13, position: 3, notes: null },
+    { id: 14, position: 4, notes: "Final: CTO" },
+  ];
+
+  it("takes the latest earlier round that has notes, skipping blank ones, whatever the list's order", () => {
+    expect(notesToStartFrom([...rounds].reverse(), { position: 3 })).toBe("Screen: met Priya\n");
+    expect(notesToStartFrom(rounds, { position: 5 })).toBe("Final: CTO\n");
+  });
+
+  it("offers the outline to the first round, and never a later round's notes", () => {
+    expect(notesToStartFrom(rounds, { position: 1 })).toBe(interviewOutline());
+    expect(notesToStartFrom([{ id: 14, position: 4, notes: "Final: CTO" }], { position: 2 })).toBe(interviewOutline());
   });
 });
 
