@@ -210,7 +210,7 @@ def render() -> str:
 
     lines = [BEGIN, "", "### Options every command takes", ""]
     lines += [_argument_line(action) for action in _global(parser)]
-    lines += ["", "`ROLEBAND_AGENT=1` in the environment selects `json` and `--non-interactive` "
+    lines += ["", "`ROLEBAND_AGENT=1` in the environment selects `json` output "
               "unless an option says otherwise.", ""]
 
     lines += ["### Exit status", "", "| Status | Means | Codes |", "|---|---|---|"]
@@ -254,15 +254,19 @@ def render() -> str:
 
 def missing_operations(text: str, operations: list[str]) -> list[str]:
     """The operations `text`'s reference gives no command of their own: no
-    heading for the command, or not exactly one line naming the operation."""
+    heading for the command, or a section under it that does not name exactly
+    this operation, or the operation named anywhere else as well."""
     start, end = text.find(BEGIN), text.find(END)
     reference = text[start:end] if 0 <= start < end else ""
     missing = []
     for operation in operations:
         words = " ".join(segment.replace("_", "-") for segment in operation.split("."))
-        heading = f"#### `roleband {words}`\n" in reference
+        heading = f"#### `roleband {words}`\n"
+        at = reference.find(heading)
+        section = re.split(r"^#{3,4} ", reference[at + len(heading):], maxsplit=1, flags=re.MULTILINE)[0]
+        own = re.findall(r"^Operation `([^`]+)`\.", section, flags=re.MULTILINE)
         named = len(re.findall(rf"^Operation `{re.escape(operation)}`\.", reference, flags=re.MULTILINE))
-        if not heading or named != 1:
+        if at < 0 or own != [operation] or named != 1:
             missing.append(operation)
     return missing
 

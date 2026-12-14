@@ -42,13 +42,17 @@ RoleBand must be running: a command that cannot reach it ends with exit status
 **Claude Code.** `connect` installs RoleBand's skills (how to use the command,
 Top picks, and first setup) in `~/.claude/skills/` and adds a permission rule,
 so Claude Code runs any command that starts with `roleband ` without asking
-each time. That rule also runs those commands outside Claude Code's sandbox.
-`connect --print` shows each change before you make it.
+each time. That rule also runs those commands outside Claude Code's sandbox,
+with no limit on the files or network they reach. On Windows a second rule does
+the same for Claude Code's PowerShell tool, unless a Bash deny rule keeps that
+tool off: turning it back on would free what the Bash rule stops, so `connect`
+leaves that choice to you and changes nothing. `connect --print` shows each
+change before you make it.
 
 **The Codex app.** `connect` installs the same skills in `~/.codex/skills/` and
 turns on `network_access`, which Codex needs to reach RoleBand. Codex has no
-setting for this computer alone, so every command Codex runs gets network
-access. When Codex's `sandbox_mode` is `read-only`, the card says the app is
+setting for this computer alone, so every command Codex runs in its
+workspace-write mode gets all network access, not only RoleBand's. When Codex's `sandbox_mode` is `read-only`, the card says the app is
 blocked, and changing that is up to you.
 
 **Your own scripts.** Any program that can run a command can use `roleband`:
@@ -59,14 +63,19 @@ blocked, and changing that is up to you.
   ([Exit status](#exit-status)). Without `--json`, a terminal gets text for a
   person and anything else gets JSON. Every command answers one object, so
   `--format ndjson` is refused.
-- A long list comes in pages: pass `meta.next_cursor` back as `--cursor`.
-- A change names the revision it read with `--if-revision`; when the record
-  moved since, it is refused as `revision_conflict` (exit status 6). Read it
-  again and decide again.
-- A change is sent under an idempotency key, so it never happens twice. The
-  command resends it itself after a lost reply. To retry later, pass the same
-  `--idempotency-key` and `--expected-workspace`, from the answer's
-  `meta.idempotency_key` and `meta.expected_workspace`.
+- A long list comes in pages, and each command's reference names how it goes
+  on: most pass `meta.next_cursor` back as `--cursor`; `changes list` passes
+  `next_since` back as `--since`.
+- A change that takes `--if-revision` names the revision it read; when the
+  record moved since, it is refused as `revision_conflict` (exit status 6).
+  Read it again and decide again.
+- A change that takes `--idempotency-key` is sent under one key, so it never
+  happens twice. The command resends it itself after a lost reply. To retry
+  later, pass the same `--idempotency-key` and `--expected-workspace`, from the
+  answer's `meta.idempotency_key` and `meta.expected_workspace`.
+- A change without one (following or unfollowing companies, the next pick, a
+  first setup answer) names what it sets: sending it again changes nothing,
+  and the command does not resend it after a lost reply.
 - `--input @input.json` (or `--input -` for standard input) gives the input as
   one JSON object, for nested fields or a `null`.
 - `roleband tools export --dialect anthropic` (or `openai`) writes every
@@ -139,7 +148,7 @@ call, what they read and which [kind of change](#kinds-of-change) they make.
 - `--timeout DURATION`: total deadline, such as 15s (default 15s).
 - `--expected-workspace WORKSPACE`: require this workspace; retain it when retrying a write.
 
-`ROLEBAND_AGENT=1` in the environment selects `json` and `--non-interactive` unless an option says otherwise.
+`ROLEBAND_AGENT=1` in the environment selects `json` output unless an option says otherwise.
 
 ### Exit status
 
@@ -1368,22 +1377,11 @@ How the operations and the command are built is in
 ## Connecting an agent
 
 1. In the dashboard, open Settings > AI (`/settings/intelligence`). On the
-   Assistant apps card, turn on **Allow assistant apps to connect**. That one
-   switch shares every data category and allows every kind of change; the
-   gear beside it holds any of them back from all apps, and the gear on an
-   app's own card holds more back from that app.
-2. Run the command the app's **Connect** shows, once, in a terminal.
-   Each widens what the host allows, beyond reaching the engine:
-
-   - Claude Code: a command that starts with `roleband ` runs outside Claude
-     Code's sandbox, with no limit on the files or network it reaches, and a
-     permission rule lets Claude Code run it without asking. On Windows a second
-     rule does the same for Claude Code's PowerShell tool, unless a Bash deny rule
-     keeps that tool off: turning it back on would free what the Bash rule stops, so
-     the command leaves that choice to the person and changes nothing.
-   - Codex: `network_access = true` opens all network access, not only the
-     engine's, to every command Codex runs in its workspace-write mode. Codex
-     has no setting for loopback alone.
+   Assistant apps card, turn on **Allow assistant apps to connect**
+   ([what it shares and allows](#what-an-assistant-can-read-and-change)).
+2. Run the command the app's **Connect** shows, once, in a terminal. What it
+   widens on each host, beyond reaching the engine, is in
+   [Claude Code, Codex and your own scripts](#claude-code-codex-and-your-own-scripts).
 
    ```bash
    roleband connect claude-code --apply

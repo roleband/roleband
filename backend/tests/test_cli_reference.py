@@ -52,6 +52,11 @@ def test_a_reference_naming_an_operation_twice_or_under_another_command_is_caugh
     assert gen.missing_operations(twice, ["steps.add"]) == ["steps.add"]
     renamed = current.replace("#### `roleband steps add`\n", "#### `roleband steps insert`\n", 1)
     assert gen.missing_operations(renamed, ["steps.add"]) == ["steps.add"]
+    swapped = (current.replace("Operation `steps.add`.", "Operation `@`.", 1)
+               .replace("Operation `steps.done`.", "Operation `steps.add`.", 1)
+               .replace("Operation `@`.", "Operation `steps.done`.", 1))
+    assert gen.missing_operations(swapped, ["steps.add", "steps.done"]) == ["steps.add", "steps.done"]
+    assert gen.missing_operations(current, ["steps.add", "steps.done"]) == []
 
 
 def test_each_access_label_is_the_one_settings_shows():
