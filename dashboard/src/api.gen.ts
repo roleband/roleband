@@ -2862,6 +2862,54 @@ export interface paths {
         patch: operations["update_interview_ep_api_jobs__job_id__pursuit_interviews__interview_id__patch"];
         trace?: never;
     };
+    "/api/jobs/{job_id}/pursuit/offer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Write Offer Ep
+         * @description Record the application's offer, or replace every term of it. Refused
+         *     (409) when the offer moved since the revision the page read.
+         */
+        put: operations["write_offer_ep_api_jobs__job_id__pursuit_offer_put"];
+        post?: never;
+        /** Remove Offer Ep */
+        delete: operations["remove_offer_ep_api_jobs__job_id__pursuit_offer_delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Offer Ep
+         * @description Change some of the offer: its notes, its deadline. A field left out keeps
+         *     its value; the terms and the currency cannot be cleared.
+         */
+        patch: operations["update_offer_ep_api_jobs__job_id__pursuit_offer_patch"];
+        trace?: never;
+    };
+    "/api/jobs/{job_id}/pursuit/offer/attach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Attach Offer Ep
+         * @description Make the Stock tab's offer this application's: the offer the person
+         *     worked out in the calculator, for a role that has none yet.
+         */
+        post: operations["attach_offer_ep_api_jobs__job_id__pursuit_offer_attach_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/jobs/{job_id}/pursuit/steps": {
         parameters: {
             query?: never;
@@ -3268,6 +3316,26 @@ export interface paths {
         put?: never;
         /** Notification Unread */
         post: operations["notification_unread_api_notifications__notification_id__unread_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/offers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Offers Ep
+         * @description Every offer kept, each against its role's stated and estimated pay.
+         */
+        get: operations["offers_ep_api_offers_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5477,6 +5545,50 @@ export interface components {
         /** ApplicationInterviewResponse */
         ApplicationInterviewResponse: {
             interview: components["schemas"]["ApplicationInterview"];
+        };
+        /** ApplicationOfferResponse */
+        ApplicationOfferResponse: {
+            offer: components["schemas"]["OfferView"];
+        };
+        /** ApplicationOfferUpdate */
+        ApplicationOfferUpdate: {
+            /** Currency */
+            currency?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /**
+             * Revision
+             * @description The offer's revision as it was read; 0 for an application with none.
+             */
+            revision: number;
+            /** Start Date */
+            start_date?: string | null;
+            terms?: components["schemas"]["OfferInputs"] | null;
+        };
+        /**
+         * ApplicationOfferWrite
+         * @description `PUT`: the whole offer as the person has it now.
+         */
+        ApplicationOfferWrite: {
+            /**
+             * Currency
+             * @default USD
+             */
+            currency: string;
+            /** Expires At */
+            expires_at?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /**
+             * Revision
+             * @description The offer's revision as it was read; 0 for an application with none.
+             */
+            revision: number;
+            /** Start Date */
+            start_date?: string | null;
+            terms: components["schemas"]["OfferInputs"];
         };
         /**
          * ApplicationStep
@@ -9494,7 +9606,7 @@ export interface components {
          * ErrorCode
          * @enum {string}
          */
-        ErrorCode: "engine-locked" | "job-not-found" | "company-not-found" | "company-profile-not-found" | "local-model-not-found" | "cloud-model-not-found" | "notification-not-found" | "activity-entry-not-found" | "link-not-found" | "suggestion-not-found" | "recipe-not-found" | "rule-not-found" | "fit-band-not-found" | "schedule-not-found" | "page-not-found" | "application-not-found" | "comment-not-found" | "interview-not-found" | "step-not-found" | "document-not-found" | "submission-not-found" | "plugin-not-found" | "credential-not-found" | "invalid-input" | "careers-page-refused" | "careers-page-unreachable" | "company-conflict" | "company-refused" | "consent-required" | "scope-refused" | "schedule-refused" | "scheduling-unavailable" | "discovery-unsupported" | "manual-scan-queued" | "switch-running" | "switch-not-started" | "no-switch-running" | "switch-not-stopped" | "price-key-refused" | "switch-not-managed" | "server-not-managed" | "model-unreachable" | "local-models-off" | "ai-egress-off" | "no-local-model" | "model-profiles-unreadable" | "key-saved-for-another-address" | "plugin-not-runnable" | "plugin-running" | "plugin-approval-stale" | "plugin-still-enabled" | "plugin-confirm-mismatch" | "plugin-estimates-moving" | "field-answered-by-plugin" | "link-to-itself" | "already-linked" | "verdict-decided" | "pair-refused" | "not-a-member" | "suggestion-decided" | "last-world" | "recipe-invalid" | "recipe-conflict" | "usage-catalogue-changed" | "comment-not-yours" | "document-refused" | "document-held" | "document-sent" | "nothing-to-send" | "draft-held" | "application-under-way" | "notes-moved";
+        ErrorCode: "engine-locked" | "job-not-found" | "company-not-found" | "company-profile-not-found" | "local-model-not-found" | "cloud-model-not-found" | "notification-not-found" | "activity-entry-not-found" | "link-not-found" | "suggestion-not-found" | "recipe-not-found" | "rule-not-found" | "fit-band-not-found" | "schedule-not-found" | "page-not-found" | "application-not-found" | "comment-not-found" | "interview-not-found" | "step-not-found" | "document-not-found" | "submission-not-found" | "plugin-not-found" | "credential-not-found" | "invalid-input" | "careers-page-refused" | "careers-page-unreachable" | "company-conflict" | "company-refused" | "consent-required" | "scope-refused" | "schedule-refused" | "scheduling-unavailable" | "discovery-unsupported" | "manual-scan-queued" | "switch-running" | "switch-not-started" | "no-switch-running" | "switch-not-stopped" | "price-key-refused" | "switch-not-managed" | "server-not-managed" | "model-unreachable" | "local-models-off" | "ai-egress-off" | "no-local-model" | "model-profiles-unreadable" | "key-saved-for-another-address" | "plugin-not-runnable" | "plugin-running" | "plugin-approval-stale" | "plugin-still-enabled" | "plugin-confirm-mismatch" | "plugin-estimates-moving" | "field-answered-by-plugin" | "link-to-itself" | "already-linked" | "verdict-decided" | "pair-refused" | "not-a-member" | "suggestion-decided" | "last-world" | "recipe-invalid" | "recipe-conflict" | "usage-catalogue-changed" | "comment-not-yours" | "document-refused" | "document-held" | "document-sent" | "nothing-to-send" | "draft-held" | "application-under-way" | "notes-moved" | "offer-moved" | "offer-held" | "offer-not-found";
         /**
          * ErrorDetail
          * @description The `detail` of every error the API answers on purpose.
@@ -9541,6 +9653,36 @@ export interface components {
             median: number | null;
             /** Provider */
             provider: string | null;
+        };
+        /**
+         * EstimatedEvidence
+         * @description The shown source's estimate for the role's level, company and place,
+         *     and the offer against its base and its total.
+         */
+        EstimatedEvidence: {
+            /** As Of */
+            as_of: string | null;
+            base: components["schemas"]["Measure"] | null;
+            /** Currency */
+            currency: string | null;
+            /** Level */
+            level: string | null;
+            /** Place */
+            place: string | null;
+            /** Provenance */
+            provenance: string | null;
+            /** Provider */
+            provider: string | null;
+            /** Ref */
+            ref: string | null;
+            /** Source */
+            source: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "compared" | "no_role" | "no_estimate" | "level_unplaced" | "currency_differs" | "offer_figure_missing";
+            total: components["schemas"]["Measure"] | null;
         };
         /**
          * EstimatedPay
@@ -13153,6 +13295,32 @@ export interface components {
             /** Total Bytes */
             total_bytes: number;
         };
+        /**
+         * Measure
+         * @description One reference range beside the offer's own figure for it. `middle` is
+         *     the estimate's median, or the middle of a stated band; `difference` is
+         *     the offer's figure less it. Position and difference are null while the
+         *     offer lacks the figure.
+         */
+        Measure: {
+            /** Difference */
+            difference: number | null;
+            /**
+             * Figure
+             * @enum {string}
+             */
+            figure: "base" | "total";
+            /** High */
+            high: number | null;
+            /** Low */
+            low: number | null;
+            /** Middle */
+            middle: number | null;
+            /** Offer */
+            offer: number | null;
+            /** Position */
+            position: ("below" | "within" | "above") | null;
+        };
         /** ModeState */
         ModeState: {
             /** Daily Cap */
@@ -13376,6 +13544,20 @@ export interface components {
             updated: number;
         };
         /**
+         * OfferAttach
+         * @description `POST .../offer/attach`: the Stock tab's offer, at the revision read.
+         */
+        OfferAttach: {
+            /** Revision */
+            revision: number;
+        };
+        /** OfferComparison */
+        OfferComparison: {
+            estimated: components["schemas"]["EstimatedEvidence"];
+            offer: components["schemas"]["OfferFigures"] | null;
+            stated: components["schemas"]["StatedEvidence"];
+        };
+        /**
          * OfferDraft
          * @description `PUT /api/profile/offer`: the offer as the person has it now.
          */
@@ -13393,6 +13575,37 @@ export interface components {
             stated_by: ("employer" | "estimated") | null;
             /** Value */
             value: string | number | boolean | null;
+        };
+        /**
+         * OfferFigures
+         * @description The offer by the year, in its own currency. `equity` is a year of the
+         *     grant on average over the schedule's years, at the grant's value; `total`
+         *     is base, target bonus and that equity, the figure an estimate of total pay
+         *     is read against, and null while any of the three cannot be read. The
+         *     sign-on is a one-off and in no total.
+         */
+        OfferFigures: {
+            /** Base */
+            base: number | null;
+            /** Bonus */
+            bonus: number | null;
+            /** Currency */
+            currency: string;
+            /** Equity */
+            equity: number | null;
+            /** Equity Missing */
+            equity_missing: ("price" | "strike" | "valuation" | "share_count") | null;
+            /** Sign On */
+            sign_on: number | null;
+            /** Total */
+            total: number | null;
+            /** Valued */
+            valued: ("entered" | "priced") | null;
+            /**
+             * Vesting From
+             * @enum {string}
+             */
+            vesting_from: "you" | "assumed";
         };
         /**
          * OfferInputs
@@ -13494,6 +13707,20 @@ export interface components {
             };
         };
         /**
+         * OfferRole
+         * @description The application an offer belongs to.
+         */
+        OfferRole: {
+            /** Company */
+            company: string;
+            /** Job Id */
+            job_id: number;
+            /** Stage */
+            stage: string;
+            /** Title */
+            title: string;
+        };
+        /**
          * OfferRules
          * @description How the company builds an offer, from the level atlas.
          */
@@ -13538,6 +13765,43 @@ export interface components {
             companies: components["schemas"]["OfferTermsCompany"][];
             /** Feed Configured */
             feed_configured: boolean;
+        };
+        /**
+         * OfferView
+         * @description One kept offer with its comparison. `role` is null for the Stock tab's
+         *     own offer, which is attached to no application; `terms` is null when the
+         *     stored terms cannot be read.
+         */
+        OfferView: {
+            comparison: components["schemas"]["OfferComparison"];
+            /** Currency */
+            currency: string;
+            /** Expires At */
+            expires_at: string | null;
+            /** Id */
+            id: number;
+            /** Notes */
+            notes: string | null;
+            /** Revision */
+            revision: number;
+            role: components["schemas"]["OfferRole"] | null;
+            /**
+             * Saved At
+             * Format: date-time
+             */
+            saved_at: string;
+            /** Start Date */
+            start_date: string | null;
+            terms: components["schemas"]["OfferInputs"] | null;
+        };
+        /**
+         * OffersResponse
+         * @description Every kept offer: the applications' by deadline, soonest first, then
+         *     the Stock tab's own.
+         */
+        OffersResponse: {
+            /** Offers */
+            offers: components["schemas"]["OfferView"][];
         };
         /**
          * OperationBrief
@@ -18286,6 +18550,28 @@ export interface components {
             low: number | null;
             /** Period */
             period: string | null;
+        };
+        /**
+         * StatedEvidence
+         * @description The band the posting states, and the offer against it.
+         */
+        StatedEvidence: {
+            /** Basis */
+            basis: ("base" | "total") | null;
+            /** Checked At */
+            checked_at: string | null;
+            /** Currency */
+            currency: string | null;
+            measure: components["schemas"]["Measure"] | null;
+            /** Period */
+            period: string | null;
+            /** Ref */
+            ref: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "compared" | "no_role" | "not_read" | "not_stated" | "currency_differs" | "period_differs" | "basis_unclear" | "offer_figure_missing";
         };
         /**
          * StatedPay
@@ -25244,6 +25530,145 @@ export interface operations {
             };
         };
     };
+    write_offer_ep_api_jobs__job_id__pursuit_offer_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplicationOfferWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationOfferResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_offer_ep_api_jobs__job_id__pursuit_offer_delete: {
+        parameters: {
+            query: {
+                /** @description The offer's revision as it was read. */
+                revision: number;
+            };
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationDeleted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_offer_ep_api_jobs__job_id__pursuit_offer_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplicationOfferUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationOfferResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    attach_offer_ep_api_jobs__job_id__pursuit_offer_attach_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfferAttach"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationOfferResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     add_step_ep_api_jobs__job_id__pursuit_steps_post: {
         parameters: {
             query?: never;
@@ -25923,6 +26348,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offers_ep_api_offers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OffersResponse"];
                 };
             };
         };
