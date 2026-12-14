@@ -1250,6 +1250,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/applications/funnel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Funnel Ep */
+        get: operations["funnel_ep_api_applications_funnel_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/applications/week": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Week Ep */
+        get: operations["week_ep_api_applications_week_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/applications/{job_id}": {
         parameters: {
             query?: never;
@@ -5399,6 +5433,17 @@ export interface components {
             /** Written */
             written: number;
         };
+        /**
+         * ApplicationFunnelResponse
+         * @description `GET /api/applications/funnel`: every stage in the board's order, an
+         *     empty one included.
+         */
+        ApplicationFunnelResponse: {
+            /** Applications */
+            applications: number;
+            /** Stages */
+            stages: components["schemas"]["FunnelStage"][];
+        };
         /** ApplicationInterview */
         ApplicationInterview: {
             /** All Day */
@@ -5478,6 +5523,30 @@ export interface components {
              * Format: date-time
              */
             sent_at: string;
+        };
+        /**
+         * ApplicationWeekResponse
+         * @description `GET /api/applications/week`: the week from `start` up to `end`.
+         */
+        ApplicationWeekResponse: {
+            /** Due */
+            due: (components["schemas"]["WeekDueStep"] | components["schemas"]["WeekDueInterview"])[];
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            /** Entered */
+            entered: components["schemas"]["WeekEntered"][];
+            /** Moved */
+            moved: components["schemas"]["WeekMove"][];
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+            /** Still */
+            still: components["schemas"]["WeekStill"][];
         };
         /** AvailabilityShape */
         AvailabilityShape: {
@@ -9855,6 +9924,44 @@ export interface components {
             open_roles: number;
             /** Slug */
             slug: string;
+        };
+        /** FunnelStage */
+        FunnelStage: {
+            /** Here Now */
+            here_now: number;
+            /** Reached */
+            reached: number;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "saved" | "researching" | "networking" | "applied" | "interviewing" | "offer" | "accepted" | "declined" | "withdrawn" | "rejected" | "role_closed";
+            /** Stopped */
+            stopped: components["schemas"]["FunnelStopped"][];
+            time_in_stage: components["schemas"]["FunnelTime"] | null;
+        };
+        /**
+         * FunnelStopped
+         * @description How many applications ended, by one ending, from this stage.
+         */
+        FunnelStopped: {
+            /** Count */
+            count: number;
+            /**
+             * Ending
+             * @enum {string}
+             */
+            ending: "accepted" | "declined" | "withdrawn" | "rejected" | "role_closed";
+        };
+        /**
+         * FunnelTime
+         * @description How long the applications that left a stage spent in it.
+         */
+        FunnelTime: {
+            /** Measured */
+            measured: number;
+            /** Median Days */
+            median_days: number;
         };
         /** GetManyPage */
         GetManyPage: {
@@ -19360,6 +19467,110 @@ export interface components {
             /** Expected Per Day */
             expected_per_day: number;
         };
+        /** WeekDueInterview */
+        WeekDueInterview: {
+            /** All Day */
+            all_day: boolean;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Company */
+            company: string;
+            /** Interview Id */
+            interview_id: number;
+            /** Job Id */
+            job_id: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "interview";
+            /** Text */
+            text: string;
+            /** Title */
+            title: string;
+        };
+        /** WeekDueStep */
+        WeekDueStep: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Company */
+            company: string;
+            /** Job Id */
+            job_id: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "step";
+            /** Overdue */
+            overdue: boolean;
+            /** Step Id */
+            step_id: number;
+            /** Step Kind */
+            step_kind: "tailor_cv" | null;
+            /** Text */
+            text: string;
+            /** Title */
+            title: string;
+        };
+        /** WeekEntered */
+        WeekEntered: {
+            /** Count */
+            count: number;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "saved" | "researching" | "networking" | "applied" | "interviewing" | "offer" | "accepted" | "declined" | "withdrawn" | "rejected" | "role_closed";
+        };
+        /** WeekMove */
+        WeekMove: {
+            /** Actor */
+            actor: ("user" | "agent") | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Company */
+            company: string;
+            /** From Stage */
+            from_stage: ("saved" | "researching" | "networking" | "applied" | "interviewing" | "offer" | "accepted" | "declined" | "withdrawn" | "rejected" | "role_closed") | null;
+            /** Job Id */
+            job_id: number;
+            /** Title */
+            title: string;
+            /**
+             * To Stage
+             * @enum {string}
+             */
+            to_stage: "saved" | "researching" | "networking" | "applied" | "interviewing" | "offer" | "accepted" | "declined" | "withdrawn" | "rejected" | "role_closed";
+        };
+        /** WeekStill */
+        WeekStill: {
+            /** Company */
+            company: string;
+            /** Job Id */
+            job_id: number;
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "saved" | "researching" | "networking" | "applied" | "interviewing" | "offer" | "accepted" | "declined" | "withdrawn" | "rejected" | "role_closed";
+            /** Title */
+            title: string;
+        };
         /**
          * WiderMarketPass
          * @description The background scan's first read of the wider market: how many companies
@@ -22171,6 +22382,60 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApplicationCalendarResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    funnel_ep_api_applications_funnel_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationFunnelResponse"];
+                };
+            };
+        };
+    };
+    week_ep_api_applications_week_get: {
+        parameters: {
+            query: {
+                /** @description The week's first instant, with its zone. */
+                start: string;
+                /** @description The instant the week stops before, with its zone. */
+                end: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationWeekResponse"];
                 };
             };
             /** @description Validation Error */

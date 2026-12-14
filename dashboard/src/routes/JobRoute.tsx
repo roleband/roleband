@@ -4,7 +4,13 @@ import { JobDetail, type PostingTab } from "../features/job-detail/JobDetail";
 import { usePostingPipeline } from "../features/applications/usePostingPipeline";
 import { useJobActions, useJobWorkspace } from "../context/JobWorkspace";
 import { pipelineViewUnder, positionPath } from "../routing/paths";
-import { shellNavRadar, shellTabPipelineBoard, shellTabPipelineList, shellTabPipelineUpNext } from "../copy/gen/shell";
+import {
+  shellNavRadar,
+  shellTabPipelineBoard,
+  shellTabPipelineList,
+  shellTabPipelineUpNext,
+  shellTabPipelineWeek,
+} from "../copy/gen/shell";
 
 /** The views Back names when the posting covers one of them. */
 const VIEW_NAME: Record<string, () => string> = {
@@ -12,6 +18,7 @@ const VIEW_NAME: Record<string, () => string> = {
   "/pipeline/board": shellTabPipelineBoard,
   "/pipeline/list": shellTabPipelineList,
   "/pipeline/up-next": shellTabPipelineUpNext,
+  "/pipeline/week": shellTabPipelineWeek,
 };
 
 const isTab = (value: string | null): value is PostingTab => value === "posting" || value === "workspace";

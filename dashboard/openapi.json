@@ -1702,6 +1702,29 @@
     "title": "ApplicationForm",
     "type": "object"
    },
+   "ApplicationFunnelResponse": {
+    "additionalProperties": false,
+    "description": "`GET /api/applications/funnel`: every stage in the board's order, an\nempty one included.",
+    "properties": {
+     "applications": {
+      "title": "Applications",
+      "type": "integer"
+     },
+     "stages": {
+      "items": {
+       "$ref": "#/components/schemas/FunnelStage"
+      },
+      "title": "Stages",
+      "type": "array"
+     }
+    },
+    "required": [
+     "applications",
+     "stages"
+    ],
+    "title": "ApplicationFunnelResponse",
+    "type": "object"
+   },
    "ApplicationInterview": {
     "additionalProperties": false,
     "properties": {
@@ -1951,6 +1974,74 @@
      "documents"
     ],
     "title": "ApplicationSubmission",
+    "type": "object"
+   },
+   "ApplicationWeekResponse": {
+    "additionalProperties": false,
+    "description": "`GET /api/applications/week`: the week from `start` up to `end`.",
+    "properties": {
+     "due": {
+      "items": {
+       "discriminator": {
+        "mapping": {
+         "interview": "#/components/schemas/WeekDueInterview",
+         "step": "#/components/schemas/WeekDueStep"
+        },
+        "propertyName": "kind"
+       },
+       "oneOf": [
+        {
+         "$ref": "#/components/schemas/WeekDueStep"
+        },
+        {
+         "$ref": "#/components/schemas/WeekDueInterview"
+        }
+       ]
+      },
+      "title": "Due",
+      "type": "array"
+     },
+     "end": {
+      "format": "date-time",
+      "title": "End",
+      "type": "string"
+     },
+     "entered": {
+      "items": {
+       "$ref": "#/components/schemas/WeekEntered"
+      },
+      "title": "Entered",
+      "type": "array"
+     },
+     "moved": {
+      "items": {
+       "$ref": "#/components/schemas/WeekMove"
+      },
+      "title": "Moved",
+      "type": "array"
+     },
+     "start": {
+      "format": "date-time",
+      "title": "Start",
+      "type": "string"
+     },
+     "still": {
+      "items": {
+       "$ref": "#/components/schemas/WeekStill"
+      },
+      "title": "Still",
+      "type": "array"
+     }
+    },
+    "required": [
+     "start",
+     "end",
+     "moved",
+     "entered",
+     "still",
+     "due"
+    ],
+    "title": "ApplicationWeekResponse",
     "type": "object"
    },
    "AvailabilityShape": {
@@ -16247,6 +16338,109 @@
      "open_roles"
     ],
     "title": "FoundCompany",
+    "type": "object"
+   },
+   "FunnelStage": {
+    "additionalProperties": false,
+    "properties": {
+     "here_now": {
+      "title": "Here Now",
+      "type": "integer"
+     },
+     "reached": {
+      "title": "Reached",
+      "type": "integer"
+     },
+     "stage": {
+      "enum": [
+       "saved",
+       "researching",
+       "networking",
+       "applied",
+       "interviewing",
+       "offer",
+       "accepted",
+       "declined",
+       "withdrawn",
+       "rejected",
+       "role_closed"
+      ],
+      "title": "Stage",
+      "type": "string"
+     },
+     "stopped": {
+      "items": {
+       "$ref": "#/components/schemas/FunnelStopped"
+      },
+      "title": "Stopped",
+      "type": "array"
+     },
+     "time_in_stage": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/FunnelTime"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "stage",
+     "reached",
+     "here_now",
+     "time_in_stage",
+     "stopped"
+    ],
+    "title": "FunnelStage",
+    "type": "object"
+   },
+   "FunnelStopped": {
+    "additionalProperties": false,
+    "description": "How many applications ended, by one ending, from this stage.",
+    "properties": {
+     "count": {
+      "title": "Count",
+      "type": "integer"
+     },
+     "ending": {
+      "enum": [
+       "accepted",
+       "declined",
+       "withdrawn",
+       "rejected",
+       "role_closed"
+      ],
+      "title": "Ending",
+      "type": "string"
+     }
+    },
+    "required": [
+     "ending",
+     "count"
+    ],
+    "title": "FunnelStopped",
+    "type": "object"
+   },
+   "FunnelTime": {
+    "additionalProperties": false,
+    "description": "How long the applications that left a stage spent in it.",
+    "properties": {
+     "measured": {
+      "title": "Measured",
+      "type": "integer"
+     },
+     "median_days": {
+      "title": "Median Days",
+      "type": "number"
+     }
+    },
+    "required": [
+     "median_days",
+     "measured"
+    ],
+    "title": "FunnelTime",
     "type": "object"
    },
    "GetManyPage": {
@@ -46601,6 +46795,300 @@
     "title": "VolumeView",
     "type": "object"
    },
+   "WeekDueInterview": {
+    "additionalProperties": false,
+    "properties": {
+     "all_day": {
+      "title": "All Day",
+      "type": "boolean"
+     },
+     "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+     },
+     "company": {
+      "title": "Company",
+      "type": "string",
+      "x-text": "code"
+     },
+     "interview_id": {
+      "title": "Interview Id",
+      "type": "integer"
+     },
+     "job_id": {
+      "title": "Job Id",
+      "type": "integer"
+     },
+     "kind": {
+      "const": "interview",
+      "default": "interview",
+      "title": "Kind",
+      "type": "string"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string",
+      "x-text": "content"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string",
+      "x-text": "content"
+     }
+    },
+    "required": [
+     "job_id",
+     "company",
+     "title",
+     "at",
+     "interview_id",
+     "text",
+     "all_day"
+    ],
+    "title": "WeekDueInterview",
+    "type": "object"
+   },
+   "WeekDueStep": {
+    "additionalProperties": false,
+    "properties": {
+     "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+     },
+     "company": {
+      "title": "Company",
+      "type": "string",
+      "x-text": "code"
+     },
+     "job_id": {
+      "title": "Job Id",
+      "type": "integer"
+     },
+     "kind": {
+      "const": "step",
+      "default": "step",
+      "title": "Kind",
+      "type": "string"
+     },
+     "overdue": {
+      "title": "Overdue",
+      "type": "boolean"
+     },
+     "step_id": {
+      "title": "Step Id",
+      "type": "integer"
+     },
+     "step_kind": {
+      "anyOf": [
+       {
+        "const": "tailor_cv",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Step Kind"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string",
+      "x-text": "content"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string",
+      "x-text": "content"
+     }
+    },
+    "required": [
+     "job_id",
+     "company",
+     "title",
+     "at",
+     "step_id",
+     "text",
+     "step_kind",
+     "overdue"
+    ],
+    "title": "WeekDueStep",
+    "type": "object"
+   },
+   "WeekEntered": {
+    "additionalProperties": false,
+    "properties": {
+     "count": {
+      "title": "Count",
+      "type": "integer"
+     },
+     "stage": {
+      "enum": [
+       "saved",
+       "researching",
+       "networking",
+       "applied",
+       "interviewing",
+       "offer",
+       "accepted",
+       "declined",
+       "withdrawn",
+       "rejected",
+       "role_closed"
+      ],
+      "title": "Stage",
+      "type": "string"
+     }
+    },
+    "required": [
+     "stage",
+     "count"
+    ],
+    "title": "WeekEntered",
+    "type": "object"
+   },
+   "WeekMove": {
+    "additionalProperties": false,
+    "properties": {
+     "actor": {
+      "anyOf": [
+       {
+        "enum": [
+         "user",
+         "agent"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Actor"
+     },
+     "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+     },
+     "company": {
+      "title": "Company",
+      "type": "string",
+      "x-text": "code"
+     },
+     "from_stage": {
+      "anyOf": [
+       {
+        "enum": [
+         "saved",
+         "researching",
+         "networking",
+         "applied",
+         "interviewing",
+         "offer",
+         "accepted",
+         "declined",
+         "withdrawn",
+         "rejected",
+         "role_closed"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "From Stage"
+     },
+     "job_id": {
+      "title": "Job Id",
+      "type": "integer"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string",
+      "x-text": "content"
+     },
+     "to_stage": {
+      "enum": [
+       "saved",
+       "researching",
+       "networking",
+       "applied",
+       "interviewing",
+       "offer",
+       "accepted",
+       "declined",
+       "withdrawn",
+       "rejected",
+       "role_closed"
+      ],
+      "title": "To Stage",
+      "type": "string"
+     }
+    },
+    "required": [
+     "job_id",
+     "company",
+     "title",
+     "from_stage",
+     "to_stage",
+     "at",
+     "actor"
+    ],
+    "title": "WeekMove",
+    "type": "object"
+   },
+   "WeekStill": {
+    "additionalProperties": false,
+    "properties": {
+     "company": {
+      "title": "Company",
+      "type": "string",
+      "x-text": "code"
+     },
+     "job_id": {
+      "title": "Job Id",
+      "type": "integer"
+     },
+     "since": {
+      "format": "date-time",
+      "title": "Since",
+      "type": "string"
+     },
+     "stage": {
+      "enum": [
+       "saved",
+       "researching",
+       "networking",
+       "applied",
+       "interviewing",
+       "offer",
+       "accepted",
+       "declined",
+       "withdrawn",
+       "rejected",
+       "role_closed"
+      ],
+      "title": "Stage",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string",
+      "x-text": "content"
+     }
+    },
+    "required": [
+     "job_id",
+     "company",
+     "title",
+     "stage",
+     "since"
+    ],
+    "title": "WeekStill",
+    "type": "object"
+   },
    "WiderMarketPass": {
     "additionalProperties": false,
     "description": "The background scan's first read of the wider market: how many companies\nit has read, of how many, and how many of them hire for the radar.",
@@ -53315,6 +53803,78 @@
      }
     },
     "summary": "Calendar Ep"
+   }
+  },
+  "/api/applications/funnel": {
+   "get": {
+    "operationId": "funnel_ep_api_applications_funnel_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApplicationFunnelResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Funnel Ep"
+   }
+  },
+  "/api/applications/week": {
+   "get": {
+    "operationId": "week_ep_api_applications_week_get",
+    "parameters": [
+     {
+      "description": "The week's first instant, with its zone.",
+      "in": "query",
+      "name": "start",
+      "required": true,
+      "schema": {
+       "description": "The week's first instant, with its zone.",
+       "format": "date-time",
+       "title": "Start",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The instant the week stops before, with its zone.",
+      "in": "query",
+      "name": "end",
+      "required": true,
+      "schema": {
+       "description": "The instant the week stops before, with its zone.",
+       "format": "date-time",
+       "title": "End",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApplicationWeekResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Week Ep"
    }
   },
   "/api/applications/{job_id}": {

@@ -2,6 +2,8 @@ import {
   AgentAccessState,
   FirstSetupState,
   ApplicationCard,
+  ApplicationFunnel,
+  FunnelStage,
   ApplicationDetail,
   ApplicationStep,
   CloudLLMProfile,
@@ -1503,5 +1505,25 @@ export function firstSetupStateFixture(
     },
     last_call: minutes === null ? null : { host, at: new Date(now - minutes * 60_000).toISOString() },
     assistants_found: found,
+  };
+}
+
+/** Every stage of a funnel, in the board's order. */
+export const FUNNEL_STAGES = [
+  "saved", "researching", "networking", "applied", "interviewing", "offer",
+  "accepted", "declined", "withdrawn", "rejected", "role_closed",
+] as const;
+
+/** A funnel as the server sends it: every stage listed, an untouched one at
+ *  zero with no time and nothing ended from it. */
+export function funnelFixture(
+  applications: number,
+  stages: Partial<Record<(typeof FUNNEL_STAGES)[number], Partial<FunnelStage>>>,
+): ApplicationFunnel {
+  return {
+    applications,
+    stages: FUNNEL_STAGES.map((stage) => ({
+      stage, reached: 0, here_now: 0, time_in_stage: null, stopped: [], ...stages[stage],
+    })),
   };
 }

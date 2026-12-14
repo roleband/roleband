@@ -1939,6 +1939,14 @@ Pipeline's columns, crossings dismissed, folded sections, the Insights view,
 each screen's filters) is kept in `app_settings`, one row per view choice, not
 in the browser ([0027](decisions/0027-view-choices-in-local-database.md));
 `backend/tests/test_view_choices.py` holds it.
+Insights' funnel (`GET /api/applications/funnel`) and the Pipeline's weekly
+review (`GET /api/applications/week`) count from one record per application,
+built in `tracker/agents/pipeline_record.py` from its `pursuit_events` stage
+changes and its star: the stages it reached, as its own page lists them in
+`stages_reached`, how long each stay lasted, and where it ended. A stay counts
+in the week it began; the week's due list keeps a round as the board's next
+one does ([0054](decisions/0054-an-application-is-counted-by-its-record.md));
+`backend/tests/test_pipeline_record_db.py` holds both reads to the same history.
 The company reads (`companies.list`, `companies.get`, `companies.facts.list`,
 `companies.prices.get`, `agents/operations/companies.py`) and the posting
 relations (`opportunities.similar`, `opportunities.duplicates`,

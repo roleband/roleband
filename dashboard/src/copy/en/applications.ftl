@@ -803,3 +803,41 @@ applications-documents-new-version = New version
 applications-documents-earlier = Sent before
 # kind=error note="A toast when marking the CV and letter sent failed"
 applications-documents-sent-failed = Couldn't mark them as sent. Try again.
+
+## This week (WeekReview.tsx): the weekly review, read from the same record
+## as Insights' funnel. It reports and judges nothing.
+# kind=status
+applications-week-loading = Loading this week…
+# kind=heading
+applications-week-load-failed = Couldn't load this week
+# kind=heading note="The week's span: the first day to today, each a formatted day"
+applications-week-span = { $start } to { $end }
+# kind=heading
+applications-week-moved = What moved
+# kind=empty
+applications-week-moved-none = Nothing moved this week.
+# kind=status note="A move between two stages. $from and $to are stage names"
+applications-week-move = { $from } to { $to }
+# kind=status note="A role that joined the pipeline this week, at the stage $to: Considering when it was saved, a later stage when it was recorded there at once"
+applications-week-joined = Saved to { $to }
+# kind=status note="Beside a move an assistant made rather than the person"
+applications-week-by-assistant = By your assistant
+# kind=aria note="The row of counts above the moves: how many roles entered each stage this week"
+applications-week-entered-label = Entered this week
+# kind=status note="One count in that row. $stage is a stage name"
+applications-week-entered = { $stage } { $count }
+# kind=heading
+applications-week-still = What did not move
+# kind=empty
+applications-week-still-none = Every role you're working on moved this week.
+# kind=status note="How long a role has been at its stage. $stage is a stage name"
+applications-week-still-since = { $days ->
+    [one] { $stage } for { $days } day
+   *[other] { $stage } for { $days } days
+}
+# kind=heading
+applications-week-due = What is due
+# kind=empty
+applications-week-due-none = Nothing is due in the next seven days.
+# kind=status note="A step whose day has passed"
+applications-week-due-overdue = Overdue

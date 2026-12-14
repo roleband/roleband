@@ -955,6 +955,14 @@
   }
 }
 
+/* A row breaks where the basis no longer fits, before anything shrinks: four
+   views and the tools leave the search its least room to type in. */
+@container (max-width: 800px) {
+  .app-pipeline-search {
+    flex-basis: 120px;
+  }
+}
+
 /* A toolbar that is a row of its own, where a view stands with no place
    around it, keeps its tools at its end. */
 .app-pipeline-toolbar > .app-pipeline-search:first-child {
@@ -3061,4 +3069,102 @@
   .app-list-row:has(a[data-returned]) > :not(.app-list-margin)::after {
     animation: none;
   }
+}
+
+/* ---- This week: three lists, each row opening its application ---- */
+.app-week {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-5);
+  padding-block: var(--app-space-4) var(--app-space-6);
+}
+
+.app-week-span {
+  margin: 0;
+  font-size: var(--app-type-title);
+}
+
+.app-week-section h3 {
+  margin: 0 0 var(--app-space-2);
+}
+
+.app-week-entered {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-1) var(--app-space-4);
+  margin: 0 0 var(--app-space-2);
+  padding: 0;
+  color: var(--app-text-muted);
+  font-size: var(--app-type-meta);
+  list-style: none;
+}
+
+.app-week-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.app-week-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-3);
+  padding: var(--app-space-2) var(--app-space-3);
+  border-bottom: 1px solid var(--app-border);
+}
+
+.app-week-item:has(.app-tile-open:hover) {
+  background: var(--app-surface-subtle);
+}
+
+.app-week-what {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.app-week-name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-2);
+  color: var(--app-text);
+  font-size: var(--app-type-body);
+  font-weight: var(--app-weight-name);
+}
+
+.app-week-actor {
+  color: var(--app-text-muted);
+  font-size: var(--app-type-meta);
+  font-weight: normal;
+}
+
+.app-week-role {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-2);
+  color: var(--app-text-muted);
+  font-size: var(--app-type-meta);
+  text-decoration: none;
+}
+
+.app-week-title {
+  overflow: hidden;
+  color: var(--app-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-week-when {
+  color: var(--app-text-muted);
+  font-size: var(--app-type-meta);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.app-week-none {
+  margin: 0;
+  color: var(--app-text-muted);
 }

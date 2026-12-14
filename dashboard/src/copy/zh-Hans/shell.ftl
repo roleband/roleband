@@ -21,6 +21,7 @@ shell-tab-insights-pace = 节奏
 shell-tab-insights-pay = 薪酬
 shell-tab-insights-stock = 股权
 shell-tab-insights-skills = 技能
+shell-tab-insights-pipeline = 求职进展
 
 ## 设置标签页
 shell-tab-settings-companies = 关注的公司
@@ -216,3 +217,4 @@ shell-tab-pipeline-list = 考虑中
 shell-tab-pipeline-board = 看板
 
 shell-tab-pipeline-up-next = 近期安排
+shell-tab-pipeline-week = 本周
