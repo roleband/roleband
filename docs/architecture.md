@@ -1102,6 +1102,11 @@ is `ok`, `capped` or `empty`; `error` when none produced usable data; else
   (`planned_location_items`), so its scope holds only postings with a place at
   or under one of them (`binding.listed_by_query`). A posting in a place no
   longer tracked, or with no place, keeps its count untouched.
+- **Top picks places are asked about too.** `collect_source` asks for the
+  union of the Board's places and Top picks' own (unless Top picks hides the
+  company), so a place only Top picks names enters the closure scope and the
+  role catalog's places like a Board place: its postings close on two complete
+  misses. A place Top picks stops naming leaves the scope the same way.
 - **Two misses.** A posting closes on its second complete miss, at least
   `closure_second_miss_min_hours` (20 h) after the first. Any sighting resets
   it, and a `degraded`, `failed` or `blocked` scan of the company resets every
