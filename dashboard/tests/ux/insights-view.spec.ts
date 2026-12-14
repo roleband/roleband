@@ -3,7 +3,7 @@ import { levelGuideFixture } from "../../src/test/fixtures";
 import { msg } from "../../src/test/msg";
 import { installEveryRoute } from "./routesHarness";
 
-/* Insights opens in its basic view: four tabs, and a switch that asks once
+/* Insights opens in its basic view: five tabs, and a switch that asks once
    before it lists the other three. These specs run on a first visit, with no
    view stored, unlike the Insights specs that seed the advanced view. */
 
@@ -12,9 +12,10 @@ const HIRING = msg("shell-tab-insights-hiring");
 const PAY = msg("shell-tab-insights-pay");
 const LEVELS = msg("shell-tab-insights-levels");
 const SKILLS = msg("shell-tab-insights-skills");
-const BASIC_TABS = [OVERVIEW, HIRING, PAY, SKILLS];
+const PIPELINE = msg("shell-tab-insights-pipeline");
+const BASIC_TABS = [OVERVIEW, HIRING, PAY, SKILLS, PIPELINE];
 const ALL_TABS = [
-  OVERVIEW, HIRING, msg("shell-tab-insights-pace"), PAY, LEVELS, msg("shell-tab-insights-stock"), SKILLS,
+  OVERVIEW, HIRING, msg("shell-tab-insights-pace"), PAY, LEVELS, msg("shell-tab-insights-stock"), SKILLS, PIPELINE,
 ];
 
 const tabs = (page: Page) => page.getByRole("tablist").getByRole("tab");
@@ -27,7 +28,7 @@ test.beforeEach(async ({ page }) => {
   await installEveryRoute(page);
 });
 
-test("a first visit lists the four basic tabs, with the advanced view off", async ({ page }) => {
+test("a first visit lists the five basic tabs, with the advanced view off", async ({ page }) => {
   await page.goto("/statistics/overview");
   await expect(page.getByRole("tab", { name: OVERVIEW })).toHaveAttribute("aria-selected", "true");
   await expect(tabs(page)).toHaveText(BASIC_TABS);
@@ -73,7 +74,7 @@ test("a link to an advanced tab opens it in the basic view, with an offer of the
 
   await expect(page.getByRole("tab", { name: LEVELS })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByText(msg("insights-statistics-view-part-of-advanced-view"))).toBeVisible();
-  await expect(tabs(page)).toHaveText([OVERVIEW, HIRING, PAY, LEVELS, SKILLS]);
+  await expect(tabs(page)).toHaveText([OVERVIEW, HIRING, PAY, LEVELS, SKILLS, PIPELINE]);
 
   await page.getByRole("tab", { name: OVERVIEW }).click();
   await expect(page).toHaveURL(/\/statistics\/overview$/);

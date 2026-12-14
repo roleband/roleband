@@ -859,3 +859,36 @@ insights-pay-discipline-counts = { $ranges ->
 }
 insights-pay-table-loading = Cargando las empresas de este nivel…
 insights-pay-table-load-failed = No se pudieron cargar las empresas de este nivel
+
+insights-funnel-loading = Cargando tu seguimiento…
+insights-funnel-load-failed = No se pudo cargar tu seguimiento
+insights-funnel-empty = Aún no hay nada en tu seguimiento
+insights-funnel-empty-hint = Guarda un puesto de tu radar y empezará aquí.
+insights-funnel-open-radar = Abrir Radar
+insights-funnel-applications = { $count ->
+        [one] { $count } candidatura
+        [many] { $count } de candidaturas
+       *[other] { $count } candidaturas
+    }
+insights-funnel-open = Abiertas
+insights-funnel-ended = Terminadas
+insights-funnel-heading = Hasta dónde llegaron tus candidaturas
+insights-funnel-stage = Etapa
+insights-funnel-reached = Alcanzada
+insights-funnel-here-now = Ahora ahí
+insights-funnel-time = Tiempo típico
+insights-funnel-stopped = Terminadas aquí
+insights-funnel-days = { $days ->
+        [one] { $days } día
+        [many] { $days } de días
+       *[other] { $days } días
+    }
+insights-funnel-time-over = { $count ->
+        [one] { $count } candidatura
+        [many] { $count } de candidaturas
+       *[other] { $count } candidaturas
+    }
+insights-funnel-time-none = Ninguna ha salido aún
+insights-funnel-stopped-item = { $ending } { $count }
+insights-funnel-endings = Cómo terminaron
+insights-funnel-reached-share = { $share } de las candidaturas

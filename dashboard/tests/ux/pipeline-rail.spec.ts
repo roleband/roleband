@@ -54,7 +54,7 @@ test("expanded, the views drop in under the star one after another, in the rail'
   const resting = await top(page);
   await mainRail(page).getByRole("button", { name: msg("shell-rail-expand-aria") }).click();
   await expect(pipelineStar(page)).toHaveText(msg("shell-nav-pipeline"));
-  const names = [msg("shell-tab-pipeline-list"), BOARD, msg("shell-tab-pipeline-up-next")];
+  const names = [msg("shell-tab-pipeline-list"), BOARD, msg("shell-tab-pipeline-up-next"), msg("shell-tab-pipeline-week")];
   for (const name of names) await expect(view(page, name)).toHaveText(name);
   await expect(view(page, BOARD)).toHaveAttribute("aria-current", "page");
   await expect(view(page, msg("shell-tab-pipeline-list"))).not.toHaveAttribute("aria-current");
@@ -63,14 +63,15 @@ test("expanded, the views drop in under the star one after another, in the rail'
   const motion = await mainRail(page).locator(".rail-sub").evaluateAll((links) =>
     links.map((link) => ({ name: getComputedStyle(link).animationName, delay: parseFloat(getComputedStyle(link).animationDelay) })),
   );
-  expect(motion.map((one) => one.name)).toEqual(["rail-sub-drop", "rail-sub-drop", "rail-sub-drop"]);
+  expect(motion.map((one) => one.name)).toEqual(["rail-sub-drop", "rail-sub-drop", "rail-sub-drop", "rail-sub-drop"]);
   expect(motion[1].delay).toBeGreaterThan(motion[0].delay);
   expect(motion[2].delay).toBeGreaterThan(motion[1].delay);
+  expect(motion[3].delay).toBeGreaterThan(motion[2].delay);
   const line = await mainRail(page).locator(".rail-well").evaluate((well) => getComputedStyle(well, "::before").animationName);
   expect(line).toBe("rail-line-down");
 
   // The views make room in the rail rather than lie over it.
-  const last = (await view(page, msg("shell-tab-pipeline-up-next")).boundingBox())!;
+  const last = (await view(page, msg("shell-tab-pipeline-week")).boundingBox())!;
   expect(await top(page), "the views lie over the rail instead of making room").toBeGreaterThanOrEqual(last.y + last.height);
   const hit = await view(page, BOARD).evaluate((link) => {
     const box = link.getBoundingClientRect();
@@ -96,5 +97,5 @@ test("under reduced motion the expanded rail's views arrive still", async ({ pag
   await mainRail(page).getByRole("button", { name: msg("shell-rail-expand-aria") }).click();
   await expect(view(page, BOARD)).toBeVisible();
   const names = await mainRail(page).locator(".rail-sub").evaluateAll((links) => links.map((link) => getComputedStyle(link).animationName));
-  expect(names).toEqual(["none", "none", "none"]);
+  expect(names).toEqual(["none", "none", "none", "none"]);
 });

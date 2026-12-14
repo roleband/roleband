@@ -7,7 +7,7 @@ import { mockApi, mockGet } from "./fixtures";
    are per-page side effects: a shared object would be global mutable state. */
 
 import type { Page } from "@playwright/test";
-import { facetsFixture, jobFixture, jobListFixture, notificationsFixture, statsFixture, statusFixture, syncStartedFixture } from "../../src/test/fixtures";
+import { facetsFixture, funnelFixture, jobFixture, jobListFixture, notificationsFixture, statsFixture, statusFixture, syncStartedFixture } from "../../src/test/fixtures";
 
 // A second opportunity so tests can prove each has its own stable URL.
 export const jobFixture2 = {
@@ -111,6 +111,15 @@ export async function installBoardRoutes(page: Page) {
   await mockGet(page, "/api/applications", (route) => route.fulfill({ json: { applications: [] } }));
   // Up next's month reads its own span; by default nothing falls in it.
   await mockGet(page, "/api/applications/calendar**", (route) => route.fulfill({ json: { items: [] } }));
+  // This week reads its own span; by default nothing moved, waited or is due.
+  await mockGet(page, "/api/applications/week**", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    return route.fulfill({ json: {
+      start: params.get("start"), end: params.get("end"), moved: [], entered: [], still: [], due: [],
+    } });
+  });
+  // Insights' Pipeline tab counts the same empty pipeline.
+  await mockGet(page, "/api/applications/funnel", (route) => route.fulfill({ json: funnelFixture(0, {}) }));
   // The compare selection is server state, so the harness has to be
   // a STORE and not a canned response: a reload asks for it again, and a route
   // that always answers empty would report the persistence bug as fixed while
