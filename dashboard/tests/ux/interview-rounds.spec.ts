@@ -1,8 +1,8 @@
 import type { ApplicationCard, ApplicationInterview, JobSkill } from "../../src/api";
 import { msg } from "../../src/test/msg";
 import { applicationCardFixture, applicationDetailFixture, jobDetailFixture } from "../../src/test/fixtures";
-import { installJobDetailRoutes } from "./boardHarness";
-import { expect, mockApi, mockGet, test, type Page } from "./fixtures";
+import { installBoardRoutes } from "./boardHarness";
+import { expect, mockApi, mockGet, test, viewChoices, type Page } from "./fixtures";
 
 /* A role's interview rounds are a sequence: each keeps its place whatever its
  * date, a round whose day is not known yet stands in its place and says so,
@@ -28,7 +28,9 @@ const python: JobSkill = {
 async function installRounds(page: Page, start: ApplicationInterview[]) {
   let rounds = start.map((one) => ({ ...one }));
   const writes: Array<{ id: number; body: Record<string, unknown> }> = [];
-  await installJobDetailRoutes(page);
+  // Every board column on show; the rest of the app as the board harness answers it.
+  await viewChoices(page, { "pipeline.board-hidden": [] });
+  await installBoardRoutes(page);
   await mockGet(page, "/api/applications", (route) => route.fulfill({ json: { applications: [CARD] } }));
   await mockGet(page, "/api/applications/calendar**", (route) => route.fulfill({ json: { items: [] } }));
   await mockGet(page, "/api/applications/505", (route) => route.fulfill({
