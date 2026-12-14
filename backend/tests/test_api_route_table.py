@@ -50,8 +50,8 @@ class _Probe(BaseModel):
 #: route; a route that answers JSON gets a model instead.
 NON_JSON_ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/"): "the built dashboard's index.html (routers/spa.py)",
-    ("GET", "/api/jobs/{job_id}/pursuit/cv/{cv_id}"): (
-        "the CV file the person keeps with a role, its bytes as they gave them (routers/applications.py)"
+    ("GET", "/api/jobs/{job_id}/pursuit/documents/{document_id}"): (
+        "a CV or cover letter the person keeps with a role, its bytes as they gave them (routers/applications.py)"
     ),
     ("GET", "/{full_path:path}"): (
         "the built dashboard: a file under dist, else index.html for a client-side route; an unknown "

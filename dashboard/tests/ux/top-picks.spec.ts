@@ -444,6 +444,12 @@ for (const [what, over, said] of [
   });
 }
 
+test("shows a multi-day backlog after a healthy check", async ({ page }) => {
+  await installTopPicksRoutes(page, { state: healthyState({ waiting: 1201, daily_limit: 1000 }) });
+  await page.goto("/top-picks");
+  await expect(page.getByRole("note").filter({ hasText: msg("picks-end-waiting", { count: 1201 }) })).toBeVisible();
+});
+
 test("a note that asks for an action stays above the list while the checks are also late", async ({ page }) => {
   await installTopPicksRoutes(page, { state: healthyState({ health: "late", waiting: 14, routine_host_connection: "rule_missing" }) });
   await page.goto("/top-picks");

@@ -19,6 +19,7 @@ import httpx
 import pytest
 
 from tests.factories import NoComp, scope_filter
+from tracker.config import get_settings
 from tracker.connectors.listing import base
 from tracker.connectors.listing.base import RateLimiter
 from tracker.connectors.listing.workday import WorkdayAdapter
@@ -27,6 +28,7 @@ from tracker.platform.ratelimit import RateLimiterPool
 from tracker.schema import RawJob
 from tracker.source_review import SOURCE_REVIEWS
 from tracker.workflows.collection import collect_source
+from tracker.workflows.scope_filter import PicksCollectionFilter
 
 _CONSENT = SOURCE_REVIEWS["workday"].wall_fingerprint
 
@@ -73,14 +75,16 @@ _SCOPE = scope_filter(
 )
 
 
-def _adapter(gets: list[str], monkeypatch) -> WorkdayAdapter:
+def _adapter(gets: list[str], monkeypatch, rows: list[dict] | None = None) -> WorkdayAdapter:
+    listed = [_IN_ROLE, _OFF_ROLE] if rows is None else rows
+
     def handler(request: httpx.Request) -> httpx.Response:
         if request.method == "GET":
             gets.append(request.url.path.rsplit("_", 1)[-1])
             return httpx.Response(200, json=_DETAIL)
         body = json.loads(request.content)
-        rows = [_IN_ROLE, _OFF_ROLE] if body["offset"] == 0 else []
-        return httpx.Response(200, json={"total": 2, "jobPostings": rows})
+        page = listed if body["offset"] == 0 else []
+        return httpx.Response(200, json={"total": len(listed), "jobPostings": page})
 
     transport = httpx.MockTransport(handler)
     monkeypatch.setattr(base, "make_tier_client", lambda *a, **kw: httpx.AsyncClient(transport=transport))
@@ -140,3 +144,68 @@ async def test_an_adapter_outside_collection_still_places_every_row(monkeypatch)
     async with adapter:
         [job async for job in adapter.fetch()]
     assert sorted(gets) == ["JR1", "JR2"]
+
+
+@pytest.mark.asyncio
+async def test_place_reads_only_top_picks_needs_stay_within_its_allowance(monkeypatch):
+    """Top picks admits the off-role title, so its count-only rows are worth
+    placing too, but each such read draws on the per-source allowance; the
+    Board's own place reads are never charged to it."""
+    off = annotate(_placed(_OFF_ROLE))
+    picks = PicksCollectionFilter(
+        scope=scope_filter(
+            bands={off.band.value}, roles={off.family}, tracks={off.track.value},
+            locations=off.location_groups, domains=(),
+        ),
+        work_modes=None,
+        hidden=frozenset(),
+    )
+    assert not passes_filters(off, _SCOPE, read_place=False)
+    assert picks.admits(off, _placed(_OFF_ROLE).workplace_type)
+    board_rows = [_row(f"JB{n}", _IN_ROLE["title"]) for n in range(3)]
+    picks_rows = [_row(f"JP{n}", _OFF_ROLE["title"]) for n in range(4)]
+    listed = [board_rows[0], *picks_rows, *board_rows[1:]]
+    monkeypatch.setattr(get_settings(), "scraper_discovery_detail_budget", 2)
+    gets: list[str] = []
+    adapter = _adapter(gets, monkeypatch, listed)
+
+    result = await collect_source(
+        "nvidia",
+        {"adapter": "workday", "consent": _CONSENT},
+        _SCOPE,
+        NoComp(),
+        max_list=None,
+        hydrate=False,
+        limiter_pool=RateLimiterPool(),
+        adapter_factory=lambda *a, **kw: adapter,
+        picks=picks,
+    )
+
+    assert gets == ["JB0", "JP0", "JP1", "JB1", "JB2"]
+    assert result.stats["detail_deferred"] == 2
+    kept = {job.raw.req_id for job in result.enriched}
+    # An unread count-only row names no place, and places fail closed.
+    assert kept == {"JB0", "JB1", "JB2", "JP0", "JP1"}
+    assert result.list_complete, "a deferred place read never costs the listing"
+
+
+@pytest.mark.asyncio
+async def test_without_top_picks_no_allowance_caps_the_board_place_reads(monkeypatch):
+    monkeypatch.setattr(get_settings(), "scraper_discovery_detail_budget", 1)
+    rows = [_row(f"JB{n}", _IN_ROLE["title"]) for n in range(3)]
+    gets: list[str] = []
+    adapter = _adapter(gets, monkeypatch, [*rows, _OFF_ROLE])
+
+    result = await collect_source(
+        "nvidia",
+        {"adapter": "workday", "consent": _CONSENT},
+        _SCOPE,
+        NoComp(),
+        max_list=None,
+        hydrate=False,
+        limiter_pool=RateLimiterPool(),
+        adapter_factory=lambda *a, **kw: adapter,
+    )
+
+    assert gets == ["JB0", "JB1", "JB2"]
+    assert result.stats["detail_deferred"] == 0

@@ -1,7 +1,7 @@
 {
  "_why": "The schema as the models declare it, frozen so a change to a column, index, constraint or default cannot land without showing up in a reviewer's diff. `alembic check` already answers 'do the models and the migrations agree?', but only against a live cluster and only in a CI log; this fixture answers 'did the models change at all?' with no database, in the pull request itself. The two claims are independent: a model edit WITH a matching migration keeps `check` green and still belongs in review, which is what this catches. Regenerate deliberately, in the same change as the migration: `.venv/bin/python -m scripts.freeze_schema_metadata`.",
  "embedding_dim": 768,
- "table_count": 87,
+ "table_count": 88,
  "classes": {
   "AgentActivity": "agent_activity",
   "AgentCredential": "agent_credentials",
@@ -73,6 +73,7 @@
   "PursuitEvent": "pursuit_events",
   "PursuitInterview": "pursuit_interviews",
   "PursuitStep": "pursuit_steps",
+  "PursuitSubmission": "pursuit_submissions",
   "ReferenceChange": "reference_change",
   "ReferenceState": "reference_state",
   "RoleCatalog": "role_catalog",
@@ -2078,6 +2079,7 @@
     "CREATE TABLE pursuit_documents (",
     "    id SERIAL NOT NULL,",
     "    pursuit_id INTEGER NOT NULL,",
+    "    submission_id INTEGER,",
     "    kind VARCHAR(16) NOT NULL,",
     "    filename TEXT NOT NULL,",
     "    media_type VARCHAR(128) NOT NULL,",
@@ -2085,17 +2087,19 @@
     "    sha256 VARCHAR(64) NOT NULL,",
     "    stored_name VARCHAR(96) NOT NULL,",
     "    attached_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,",
-    "    sent_at TIMESTAMP WITH TIME ZONE,",
     "    PRIMARY KEY (id),",
-    "    CONSTRAINT uq_pursuit_document_kind UNIQUE (pursuit_id, kind),",
-    "    CONSTRAINT ck_pursuit_document_kind CHECK (kind IN ('cv')),",
+    "    CONSTRAINT fk_pursuit_document_submission FOREIGN KEY(submission_id, pursuit_id) REFERENCES pursuit_submissions (id, pursuit_id),",
+    "    CONSTRAINT uq_pursuit_document_submission_kind UNIQUE (submission_id, kind),",
+    "    CONSTRAINT ck_pursuit_document_kind CHECK (kind IN ('cv', 'letter')),",
     "    CONSTRAINT ck_pursuit_document_sha256 CHECK (sha256 ~ '^[0-9a-f]{64}$'),",
     "    CONSTRAINT ck_pursuit_document_size CHECK (size_bytes >= 0),",
     "    FOREIGN KEY(pursuit_id) REFERENCES pursuits (id) ON DELETE CASCADE,",
     "    UNIQUE (stored_name)",
     ")"
    ],
-   "indexes": [],
+   "indexes": [
+    "CREATE UNIQUE INDEX uq_pursuit_document_draft ON pursuit_documents (pursuit_id, kind) WHERE submission_id IS NULL"
+   ],
    "python_defaults": {},
    "python_onupdate": {},
    "comment": null,
@@ -2183,6 +2187,25 @@
    "indexes": [
     "CREATE INDEX ix_pursuit_steps_due ON pursuit_steps (due)",
     "CREATE INDEX ix_pursuit_steps_pursuit_id ON pursuit_steps (pursuit_id)"
+   ],
+   "python_defaults": {},
+   "python_onupdate": {},
+   "comment": null,
+   "column_comments": {}
+  },
+  "pursuit_submissions": {
+   "create": [
+    "CREATE TABLE pursuit_submissions (",
+    "    id SERIAL NOT NULL,",
+    "    pursuit_id INTEGER NOT NULL,",
+    "    sent_at TIMESTAMP WITH TIME ZONE NOT NULL,",
+    "    PRIMARY KEY (id),",
+    "    CONSTRAINT uq_pursuit_submission_pursuit UNIQUE (id, pursuit_id),",
+    "    FOREIGN KEY(pursuit_id) REFERENCES pursuits (id) ON DELETE CASCADE",
+    ")"
+   ],
+   "indexes": [
+    "CREATE INDEX ix_pursuit_submissions_pursuit ON pursuit_submissions (pursuit_id, sent_at)"
    ],
    "python_defaults": {},
    "python_onupdate": {},

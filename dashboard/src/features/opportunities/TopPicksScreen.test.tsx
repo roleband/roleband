@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -90,9 +90,9 @@ describe("TopPicksScreen", () => {
     });
     renderScreen();
     expect(await onboardingHeadline()).toBeVisible();
-    expect(await screen.findByRole("status")).toHaveTextContent(
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(
       msg("picks-onboard-knowing", { lead: msg("picks-onboard-knowing-lead", { host: "Codex" }) }),
-    );
+    ));
   });
 
   it("says the read failed in place of the body", async () => {
@@ -219,9 +219,16 @@ describe("PicksEnd", () => {
     );
   });
 
-  it("names no waiting roles while the checks keep up", () => {
+  it("keeps the end line quiet when the waiting roles fit in a day", () => {
     renderEnd(picksStateFixture({ state: "on", health: "healthy", waiting: 14, passed_this_week: 0, last_check: lastCheck() }));
     expect(screen.getByRole("note").textContent).toBe(`${checked(2)} ${msg("picks-end-passed-none")}`);
+  });
+
+  it("shows a multi-day backlog even when the last check finished", () => {
+    renderEnd(picksStateFixture({
+      state: "on", health: "healthy", waiting: 1_201, daily_limit: 1_000, last_check: lastCheck(),
+    }));
+    expect(screen.getByRole("note")).toHaveTextContent(msg("picks-end-waiting", { count: 1_201 }));
   });
 
   it("gives why the last check stopped in the assistant's words, ending the sentence once", () => {
