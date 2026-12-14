@@ -21,7 +21,7 @@ import {
   applicationsCvDownloadLabel,
   applicationsCvDrop,
   applicationsCvEmpty,
-  applicationsCvMarkSent,
+  applicationsDocumentsMarkSent,
   applicationsCvMarkSentUndo,
   applicationsCvName,
   applicationsCvNoPreview,
@@ -109,6 +109,15 @@ function documentState(doc: ApplicationDocument, sentAt: string | null, now: Dat
 }
 
 /** Hands the file to the browser to save, under the name the person gave it. */
+/** Which drafts a send takes: every one the role holds. */
+type Held = "cv" | "letter" | "both";
+
+function heldOf(drafts: readonly ApplicationDocument[]): Held {
+  const kinds = new Set(drafts.map((d) => d.kind));
+  if (kinds.has("cv") && kinds.has("letter")) return "both";
+  return kinds.has("letter") ? "letter" : "cv";
+}
+
 function saveFile(blob: Blob, name: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -153,7 +162,7 @@ function useDocumentFile(jobId: number, doc: ApplicationDocument) {
  *  for a draft, Mark as sent once the role is applied to, Replace and the
  *  bin; Download and Close for every one; the file below. A copy that was
  *  sent is read only. The bin asks first. */
-function DocumentReader({ jobId, doc, sentAt, applied, pending, now, onClose, onMarkSent, onUndoSent, onReplace, onDiscard }: {
+function DocumentReader({ jobId, doc, sentAt, applied, pending, settling, held, now, onClose, onMarkSent, onUndoSent, onReplace, onDiscard }: {
   jobId: number;
   doc: ApplicationDocument;
   /** The day the application it went with was sent; null for a draft. */
@@ -162,6 +171,11 @@ function DocumentReader({ jobId, doc, sentAt, applied, pending, now, onClose, on
   /** A file of this kind is on its way: until it is kept, the draft shown is
    *  not the one a send or another replacement would name. */
   pending: boolean;
+  /** A file of either kind is on its way. A send takes every draft the role
+   *  holds, so Mark as sent and Undo wait for both kinds. */
+  settling: boolean;
+  /** The drafts Mark as sent records as gone: the role's, together. */
+  held: Held;
   now: Date;
   onClose: () => void;
   onMarkSent: () => Promise<boolean>;
@@ -207,9 +221,9 @@ function DocumentReader({ jobId, doc, sentAt, applied, pending, now, onClose, on
           <span className="app-cv-when">{when}</span>
         </p>
         {applied && (said !== null || draft) && (
-          <Button variant="ghost" size="sm" disabled={pending} onClick={() => void mark()}>
+          <Button variant="ghost" size="sm" disabled={settling} onClick={() => void mark()}>
             <Icon name={said ? "undo" : "send"} size={16} />
-            {said ? applicationsCvMarkSentUndo() : applicationsCvMarkSent()}
+            {said ? applicationsCvMarkSentUndo() : applicationsDocumentsMarkSent({ held })}
           </Button>
         )}
         {draft && !said && (
@@ -493,6 +507,8 @@ export function DocumentsSection({ jobId, documents, preparing, applied, now, on
           sentAt={opened.submission?.sent_at ?? null}
           applied={applied}
           pending={busy.has(opened.doc.kind)}
+          settling={busy.size > 0}
+          held={heldOf(documents.drafts)}
           now={now}
           onClose={() => {
             // A reader that followed a replacement was opened from a page

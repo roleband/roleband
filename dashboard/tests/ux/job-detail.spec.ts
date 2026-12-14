@@ -1352,7 +1352,7 @@ test("a CV added after applying reads ready to send until the person marks it se
 
   await column.getByRole("button", { name: msg("applications-cv-open") }).click();
   const reader = page.getByRole("dialog", { name: NAME });
-  const mark = reader.getByRole("button", { name: msg("applications-cv-mark-sent") });
+  const mark = reader.getByRole("button", { name: msg("applications-documents-mark-sent", { held: "cv" }) });
   const download = reader.getByRole("button", { name: msg("applications-cv-download") });
   await expect(mark).toBeVisible();
   if (!isMobile) {
@@ -1416,7 +1416,7 @@ test("marking the CV sent and taking it back each show in Activity, by the file'
 
   await panel.locator(".jd-aside").getByRole("button", { name: msg("applications-cv-open") }).click();
   const reader = page.getByRole("dialog", { name: NAME });
-  await reader.getByRole("button", { name: msg("applications-cv-mark-sent") }).click();
+  await reader.getByRole("button", { name: msg("applications-documents-mark-sent", { held: "cv" }) }).click();
   await expect(feed, "the feed reads again once the mark is saved").toContainText(msg("applications-feed-cv-sent", { file: NAME }));
   await expect(feed).not.toContainText(msg("applications-feed-cv-unsent", { file: NAME }));
 
@@ -1516,7 +1516,7 @@ test("an application sent twice keeps the CV and letter of each send, and a repl
   ]);
 
   // Marked sent, the June CV is the latest send's; Undo takes Mark as sent's place.
-  await juneReader.getByRole("button", { name: msg("applications-cv-mark-sent") }).click();
+  await juneReader.getByRole("button", { name: msg("applications-documents-mark-sent", { held: "cv" }) }).click();
   await expect(juneReader.getByRole("button", { name: msg("applications-cv-mark-sent-undo") })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(juneReader).toHaveCount(0);

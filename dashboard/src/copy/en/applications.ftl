@@ -729,8 +729,12 @@ applications-cv-ready = Ready to send
 applications-cv-sent = Sent { $day }
 # kind=status note="Under Sent: the CV went with the application"
 applications-cv-sent-with = With your application
-# kind=button note="In the CV reader's head, for a CV not marked sent once the role is applied to: the person says it went with their application"
-applications-cv-mark-sent = Mark as sent
+# kind=button note="In a CV or letter reader's head once the role is applied to: the person says the role's drafts went with one application. It names what it records: $held is cv (only a CV draft is held), letter (only a letter) or both (a CV and a letter, which go together)"
+applications-documents-mark-sent = { $held ->
+        [cv] Mark CV sent
+        [letter] Mark letter sent
+       *[both] Mark both sent
+    }
 # kind=button same-as=applications-move-undo note="Takes the place of Mark as sent once it is pressed, while the CV reader stays open: marks the CV not sent again"
 applications-cv-mark-sent-undo = Undo
 # kind=aria note="The bin in the CV reader's head: asks before deleting the file"

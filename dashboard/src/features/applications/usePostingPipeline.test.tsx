@@ -678,7 +678,7 @@ describe("the role's CV and cover letter", () => {
 
     await userEvent.click(within(column()).getByRole("button", { name: msg("applications-cv-open") }));
     const reader = await screen.findByRole("dialog", { name: kept.filename });
-    await userEvent.click(within(reader).getByRole("button", { name: msg("applications-cv-mark-sent") }));
+    await userEvent.click(within(reader).getByRole("button", { name: msg("applications-documents-mark-sent", { held: "cv" }) }));
     expect(api.sendDrafts).toHaveBeenCalledWith(101);
     await waitFor(() => expect(sentLine()).not.toBeNull());
     expect(within(column()).queryByText(msg("applications-cv-ready"))).toBeNull();
@@ -695,10 +695,10 @@ describe("the role's CV and cover letter", () => {
     renderPosting(posting({ is_favorite: true, pursuit: pursuit("interviewing") }), "workspace");
     await userEvent.click(await within(column()).findByRole("button", { name: msg("applications-cv-open") }));
     const reader = await screen.findByRole("dialog", { name: kept.filename });
-    await userEvent.click(within(reader).getByRole("button", { name: msg("applications-cv-mark-sent") }));
+    await userEvent.click(within(reader).getByRole("button", { name: msg("applications-documents-mark-sent", { held: "cv" }) }));
     expect(await screen.findByText(msg("applications-documents-sent-failed"))).toBeInTheDocument();
     expect(within(column()).getByText(msg("applications-cv-ready"))).toBeInTheDocument();
-    expect(within(reader).getByRole("button", { name: msg("applications-cv-mark-sent") })).toBeInTheDocument();
+    expect(within(reader).getByRole("button", { name: msg("applications-documents-mark-sent", { held: "cv" }) })).toBeInTheDocument();
   });
 
   it("says why Undo cannot take a send back while a newer draft of its kind is held", async () => {
@@ -712,7 +712,7 @@ describe("the role's CV and cover letter", () => {
     renderPosting(posting({ is_favorite: true, pursuit: pursuit("applied") }), "workspace");
     await userEvent.click(await within(column()).findByRole("button", { name: msg("applications-cv-open") }));
     const reader = await screen.findByRole("dialog", { name: kept.filename });
-    await userEvent.click(within(reader).getByRole("button", { name: msg("applications-cv-mark-sent") }));
+    await userEvent.click(within(reader).getByRole("button", { name: msg("applications-documents-mark-sent", { held: "cv" }) }));
     await userEvent.click(await within(reader).findByRole("button", { name: msg("applications-cv-mark-sent-undo") }));
     expect(api.takeBack).toHaveBeenCalledWith(101, 9);
     expect(await screen.findByText(msg("error-draft-held"))).toBeInTheDocument();
@@ -738,7 +738,7 @@ describe("the role's CV and cover letter", () => {
 
     await userEvent.click(within(column()).getByRole("button", { name: msg("applications-cv-open") }));
     const reader = await screen.findByRole("dialog", { name: kept.filename });
-    await userEvent.click(within(reader).getByRole("button", { name: msg("applications-cv-mark-sent") }));
+    await userEvent.click(within(reader).getByRole("button", { name: msg("applications-documents-mark-sent", { held: "cv" }) }));
     await waitFor(() => expect(sentLine()).not.toBeNull());
     await userEvent.click(within(reader).getByRole("button", { name: msg("applications-cv-mark-sent-undo") }));
     expect(await within(column()).findByText(msg("applications-cv-ready"))).toBeInTheDocument();
