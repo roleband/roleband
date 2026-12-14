@@ -19,12 +19,9 @@ places, the domains and the excluded ones. Work modes are its own: none
 stored reads as every work mode. The learned per-company exclusions are not
 copied; they are the person's lessons about a company and apply to both.
 
-Followed companies, hidden companies and Not for me stay shared: a scope
-narrows within what RoleBand scans, never beyond it. A posting the Board's
-scope did not admit when it was scanned is kept only in the posting
-inventory, not as a role (`workflows/collection.py`), so a scope wider than
-the Board reaches only the roles RoleBand holds; `not_collected` counts the
-rest.
+Followed companies, hidden companies and Not for me stay shared. Collection
+at followed companies can keep a posting for either scope
+(`workflows/collection.py`).
 
 Nothing here commits: the caller owns the transaction.
 """
@@ -176,6 +173,13 @@ async def _stored(session: AsyncSession) -> PicksScope | None:
 async def read(session: AsyncSession) -> PicksScope:
     """The scope the feed reads now: the stored copy, else the Board's."""
     return await _stored(session) or await board_scope(session)
+
+
+async def for_collection(session: AsyncSession) -> PicksScope | None:
+    """The independently saved scope, while setting up or running Top picks."""
+    if (await get_top_picks_settings(session)).state == "off":
+        return None
+    return await _stored(session)
 
 
 async def hold_for_change(session: AsyncSession) -> None:

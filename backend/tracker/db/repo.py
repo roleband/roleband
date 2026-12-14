@@ -637,7 +637,9 @@ def _enriched_from_inventory(row: PostingInventory) -> EnrichedJob:
     )
 
 
-async def admit_from_inventory(session: AsyncSession, rows: Sequence[PostingInventory]) -> list[Job]:
+async def admit_from_inventory(
+    session: AsyncSession, rows: Sequence[PostingInventory], *, in_scope: bool = True,
+) -> list[Job]:
     """Create `jobs` rows for inventory postings the saved scope now admits.
 
     Field parity with a scan: the row goes through `_apply_fields` as a
@@ -661,6 +663,7 @@ async def admit_from_inventory(session: AsyncSession, rows: Sequence[PostingInve
             total_days_open=0, repost_count=0,
         )
         _apply_fields(job, enriched)
+        job.in_scope = in_scope
         job.first_seen = row.first_seen_at
         job.last_seen = row.last_seen_at
         session.add(job)

@@ -44,7 +44,8 @@ class ErrorCode(StrEnum):
     COMMENT_NOT_FOUND = "comment-not-found"
     INTERVIEW_NOT_FOUND = "interview-not-found"
     STEP_NOT_FOUND = "step-not-found"
-    CV_NOT_FOUND = "cv-not-found"
+    DOCUMENT_NOT_FOUND = "document-not-found"
+    SUBMISSION_NOT_FOUND = "submission-not-found"
     PLUGIN_NOT_FOUND = "plugin-not-found"
     CREDENTIAL_NOT_FOUND = "credential-not-found"
     # The request itself is malformed: a client defect, said generically.
@@ -97,10 +98,17 @@ class ErrorCode(StrEnum):
     USAGE_CATALOGUE_CHANGED = "usage-catalogue-changed"
     # An agent's comment: readable, never rewritten or removed by the user.
     COMMENT_NOT_YOURS = "comment-not-yours"
-    # A file the engine does not keep as a role's CV; `reason` says why.
-    CV_REFUSED = "cv-refused"
-    # The role has a CV already: it is discarded before another is given.
-    CV_HELD = "cv-held"
+    # A file the engine does not keep as a role's CV or letter; `reason` says why.
+    DOCUMENT_REFUSED = "document-refused"
+    # The role holds a draft of that kind, and the write did not say it
+    # replaces it.
+    DOCUMENT_HELD = "document-held"
+    # The CV or letter went with an application: that copy stays as it is.
+    DOCUMENT_SENT = "document-sent"
+    # Mark as sent with no draft to send.
+    NOTHING_TO_SEND = "nothing-to-send"
+    # A send taken back while the role holds a new draft of a kind it sent.
+    DRAFT_HELD = "draft-held"
     # Unstarring a role past Considering: it is withdrawn instead.
     APPLICATION_UNDER_WAY = "application-under-way"
     # The role's notes changed after the text a save started from; the

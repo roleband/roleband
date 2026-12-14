@@ -1117,6 +1117,11 @@ is `ok`, `capped` or `empty`; `error` when none produced usable data; else
   (`planned_location_items`), so its scope holds only postings with a place at
   or under one of them (`binding.listed_by_query`). A posting in a place no
   longer tracked, or with no place, keeps its count untouched.
+- **Top picks places are asked about too.** `collect_source` asks for the
+  union of the Board's places and Top picks' own (unless Top picks hides the
+  company), so a place only Top picks names enters the closure scope and the
+  role catalog's places like a Board place: its postings close on two complete
+  misses. A place Top picks stops naming leaves the scope the same way.
 - **Two misses.** A posting closes on its second complete miss, at least
   `closure_second_miss_min_hours` (20 h) after the first. Any sighting resets
   it, and a `degraded`, `failed` or `blocked` scan of the company resets every
@@ -1473,7 +1478,9 @@ person's intent, newest listing first without one, a posting with no
 embedding last); fit orders the work and drops nothing. Roles open before the
 mode was turned on are in the queue like any other, and a role waits from its
 first sighting or from that moment, whichever is later, so an old role does
-not make the routine look late. A trial, at the end of setup, takes every open
+not make the routine look late. When the routine has more work than its
+remaining daily allowance and roles have waited a day, it reserves room for
+older roles alongside the strongest matches. A trial, at the end of setup, takes every open
 role the rules leave, judged or not, up to 30, and its verdicts are kept
 apart. `queue.volume` reads the rules against the last 21 days of arrivals,
 for the expected daily volume and the share each rule removes.
@@ -1486,9 +1493,13 @@ places, domains) and its own work modes, in `app_settings`
 `picks.begin`, `picks.scope.patch`) it reads as the Board's, live, through
 `jobs.in_scope`; that first write stores a copy, and from then on the gate is
 `job_scope_expr` over the scope's own values with the learned exclusions. A
-scan keeps as a role only what the Board admits (`workflows/collection.py`),
-so a scope wider than the Board reaches the roles RoleBand holds;
-`not_collected` counts the inventory postings it would admit beside them.
+scan can keep a posting either scope admits, and for sources that search by
+place it asks for the places either scope names. The Board still projects
+`jobs.in_scope` from its own saved filters. Fresh inventory matches can
+also join Top picks on save or in the bounded inventory pass.
+`not_collected` counts matching inventory postings still to admit. See
+[0046](decisions/0046-collect-for-the-board-and-top-picks.md) for collection
+and reading limits.
 `picks.scope.patch` changes it by values added and removed, with a dry run and
 the change that undoes it; `picks.preflight` compares it with the brief, the
 followed companies and the open roles, and answers typed issues with counts.
@@ -1879,21 +1890,31 @@ a role applied to first never gets it), while the view choice `pipeline.tailor-c
 is on and the role holds no CV. `_write_pursuit` adds it with the stage move,
 and ticks it when the role reaches Applied or later; rewording it clears the
 kind ([0034](decisions/0034-a-role-keeps-the-cv-sent-with-it.md)).
-A role holds at most one CV, a `pursuit_documents` row with its file in the
-data folder's `role-documents` directory (`tracker/agents/role_cv.py`). The
-person's dashboard adds, reads, marks sent and discards it through
-`/api/jobs/{job_id}/pursuit/cv`; no agent operation reaches it. Keeping one
-ticks the `tailor_cv` step. The person's own move that applies (from Saved,
-Researching or Networking to Applied or later) marks it sent, and so does the
-person in the reader, who can take that back (`PATCH .../cv/{cv_id}`); an
-assistant's move, a later move, a return from an ending, or a CV kept after
-applying leaves it as it was.
-Every change to the CV is a `pursuit_events` row whose `detail.cv` names
-what was done (`added`, `sent`, `unsent`, `discarded`) and the file's name, so
-History tells it: kept with the role, marked sent by the person or by their
-move that applies (on the move's own event), the mark taken back, discarded.
-Reading or downloading the file, or saying again what is already so, records
-nothing; `backend/tests/test_tailor_cv_step_db.py` holds both.
+A role keeps a CV and a cover letter (`tracker/agents/role_documents.py`):
+`pursuit_documents` rows of kind `cv` or `letter`, each file in the data
+folder's `role-documents` directory. A row with no `submission_id` is the
+role's draft of its kind, at most one each; the person's dashboard adds one
+(`POST /api/jobs/{job_id}/pursuit/documents`), puts another in its place
+(`replaces`, the old file deleted once the new row commits), reads and
+discards it (`.../documents/{id}`); no agent operation reaches them. Keeping
+a CV ticks the `tailor_cv` step. Each application sent is a
+`pursuit_submissions` row: the person's own move that applies (from Saved,
+Researching or Networking to Applied or later), or Mark as sent in the reader
+(`POST .../submissions`), moves every draft onto a new submission, where it
+never changes; a copy that was sent is refused replace and discard
+(`document-sent`). Taking a send back (`DELETE .../submissions/{id}`) returns
+its copies to drafts. An assistant's move, a later move, a return from an
+ending, or a draft kept after applying sends nothing
+([0047](decisions/0047-a-role-keeps-every-cv-and-letter-it-sent.md)).
+Every change to a document is a `pursuit_events` row whose `detail.documents`
+names each kind, what was done (`added`, `replaced`, `sent`, `unsent`,
+`discarded`) and the file's name, so History tells it: kept with the role,
+replaced, sent by the person or by their move that applies (on the move's own
+event), the send taken back, discarded. An event from before letters were
+kept tells one CV change as `detail.cv` and reads the same way. Reading or
+downloading a file, or sending with nothing to send, records nothing;
+`backend/tests/test_tailor_cv_step_db.py` and `test_role_documents_db.py` hold
+them.
 The role's page saves the notes over the text it started from (`notes_was`):
 notes written elsewhere meanwhile are refused with `notes-moved`, and the page
 merges the two and saves again. The person's saves from the page fold into
@@ -2000,7 +2021,7 @@ Every file of the dashboard build is served under one Content-Security-Policy
 configured usage-statistics host), with `X-Content-Type-Options: nosniff` and
 `X-Frame-Options: SAMEORIGIN`: scripts from this origin only, connections to
 this origin and that host alone, and no other site may frame it. The dashboard
-frames only a file it holds in memory (`frame-src blob:`): a role's CV opened
+frames only a file it holds in memory (`frame-src blob:`): a role's CV or letter opened
 to read. Safari gives such a file the page's own policy, so `frame-ancestors`
 is `'self'` rather than `'none'`, or the reader's frame would be refused.
 The API serves no documentation pages and no schema route;

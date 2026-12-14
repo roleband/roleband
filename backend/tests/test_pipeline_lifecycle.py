@@ -36,13 +36,15 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from tests.barriers import until_waiting
+from tests.picks_scope_contract_seed import ok_data, patch_scope, seed_roles
 from tracker.config import COMPANIES, get_settings
 from tracker.connectors import ADAPTER_REGISTRY, BaseAdapter
 from tracker.connectors.recipes.outcome import SourceOutcome, run_status_for
 from tracker.db.models import Job, PostingInventory, ScrapeRun, ScrapeSourceRun
 from tracker.health import REFRESHED_STATUSES
 from tracker.platform.locks import advisory_lock_held
-from tracker.schema import RawJob
+from tracker.schema import RawJob, WorkplaceType
+from tracker.settings_store import update_top_picks_settings
 from tracker.workflows import pipeline, post_passes, run_persistence
 
 pytestmark = pytest.mark.asyncio
@@ -87,6 +89,8 @@ class Board:
         self.resolvers: list = []
         # Per req_id: `RawJob` fields this run's listing states instead.
         self.facts: dict[str, dict] = {}
+        self.locations_asked: list[frozenset[str] | None] = []
+        self.details: list[str] = []
 
 
 @pytest.fixture
@@ -103,6 +107,7 @@ def board(scratch_scope, monkeypatch):
             await super().__aexit__(*exc)
 
         async def fetch(self):
+            state.locations_asked.append(self._enabled_locations)
             keys, behaviour = state.plans[self.company]
             if behaviour.startswith("gated"):
                 state.waiting.set()
@@ -122,6 +127,9 @@ def board(scratch_scope, monkeypatch):
                 await asyncio.Event().wait()
             elif behaviour == "slow":
                 await asyncio.sleep(1.5)
+
+        async def hydrate(self, job):
+            state.details.append(job.req_id)
 
     class Compensation:
         def __init__(self, *_providers) -> None:
@@ -153,7 +161,7 @@ def board(scratch_scope, monkeypatch):
     for adapter in ADAPTER_REGISTRY:
         monkeypatch.setitem(ADAPTER_REGISTRY, adapter, Listing)
     network = AsyncMock(side_effect=AssertionError("pipeline test attempted external HTTP"))
-    monkeypatch.setattr(httpx.AsyncClient, "send", network)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", network)
     yield state
     network.assert_not_awaited()
 
@@ -180,6 +188,42 @@ async def _exploding_rollup(ctx) -> None:
     # without one the failure path is not the one production takes.
     await ctx.session.execute(text("SELECT 1"))
     raise RuntimeError("demand rollup exploded")
+
+
+async def test_a_wider_picks_search_collects_without_expanding_the_board(api_client, db_session, board, monkeypatch):
+    await seed_roles(api_client, db_session)
+    ok_data(*await patch_scope(
+        api_client, if_revision=0, add_levels=["senior"],
+        add_places=["pacific_northwest"], remove_places=["silicon_valley"],
+        remove_work_modes=["onsite", "hybrid", "unknown"],
+    ))
+    monkeypatch.setattr(get_settings(), "scraper_discovery_detail_budget", 2)
+    picks_keys = [f"picks-{number}" for number in range(40)]
+    board.plans["apple"] = ([*picks_keys, "crossed", "onsite", "board"], "complete")
+    for key in [*picks_keys, "crossed", "onsite"]:
+        board.facts[key] = {
+            "title": f"Senior Product Manager, {key}",
+            "locations": ["Seattle, WA, USA"] if key != "crossed" else ["San Francisco, CA, USA"],
+            "workplace_type": WorkplaceType.ONSITE if key == "onsite" else WorkplaceType.REMOTE,
+        }
+    board.facts["board"] = {"title": "Principal Product Manager, Mobile"}
+
+    await pipeline.run_pipeline(companies=["apple"])
+
+    assert board.locations_asked == [frozenset({"silicon_valley", "pacific_northwest"})]
+    assert board.details == [*picks_keys[:2], "board"]
+    flags = dict((await db_session.execute(select(Job.req_id, Job.in_scope).where(Job.company == "apple"))).all())
+    assert flags == {"board": True, **dict.fromkeys(picks_keys, False)}
+    inventory = set(await db_session.scalars(select(PostingInventory.req_id).where(PostingInventory.company == "apple")))
+    assert {"crossed", "onsite"} <= inventory
+
+    await update_top_picks_settings(db_session, state="off")
+    await db_session.commit()
+    board.facts["after-pause"] = board.facts[picks_keys[0]]
+    board.plans["apple"] = (["after-pause", "board"], "complete")
+    await pipeline.run_pipeline(companies=["apple"])
+    assert board.locations_asked[-1] == frozenset({"silicon_valley"})
+    assert await db_session.scalar(select(Job.id).where(Job.company == "apple", Job.req_id == "after-pause")) is None
 
 
 # --------------------------------------------------------------------------- #

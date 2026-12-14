@@ -309,6 +309,28 @@ async def test_the_queue_is_every_open_role_on_the_board_those_open_before_the_m
     assert not {"unfollowed", "closed", "out_of_scope", "dismissed"} & set(waiting)
 
 
+async def test_a_busy_radar_keeps_room_for_older_roles_without_delaying_a_new_setup(db_session, board):
+    db_session.add_all([
+        _posting(f"recent-{index}", first_seen=NOW - timedelta(minutes=index))
+        for index in range(1_200)
+    ])
+    await db_session.flush()
+    stmt = queue.candidates(await queue.feed_filters(db_session), trial=False, active_version=1, now=NOW)
+    body = BriefBody()
+    counted = await queue.counts(db_session, stmt, body, since=ON_SINCE)
+    assert counted.waiting == 1_207
+    order = await queue.routine_order(db_session, stmt, body, limit=8, counted=counted, now=NOW)
+    assert len({job.id for job in order}) == 8
+    assert all(job.req_id.startswith("recent-") for job in order[:3])
+    assert order[3].id == board["before_on"].id
+    only_one = await queue.routine_order(db_session, stmt, body, limit=1, counted=counted, now=NOW)
+    assert [job.id for job in only_one] == [board["before_on"].id]
+
+    starting = await queue.counts(db_session, stmt, body, since=NOW)
+    first = await queue.routine_order(db_session, stmt, body, limit=8, counted=starting, now=NOW)
+    assert all(job.req_id.startswith("recent-") for job in first)
+
+
 @pytest.mark.parametrize(("closest", "furthest"), [("principal", "staff"), ("staff", "principal")])
 async def test_the_queue_reads_the_closest_fit_first_and_a_role_with_no_embedding_last(
     db_session, board, monkeypatch, closest, furthest,

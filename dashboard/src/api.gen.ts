@@ -2745,7 +2745,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/jobs/{job_id}/pursuit/cv": {
+    "/api/jobs/{job_id}/pursuit/documents": {
         parameters: {
             query?: never;
             header?: never;
@@ -2755,38 +2755,42 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Attach Cv Ep
-         * @description Keep a CV the person made with the role; its Tailor your CV step is
-         *     ticked. A role with a CV already refuses another (409).
+         * Attach Document Ep
+         * @description Keep a CV or cover letter the person made as the role's draft of its
+         *     kind, in place of the draft `replaces` names; a CV ticks the Tailor your
+         *     CV step. A role holding a draft of the kind refuses a file that does not
+         *     name it (409 `document-held`), and a copy that was sent is never replaced
+         *     (409 `document-sent`).
          */
-        post: operations["attach_cv_ep_api_jobs__job_id__pursuit_cv_post"];
+        post: operations["attach_document_ep_api_jobs__job_id__pursuit_documents_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/jobs/{job_id}/pursuit/cv/{cv_id}": {
+    "/api/jobs/{job_id}/pursuit/documents/{document_id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Read Cv Ep */
-        get: operations["read_cv_ep_api_jobs__job_id__pursuit_cv__cv_id__get"];
+        /**
+         * Read Document Ep
+         * @description A draft or a copy that was sent, the bytes as the person gave them.
+         */
+        get: operations["read_document_ep_api_jobs__job_id__pursuit_documents__document_id__get"];
         put?: never;
         post?: never;
-        /** Discard Cv Ep */
-        delete: operations["discard_cv_ep_api_jobs__job_id__pursuit_cv__cv_id__delete"];
+        /**
+         * Discard Draft Ep
+         * @description Delete a draft for good. A copy that was sent stays (409 `document-sent`).
+         */
+        delete: operations["discard_draft_ep_api_jobs__job_id__pursuit_documents__document_id__delete"];
         options?: never;
         head?: never;
-        /**
-         * Mark Cv Sent Ep
-         * @description Mark the role's CV sent with the application, or take that back: only
-         *     the person says so, besides their move that applies to the role.
-         */
-        patch: operations["mark_cv_sent_ep_api_jobs__job_id__pursuit_cv__cv_id__patch"];
+        patch?: never;
         trace?: never;
     };
     "/api/jobs/{job_id}/pursuit/interviews": {
@@ -2857,6 +2861,49 @@ export interface paths {
         head?: never;
         /** Update Step Ep */
         patch: operations["update_step_ep_api_jobs__job_id__pursuit_steps__step_id__patch"];
+        trace?: never;
+    };
+    "/api/jobs/{job_id}/pursuit/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Drafts Ep
+         * @description The person marks the role's drafts sent with an application: they
+         *     become the copies of a new submission, frozen as they are. A role with no
+         *     draft is 409 `nothing-to-send`.
+         */
+        post: operations["send_drafts_ep_api_jobs__job_id__pursuit_submissions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job_id}/pursuit/submissions/{submission_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Take Back Ep
+         * @description The person takes a send back: its copies are the role's drafts again.
+         *     A role holding a newer draft of a kind it sent refuses (409 `draft-held`).
+         */
+        delete: operations["take_back_ep_api_jobs__job_id__pursuit_submissions__submission_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/jobs/{job_id}/similar": {
@@ -5229,32 +5276,6 @@ export interface components {
         ApplicationCommentResponse: {
             comment: components["schemas"]["ApplicationComment"];
         };
-        /**
-         * ApplicationCv
-         * @description The CV the person keeps with a role. The file itself is read from
-         *     `GET /api/jobs/{job_id}/pursuit/cv/{id}`.
-         */
-        ApplicationCv: {
-            /**
-             * Attached At
-             * Format: date-time
-             */
-            attached_at: string;
-            /** Filename */
-            filename: string;
-            /** Id */
-            id: number;
-            /** Media Type */
-            media_type: string;
-            /** Sent At */
-            sent_at: string | null;
-            /** Size Bytes */
-            size_bytes: number;
-        };
-        /** ApplicationCvResponse */
-        ApplicationCvResponse: {
-            cv: components["schemas"]["ApplicationCv"];
-        };
         /** ApplicationDeleted */
         ApplicationDeleted: {
             /** Deleted */
@@ -5266,17 +5287,60 @@ export interface components {
          * ApplicationDetailResponse
          * @description `GET /api/applications/{job_id}`: interviews newest first, stages in the
          *     order reached, the steps ticked done, the latest done first, and the CV
-         *     kept with the role.
+         *     and cover letter kept with the role.
          */
         ApplicationDetailResponse: {
             application: components["schemas"]["ApplicationCard"];
-            cv: components["schemas"]["ApplicationCv"] | null;
+            documents: components["schemas"]["ApplicationDocuments"];
             /** Done Steps */
             done_steps: components["schemas"]["ApplicationStep"][];
             /** Interviews */
             interviews: components["schemas"]["ApplicationInterview"][];
             /** Stages Reached */
             stages_reached: components["schemas"]["StageReached"][];
+        };
+        /**
+         * ApplicationDocument
+         * @description A CV or cover letter the person keeps with a role. The file itself is
+         *     read from `GET /api/jobs/{job_id}/pursuit/documents/{id}`.
+         */
+        ApplicationDocument: {
+            /**
+             * Attached At
+             * Format: date-time
+             */
+            attached_at: string;
+            /** Filename */
+            filename: string;
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "cv" | "letter";
+            /** Media Type */
+            media_type: string;
+            /** Size Bytes */
+            size_bytes: number;
+        };
+        /**
+         * ApplicationDocuments
+         * @description The role's drafts, the next to send, the CV first; and every
+         *     application it sent, the latest first.
+         */
+        ApplicationDocuments: {
+            /** Drafts */
+            drafts: components["schemas"]["ApplicationDocument"][];
+            /** Submissions */
+            submissions: components["schemas"]["ApplicationSubmission"][];
+        };
+        /**
+         * ApplicationDocumentsResponse
+         * @description A write to the role's documents answers them all as they now stand.
+         */
+        ApplicationDocumentsResponse: {
+            documents: components["schemas"]["ApplicationDocuments"];
         };
         /** ApplicationEvent */
         ApplicationEvent: {
@@ -5292,7 +5356,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
-            cv?: components["schemas"]["EventCv"] | null;
+            /** Documents */
+            documents?: components["schemas"]["EventDocument"][];
             /** Event Type */
             event_type: string;
             /** From Stage */
@@ -5392,6 +5457,22 @@ export interface components {
         /** ApplicationStepResponse */
         ApplicationStepResponse: {
             step: components["schemas"]["ApplicationStep"];
+        };
+        /**
+         * ApplicationSubmission
+         * @description One application the person sent for the role, and the copies that
+         *     went with it, the CV first. They never change.
+         */
+        ApplicationSubmission: {
+            /** Documents */
+            documents: components["schemas"]["ApplicationDocument"][];
+            /** Id */
+            id: number;
+            /**
+             * Sent At
+             * Format: date-time
+             */
+            sent_at: string;
         };
         /** AvailabilityShape */
         AvailabilityShape: {
@@ -7138,24 +7219,6 @@ export interface components {
              */
             unit: "days" | "listings";
         };
-        /**
-         * CvSentWrite
-         * @description The person says whether the role's CV went with their application.
-         */
-        CvSentWrite: {
-            /** Sent */
-            sent: boolean;
-        };
-        /**
-         * CvWrite
-         * @description A CV the person made, given to one role: the file's name and its bytes.
-         */
-        CvWrite: {
-            /** Content Base64 */
-            content_base64: string;
-            /** Filename */
-            filename: string;
-        };
         /** DecideResult */
         DecideResult: {
             budget: components["schemas"]["Budget"];
@@ -7626,6 +7689,24 @@ export interface components {
             document: components["schemas"]["StoredDocument"];
             /** Stored */
             stored: boolean;
+        };
+        /**
+         * DocumentWrite
+         * @description A CV or cover letter the person made, given to one role as its draft:
+         *     the kind, the file's name and its bytes.
+         */
+        DocumentWrite: {
+            /** Content Base64 */
+            content_base64: string;
+            /** Filename */
+            filename: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "cv" | "letter";
+            /** Replaces */
+            replaces?: number | null;
         };
         /** DraftPayload */
         DraftPayload: {
@@ -9344,7 +9425,7 @@ export interface components {
          * ErrorCode
          * @enum {string}
          */
-        ErrorCode: "engine-locked" | "job-not-found" | "company-not-found" | "company-profile-not-found" | "local-model-not-found" | "cloud-model-not-found" | "notification-not-found" | "activity-entry-not-found" | "link-not-found" | "suggestion-not-found" | "recipe-not-found" | "rule-not-found" | "fit-band-not-found" | "schedule-not-found" | "page-not-found" | "application-not-found" | "comment-not-found" | "interview-not-found" | "step-not-found" | "cv-not-found" | "plugin-not-found" | "credential-not-found" | "invalid-input" | "careers-page-refused" | "careers-page-unreachable" | "company-conflict" | "company-refused" | "consent-required" | "scope-refused" | "schedule-refused" | "scheduling-unavailable" | "discovery-unsupported" | "manual-scan-queued" | "switch-running" | "switch-not-started" | "no-switch-running" | "switch-not-stopped" | "price-key-refused" | "switch-not-managed" | "server-not-managed" | "model-unreachable" | "local-models-off" | "ai-egress-off" | "no-local-model" | "model-profiles-unreadable" | "key-saved-for-another-address" | "plugin-not-runnable" | "plugin-running" | "plugin-approval-stale" | "plugin-still-enabled" | "plugin-confirm-mismatch" | "plugin-estimates-moving" | "field-answered-by-plugin" | "link-to-itself" | "already-linked" | "verdict-decided" | "pair-refused" | "not-a-member" | "suggestion-decided" | "last-world" | "recipe-invalid" | "recipe-conflict" | "usage-catalogue-changed" | "comment-not-yours" | "cv-refused" | "cv-held" | "application-under-way" | "notes-moved";
+        ErrorCode: "engine-locked" | "job-not-found" | "company-not-found" | "company-profile-not-found" | "local-model-not-found" | "cloud-model-not-found" | "notification-not-found" | "activity-entry-not-found" | "link-not-found" | "suggestion-not-found" | "recipe-not-found" | "rule-not-found" | "fit-band-not-found" | "schedule-not-found" | "page-not-found" | "application-not-found" | "comment-not-found" | "interview-not-found" | "step-not-found" | "document-not-found" | "submission-not-found" | "plugin-not-found" | "credential-not-found" | "invalid-input" | "careers-page-refused" | "careers-page-unreachable" | "company-conflict" | "company-refused" | "consent-required" | "scope-refused" | "schedule-refused" | "scheduling-unavailable" | "discovery-unsupported" | "manual-scan-queued" | "switch-running" | "switch-not-started" | "no-switch-running" | "switch-not-stopped" | "price-key-refused" | "switch-not-managed" | "server-not-managed" | "model-unreachable" | "local-models-off" | "ai-egress-off" | "no-local-model" | "model-profiles-unreadable" | "key-saved-for-another-address" | "plugin-not-runnable" | "plugin-running" | "plugin-approval-stale" | "plugin-still-enabled" | "plugin-confirm-mismatch" | "plugin-estimates-moving" | "field-answered-by-plugin" | "link-to-itself" | "already-linked" | "verdict-decided" | "pair-refused" | "not-a-member" | "suggestion-decided" | "last-world" | "recipe-invalid" | "recipe-conflict" | "usage-catalogue-changed" | "comment-not-yours" | "document-refused" | "document-held" | "document-sent" | "nothing-to-send" | "draft-held" | "application-under-way" | "notes-moved";
         /**
          * ErrorDetail
          * @description The `detail` of every error the API answers on purpose.
@@ -9420,15 +9501,20 @@ export interface components {
             /** Provenance */
             provenance: string | null;
         };
-        /** EventCv */
-        EventCv: {
+        /** EventDocument */
+        EventDocument: {
             /**
              * Action
              * @enum {string}
              */
-            action: "added" | "sent" | "unsent" | "discarded";
+            action: "added" | "replaced" | "sent" | "unsent" | "discarded";
             /** Filename */
             filename: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "cv" | "letter";
         };
         /** EventStep */
         EventStep: {
@@ -24691,7 +24777,7 @@ export interface operations {
             };
         };
     };
-    attach_cv_ep_api_jobs__job_id__pursuit_cv_post: {
+    attach_document_ep_api_jobs__job_id__pursuit_documents_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -24702,7 +24788,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CvWrite"];
+                "application/json": components["schemas"]["DocumentWrite"];
             };
         };
         responses: {
@@ -24712,7 +24798,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApplicationCvResponse"];
+                    "application/json": components["schemas"]["ApplicationDocumentsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -24726,13 +24812,13 @@ export interface operations {
             };
         };
     };
-    read_cv_ep_api_jobs__job_id__pursuit_cv__cv_id__get: {
+    read_document_ep_api_jobs__job_id__pursuit_documents__document_id__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 job_id: number;
-                cv_id: number;
+                document_id: number;
             };
             cookie?: never;
         };
@@ -24758,13 +24844,13 @@ export interface operations {
             };
         };
     };
-    discard_cv_ep_api_jobs__job_id__pursuit_cv__cv_id__delete: {
+    discard_draft_ep_api_jobs__job_id__pursuit_documents__document_id__delete: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 job_id: number;
-                cv_id: number;
+                document_id: number;
             };
             cookie?: never;
         };
@@ -24776,43 +24862,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApplicationDeleted"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    mark_cv_sent_ep_api_jobs__job_id__pursuit_cv__cv_id__patch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                job_id: number;
-                cv_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CvSentWrite"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApplicationCvResponse"];
+                    "application/json": components["schemas"]["ApplicationDocumentsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -25019,6 +25069,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApplicationStepResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_drafts_ep_api_jobs__job_id__pursuit_submissions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationDocumentsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    take_back_ep_api_jobs__job_id__pursuit_submissions__submission_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+                submission_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationDocumentsResponse"];
                 };
             };
             /** @description Validation Error */

@@ -600,7 +600,7 @@ def test_agent_credentials_arrive_empty_and_a_downgrade_keeps_a_stored_one(basel
     holds a credential the downgrade stops rather than lose it."""
     env, dsn, bin_dir = baseline_database
     _seed(dsn, bin_dir)
-    result = run_alembic(env, "upgrade", "a3f7c2e9b1d4")
+    result = run_alembic(env, "upgrade", "f64528a1b69f")
     assert result.returncode == 0, (result.stderr + result.stdout)[-2000:]
     run_psql(dsn, bin_dir, "insert into command_receipts (workspace_id, principal_id, operation, idempotency_key,"
                            " input_hash, contract_version, result) values ('ws_" + "a" * 32 + "', 'agent',"
@@ -625,7 +625,7 @@ def test_agent_credentials_arrive_empty_and_a_downgrade_keeps_a_stored_one(basel
     run_psql(dsn, bin_dir, "delete from agent_credentials")
     result = run_alembic(env, "downgrade", "-1")
     assert result.returncode == 0, (result.stderr + result.stdout)[-2000:]
-    assert run_psql(dsn, bin_dir, "select version_num from alembic_version") == "a3f7c2e9b1d4"
+    assert run_psql(dsn, bin_dir, "select version_num from alembic_version") == "f64528a1b69f"
     assert (_digest(dsn, bin_dir), run_psql(dsn, bin_dir, receipt)) == before
 
 

@@ -510,7 +510,7 @@ async def _pass_inventory_promotion(ctx: PostPassContext) -> None:
     a run holding the lock, or admitted fewer rows than qualified."""
     # Only after a classifier change: otherwise every row's cost is spent every run.
     reclassified = await reclassify_inventory_if_changed(ctx.session)
-    result = await promote_locked(ctx.session)
+    result = await promote_locked(ctx.session, include_picks=True)
     ctx.touch(result.job_ids)
     ctx.results["inventory"] = {
         "reclassified": reclassified, "promoted": result.promoted, "pending": result.pending,
