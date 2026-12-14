@@ -37,7 +37,7 @@ async function installRounds(page: Page, start: ApplicationInterview[]) {
     json: applicationDetailFixture({ application: CARD, interviews: rounds }),
   }));
   await mockGet(page, "/api/applications/505/activity", (route) => route.fulfill({ json: { items: [] } }));
-  await mockGet(page, /\/api\/jobs\/505$/, (route) => route.fulfill({ json: jobDetailFixture({
+  await mockGet(page, "/api/jobs/505", (route) => route.fulfill({ json: jobDetailFixture({
     id: 505, company: CARD.company, title: CARD.title, is_favorite: true,
     requirements: { state: "ready", extractor_version: "1", skills: [python], qualifications: [], required_years: null },
     pursuit: {

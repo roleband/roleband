@@ -1,6 +1,5 @@
-import { Link } from "react-router-dom";
 import type { ApplicationCard, ApplicationInterview } from "../../api";
-import { Button, Content, ExternalLink, Icon } from "../../ui";
+import { Button, Content, ExternalLink, Icon, RouterLink } from "../../ui";
 import {
   applicationsInterviewAdd,
   applicationsInterviewEditLabel,
@@ -123,7 +122,7 @@ function Checklist({ interview, items, onPrepared }: {
             <Icon name="check" size={12} />
           </Button>
           {item.to
-            ? <Link to={item.to} className="app-ws-prep-words">{item.text}</Link>
+            ? <RouterLink variant="link" to={item.to} className="app-ws-prep-words">{item.text}</RouterLink>
             : <span className="app-ws-prep-words">{item.text}</span>}
         </li>
       ))}

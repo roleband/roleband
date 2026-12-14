@@ -37,8 +37,9 @@ calendar file, History, the CLI) assumed a date.
 ## Consequences
 
 - The order a person sees is the order they built, and a reschedule cannot
-  reorder a loop. There is no way yet to move a round to another place; one
-  added out of order is deleted and added again.
+  reorder a loop. There is no way yet to move a round to another place: a new
+  round always goes last, so putting a round earlier means deleting the rounds
+  after that place and adding them again in order.
 - The checklist follows the role as it is: a skill the posting no longer asks
   for stays visible on a round that ticked it, named from its slug, and a comp
   band the role no longer shows is not listed. Agents read what was ticked,
