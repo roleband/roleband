@@ -57,7 +57,7 @@ describe("FunnelPanel", () => {
     );
     // An ending has no time in it and nothing ends from it.
     expect(row("rejected").getAllByRole("cell").map((c) => c.textContent)).toEqual(["1", "1", "", ""]);
-    expect(screen.getByRole("columnheader", { name: msg("insights-funnel-endings") })).toBeInTheDocument();
+    expect(screen.getByRole("rowheader", { name: msg("insights-funnel-endings") })).toBeInTheDocument();
   });
 
   it("splits the applications into open and ended", async () => {

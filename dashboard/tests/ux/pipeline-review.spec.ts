@@ -10,15 +10,13 @@ import { installEveryRoute } from "./routesHarness";
    its application over the view. Both read decision 0054's record; the
    backend's tests hold the counts, these the screens. */
 
-/* Each stage the funnel lists, in its order, with the name its row shows. */
+/* The name of each stage the funnel lists, in its order. */
 const STAGES = [
-  ["saved", "taxonomy-stage-saved"], ["researching", "taxonomy-stage-researching"],
-  ["networking", "taxonomy-stage-networking"], ["applied", "taxonomy-stage-applied"],
-  ["interviewing", "taxonomy-stage-interviewing"], ["offer", "taxonomy-stage-offer"],
-  ["accepted", "taxonomy-stage-accepted"], ["declined", "taxonomy-stage-declined"],
-  ["withdrawn", "taxonomy-stage-withdrawn"], ["rejected", "taxonomy-stage-rejected"],
-  ["role_closed", "taxonomy-stage-role-closed"],
-] as const;
+  msg("taxonomy-stage-saved"), msg("taxonomy-stage-researching"), msg("taxonomy-stage-networking"),
+  msg("taxonomy-stage-applied"), msg("taxonomy-stage-interviewing"), msg("taxonomy-stage-offer"),
+  msg("taxonomy-stage-accepted"), msg("taxonomy-stage-declined"), msg("taxonomy-stage-withdrawn"),
+  msg("taxonomy-stage-rejected"), msg("taxonomy-stage-role-closed"),
+];
 
 const FUNNEL = funnelFixture(3, {
   saved: { reached: 3, here_now: 0, time_in_stage: { median_days: 1.5, measured: 3 } },
@@ -47,7 +45,8 @@ test("the funnel lists every stage, keeps the one nobody reached at zero, and sa
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(msg("insights-funnel-applications", { count: 3 }));
   const table = page.getByRole("table");
   await expect(table.locator("tr[data-stage]")).toHaveCount(STAGES.length);
-  await expect(table.getByRole("rowheader")).toHaveText(STAGES.map(([, name]) => msg(name)));
+  await expect(table.locator("tr[data-stage]").getByRole("rowheader")).toHaveText(STAGES);
+  await expect(table.getByRole("rowheader", { name: msg("insights-funnel-endings") })).toBeVisible();
 
   // Networking: no application went there, and the row says so in place.
   const networking = row(page, "networking");
