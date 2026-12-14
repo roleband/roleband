@@ -374,9 +374,10 @@ read as typed and shown.
 
 ### The offer
 
-The person's offer and their private-company valuations are kept in the local
-database, in `app_settings` (`user_profile/offer.py`): one row for the offer, one
-for the valuations keyed by company slug, each with the time it was saved.
+The calculator's offer is the person's one offer attached to no application,
+a row of `pursuit_offers`; their private-company valuations are one
+`app_settings` row keyed by company slug, which every offer at that company
+reads (`user_profile/offer.py`). Each keeps the time it was saved.
 `GET /api/profile/offer` reads both; `PUT` and `DELETE /api/profile/offer` keep
 or forget the offer, and `PUT` and `DELETE /api/profile/offer/valuations/{company}`
 one company's valuation. Forgetting the offer keeps the valuations. The API
@@ -389,6 +390,49 @@ anything about an offer, not even that one was saved. With agent access on, the
 person's assistant reads both through `offer.get`, unless the person keeps the
 offer from assistants ([0019](decisions/0019-assistants-read-the-offer.md)). Why the
 database and not the browser: `docs/decisions/0003-offer-in-local-database.md`.
+
+### An application's offer
+
+An application keeps one offer of its own, a row of `pursuit_offers` with the
+calculator's terms, a currency, a start date, the deadline and the person's
+negotiation notes ([0052](decisions/0052-an-offer-belongs-to-its-application.md)).
+`GET /api/offers` lists every offer kept, each with its comparison;
+`PUT`, `PATCH` and `DELETE /api/jobs/{job_id}/pursuit/offer` record, change and
+forget one, and `POST .../offer/attach` makes the calculator's offer the
+application's. Every write names the revision it read and is refused with
+`offer-moved` when the offer changed since. None of these routes is a usage
+action.
+
+`user_profile/offer_compare.compare_offer` reads an offer against its role; the
+Pipeline reads it through `GET /api/offers`, and any other reader of an offer's
+comparison calls the same function. The assistant's `offer.get` does not
+compare: it reads the Stock tab's offer and the valuations. The offer is
+taken by the year in its own currency: base, target bonus, a year of the grant
+on average over the schedule's years (valued as the calculator values it today,
+a private grant by the company's kept valuation, a schedule adding to more than
+the grant vesting it once; a kept valuation's prices are dollars, so shares in
+another currency take only a price typed with the offer) and their sum, `total`, read only when the base, the
+bonus and the grant are each given (a 0 typed for the bonus or the grant is
+none, a blank one is not given); the sign-on is a one-off and in no total. Two kinds of evidence stand beside it,
+each compared on its own and never combined:
+
+| Evidence | What it is | Compared with | Not compared, and said so |
+|---|---|---|---|
+| `stated` | the band the posting states, as Job detail reads it | the offer's base, or its total for a band of total pay | not read yet, none stated, another currency, a rate by the hour or the month, a band of no stated basis |
+| `estimated` | the shown source's estimate for the role's level, company and place | the offer's base against an estimated base, its total against an estimated total | no estimate, a level that is a guess (`UNPLACED_BASES`), another currency |
+
+An offer missing the figure a comparison reads is `offer_figure_missing`, never
+zero, and a grant that cannot be valued (no price, strike, valuation or share
+count) leaves the total out and names what it lacks. A stated band with one
+edge has no middle: the offer is placed only past that edge, and otherwise not
+placed. Each piece of evidence
+carries `ref` (`job:<id>:stated`, `job:<id>:estimate:<source>`), so a note can
+name the figure it cites.
+
+The deadline is a reminder filed with the pursuit reminders
+(`notifications/offer_expiry.py`): it rings from `NOTICE`, three days, before
+`expires_at`, and on past it, until the application ends or the offer is
+removed. A changed deadline replaces its reminder, so it rings unread again.
 
 ## A role list's Base column
 
@@ -556,6 +600,7 @@ Staff and Principal: blueprint checks `offer_policy` and `pay_reference` in
 | The heuristic split, where nothing is measured | `analytics/comp_split.py` (`_EQUITY_PCT_BY_BAND`, `BONUS_PCT`, `heuristic_ratios`) |
 | What the offer calculator fills in for a company | `analytics/stock_trajectory.build_offer_terms`, `GET /api/statistics/offer-terms`; the arithmetic in `dashboard/src/features/statistics/offerModel.ts` |
 | Where the person's offer and valuations are kept | `user_profile/offer.py`, `/api/profile/offer` |
+| How an offer is read against its role's pay | `user_profile/offer_compare.py`, `/api/offers` |
 | Stated pay against the user's pay floor | `analytics/pay_floor.floor_check` |
 | Each company's posted range and estimate at one level | `analytics/pay_table.py`, `GET /api/statistics/pay-table` |
 | The equity facts a company itself states | `levels/pay.stated_equity` |

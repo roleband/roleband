@@ -14,6 +14,7 @@ import {
   applicationsWsMoveUp,
   applicationsWsNext,
 } from "../../copy/gen/applications";
+import { offersBlock, offersBlockAbout } from "../../copy/gen/offers";
 import { ReorderMenu, type DragItemProps } from "./useReorder";
 import type { WorkspaceSection } from "./workspaceSections";
 
@@ -22,6 +23,7 @@ export const SECTION_LABEL: Record<WorkspaceSection, () => string> = {
   next: applicationsWsNext,
   notes: applicationsNotesTitle,
   activity: applicationsFeedTitle,
+  offer: offersBlock,
 };
 
 /** What each block holds, said where a hidden one is offered back. */
@@ -30,6 +32,7 @@ export const SECTION_ABOUT: Record<WorkspaceSection, () => string> = {
   next: applicationsWsAboutNext,
   notes: applicationsWsAboutNotes,
   activity: applicationsWsAboutActivity,
+  offer: offersBlockAbout,
 };
 
 /** What a block needs of the Workspace to move and hide. */

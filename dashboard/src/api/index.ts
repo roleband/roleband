@@ -23,6 +23,7 @@ import { skillsApi } from "./skills";
 import { lineageApi } from "./lineage";
 import { companiesApi } from "./companies";
 import { notificationsApi } from "./notifications";
+import { offersApi } from "./offers";
 import { scopeApi } from "./scope";
 import { intelligenceApi } from "./intelligence";
 import { profileApi } from "./profile";
@@ -42,6 +43,7 @@ export const api = {
   ...lineageApi,
   ...companiesApi,
   ...notificationsApi,
+  ...offersApi,
   ...scopeApi,
   ...intelligenceApi,
   ...profileApi,
@@ -137,6 +139,7 @@ export type {
   StepUpdate,
   StepWrite,
 } from "./applications";
+export type { KeptOffer, OfferComparison, OfferMeasure, OfferUpdate, OfferWrite } from "./offers";
 export type {
   OfferAnswers, OfferDraft, OfferStep, ValuationDraft,
   PayFloor, ProfileSuggestion, ProfileSuggestionBasis, PursuitInfo, PursuitListItem, PursuitStage,

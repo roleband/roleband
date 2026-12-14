@@ -1,5 +1,10 @@
 # 0003: The person's offer is kept in the local database
 
+[Decision 0052](0052-an-offer-belongs-to-its-application.md) replaces the one
+offer row below: offers are kept per application in `pursuit_offers`, and the
+Stock tab's calculator keeps one attached to none. The valuations and the rest
+of this record stand.
+
 ## Context
 
 The Stock tab takes the person's own job offer and the valuations they give

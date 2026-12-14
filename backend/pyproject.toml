@@ -268,6 +268,9 @@ files = [
     "tracker/enrich/level_pay.py",
     "tracker/enrich/builtin_pay.py",
     "tracker/enrich/estimated_pay.py",
+    # An offer read against its role's stated and estimated pay
+    "tracker/enrich/shown_estimate.py",
+    "tracker/user_profile/offer_compare.py",
     "tracker/analytics/comp_market.py",
     "tracker/analytics/level_evaluation.py",
     "tracker/analytics/signature_refresh.py",
