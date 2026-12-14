@@ -4,8 +4,10 @@ the real routes on real Postgres.
 The first move into Researching or Networking adds one undated step of kind
 `tailor_cv`, once per role, unless the person switched it off on the
 Preferences page. A CV the person gives the role ticks that step; a move to
-Applied ticks it, and the person's move that applies marks the CV sent. The file lives in its own folder,
-only for this account, and is read back and discarded by id under its role.
+Applied ticks it, and the person's move that applies sends the CV. The file
+lives in its own folder, only for this account, and is read back and
+discarded by id under its role. `test_role_documents_db.py` holds the cover
+letter and the copies each application sent.
 """
 
 from __future__ import annotations
@@ -23,7 +25,7 @@ import pytest_asyncio
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from tracker.agents import role_cv
+from tracker.agents import role_documents
 from tracker.agents.pursuits import TAILOR_CV_WORDS
 from tracker.db.models import Job, Pursuit, PursuitDocument, PursuitEvent, PursuitStep
 from tracker.platform.stored_files import unlink_unless_committed, write_new
@@ -50,7 +52,7 @@ async def roles(db_session) -> tuple[int, int]:
 @pytest.fixture
 def folder(tmp_path, monkeypatch) -> Path:
     where = tmp_path / "role-documents"
-    monkeypatch.setattr(role_cv, "role_documents_dir", lambda: where)
+    monkeypatch.setattr(role_documents, "role_documents_dir", lambda: where)
     return where
 
 
@@ -71,9 +73,24 @@ async def _open_steps(api_client, job_id: int) -> list[dict]:
 
 async def _attach(api_client, job_id: int, content: bytes = PDF, filename: str = "My CV.pdf"):
     return await api_client.post(
-        f"/api/jobs/{job_id}/pursuit/cv",
-        json={"filename": filename, "content_base64": base64.b64encode(content).decode()},
+        f"/api/jobs/{job_id}/pursuit/documents",
+        json={"kind": "cv", "filename": filename, "content_base64": base64.b64encode(content).decode()},
     )
+
+
+def _draft(answer: dict) -> dict | None:
+    """The role's CV draft in a documents answer or a detail."""
+    documents = answer["documents"]
+    return next((d for d in documents["drafts"] if d["kind"] == "cv"), None)
+
+
+def _sent_cv(detail: dict) -> tuple[str, dict] | None:
+    """The latest application's sent day and its CV."""
+    for submission in detail["documents"]["submissions"]:
+        for copy in submission["documents"]:
+            if copy["kind"] == "cv":
+                return submission["sent_at"], copy
+    return None
 
 
 async def _switch(api_client, on: bool) -> None:
@@ -191,15 +208,16 @@ async def test_a_cv_you_made_is_kept_for_this_account_and_ticks_the_step(api_cli
     response = await _attach(api_client, job, filename="../../Jane Doe CV.PDF")
 
     assert response.status_code == 200, response.text
-    cv = response.json()["cv"]
-    assert cv["filename"] == "Jane Doe CV.PDF"
-    assert cv["media_type"] == "application/pdf" and cv["size_bytes"] == len(PDF) and cv["sent_at"] is None
+    cv = _draft(response.json())
+    assert cv is not None and cv["filename"] == "Jane Doe CV.PDF" and cv["kind"] == "cv"
+    assert cv["media_type"] == "application/pdf" and cv["size_bytes"] == len(PDF)
+    assert response.json()["documents"]["submissions"] == []
     files = list(folder.iterdir())
     assert len(files) == 1 and files[0].read_bytes() == PDF and files[0].suffix == ".pdf"
     if sys.platform != "win32":  # Windows has no POSIX file modes.
         assert stat.S_IMODE(files[0].stat().st_mode) == 0o600
     detail = await _detail(api_client, job)
-    assert detail["cv"] == cv
+    assert detail["documents"] == {"drafts": [cv], "submissions": []}
     assert detail["application"]["steps"] == []
     assert [s["kind"] for s in detail["done_steps"]] == ["tailor_cv"]
 
@@ -208,41 +226,41 @@ async def test_the_file_reads_back_under_its_role_only(api_client, db_session, r
     job, other = roles
     await _move(api_client, job, "researching")
     await _move(api_client, other, "researching")
-    cv_id = (await _attach(api_client, job)).json()["cv"]["id"]
+    cv_id = _draft((await _attach(api_client, job)).json())["id"]
 
-    response = await api_client.get(f"/api/jobs/{job}/pursuit/cv/{cv_id}")
+    response = await api_client.get(f"/api/jobs/{job}/pursuit/documents/{cv_id}")
 
     assert response.status_code == 200
     assert response.content == PDF
     assert response.headers["content-type"].startswith("application/pdf")
     assert response.headers["cache-control"] == "no-store"
     assert response.headers["x-content-type-options"] == "nosniff"
-    elsewhere = await api_client.get(f"/api/jobs/{other}/pursuit/cv/{cv_id}")
-    assert elsewhere.status_code == 404 and elsewhere.json()["detail"]["code"] == "cv-not-found"
+    elsewhere = await api_client.get(f"/api/jobs/{other}/pursuit/documents/{cv_id}")
+    assert elsewhere.status_code == 404 and elsewhere.json()["detail"]["code"] == "document-not-found"
 
 
-async def test_a_role_keeps_one_cv_until_it_is_discarded(api_client, db_session, roles, folder):
+async def test_a_role_keeps_one_cv_draft_unless_the_new_one_names_it(api_client, db_session, roles, folder):
     job, _ = roles
     await _move(api_client, job, "researching")
-    first = (await _attach(api_client, job)).json()["cv"]["id"]
+    first = _draft((await _attach(api_client, job)).json())["id"]
 
     second = await _attach(api_client, job, b"another", "Other.txt")
-    assert second.status_code == 409 and second.json()["detail"]["code"] == "cv-held"
+    assert second.status_code == 409 and second.json()["detail"]["code"] == "document-held"
     assert len(list(folder.iterdir())) == 1
 
-    gone = await api_client.delete(f"/api/jobs/{job}/pursuit/cv/{first}")
-    assert gone.status_code == 200
+    gone = await api_client.delete(f"/api/jobs/{job}/pursuit/documents/{first}")
+    assert gone.status_code == 200 and gone.json()["documents"]["drafts"] == []
     assert list(folder.iterdir()) == []
     detail = await _detail(api_client, job)
-    assert detail["cv"] is None
+    assert detail["documents"] == {"drafts": [], "submissions": []}
     # The step it ticked stays ticked.
     assert detail["application"]["steps"] == [] and len(detail["done_steps"]) == 1
-    again = await api_client.get(f"/api/jobs/{job}/pursuit/cv/{first}")
+    again = await api_client.get(f"/api/jobs/{job}/pursuit/documents/{first}")
     assert again.status_code == 404
 
     # A file's extension is read whatever its case.
     third = await _attach(api_client, job, b"# Jane\n", "cv.MD")
-    assert third.status_code == 200 and third.json()["cv"]["media_type"] == "text/markdown"
+    assert third.status_code == 200 and _draft(third.json())["media_type"] == "text/markdown"
 
 
 @pytest.mark.parametrize(
@@ -251,7 +269,7 @@ async def test_a_role_keeps_one_cv_until_it_is_discarded(api_client, db_session,
         ("cv.html", b"<p>hi</p>", "unsupported_type"),
         ("cv", b"text", "unsupported_type"),
         ("cv.pdf", b"", None),
-        ("cv.pdf", b"x" * (role_cv.MAX_DOCUMENT_BYTES + 1), "too_large"),
+        ("cv.pdf", b"x" * (role_documents.MAX_DOCUMENT_BYTES + 1), "too_large"),
     ],
 )
 async def test_a_file_it_does_not_keep_is_refused_and_leaves_nothing(
@@ -265,10 +283,10 @@ async def test_a_file_it_does_not_keep_is_refused_and_leaves_nothing(
     # An empty file never reaches the store: the request needs some content.
     assert response.status_code == 422, response.text
     if reason is not None:
-        assert response.json()["detail"]["code"] == "cv-refused"
+        assert response.json()["detail"]["code"] == "document-refused"
         assert response.json()["detail"]["params"]["reason"] == reason
     assert not folder.exists() or list(folder.iterdir()) == []
-    assert (await _detail(api_client, job))["cv"] is None
+    assert (await _detail(api_client, job))["documents"] == {"drafts": [], "submissions": []}
     assert [s["kind"] for s in await _open_steps(api_client, job)] == ["tailor_cv"]
 
 
@@ -277,7 +295,8 @@ async def test_text_that_is_not_base64_is_refused(api_client, db_session, roles,
     await _move(api_client, job, "researching")
 
     response = await api_client.post(
-        f"/api/jobs/{job}/pursuit/cv", json={"filename": "cv.pdf", "content_base64": "not base64!"}
+        f"/api/jobs/{job}/pursuit/documents",
+        json={"kind": "cv", "filename": "cv.pdf", "content_base64": "not base64!"},
     )
 
     assert response.status_code == 422
@@ -290,21 +309,25 @@ async def test_a_role_not_in_the_pipeline_takes_no_cv(api_client, db_session, ro
     response = await _attach(api_client, job)
 
     assert response.status_code == 404
+    assert response.json()["detail"]["code"] == "application-not-found"
     assert not folder.exists()
 
 
-async def test_applying_marks_the_cv_sent(api_client, db_session, roles, folder):
+async def test_applying_sends_the_cv(api_client, db_session, roles, folder):
     job, _ = roles
     await _move(api_client, job, "researching")
-    await _attach(api_client, job)
+    cv = _draft((await _attach(api_client, job)).json())
 
     await _move(api_client, job, "applied")
 
-    sent = (await _detail(api_client, job))["cv"]["sent_at"]
-    assert sent is not None
-    # A later move keeps the day it was sent.
+    detail = await _detail(api_client, job)
+    assert detail["documents"]["drafts"] == []
+    sent_at, copy = _sent_cv(detail)
+    assert copy == cv, "the draft itself is the copy that went"
+    # A later move keeps the day it was sent, and sends nothing more.
     await _move(api_client, job, "interviewing")
-    assert (await _detail(api_client, job))["cv"]["sent_at"] == sent
+    later = await _detail(api_client, job)
+    assert _sent_cv(later) == (sent_at, cv) and len(later["documents"]["submissions"]) == 1
 
 
 async def test_a_write_that_rolls_back_leaves_no_file(db_session, roles, folder):
@@ -313,9 +336,9 @@ async def test_a_write_that_rolls_back_leaves_no_file(db_session, roles, folder)
 
     await upsert_pursuit(db_session, job, PursuitUpdate(stage="researching"), actor="user")
     await db_session.commit()
-    payload = role_cv.CvWrite(filename="cv.pdf", content_base64=base64.b64encode(PDF).decode())
+    payload = role_documents.DocumentWrite(kind="cv", filename="cv.pdf", content_base64=base64.b64encode(PDF).decode())
 
-    await role_cv.attach_cv(db_session, job, payload, now=NOW)
+    await role_documents.attach_document(db_session, job, payload, now=NOW)
     assert len(list(folder.iterdir())) == 1
     await db_session.rollback()
 
@@ -354,23 +377,24 @@ async def test_a_role_applied_to_before_it_was_prepared_never_gets_the_step(api_
     assert [s for s in await _open_steps(api_client, job) if s["kind"] == "tailor_cv"] == []
 
 
-async def test_only_the_persons_move_that_applies_marks_the_cv_sent(api_client, db_session, roles, folder):
+async def test_only_the_persons_move_that_applies_sends_the_cv(api_client, db_session, roles, folder):
     late, returned = roles
     # Kept after applying, the CV is not said to have gone, nor by a later move.
     await _move(api_client, late, "researching")
     await _move(api_client, late, "applied")
     response = await _attach(api_client, late)
     assert response.status_code == 200
-    assert response.json()["cv"]["sent_at"] is None
+    assert response.json()["documents"]["submissions"] == []
     await _move(api_client, late, "interviewing")
-    assert (await _detail(api_client, late))["cv"]["sent_at"] is None
+    detail = await _detail(api_client, late)
+    assert _draft(detail) is not None and detail["documents"]["submissions"] == []
 
     # Coming back from an ending is not applying.
     await _move(api_client, returned, "researching")
     assert (await _attach(api_client, returned)).status_code == 200
     await _move(api_client, returned, "withdrawn")
     await _move(api_client, returned, "applied")
-    assert (await _detail(api_client, returned))["cv"]["sent_at"] is None
+    assert (await _detail(api_client, returned))["documents"]["submissions"] == []
 
 
 async def test_an_assistants_move_to_applied_ticks_the_step_and_leaves_the_cv_unsent(
@@ -388,7 +412,8 @@ async def test_an_assistants_move_to_applied_ticks_the_step_and_leaves_the_cv_un
     await db_session.commit()
 
     # Whether the CV went is the person's to say: the CV is theirs alone.
-    assert (await _detail(api_client, with_cv))["cv"]["sent_at"] is None
+    detail = await _detail(api_client, with_cv)
+    assert _draft(detail) is not None and detail["documents"]["submissions"] == []
     assert await _open_steps(api_client, with_step) == []
     assert [s["kind"] for s in (await _detail(api_client, with_step))["done_steps"]] == ["tailor_cv"]
 
@@ -435,37 +460,41 @@ async def test_the_upgrade_puts_a_role_applied_to_already_past_the_step(api_clie
     assert kinds == {jobs[0].id: [], jobs[1].id: [], jobs[2].id: ["tailor_cv"], jobs[3].id: ["tailor_cv"]}
 
 
-async def _mark(api_client, job_id: int, cv_id: int, sent: bool):
-    return await api_client.patch(f"/api/jobs/{job_id}/pursuit/cv/{cv_id}", json={"sent": sent})
+async def _send(api_client, job_id: int):
+    return await api_client.post(f"/api/jobs/{job_id}/pursuit/submissions")
+
+
+async def _take_back(api_client, job_id: int, submission_id: int):
+    return await api_client.delete(f"/api/jobs/{job_id}/pursuit/submissions/{submission_id}")
 
 
 async def test_the_person_marks_a_cv_sent_and_takes_it_back(api_client, db_session, roles, folder):
     job, other = roles
     await _move(api_client, job, "researching")
     await _move(api_client, job, "applied")
-    cv = (await _attach(api_client, job)).json()["cv"]
-    assert cv["sent_at"] is None
+    cv = _draft((await _attach(api_client, job)).json())
 
-    marked = await _mark(api_client, job, cv["id"], True)
+    marked = await _send(api_client, job)
     assert marked.status_code == 200, marked.text
-    sent = marked.json()["cv"]["sent_at"]
-    assert sent is not None
-    assert (await _detail(api_client, job))["cv"]["sent_at"] == sent
-    # Said again, it keeps the day it went.
-    assert (await _mark(api_client, job, cv["id"], True)).json()["cv"]["sent_at"] == sent
+    documents = marked.json()["documents"]
+    assert documents["drafts"] == []
+    [submission] = documents["submissions"]
+    assert submission["documents"] == [cv] and submission["sent_at"] is not None
+    assert (await _detail(api_client, job))["documents"] == documents
+    # Said again with nothing left to send, nothing changes.
+    again = await _send(api_client, job)
+    assert again.status_code == 409 and again.json()["detail"]["code"] == "nothing-to-send"
+    assert (await _detail(api_client, job))["documents"] == documents
 
-    taken_back = await _mark(api_client, job, cv["id"], False)
-    assert taken_back.status_code == 200
-    assert taken_back.json()["cv"]["sent_at"] is None
-    assert (await _detail(api_client, job))["cv"]["sent_at"] is None
-    assert len(list(folder.iterdir())) == 1, "the file stays"
-
-    # Another role's route never reaches it, and the body says only whether it went.
+    # Another role's route never reaches it.
     await _move(api_client, other, "researching")
-    assert (await _mark(api_client, other, cv["id"], True)).status_code == 404
-    dated = await api_client.patch(f"/api/jobs/{job}/pursuit/cv/{cv['id']}", json={"sent": True, "sent_at": "2026-01-01"})
-    assert dated.status_code == 422
-    assert (await _detail(api_client, job))["cv"]["sent_at"] is None
+    elsewhere = await _take_back(api_client, other, submission["id"])
+    assert elsewhere.status_code == 404 and elsewhere.json()["detail"]["code"] == "submission-not-found"
+
+    taken_back = await _take_back(api_client, job, submission["id"])
+    assert taken_back.status_code == 200
+    assert taken_back.json()["documents"] == {"drafts": [cv], "submissions": []}
+    assert len(list(folder.iterdir())) == 1, "the file stays"
 
 
 async def test_a_day_keeps_the_step_the_engines_and_new_words_make_it_the_persons(
@@ -497,13 +526,13 @@ async def test_a_day_keeps_the_step_the_engines_and_new_words_make_it_the_person
 
 async def _history(api_client, job_id: int) -> list[dict]:
     """Each recorded change, oldest first: who made it, the stage it left the
-    role in, and what it did to the CV."""
+    role in, and what it did to the documents."""
     response = await api_client.get(f"/api/applications/{job_id}/activity")
     assert response.status_code == 200, response.text
     events = [item for item in response.json()["items"] if item["kind"] == "event"]
     return [
-        {"actor": e["actor"], "stage": e["to_stage"], "cv": e["cv"], "cv_changed": "cv" in e["changed"],
-         "step": (e["step"] or {}).get("action")}
+        {"actor": e["actor"], "stage": e["to_stage"], "documents": e["documents"],
+         "changed": "documents" in e["changed"], "step": (e["step"] or {}).get("action")}
         for e in reversed(events)
     ]
 
@@ -511,24 +540,27 @@ async def _history(api_client, job_id: int) -> list[dict]:
 async def test_history_tells_every_change_the_person_makes_to_the_cv(api_client, db_session, roles, folder):
     job, _ = roles
     await _move(api_client, job, "researching")
-    cv = (await _attach(api_client, job, filename="Acme CV.pdf")).json()["cv"]
+    cv = _draft((await _attach(api_client, job, filename="Acme CV.pdf")).json())
     await _move(api_client, job, "applied")
-    await _mark(api_client, job, cv["id"], False)
-    await _mark(api_client, job, cv["id"], True)
-    assert (await api_client.delete(f"/api/jobs/{job}/pursuit/cv/{cv['id']}")).status_code == 200
+    submission = (await _detail(api_client, job))["documents"]["submissions"][0]
+    await _take_back(api_client, job, submission["id"])
+    await _send(api_client, job)
+    await _take_back(api_client, job, (await _detail(api_client, job))["documents"]["submissions"][0]["id"])
+    assert (await api_client.delete(f"/api/jobs/{job}/pursuit/documents/{cv['id']}")).status_code == 200
 
-    named = {"filename": "Acme CV.pdf"}
+    def told(action: str) -> list[dict]:
+        return [{"kind": "cv", "action": action, "filename": "Acme CV.pdf"}]
+
     assert await _history(api_client, job) == [
-        {"actor": "user", "stage": "researching", "cv": None, "cv_changed": False, "step": "added"},
+        {"actor": "user", "stage": "researching", "documents": [], "changed": False, "step": "added"},
         # The CV and the step it ticks are one change, told once.
-        {"actor": "user", "stage": "researching", "cv": {"action": "added", **named}, "cv_changed": True,
-         "step": "done"},
-        # The move that applies tells the sent mark it set.
-        {"actor": "user", "stage": "applied", "cv": {"action": "sent", **named}, "cv_changed": True, "step": None},
-        {"actor": "user", "stage": "applied", "cv": {"action": "unsent", **named}, "cv_changed": True, "step": None},
-        {"actor": "user", "stage": "applied", "cv": {"action": "sent", **named}, "cv_changed": True, "step": None},
-        {"actor": "user", "stage": "applied", "cv": {"action": "discarded", **named}, "cv_changed": True,
-         "step": None},
+        {"actor": "user", "stage": "researching", "documents": told("added"), "changed": True, "step": "done"},
+        # The move that applies tells the send it made.
+        {"actor": "user", "stage": "applied", "documents": told("sent"), "changed": True, "step": None},
+        {"actor": "user", "stage": "applied", "documents": told("unsent"), "changed": True, "step": None},
+        {"actor": "user", "stage": "applied", "documents": told("sent"), "changed": True, "step": None},
+        {"actor": "user", "stage": "applied", "documents": told("unsent"), "changed": True, "step": None},
+        {"actor": "user", "stage": "applied", "documents": told("discarded"), "changed": True, "step": None},
     ]
 
 
@@ -538,26 +570,25 @@ async def test_history_records_no_cv_change_that_did_not_happen(api_client, db_s
     job, by_assistant = roles
     await _move(api_client, job, "researching")
     await _move(api_client, job, "applied")
-    cv = (await _attach(api_client, job)).json()["cv"]
+    cv = _draft((await _attach(api_client, job)).json())
     before = await _history(api_client, job)
 
-    # Taking back a mark it never had, opening the file, and saying it went twice change nothing.
-    await _mark(api_client, job, cv["id"], False)
-    assert (await api_client.get(f"/api/jobs/{job}/pursuit/cv/{cv['id']}")).status_code == 200
-    await _mark(api_client, job, cv["id"], True)
-    await _mark(api_client, job, cv["id"], True)
-    # A later move leaves the sent mark as it was, so it tells none.
+    # Opening the file, and sending twice, change nothing more than one send.
+    assert (await api_client.get(f"/api/jobs/{job}/pursuit/documents/{cv['id']}")).status_code == 200
+    await _send(api_client, job)
+    await _send(api_client, job)
+    # A later move leaves the send as it was, so it tells none.
     await _move(api_client, job, "interviewing")
     history = await _history(api_client, job)
     assert history[: len(before)] == before
-    assert [(e["stage"], e["cv"] and e["cv"]["action"]) for e in history[len(before):]] == [
-        ("applied", "sent"), ("interviewing", None),
+    assert [(e["stage"], [d["action"] for d in e["documents"]]) for e in history[len(before):]] == [
+        ("applied", ["sent"]), ("interviewing", []),
     ]
 
-    # An assistant's move leaves the CV unsent, and its event says nothing of the CV.
+    # An assistant's move leaves the CV unsent, and its event says nothing of it.
     await _move(api_client, by_assistant, "researching")
     await _attach(api_client, by_assistant)
     await upsert_pursuit(db_session, by_assistant, PursuitUpdate(stage="applied"), actor="agent")
     await db_session.commit()
     last = (await _history(api_client, by_assistant))[-1]
-    assert last == {"actor": "agent", "stage": "applied", "cv": None, "cv_changed": False, "step": None}
+    assert last == {"actor": "agent", "stage": "applied", "documents": [], "changed": False, "step": None}

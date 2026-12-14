@@ -397,6 +397,12 @@ applications-feed-cv-added = 已添加简历：{ $file }
 applications-feed-cv-sent = 简历已标记为已发送：{ $file }
 applications-feed-cv-unsent = 简历已标记为未发送：{ $file }
 applications-feed-cv-discarded = 已丢弃简历：{ $file }
+applications-feed-cv-replaced = 已替换简历：{ $file }
+applications-feed-letter-added = 已添加求职信：{ $file }
+applications-feed-letter-replaced = 已替换求职信：{ $file }
+applications-feed-letter-sent = 求职信已标记为已发送：{ $file }
+applications-feed-letter-unsent = 求职信已标记为未发送：{ $file }
+applications-feed-letter-discarded = 已丢弃求职信：{ $file }
 
 applications-feed-updated = 已更新
 
@@ -605,7 +611,9 @@ applications-comment-submit = 发表评论
 
 ## “定制你的简历”这一步，以及随职位保存的简历，位于侧栏“求职进展”下方
 applications-step-tailor-cv = 定制你的简历
-applications-cv-title = 简历
+applications-documents-title = 简历和求职信
+applications-cv-name = 简历
+applications-letter-name = 求职信
 applications-cv-add = 添加你自己做的简历
 applications-cv-empty = 拖入你的简历
 applications-cv-drop = 松开即可添加
@@ -615,7 +623,11 @@ applications-cv-download-label = 下载简历
 applications-cv-ready = 可以发送
 applications-cv-sent = { $day }已发送
 applications-cv-sent-with = 已随申请发出
-applications-cv-mark-sent = 标记为已发送
+applications-documents-mark-sent = { $held ->
+        [cv] 标记简历已发送
+        [letter] 标记求职信已发送
+       *[both] 标记两份已发送
+    }
 applications-cv-mark-sent-undo = 撤销
 applications-cv-discard-label = 丢弃简历
 applications-cv-discard-confirm = 永久丢弃这份简历？
@@ -628,3 +640,18 @@ applications-cv-add-failed = 无法添加简历。请重试。
 applications-cv-discard-failed = 无法丢弃简历。请重试。
 applications-cv-sent-failed = 无法将简历标记为已发送。请重试。
 applications-cv-unsent-failed = 无法撤销。请重试。
+applications-letter-add = 添加你自己写的求职信
+applications-letter-empty = 拖入你的求职信
+applications-letter-open = 打开求职信
+applications-letter-download-label = 下载求职信
+applications-letter-discard-label = 丢弃求职信
+applications-letter-discard-confirm = 永久丢弃这封求职信？
+applications-letter-close = 关闭求职信
+applications-letter-read-failed = 无法打开求职信
+applications-letter-download-failed = 无法下载求职信。请重试。
+applications-letter-add-failed = 无法添加求职信。请重试。
+applications-letter-discard-failed = 无法丢弃求职信。请重试。
+applications-document-replace = 替换
+applications-documents-new-version = 新版本
+applications-documents-earlier = 之前发送的
+applications-documents-sent-failed = 无法将它们标记为已发送。请重试。

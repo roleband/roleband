@@ -1,5 +1,5 @@
 import { useCallback, useRef } from "react";
-import { api, ApiError, type NotesVersion, type ActivityItem, type ApplicationCv, type ApplicationDetail, type ApplicationInterview, type ApplicationStep, type InterviewWrite } from "../../api";
+import { api, ApiError, type NotesVersion, type ActivityItem, type ApplicationDetail, type ApplicationDocument, type ApplicationDocuments, type ApplicationSubmission, type ApplicationInterview, type ApplicationStep, type DocumentKind, type InterviewWrite } from "../../api";
 import { errorText } from "../../api/errorText";
 import { useJobWorkspace } from "../../context/JobWorkspace";
 import { useAsyncResource, useRefetchOn } from "../../hooks/useAsyncResource";
@@ -9,9 +9,11 @@ import {
   applicationsCommentFailed,
   applicationsCvAddFailed,
   applicationsCvDiscardFailed,
-  applicationsCvSentFailed,
   applicationsCvUnsentFailed,
+  applicationsDocumentsSentFailed,
   applicationsInterviewDeleteFailed,
+  applicationsLetterAddFailed,
+  applicationsLetterDiscardFailed,
   applicationsUpnextDone,
   applicationsUpnextOutcomeSet,
 } from "../../copy/gen/applications";
@@ -47,16 +49,19 @@ export interface PostingWorkspaceActions {
   addInterview: (interview: InterviewWrite) => Promise<boolean>;
   saveInterview: (id: number, interview: InterviewWrite) => Promise<boolean>;
   deleteInterview: (id: number) => Promise<boolean>;
-  /** Keeps a CV the person chose with the role; a refusal says why. */
-  attachCv: (file: File) => Promise<boolean>;
-  /** Marks the CV sent with the application, or not, as the person says. */
-  markCvSent: (cv: ApplicationCv, sent: boolean) => Promise<boolean>;
-  discardCv: (cv: ApplicationCv) => Promise<boolean>;
+  /** Keeps a CV or letter the person chose as the role's draft of its kind,
+   *  in place of `replaces`; a refusal says why. */
+  keepDocument: (kind: DocumentKind, file: File, replaces: ApplicationDocument | null) => Promise<boolean>;
+  /** Marks the role's drafts sent with an application. */
+  sendDrafts: () => Promise<boolean>;
+  /** Takes a send back: its copies are the role's drafts again. */
+  takeBack: (submission: ApplicationSubmission) => Promise<boolean>;
+  discardDraft: (doc: ApplicationDocument) => Promise<boolean>;
 }
 
-/** The largest file the engine keeps as a CV; a larger one is refused here,
- *  before its bytes are read. */
-const MAX_CV_BYTES = 10 * 1024 * 1024;
+/** The largest file the engine keeps as a CV or letter; a larger one is
+ *  refused here, before its bytes are read. */
+const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 
 /** A file's bytes as base64, the API taking JSON bodies only. */
 function base64Of(file: File): Promise<string> {
@@ -271,16 +276,18 @@ export function usePostingWorkspace(
     [card],
   );
 
-  /** A comment or interview write, in order with the role's others; its
-   *  announcement reads the role again everywhere it shows. True when it
-   *  saved. An interview's form says a failure itself, so it is not told. */
+  /** A comment, interview or document write, in order with the role's
+   *  others; its announcement reads the role again everywhere it shows. True
+   *  when it saved. A refusal says why in the engine's words for it, and any
+   *  other failure in `failed`. An interview's form says a failure itself, so
+   *  it is not told. */
   const send = useCallback(
     async (call: (jobId: number) => Promise<unknown>, failed: string | null): Promise<boolean> => {
       if (!card) return false;
       try {
         await writeRole(card, () => call(card.job_id));
-      } catch {
-        if (failed) toast({ key: "applications", tone: "error", text: failed });
+      } catch (caught) {
+        if (failed) toast({ key: "applications", tone: "error", text: errorText(caught, failed) });
         return false;
       }
       return true;
@@ -312,51 +319,61 @@ export function usePostingWorkspace(
     [send],
   );
 
-  /** Paints the CV a CV write leaves the role with, as the engine answered it,
-   *  on the role the write was made on. The announcement reads the role again,
-   *  but a read that fails keeps the application last read, and the page
-   *  would show the CV as it was before the write. */
-  const paintCv = useCallback(
-    (jobId: number, cv: ApplicationCv | null) =>
-      paintDetail((current) => (current.application.job_id === jobId ? { ...current, cv } : current)),
+  /** Paints the documents a document write leaves the role with, as the
+   *  engine answered them, on the role the write was made on. The
+   *  announcement reads the role again, but a read that fails keeps the
+   *  application last read, and the page would show them as they were. */
+  const paintDocuments = useCallback(
+    (jobId: number, documents: ApplicationDocuments) =>
+      paintDetail((current) => (current.application.job_id === jobId ? { ...current, documents } : current)),
     [paintDetail],
   );
-  /** The CV writes go in order with the role's others, and their announcement
-   *  reads the role again: the step a kept CV ticks with it. A refusal says
-   *  why, in the engine's words for it. */
-  const attachCv = useCallback(
-    async (file: File): Promise<boolean> => {
+  /** The document writes go in order with the role's others, and their
+   *  announcement reads the role again: the step a kept CV ticks with it. A
+   *  refusal says why, in the engine's words for it. */
+  const keepDocument = useCallback(
+    async (kind: DocumentKind, file: File, replaces: ApplicationDocument | null): Promise<boolean> => {
       if (!card) return false;
       try {
-        if (file.size > MAX_CV_BYTES) throw new ApiError("too large", 422, "cv-refused", { reason: "too_large" });
+        if (file.size > MAX_DOCUMENT_BYTES) {
+          throw new ApiError("too large", 422, "document-refused", { reason: "too_large" });
+        }
         const content_base64 = await base64Of(file);
         await writeRole(card, async () => {
-          const { cv } = await api.attachCv(card.job_id, { filename: file.name, content_base64 });
-          paintCv(card.job_id, cv);
+          const { documents } = await api.keepDocument(card.job_id, {
+            kind, filename: file.name, content_base64, replaces: replaces?.id ?? null,
+          });
+          paintDocuments(card.job_id, documents);
         });
       } catch (caught) {
-        toast({ key: "applications", tone: "error", text: errorText(caught, applicationsCvAddFailed()) });
+        const fallback = kind === "cv" ? applicationsCvAddFailed() : applicationsLetterAddFailed();
+        toast({ key: "applications", tone: "error", text: errorText(caught, fallback) });
         return false;
       }
       return true;
     },
-    [card, writeRole, toast, paintCv],
+    [card, writeRole, toast, paintDocuments],
   );
-  const markCvSent = useCallback(
-    (cv: ApplicationCv, sent: boolean) =>
+  const sendDrafts = useCallback(
+    () =>
       send(async (job) => {
-        const answer = await api.markCvSent(job, cv.id, sent);
-        paintCv(job, answer.cv);
-      }, sent ? applicationsCvSentFailed() : applicationsCvUnsentFailed()),
-    [send, paintCv],
+        paintDocuments(job, (await api.sendDrafts(job)).documents);
+      }, applicationsDocumentsSentFailed()),
+    [send, paintDocuments],
   );
-  const discardCv = useCallback(
-    (cv: ApplicationCv) =>
+  const takeBack = useCallback(
+    (submission: ApplicationSubmission) =>
       send(async (job) => {
-        await api.discardCv(job, cv.id);
-        paintCv(job, null);
-      }, applicationsCvDiscardFailed()),
-    [send, paintCv],
+        paintDocuments(job, (await api.takeBack(job, submission.id)).documents);
+      }, applicationsCvUnsentFailed()),
+    [send, paintDocuments],
+  );
+  const discardDraft = useCallback(
+    (doc: ApplicationDocument) =>
+      send(async (job) => {
+        paintDocuments(job, (await api.discardDraft(job, doc.id)).documents);
+      }, doc.kind === "cv" ? applicationsCvDiscardFailed() : applicationsLetterDiscardFailed()),
+    [send, paintDocuments],
   );
 
   return {
@@ -380,8 +397,9 @@ export function usePostingWorkspace(
     addInterview,
     saveInterview,
     deleteInterview,
-    attachCv,
-    markCvSent,
-    discardCv,
+    keepDocument,
+    sendDrafts,
+    takeBack,
+    discardDraft,
   };
 }

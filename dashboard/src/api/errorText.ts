@@ -71,9 +71,13 @@ import {
   errorNotesMoved,
   errorPicksScopeMoved,
   errorPicksScopeRefused,
-  errorCvNotFound,
-  errorCvRefused,
-  errorCvHeld,
+  errorDocumentNotFound,
+  errorSubmissionNotFound,
+  errorDocumentRefused,
+  errorDocumentHeld,
+  errorDocumentSent,
+  errorNothingToSend,
+  errorDraftHeld,
 } from "../copy/gen/errors";
 import { ApiError, type ErrorCode, type ErrorParams } from "./transport";
 
@@ -112,7 +116,8 @@ const BY_CODE: Record<ErrorCode, (params: ErrorParams) => string> = {
   "comment-not-found": () => errorCommentNotFound(),
   "interview-not-found": () => errorInterviewNotFound(),
   "step-not-found": () => errorStepNotFound(),
-  "cv-not-found": () => errorCvNotFound(),
+  "document-not-found": () => errorDocumentNotFound(),
+  "submission-not-found": () => errorSubmissionNotFound(),
   "plugin-not-found": () => errorPluginNotFound(),
   "plugin-not-runnable": () => errorPluginNotRunnable(),
   "plugin-running": () => errorPluginRunning(),
@@ -127,8 +132,11 @@ const BY_CODE: Record<ErrorCode, (params: ErrorParams) => string> = {
   "company-refused": () => errorCompanyRefused(),
   "consent-required": () => errorConsentRequired(),
   "scope-refused": () => errorScopeRefused(),
-  "cv-refused": (p) => errorCvRefused({ reason: typeof p.reason === "string" ? p.reason : "other" }),
-  "cv-held": () => errorCvHeld(),
+  "document-refused": (p) => errorDocumentRefused({ reason: typeof p.reason === "string" ? p.reason : "other" }),
+  "document-held": () => errorDocumentHeld(),
+  "document-sent": () => errorDocumentSent(),
+  "nothing-to-send": () => errorNothingToSend(),
+  "draft-held": () => errorDraftHeld(),
   "schedule-refused": () => errorScheduleRefused(),
   "scheduling-unavailable": (p) => {
     const named = names(p.companies);
