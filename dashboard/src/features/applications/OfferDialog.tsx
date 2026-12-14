@@ -1,0 +1,318 @@
+import { FormEvent, useEffect, useId, useRef, useState } from "react";
+import type { ApplicationCard, KeptOffer, OfferWrite } from "../../api";
+import { numberInput, parseNumber } from "../../copy/format";
+import { companyName } from "../../format";
+import { Button, Dialog, Select, Switch } from "../../ui";
+import "../../design/materials/register-material.css";
+import {
+  offersCancel,
+  offersCurrencyInvalid,
+  offersDayNone,
+  offersDialogEdit,
+  offersDialogFor,
+  offersDialogNew,
+  offersFieldBase,
+  offersFieldBonus,
+  offersFieldCurrency,
+  offersFieldExpires,
+  offersFieldGrant,
+  offersFieldListed,
+  offersFieldPrice,
+  offersFieldSignOnFirst,
+  offersFieldSignOnSecond,
+  offersFieldStart,
+  offersFieldStrike,
+  offersFieldUnit,
+  offersFieldVehicle,
+  offersFieldVesting,
+  offersFieldVestingYear,
+  offersFigureInvalid,
+  offersSave,
+  offersSaveFailed,
+  offersUnitMoney,
+  offersUnitShares,
+  offersVehicleOptions,
+  offersVehicleRsu,
+} from "../../copy/gen/offers";
+import { DueField } from "./DueField";
+import { dayKey, fromDayKey } from "./monthGrid";
+
+type Vehicle = "rsu" | "options";
+type Unit = "dollars" | "shares";
+const YEARS = [0, 1, 2, 3] as const;
+
+/** The form's fields, as typed: figures are text until the form is sent. */
+interface Fields {
+  currency: string;
+  base: string;
+  bonus: string;
+  signOn: [string, string];
+  vehicle: Vehicle;
+  unit: Unit;
+  grant: string;
+  strike: string;
+  price: string;
+  listed: boolean;
+  vesting: [string, string, string, string];
+  start: string;
+  expires: string;
+}
+
+const typed = (value: number | null | undefined): string => (value == null ? "" : numberInput(value));
+
+function fieldsOf(offer: KeptOffer | null): Fields {
+  const terms = offer?.terms;
+  const vesting = terms?.vesting ?? [];
+  return {
+    currency: offer?.currency ?? "USD",
+    base: typed(terms?.base),
+    bonus: typed(terms?.bonus_pct),
+    signOn: [typed(terms?.sign_on[0]), typed(terms?.sign_on[1])],
+    vehicle: terms?.vehicle ?? "rsu",
+    unit: terms?.grant_unit ?? "dollars",
+    grant: typed(terms?.grant),
+    strike: typed(terms?.strike),
+    price: typed(terms?.price),
+    listed: terms?.listed ?? true,
+    vesting: [typed(vesting[0]), typed(vesting[1]), typed(vesting[2]), typed(vesting[3])],
+    start: offer?.start_date ?? "",
+    expires: offer?.expires_at ? dayKey(new Date(offer.expires_at)) : "",
+  };
+}
+
+/** A typed figure: null when blank, NaN when it is not a number of 0 or more. */
+function figure(text: string): number | null {
+  if (!text.trim()) return null;
+  const value = parseNumber(text);
+  return Number.isFinite(value) && value >= 0 ? value : Number.NaN;
+}
+
+/** The last moment of a picked day, in the reader's own zone: an offer to be
+ *  decided by a day can still be decided on it. */
+function endOfDay(day: string): string {
+  const at = fromDayKey(day);
+  at.setHours(23, 59, 59, 0);
+  return at.toISOString();
+}
+
+/** The offer a form sends, or null while a field cannot be read. Exported for
+ *  the tests: what is sent is the contract. */
+export function offerFrom(fields: Fields, card: ApplicationCard, offer: KeptOffer | null): OfferWrite | null {
+  const numbers = {
+    base: figure(fields.base),
+    bonus: figure(fields.bonus),
+    first: figure(fields.signOn[0]),
+    second: figure(fields.signOn[1]),
+    grant: figure(fields.grant),
+    strike: fields.vehicle === "options" ? figure(fields.strike) : null,
+    price: figure(fields.price),
+  };
+  const vesting = fields.vesting.map(figure);
+  if ([...Object.values(numbers), ...vesting].some((value) => Number.isNaN(value))) return null;
+  if (!/^[A-Z]{3}$/.test(fields.currency.trim().toUpperCase())) return null;
+  // Trailing empty years are not part of the schedule; none at all is none.
+  let years = vesting.length;
+  while (years > 0 && vesting[years - 1] == null) years -= 1;
+  return {
+    revision: offer?.revision ?? 0,
+    terms: {
+      company: card.company,
+      listed: fields.listed,
+      base: numbers.base,
+      bonus_pct: numbers.bonus,
+      vehicle: fields.vehicle,
+      grant_unit: fields.unit,
+      grant: numbers.grant,
+      strike: numbers.strike,
+      price: numbers.price,
+      vesting: years ? vesting.slice(0, years) : null,
+      sign_on: [numbers.first, numbers.second],
+    },
+    currency: fields.currency.trim().toUpperCase(),
+    start_date: fields.start || null,
+    expires_at: fields.expires ? endOfDay(fields.expires) : null,
+    notes: offer?.notes ?? null,
+  };
+}
+
+export interface OfferDialogProps {
+  card: ApplicationCard;
+  /** The offer to change; null records a new one. */
+  offer: KeptOffer | null;
+  onCancel: () => void;
+  /** Saves the offer. The form closes when the caller takes it away, and on
+   *  `false` stays open with what was typed and says the save failed. */
+  onSubmit: (offer: OfferWrite) => Promise<boolean>;
+}
+
+/** The terms of an offer, in one form: the cash, the equity and the dates.
+ *  Every figure is optional; one left blank is not given, never zero. */
+export function OfferDialog({ card, offer, onCancel, onSubmit }: OfferDialogProps) {
+  const [now] = useState(() => new Date());
+  const [fields, setFields] = useState<Fields>(() => fieldsOf(offer));
+  const [tried, setTried] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const open = useRef(true);
+  useEffect(() => () => {
+    open.current = false;
+  }, []);
+  const ids = { start: useId(), expires: useId(), vesting: useId(), invalid: useId() };
+  const title = offer ? offersDialogEdit() : offersDialogNew();
+  const set = <K extends keyof Fields>(key: K, value: Fields[K]) => setFields((was) => ({ ...was, [key]: value }));
+
+  const bad = (text: string) => tried && Number.isNaN(figure(text));
+  const badCurrency = tried && !/^[A-Z]{3}$/.test(fields.currency.trim().toUpperCase());
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (saving) return;
+    setTried(true);
+    const write = offerFrom(fields, card, offer);
+    if (!write) return;
+    setSaving(true);
+    setFailed(false);
+    const saved = await onSubmit(write);
+    if (!open.current || saved) return;
+    setSaving(false);
+    setFailed(true);
+  };
+
+  const money = (key: "base" | "grant" | "price" | "strike" | "bonus", label: string) => (
+    <div className="app-interview-field app-offer-field">
+      <label htmlFor={`app-offer-${key}`}>{label}</label>
+      <input
+        id={`app-offer-${key}`}
+        inputMode="decimal"
+        value={fields[key]}
+        aria-invalid={bad(fields[key]) || undefined}
+        aria-describedby={bad(fields[key]) ? ids.invalid : undefined}
+        onChange={(event) => set(key, event.target.value)}
+      />
+    </div>
+  );
+
+  return (
+    <Dialog isOpen onClose={onCancel} label={title} width={560} className="app-overlay app-interview-dialog app-offer-dialog">
+      <form className="ledger-form app-interview-form" onSubmit={(event) => void submit(event)} noValidate>
+        <header className="app-interview-head">
+          <h3>{title}</h3>
+          <p className="app-interview-note">{offersDialogFor({ company: companyName(card.company), title: card.title })}</p>
+        </header>
+
+        <div className="app-interview-body app-offer-body">
+          <p id={ids.invalid} className="sr-only">{offersFigureInvalid()}</p>
+          <div className="app-offer-row">
+            <div className="app-interview-field app-offer-field app-offer-currency">
+              <label htmlFor="app-offer-currency">{offersFieldCurrency()}</label>
+              <input
+                id="app-offer-currency"
+                value={fields.currency}
+                maxLength={3}
+                autoCapitalize="characters"
+                aria-invalid={badCurrency || undefined}
+                onChange={(event) => set("currency", event.target.value)}
+              />
+              {badCurrency && <p className="app-interview-error" role="alert">{offersCurrencyInvalid()}</p>}
+            </div>
+            {money("base", offersFieldBase())}
+            {money("bonus", offersFieldBonus())}
+          </div>
+          <div className="app-offer-row">
+            {([0, 1] as const).map((year) => (
+              <div key={year} className="app-interview-field app-offer-field">
+                <label htmlFor={`app-offer-sign-on-${year}`}>{year === 0 ? offersFieldSignOnFirst() : offersFieldSignOnSecond()}</label>
+                <input
+                  id={`app-offer-sign-on-${year}`}
+                  inputMode="decimal"
+                  value={fields.signOn[year]}
+                  aria-invalid={bad(fields.signOn[year]) || undefined}
+                  onChange={(event) => {
+                    const signOn: [string, string] = [...fields.signOn];
+                    signOn[year] = event.target.value;
+                    set("signOn", signOn);
+                  }}
+                />
+              </div>
+            ))}
+          </div>
+
+          <div className="app-offer-row">
+            <div className="app-interview-field app-offer-field">
+              <label htmlFor="app-offer-vehicle">{offersFieldVehicle()}</label>
+              <Select
+                id="app-offer-vehicle"
+                label={offersFieldVehicle()}
+                value={fields.vehicle}
+                onChange={(value) => set("vehicle", value)}
+                options={[
+                  { value: "rsu", label: offersVehicleRsu() },
+                  { value: "options", label: offersVehicleOptions() },
+                ]}
+              />
+            </div>
+            <div className="app-interview-field app-offer-field">
+              <label htmlFor="app-offer-unit">{offersFieldUnit()}</label>
+              <Select
+                id="app-offer-unit"
+                label={offersFieldUnit()}
+                value={fields.unit}
+                onChange={(value) => set("unit", value)}
+                options={[
+                  { value: "dollars", label: offersUnitMoney() },
+                  { value: "shares", label: offersUnitShares() },
+                ]}
+              />
+            </div>
+            {money("grant", offersFieldGrant())}
+          </div>
+          <div className="app-offer-row">
+            {fields.vehicle === "options" && money("strike", offersFieldStrike())}
+            {(fields.unit === "shares" || fields.vehicle === "options") && money("price", offersFieldPrice())}
+            <Switch className="app-offer-listed" checked={fields.listed} onChange={(checked) => set("listed", checked)}>
+              {offersFieldListed()}
+            </Switch>
+          </div>
+          <fieldset className="app-offer-vesting" aria-describedby={ids.vesting}>
+            <legend id={ids.vesting} className="ledger-form-group-label">{offersFieldVesting()}</legend>
+            <div className="app-offer-row">
+              {YEARS.map((year) => (
+                <input
+                  key={year}
+                  inputMode="decimal"
+                  aria-label={offersFieldVestingYear({ year: year + 1 })}
+                  value={fields.vesting[year]}
+                  aria-invalid={bad(fields.vesting[year]) || undefined}
+                  onChange={(event) => {
+                    const vesting: Fields["vesting"] = [...fields.vesting];
+                    vesting[year] = event.target.value;
+                    set("vesting", vesting);
+                  }}
+                />
+              ))}
+            </div>
+          </fieldset>
+
+          <div className="app-offer-row app-offer-days">
+            <div className="app-offer-day">
+              <DueField id={ids.start} day={fields.start} onDay={(day) => set("start", day)} now={now}
+                        label={offersFieldStart()} none={offersDayNone()} />
+            </div>
+            <div className="app-offer-day">
+              <DueField id={ids.expires} day={fields.expires} onDay={(day) => set("expires", day)} now={now}
+                        label={offersFieldExpires()} none={offersDayNone()} />
+            </div>
+          </div>
+        </div>
+
+        <div className="app-interview-actions">
+          {failed && <p className="app-interview-failed" role="alert">{offersSaveFailed()}</p>}
+          <Button variant="ghost" onClick={onCancel}>{offersCancel()}</Button>
+          <Button variant="primary" type="submit" aria-disabled={saving || undefined} aria-busy={saving || undefined}>
+            {offersSave()}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}

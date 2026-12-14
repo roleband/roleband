@@ -25,6 +25,7 @@ from tracker.db.queries.companies import display_names
 from tracker.notifications import say as S
 from tracker.notifications.channels import deliver
 from tracker.notifications.events import ClassifiedNotif, _said
+from tracker.notifications.offer_expiry import reconcile_offer_expiry
 from tracker.notifications.render import company_namer
 from tracker.platform.locks import advisory_xact_lock
 
@@ -142,7 +143,8 @@ async def generate_pursuit_due_notifications(
     session: AsyncSession, *, names: dict[str, str] | None = None
 ) -> int:
     """Reconcile `pursuit_due` rows against the open steps now overdue, one row
-    per step (`source_type` "step").
+    per step (`source_type` "step"), and the offers near their deadline
+    (`offer_expiry`).
 
     Callers: every run's finalization, every pursuit write (`_write_pursuit`,
     in the write's transaction, so ending a pursuit retracts its
@@ -231,6 +233,7 @@ async def generate_pursuit_due_notifications(
             refresh=("title", "body", "meta"),
         )
         written += 1
+    written += await reconcile_offer_expiry(session, now, names)
     return written + await _reconcile_quiet(session, now, names)
 
 

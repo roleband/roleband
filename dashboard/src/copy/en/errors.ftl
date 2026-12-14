@@ -169,3 +169,9 @@ error-document-sent = That copy went with an application, so it stays as it was.
 error-nothing-to-send = There's no CV or letter waiting to be sent.
 # kind=error next=none note="Undo after Mark as sent, refused because a newer CV or letter of the same kind now waits to be sent"
 error-draft-held = A newer one is ready to send. Discard it first to undo.
+# kind=error next=none note="An offer write that started from an offer changed elsewhere meanwhile, by the person's assistant or another window; the page reads it again"
+error-offer-moved = This offer was changed elsewhere since it was opened.
+# kind=error next=none note="The Stock tab's offer given to a role that has an offer already"
+error-offer-held = This role has an offer already.
+# kind=error next=none note="The Stock tab's offer was asked for after it was removed"
+error-offer-not-found = The Stock tab holds no offer anymore.

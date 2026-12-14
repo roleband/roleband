@@ -1,0 +1,117 @@
+/* What the Offer block says about one offer: its figures, and each piece of
+ * evidence as the engine compared it (`user_profile/offer_compare.py`). Pure,
+ * so the wording each comparison status gets is unit-tested. The stated and
+ * the estimated evidence are read apart and never combined. */
+
+import type { KeptOffer, OfferComparison, OfferMeasure } from "../../api";
+import { companyName } from "../../format";
+import { fmtMoney } from "../../money";
+import { number } from "../../copy/format";
+import {
+  offersEquityMissing,
+  offersEstimatedCurrency,
+  offersEstimatedMissing,
+  offersEstimatedNone,
+  offersEstimatedUnplaced,
+  offersExpired,
+  offersExpiresIn,
+  offersMiddle,
+  offersNoRole,
+  offersPosition,
+  offersStatedBasis,
+  offersStatedCurrency,
+  offersStatedMissing,
+  offersStatedNone,
+  offersStatedNotRead,
+  offersStatedPeriod,
+  offersStockOffer,
+} from "../../copy/gen/offers";
+
+type Stated = OfferComparison["stated"];
+type Estimated = OfferComparison["estimated"];
+
+/** A figure in the offer's currency, or null for one it does not state. */
+export const offerMoney = (amount: number | null | undefined, currency: string): string | null =>
+  amount == null ? null : fmtMoney(amount, currency);
+
+/** The column head of an offer: its company, or the Stock tab's own. */
+export const offerName = (offer: KeptOffer): string =>
+  offer.role ? companyName(offer.role.company) : offersStockOffer();
+
+/** Why the stated band is not compared, or null when it is. */
+export function statedWhy(stated: Stated, offerCurrency: string): string | null {
+  switch (stated.status) {
+    case "compared":
+      return null;
+    case "no_role":
+      return offersNoRole();
+    case "not_read":
+      return offersStatedNotRead();
+    case "not_stated":
+      return offersStatedNone();
+    case "currency_differs":
+      return offersStatedCurrency({ currency: stated.currency ?? "", offer: offerCurrency });
+    case "period_differs":
+      return offersStatedPeriod();
+    case "basis_unclear":
+      return offersStatedBasis();
+    case "offer_figure_missing":
+      return offersStatedMissing({ figure: stated.basis === "total" ? "total" : "base" });
+  }
+}
+
+/** Why the estimate is not compared, or null when it is. */
+export function estimatedWhy(estimated: Estimated, offerCurrency: string): string | null {
+  switch (estimated.status) {
+    case "compared":
+      return null;
+    case "no_role":
+      return offersNoRole();
+    case "no_estimate":
+      return offersEstimatedNone();
+    case "level_unplaced":
+      return offersEstimatedUnplaced();
+    case "currency_differs":
+      return offersEstimatedCurrency({ currency: estimated.currency ?? "", offer: offerCurrency });
+    case "offer_figure_missing":
+      return offersEstimatedMissing();
+  }
+}
+
+/** A range in its own currency: "$150,000–$190,000", or its one end. */
+export function rangeText(measure: OfferMeasure, currency: string): string {
+  const low = offerMoney(measure.low, currency);
+  const high = offerMoney(measure.high, currency);
+  if (low && high && measure.low !== measure.high) return `${low}–${high}`;
+  return low ?? high ?? offerMoney(measure.middle, currency) ?? "";
+}
+
+/** Where the offer falls against a range and how far from its middle, or
+ *  null while it is not placed. */
+export function placement(measure: OfferMeasure, currency: string): string | null {
+  if (measure.position == null || measure.difference == null) return null;
+  const gap = Math.round(measure.difference);
+  const direction = gap > 0 ? "over" : gap < 0 ? "under" : "at";
+  return `${offersPosition({ position: measure.position })} · ${offersMiddle({
+    direction,
+    amount: fmtMoney(Math.abs(gap), currency),
+  })}`;
+}
+
+/** The equity line's note: what it lacks, or a stated percent of base. */
+export const equityMissing = (what: NonNullable<OfferComparison["offer"]>["equity_missing"]): string | null =>
+  what ? offersEquityMissing({ what }) : null;
+
+/** The bonus as a percent of base, as the person entered it. */
+export const bonusPct = (offer: KeptOffer): string | null =>
+  offer.terms?.bonus_pct == null ? null : number(offer.terms.bonus_pct, { maximumFractionDigits: 2 });
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** How long an offer has left, said as the bell says it: whole days, today,
+ *  or expired. */
+export function deadlineLeft(expiresAt: string, now: Date): string {
+  const left = new Date(expiresAt).getTime() - now.getTime();
+  if (left <= 0) return offersExpired();
+  return offersExpiresIn({ days: Math.floor(left / DAY) });
+}

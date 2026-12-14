@@ -482,6 +482,19 @@ notif-overdue = { $days }d overdue
 notif-follow-up-body = { $action }: { $title } ({ $stage })
 # kind=notification
 notif-no-next-action = No next step set
+# kind=notification note="An offer's deadline in the bell; $when is one of the next three"
+notif-offer-expires = Offer from { $company } · { $when }
+# kind=notification
+notif-offer-expires-soon = expires within a day
+# kind=notification
+notif-offer-expires-in = { $days ->
+    [one] expires in { $days } day
+   *[other] expires in { $days } days
+}
+# kind=notification
+notif-offer-expired = expired
+# kind=notification
+notif-offer-expires-body = { $title } ({ $stage }): accept, negotiate or ask for more time
 # kind=notification
 notif-gone-quiet = No news from { $company } in { $days } days
 # kind=notification

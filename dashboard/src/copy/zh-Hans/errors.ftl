@@ -82,6 +82,12 @@ error-comment-not-yours = 只能更改你自己的评论。
 error-application-under-way = 这个职位已在推进中，因此会继续保存。请改为将它标记为“已撤回”。
 error-notes-moved = 这些笔记在打开后已在别处被更改。
 
+error-offer-moved = 这份录用通知在打开后已在别处被更改。
+
+error-offer-held = 这个职位已经有一份录用通知。
+
+error-offer-not-found = 股权标签页已不再保存录用通知。
+
 error-scheduling-unavailable-unnamed = 这家公司的扫描已暂停或关闭。
 
 error-try-again = 请重试。

@@ -580,6 +580,14 @@ TABLE_OWNERS: dict[str, TableOwnership] = {
         writers=("tracker/agents/role_documents.py", "tracker/agents/pursuits.py"),
         readers=("tracker/agents/role_documents.py", "tracker/agents/applications.py"),
     ),
+    # An offer the person holds, kept with its application; the Stock tab's
+    # calculator keeps one with none. Only the person's own write removes one.
+    "pursuit_offers": TableOwnership(
+        claim="user",
+        lifecycle="authored",
+        writers=("tracker/user_profile/offer.py",),
+        readers=("tracker/user_profile/offer_compare.py", "tracker/notifications/offer_expiry.py"),
+    ),
     "pursuit_interviews": TableOwnership(
         claim="user",
         lifecycle="authored",

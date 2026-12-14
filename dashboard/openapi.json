@@ -1812,6 +1812,160 @@
     "title": "ApplicationInterviewResponse",
     "type": "object"
    },
+   "ApplicationOfferResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "offer": {
+      "$ref": "#/components/schemas/OfferView"
+     }
+    },
+    "required": [
+     "offer"
+    ],
+    "title": "ApplicationOfferResponse",
+    "type": "object"
+   },
+   "ApplicationOfferUpdate": {
+    "additionalProperties": false,
+    "properties": {
+     "currency": {
+      "anyOf": [
+       {
+        "pattern": "^[A-Z]{3}$",
+        "type": "string",
+        "x-text": "code"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Currency"
+     },
+     "expires_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expires At"
+     },
+     "notes": {
+      "anyOf": [
+       {
+        "maxLength": 20000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Notes",
+      "x-text": "content"
+     },
+     "revision": {
+      "description": "The offer's revision as it was read; 0 for an application with none.",
+      "minimum": 0.0,
+      "title": "Revision",
+      "type": "integer"
+     },
+     "start_date": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Start Date"
+     },
+     "terms": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/OfferInputs"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "revision"
+    ],
+    "title": "ApplicationOfferUpdate",
+    "type": "object"
+   },
+   "ApplicationOfferWrite": {
+    "additionalProperties": false,
+    "description": "`PUT`: the whole offer as the person has it now.",
+    "properties": {
+     "currency": {
+      "default": "USD",
+      "pattern": "^[A-Z]{3}$",
+      "title": "Currency",
+      "type": "string",
+      "x-text": "code"
+     },
+     "expires_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expires At"
+     },
+     "notes": {
+      "anyOf": [
+       {
+        "maxLength": 20000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Notes",
+      "x-text": "content"
+     },
+     "revision": {
+      "description": "The offer's revision as it was read; 0 for an application with none.",
+      "minimum": 0.0,
+      "title": "Revision",
+      "type": "integer"
+     },
+     "start_date": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Start Date"
+     },
+     "terms": {
+      "$ref": "#/components/schemas/OfferInputs"
+     }
+    },
+    "required": [
+     "revision",
+     "terms"
+    ],
+    "title": "ApplicationOfferWrite",
+    "type": "object"
+   },
    "ApplicationStep": {
     "additionalProperties": false,
     "description": "One next step the person owes.",
@@ -15032,7 +15186,10 @@
      "nothing-to-send",
      "draft-held",
      "application-under-way",
-     "notes-moved"
+     "notes-moved",
+     "offer-moved",
+     "offer-held",
+     "offer-not-found"
     ],
     "title": "ErrorCode",
     "type": "string"
@@ -15184,6 +15341,156 @@
      "as_of"
     ],
     "title": "EstimatedBase",
+    "type": "object"
+   },
+   "EstimatedEvidence": {
+    "additionalProperties": false,
+    "description": "The shown source's estimate for the role's level, company and place,\nand the offer against its base and its total.",
+    "properties": {
+     "as_of": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "As Of"
+     },
+     "base": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Measure"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "currency": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Currency",
+      "x-text": "code"
+     },
+     "level": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Level",
+      "x-text": "code"
+     },
+     "place": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Place",
+      "x-text": "code"
+     },
+     "provenance": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Provenance",
+      "x-text": "code"
+     },
+     "provider": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Provider",
+      "x-text": "identifier"
+     },
+     "ref": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ref",
+      "x-text": "identifier"
+     },
+     "source": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source",
+      "x-text": "identifier"
+     },
+     "status": {
+      "enum": [
+       "compared",
+       "no_role",
+       "no_estimate",
+       "level_unplaced",
+       "currency_differs",
+       "offer_figure_missing"
+      ],
+      "title": "Status",
+      "type": "string",
+      "x-text": "code"
+     },
+     "total": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Measure"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "status",
+     "ref",
+     "source",
+     "provider",
+     "provenance",
+     "as_of",
+     "currency",
+     "level",
+     "place",
+     "base",
+     "total"
+    ],
+    "title": "EstimatedEvidence",
     "type": "object"
    },
    "EstimatedPay": {
@@ -26900,6 +27207,104 @@
     "title": "MatchingUnpinned",
     "type": "object"
    },
+   "Measure": {
+    "additionalProperties": false,
+    "description": "One reference range beside the offer's own figure for it. `middle` is\nthe estimate's median, or the middle of a stated band; `difference` is\nthe offer's figure less it. Position and difference are null while the\noffer lacks the figure.",
+    "properties": {
+     "difference": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Difference"
+     },
+     "figure": {
+      "enum": [
+       "base",
+       "total"
+      ],
+      "title": "Figure",
+      "type": "string",
+      "x-text": "code"
+     },
+     "high": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "High"
+     },
+     "low": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Low"
+     },
+     "middle": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Middle"
+     },
+     "offer": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Offer"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "enum": [
+         "below",
+         "within",
+         "above"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position",
+      "x-text": "code"
+     }
+    },
+    "required": [
+     "figure",
+     "low",
+     "middle",
+     "high",
+     "offer",
+     "position",
+     "difference"
+    ],
+    "title": "Measure",
+    "type": "object"
+   },
    "ModeState": {
     "additionalProperties": false,
     "properties": {
@@ -27458,6 +27863,50 @@
     "title": "NotificationUnreadResponse",
     "type": "object"
    },
+   "OfferAttach": {
+    "additionalProperties": false,
+    "description": "`POST .../offer/attach`: the Stock tab's offer, at the revision read.",
+    "properties": {
+     "revision": {
+      "minimum": 1.0,
+      "title": "Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "revision"
+    ],
+    "title": "OfferAttach",
+    "type": "object"
+   },
+   "OfferComparison": {
+    "additionalProperties": false,
+    "properties": {
+     "estimated": {
+      "$ref": "#/components/schemas/EstimatedEvidence"
+     },
+     "offer": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/OfferFigures"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "stated": {
+      "$ref": "#/components/schemas/StatedEvidence"
+     }
+    },
+    "required": [
+     "offer",
+     "stated",
+     "estimated"
+    ],
+    "title": "OfferComparison",
+    "type": "object"
+   },
    "OfferDraft": {
     "additionalProperties": false,
     "description": "`PUT /api/profile/offer`: the offer as the person has it now.",
@@ -27552,6 +28001,128 @@
      "stated_by"
     ],
     "title": "OfferFact",
+    "type": "object"
+   },
+   "OfferFigures": {
+    "additionalProperties": false,
+    "description": "The offer by the year, in its own currency. `equity` is a year of the\ngrant on average over the schedule's years, at the grant's value; `total`\nis base, target bonus and that equity, the figure an estimate of total pay\nis read against, and null while any of the three cannot be read. The\nsign-on is a one-off and in no total.",
+    "properties": {
+     "base": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Base"
+     },
+     "bonus": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bonus"
+     },
+     "currency": {
+      "title": "Currency",
+      "type": "string",
+      "x-text": "code"
+     },
+     "equity": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Equity"
+     },
+     "equity_missing": {
+      "anyOf": [
+       {
+        "enum": [
+         "price",
+         "strike",
+         "valuation",
+         "share_count"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Equity Missing",
+      "x-text": "code"
+     },
+     "sign_on": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sign On"
+     },
+     "total": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Total"
+     },
+     "valued": {
+      "anyOf": [
+       {
+        "enum": [
+         "entered",
+         "priced"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Valued",
+      "x-text": "code"
+     },
+     "vesting_from": {
+      "enum": [
+       "you",
+       "assumed"
+      ],
+      "title": "Vesting From",
+      "type": "string",
+      "x-text": "code"
+     }
+    },
+    "required": [
+     "currency",
+     "base",
+     "bonus",
+     "equity",
+     "equity_missing",
+     "vesting_from",
+     "valued",
+     "sign_on",
+     "total"
+    ],
+    "title": "OfferFigures",
     "type": "object"
    },
    "OfferInputs": {
@@ -27950,6 +28521,39 @@
     "title": "OfferResponse",
     "type": "object"
    },
+   "OfferRole": {
+    "additionalProperties": false,
+    "description": "The application an offer belongs to.",
+    "properties": {
+     "company": {
+      "title": "Company",
+      "type": "string",
+      "x-text": "code"
+     },
+     "job_id": {
+      "title": "Job Id",
+      "type": "integer"
+     },
+     "stage": {
+      "title": "Stage",
+      "type": "string",
+      "x-text": "code"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string",
+      "x-text": "content"
+     }
+    },
+    "required": [
+     "job_id",
+     "company",
+     "title",
+     "stage"
+    ],
+    "title": "OfferRole",
+    "type": "object"
+   },
    "OfferRules": {
     "additionalProperties": false,
     "description": "How the company builds an offer, from the level atlas.",
@@ -28119,6 +28723,121 @@
      "companies"
     ],
     "title": "OfferTermsResponse",
+    "type": "object"
+   },
+   "OfferView": {
+    "additionalProperties": false,
+    "description": "One kept offer with its comparison. `role` is null for the Stock tab's\nown offer, which is attached to no application; `terms` is null when the\nstored terms cannot be read.",
+    "properties": {
+     "comparison": {
+      "$ref": "#/components/schemas/OfferComparison"
+     },
+     "currency": {
+      "title": "Currency",
+      "type": "string",
+      "x-text": "code"
+     },
+     "expires_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expires At"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "notes": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Notes",
+      "x-text": "content"
+     },
+     "revision": {
+      "title": "Revision",
+      "type": "integer"
+     },
+     "role": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/OfferRole"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "saved_at": {
+      "format": "date-time",
+      "title": "Saved At",
+      "type": "string"
+     },
+     "start_date": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Start Date"
+     },
+     "terms": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/OfferInputs"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "revision",
+     "role",
+     "terms",
+     "currency",
+     "start_date",
+     "expires_at",
+     "notes",
+     "saved_at",
+     "comparison"
+    ],
+    "title": "OfferView",
+    "type": "object"
+   },
+   "OffersResponse": {
+    "additionalProperties": false,
+    "description": "Every kept offer: the applications' by deadline, soonest first, then\nthe Stock tab's own.",
+    "properties": {
+     "offers": {
+      "items": {
+       "$ref": "#/components/schemas/OfferView"
+      },
+      "title": "Offers",
+      "type": "array"
+     }
+    },
+    "required": [
+     "offers"
+    ],
+    "title": "OffersResponse",
     "type": "object"
    },
    "OperationBrief": {
@@ -43294,6 +44013,112 @@
     "title": "StatedBand",
     "type": "object"
    },
+   "StatedEvidence": {
+    "additionalProperties": false,
+    "description": "The band the posting states, and the offer against it.",
+    "properties": {
+     "basis": {
+      "anyOf": [
+       {
+        "enum": [
+         "base",
+         "total"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Basis",
+      "x-text": "code"
+     },
+     "checked_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Checked At"
+     },
+     "currency": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Currency",
+      "x-text": "code"
+     },
+     "measure": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Measure"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "period": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Period",
+      "x-text": "code"
+     },
+     "ref": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ref",
+      "x-text": "identifier"
+     },
+     "status": {
+      "enum": [
+       "compared",
+       "no_role",
+       "not_read",
+       "not_stated",
+       "currency_differs",
+       "period_differs",
+       "basis_unclear",
+       "offer_figure_missing"
+      ],
+      "title": "Status",
+      "type": "string",
+      "x-text": "code"
+     }
+    },
+    "required": [
+     "status",
+     "ref",
+     "basis",
+     "currency",
+     "period",
+     "checked_at",
+     "measure"
+    ],
+    "title": "StatedEvidence",
+    "type": "object"
+   },
    "StatedPay": {
     "additionalProperties": false,
     "description": "The employer's own figures, as the posting states them.",
@@ -57776,6 +58601,203 @@
     "summary": "Update Interview Ep"
    }
   },
+  "/api/jobs/{job_id}/pursuit/offer": {
+   "delete": {
+    "operationId": "remove_offer_ep_api_jobs__job_id__pursuit_offer_delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "The offer's revision as it was read.",
+      "in": "query",
+      "name": "revision",
+      "required": true,
+      "schema": {
+       "description": "The offer's revision as it was read.",
+       "minimum": 1,
+       "title": "Revision",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApplicationDeleted"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Remove Offer Ep"
+   },
+   "patch": {
+    "description": "Change some of the offer: its notes, its deadline. A field left out keeps\nits value; the terms and the currency cannot be cleared.",
+    "operationId": "update_offer_ep_api_jobs__job_id__pursuit_offer_patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ApplicationOfferUpdate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApplicationOfferResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Update Offer Ep"
+   },
+   "put": {
+    "description": "Record the application's offer, or replace every term of it. Refused\n(409) when the offer moved since the revision the page read.",
+    "operationId": "write_offer_ep_api_jobs__job_id__pursuit_offer_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ApplicationOfferWrite"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApplicationOfferResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Write Offer Ep"
+   }
+  },
+  "/api/jobs/{job_id}/pursuit/offer/attach": {
+   "post": {
+    "description": "Make the Stock tab's offer this application's: the offer the person\nworked out in the calculator, for a role that has none yet.",
+    "operationId": "attach_offer_ep_api_jobs__job_id__pursuit_offer_attach_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OfferAttach"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApplicationOfferResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Attach Offer Ep"
+   }
+  },
   "/api/jobs/{job_id}/pursuit/steps": {
    "post": {
     "operationId": "add_step_ep_api_jobs__job_id__pursuit_steps_post",
@@ -58830,6 +59852,25 @@
      }
     },
     "summary": "Notification Unread"
+   }
+  },
+  "/api/offers": {
+   "get": {
+    "description": "Every offer kept, each against its role's stated and estimated pay.",
+    "operationId": "offers_ep_api_offers_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OffersResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Offers Ep"
    }
   },
   "/api/pay-coverage": {

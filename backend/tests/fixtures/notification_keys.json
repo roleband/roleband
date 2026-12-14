@@ -132,6 +132,19 @@
   "company"
  ],
  "notif-no-next-action": [],
+ "notif-offer-expired": [],
+ "notif-offer-expires": [
+  "company",
+  "when"
+ ],
+ "notif-offer-expires-body": [
+  "stage",
+  "title"
+ ],
+ "notif-offer-expires-in": [
+  "days"
+ ],
+ "notif-offer-expires-soon": [],
  "notif-offline": [
   "count",
   "sources"

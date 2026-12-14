@@ -72,6 +72,7 @@
   "PursuitDocument": "pursuit_documents",
   "PursuitEvent": "pursuit_events",
   "PursuitInterview": "pursuit_interviews",
+  "PursuitOffer": "pursuit_offers",
   "PursuitStep": "pursuit_steps",
   "PursuitSubmission": "pursuit_submissions",
   "ReferenceChange": "reference_change",
@@ -2162,6 +2163,40 @@
    "python_defaults": {
     "all_day": "False"
    },
+   "python_onupdate": {
+    "updated_at": "now()"
+   },
+   "comment": null,
+   "column_comments": {}
+  },
+  "pursuit_offers": {
+   "create": [
+    "CREATE TABLE pursuit_offers (",
+    "    id SERIAL NOT NULL,",
+    "    revision INTEGER DEFAULT 1 NOT NULL,",
+    "    pursuit_id INTEGER,",
+    "    terms JSONB NOT NULL,",
+    "    currency VARCHAR(3) DEFAULT 'USD' NOT NULL,",
+    "    answered JSONB DEFAULT '[]'::jsonb NOT NULL,",
+    "    started_from JSONB,",
+    "    start_date DATE,",
+    "    expires_at TIMESTAMP WITH TIME ZONE,",
+    "    notes TEXT,",
+    "    created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,",
+    "    updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,",
+    "    PRIMARY KEY (id),",
+    "    CONSTRAINT ck_pursuit_offer_revision CHECK (revision >= 1),",
+    "    CONSTRAINT ck_pursuit_offer_currency CHECK (currency ~ '^[A-Z]{3}$'),",
+    "    CONSTRAINT ck_pursuit_offer_terms CHECK (jsonb_typeof(terms) = 'object'),",
+    "    UNIQUE (pursuit_id),",
+    "    FOREIGN KEY(pursuit_id) REFERENCES pursuits (id) ON DELETE CASCADE",
+    ")"
+   ],
+   "indexes": [
+    "CREATE INDEX ix_pursuit_offers_expires_at ON pursuit_offers (expires_at)",
+    "CREATE UNIQUE INDEX uq_pursuit_offers_unattached ON pursuit_offers ((pursuit_id IS NULL)) WHERE pursuit_id IS NULL"
+   ],
+   "python_defaults": {},
    "python_onupdate": {
     "updated_at": "now()"
    },

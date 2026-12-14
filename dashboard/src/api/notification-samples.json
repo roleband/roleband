@@ -523,6 +523,114 @@
   "title": "No news from Stripe in 23 days"
  },
  {
+  "body": "Research Manager (offer): accept, negotiate or ask for more time",
+  "case": "offer-expires-in-days",
+  "say": {
+   "body": [
+    {
+     "k": "notif-offer-expires-body",
+     "p": {
+      "stage": "offer",
+      "title": "Research Manager"
+     }
+    }
+   ],
+   "title": {
+    "k": "notif-offer-expires",
+    "p": {
+     "company": "OpenAI",
+     "when": {
+      "k": "notif-offer-expires-in",
+      "p": {
+       "days": 2
+      }
+     }
+    }
+   }
+  },
+  "title": "Offer from OpenAI · expires in 2 days"
+ },
+ {
+  "body": "Head of Product (offer): accept, negotiate or ask for more time",
+  "case": "offer-expires-in-a-day",
+  "say": {
+   "body": [
+    {
+     "k": "notif-offer-expires-body",
+     "p": {
+      "stage": "offer",
+      "title": "Head of Product"
+     }
+    }
+   ],
+   "title": {
+    "k": "notif-offer-expires",
+    "p": {
+     "company": "Stripe",
+     "when": {
+      "k": "notif-offer-expires-in",
+      "p": {
+       "days": 1
+      }
+     }
+    }
+   }
+  },
+  "title": "Offer from Stripe · expires in 1 day"
+ },
+ {
+  "body": "Head of Product (offer): accept, negotiate or ask for more time",
+  "case": "offer-expires-soon",
+  "say": {
+   "body": [
+    {
+     "k": "notif-offer-expires-body",
+     "p": {
+      "stage": "offer",
+      "title": "Head of Product"
+     }
+    }
+   ],
+   "title": {
+    "k": "notif-offer-expires",
+    "p": {
+     "company": "Stripe",
+     "when": {
+      "k": "notif-offer-expires-soon",
+      "p": {}
+     }
+    }
+   }
+  },
+  "title": "Offer from Stripe · expires within a day"
+ },
+ {
+  "body": "Research Manager (accepted): accept, negotiate or ask for more time",
+  "case": "offer-expired",
+  "say": {
+   "body": [
+    {
+     "k": "notif-offer-expires-body",
+     "p": {
+      "stage": "accepted",
+      "title": "Research Manager"
+     }
+    }
+   ],
+   "title": {
+    "k": "notif-offer-expires",
+    "p": {
+     "company": "OpenAI",
+     "when": {
+      "k": "notif-offer-expired",
+      "p": {}
+     }
+    }
+   }
+  },
+  "title": "Offer from OpenAI · expired"
+ },
+ {
   "body": "Its careers page isn't loading. It hasn't had a full scan since 28 Sep, so new roles from Stripe may be missing. This clears on its next full scan.",
   "case": "coverage-unreachable",
   "say": {

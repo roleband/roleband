@@ -680,3 +680,80 @@ def test_a_symlinked_temp_path_is_accepted(tmp_path):
     else:
         link.symlink_to(real)
     require_own_pgdata(str(real), link)  # must not raise
+
+
+_OFFERS_REVISION = "d0b93054fb42"
+_OFFERS_PARENT = "a3f7c2e9b1d4"
+_KEPT_TERMS = {
+    "company": "probeco", "listed": False, "base": 210000, "bonus_pct": 10, "vehicle": "rsu",
+    "grant_unit": "shares", "grant": 4000, "strike": None, "price": None, "vesting": [25, 25, 25, 25],
+    "sign_on": [30000, None],
+}
+
+
+def _keep_offer(dsn: str, bin_dir: Path, started_from: dict | None) -> dict:
+    """The Stock tab's offer as the earlier schema keeps it: one settings row."""
+    kept = {"inputs": _KEPT_TERMS, "answered": ["company", "base"], "started_from": started_from,
+            "saved_at": "2026-11-10T09:30:00+00:00"}
+    literal = json.dumps(kept).replace("'", "''")
+    run_psql(dsn, bin_dir, f"insert into app_settings (key, value) values ('stock_offer', '{literal}'::jsonb)")
+    return kept
+
+
+def _kept_setting(dsn: str, bin_dir: Path) -> str:
+    return run_psql(dsn, bin_dir, "select coalesce((select value::text from app_settings where key = 'stock_offer'), 'NONE')")
+
+
+def test_the_kept_offer_moves_to_its_application_and_a_downgrade_refuses_to_lose_it(baseline_database):
+    """The one offer the earlier schema kept was worked out from a role: it
+    becomes that application's offer, and the schema it came from has nowhere
+    to put an application's offer, so going back stops and keeps it."""
+    env, dsn, bin_dir = baseline_database
+    assert run_alembic(env, "upgrade", _OFFERS_PARENT).returncode == 0
+    _seed(dsn, bin_dir)
+    _keep_offer(dsn, bin_dir, {"company": "probeco", "title": "Staff Engineer"})
+
+    result = run_alembic(env, "upgrade", _OFFERS_REVISION)
+    assert result.returncode == 0, (result.stderr + result.stdout)[-2000:]
+    moved = "select p.job_id, o.terms ->> 'base', o.revision, o.updated_at from pursuit_offers o join pursuits p on p.id = o.pursuit_id"
+    assert run_psql(dsn, bin_dir, moved) == run_psql(
+        dsn, bin_dir, "select id, '210000', 1, timestamptz '2026-11-10T09:30:00+00:00' from jobs")
+    assert _kept_setting(dsn, bin_dir) == "NONE"
+    # The migrated schema is the one the models describe.
+    check = run_alembic(env, "check")
+    assert check.returncode == 0, (check.stderr + check.stdout)[-2000:]
+    # A later write and the Stock tab's own offer both fit beside it.
+    run_psql(dsn, bin_dir, "update pursuit_offers set notes = 'Ask for more', revision = revision + 1")
+    run_psql(dsn, bin_dir, "insert into pursuit_offers (terms) values ('{}'::jsonb)")
+    rows = _rows(dsn, bin_dir, "pursuit_offers")
+
+    result = run_alembic(env, "downgrade", "-1")
+
+    assert result.returncode != 0
+    assert "attached to applications" in result.stderr
+    assert _rows(dsn, bin_dir, "pursuit_offers") == rows
+    assert run_psql(dsn, bin_dir, _REVISION_QUERY) == _OFFERS_REVISION
+
+
+def test_an_offer_from_no_one_role_stays_the_stock_tabs_through_an_upgrade_and_back(baseline_database):
+    """An offer that names no role on the board stays unattached, the Stock
+    tab's own; a downgrade puts it back where the earlier schema reads it."""
+    env, dsn, bin_dir = baseline_database
+    assert run_alembic(env, "upgrade", _OFFERS_PARENT).returncode == 0
+    _seed(dsn, bin_dir)
+    kept = _keep_offer(dsn, bin_dir, {"company": "elsewhere"})
+
+    assert run_alembic(env, "upgrade", _OFFERS_REVISION).returncode == 0
+    unattached = "select pursuit_id is null, terms = '{terms}'::jsonb, started_from ->> 'company' from pursuit_offers"
+    assert run_psql(dsn, bin_dir, unattached.format(terms=json.dumps(_KEPT_TERMS))) == "t|t|elsewhere"
+
+    result = run_alembic(env, "downgrade", "-1")
+    assert result.returncode == 0, (result.stderr + result.stdout)[-2000:]
+    assert run_psql(dsn, bin_dir, "select to_regclass('pursuit_offers') is null") == "t"
+    back = json.loads(_kept_setting(dsn, bin_dir))
+    assert {name: back[name] for name in ("inputs", "answered", "started_from")} == {
+        name: kept[name] for name in ("inputs", "answered", "started_from")}
+    assert datetime.fromisoformat(back["saved_at"]) == datetime.fromisoformat(kept["saved_at"])
+
+    assert run_alembic(env, "upgrade", _OFFERS_REVISION).returncode == 0
+    assert run_psql(dsn, bin_dir, unattached.format(terms=json.dumps(_KEPT_TERMS))) == "t|t|elsewhere"

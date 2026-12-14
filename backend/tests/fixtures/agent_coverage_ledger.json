@@ -139,6 +139,12 @@
   },
   {
    "method": "DELETE",
+   "path": "/api/jobs/{job_id}/pursuit/offer",
+   "excluded": "destructive",
+   "reason": "Removes an application's offer and its notes, which keep no earlier version to restore."
+  },
+  {
+   "method": "DELETE",
    "path": "/api/jobs/{job_id}/pursuit/steps/{step_id}",
    "excluded": "destructive",
    "reason": "Deletes a next step with nothing to restore it from; an agent ticks one done with steps.done or changes it with steps.edit."
@@ -446,6 +452,12 @@
   },
   {
    "method": "GET",
+   "path": "/api/offers",
+   "excluded": "internal",
+   "reason": "Serves the Workspace's Offer block: every offer kept, with its comparison, in the dashboard's own shape."
+  },
+  {
+   "method": "GET",
    "path": "/api/pay-coverage",
    "operation": "plugins.list"
   },
@@ -694,6 +706,12 @@
   },
   {
    "method": "PATCH",
+   "path": "/api/jobs/{job_id}/pursuit/offer",
+   "excluded": "person_only",
+   "reason": "The terms of an offer are what the person was offered: only the person records or corrects them."
+  },
+  {
+   "method": "PATCH",
    "path": "/api/jobs/{job_id}/pursuit/steps/{step_id}",
    "operation": "steps.edit"
   },
@@ -857,6 +875,12 @@
    "method": "POST",
    "path": "/api/jobs/{job_id}/pursuit/interviews",
    "operation": "interviews.add"
+  },
+  {
+   "method": "POST",
+   "path": "/api/jobs/{job_id}/pursuit/offer/attach",
+   "excluded": "person_only",
+   "reason": "Which role the Stock tab's offer belongs to is the person's choice."
   },
   {
    "method": "POST",
@@ -1123,6 +1147,12 @@
    "method": "PUT",
    "path": "/api/jobs/{job_id}/pursuit/comments/{comment_id}",
    "operation": "comments.correct"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/jobs/{job_id}/pursuit/offer",
+   "excluded": "person_only",
+   "reason": "The terms of an offer are what the person was offered: only the person records or corrects them."
   },
   {
    "method": "PUT",

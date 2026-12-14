@@ -1,0 +1,182 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { api, type KeptOffer } from "../../api";
+import { ApiError } from "../../api/transport";
+import { applicationCardFixture } from "../../test/fixtures";
+import { msg } from "../../test/msg";
+import { fmtMoney } from "../../money";
+import { ToastProvider } from "../../ui";
+import { offerFrom } from "./OfferDialog";
+import { OfferSection } from "./OfferSection";
+
+/* The Offer block at Offer: its figures, the pay the posting states and the
+ * pay estimated for the role, each under its own heading; another offer
+ * beside it; the negotiation notes, saved against the revision read. */
+
+vi.mock("../../api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../api")>()),
+  api: {
+    offers: vi.fn(),
+    writeOffer: vi.fn(),
+    updateOffer: vi.fn(),
+    removeOffer: vi.fn(),
+    attachOffer: vi.fn(),
+  },
+}));
+
+const NOW = new Date("2026-11-21T12:00:00Z");
+const card = applicationCardFixture({ job_id: 101, company: "northwind", title: "Staff Product Manager", stage: "offer" });
+
+const measure = (figure: "base" | "total", low: number, middle: number, high: number, offer: number | null,
+                 position: "below" | "within" | "above" | null) => ({
+  figure, low, middle, high, offer, position, difference: offer == null ? null : offer - middle,
+});
+
+function kept(over: Partial<KeptOffer> = {}): KeptOffer {
+  return {
+    id: 1,
+    revision: 3,
+    role: { job_id: 101, company: "northwind", title: "Staff Product Manager", stage: "offer" },
+    terms: {
+      company: "northwind", listed: false, base: 200_000, bonus_pct: 10, vehicle: "options", grant_unit: "shares",
+      grant: 20_000, strike: 15, price: null, vesting: [25, 25, 25, 25], sign_on: [40_000, null],
+    },
+    currency: "USD",
+    start_date: "2027-01-04",
+    expires_at: "2026-11-23T23:59:59Z",
+    notes: "Cite the posted band",
+    saved_at: "2026-11-20T10:00:00Z",
+    comparison: {
+      offer: {
+        currency: "USD", base: 200_000, bonus: 20_000, equity: 100_000, equity_missing: null,
+        vesting_from: "you", valued: "entered", sign_on: 40_000, total: 320_000,
+      },
+      stated: {
+        status: "compared", ref: "job:101:stated", basis: "base", currency: "USD", period: "year",
+        checked_at: "2026-11-02T00:00:00Z", measure: measure("base", 180_000, 200_000, 220_000, 200_000, "within"),
+      },
+      estimated: {
+        status: "compared", ref: "job:101:estimate:roleband", source: "roleband", provider: "levels",
+        provenance: "measured", as_of: "2026-10-01", currency: "USD", level: "staff", place: "US",
+        base: measure("base", 190_000, 210_000, 230_000, 200_000, "within"),
+        total: measure("total", 260_000, 300_000, 360_000, 320_000, "within"),
+      },
+    },
+    ...over,
+  };
+}
+
+const contoso = kept({
+  id: 2, revision: 1, notes: null, expires_at: null,
+  role: { job_id: 202, company: "contoso", title: "Group Product Manager", stage: "offer" },
+  comparison: {
+    ...kept().comparison,
+    stated: { status: "currency_differs", ref: "job:202:stated", basis: "base", currency: "EUR", period: "year",
+              checked_at: null, measure: measure("base", 150_000, 165_000, 180_000, null, null) },
+    estimated: { ...kept().comparison.estimated, status: "no_estimate", base: null, total: null, ref: null },
+  },
+});
+
+function renderOffer() {
+  return render(<ToastProvider><OfferSection card={card} now={NOW} /></ToastProvider>);
+}
+
+const table = () => screen.getByRole("table");
+/** The rows under one of the table's group headings. */
+const group = (name: string) => within(table()).getByText(name).closest("tbody") as HTMLElement;
+
+beforeEach(() => {
+  vi.mocked(api.offers).mockReset().mockResolvedValue({ offers: [kept(), contoso] });
+  vi.mocked(api.updateOffer).mockReset();
+  vi.mocked(api.writeOffer).mockReset();
+});
+
+describe("OfferSection", () => {
+  it("reads the offer against what the posting states and what is estimated, under headings of their own", async () => {
+    renderOffer();
+    await screen.findByRole("table");
+
+    const stated = group(msg("offers-stated"));
+    const estimated = group(msg("offers-estimated"));
+    expect(stated).not.toBe(estimated);
+    expect(within(stated).getByText(`${fmtMoney(180_000, "USD")}–${fmtMoney(220_000, "USD")}`)).toBeInTheDocument();
+    expect(within(estimated).getByText(`${fmtMoney(260_000, "USD")}–${fmtMoney(360_000, "USD")}`)).toBeInTheDocument();
+    // Neither group shows the other's range.
+    expect(within(stated).queryByText(`${fmtMoney(260_000, "USD")}–${fmtMoney(360_000, "USD")}`)).toBeNull();
+    expect(within(estimated).getByText(msg("offers-estimated-by", { source: "roleband" }))).toBeInTheDocument();
+    // The private company's equity says which valuation values it.
+    expect(screen.getByText(msg("offers-valued", { valued: "entered" }))).toBeInTheDocument();
+    expect(screen.getByText(msg("offers-expires-in", { days: 2 }))).toBeInTheDocument();
+  });
+
+  it("puts a second offer beside the first, saying why its evidence is not compared", async () => {
+    renderOffer();
+    await screen.findByRole("table");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: msg("offers-compare") }), String(contoso.id));
+
+    const heads = within(table()).getAllByRole("columnheader").map((head) => head.textContent ?? "");
+    expect(heads.filter((text) => text.includes("Product Manager"))).toHaveLength(2);
+    expect(screen.getByText(msg("offers-stated-currency", { currency: "EUR", offer: "USD" }))).toBeInTheDocument();
+    expect(screen.getByText(msg("offers-estimated-none"))).toBeInTheDocument();
+  });
+
+  it("saves the notes against the revision read, and reads the offer again when it moved", async () => {
+    vi.mocked(api.updateOffer).mockRejectedValueOnce(new ApiError("moved", 409, "offer-moved", { current: 4, expected: 3 }));
+    renderOffer();
+    const notes = await screen.findByRole("textbox", { name: msg("offers-notes") });
+    await userEvent.clear(notes);
+    await userEvent.type(notes, "Ask for 15% more base");
+    await userEvent.tab();
+
+    expect(api.updateOffer).toHaveBeenCalledWith(101, { revision: 3, notes: "Ask for 15% more base" });
+    expect(await screen.findByRole("alert")).toHaveTextContent(msg("error-offer-moved"));
+    await waitFor(() => expect(api.offers).toHaveBeenCalledTimes(2));
+  });
+
+  it("offers the Stock tab's offer to a role that has none", async () => {
+    const stock = kept({ id: 9, revision: 2, role: null });
+    vi.mocked(api.offers).mockResolvedValue({ offers: [stock] });
+    vi.mocked(api.attachOffer).mockResolvedValue({ offer: kept({ id: 9, revision: 3 }) });
+    renderOffer();
+
+    expect(await screen.findByText(msg("offers-none"))).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: msg("offers-use-stock") }));
+
+    expect(api.attachOffer).toHaveBeenCalledWith(101, 2);
+    expect(await screen.findByRole("table")).toBeInTheDocument();
+  });
+});
+
+describe("offerFrom", () => {
+  const fields = {
+    currency: "usd", base: "200000", bonus: "", signOn: ["40000", ""] as [string, string], vehicle: "rsu" as const,
+    unit: "dollars" as const, grant: "400000", strike: "12", price: "", listed: true,
+    vesting: ["10", "20", "", ""] as [string, string, string, string], start: "", expires: "2026-11-23",
+  };
+
+  it("sends blanks as not given, never zero, and the deadline as the end of the day picked", () => {
+    const sent = offerFrom(fields, card, null)!;
+    expect(sent.revision).toBe(0);
+    expect(sent.currency).toBe("USD");
+    expect(sent.terms.bonus_pct).toBeNull();
+    expect(sent.terms.sign_on).toEqual([40_000, null]);
+    // RSUs have no strike, and trailing empty years are no part of the schedule.
+    expect(sent.terms.strike).toBeNull();
+    expect(sent.terms.vesting).toEqual([10, 20]);
+    const deadline = new Date(sent.expires_at!);
+    expect([deadline.getDate(), deadline.getHours(), deadline.getMinutes()]).toEqual([23, 23, 59]);
+  });
+
+  it("sends nothing while a figure or the currency cannot be read", () => {
+    expect(offerFrom({ ...fields, base: "-5" }, card, null)).toBeNull();
+    expect(offerFrom({ ...fields, base: "lots" }, card, null)).toBeNull();
+    expect(offerFrom({ ...fields, currency: "dollars" }, card, null)).toBeNull();
+  });
+
+  it("names the revision of the offer it edits and keeps its notes", () => {
+    const sent = offerFrom(fields, card, kept())!;
+    expect(sent.revision).toBe(3);
+    expect(sent.notes).toBe("Cite the posted band");
+  });
+});
