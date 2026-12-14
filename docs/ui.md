@@ -860,7 +860,7 @@ keeps its tab's frame. A block narrower than the frame, such as Top picks'
 onboarding card, centres inside it, and a block that pins to the window (the
 Duplicates console) meets the frame's edges once the measure caps the page.
 The Pipeline alone runs the full width between the gutters: the Board's stage
-columns are its content, and its three views share that width. The welcome
+columns are its content, and its four views share that width. The welcome
 scene takes the whole window. `tests/ux/page-header.spec.ts` measures the
 frame at 1440, 1920 and 2560: at 1440 the measure is wider than the room, so
 any width passes there.
@@ -868,7 +868,7 @@ any width passes there.
 A page under a tab (Settings › AI › Activity, Top picks › Passed over) keeps
 its tab chosen on the rail; the top bar adds the page's name after the tab's,
 and the segment before it becomes the way back (`App.tsx`, `headerLeaf`).
-The Pipeline's views (Considering, Board, Up next) are both its tab row and
+The Pipeline's views (Considering, Board, Up next, This week) are both its tab row and
 rail entries under its star. The star is the Pipeline's rail entry: it opens
 Considering, and in the Pipeline it and the view on screen are both chosen,
 the views on show under it. Anywhere else the views stay folded away until the
@@ -943,7 +943,7 @@ at its start, and each view draws its own tools into it
 (`PipelineRowContext`). The filters that are on take a line of their own
 under the row's hairline, so a filter never moves the row. The Board and
 Considering fill the window under the row with a frame that scrolls both
-ways, its column heads at its top. Up next scrolls the page under the row,
+ways, its column heads at its top. Up next and This week scroll the page under the row,
 and its month sticks under it.
 Under the header, a list screen's count and its Reset all live in
 `patterns/ResultsSummary`; Reset all clears every filter and lens, never the
@@ -1663,15 +1663,40 @@ and a fixed decision console (`DecisionConsole.tsx`) answering `d`, `t` and
 ### Insights views
 
 Insights (`features/statistics/`) opens in its basic view: the Overview,
-Hiring, Compensation and Skills tabs, each with the panels a weekly reader
-needs (the window's motion and top skills, who hires and where, and posted pay
-at the person's level with every company hiring there). The
+Hiring, Compensation, Skills and Pipeline tabs, each with the panels a weekly reader
+needs (the window's motion and top skills, who hires and where, posted pay
+at the person's level with every company hiring there, and how far the
+person's own applications got). The
 Advanced view switch
 in the page header adds the other three tabs (Pace, Levels and Stock) and every
 other panel; a tab passes `advanced` down to the panels the basic view leaves
 out. Insights lists no roles: each company on Hiring, a chart bar or a row of
 its full list, opens the Board narrowed to that company (`/?company=`), and
 Back returns to Hiring.
+
+The Pipeline tab (`FunnelPanel.tsx`, `GET /api/applications/funnel`) counts
+the person's own applications, not the radar's roles, so the scope and the
+window do not apply to it. It leads with how many applications there are,
+open and ended, then one table of every stage in the board's order: how many
+applications reached it, how many are there now, the typical (median) time the
+ones that left it spent there and how many that is over, and how many ended
+from it, by ending. A stage no application reached keeps its row at zero, and
+the endings follow under their own heading. An empty pipeline says so, with a
+link to the Radar, instead of a table of zeros. It
+judges nothing: no target, no rate called good or bad. The counting rules are
+[decision 0054](decisions/0054-an-application-is-counted-by-its-record.md).
+
+The Pipeline's This week view (`features/applications/WeekReview.tsx`,
+`GET /api/applications/week`) is the weekly review, from the same record: the
+six days before today and today. What moved lists every move of the week,
+newest first, under one count per stage of the roles that entered it (the
+funnel's Reached over those days), and says which moves an assistant made.
+What did not move lists the roles past Considering, not ended, whose stage
+did not change in the week, longest waiting first. What is due lists the open
+dated steps due by a week from tomorrow, overdue ones first as Overdue, and
+the rounds coming before then. Each row opens its role over the view, as the
+other views do, so Back names This week. The view has no filters, so it keeps
+no filter memory.
 
 Every Insights figure counts a role listed in several places once
 (`db/queries/jobs.insights_role_conds`), a place filter takes it when any of
@@ -1826,6 +1851,7 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | Filter register type grammar | `design/filter-grammar.test.ts` |
 | Every tab wears `PageHeader`; the Pipeline's is off screen, and Top picks' only in its onboarding; the Radar and Top picks start their title, toolbar and list on one line | `patterns/page-header.test.ts`, `page-header.spec.ts`, `top-picks.spec.ts` |
 | The Pipeline's star opens Considering and is chosen with the view on screen; elsewhere its views drop out of it on a resting pointer and push the rail down | `shell/NavRail.test.tsx`, `pipeline-rail.spec.ts` |
+| Insights' Pipeline tab lists every stage, one no application reached at zero, and an empty pipeline leads to the Radar; This week lists what moved, waited and is due, each row opening its role over the view | `FunnelPanel.test.tsx`, `WeekReview.test.tsx`, `pipeline-review.spec.ts` |
 | Rail boundary named once | `patterns/rail-shell.test.ts` |
 | Sticky offsets derived, container queries kept | `features/companies/register.test.ts`, `features/opportunities/board-shell.test.ts` |
 | Register screens match the rest | `material-parity.spec.ts` |

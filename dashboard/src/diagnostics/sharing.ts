@@ -53,10 +53,10 @@ const SCREENS = new Set([
   "welcome", "compare", "job", "jobs", "position",
 ]);
 const SUB_TABS = new Set([
-  "list", "board", "up-next",
+  "list", "board", "up-next", "week",
   "direction", "experience",
   "companies", "intelligence", "schedule", "recipes", "preferences", "language", "privacy", "retention", "plugins",
-  "overview", "demand", "velocity", "compensation", "levels", "trajectory", "skills",
+  "overview", "demand", "velocity", "compensation", "levels", "trajectory", "skills", "pipeline",
 ]);
 
 export function screenPath(pathname: string): string {

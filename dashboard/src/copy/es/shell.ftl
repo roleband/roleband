@@ -21,6 +21,7 @@ shell-tab-insights-pace = Ritmo
 shell-tab-insights-pay = Compensación
 shell-tab-insights-stock = Acciones
 shell-tab-insights-skills = Habilidades
+shell-tab-insights-pipeline = Seguimiento
 
 ## Pestañas de Ajustes
 shell-tab-settings-companies = Empresas que sigues
@@ -232,3 +233,4 @@ shell-tab-pipeline-list = En consideración
 shell-tab-pipeline-board = Tablero
 
 shell-tab-pipeline-up-next = Lo próximo
+shell-tab-pipeline-week = Esta semana

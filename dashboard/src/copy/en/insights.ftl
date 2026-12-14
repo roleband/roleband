@@ -1254,3 +1254,55 @@ insights-pay-discipline-counts = { $ranges ->
 insights-pay-table-loading = Loading the companies at this level…
 # kind=heading note="The company table's read failed"
 insights-pay-table-load-failed = Couldn't load the companies at this level
+
+## features/statistics/FunnelPanel.tsx: the person's own Pipeline, counted by
+## the rules of decision 0054. It reports the record and judges nothing.
+# kind=status
+insights-funnel-loading = Loading your pipeline…
+# kind=heading
+insights-funnel-load-failed = Couldn't load your pipeline
+# kind=heading note="The Pipeline tab when nothing is saved or pursued"
+insights-funnel-empty = Nothing in your pipeline yet
+# kind=sentence
+insights-funnel-empty-hint = Save a role on your radar and it starts here.
+# kind=link
+insights-funnel-open-radar = Open Radar
+# kind=heading note="The tab's figure: every application in the Pipeline, each counted once"
+insights-funnel-applications = { $count ->
+    [one] { $count } application
+   *[other] { $count } applications
+}
+# kind=label same-as=insights-velocity-panel-open note="A tile: applications not ended, at any stage from Considering to Offer"
+insights-funnel-open = Open
+# kind=label note="A tile: applications at an ending: accepted, declined, withdrawn, rejected or role closed"
+insights-funnel-ended = Ended
+# kind=heading
+insights-funnel-heading = How far your applications got
+# kind=label note="Column head: the stage"
+insights-funnel-stage = Stage
+# kind=label note="Column head: how many applications were ever at the stage, each once"
+insights-funnel-reached = Reached
+# kind=label note="Column head: how many applications are at the stage today"
+insights-funnel-here-now = There now
+# kind=label note="Column head: the median time applications spent at the stage before they moved on"
+insights-funnel-time = Typical time
+# kind=label note="Column head: the applications that ended from this stage, by how they ended"
+insights-funnel-stopped = Ended from here
+# kind=status note="A typical time: the median days applications spent at a stage, to one decimal"
+insights-funnel-days = { $days ->
+    [one] { $days } day
+   *[other] { $days } days
+}
+# kind=status note="Under a typical time: how many applications that time is the middle of"
+insights-funnel-time-over = { $count ->
+    [one] { $count } application
+   *[other] { $count } applications
+}
+# kind=status note="The typical time of a stage no application has left yet"
+insights-funnel-time-none = None left yet
+# kind=status note="One ending in the Ended from here column: the ending's name and how many. $ending is a stage name"
+insights-funnel-stopped-item = { $ending } { $count }
+# kind=heading note="The row that heads the endings in the funnel table"
+insights-funnel-endings = How they ended
+# kind=aria note="The bar in a Reached cell: its share of every application"
+insights-funnel-reached-share = { $share } of applications

@@ -40,6 +40,8 @@ shell-tab-insights-levels = Levels
 shell-tab-insights-stock = Stock
 # kind=label
 shell-tab-insights-skills = Skills
+# kind=label same-as=shell-nav-pipeline note="The Insights tab that counts the person's own applications: how far they got, how long each stage took, where they ended"
+shell-tab-insights-pipeline = Pipeline
 
 ## Settings tabs (SETTINGS_TABS)
 # kind=label
@@ -62,6 +64,8 @@ shell-tab-pipeline-list = Considering
 shell-tab-pipeline-board = Board
 # kind=label note="The application pipeline's daily list: interviews and next steps that are due, by day"
 shell-tab-pipeline-up-next = Up next
+# kind=label note="The application pipeline's weekly review: what moved in the last seven days, what did not, and what is due in the next seven"
+shell-tab-pipeline-week = This week
 # kind=label
 shell-tab-profile-looking-for = Looking for
 # kind=label

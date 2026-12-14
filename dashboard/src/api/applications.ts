@@ -71,6 +71,15 @@ export type DocumentKind = ApplicationDocument["kind"];
 /** One interview or dated next step on the calendar, naming its application by job id. */
 export type ApplicationCalendarItem = Schemas["ApplicationCalendarResponse"]["items"][number];
 
+/** Every stage of the person's Pipeline: reached, there now, time spent, and
+ *  where applications stopped (decision 0054). */
+export type ApplicationFunnel = Schemas["ApplicationFunnelResponse"];
+export type FunnelStage = Schemas["FunnelStage"];
+
+/** One week of the Pipeline: what moved, what did not, and what is due. */
+export type ApplicationWeek = Schemas["ApplicationWeekResponse"];
+export type WeekDue = ApplicationWeek["due"][number];
+
 export const applicationsApi = {
   applications: (signal?: AbortSignal) => getJSON<ApplicationBoard>("/api/applications", signal),
   application: (jobId: number, signal?: AbortSignal) =>
@@ -79,6 +88,13 @@ export const applicationsApi = {
   calendar: (start: Date, end: Date, signal?: AbortSignal) =>
     getJSON<Schemas["ApplicationCalendarResponse"]>(
       `/api/applications/calendar?${new URLSearchParams({ start: start.toISOString(), end: end.toISOString() })}`,
+      signal,
+    ),
+  funnel: (signal?: AbortSignal) => getJSON<ApplicationFunnel>("/api/applications/funnel", signal),
+  /** The week from `start` up to `end`, seven days at most. */
+  week: (start: Date, end: Date, signal?: AbortSignal) =>
+    getJSON<ApplicationWeek>(
+      `/api/applications/week?${new URLSearchParams({ start: start.toISOString(), end: end.toISOString() })}`,
       signal,
     ),
   activity: (jobId: number, signal?: AbortSignal) =>
