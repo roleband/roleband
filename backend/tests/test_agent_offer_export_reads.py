@@ -31,7 +31,7 @@ from tracker.agents.operations.workspace import ensure_workspace_id
 from tracker.agents.pursuits import InterviewWrite, add_interview, ensure_favorite
 from tracker.api.agent_operations import PREFIX
 from tracker.config import get_settings
-from tracker.db.models import AppSetting, CompanyProfile, Job
+from tracker.db.models import CompanyProfile, Job, PursuitOffer
 from tracker.platform.paths import DATA_DIR
 from tracker.profiles import store as profile_store
 
@@ -136,8 +136,8 @@ async def test_a_full_tier_page_holds_more_valuations_than_a_small_one(workspace
 
 async def test_a_stored_offer_the_route_cannot_read_reads_as_none_here_too(workspace, api_client):
     await workspace.execute(
-        update(AppSetting).where(AppSetting.key == "stock_offer")
-        .values(value={**OFFER, "saved_at": "2026-11-10T00:00:00Z", "invented": 1})
+        update(PursuitOffer).where(PursuitOffer.pursuit_id.is_(None))
+        .values(terms={**OFFER["inputs"], "invented": 1})
     )
     await workspace.commit()
 

@@ -53,10 +53,12 @@ jobs:
             dashboard/openapi.json
             dashboard/package.json
             dashboard/src/companies.json
+            dashboard/src/copy/en/ai.ftl
             dashboard/src/api/notification-samples.json
             dashboard/src/features/scope/walk/roleQuestions.gen.json
             dashboard/src/introCities.gen.ts
             dashboard/src/locations.gen.ts
+            docs/cli.md
             docs/sources.md
             CHANGELOG.md
             .python-version

@@ -19,7 +19,7 @@ from sqlalchemy.orm import selectinload
 
 from tracker.agents.pursuits import ensure_favorite, lock_role_writes, public_pursuit
 from tracker.analytics.pay_floor import floor_check
-from tracker.api.comp_packages import baselines_for, role_package, shown_source
+from tracker.api.comp_packages import baselines_for, role_package
 from tracker.api.deps import (
     MAX_WINDOW_DAYS,
     OffBoardDep,
@@ -82,6 +82,7 @@ from tracker.db.queries.jobs import (
 from tracker.db.queries.listing_history import lineage_members, listing_history, role_of
 from tracker.db.queries.reference_pay import package_rows
 from tracker.enrich.enricher import ESTIMATE_FIELDS
+from tracker.enrich.shown_estimate import shown_source
 from tracker.picks import brief as pick_briefs
 from tracker.picks import scope as picks_scope
 from tracker.picks import verdicts as pick_verdicts

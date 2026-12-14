@@ -34,7 +34,7 @@ describe("the Workspace's section layout", () => {
   it("never draws a stage with the previous stage's order, not even for one render", async () => {
     server.hold({
       "workspace.applied": { hidden: [], order: ["activity", "notes", "next"] },
-      "workspace.offer": { hidden: [], order: ["activity", "next", "notes"] },
+      "workspace.offer": { hidden: [], order: ["activity", "offer", "next", "notes"] },
     });
     await read();
     const seen: { stage: string; shown: string }[] = [];
@@ -48,7 +48,7 @@ describe("the Workspace's section layout", () => {
 
     const forOffer = seen.filter((one) => one.stage === "offer");
     expect(forOffer.length).toBeGreaterThan(0);
-    for (const one of forOffer) expect(one.shown).toBe("activity,next,notes");
+    for (const one of forOffer) expect(one.shown).toBe("activity,offer,next,notes");
     expect(seen.find((one) => one.stage === "applied")?.shown).toBe("activity,notes,next");
   });
 

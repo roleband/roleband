@@ -71,6 +71,8 @@ async function installPipeline(page: Page, start: ApplicationCard[] = cards) {
       : route.fulfill({ status: 404, json: { detail: { code: "application-not-found" } } });
   });
   await mockGet(page, "/api/applications/*/activity", (route) => route.fulfill({ json: { items: [] } }));
+  // An application at Offer reads its offer in the Workspace: none recorded here.
+  await mockGet(page, "/api/offers", (route) => route.fulfill({ json: { offers: [] } }));
   // A role's posting, as the server reads it: its star and its pursuit are
   // the stored card's.
   await mockGet(page, /\/api\/jobs\/\d+$/, (route, request) => {

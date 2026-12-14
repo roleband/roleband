@@ -16,6 +16,7 @@ import pytest
 
 from tests.api_errors import code_of
 from tracker.api.usage_counter import ACTIONS, NOT_COUNTED
+from tracker.db.models import PursuitOffer
 from tracker.settings_store import set_setting_dict
 from tracker.user_profile import offer as store
 
@@ -117,7 +118,7 @@ async def test_a_valuation_for_a_name_that_is_not_a_company_slug_is_refused(api_
 
 
 async def test_a_stored_value_the_shape_cannot_read_comes_back_as_nothing(api_client, db_session):
-    await set_setting_dict(db_session, store.OFFER_KEY, {"inputs": {"base": "lots"}, "saved_at": "2026-11-10T00:00:00Z"})
+    db_session.add(PursuitOffer(pursuit_id=None, terms={"base": "lots"}, answered=[]))
     await set_setting_dict(db_session, store.VALUATIONS_KEY, {
         "anthropic": {**ANTHROPIC, "saved_at": "2026-11-10T00:00:00Z"},
         "openai": {"unit": "per_share", "grant_at": -5},

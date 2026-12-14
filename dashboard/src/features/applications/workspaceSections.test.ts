@@ -58,6 +58,8 @@ describe("a stage's block order", () => {
     expect(sectionOrder("interviewing", { order: ["notes", "next", "activity"] })).toEqual(["interviews", "notes", "next", "activity"]);
     // A missing middle block lands right after the one it follows.
     expect(sectionOrder("interviewing", { order: ["activity", "interviews", "notes"] })).toEqual(["activity", "interviews", "next", "notes"]);
+    // Saved at Offer before the stage offered the offer itself: the offer comes first.
+    expect(sectionOrder("offer", { order: ["notes", "next", "activity"] })).toEqual(["offer", "notes", "next", "activity"]);
   });
 });
 
@@ -73,14 +75,14 @@ describe("the layout kept with the person's settings", () => {
     server.hold({ "workspace.applied": { hidden: ["notes"], order: ["activity", "next", "notes"] } });
     await readViewChoices();
     expect(layoutOf("applied", viewChoicesNow())).toEqual({ hidden: ["notes"], order: ["activity", "next", "notes"] });
-    expect(layoutOf("offer", viewChoicesNow())).toEqual({ hidden: [], order: ["next", "notes", "activity"] });
+    expect(layoutOf("offer", viewChoicesNow())).toEqual({ hidden: [], order: ["offer", "next", "notes", "activity"] });
   });
 
   it("reads a saved layout that no longer fits as the stage's own", async () => {
     server.hold({ "workspace.applied": { hidden: "notes", order: 7 }, "workspace.offer": "all" });
     await readViewChoices();
     expect(layoutOf("applied", viewChoicesNow())).toEqual({ hidden: [], order: ["next", "notes", "activity"] });
-    expect(layoutOf("offer", viewChoicesNow())).toEqual({ hidden: [], order: ["next", "notes", "activity"] });
+    expect(layoutOf("offer", viewChoicesNow())).toEqual({ hidden: [], order: ["offer", "next", "notes", "activity"] });
   });
 
   it("shows a change at once and saves it for that stage only", async () => {

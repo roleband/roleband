@@ -25,22 +25,13 @@ from tracker.comp_providers.base import OUR_PAY_COUNTRY
 from tracker.db.models import Job, JobCompEstimate
 from tracker.db.queries.reference_pay import package_rows_for
 from tracker.enrich.enricher import ESTIMATE_FIELDS
+from tracker.enrich.shown_estimate import shown_source, stored_estimate
 from tracker.pay_disclosure import names_on_target_earnings
 from tracker.plugins.registry import PAY_LEVELS, Providers
 from tracker.schema import OUR_ESTIMATE_SOURCE, UNPLACED_BASIS_VALUES
 from tracker.taxonomy.locations import pay_country
 
 _IDS_PER_READ = 10_000
-
-
-def shown_source(providers: Providers) -> str:
-    """The source whose figures a screen shows: the plugin answering pay, or ours."""
-    return providers.source_for(PAY_LEVELS) or OUR_ESTIMATE_SOURCE
-
-
-def stored_estimate(job: Job) -> dict[str, Any]:
-    """The estimate copied onto the job: what a job no re-estimate has reached shows."""
-    return {name: getattr(job, name) for name in ESTIMATE_FIELDS}
 
 
 def role_package(

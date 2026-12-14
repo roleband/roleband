@@ -96,7 +96,7 @@ The Radar and the ranking pictures come from a real install.</sub>
 - **A CLI for your AI assistant.** Claude Code, Codex or your own scripts use
   the `roleband` CLI to search roles, read pay and market data, and save roles
   and notes for you. Turn it on in **Settings › AI**, and see what it did under
-  Activity. [The `roleband` CLI](docs/cli.md)
+  Activity. [How to use the `roleband` command](docs/cli.md#getting-started)
 
 **And more:** equity in real money · a pay floor · side-by-side comparison ·
 duplicates grouped · your own AI model or Apple Intelligence · open pay data.

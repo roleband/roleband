@@ -1,0 +1,137 @@
+/* The Offer block and its form (OfferSection.tsx, OfferDialog.tsx). */
+
+.app-offer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+  min-width: 0;
+}
+
+/* A column per offer; the evidence under its own headings, never in a row
+   with the offer's figures of the other kind. */
+.app-offer-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.app-offer-table :is(th, td) {
+  padding: var(--app-space-1) var(--app-space-2) var(--app-space-1) 0;
+  text-align: start;
+  vertical-align: top;
+}
+
+.app-offer-table tbody th[scope="row"] {
+  width: 32%;
+  color: var(--app-text-muted);
+  font-weight: var(--app-weight-body);
+}
+
+.app-offer-table thead th {
+  font-weight: var(--app-weight-name);
+}
+
+.app-offer-evidence th[scope="colgroup"] {
+  padding-top: var(--app-space-3);
+  border-bottom: 1px solid var(--app-border);
+}
+
+.app-offer-value,
+.app-offer-note {
+  display: block;
+}
+
+.app-offer-note,
+.app-offer-source td {
+  color: var(--app-text-muted);
+  font-size: var(--app-type-meta);
+}
+
+.app-offer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+
+.app-offer-compare,
+.app-offer-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-2);
+  color: var(--app-text-muted);
+  font-size: var(--app-type-meta);
+}
+
+.app-offer-notes {
+  display: grid;
+  gap: var(--app-space-1);
+}
+
+.app-offer-notes textarea {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+}
+
+.app-offer-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+
+.app-offer-empty > p {
+  margin: 0;
+  color: var(--app-text-muted);
+}
+
+.app-offer-stock {
+  flex-basis: 100%;
+}
+
+.app-offer-said,
+.app-offer-failed {
+  margin: 0;
+  color: var(--app-danger);
+  font-size: var(--app-type-meta);
+}
+
+.app-offer-body {
+  display: grid;
+  gap: var(--app-space-3);
+}
+
+.app-offer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--app-space-2);
+}
+
+.app-offer-field {
+  flex: 1 1 8em;
+  min-width: 0;
+}
+
+.app-offer-currency {
+  flex: 0 0 6em;
+}
+
+.app-offer-vesting {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.app-offer-vesting input {
+  flex: 1 1 4em;
+  min-width: 0;
+}
+
+.app-offer-day {
+  display: flex;
+  flex: 1 1 12em;
+  align-items: center;
+  gap: var(--app-space-2);
+}
