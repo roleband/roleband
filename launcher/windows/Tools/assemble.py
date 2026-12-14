@@ -1,4 +1,5 @@
-"""Assemble a Windows bundle, a development trial or a release, with isolated, hash-locked runtime files."""
+"""Assemble a Windows bundle, a development trial, a release or the Microsoft Store copy, with isolated, hash-locked
+runtime files."""
 
 import argparse
 import hashlib
@@ -15,6 +16,7 @@ from xml.etree import ElementTree
 
 from identity import FEED, FOUNDATION, REHEARSAL_FEED, read_identity, validate
 from pe_certificates import validate_tree
+from store import filled, store_identity
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -60,8 +62,10 @@ def bundle_identity(root, channel, rehearsal=False):
 
     A release trusts `release-identity.json`, which also names its package and publisher. A trial trusts only
     `trial-identity.json`: it installs beside a release under the trial package, so the release's identity would
-    let it take a real release.
+    let it take a real release. The Microsoft Store copy trusts none: the Store updates it.
     """
+    if channel == "store":
+        return None
     if channel == "release":
         path = root / "launcher/windows/release-identity.json"
         if not path.is_file():
@@ -83,6 +87,18 @@ def bundle_identity(root, channel, rehearsal=False):
     return path
 
 
+def other_copy(root, channel):
+    """The other channel's package and publisher, which a release or Store build records so the app can say when Windows
+    has both copies installed: the GitHub copy's for a Store build, the Store copy's for a release once Partner Center's
+    identity is committed."""
+    if channel == "store":
+        release = validate(json.loads((root / "launcher/windows/release-identity.json").read_text(encoding="utf-8")))
+        return {"channel": "release", "package_name": release.package_name, "publisher": release.publisher}
+    if channel == "release" and (store := filled(root)) is not None:
+        return {"channel": "store", "package_name": store["package_name"], "publisher": store["publisher"]}
+    return None
+
+
 def missing_files(python, resources):
     """What the bundle lacks of what an assistant and the browser read from it, as the bundled engine's own
     `bundle_probe.missing_files` names it: every skill `roleband connect` installs, the command's operations
@@ -97,16 +113,20 @@ def missing_files(python, resources):
     return json.loads(result.stdout)
 
 
-def assemble(destination, cache, trial_id=None, channel="trial", rehearsal=False):
+def assemble(destination, cache, trial_id=None, channel="trial", rehearsal=False, store_test=False):
     if sys.platform != "win32":
         raise ValueError("Build Windows bundles on Windows")
-    if channel not in ("trial", "release"):
-        raise ValueError("The channel is trial or release")
-    if channel == "release" and trial_id is not None:
-        raise ValueError("A release has no trial identity")
+    if channel not in ("trial", "release", "store"):
+        raise ValueError("The channel is trial, release or store")
+    if channel != "trial" and trial_id is not None:
+        raise ValueError(f"A {channel} build has no trial identity")
     if rehearsal and channel != "release":
         raise ValueError("Only a release is rehearsed")
+    if store_test and channel != "store":
+        raise ValueError("Only a Store build takes the Store test identity")
     identity = bundle_identity(ROOT, channel, rehearsal)
+    store = store_identity(ROOT, store_test) if channel == "store" else None
+    other = None if rehearsal else other_copy(ROOT, channel)
     destination, cache = destination.resolve(), cache.resolve()
     if destination.exists() or destination.is_relative_to(ROOT) or ROOT.is_relative_to(destination):
         raise ValueError("Choose a new bundle destination outside the checkout")
@@ -163,6 +183,8 @@ def assemble(destination, cache, trial_id=None, channel="trial", rehearsal=False
     # The installed app reads the identity it trusts under this one name, whichever channel it is.
     if identity is not None:
         shutil.copyfile(identity, resources / "release-identity.json")
+    if store is not None:
+        (resources / "store-identity.json").write_text(json.dumps(store, indent=2) + "\n", encoding="utf-8")
     env = dict(os.environ, PYTHONPATH=str(engine), PYTHONDONTWRITEBYTECODE="1", ROLEBAND_PACKAGED="1")
     for name in ("ROLEBAND_DATABASE_URL", "ROLEBAND_PGDATA", "ROLEBAND_STATE_DIR", "ROLEBAND_CACHE_DIR", "ROLEBAND_PLUGINS_DIR"):
         env.pop(name, None)
@@ -175,10 +197,15 @@ def assemble(destination, cache, trial_id=None, channel="trial", rehearsal=False
     metadata = {**pin, "version": version, "source_revision": revision, "dirty_paths": [],
                 "requirements_sha256": digest(ROOT / "backend/requirements.txt"),
                 "runtime_lock_sha256": digest(runtime_lock)}
-    # The marker decides whose data the app opens: a trial's synthetic folder, or the person's own for a release.
-    if channel == "release":
-        (resources / "build.json").write_text(json.dumps({"format": 1, "channel": "release", "rehearsal": rehearsal,
-                                                          **metadata}, indent=2) + "\n", encoding="utf-8")
+    # The marker decides whose data the app opens: a trial's synthetic folder, or the person's own for a release and
+    # the Store copy, each in its own folder.
+    if channel in ("release", "store"):
+        marker = {"format": 1, "channel": channel, "rehearsal": rehearsal, **metadata}
+        if channel == "store":
+            marker["store_test"] = store_test
+        if other is not None:
+            marker["other_copy"] = other
+        (resources / "build.json").write_text(json.dumps(marker, indent=2) + "\n", encoding="utf-8")
     else:
         metadata.update(trial_only=True, trial_id=(trial_id or uuid.uuid4()).hex)
         (resources / "trial.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
@@ -193,11 +220,13 @@ def main():
     parser.add_argument("--destination", type=Path, required=True)
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--trial-id", type=uuid.UUID)
-    parser.add_argument("--channel", choices=("trial", "release"), default="trial")
+    parser.add_argument("--channel", choices=("trial", "release", "store"), default="trial")
     parser.add_argument("--rehearsal", action="store_true",
                         help=f"a release that updates from {REHEARSAL_FEED}, for trying the release on one machine")
+    parser.add_argument("--store-test", action="store_true",
+                        help="a Store build under a test identity, to install and try on one machine; never uploaded")
     args = parser.parse_args()
-    assemble(args.destination, args.cache, args.trial_id, args.channel, args.rehearsal)
+    assemble(args.destination, args.cache, args.trial_id, args.channel, args.rehearsal, args.store_test)
 
 
 if __name__ == "__main__":

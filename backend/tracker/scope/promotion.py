@@ -35,11 +35,13 @@ from datetime import datetime
 from sqlalchemy import ColumnElement, Select, exists, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tracker.company_store import off_board_company_slugs
 from tracker.config import get_settings
 from tracker.db.inventory_store import at_followed_company, read_recently
 from tracker.db.models import Job, JobSourceIdentity, PostingInventory
 from tracker.db.queries.scope import job_scope_expr, load_scope_exclusions
-from tracker.db.repo import admit_from_inventory
+from tracker.db.repo import admit_from_inventory, hold_scope_projection
+from tracker.picks import scope as picks_scope
 from tracker.plugins.reestimate import refresh_jobs
 from tracker.scope.projection import saved_scope
 
@@ -47,6 +49,9 @@ logger = logging.getLogger(__name__)
 
 #: Rows one promotion admits; the next run's post pass admits the rest.
 PROMOTION_LIMIT = 2000
+# Scope edits can immediately supply a small roster; the batch pass drains
+# larger changes outside the request.
+PICKS_SAVE_LIMIT = 100
 #: How long a save waits for a finishing run's lock before reporting pending.
 _LOCK_WAIT_SECONDS = 2.0
 
@@ -73,11 +78,12 @@ async def candidates_stmt(
     row no scan read within `inventory_promotion_fresh_hours` waits for its
     company's next scan.
     """
+    return not_held_stmt(await _board_gate(session), now=now)
+
+
+async def _board_gate(session: AsyncSession) -> ColumnElement[bool]:
     axes, keywords = await saved_scope(session)
-    gate = job_scope_expr(
-        *axes, await load_scope_exclusions(session), **keywords, model=PostingInventory,
-    )
-    return not_held_stmt(gate, now=now)
+    return job_scope_expr(*axes, await load_scope_exclusions(session), **keywords, model=PostingInventory)
 
 
 def not_held_stmt(
@@ -112,22 +118,43 @@ async def promotion_candidates(
     return list((await session.scalars(stmt)).all())
 
 
-async def promote_locked(session: AsyncSession, *, limit: int = PROMOTION_LIMIT) -> PromotionResult:
+async def promote_locked(
+    session: AsyncSession, *, limit: int = PROMOTION_LIMIT, include_picks: bool = False,
+) -> PromotionResult:
     """Admit the candidates. The caller holds the run lock; commits nothing."""
     if not get_settings().inventory_promotion_enabled:
         return PromotionResult()
+    await hold_scope_projection(session)
     rows = await promotion_candidates(session, limit=limit)
     overflow = len(rows) > limit
     jobs = await admit_from_inventory(session, rows[:limit])
     # A new row, estimated now as a scanned one is in its run: otherwise it
     # shows no pay until its company's next scan.
     await refresh_jobs(session, [job.id for job in jobs])
+    if include_picks:
+        extra, pending = await _promote_picks(session, limit - len(jobs))
+        jobs.extend(extra)
+        overflow |= pending
     return PromotionResult(
         promoted=len(jobs),
         pending=overflow,
         job_ids=tuple(job.id for job in jobs),
         companies=tuple(sorted({job.company for job in jobs})),
     )
+
+
+async def _promote_picks(session: AsyncSession, limit: int) -> tuple[list[Job], bool]:
+    scope = await picks_scope.for_collection(session)
+    if scope is None:
+        return [], False
+    gate = picks_scope.gate(scope, await load_scope_exclusions(session), PostingInventory)
+    hidden = await off_board_company_slugs(session)
+    stmt = not_held_stmt(gate).where(
+        (await _board_gate(session)).is_not(True),
+        PostingInventory.company.notin_(sorted(hidden)),
+    )
+    rows = list(await session.scalars(stmt.limit(limit + 1)))
+    return await admit_from_inventory(session, rows[:limit], in_scope=False), len(rows) > limit
 
 
 async def run_lock_held(session: AsyncSession) -> bool:
@@ -174,3 +201,14 @@ async def promote_on_save(session: AsyncSession, *, wait_seconds: float = _LOCK_
     except Exception:  # noqa: BLE001 - the scope save must still succeed
         logger.warning("promotion failed; the next run promotes", exc_info=True)
         return PromotionResult(pending=True)
+
+
+async def promote_picks_on_save(session: AsyncSession) -> None:
+    """Replay fresh Top picks postings without waiting behind a live scan."""
+    if not get_settings().inventory_promotion_enabled or not await _try_run_lock(session, wait_seconds=0):
+        return
+    try:
+        async with session.begin_nested():
+            await _promote_picks(session, PICKS_SAVE_LIMIT)
+    except Exception:  # noqa: BLE001 - the scope save must still succeed
+        logger.warning("Top picks promotion failed; the next run promotes", exc_info=True)

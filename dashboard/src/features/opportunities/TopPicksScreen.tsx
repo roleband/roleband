@@ -419,7 +419,7 @@ export function PicksNotes({ picks, onPicksChange }: { picks: PicksState; onPick
 }
 
 /** Where the list ends, in its quiet ink: who checked last and when, what of
- *  the checks needs no action (roles waiting while they are late, why the last
+ *  the checks needs no action (roles waiting through a backlog, why the last
  *  one stopped early), and the way to what was passed over this week. That
  *  last sentence is there every week, plain text in a week with nothing
  *  passed over, so the way to Passed over never moves. */
@@ -429,7 +429,9 @@ export function PicksEnd({ picks }: { picks: PicksState }) {
   if (check) {
     sentences.push(picksEndChecked({ when: ago(check.finished_at), host: picksHost({ host: check.host ?? "" }) }));
   }
-  if (picks.health === "late" && picks.waiting > 0) sentences.push(picksEndWaiting({ count: picks.waiting }));
+  if (picks.state === "on" && picks.waiting > 0 && (picks.health === "late" || picks.waiting > picks.daily_limit)) {
+    sentences.push(picksEndWaiting({ count: picks.waiting }));
+  }
   if (picks.health === "stopped_early") {
     const reason = check?.note?.trim().replace(/[.。!！]+$/u, "");
     // The reason is the assistant's own words, set into the sentence as content.

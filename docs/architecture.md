@@ -266,12 +266,27 @@ trial's, and a trial without one offers no update. A release (`build.json`,
 own package and publisher on `roleband/roleband` with a spare key. It opens the
 person's own data, in the folder `EngineConfiguration.ReleaseState` names, and
 never takes a fixture; only that engine works in installed data, so Undo can
-restore its database. A bundle naming both channels or neither is refused.
+restore its database. The Microsoft Store copy (`build.json`, `--channel store`) is a
+release the Store updates: it carries no update identity, so its update command answers
+that the Store updates it and asks no feed, and it keeps the person's data in its
+package's own folder (`EngineConfiguration.StoreState`), which Windows deletes with the
+package. Its package, publisher and both display names come from
+`launcher/windows/store-identity.json`, which holds Partner Center's values once they are
+copied in; `--store-test` builds it under a test identity instead, to try on one machine.
+A release or Store build names the other channel's package and publisher in `build.json`
+(`other_copy`) when both are known, and Settings says when Windows has that copy installed
+([decision 0049](decisions/0049-the-store-copy-is-its-own-app.md)). A bundle naming both
+a trial and a release or Store channel, or neither, is refused.
 `Package.ps1` refuses a bundle that differs from its assembly hashes
 (`bundle-hashes.json`), then validates and packs an unsigned MSIX: a trial keeps
-the trial identity, and a release takes the package name and publisher from its
+the trial identity, a release takes the package name and publisher from its
 update identity, and RoleBand's name and kept `LocalAppData\RoleBand` folder
-([decision 0012](decisions/0012-windows-distribution-and-signing.md)).
+([decision 0012](decisions/0012-windows-distribution-and-signing.md)), and the Store copy
+takes Partner Center's identity and declares neither that folder nor
+`unvirtualizedResources`. Every package's version is the release's with a fourth part of 0.
+`Tools/store.py check` reads a Store package's own manifest before it is uploaded and
+refuses one Partner Center would not match to the committed identity, the test identity,
+or one that keeps the GitHub copy's folder or capability.
 
 `launcher/windows/Tools/identity.py generate` makes that identity once: RoleBand's
 self-signed code-signing certificate and the release key in one folder, the spare
@@ -1102,6 +1117,11 @@ is `ok`, `capped` or `empty`; `error` when none produced usable data; else
   (`planned_location_items`), so its scope holds only postings with a place at
   or under one of them (`binding.listed_by_query`). A posting in a place no
   longer tracked, or with no place, keeps its count untouched.
+- **Top picks places are asked about too.** `collect_source` asks for the
+  union of the Board's places and Top picks' own (unless Top picks hides the
+  company), so a place only Top picks names enters the closure scope and the
+  role catalog's places like a Board place: its postings close on two complete
+  misses. A place Top picks stops naming leaves the scope the same way.
 - **Two misses.** A posting closes on its second complete miss, at least
   `closure_second_miss_min_hours` (20 h) after the first. Any sighting resets
   it, and a `degraded`, `failed` or `blocked` scan of the company resets every
@@ -1458,7 +1478,9 @@ person's intent, newest listing first without one, a posting with no
 embedding last); fit orders the work and drops nothing. Roles open before the
 mode was turned on are in the queue like any other, and a role waits from its
 first sighting or from that moment, whichever is later, so an old role does
-not make the routine look late. A trial, at the end of setup, takes every open
+not make the routine look late. When the routine has more work than its
+remaining daily allowance and roles have waited a day, it reserves room for
+older roles alongside the strongest matches. A trial, at the end of setup, takes every open
 role the rules leave, judged or not, up to 30, and its verdicts are kept
 apart. `queue.volume` reads the rules against the last 21 days of arrivals,
 for the expected daily volume and the share each rule removes.
@@ -1471,9 +1493,13 @@ places, domains) and its own work modes, in `app_settings`
 `picks.begin`, `picks.scope.patch`) it reads as the Board's, live, through
 `jobs.in_scope`; that first write stores a copy, and from then on the gate is
 `job_scope_expr` over the scope's own values with the learned exclusions. A
-scan keeps as a role only what the Board admits (`workflows/collection.py`),
-so a scope wider than the Board reaches the roles RoleBand holds;
-`not_collected` counts the inventory postings it would admit beside them.
+scan can keep a posting either scope admits, and for sources that search by
+place it asks for the places either scope names. The Board still projects
+`jobs.in_scope` from its own saved filters. Fresh inventory matches can
+also join Top picks on save or in the bounded inventory pass.
+`not_collected` counts matching inventory postings still to admit. See
+[0046](decisions/0046-collect-for-the-board-and-top-picks.md) for collection
+and reading limits.
 `picks.scope.patch` changes it by values added and removed, with a dry run and
 the change that undoes it; `picks.preflight` compares it with the brief, the
 followed companies and the open roles, and answers typed issues with counts.

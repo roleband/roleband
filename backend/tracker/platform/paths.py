@@ -28,12 +28,13 @@ def installed_data_roots() -> tuple[Path, ...]:
     """Default state roots of installed apps, which trial and repair tools never open.
 
     `~/.roleband` is the macOS app's and a source install's; Windows installs keep
-    theirs under the LocalAppData known folder."""
+    theirs under the LocalAppData known folder: the GitHub copy in `RoleBand`, the Microsoft Store copy in its
+    package's own folder under `Packages`."""
     roots = [Path.home() / ".roleband"]
     if sys.platform == "win32":
         from tracker.platform.windows_state import local_app_data
 
-        roots.append(local_app_data() / "RoleBand")
+        roots.extend((local_app_data() / "RoleBand", local_app_data() / "Packages"))
     return tuple(roots)
 
 
@@ -57,19 +58,32 @@ DASHBOARD_DIST = REPO_ROOT / "dashboard" if PACKAGED else REPO_ROOT / "dashboard
 VERSION_FILE = BACKEND_DIR / "release.json" if PACKAGED else REPO_ROOT / "dashboard" / "package.json"
 
 
-def release_channel(resources: Path) -> bool:
-    """Whether a packaged build is made for people's own data: its resources carry `build.json` naming the release
-    channel. Development trials carry `trial.json` instead, and a checkout carries neither."""
+#: The channels of builds made for people's own data: the GitHub release, and the Microsoft Store's copy.
+CHANNELS = ("release", "store")
+
+
+def build_channel(resources: Path) -> str | None:
+    """The channel a packaged build for people's own data names in its resources' `build.json`, or None.
+    Development trials carry `trial.json` instead, and a checkout carries neither."""
     marker = resources / "build.json"
     try:
         record = json.loads(marker.read_text(encoding="utf-8")) if marker.is_file() else None
     except (OSError, ValueError):
-        return False
-    return isinstance(record, dict) and record.get("format") == 1 and record.get("channel") == "release"
+        return None
+    if not isinstance(record, dict) or record.get("format") != 1 or record.get("channel") not in CHANNELS:
+        return None
+    return str(record["channel"])
+
+
+def release_channel(resources: Path) -> bool:
+    """Whether a packaged build is made for people's own data, from GitHub or the Microsoft Store."""
+    return build_channel(resources) is not None
 
 
 #: An installed release engine, the one process that works in an installed app's data.
 RELEASE = PACKAGED and release_channel(REPO_ROOT)
+#: An installed release from the Microsoft Store, which the Store updates.
+STORE = PACKAGED and build_channel(REPO_ROOT) == "store"
 
 
 def reaches_installed_data(path: Path) -> bool:

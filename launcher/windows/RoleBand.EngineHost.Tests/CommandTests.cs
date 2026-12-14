@@ -195,6 +195,25 @@ public sealed class CommandTests
     }
 
     [TestMethod]
+    [DataRow("store", 0)]
+    [DataRow("beta", 1)]
+    public async Task TheStoreCopysCommandReadsTheAppContextAsAReleaseDoes(string channel, int exitCode)
+    {
+        File.WriteAllText(Path.Combine(resources, "build.json"), $"{{\"format\":1,\"channel\":\"{channel}\"}}");
+        var process = Start("0");
+        process.StandardInput.Close();
+        var output = process.StandardOutput.ReadToEndAsync();
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+        Assert.AreEqual(exitCode, process.ExitCode, "only a release or Store marker is a channel the command runs");
+        if (exitCode == 0)
+        {
+            using var report = JsonDocument.Parse(await output);
+            Assert.AreEqual("relative-config.json", report.RootElement.GetProperty("config").GetString());
+        }
+        else Assert.AreEqual("", await output);
+    }
+
+    [TestMethod]
     public async Task AmbiguousPackageChannelDoesNotStartTheClient()
     {
         File.WriteAllText(Path.Combine(resources, "trial.json"), "{\"trial_only\":true}");
