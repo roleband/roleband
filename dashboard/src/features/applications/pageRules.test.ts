@@ -159,9 +159,9 @@ describe("the feed by month", () => {
         { stage: "applied", at: at("2026-09-12T09:00:00") },
       ],
       interviews: [
-        { id: 1, label: "Screen", scheduled_at: at("2026-10-19T15:00:00"), all_day: false, format: null, link: null, outcome: "passed", notes: null, created_at: at("2026-10-01T09:00:00"), updated_at: at("2026-10-19T16:00:00") },
-        { id: 2, label: "Cancelled", scheduled_at: at("2026-10-01T15:00:00"), all_day: false, format: null, link: null, outcome: "cancelled", notes: null, created_at: at("2026-09-20T09:00:00"), updated_at: at("2026-09-30T09:00:00") },
-        { id: 3, label: "Panel", scheduled_at: at("2026-11-20T15:00:00"), all_day: false, format: null, link: null, outcome: null, notes: null, created_at: at("2026-11-01T09:00:00"), updated_at: at("2026-11-01T09:00:00") },
+        { id: 1, position: 1, calendar_uid: "interview-1@roleband", label: "Screen", scheduled_at: at("2026-10-19T15:00:00"), all_day: false, format: null, link: null, outcome: "passed", notes: null, prepared: [], created_at: at("2026-10-01T09:00:00"), updated_at: at("2026-10-19T16:00:00") },
+        { id: 2, position: 2, calendar_uid: "interview-2@roleband", label: "Cancelled", scheduled_at: at("2026-10-01T15:00:00"), all_day: false, format: null, link: null, outcome: "cancelled", notes: null, prepared: [], created_at: at("2026-09-20T09:00:00"), updated_at: at("2026-09-30T09:00:00") },
+        { id: 3, position: 3, calendar_uid: "interview-3@roleband", label: "Panel", scheduled_at: at("2026-11-20T15:00:00"), all_day: false, format: null, link: null, outcome: null, notes: null, prepared: [], created_at: at("2026-11-01T09:00:00"), updated_at: at("2026-11-01T09:00:00") },
       ],
     }, NOW);
     expect(points.map((point) => [point.kind, point.item.id])).toEqual([
@@ -209,7 +209,7 @@ describe("a crossing", () => {
 });
 
 describe("Up next", () => {
-  const interview = (at: string) => ({ id: 1, label: "Screen", scheduled_at: at, all_day: false, format: null, link: null });
+  const interview = (at: string) => ({ id: 1, position: 1, calendar_uid: "interview-1@roleband", label: "Screen", scheduled_at: at, all_day: false, format: null, link: null });
 
   it("leads with steps past their date, then each day from today, soonest first within a day", () => {
     const groups = upNext([

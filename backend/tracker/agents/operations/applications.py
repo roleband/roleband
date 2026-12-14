@@ -47,8 +47,14 @@ InterviewOutcome = Literal["passed", "not_passed", "cancelled"]
 
 class BoardNextInterview(Shape):
     id: int
+    #: Its place among the application's rounds, 1 for the first. A new date
+    #: never changes it.
+    position: int
+    #: The name a calendar knows the round by, kept for as long as it exists.
+    calendar_uid: str = Field(json_schema_extra=_IDENTIFIER)
     label: str = Field(json_schema_extra=_CONTENT)
-    scheduled_at: datetime
+    #: None for a round whose date is not known yet.
+    scheduled_at: datetime | None
     all_day: bool
     format: InterviewFormat | None = Field(json_schema_extra=_CODE)
     #: Where the round is held: a call's address, as the person entered it.
@@ -81,11 +87,14 @@ class BoardCard(Shape):
     next_action_due: datetime | None
     #: Every open next step, soonest first; steps with no day last, in the order added.
     steps: list[PursuitNextStep]
-    #: The soonest round with no outcome, until twelve hours after it began.
+    #: The soonest dated round with no outcome, until twelve hours after it
+    #: began.
     next_interview: BoardNextInterview | None
     #: The latest round that has taken place with no outcome given. In the
     #: hours after it began it is also `next_interview`.
     awaiting_outcome: BoardNextInterview | None
+    #: The first round in the sequence with no date yet and no outcome.
+    unscheduled_round: BoardNextInterview | None
     comment_count: int
     #: When the application entered its current stage.
     stage_since: datetime | None

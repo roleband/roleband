@@ -1,0 +1,124 @@
+import type { ApplicationCard, ApplicationInterview, JobSkill } from "../../src/api";
+import { msg } from "../../src/test/msg";
+import { applicationCardFixture, applicationDetailFixture, jobDetailFixture } from "../../src/test/fixtures";
+import { installBoardRoutes } from "./boardHarness";
+import { expect, mockApi, mockGet, test, viewChoices, type Page } from "./fixtures";
+
+/* A role's interview rounds are a sequence: each keeps its place whatever its
+ * date, a round whose day is not known yet stands in its place and says so,
+ * and each round to come is prepared for on its own (docs/decisions/0051).
+ * The API is a small store, so a re-read after a write shows the write. */
+
+const CARD: ApplicationCard = applicationCardFixture({
+  job_id: 505, pursuit_id: 50, stage: "interviewing", title: "Group Product Manager", company: "stripe",
+});
+
+const round = (id: number, position: number, label: string, at: Date | null): ApplicationInterview => ({
+  id, position, label, scheduled_at: at ? at.toISOString() : null, all_day: false, format: null, link: null,
+  outcome: null, notes: null, prepared: [], calendar_uid: `interview-${id}@roleband`,
+  created_at: "2026-11-01T09:00:00Z", updated_at: "2026-11-01T09:00:00Z",
+});
+
+const python: JobSkill = {
+  concept_id: 1, slug: "python", facet: "technology", category: "language", importance_band: "core",
+  importance_score: 90, confidence: "high", modality: "required", proficiency: "unspecified", evidence: [],
+};
+
+/** The role's rounds as the server keeps them, and every change written to one. */
+async function installRounds(page: Page, start: ApplicationInterview[]) {
+  let rounds = start.map((one) => ({ ...one }));
+  const writes: Array<{ id: number; body: Record<string, unknown> }> = [];
+  // Every board column on show; the rest of the app as the board harness answers it.
+  await viewChoices(page, { "pipeline.board-hidden": [] });
+  await installBoardRoutes(page);
+  await mockGet(page, "/api/applications", (route) => route.fulfill({ json: { applications: [CARD] } }));
+  await mockGet(page, "/api/applications/calendar**", (route) => route.fulfill({ json: { items: [] } }));
+  await mockGet(page, "/api/applications/505", (route) => route.fulfill({
+    json: applicationDetailFixture({ application: CARD, interviews: rounds }),
+  }));
+  await mockGet(page, "/api/applications/505/activity", (route) => route.fulfill({ json: { items: [] } }));
+  await mockGet(page, "/api/jobs/505", (route) => route.fulfill({ json: jobDetailFixture({
+    id: 505, company: CARD.company, title: CARD.title, is_favorite: true,
+    requirements: { state: "ready", extractor_version: "1", skills: [python], qualifications: [], required_years: null },
+    pursuit: {
+      id: 50, job_id: 505, stage: "interviewing", priority: CARD.priority, notes: null,
+      next_action: null, next_action_due: null,
+      created_at: "2026-10-20T09:00:00Z", updated_at: "2026-11-04T12:00:00Z",
+    },
+  }) }));
+  await mockApi(page, "PATCH", "/api/jobs/505/pursuit/interviews/*", async (route, request) => {
+    const id = Number(new URL(request.url()).pathname.split("/").pop());
+    const body = request.postDataJSON() as Record<string, unknown>;
+    writes.push({ id, body });
+    rounds = rounds.map((one) => (one.id === id ? { ...one, ...body } as ApplicationInterview : one));
+    await route.fulfill({ json: { interview: rounds.find((one) => one.id === id) } });
+  });
+  return { writes };
+}
+
+const posting = (page: Page) => page.locator(".cover.job-detail");
+const roundRow = (page: Page, label: string) => posting(page).locator(".app-ws-round", { hasText: label });
+const names = (page: Page) => posting(page).locator(".app-ws-round .app-ws-round-name");
+const tick = (page: Page, label: string, item: string) =>
+  roundRow(page, label)
+    .getByRole("list", { name: msg("applications-round-prep", { label }) })
+    .getByRole("button", { name: msg("applications-round-prep-tick", { item }) });
+
+test("three rounds, the middle with no day yet: each keeps its place, its own preparation, and its place when it gets a day", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones are not supported");
+  await page.clock.setFixedTime(new Date(2026, 10, 4, 10, 0));
+  // The final round was booked first and falls before the screen: it is still third.
+  const { writes } = await installRounds(page, [
+    round(31, 1, "Screen", new Date(2026, 10, 9, 15, 0)),
+    round(32, 2, "Technical", null),
+    round(33, 3, "Final", new Date(2026, 10, 6, 11, 0)),
+  ]);
+
+  await page.goto("/company/stripe/job/505?tab=workspace");
+  await expect(names(page)).toHaveText(["Screen", "Technical", "Final"]);
+  await expect(roundRow(page, "Technical").locator(".app-ws-round-when")).toHaveText(msg("applications-round-no-date"));
+  const calendar = (label: string) =>
+    roundRow(page, label).getByRole("button", { name: msg("applications-interview-calendar-label", { label }) });
+  await expect(calendar("Screen")).toHaveCount(1);
+  await expect(calendar("Technical"), "a round with no day has nothing for a calendar").toHaveCount(0);
+
+  // Prepared for the technical round only: the final's checklist stays as it was.
+  const item = msg("applications-prep-skill", { skill: "Python" });
+  await tick(page, "Technical", item).click();
+  await expect.poll(() => writes).toEqual([{ id: 32, body: { prepared: ["skill:python"] } }]);
+  await page.reload();
+  await expect(tick(page, "Technical", item)).toHaveAttribute("aria-pressed", "true");
+  await expect(tick(page, "Final", item)).toHaveAttribute("aria-pressed", "false");
+
+  // The technical round gets its day, after the final's: it stays second.
+  await roundRow(page, "Technical").getByRole("button", { name: msg("applications-interview-edit-label", { label: "Technical" }) }).click();
+  const form = page.getByRole("dialog", { name: msg("applications-interview-edit-title") });
+  await form.getByRole("button", { name: "Thu, Nov 12", exact: true }).click();
+  await form.getByRole("button", { name: msg("applications-interview-edit-submit") }).click();
+  await expect(form).toHaveCount(0);
+  const dated = writes.at(-1)!;
+  expect(dated.id).toBe(32);
+  const day = new Date(dated.body.scheduled_at as string);
+  expect([day.getFullYear(), day.getMonth(), day.getDate()]).toEqual([2026, 10, 12]);
+
+  await page.reload();
+  await expect(names(page)).toHaveText(["Screen", "Technical", "Final"]);
+  await expect(roundRow(page, "Technical").locator(".app-ws-round-when")).not.toHaveText(msg("applications-round-no-date"));
+  await expect(calendar("Technical")).toHaveCount(1);
+  await expect(tick(page, "Technical", item), "the round keeps what it was prepared with").toHaveAttribute("aria-pressed", "true");
+});
+
+test("a role whose only round to come has no day shows that round on its card, with no day yet", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones are not supported");
+  await page.clock.setFixedTime(new Date(2026, 10, 4, 10, 0));
+  const waiting = round(32, 2, "Technical", null);
+  const card = { ...CARD, unscheduled_round: { id: 32, position: 2, label: "Technical", scheduled_at: null, all_day: false,
+    format: null, link: null, calendar_uid: waiting.calendar_uid } };
+  await installRounds(page, [waiting]);
+  await mockGet(page, "/api/applications", (route) => route.fulfill({ json: { applications: [card] } }));
+
+  await page.goto("/pipeline/board");
+  const tile = page.getByRole("region", { name: "Interviewing" }).locator(".app-tile", { hasText: CARD.title });
+  await expect(tile.locator(".app-tile-lead-main")).toHaveText("Technical");
+  await expect(tile).toContainText(msg("applications-round-no-date"));
+});

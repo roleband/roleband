@@ -41,6 +41,8 @@ export interface PostingWorkspaceActions {
   /** Takes a step off the role for good, open or done. */
   removeStep: (step: ApplicationStep) => Promise<boolean>;
   setOutcome: (interview: ApplicationInterview, outcome: NonNullable<ApplicationInterview["outcome"]>) => void;
+  /** Keeps a round's ticked preparation, painted at once. */
+  setPrepared: (interview: ApplicationInterview, prepared: string[]) => void;
   saveNotes: (notes: string, was: string, putBack?: boolean) => Promise<NotesSaved>;
   notesVersions: () => Promise<NotesVersion[]>;
   addComment: (body: string) => Promise<boolean>;
@@ -245,6 +247,20 @@ export function usePostingWorkspace(
     [card, change, writeRole, paintDetail],
   );
 
+  const setPrepared = useCallback(
+    (interview: ApplicationInterview, prepared: string[]) => {
+      if (!card) return;
+      void stepWrite(
+        () => api.updateInterview(card.job_id, interview.id, { prepared }),
+        () => paintDetail((current) => ({
+          ...current,
+          interviews: current.interviews.map((one) => (one.id === interview.id ? { ...one, prepared } : one)),
+        })),
+      );
+    },
+    [card, stepWrite, paintDetail],
+  );
+
   /** The notes live on the pursuit, which the posting's own read carries. */
   /** Notes are saved over the text the page started from: notes written
    *  elsewhere meanwhile come back for the page to merge, never written over. */
@@ -389,6 +405,7 @@ export function usePostingWorkspace(
     reopenStep,
     removeStep,
     setOutcome,
+    setPrepared,
     saveNotes,
     notesVersions,
     addComment,

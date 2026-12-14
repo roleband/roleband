@@ -9,6 +9,7 @@ import {
   applicationsInterviewAdd,
   applicationsInterviewAddTitle,
   applicationsInterviewCancel,
+  applicationsWsNextDueClear,
   applicationsInterviewDayMissing,
   applicationsInterviewDefaultLabel,
   applicationsCommentDelete,
@@ -32,7 +33,6 @@ import {
   applicationsInterviewOutcomeNone,
   applicationsInterviewOutcomeNotPassed,
   applicationsInterviewOutcomePassed,
-  applicationsInterviewPickDay,
   applicationsInterviewRound,
   applicationsInterviewRoundAdd,
   applicationsInterviewRoundFinal,
@@ -47,6 +47,7 @@ import {
   applicationsInterviewWhenTimed,
   applicationsInterviewZone,
   applicationsMoveFailed,
+  applicationsRoundNoDate,
 } from "../../copy/gen/applications";
 import { ClockPicker } from "./ClockPicker";
 import { clockLabel, parseClock } from "./clock";
@@ -74,14 +75,15 @@ const ROUNDS = [
 ];
 
 /** A stored interview as the form's fields: its day and clock in the
- *  reader's own zone, and no clock for an all-day one. The name saved for a
- *  round left unnamed reads as no round, so it is not offered as one. */
+ *  reader's own zone, no clock for an all-day one, and neither for a round
+ *  with no date yet. The name saved for a round left unnamed reads as no
+ *  round, so it is not offered as one. */
 function fieldsOf(interview: ApplicationInterview) {
-  const at = new Date(interview.scheduled_at);
+  const at = interview.scheduled_at == null ? null : new Date(interview.scheduled_at);
   return {
     label: interview.label === applicationsInterviewDefaultLabel() ? "" : interview.label,
-    day: dayKey(at),
-    clock: interview.all_day ? "" : `${pad(at.getHours())}:${pad(at.getMinutes())}`,
+    day: at ? dayKey(at) : "",
+    clock: !at || interview.all_day ? "" : `${pad(at.getHours())}:${pad(at.getMinutes())}`,
     format: (interview.format ?? "") as FormatChoice,
     link: interview.link ?? "",
     outcome: (interview.outcome ?? "") as OutcomeChoice,
@@ -105,7 +107,8 @@ function isWebLink(text: string): boolean {
 
 /** The interview a move into Interviewing records. A date with no time is an
  *  all-day interview, held at the reader's own midnight so no zone moves its
- *  day. Exported for the tests: the instant sent is the contract. */
+ *  day; no date is a round whose date is not known yet. Exported for the
+ *  tests: the instant sent is the contract. */
 export function interviewFrom(fields: {
   label: string;
   day: string;
@@ -113,16 +116,16 @@ export function interviewFrom(fields: {
   format: FormatChoice;
   link: string;
 }): InterviewWrite {
-  const [year, month, dayOfMonth] = fields.day.split("-").map(Number);
-  const [hours, minutes] = fields.clock ? fields.clock.split(":").map(Number) : [0, 0];
-  const at = new Date(year, month - 1, dayOfMonth, hours, minutes);
-  return {
+  const common = {
     label: fields.label.trim() || applicationsInterviewDefaultLabel(),
-    scheduled_at: at.toISOString(),
-    all_day: !fields.clock,
     format: fields.format || null,
     link: fields.link.trim() || null,
   };
+  if (!fields.day) return { ...common, scheduled_at: null, all_day: false };
+  const [year, month, dayOfMonth] = fields.day.split("-").map(Number);
+  const [hours, minutes] = fields.clock ? fields.clock.split(":").map(Number) : [0, 0];
+  const at = new Date(year, month - 1, dayOfMonth, hours, minutes);
+  return { ...common, scheduled_at: at.toISOString(), all_day: !fields.clock };
 }
 
 export interface InterviewDialogProps {
@@ -141,6 +144,9 @@ export interface InterviewDialogProps {
   /** Opens with the caret in the notes, under the outline's first line when
    *  the notes start from it. */
   startAt?: "notes";
+  /** What a coming round's empty notes start from: the notes of the round
+   *  before it (`notesToStartFrom`). Absent, the outline. */
+  startFrom?: string;
 }
 
 /**
@@ -148,17 +154,20 @@ export interface InterviewDialogProps {
  * Interviewing (Cancel leaves the card where it was), adding one, and
  * changing one, where its outcome and notes are recorded.
  *
- * When comes first and is all it asks for: a day from the month and, beside
- * it, a time or none yet. Under Optional, the round and the format are one
+ * When comes first: a day from the month and, beside it, a time or none yet;
+ * a round whose date is not known yet is saved with neither, and a time needs
+ * its day. Under Optional, the round and the format are one
  * click each: a plus after the common rounds names another in place, and a
  * video interview opens the field for its link. The head and the actions hold
  * still while the middle scrolls, so the way to save is always in reach.
  */
-export function InterviewDialog({ card, interview, moving = false, onCancel, onSubmit, onDelete, startAt }: InterviewDialogProps) {
+export function InterviewDialog({ card, interview, moving = false, onCancel, onSubmit, onDelete, startAt, startFrom }: InterviewDialogProps) {
   const [now] = useState(() => new Date());
   const [initial] = useState(() => (interview ? fieldsOf(interview) : null));
-  // A coming round with nothing written yet starts its notes from the outline.
-  const [outline] = useState(() => (interview && !interview.notes && !interviewPast(interview, now) ? interviewOutline() : ""));
+  // A coming round with nothing written yet starts its notes from the round
+  // before it, else the outline.
+  const [outline] = useState(() =>
+    interview && !interview.notes && !interviewPast(interview, now) ? (startFrom ?? interviewOutline()) : "");
   const [label, setLabel] = useState(initial?.label ?? "");
   const [day, setDay] = useState(initial?.day ?? "");
   const [clockText, setClockText] = useState(initial?.clock ? clockLabel(initial.clock) : "");
@@ -190,13 +199,14 @@ export function InterviewDialog({ card, interview, moving = false, onCancel, onS
   const title = moving ? applicationsInterviewTitle() : editing ? applicationsInterviewEditTitle() : applicationsInterviewAddTitle();
 
   const clock = clockText.trim() ? parseClock(clockText) : "";
-  const missingDay = tried && !day;
+  // A time is a time on a day: one without its day is asked for the day.
+  const missingDay = tried && !day && !!clock;
   const badClock = tried && clock == null;
   const linkOk = isWebLink(link);
   const badLink = tried && !linkOk;
 
   const summary = !day
-    ? applicationsInterviewPickDay()
+    ? applicationsRoundNoDate()
     : clock
       ? applicationsInterviewWhenTimed({
         date: timestamp(fromDayKey(day), { weekday: "short", month: "short", day: "numeric" }),
@@ -208,7 +218,7 @@ export function InterviewDialog({ card, interview, moving = false, onCancel, onS
     event.preventDefault();
     if (saving) return;
     setTried(true);
-    if (!day || clock == null || !linkOk) return;
+    if ((!day && clock) || clock == null || !linkOk) return;
     const write = interviewFrom({ label, day, clock, format, link });
     setSaving(true);
     setFailed(false);
@@ -265,7 +275,7 @@ export function InterviewDialog({ card, interview, moving = false, onCancel, onS
   const placeCaret = (field: HTMLTextAreaElement | null) => {
     if (!field || startAt !== "notes" || caretPlaced.current) return;
     caretPlaced.current = true;
-    const at = outline ? outline.indexOf("\n") + 1 : field.value.length;
+    const at = outline && outline === interviewOutline() ? outline.indexOf("\n") + 1 : field.value.length;
     field.focus();
     field.setSelectionRange(at, at);
   };
@@ -299,7 +309,21 @@ export function InterviewDialog({ card, interview, moving = false, onCancel, onS
             </div>
             <ClockPicker text={clockText} onText={setClockText} invalid={badClock} />
           </div>
-          <p className="app-interview-zone">{applicationsInterviewZone({ zone: timeZone(now) })}</p>
+          <p className="app-interview-zone">
+            {applicationsInterviewZone({ zone: timeZone(now) })}
+            {day && (
+              <Button
+                variant="link"
+                className="ui-btn-quiet app-interview-date-clear"
+                onClick={() => {
+                  setDay("");
+                  setClockText("");
+                }}
+              >
+                {applicationsWsNextDueClear()}
+              </Button>
+            )}
+          </p>
 
           <section className="app-interview-optional" aria-label={applicationsInterviewOptional()}>
             <p className="ledger-form-group-label app-interview-optional-head" aria-hidden="true">{applicationsInterviewOptional()}</p>

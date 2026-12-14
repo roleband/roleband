@@ -2139,19 +2139,27 @@
     "CREATE TABLE pursuit_interviews (",
     "    id SERIAL NOT NULL,",
     "    pursuit_id INTEGER NOT NULL,",
+    "    position INTEGER NOT NULL,",
     "    label VARCHAR(120) NOT NULL,",
-    "    scheduled_at TIMESTAMP WITH TIME ZONE NOT NULL,",
+    "    scheduled_at TIMESTAMP WITH TIME ZONE,",
     "    all_day BOOLEAN DEFAULT false NOT NULL,",
     "    format VARCHAR(16),",
     "    link TEXT,",
     "    outcome VARCHAR(16),",
     "    notes TEXT,",
+    "    prepared JSONB DEFAULT '[]'::jsonb NOT NULL,",
+    "    calendar_uid VARCHAR(255) DEFAULT (gen_random_uuid()::text || '@roleband') NOT NULL,",
     "    external_ref VARCHAR(255),",
     "    created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,",
     "    updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,",
     "    PRIMARY KEY (id),",
     "    CONSTRAINT ck_pursuit_interview_format CHECK (format IS NULL OR format IN ('video','phone','onsite')),",
     "    CONSTRAINT ck_pursuit_interview_outcome CHECK (outcome IS NULL OR outcome IN ('passed','not_passed','cancelled')),",
+    "    CONSTRAINT ck_pursuit_interview_all_day_dated CHECK (scheduled_at IS NOT NULL OR NOT all_day),",
+    "    CONSTRAINT ck_pursuit_interview_position CHECK (position >= 1),",
+    "    CONSTRAINT ck_pursuit_interview_prepared CHECK (jsonb_typeof(prepared) = 'array'),",
+    "    CONSTRAINT uq_pursuit_interview_position UNIQUE (pursuit_id, position) DEFERRABLE,",
+    "    CONSTRAINT uq_pursuit_interview_calendar_uid UNIQUE (calendar_uid),",
     "    FOREIGN KEY(pursuit_id) REFERENCES pursuits (id) ON DELETE CASCADE",
     ")"
    ],
@@ -2160,7 +2168,8 @@
     "CREATE INDEX ix_pursuit_interviews_scheduled_at ON pursuit_interviews (scheduled_at)"
    ],
    "python_defaults": {
-    "all_day": "False"
+    "all_day": "False",
+    "prepared": "list()"
    },
    "python_onupdate": {
     "updated_at": "now()"

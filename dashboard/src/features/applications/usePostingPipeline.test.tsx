@@ -299,7 +299,7 @@ describe("a posting on the board", () => {
 
     // A booked interview gets its own row beside the step: when it is, and
     // nothing else. The round is the application page's to say.
-    const interview = { id: 1, label: "Hiring manager", scheduled_at: tomorrowNoon(), all_day: false, format: "video" as const, link: null };
+    const interview = { id: 1, position: 1, calendar_uid: "interview-1@roleband", label: "Hiring manager", scheduled_at: tomorrowNoon(), all_day: false, format: "video" as const, link: null };
     detail = applicationDetailFixture({
       application: applicationCardFixture({
         pursuit_id: 10, stage: "interviewing", stage_since: daysAgo(3),
@@ -318,9 +318,9 @@ describe("a posting on the board", () => {
       application: applicationCardFixture({ pursuit_id: 10, stage: "applied", stage_since: daysAgo(12) }),
       stages_reached: [{ stage: "saved", at: daysAgo(15) }, { stage: "applied", at: daysAgo(12) }],
       interviews: [
-        { id: 3, label: "Hiring manager", scheduled_at: tomorrowNoon(), all_day: false, format: null, link: null, outcome: null, notes: null, created_at: daysAgo(1), updated_at: daysAgo(1) },
-        { id: 2, label: "Team lunch", scheduled_at: daysAgo(6), all_day: false, format: null, link: null, outcome: "cancelled", notes: null, created_at: daysAgo(8), updated_at: daysAgo(6) },
-        { id: 1, label: "Recruiter screen", scheduled_at: daysAgo(5), all_day: false, format: "phone", link: null, outcome: "passed", notes: null, created_at: daysAgo(10), updated_at: daysAgo(5) },
+        { id: 3, position: 3, calendar_uid: "interview-3@roleband", label: "Hiring manager", scheduled_at: tomorrowNoon(), all_day: false, format: null, link: null, outcome: null, notes: null, prepared: [], created_at: daysAgo(1), updated_at: daysAgo(1) },
+        { id: 2, position: 2, calendar_uid: "interview-2@roleband", label: "Team lunch", scheduled_at: daysAgo(6), all_day: false, format: null, link: null, outcome: "cancelled", notes: null, prepared: [], created_at: daysAgo(8), updated_at: daysAgo(6) },
+        { id: 1, position: 1, calendar_uid: "interview-1@roleband", label: "Recruiter screen", scheduled_at: daysAgo(5), all_day: false, format: "phone", link: null, outcome: "passed", notes: null, prepared: [], created_at: daysAgo(10), updated_at: daysAgo(5) },
       ],
     });
     renderPosting(posting({ is_favorite: true, pursuit: pursuit("applied") }));
@@ -851,8 +851,8 @@ describe("one write, one read", () => {
 
   it("announces an interview deleted on the posting, so the board under it reads the role again", async () => {
     const round = {
-      id: 3, label: "Hiring manager", scheduled_at: tomorrowNoon(), all_day: false, format: null, link: null,
-      outcome: null, notes: null, created_at: daysAgo(1), updated_at: daysAgo(1),
+      id: 3, position: 3, calendar_uid: "interview-3@roleband", label: "Hiring manager", scheduled_at: tomorrowNoon(), all_day: false, format: null, link: null,
+      outcome: null, notes: null, prepared: [], created_at: daysAgo(1), updated_at: daysAgo(1),
     };
     detail = applicationDetailFixture({
       application: applicationCardFixture({ job_id: 101, pursuit_id: 10, stage: "interviewing", stage_since: daysAgo(3) }),

@@ -10,7 +10,7 @@ from typing import Annotated, Any, Literal, TypedDict, cast
 from urllib.parse import urlsplit
 
 from pydantic import AfterValidator, BaseModel, Field, field_validator, model_validator
-from sqlalchemy import and_, case, exists, func, literal, or_, select
+from sqlalchemy import and_, case, exists, func, literal, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.receipts import RevisionConflict
@@ -639,21 +639,48 @@ def _web_link(value: str | None) -> str | None:
     return link
 
 
+#: One item of a round's preparation checklist: `skill:<slug>` for a skill the
+#: posting asks for (a slug of the skill catalog), `pay` for the pay band for
+#: the posting's level and place, `company` for the company's profile. The
+#: checklist itself is built from the posting where it is shown; a round
+#: stores only the keys ticked, so what was prepared outlives the posting.
+PrepKey = Annotated[str, Field(pattern=r"^(pay|company|skill:[a-z0-9][a-z0-9_-]{0,79})$")]
+
+#: A checklist is a handful of skills, the pay band and the company.
+PREPARED_MAX = 40
+
+
+def _distinct_keys(value: list[str] | None) -> list[str] | None:
+    """The keys in the order first given, each once."""
+    return None if value is None else list(dict.fromkeys(value))
+
+
 class InterviewWrite(BaseModel):
     label: str = Field(json_schema_extra={"x-text": "content"}, min_length=1, max_length=120)
-    scheduled_at: datetime
+    #: None for a round whose date is not known yet.
+    scheduled_at: datetime | None = None
     all_day: bool = False
     format: InterviewFormat | None = None
     link: str | None = Field(default=None, max_length=2_000)
     outcome: InterviewOutcome | None = None
     notes: str | None = Field(json_schema_extra={"x-text": "content"}, default=None, max_length=20_000)
+    #: Absent, a new round starts from what the rounds before it prepared.
+    prepared: list[PrepKey] | None = Field(default=None, max_length=PREPARED_MAX)
 
     _link_is_web = field_validator("link")(_web_link)
+    _keys_once = field_validator("prepared")(_distinct_keys)
+
+    @model_validator(mode="after")
+    def _all_day_has_a_day(self) -> InterviewWrite:
+        if self.all_day and self.scheduled_at is None:
+            raise ValueError("an all-day round needs its day")
+        return self
 
 
 # A partial write, as `PursuitUpdate`: absent is "leave it". `label`,
-# `scheduled_at` and `all_day` are NOT NULL, so an explicit null for them is
-# refused; a null on the others clears them.
+# `all_day` and `prepared` are NOT NULL, so an explicit null for them is
+# refused; a null on the others clears them. A null `scheduled_at` makes the
+# round one with no date yet, which is never all-day.
 class InterviewUpdate(BaseModel):
     label: str | None = Field(json_schema_extra={"x-text": "content"}, default=None, min_length=1, max_length=120)
     scheduled_at: datetime | None = None
@@ -662,10 +689,22 @@ class InterviewUpdate(BaseModel):
     link: str | None = Field(default=None, max_length=2_000)
     outcome: InterviewOutcome | None = None
     notes: str | None = Field(json_schema_extra={"x-text": "content"}, default=None, max_length=20_000)
+    prepared: list[PrepKey] | None = Field(default=None, max_length=PREPARED_MAX)
 
-    _no_null = field_validator("label", "scheduled_at", "all_day", mode="before")(refuse_null)
+    _no_null = field_validator("label", "all_day", "prepared", mode="before")(refuse_null)
 
     _link_is_web = field_validator("link")(_web_link)
+    _keys_once = field_validator("prepared")(_distinct_keys)
+
+    @model_validator(mode="after")
+    def _all_day_has_a_day(self) -> InterviewUpdate:
+        if self.all_day and "scheduled_at" in self.model_fields_set and self.scheduled_at is None:
+            raise ValueError("an all-day round needs its day")
+        return self
+
+
+class RoundNeedsDay(ValueError):
+    """An all-day round was asked for on a round with no date."""
 
 
 async def _interview_on(session: AsyncSession, job_id: int, interview_id: int) -> PursuitInterview:
@@ -683,8 +722,23 @@ async def _interview_on(session: AsyncSession, job_id: int, interview_id: int) -
 async def add_interview(
     session: AsyncSession, job_id: int, payload: InterviewWrite, *, actor: Literal["user", "agent"]
 ) -> PursuitInterview:
+    """A new round, placed after the pursuit's last one whatever its date. With
+    no `prepared` given it starts from every key the rounds before it ticked,
+    in their order."""
     pursuit = await ensure_pursuit(session, job_id, actor=actor)
-    interview = PursuitInterview(pursuit_id=pursuit.id, **payload.model_dump())
+    await lock_role_writes(session, job_id)
+    earlier = (
+        await session.execute(
+            select(PursuitInterview.position, PursuitInterview.prepared)
+            .where(PursuitInterview.pursuit_id == pursuit.id)
+            .order_by(PursuitInterview.position)
+        )
+    ).all()
+    fields = payload.model_dump()
+    if fields["prepared"] is None:
+        fields["prepared"] = list(dict.fromkeys(key for row in earlier for key in row.prepared))
+    position = (earlier[-1].position if earlier else 0) + 1
+    interview = PursuitInterview(pursuit_id=pursuit.id, position=position, **fields)
     session.add(interview)
     await session.flush()
     return interview
@@ -693,24 +747,42 @@ async def add_interview(
 async def update_interview(
     session: AsyncSession, job_id: int, interview_id: int, payload: InterviewUpdate
 ) -> PursuitInterview:
+    """A partial write that keeps the round's place and identity: a new date,
+    or none, never moves it among the rounds. `RoundNeedsDay` when the write
+    would leave an all-day round with no date."""
     await lock_role_writes(session, job_id)
     interview = await _interview_on(session, job_id, interview_id)
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    changes = payload.model_dump(exclude_unset=True)
+    if "scheduled_at" in changes and changes["scheduled_at"] is None and "all_day" not in changes:
+        changes["all_day"] = False
+    scheduled_at = changes.get("scheduled_at", interview.scheduled_at)
+    if changes.get("all_day", interview.all_day) and scheduled_at is None:
+        raise RoundNeedsDay("an all-day round needs its day")
+    for field, value in changes.items():
         setattr(interview, field, value)
     await session.flush()
     return interview
 
 
 async def delete_interview(session: AsyncSession, job_id: int, interview_id: int) -> None:
+    """Removes the round; the rounds after it close up behind it."""
     await lock_role_writes(session, job_id)
     interview = await _interview_on(session, job_id, interview_id)
+    pursuit_id, position = interview.pursuit_id, interview.position
     await session.delete(interview)
     await session.flush()
+    await session.execute(
+        update(PursuitInterview)
+        .where(PursuitInterview.pursuit_id == pursuit_id, PursuitInterview.position > position)
+        .values(position=PursuitInterview.position - 1)
+        .execution_options(synchronize_session="fetch")
+    )
 
 
 def public_interview(interview: PursuitInterview) -> dict:
     return {
         "id": interview.id,
+        "position": interview.position,
         "label": interview.label,
         "scheduled_at": interview.scheduled_at,
         "all_day": interview.all_day,
@@ -718,6 +790,8 @@ def public_interview(interview: PursuitInterview) -> dict:
         "link": interview.link,
         "outcome": interview.outcome,
         "notes": interview.notes,
+        "prepared": list(interview.prepared),
+        "calendar_uid": interview.calendar_uid,
         "created_at": interview.created_at,
         "updated_at": interview.updated_at,
     }

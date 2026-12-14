@@ -138,7 +138,6 @@ applications-interview-title = 面试在什么时候？
 
 applications-interview-for = { $company } 的 { $title }
 
-applications-interview-pick-day = 选择日期
 
 applications-interview-when-timed = { $date } · { $time }
 
@@ -227,6 +226,13 @@ applications-ws-layout-failed = 无法保存工作区布局。请重试。
 applications-interview-delete-failed = 无法删除面试。请重试。
 
 applications-interview-delete-confirm = 删除这场面试？
+applications-round-no-date = 日期待定
+applications-round-place = 第 { $place } 轮
+applications-round-prep = { $label }的准备
+applications-round-prep-tick = 已准备：{ $item }
+applications-prep-skill = 你的 { $skill } 经验
+applications-prep-pay = 职级薪酬：{ $band }
+applications-prep-company = 了解 { $company }
 
 applications-tabs-label = 求职进展视图
 

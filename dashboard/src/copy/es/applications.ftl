@@ -146,7 +146,6 @@ applications-interview-title = ¿Cuándo es la entrevista?
 
 applications-interview-for = { $title } en { $company }
 
-applications-interview-pick-day = Elige el día
 
 applications-interview-when-timed = { $date } · { $time }
 
@@ -235,6 +234,13 @@ applications-ws-layout-failed = No se pudo guardar la disposición del espacio d
 applications-interview-delete-failed = No se pudo eliminar la entrevista. Inténtalo de nuevo.
 
 applications-interview-delete-confirm = ¿Eliminar esta entrevista?
+applications-round-no-date = Aún sin día
+applications-round-place = Ronda { $place }
+applications-round-prep = Preparación de { $label }
+applications-round-prep-tick = Preparado: { $item }
+applications-prep-skill = Tu trabajo con { $skill }
+applications-prep-pay = Banda de compensación: { $band }
+applications-prep-company = Infórmate sobre { $company }
 
 applications-tabs-label = Vistas del seguimiento
 
