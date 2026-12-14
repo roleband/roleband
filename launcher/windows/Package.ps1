@@ -9,19 +9,30 @@ $packagePath = [IO.Path]::GetFullPath($Destination)
 if (Test-Path -LiteralPath $packagePath) { throw 'Choose a new package destination.' }
 $trialPath = Join-Path $bundlePath 'Resources/trial.json'
 $buildPath = Join-Path $bundlePath 'Resources/build.json'
-# The bundle's marker decides the package: a trial keeps the trial identity, a release takes RoleBand's own.
+# The bundle's marker decides the package: a trial keeps the trial identity, a release takes RoleBand's own, and the
+# Microsoft Store copy the one Partner Center names.
+$release = $null
+$store = $null
 if ((Test-Path -LiteralPath $buildPath) -and !(Test-Path -LiteralPath $trialPath)) {
     $marker = Get-Content -Raw -LiteralPath $buildPath | ConvertFrom-Json
-    if ($marker.format -ne 1 -or $marker.channel -ne 'release') { throw 'The release marker is not one this script packages.' }
-    $release = Get-Content -Raw -LiteralPath (Join-Path $bundlePath 'Resources/release-identity.json') | ConvertFrom-Json
-    if ([string]::IsNullOrWhiteSpace($release.package_name) -or [string]::IsNullOrWhiteSpace($release.publisher)) {
-        throw 'A release bundle needs the update identity that names its package and publisher.'
+    if ($marker.format -ne 1 -or @('release', 'store') -cnotcontains $marker.channel) { throw 'The release marker is not one this script packages.' }
+    if ($marker.channel -ceq 'release') {
+        $release = Get-Content -Raw -LiteralPath (Join-Path $bundlePath 'Resources/release-identity.json') | ConvertFrom-Json
+        if ([string]::IsNullOrWhiteSpace($release.package_name) -or [string]::IsNullOrWhiteSpace($release.publisher)) {
+            throw 'A release bundle needs the update identity that names its package and publisher.'
+        }
+    } else {
+        if (Test-Path -LiteralPath (Join-Path $bundlePath 'Resources/release-identity.json')) { throw 'A Store bundle carries no update identity: the Store updates it.' }
+        $storeIdentity = Join-Path $bundlePath 'Resources/store-identity.json'
+        $store = if (Test-Path -LiteralPath $storeIdentity) { Get-Content -Raw -LiteralPath $storeIdentity | ConvertFrom-Json } else { $null }
+        if ($null -eq $store -or @('package_name', 'publisher', 'publisher_display_name', 'display_name' | Where-Object { [string]::IsNullOrWhiteSpace($store.$_) }).Count) {
+            throw 'A Store bundle needs the identity Partner Center names: its package, publisher and both display names.'
+        }
     }
 } elseif ((Test-Path -LiteralPath $trialPath) -and !(Test-Path -LiteralPath $buildPath)) {
     $marker = Get-Content -Raw -LiteralPath $trialPath | ConvertFrom-Json
     if ($marker.trial_only -ne $true -or $marker.trial_id -notmatch '^[0-9a-f]{32}$') { throw 'Only synthetic development trials can be packaged as trials.' }
-    $release = $null
-} else { throw 'The bundle must name one channel: a trial or a release.' }
+} else { throw 'The bundle must name one channel: a trial, a release or the Store copy.' }
 if ($null -eq $marker.dirty_paths -or @($marker.dirty_paths).Count -ne 0) { throw 'The bundle was not assembled from a clean commit. Assemble it again.' }
 # A package is traceable to its commit only if the bundle is byte for byte what assembly recorded.
 $recorded = Get-Content -Raw -LiteralPath (Join-Path $bundlePath 'bundle-hashes.json') | ConvertFrom-Json
@@ -45,7 +56,7 @@ if (!(Test-Path -LiteralPath $makeappx) -or !(Test-Path -LiteralPath $makepri)) 
 & (Join-Path $bundlePath 'Resources/runtime/python.exe') -I -B (Join-Path $PSScriptRoot 'Tools/pe_certificates.py') $bundlePath
 if ($LASTEXITCODE -ne 0) { throw 'A PE certificate table is invalid. Package signing would fail.' }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'AppxManifest.xml') -Destination (Join-Path $bundlePath 'AppxManifest.xml')
-if ($release) {
+if ($release -or $store) {
     # The publisher is fixed for good: Windows updates a package in place only from the same publisher.
     $manifestPath = Join-Path $bundlePath 'AppxManifest.xml'
     [xml]$packageManifest = Get-Content -LiteralPath $manifestPath -Raw
@@ -53,15 +64,29 @@ if ($release) {
     $namespaces.AddNamespace('m', 'http://schemas.microsoft.com/appx/manifest/foundation/windows10')
     $namespaces.AddNamespace('uap', 'http://schemas.microsoft.com/appx/manifest/uap/windows10')
     $namespaces.AddNamespace('uap5', 'http://schemas.microsoft.com/appx/manifest/uap/windows10/5')
+    $namespaces.AddNamespace('rescap', 'http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities')
     $namespaces.AddNamespace('virtualization', 'http://schemas.microsoft.com/appx/manifest/virtualization/windows10')
-    $packageManifest.Package.Identity.Name = [string]$release.package_name
-    $packageManifest.Package.Identity.Publisher = [string]$release.publisher
+    $identity = if ($store) { $store } else { $release }
+    $name = if ($store) { [string]$store.display_name } else { 'RoleBand' }
+    $packageManifest.Package.Identity.Name = [string]$identity.package_name
+    $packageManifest.Package.Identity.Publisher = [string]$identity.publisher
+    # One version on every platform and channel: the release's, with the fourth part the Store keeps at 0.
     $packageManifest.Package.Identity.Version = "$($marker.version).0"
-    $packageManifest.SelectSingleNode('/m:Package/m:Properties/m:DisplayName', $namespaces).InnerText = 'RoleBand'
-    $packageManifest.SelectSingleNode('//virtualization:ExcludedDirectory', $namespaces).InnerText = '$(KnownFolder:LocalAppData)\RoleBand'
+    $packageManifest.SelectSingleNode('/m:Package/m:Properties/m:DisplayName', $namespaces).InnerText = $name
+    if ($store) {
+        # The Store copy keeps its data in its package's own folder, which Windows deletes with the package, and so
+        # declares neither the GitHub copy's kept folder nor the capability that keeps it.
+        $packageManifest.SelectSingleNode('/m:Package/m:Properties/m:PublisherDisplayName', $namespaces).InnerText = [string]$store.publisher_display_name
+        $kept = $packageManifest.SelectSingleNode('/m:Package/m:Properties/virtualization:FileSystemWriteVirtualization', $namespaces)
+        [void]$kept.ParentNode.RemoveChild($kept)
+        $unvirtualized = $packageManifest.SelectSingleNode('/m:Package/m:Capabilities/rescap:Capability[@Name="unvirtualizedResources"]', $namespaces)
+        [void]$unvirtualized.ParentNode.RemoveChild($unvirtualized)
+    } else {
+        $packageManifest.SelectSingleNode('//virtualization:ExcludedDirectory', $namespaces).InnerText = '$(KnownFolder:LocalAppData)\RoleBand'
+    }
     $visual = $packageManifest.SelectSingleNode('//m:Application[@Id="App"]/uap:VisualElements', $namespaces)
-    $visual.DisplayName = 'RoleBand'
-    $visual.Description = 'RoleBand'
+    $visual.DisplayName = $name
+    $visual.Description = $name
     $packageManifest.SelectSingleNode('//m:Application[@Id="Command"]//uap5:ExecutionAlias', $namespaces).Alias = 'roleband.exe'
     $packageManifest.Save($manifestPath)
 }

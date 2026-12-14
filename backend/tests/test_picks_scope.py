@@ -22,7 +22,7 @@ and program management, Silicon Valley. Held here:
   track included;
 * a role listed once per place is one role in the feed: the scope picks which
   member shows it, never the Board;
-* the inventory postings only a wider scope admits are counted, never read.
+* a dry run counts fresh inventory and the save makes it available.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from tests.barriers import until_waiting
@@ -54,6 +54,7 @@ from tracker.agents.operations.outcomes import (
     EXIT_REFUSED,
     outcome,
 )
+from tracker.config import get_settings
 from tracker.db.inventory_store import write_inventory
 from tracker.db.models import (
     AgentActivity,
@@ -70,6 +71,7 @@ from tracker.enrich.inventory import inventory_row
 from tracker.picks import scope as picks_scope
 from tracker.schema import RawJob
 from tracker.scope.projection import recompute_saved_scope
+from tracker.scope.promotion import promote_locked
 from tracker.settings_store import set_enabled_locations, update_top_picks_settings
 from tracker.taxonomy.role_rows import named_pairs
 
@@ -682,9 +684,7 @@ async def test_unstated_alone_is_no_level_and_is_refused(api_client, roles):
 # --------------------------------------------------------------------------- #
 
 
-async def test_postings_only_a_wider_scope_admits_are_counted_as_not_collected(api_client, db_session, roles):
-    """A scan keeps as roles only what the Board admits; the rest stays in the
-    posting inventory. A wider scope counts it, and the feed never reads it."""
+async def test_widening_picks_replays_fresh_inventory_after_the_dry_run(api_client, db_session, roles):
     await _set_up(api_client)
     run = ScrapeRun(status="running")
     db_session.add(run)
@@ -702,9 +702,49 @@ async def test_postings_only_a_wider_scope_admits_are_counted_as_not_collected(a
     await db_session.commit()
     assert (await _scope(api_client))["counts"]["not_collected"] == 0
 
-    narrow = ok_data(*await patch_scope(api_client, if_revision=1, add_places=["pacific_northwest"]))
-    wide = ok_data(*await patch_scope(api_client, if_revision=2, add_levels=["senior"]))
+    args = {"if_revision": 1, "add_places": ["pacific_northwest"], "add_levels": ["senior"]}
+    preview = ok_data(*await patch_scope(api_client, dry_run=True, **args))
+    assert preview["scope"]["counts"]["not_collected"] == 2
+    assert preview["more_open_roles"] == 1
+    assert (await _scope(api_client))["counts"]["not_collected"] == 0
+    assert not set(await db_session.scalars(select(Job.req_id).where(Job.req_id.in_(["inv0", "inv1"]))))
 
-    assert narrow["scope"]["counts"]["not_collected"] == 1, "the director role in Seattle"
-    assert wide["scope"]["counts"]["not_collected"] == 2
-    assert wide["more_open_roles"] == 1, "the senior role the scope reaches in jobs, not the inventory's"
+    saved = ok_data(*await patch_scope(api_client, **args))
+    assert saved["scope"]["counts"]["not_collected"] == 0
+    assert saved["more_open_roles"] == 3
+    admitted = (await db_session.execute(select(Job.id, Job.in_scope).where(Job.req_id.in_(["inv0", "inv1"])))).all()
+    assert len(admitted) == 2 and not any(in_scope for _, in_scope in admitted)
+    assert {job_id for job_id, _ in admitted} <= await _trial(api_client)
+
+
+async def test_a_picks_save_during_collection_leaves_fresh_inventory_for_the_batch(api_client, db_session, roles):
+    await _set_up(api_client)
+    run = ScrapeRun(status="running")
+    db_session.add(run)
+    await db_session.flush()
+    now = datetime.now(UTC)
+    for req_id, seen in (("fresh-seattle", now), ("stale-seattle", now - timedelta(days=90))):
+        raw = RawJob(
+            company="google", req_id=req_id, title="Director of Product",
+            url=f"https://jobs.example.test/{req_id}", locations=["Seattle, WA"],
+        )
+        key = raw.dedupe_key()
+        await write_inventory(
+            db_session, run_id=run.id, company="google", binding_id=None,
+            rows={key: inventory_row(raw, annotate(raw))}, seen_keys={key},
+            authoritative=False, now=seen, touch_hours=12,
+        )
+    await db_session.commit()
+    factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
+    async with factory() as collecting:
+        await collecting.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": get_settings().advisory_lock_key})
+        saved = ok_data(*await patch_scope(api_client, if_revision=1, add_places=["pacific_northwest"]))
+        assert saved["saved"] and saved["scope"]["counts"]["not_collected"] == 1
+        replayed = await promote_locked(collecting, include_picks=True)
+        assert replayed.promoted == 1 and not replayed.pending
+        await collecting.commit()
+    assert (await _scope(api_client))["counts"]["not_collected"] == 0
+    replayed_rows = (await db_session.execute(
+        select(Job.req_id, Job.in_scope).where(Job.req_id.in_(["fresh-seattle", "stale-seattle"])),
+    )).all()
+    assert replayed_rows == [("fresh-seattle", False)]

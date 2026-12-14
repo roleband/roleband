@@ -35,16 +35,19 @@ from tracker.agents.pursuits import (
     update_interview,
     update_step,
 )
-from tracker.agents.role_cv import (
-    CvHeld,
-    CvRefused,
-    CvSentWrite,
-    CvWrite,
-    attach_cv,
-    discard_cv,
-    mark_cv_sent,
-    public_cv,
-    read_cv,
+from tracker.agents.role_documents import (
+    DocumentHeld,
+    DocumentRefused,
+    DocumentSent,
+    DocumentWrite,
+    DraftHeld,
+    NothingToSend,
+    attach_document,
+    discard_draft,
+    documents_of_role,
+    read_document,
+    send_drafts,
+    take_back,
 )
 from tracker.api.deps import Offset, SessionDep
 from tracker.api.errors import ErrorCode, api_error
@@ -53,9 +56,9 @@ from tracker.api.schemas.applications import (
     ApplicationBoardResponse,
     ApplicationCalendarResponse,
     ApplicationCommentResponse,
-    ApplicationCvResponse,
     ApplicationDeleted,
     ApplicationDetailResponse,
+    ApplicationDocumentsResponse,
     ApplicationInterviewResponse,
     ApplicationStepResponse,
     NotesVersionsResponse,
@@ -236,36 +239,48 @@ async def delete_step_ep(job_id: int, step_id: int, session: SessionDep) -> dict
     return {"id": step_id, "deleted": True}
 
 
-# --- the CV kept with a role -----------------------------------------------------
-# The person's own: no agent operation reads or writes the file (docs/decisions/0033).
+# --- the CV and cover letter kept with a role ----------------------------------------
+# The person's own: no agent operation reads or writes the files (docs/decisions/0033).
 
 
-@router.post("/api/jobs/{job_id}/pursuit/cv", response_model=ApplicationCvResponse)
-async def attach_cv_ep(job_id: int, payload: CvWrite, session: SessionDep) -> dict:
-    """Keep a CV the person made with the role; its Tailor your CV step is
-    ticked. A role with a CV already refuses another (409)."""
+async def _documents(session: SessionDep, job_id: int) -> dict:
+    """The role's documents as they stand after a write, for its answer."""
+    return {"documents": await documents_of_role(session, job_id)}
+
+
+@router.post("/api/jobs/{job_id}/pursuit/documents", response_model=ApplicationDocumentsResponse)
+async def attach_document_ep(job_id: int, payload: DocumentWrite, session: SessionDep) -> dict:
+    """Keep a CV or cover letter the person made as the role's draft of its
+    kind, in place of the draft `replaces` names; a CV ticks the Tailor your
+    CV step. A role holding a draft of the kind refuses a file that does not
+    name it (409 `document-held`), and a copy that was sent is never replaced
+    (409 `document-sent`)."""
     try:
-        row = await attach_cv(session, job_id, payload, now=datetime.now(UTC))
+        await attach_document(session, job_id, payload, now=datetime.now(UTC))
     except LookupError as err:
-        raise api_error(404, ErrorCode.APPLICATION_NOT_FOUND, str(err)) from err
-    except CvRefused as err:
-        raise api_error(422, ErrorCode.CV_REFUSED, str(err), reason=err.code) from err
-    except CvHeld as err:
-        raise api_error(409, ErrorCode.CV_HELD, str(err)) from err
+        code = ErrorCode.APPLICATION_NOT_FOUND if payload.replaces is None else ErrorCode.DOCUMENT_NOT_FOUND
+        raise api_error(404, code, str(err)) from err
+    except DocumentRefused as err:
+        raise api_error(422, ErrorCode.DOCUMENT_REFUSED, str(err), reason=err.code) from err
+    except DocumentHeld as err:
+        raise api_error(409, ErrorCode.DOCUMENT_HELD, str(err)) from err
+    except DocumentSent as err:
+        raise api_error(409, ErrorCode.DOCUMENT_SENT, str(err)) from err
     await session.commit()
-    return {"cv": public_cv(row)}
+    return await _documents(session, job_id)
 
 
 @router.get(
-    "/api/jobs/{job_id}/pursuit/cv/{cv_id}",
+    "/api/jobs/{job_id}/pursuit/documents/{document_id}",
     response_class=Response,
     responses={200: {"content": {"application/octet-stream": {}}, "description": "The file, as the person gave it."}},
 )
-async def read_cv_ep(job_id: int, cv_id: int, session: SessionDep) -> Response:
+async def read_document_ep(job_id: int, document_id: int, session: SessionDep) -> Response:
+    """A draft or a copy that was sent, the bytes as the person gave them."""
     try:
-        row, content = await read_cv(session, job_id, cv_id)
+        row, content = await read_document(session, job_id, document_id)
     except LookupError as err:
-        raise api_error(404, ErrorCode.CV_NOT_FOUND, str(err)) from err
+        raise api_error(404, ErrorCode.DOCUMENT_NOT_FOUND, str(err)) from err
     return Response(
         content=content,
         media_type=row.media_type,
@@ -273,23 +288,43 @@ async def read_cv_ep(job_id: int, cv_id: int, session: SessionDep) -> Response:
     )
 
 
-@router.patch("/api/jobs/{job_id}/pursuit/cv/{cv_id}", response_model=ApplicationCvResponse)
-async def mark_cv_sent_ep(job_id: int, cv_id: int, payload: CvSentWrite, session: SessionDep) -> dict:
-    """Mark the role's CV sent with the application, or take that back: only
-    the person says so, besides their move that applies to the role."""
+@router.delete("/api/jobs/{job_id}/pursuit/documents/{document_id}", response_model=ApplicationDocumentsResponse)
+async def discard_draft_ep(job_id: int, document_id: int, session: SessionDep) -> dict:
+    """Delete a draft for good. A copy that was sent stays (409 `document-sent`)."""
     try:
-        row = await mark_cv_sent(session, job_id, cv_id, sent=payload.sent, now=datetime.now(UTC))
+        await discard_draft(session, job_id, document_id)
     except LookupError as err:
-        raise api_error(404, ErrorCode.CV_NOT_FOUND, str(err)) from err
+        raise api_error(404, ErrorCode.DOCUMENT_NOT_FOUND, str(err)) from err
+    except DocumentSent as err:
+        raise api_error(409, ErrorCode.DOCUMENT_SENT, str(err)) from err
     await session.commit()
-    return {"cv": public_cv(row)}
+    return await _documents(session, job_id)
 
 
-@router.delete("/api/jobs/{job_id}/pursuit/cv/{cv_id}", response_model=ApplicationDeleted)
-async def discard_cv_ep(job_id: int, cv_id: int, session: SessionDep) -> dict:
+@router.post("/api/jobs/{job_id}/pursuit/submissions", response_model=ApplicationDocumentsResponse)
+async def send_drafts_ep(job_id: int, session: SessionDep) -> dict:
+    """The person marks the role's drafts sent with an application: they
+    become the copies of a new submission, frozen as they are. A role with no
+    draft is 409 `nothing-to-send`."""
     try:
-        await discard_cv(session, job_id, cv_id)
+        await send_drafts(session, job_id, now=datetime.now(UTC))
     except LookupError as err:
-        raise api_error(404, ErrorCode.CV_NOT_FOUND, str(err)) from err
+        raise api_error(404, ErrorCode.APPLICATION_NOT_FOUND, str(err)) from err
+    except NothingToSend as err:
+        raise api_error(409, ErrorCode.NOTHING_TO_SEND, str(err)) from err
     await session.commit()
-    return {"id": cv_id, "deleted": True}
+    return await _documents(session, job_id)
+
+
+@router.delete("/api/jobs/{job_id}/pursuit/submissions/{submission_id}", response_model=ApplicationDocumentsResponse)
+async def take_back_ep(job_id: int, submission_id: int, session: SessionDep) -> dict:
+    """The person takes a send back: its copies are the role's drafts again.
+    A role holding a newer draft of a kind it sent refuses (409 `draft-held`)."""
+    try:
+        await take_back(session, job_id, submission_id)
+    except LookupError as err:
+        raise api_error(404, ErrorCode.SUBMISSION_NOT_FOUND, str(err)) from err
+    except DraftHeld as err:
+        raise api_error(409, ErrorCode.DRAFT_HELD, str(err)) from err
+    await session.commit()
+    return await _documents(session, job_id)

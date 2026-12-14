@@ -318,7 +318,7 @@ class Posting(Shape):
     estimated_pay: EstimatedPay | None = None
     first_seen: date
     signals: PostingSignals
-    #: The posting's place in this run or sample, best fit first, from 1.
+    #: The posting's place in the run or sample, from 1.
     fit_rank: int
     #: The ids of the brief's checked rules this posting does not state enough
     #: for RoleBand to decide, such as a level floor on a posting with no level:
@@ -1000,13 +1000,17 @@ async def begin(
         await queue.feed_filters(session), trial=params.trial,
         active_version=active.version, now=now,
     )
-    counted = await queue.counts(session, stmt, body)
+    counted = await queue.counts(session, stmt, body, since=settings.enabled_at)
     zone = local_zone()
     room = (
         queue.TRIAL_CAP if params.trial
         else max(settings.daily_cap - await runs.handed_today(session, now, zone=zone), 0)
     )
-    jobs = await queue.best_first(session, stmt, body, limit=room)
+    jobs = (
+        await queue.best_first(session, stmt, body, limit=room)
+        if params.trial
+        else await queue.routine_order(session, stmt, body, limit=room, counted=counted, now=now)
+    )
     counts = RunCounts(
         waiting=counted.waiting, ruled_out_by_rules=counted.ruled_out_by_rules, handed=0,
         held_back=max(counted.waiting - len(jobs), 0),

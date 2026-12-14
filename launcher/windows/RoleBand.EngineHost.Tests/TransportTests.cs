@@ -101,6 +101,8 @@ public sealed class TransportTests
     [TestMethod]
     [DataRow("{\"format\":1,\"channel\":\"trial\"}")]
     [DataRow("{\"format\":2,\"channel\":\"release\"}")]
+    [DataRow("{\"format\":2,\"channel\":\"store\"}")]
+    [DataRow("{\"format\":1,\"channel\":\"Store\"}")]
     [DataRow("{\"channel\":\"release\"}")]
     [DataRow("[]")]
     [DataRow("release")]
@@ -109,6 +111,37 @@ public sealed class TransportTests
         var resources = Bundle("roleband-release-marker");
         File.WriteAllText(Path.Combine(resources, "build.json"), marker);
         Assert.ThrowsExactly<IOException>(() => EngineConfiguration.Packaged(resources));
+    }
+
+    [TestMethod]
+    public void TheStoreCopyKeepsThePersonsOwnDataApartFromTheGitHubCopysAndNeverATestFixture()
+    {
+        var resources = Bundle("roleband-store");
+        File.WriteAllText(Path.Combine(resources, "build.json"), "{\"format\":1,\"channel\":\"store\"}");
+        var own = Scratch("roleband-store-state");
+        var store = EngineConfiguration.Packaged(resources, own, fixture: true);
+        Assert.AreEqual((own, true, true, false, false), (store.State, store.Store, store.Release, store.SyntheticFixture, store.Development),
+            "the Store copy is a release of the person's own data");
+        var installed = Path.Combine(KnownFolders.LocalAppData, "RoleBand");
+        var existed = Path.Exists(installed);
+        // Only a packaged process has a package folder; outside one, the Store copy never falls back to the GitHub copy's.
+        Assert.Throws<Exception>(() => EngineConfiguration.Packaged(resources));
+        Assert.Throws<Exception>(() => EngineConfiguration.StoreState);
+        Assert.AreEqual(existed, Path.Exists(installed), "reading the configuration creates nothing");
+        Assert.ThrowsExactly<IOException>(() => EngineConfiguration.Packaged(resources, Path.Combine(resources, "state")));
+        File.WriteAllText(Path.Combine(resources, "build.json"), "{\"format\":1,\"channel\":\"release\"}");
+        Assert.IsFalse(EngineConfiguration.Packaged(resources, own).Store, "the GitHub copy is not the Store's");
+    }
+
+    [TestMethod]
+    public void TrialStateCannotBeTheStoreCopysPackageFolder()
+    {
+        var resources = Bundle("roleband-trial-packages");
+        File.WriteAllText(Path.Combine(resources, "trial.json"), JsonSerializer.Serialize(new { trial_only = true, trial_id = Guid.NewGuid().ToString("N") }));
+        var packages = Path.Combine(KnownFolders.LocalAppData, "Packages");
+        var store = Path.Combine(packages, "RoleBand.StoreTest_" + Guid.NewGuid().ToString("N")[..13], "LocalState", "data");
+        Assert.ThrowsExactly<IOException>(() => EngineConfiguration.Packaged(resources, store));
+        Assert.IsFalse(Path.Exists(Path.GetDirectoryName(Path.GetDirectoryName(store))), "refused before anything is created");
     }
 
     [TestMethod]

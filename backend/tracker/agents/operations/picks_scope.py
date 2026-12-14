@@ -20,7 +20,7 @@ no security boundary.
 Counts are roles, never picks: the open roles the scope and the brief's checked
 rules let through now, the roles a day they left recently, and the postings
 RoleBand read that the scope admits but holds only in its posting inventory
-(`not_collected`), because the Board's filters decided what a scan kept.
+(`not_collected`), awaiting admission.
 """
 
 from __future__ import annotations
@@ -53,7 +53,7 @@ from tracker.picks import queue
 from tracker.picks import scope as store
 from tracker.picks.brief import BriefBody
 from tracker.picks.scope import WORK_MODES, PicksScope
-from tracker.scope.promotion import not_held_stmt
+from tracker.scope.promotion import not_held_stmt, promote_picks_on_save
 from tracker.settings_store import get_enabled_locations, get_top_picks_settings
 from tracker.taxonomy.locations import location_names
 from tracker.taxonomy.role_answers import RoleAnswer
@@ -112,9 +112,7 @@ class ScopeCounts(Shape):
     #: Roles the routine reads a day at most.
     daily_cap: int
     over_daily_cap: bool
-    #: Postings a recent scan read that the scope admits but that RoleBand
-    #: did not keep as roles, because the Board's filters decide what a scan
-    #: keeps. The feed cannot read them.
+    #: Postings a recent scan saw that fit these filters and still await admission.
     not_collected: int = Field(ge=0)
 
 
@@ -535,6 +533,7 @@ async def patch(session: AsyncSession, params: ScopePatchInput, *, now: datetime
     saved = bool(changed) and not params.dry_run
     if saved:
         after = await store.save(session, after, now)
+        await promote_picks_on_save(session)
     elif changed:
         # As the save would store it: a copy, counted as stored and never as
         # the Board's, at the revision and times the save would give it.

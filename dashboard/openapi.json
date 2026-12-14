@@ -1340,70 +1340,6 @@
     "title": "ApplicationCommentResponse",
     "type": "object"
    },
-   "ApplicationCv": {
-    "additionalProperties": false,
-    "description": "The CV the person keeps with a role. The file itself is read from\n`GET /api/jobs/{job_id}/pursuit/cv/{id}`.",
-    "properties": {
-     "attached_at": {
-      "format": "date-time",
-      "title": "Attached At",
-      "type": "string"
-     },
-     "filename": {
-      "title": "Filename",
-      "type": "string",
-      "x-text": "content"
-     },
-     "id": {
-      "title": "Id",
-      "type": "integer"
-     },
-     "media_type": {
-      "title": "Media Type",
-      "type": "string",
-      "x-text": "code"
-     },
-     "sent_at": {
-      "anyOf": [
-       {
-        "format": "date-time",
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Sent At"
-     },
-     "size_bytes": {
-      "title": "Size Bytes",
-      "type": "integer"
-     }
-    },
-    "required": [
-     "id",
-     "filename",
-     "media_type",
-     "size_bytes",
-     "attached_at",
-     "sent_at"
-    ],
-    "title": "ApplicationCv",
-    "type": "object"
-   },
-   "ApplicationCvResponse": {
-    "additionalProperties": false,
-    "properties": {
-     "cv": {
-      "$ref": "#/components/schemas/ApplicationCv"
-     }
-    },
-    "required": [
-     "cv"
-    ],
-    "title": "ApplicationCvResponse",
-    "type": "object"
-   },
    "ApplicationDeleted": {
     "additionalProperties": false,
     "properties": {
@@ -1425,20 +1361,13 @@
    },
    "ApplicationDetailResponse": {
     "additionalProperties": false,
-    "description": "`GET /api/applications/{job_id}`: interviews in their sequence, stages in the\norder reached, the steps ticked done, the latest done first, and the CV\nkept with the role.",
+    "description": "`GET /api/applications/{job_id}`: interviews in their sequence, stages in the\norder reached, the steps ticked done, the latest done first, and the CV\nand cover letter kept with the role.",
     "properties": {
      "application": {
       "$ref": "#/components/schemas/ApplicationCard"
      },
-     "cv": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/ApplicationCv"
-       },
-       {
-        "type": "null"
-       }
-      ]
+     "documents": {
+      "$ref": "#/components/schemas/ApplicationDocuments"
      },
      "done_steps": {
       "items": {
@@ -1467,9 +1396,96 @@
      "interviews",
      "stages_reached",
      "done_steps",
-     "cv"
+     "documents"
     ],
     "title": "ApplicationDetailResponse",
+    "type": "object"
+   },
+   "ApplicationDocument": {
+    "additionalProperties": false,
+    "description": "A CV or cover letter the person keeps with a role. The file itself is\nread from `GET /api/jobs/{job_id}/pursuit/documents/{id}`.",
+    "properties": {
+     "attached_at": {
+      "format": "date-time",
+      "title": "Attached At",
+      "type": "string"
+     },
+     "filename": {
+      "title": "Filename",
+      "type": "string",
+      "x-text": "content"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "kind": {
+      "enum": [
+       "cv",
+       "letter"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "media_type": {
+      "title": "Media Type",
+      "type": "string",
+      "x-text": "code"
+     },
+     "size_bytes": {
+      "title": "Size Bytes",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "filename",
+     "media_type",
+     "size_bytes",
+     "attached_at"
+    ],
+    "title": "ApplicationDocument",
+    "type": "object"
+   },
+   "ApplicationDocuments": {
+    "additionalProperties": false,
+    "description": "The role's drafts, the next to send, the CV first; and every\napplication it sent, the latest first.",
+    "properties": {
+     "drafts": {
+      "items": {
+       "$ref": "#/components/schemas/ApplicationDocument"
+      },
+      "title": "Drafts",
+      "type": "array"
+     },
+     "submissions": {
+      "items": {
+       "$ref": "#/components/schemas/ApplicationSubmission"
+      },
+      "title": "Submissions",
+      "type": "array"
+     }
+    },
+    "required": [
+     "drafts",
+     "submissions"
+    ],
+    "title": "ApplicationDocuments",
+    "type": "object"
+   },
+   "ApplicationDocumentsResponse": {
+    "additionalProperties": false,
+    "description": "A write to the role's documents answers them all as they now stand.",
+    "properties": {
+     "documents": {
+      "$ref": "#/components/schemas/ApplicationDocuments"
+     }
+    },
+    "required": [
+     "documents"
+    ],
+    "title": "ApplicationDocumentsResponse",
     "type": "object"
    },
    "ApplicationEvent": {
@@ -1495,15 +1511,12 @@
       "title": "Created At",
       "type": "string"
      },
-     "cv": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/EventCv"
-       },
-       {
-        "type": "null"
-       }
-      ]
+     "documents": {
+      "items": {
+       "$ref": "#/components/schemas/EventDocument"
+      },
+      "title": "Documents",
+      "type": "array"
      },
      "event_type": {
       "title": "Event Type",
@@ -1853,6 +1866,35 @@
      "step"
     ],
     "title": "ApplicationStepResponse",
+    "type": "object"
+   },
+   "ApplicationSubmission": {
+    "additionalProperties": false,
+    "description": "One application the person sent for the role, and the copies that\nwent with it, the CV first. They never change.",
+    "properties": {
+     "documents": {
+      "items": {
+       "$ref": "#/components/schemas/ApplicationDocument"
+      },
+      "title": "Documents",
+      "type": "array"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "sent_at": {
+      "format": "date-time",
+      "title": "Sent At",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "sent_at",
+     "documents"
+    ],
+    "title": "ApplicationSubmission",
     "type": "object"
    },
    "AvailabilityShape": {
@@ -7210,46 +7252,6 @@
     "title": "Criterion",
     "type": "object"
    },
-   "CvSentWrite": {
-    "additionalProperties": false,
-    "description": "The person says whether the role's CV went with their application.",
-    "properties": {
-     "sent": {
-      "title": "Sent",
-      "type": "boolean"
-     }
-    },
-    "required": [
-     "sent"
-    ],
-    "title": "CvSentWrite",
-    "type": "object"
-   },
-   "CvWrite": {
-    "additionalProperties": false,
-    "description": "A CV the person made, given to one role: the file's name and its bytes.",
-    "properties": {
-     "content_base64": {
-      "maxLength": 13981016,
-      "minLength": 1,
-      "title": "Content Base64",
-      "type": "string"
-     },
-     "filename": {
-      "maxLength": 255,
-      "minLength": 1,
-      "title": "Filename",
-      "type": "string",
-      "x-text": "content"
-     }
-    },
-    "required": [
-     "filename",
-     "content_base64"
-    ],
-    "title": "CvWrite",
-    "type": "object"
-   },
    "DecideResult": {
     "additionalProperties": false,
     "properties": {
@@ -8628,6 +8630,51 @@
      "stored"
     ],
     "title": "DocumentAdded",
+    "type": "object"
+   },
+   "DocumentWrite": {
+    "additionalProperties": false,
+    "description": "A CV or cover letter the person made, given to one role as its draft:\nthe kind, the file's name and its bytes.",
+    "properties": {
+     "content_base64": {
+      "maxLength": 13981016,
+      "minLength": 1,
+      "title": "Content Base64",
+      "type": "string"
+     },
+     "filename": {
+      "maxLength": 255,
+      "minLength": 1,
+      "title": "Filename",
+      "type": "string",
+      "x-text": "content"
+     },
+     "kind": {
+      "enum": [
+       "cv",
+       "letter"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "replaces": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Replaces"
+     }
+    },
+    "required": [
+     "kind",
+     "filename",
+     "content_base64"
+    ],
+    "title": "DocumentWrite",
     "type": "object"
    },
    "DraftPayload": {
@@ -14746,7 +14793,8 @@
      "comment-not-found",
      "interview-not-found",
      "step-not-found",
-     "cv-not-found",
+     "document-not-found",
+     "submission-not-found",
      "plugin-not-found",
      "invalid-input",
      "careers-page-refused",
@@ -14790,8 +14838,11 @@
      "recipe-conflict",
      "usage-catalogue-changed",
      "comment-not-yours",
-     "cv-refused",
-     "cv-held",
+     "document-refused",
+     "document-held",
+     "document-sent",
+     "nothing-to-send",
+     "draft-held",
      "application-under-way",
      "notes-moved"
     ],
@@ -15059,12 +15110,13 @@
     "title": "EstimatedTotalComp",
     "type": "object"
    },
-   "EventCv": {
+   "EventDocument": {
     "additionalProperties": false,
     "properties": {
      "action": {
       "enum": [
        "added",
+       "replaced",
        "sent",
        "unsent",
        "discarded"
@@ -15076,13 +15128,22 @@
       "title": "Filename",
       "type": "string",
       "x-text": "content"
+     },
+     "kind": {
+      "enum": [
+       "cv",
+       "letter"
+      ],
+      "title": "Kind",
+      "type": "string"
      }
     },
     "required": [
+     "kind",
      "action",
      "filename"
     ],
-    "title": "EventCv",
+    "title": "EventDocument",
     "type": "object"
    },
    "EventStep": {
@@ -56715,10 +56776,10 @@
     "summary": "Edit Comment Ep"
    }
   },
-  "/api/jobs/{job_id}/pursuit/cv": {
+  "/api/jobs/{job_id}/pursuit/documents": {
    "post": {
-    "description": "Keep a CV the person made with the role; its Tailor your CV step is\nticked. A role with a CV already refuses another (409).",
-    "operationId": "attach_cv_ep_api_jobs__job_id__pursuit_cv_post",
+    "description": "Keep a CV or cover letter the person made as the role's draft of its\nkind, in place of the draft `replaces` names; a CV ticks the Tailor your\nCV step. A role holding a draft of the kind refuses a file that does not\nname it (409 `document-held`), and a copy that was sent is never replaced\n(409 `document-sent`).",
+    "operationId": "attach_document_ep_api_jobs__job_id__pursuit_documents_post",
     "parameters": [
      {
       "in": "path",
@@ -56734,7 +56795,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/CvWrite"
+        "$ref": "#/components/schemas/DocumentWrite"
        }
       }
      },
@@ -56745,7 +56806,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/ApplicationCvResponse"
+         "$ref": "#/components/schemas/ApplicationDocumentsResponse"
         }
        }
       },
@@ -56762,12 +56823,13 @@
       "description": "Validation Error"
      }
     },
-    "summary": "Attach Cv Ep"
+    "summary": "Attach Document Ep"
    }
   },
-  "/api/jobs/{job_id}/pursuit/cv/{cv_id}": {
+  "/api/jobs/{job_id}/pursuit/documents/{document_id}": {
    "delete": {
-    "operationId": "discard_cv_ep_api_jobs__job_id__pursuit_cv__cv_id__delete",
+    "description": "Delete a draft for good. A copy that was sent stays (409 `document-sent`).",
+    "operationId": "discard_draft_ep_api_jobs__job_id__pursuit_documents__document_id__delete",
     "parameters": [
      {
       "in": "path",
@@ -56780,10 +56842,10 @@
      },
      {
       "in": "path",
-      "name": "cv_id",
+      "name": "document_id",
       "required": true,
       "schema": {
-       "title": "Cv Id",
+       "title": "Document Id",
        "type": "integer"
       }
      }
@@ -56793,7 +56855,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/ApplicationDeleted"
+         "$ref": "#/components/schemas/ApplicationDocumentsResponse"
         }
        }
       },
@@ -56810,10 +56872,11 @@
       "description": "Validation Error"
      }
     },
-    "summary": "Discard Cv Ep"
+    "summary": "Discard Draft Ep"
    },
    "get": {
-    "operationId": "read_cv_ep_api_jobs__job_id__pursuit_cv__cv_id__get",
+    "description": "A draft or a copy that was sent, the bytes as the person gave them.",
+    "operationId": "read_document_ep_api_jobs__job_id__pursuit_documents__document_id__get",
     "parameters": [
      {
       "in": "path",
@@ -56826,10 +56889,10 @@
      },
      {
       "in": "path",
-      "name": "cv_id",
+      "name": "document_id",
       "required": true,
       "schema": {
-       "title": "Cv Id",
+       "title": "Document Id",
        "type": "integer"
       }
      }
@@ -56852,64 +56915,7 @@
       "description": "Validation Error"
      }
     },
-    "summary": "Read Cv Ep"
-   },
-   "patch": {
-    "description": "Mark the role's CV sent with the application, or take that back: only\nthe person says so, besides their move that applies to the role.",
-    "operationId": "mark_cv_sent_ep_api_jobs__job_id__pursuit_cv__cv_id__patch",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "job_id",
-      "required": true,
-      "schema": {
-       "title": "Job Id",
-       "type": "integer"
-      }
-     },
-     {
-      "in": "path",
-      "name": "cv_id",
-      "required": true,
-      "schema": {
-       "title": "Cv Id",
-       "type": "integer"
-      }
-     }
-    ],
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/CvSentWrite"
-       }
-      }
-     },
-     "required": true
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ApplicationCvResponse"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Mark Cv Sent Ep"
+    "summary": "Read Document Ep"
    }
   },
   "/api/jobs/{job_id}/pursuit/interviews": {
@@ -57216,6 +57222,95 @@
      }
     },
     "summary": "Update Step Ep"
+   }
+  },
+  "/api/jobs/{job_id}/pursuit/submissions": {
+   "post": {
+    "description": "The person marks the role's drafts sent with an application: they\nbecome the copies of a new submission, frozen as they are. A role with no\ndraft is 409 `nothing-to-send`.",
+    "operationId": "send_drafts_ep_api_jobs__job_id__pursuit_submissions_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApplicationDocumentsResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Send Drafts Ep"
+   }
+  },
+  "/api/jobs/{job_id}/pursuit/submissions/{submission_id}": {
+   "delete": {
+    "description": "The person takes a send back: its copies are the role's drafts again.\nA role holding a newer draft of a kind it sent refuses (409 `draft-held`).",
+    "operationId": "take_back_ep_api_jobs__job_id__pursuit_submissions__submission_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "submission_id",
+      "required": true,
+      "schema": {
+       "title": "Submission Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApplicationDocumentsResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Take Back Ep"
    }
   },
   "/api/jobs/{job_id}/similar": {

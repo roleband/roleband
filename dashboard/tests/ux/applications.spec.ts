@@ -1350,7 +1350,7 @@ const columnSeen = (page: Page) => page.evaluate(() => {
 
 /** The role with three open steps, and `more` after them, on its Workspace
  *  at a desktop width, where the steps stand in the side column over the
- *  Pipeline and CV blocks. */
+ *  Pipeline and the CV and letter blocks. */
 async function openSideSteps(page: Page, more: string[] = []) {
   const role = twoSteps();
   role.steps = [...role.steps, ...more.map((text, n) => stepFixture({ id: 2041 + n, text }))];
@@ -1362,12 +1362,12 @@ async function openSideSteps(page: Page, more: string[] = []) {
   await expect(cover.locator(".jd-aside .jd-pipeline-facts")).toBeVisible();
   return cover;
 }
-const sideMoving = ".app-ws-step-list > li, .app-ws-step-add, .app-ws-done-toggle, .app-ws-head, .jd-aside .section-title, .jd-pipeline-facts, .app-cv";
+const sideMoving = ".app-ws-step-list > li, .app-ws-step-add, .app-ws-done-toggle, .app-ws-head, .jd-aside .section-title, .jd-pipeline-facts, .app-docs";
 
-test("ticked next steps in the side column close up the Pipeline and CV blocks under them too, a second tick at once included", async ({ page }, testInfo) => {
+test("ticked next steps in the side column close up the Pipeline and the CV and letter blocks under them too, a second tick at once included", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === "mobile", "phones are not supported");
   const cover = await openSideSteps(page);
-  const blocks = { pipeline: ".jd-aside .jd-pipeline-facts", cv: ".jd-aside .app-cv" };
+  const blocks = { pipeline: ".jd-aside .jd-pipeline-facts", documents: ".jd-aside .app-docs" };
   const firstTick = await centreOf(tickOf(page, "Email the recruiter"));
   const secondTick = await centreOf(tickOf(page, "Send the portfolio"));
 
@@ -1444,7 +1444,7 @@ test("at zoom 1.3, with the side column held at its foot, a tick brings what is 
 
 /** A role with one open step, two done ones and a run of three changes in
  *  its history, opened on its Workspace at a desktop width, where the next
- *  steps stand in the side column over the Pipeline and CV blocks. */
+ *  steps stand in the side column over the Pipeline and the CV and letter blocks. */
 async function openFolds(page: Page) {
   await installPipeline(page, [cards[0], { ...cards[1], steps: [stepFixture({ id: 2021, text: "Email the recruiter" })] }, cards[2]]);
   // The history's minutes all fall in one month whenever the suite runs: the

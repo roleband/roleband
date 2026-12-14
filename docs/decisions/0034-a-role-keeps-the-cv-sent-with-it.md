@@ -1,5 +1,9 @@
 # 0034: A role keeps the CV sent with it
 
+[Decision 0047](0047-a-role-keeps-every-cv-and-letter-it-sent.md) replaces the
+rule of one CV per role, `sent_at` on it, and the rejection of versions below:
+a role keeps a draft CV and cover letter and every copy it sent.
+
 ## Context
 
 A person tailors a CV for a role before applying, and needs the one they sent
@@ -67,7 +71,7 @@ step of its own nor know it again later, and the words it stored were English.
   a screen, which narrows 0027's rule that a choice means what its screen
   reads it as.
 - `backend/tests/test_tailor_cv_step_db.py` holds the step's rules and the
-  stored file; `dashboard/src/features/applications/CvSection.test.tsx` holds
+  stored file; `dashboard/src/features/applications/DocumentsSection.test.tsx` holds
   the section and the reader.
 
 ## Alternatives considered

@@ -431,6 +431,18 @@ applications-feed-cv-sent = CV marked sent: { $file }
 applications-feed-cv-unsent = CV marked not sent: { $file }
 # kind=status note="A recorded change: the person discarded the CV; $file is the name the file had"
 applications-feed-cv-discarded = CV discarded: { $file }
+# kind=status note="A recorded change: the person put another CV in place of the one waiting to be sent; $file is the new file's name"
+applications-feed-cv-replaced = CV replaced: { $file }
+# kind=status note="A recorded change: the person kept a cover letter they wrote with the role; $file is its file name"
+applications-feed-letter-added = Cover letter added: { $file }
+# kind=status note="A recorded change: the person put another cover letter in place of the one waiting to be sent; $file is the new file's name"
+applications-feed-letter-replaced = Cover letter replaced: { $file }
+# kind=status note="A recorded change: the cover letter was marked sent, by the person or by their move that applied; $file is its file name"
+applications-feed-letter-sent = Cover letter marked sent: { $file }
+# kind=status note="A recorded change: the person took back the cover letter's sent mark; $file is its file name"
+applications-feed-letter-unsent = Cover letter marked not sent: { $file }
+# kind=status note="A recorded change: the person discarded the cover letter; $file is the name the file had"
+applications-feed-letter-discarded = Cover letter discarded: { $file }
 # kind=status note="A recorded change with no field this page names"
 applications-feed-updated = Updated
 # kind=label note="After a recorded change an agent made"
@@ -707,8 +719,12 @@ applications-comment-submit = Comment
 ## The Tailor your CV step, and the CV kept with a role, under Pipeline in the side column
 # kind=label note="The words of the next step a role gets the first time it reaches Researching or Networking; pressed, it hands the role to the person's assistant to tailor their CV"
 applications-step-tailor-cv = Tailor your CV
-# kind=heading note="The side column's section under Pipeline holding the CV kept with the role"
-applications-cv-title = CV
+# kind=heading note="The side column's section under Pipeline holding the CV and cover letter kept with the role, and those sent"
+applications-documents-title = CV and cover letter
+# kind=label note="Under the CV's page in the section, naming it beside the cover letter's"
+applications-cv-name = CV
+# kind=label note="Under the cover letter's page in the section, naming it beside the CV's"
+applications-letter-name = Cover letter
 # kind=aria note="The empty page under the CV heading: opens the computer's file chooser for a CV the person made"
 applications-cv-add = Add a CV you made
 # kind=label note="On the empty page: a CV file can be dropped on it, or the page pressed to choose one"
@@ -727,8 +743,12 @@ applications-cv-ready = Ready to send
 applications-cv-sent = Sent { $day }
 # kind=status note="Under Sent: the CV went with the application"
 applications-cv-sent-with = With your application
-# kind=button note="In the CV reader's head, for a CV not marked sent once the role is applied to: the person says it went with their application"
-applications-cv-mark-sent = Mark as sent
+# kind=button note="In a CV or letter reader's head once the role is applied to: the person says the role's drafts went with one application. It names what it records: $held is cv (only a CV draft is held), letter (only a letter) or both (a CV and a letter, which go together)"
+applications-documents-mark-sent = { $held ->
+        [cv] Mark CV sent
+        [letter] Mark letter sent
+       *[both] Mark both sent
+    }
 # kind=button same-as=applications-move-undo note="Takes the place of Mark as sent once it is pressed, while the CV reader stays open: marks the CV not sent again"
 applications-cv-mark-sent-undo = Undo
 # kind=aria note="The bin in the CV reader's head: asks before deleting the file"
@@ -753,3 +773,33 @@ applications-cv-discard-failed = Couldn't discard the CV. Try again.
 applications-cv-sent-failed = Couldn't mark the CV as sent. Try again.
 # kind=error note="A toast when Undo after Mark as sent failed: the CV still reads as sent"
 applications-cv-unsent-failed = Couldn't undo. Try again.
+# kind=aria note="The empty page under the Cover letter label: opens the computer's file chooser for a letter the person wrote"
+applications-letter-add = Add a cover letter you wrote
+# kind=label note="On the cover letter's empty page: a file can be dropped on it, or the page pressed to choose one"
+applications-letter-empty = Drop your letter
+# kind=aria note="The page drawing of the role's cover letter: opens it to read"
+applications-letter-open = Open the cover letter
+# kind=aria note="The round button on the cover letter page's corner, shown on hover: saves the file to the computer"
+applications-letter-download-label = Download the cover letter
+# kind=aria note="The bin in the cover letter reader's head: asks before deleting the file"
+applications-letter-discard-label = Discard the cover letter
+# kind=sentence note="Asked in the cover letter reader before the file is deleted from this computer"
+applications-letter-discard-confirm = Discard this cover letter for good?
+# kind=aria note="Closes the cover letter reader"
+applications-letter-close = Close the cover letter
+# kind=heading note="In the cover letter reader when the file could not be read from this computer; Try again follows"
+applications-letter-read-failed = Couldn't open the cover letter
+# kind=error note="A toast when the cover letter page's download corner could not read the file and the API said nothing more"
+applications-letter-download-failed = Couldn't download the cover letter. Try again.
+# kind=error note="A toast when a cover letter the person chose could not be added and the API said nothing more"
+applications-letter-add-failed = Couldn't add the cover letter. Try again.
+# kind=error note="A toast when discarding the cover letter failed and the API said nothing more"
+applications-letter-discard-failed = Couldn't discard the cover letter. Try again.
+# kind=button note="In the reader of a CV or letter waiting to be sent: opens the computer's file chooser for a file to put in its place"
+applications-document-replace = Replace
+# kind=button note="Under the copies sent with the latest application, once the role is applied to: brings back the empty pages, for a CV or letter to send next with a later application"
+applications-documents-new-version = New version
+# kind=label note="Over the list of applications sent before the latest one, each with its day and the files that went"
+applications-documents-earlier = Sent before
+# kind=error note="A toast when marking the CV and letter sent failed"
+applications-documents-sent-failed = Couldn't mark them as sent. Try again.

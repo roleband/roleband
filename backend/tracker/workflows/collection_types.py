@@ -137,9 +137,10 @@ def empty_stats() -> SourceStats:
         # answered everything it was asked, so punishing the binding would be
         # blaming it for our manifest. It reaches the user instead.
         "uncovered_locations": [],
-        # Kept rows whose description the discovery detail budget deferred. Also
-        # ours, also health-inert; the backfill pass drains them. Counted so a
-        # cap can never read as complete coverage.
+        # Detail reads an allowance deferred: a kept row's description, which
+        # the backfill pass drains, or a read that would have decided a Top
+        # picks match (its level, work mode or place). Also ours, also
+        # health-inert. Counted so a cap can never read as complete coverage.
         "detail_deferred": 0,
     }
 

@@ -423,6 +423,12 @@ applications-feed-cv-added = CV añadido: { $file }
 applications-feed-cv-sent = CV marcado como enviado: { $file }
 applications-feed-cv-unsent = CV marcado como no enviado: { $file }
 applications-feed-cv-discarded = CV descartado: { $file }
+applications-feed-cv-replaced = CV sustituido: { $file }
+applications-feed-letter-added = Carta de presentación añadida: { $file }
+applications-feed-letter-replaced = Carta de presentación sustituida: { $file }
+applications-feed-letter-sent = Carta de presentación marcada como enviada: { $file }
+applications-feed-letter-unsent = Carta de presentación marcada como no enviada: { $file }
+applications-feed-letter-discarded = Carta de presentación descartada: { $file }
 
 applications-feed-updated = Actualizado
 
@@ -648,7 +654,9 @@ applications-comment-submit = Comentar
 
 ## El paso Adapta tu CV y el CV guardado con un puesto, bajo Seguimiento en la columna lateral
 applications-step-tailor-cv = Adapta tu CV
-applications-cv-title = CV
+applications-documents-title = CV y carta de presentación
+applications-cv-name = CV
+applications-letter-name = Carta de presentación
 applications-cv-add = Añade un CV que hiciste
 applications-cv-empty = Suelta aquí tu CV
 applications-cv-drop = Suelta para añadirlo
@@ -658,7 +666,11 @@ applications-cv-download-label = Descargar el CV
 applications-cv-ready = Listo para enviar
 applications-cv-sent = Enviado { $day }
 applications-cv-sent-with = Con tu candidatura
-applications-cv-mark-sent = Marcar como enviado
+applications-documents-mark-sent = { $held ->
+        [cv] Marcar CV enviado
+        [letter] Marcar carta enviada
+       *[both] Marcar ambos enviados
+    }
 applications-cv-mark-sent-undo = Deshacer
 applications-cv-discard-label = Descartar el CV
 applications-cv-discard-confirm = ¿Descartar este CV para siempre?
@@ -671,3 +683,18 @@ applications-cv-add-failed = No se pudo añadir el CV. Inténtalo de nuevo.
 applications-cv-discard-failed = No se pudo descartar el CV. Inténtalo de nuevo.
 applications-cv-sent-failed = No se pudo marcar el CV como enviado. Inténtalo de nuevo.
 applications-cv-unsent-failed = No se pudo deshacer. Inténtalo de nuevo.
+applications-letter-add = Añade una carta de presentación que escribiste
+applications-letter-empty = Suelta aquí tu carta
+applications-letter-open = Abrir la carta de presentación
+applications-letter-download-label = Descargar la carta de presentación
+applications-letter-discard-label = Descartar la carta de presentación
+applications-letter-discard-confirm = ¿Descartar esta carta de presentación para siempre?
+applications-letter-close = Cerrar la carta de presentación
+applications-letter-read-failed = No se pudo abrir la carta de presentación
+applications-letter-download-failed = No se pudo descargar la carta de presentación. Inténtalo de nuevo.
+applications-letter-add-failed = No se pudo añadir la carta de presentación. Inténtalo de nuevo.
+applications-letter-discard-failed = No se pudo descartar la carta de presentación. Inténtalo de nuevo.
+applications-document-replace = Sustituir
+applications-documents-new-version = Versión nueva
+applications-documents-earlier = Enviado antes
+applications-documents-sent-failed = No se pudieron marcar como enviados. Inténtalo de nuevo.

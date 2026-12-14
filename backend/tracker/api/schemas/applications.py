@@ -13,7 +13,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from tracker.agents.pursuits import CvAction, StepAction
+from tracker.agents.pursuits import DocumentAction, DocumentKind, StepAction
 from tracker.api.schemas.base import Built
 from tracker.api.schemas.jobs import PursuitStage
 from tracker.api.schemas.text_class import text
@@ -134,34 +134,52 @@ class StageReached(Built):
     at: datetime
 
 
-class ApplicationCv(Built):
-    """The CV the person keeps with a role. The file itself is read from
-    `GET /api/jobs/{job_id}/pursuit/cv/{id}`."""
+class ApplicationDocument(Built):
+    """A CV or cover letter the person keeps with a role. The file itself is
+    read from `GET /api/jobs/{job_id}/pursuit/documents/{id}`."""
 
     id: int
+    kind: DocumentKind
     #: The file's name as the person gave it.
     filename: str = Field(json_schema_extra=text("content"))
     media_type: str = Field(json_schema_extra=text("code"))
     size_bytes: int
     attached_at: datetime
-    #: When the role moved to Applied with it; none while it waits to be sent.
-    sent_at: datetime | None
+
+
+class ApplicationSubmission(Built):
+    """One application the person sent for the role, and the copies that
+    went with it, the CV first. They never change."""
+
+    id: int
+    sent_at: datetime
+    documents: list[ApplicationDocument]
+
+
+class ApplicationDocuments(Built):
+    """The role's drafts, the next to send, the CV first; and every
+    application it sent, the latest first."""
+
+    drafts: list[ApplicationDocument]
+    submissions: list[ApplicationSubmission]
 
 
 class ApplicationDetailResponse(Built):
     """`GET /api/applications/{job_id}`: interviews in their sequence, stages in the
     order reached, the steps ticked done, the latest done first, and the CV
-    kept with the role."""
+    and cover letter kept with the role."""
 
     application: ApplicationCard
     interviews: list[ApplicationInterview]
     stages_reached: list[StageReached]
     done_steps: list[ApplicationStep]
-    cv: ApplicationCv | None
+    documents: ApplicationDocuments
 
 
-class ApplicationCvResponse(Built):
-    cv: ApplicationCv
+class ApplicationDocumentsResponse(Built):
+    """A write to the role's documents answers them all as they now stand."""
+
+    documents: ApplicationDocuments
 
 
 class ApplicationComment(Built):
@@ -184,8 +202,9 @@ class EventStep(Built):
     due: datetime | None
 
 
-class EventCv(Built):
-    action: CvAction
+class EventDocument(Built):
+    kind: DocumentKind
+    action: DocumentAction
     #: The file's name when the change was made.
     filename: str = Field(json_schema_extra=text("content"))
 
@@ -200,14 +219,14 @@ class ApplicationEvent(Built):
     from_stage: PursuitStage | None
     to_stage: PursuitStage
     #: The fields this write changed, by name; `steps` when it wrote a next step,
-    #: `cv` when it changed the role's CV.
+    #: `documents` when it changed the role's CV or cover letter.
     changed: list[str]
     #: The next step this write added, changed, ticked, opened again or removed.
     step: EventStep | None = None
-    #: The change this write made to the role's CV: kept with the role, marked
-    #: sent (by the person, or by their move that applied), the mark taken
-    #: back, or discarded.
-    cv: EventCv | None = None
+    #: The changes this write made to the role's CV and cover letter: a draft
+    #: kept or put in another's place, sent (by the person, or by their move
+    #: that applied), the send taken back, or a draft discarded.
+    documents: list[EventDocument] = Field(default_factory=list)
 
 
 ActivityItem = Annotated[ApplicationComment | ApplicationEvent, Field(discriminator="kind")]

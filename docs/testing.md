@@ -37,7 +37,7 @@ The Windows CLI console regression also interrupts real Python subprocesses
 while HTTP headers or body bytes are withheld and checks a prompt exit with the
 interrupted JSON envelope. The process probe alone does not exercise Python's
 network wait. Package tool tests execute the manifest transformation and validate
-both channel aliases with the Windows SDK, and that a release names the app, not the
+every channel's alias with the Windows SDK, and that a release names the app, not the
 command, whichever application the manifest lists first. Runtime package identity and alias
 activation need a registered synthetic package and ordinary terminals; development
 registration can exercise these without signing. Signed MSIX acceptance separately
@@ -169,7 +169,11 @@ assembly refuses tracked edits, untracked files and ignored files in the engine
 sources, a bundle that lacks a skill `roleband connect` installs, the command's operations
 index or the dashboard's shell, a release identity that is not RoleBand's own package and publisher on the
 shared feed with a spare key, and a trial identity for that feed or another package,
-and never gives a trial the release identity. `runtime-lock.txt` must agree, name for
+and never gives a trial the release identity. A Store build trusts no update identity, names the
+GitHub copy, and is refused while `store-identity.json` is not filled in, filled in part way, or
+names the GitHub copy's or the trial's package or publisher; `store.py check` refuses the test
+identity, a revision other than 0, the GitHub copy's kept folder or `unvirtualizedResources`, and
+passes the manifest `Package.ps1` writes for a Store bundle, which the Windows SDK also validates. `runtime-lock.txt` must agree, name for
 name and version for version, with `backend/requirements.txt` and
 `backend/constraints/windows-x86_64.txt`, and hash every wheel; the lock resolves only on
 Windows, so a backend pin change also reruns `Tools/lock_runtime.py` there. `Package.ps1` refuses a bundle edited,

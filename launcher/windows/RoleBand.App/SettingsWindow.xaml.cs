@@ -19,7 +19,8 @@ internal sealed record SettingsState(
     bool Choosing,
     string? Error,
     bool ShowsWindow,
-    PortCard? Port = null);
+    PortCard? Port = null,
+    string? OtherCopy = null);
 
 /// <summary>The Settings window: resizable, opened from the flyout's gear, the menu, or Details. Closing it
 /// never quits. It draws <see cref="SettingsState"/> and reports presses.</summary>
@@ -42,7 +43,9 @@ public sealed partial class SettingsWindow : Window
     private bool editingPort;
     private string? shownPortCaption, placedText;
 
-    internal SettingsWindow(NativeCopy copy, string version, string history, bool licences)
+    /// <param name="historyKept">Whether the history stays when the app is uninstalled: the GitHub copy's does, the Store
+    /// copy's is deleted with its package.</param>
+    internal SettingsWindow(NativeCopy copy, string version, string history, bool historyKept, bool licences)
     {
         InitializeComponent();
         this.copy = copy;
@@ -129,7 +132,7 @@ public sealed partial class SettingsWindow : Window
         AutomationProperties.SetHelpText(AllSettingsCard, copy["panel-opens-browser"]);
         AboutLabel.Text = copy["panel-about"];
         HistoryTitle.Text = copy["windows-history"];
-        HistoryCaption.Text = copy.Format("windows-history-kept", ("path", history));
+        HistoryCaption.Text = copy.Format(historyKept ? "windows-history-kept" : "windows-history-deleted", ("path", history));
         HistoryButton.Content = copy["windows-open-folder"];
         VersionText.Text = copy.Format("panel-version", ("version", version));
         LicencesLink.Content = copy["panel-licences"];
@@ -237,6 +240,8 @@ public sealed partial class SettingsWindow : Window
             UpdateTitle.Text = update.Title;
             if (announce) Native.Announce(UpdateTitle);
             UpdateCaption.Text = update.Caption is null ? VersionText.Text : $"{VersionText.Text} · {update.Caption}";
+            OtherCopyText.Text = state.OtherCopy ?? "";
+            OtherCopyText.Visibility = state.OtherCopy is null ? Visibility.Collapsed : Visibility.Visible;
             UpdateBusy.IsActive = update.Busy;
             UpdateBusy.Visibility = update.Busy ? Visibility.Visible : Visibility.Collapsed;
             UpdateButton.Content = update.Action ?? "";

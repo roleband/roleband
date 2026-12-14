@@ -595,7 +595,7 @@ def test_the_insights_window_indexes_come_and_go_without_touching_a_row(baseline
 
 
 _ROUNDS_REVISION = "eba41c1e2124"
-_ROUNDS_PARENT = "a3f7c2e9b1d4"
+_ROUNDS_PARENT = "f64528a1b69f"
 _ROUNDS_QUERY = (
     "select string_agg(label || ':' || position || ':' || calendar_uid || ':' || prepared::text, ','"
     " order by position) from pursuit_interviews where pursuit_id = (select min(id) from pursuits)"
