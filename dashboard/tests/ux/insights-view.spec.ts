@@ -74,7 +74,7 @@ test("a link to an advanced tab opens it in the basic view, with an offer of the
 
   await expect(page.getByRole("tab", { name: LEVELS })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByText(msg("insights-statistics-view-part-of-advanced-view"))).toBeVisible();
-  await expect(tabs(page)).toHaveText([OVERVIEW, HIRING, PAY, LEVELS, SKILLS]);
+  await expect(tabs(page)).toHaveText([OVERVIEW, HIRING, PAY, LEVELS, SKILLS, PIPELINE]);
 
   await page.getByRole("tab", { name: OVERVIEW }).click();
   await expect(page).toHaveURL(/\/statistics\/overview$/);

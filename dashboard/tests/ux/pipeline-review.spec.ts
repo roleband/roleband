@@ -69,7 +69,10 @@ test("an empty pipeline says so and leads to the radar", async ({ page }) => {
 });
 
 test("This week lists what moved, what waited and what is due, and a row opens its role over the view", async ({ page }) => {
-  const card = applicationCardFixture();
+  // At Applied on the board, as its move this week left it: a role past
+  // Considering opens on its Workspace.
+  const card = applicationCardFixture({ pursuit_id: 10, stage: "applied" });
+  await page.route("/api/applications", (route) => route.fulfill({ json: { applications: [card] } }));
   const now = Date.now();
   const day = 86_400_000;
   const role = { job_id: card.job_id, company: card.company, title: card.title };

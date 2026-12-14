@@ -951,6 +951,14 @@
   }
 }
 
+/* A row breaks where the basis no longer fits, before anything shrinks: four
+   views and the tools leave the search its least room to type in. */
+@container (max-width: 800px) {
+  .app-pipeline-search {
+    flex-basis: 120px;
+  }
+}
+
 /* A toolbar that is a row of its own, where a view stands with no place
    around it, keeps its tools at its end. */
 .app-pipeline-toolbar > .app-pipeline-search:first-child {

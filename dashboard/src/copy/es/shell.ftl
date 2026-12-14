@@ -233,4 +233,5 @@ shell-tab-pipeline-list = En consideración
 shell-tab-pipeline-board = Tablero
 
 shell-tab-pipeline-up-next = Lo próximo
-shell-tab-pipeline-week = Esta semana
+
+shell-tab-pipeline-week = Semana

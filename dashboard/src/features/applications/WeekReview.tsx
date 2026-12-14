@@ -56,7 +56,7 @@ function RoleName({ role, stageNow }: { role: Named; stageNow: string }) {
   return (
     <Link {...link({ ...role, stage: stageNow as StageSlug })} className="app-tile-open app-week-role">
       <CompanyIcon slug={role.company} display={company} size={16} />
-      <span>{company}</span>
+      <span><Content text={company} /></span>
       <span className="app-week-title"><Content text={role.title} /></span>
     </Link>
   );
