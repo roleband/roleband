@@ -2013,8 +2013,6 @@ tier's budget with a `page` whose `continue_with` reads on, never cut.
 `backend/tests/test_agent_insights.py` holds each operation to its route.
 
 `offer.get` (the offer, [0019](decisions/0019-assistants-read-the-offer.md)),
-`offer.compare` (an application's offer through the Pipeline's comparison,
-[0056](decisions/0056-an-assistant-drafts-offer-notes.md)),
 `applications.board` and `applications.calendar` (the pursuits) call the stores
 their dashboard routes call and answer the same fields, paged to the tool tier's
 budget. `doctor` turns `GET /api/status` into checks and lists the settings that
@@ -2034,6 +2032,10 @@ continuation names the packet's hash, and a part of a packet that changed since
 is refused as `revision_conflict`. A company fact's observation time is in the
 manifest, not the packet.
 `backend/tests/test_agent_offer_export_reads.py` holds each read to its route.
+`offer.compare` answers one application's offer through the Pipeline's
+comparison, whole and unpaged, with a ref for each figure; `offer.notes.patch`
+writes its notes ([0056](decisions/0056-an-assistant-drafts-offer-notes.md),
+held by `backend/tests/test_agent_offer_workbench_db.py`).
 
 **Trust boundary.** Mac and ordinary source mode use loopback access control.
 `LoopbackBoundary` (`backend/tracker/api/boundary.py`, outermost) refuses a Host

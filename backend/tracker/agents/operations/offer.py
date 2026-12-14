@@ -56,6 +56,7 @@ from tracker.db.models import Job, Pursuit, PursuitOffer
 from tracker.user_profile.offer import (
     OfferMoved,
     held_application_offer,
+    read_application_offer,
     read_offer,
     read_valuations,
     readable_terms,
@@ -424,8 +425,9 @@ def cited_figures(opportunity_id: int, offer: OfferFigures | None, sign_on: list
                         value=value, currency=offer.currency)
             for name, value in own if value is not None
         ]
-    if stated is not None and stated.ref is not None and stated.measure is not None:
-        # A stated band's point names its basis, base or total, as the measure does.
+    if stated is not None and stated.basis is not None and stated.ref is not None and stated.measure is not None:
+        # A stated band's point names its basis; a band the posting does not
+        # say is base or total has no name to cite it by.
         figures += _measured(stated.ref, "stated", stated.measure, stated.currency)
     if estimated is not None and estimated.ref is not None:
         figures += _measured(estimated.ref, "estimated", estimated.base, estimated.currency)
@@ -474,7 +476,7 @@ async def workbench_of(session: AsyncSession, offer: PursuitOffer, job: Job, sha
 
 async def offer_compare(session: AsyncSession, params: OfferCompareInput, shared: Shared) -> OfferWorkbench:
     _, job = await _application(session, params.opportunity_id)
-    offer = await held_application_offer(session, params.opportunity_id)
+    offer = await read_application_offer(session, params.opportunity_id)
     if offer is None:
         raise _no_offer(params.opportunity_id)
     return await workbench_of(session, offer, job, shared)

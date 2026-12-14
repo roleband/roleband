@@ -155,6 +155,32 @@ async def test_missing_evidence_says_why_and_cites_nothing_it_lacks(api_client, 
     assert 0 not in _refs(body).values()
 
 
+async def test_a_band_the_posting_does_not_call_base_or_total_has_no_ref(api_client, roles, db_session):
+    unclear = make_job(
+        "u1", company="umbrella", disclosed_base_min=180_000, disclosed_base_max=220_000,
+        disclosed_currency="USD", disclosed_pay_basis=None, disclosed_pay_period="year", structured_at=READ,
+        level_basis="stated",
+    )
+    db_session.add(unclear)
+    await db_session.flush()
+    await add_pursuit(db_session, unclear.id, stage="offer")
+    await db_session.commit()
+    recorded = await api_client.put(
+        f"/api/jobs/{unclear.id}/pursuit/offer",
+        json={"revision": 0, "terms": {**TERMS, "company": "umbrella"}, "currency": "USD"},
+    )
+    assert recorded.status_code == 200, recorded.text
+
+    status, body = await _compare(api_client, unclear.id)
+    assert status == 200, body
+    assert body["data"]["stated"]["status"] == "basis_unclear"
+    assert all(figure["evidence"] != "stated" for figure in body["data"]["figures"])
+    status, refused = await _notes(api_client, unclear.id, {
+        "if_revision": body["data"]["revision"], "notes": f"Under the band [job:{unclear.id}:stated:base:high]",
+    })
+    assert (status, refused["error"]["code"]) == (422, "invalid_input")
+
+
 async def test_an_application_with_no_offer_or_a_role_with_no_pursuit_is_not_found(api_client, roles, db_session):
     status, body = await _compare(api_client, roles["initech"])
     assert (status, body["error"]["code"]) == (404, "not_found")
