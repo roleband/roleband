@@ -67,7 +67,10 @@ def _move_kept_offer(bind) -> None:
     if offer is None:
         return
     origin = offer["started_from"]
-    pursuit_id = _matching_pursuit(bind, origin) if origin else None
+    # An offer whose company changed after it was started from a role is no
+    # longer that role's: it stays unattached.
+    same = origin is not None and origin["company"] == offer["inputs"]["company"]
+    pursuit_id = _matching_pursuit(bind, origin) if same else None
     saved = _saved_at(offer.get("saved_at"))
     bind.execute(
         sa.text(
@@ -100,7 +103,11 @@ def _readable(stored: object) -> dict | None:
 
 
 def _number(value: object, top: float, *, below: bool = False) -> bool:
-    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+    # An int is compared as it is: one too large for a float is out of bounds,
+    # never an error that stops the upgrade.
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return False
+    if isinstance(value, float) and not math.isfinite(value):
         return False
     return 0 <= value and (value < top if below else value <= top)
 

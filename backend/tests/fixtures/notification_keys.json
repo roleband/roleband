@@ -134,7 +134,6 @@
  "notif-no-next-action": [],
  "notif-offer-expired": [],
  "notif-offer-expired-body": [
-  "stage",
   "title"
  ],
  "notif-offer-expires": [
@@ -142,7 +141,6 @@
   "when"
  ],
  "notif-offer-expires-body": [
-  "stage",
   "title"
  ],
  "notif-offer-expires-in": [

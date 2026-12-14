@@ -17,6 +17,8 @@ offers-stock-held = The Stock tab holds an offer you worked out there.
 offers-use-stock = Use that offer
 # kind=heading note="In the Offer block when the offers could not be read; Try again follows"
 offers-load-failed = Couldn't load the offer
+# kind=status note="While the Offer block reads the offers"
+offers-loading = Reading the offer…
 # kind=button
 offers-retry = Try again
 # kind=button
@@ -39,8 +41,6 @@ offers-bonus = Target bonus
 offers-equity = Equity a year
 # kind=label note="Base, target bonus and a year of equity, without the sign-on"
 offers-total = Total compensation a year
-# kind=label
-offers-sign-on = Sign-on
 # kind=label
 offers-starts = Starts
 # kind=label
@@ -106,7 +106,7 @@ offers-stated-currency = The posting's range is in { $currency } and this offer 
 offers-stated-period = The posting states a rate, not a yearly figure, so it isn't compared.
 # kind=sentence
 offers-stated-basis = The posting doesn't say whether its range is base salary or total compensation, so it isn't compared.
-# kind=sentence note="The offer lacks the figure the posting's range is compared with"
+# kind=sentence note="The offer lacks the figure a range, the posting's or the estimate's, is compared with"
 offers-stated-missing = { $figure ->
     [total] Add the offer's base, bonus and equity to compare it.
    *[base] Add the offer's base to compare it.
@@ -117,8 +117,6 @@ offers-estimated-none = There's no estimate for this role yet.
 offers-estimated-unplaced = This role's level is a guess, so the estimate isn't compared.
 # kind=sentence note="$currency is the estimate's currency, $offer the offer's"
 offers-estimated-currency = The estimate is in { $currency } and this offer is in { $offer }, so they aren't compared.
-# kind=sentence
-offers-estimated-missing = Add the offer's base to compare it.
 # kind=sentence note="In the column of the Stock tab's offer, which belongs to no role"
 offers-no-role = This offer belongs to no role, so there's no compensation to read it against.
 

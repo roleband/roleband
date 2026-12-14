@@ -110,16 +110,23 @@ function endOfDay(day: string): string {
 /** The offer a form sends, or null while a field cannot be read. Exported for
  *  the tests: what is sent is the contract. */
 export function offerFrom(fields: Fields, card: ApplicationCard, offer: KeptOffer | null): OfferWrite | null {
+  // A field left as it opened keeps the offer's own value: the form shows a
+  // figure to four places and a deadline as a day in the reader's zone, and
+  // saving another term must not round the one or move the other.
+  const opened = offer ? fieldsOf(offer) : null;
+  const terms = offer?.terms;
+  const read = (text: string, was: string | undefined, value: number | null | undefined, kind: Kind = "money") =>
+    opened && text === was ? (value ?? null) : figure(text, kind);
   const numbers = {
-    base: figure(fields.base),
-    bonus: figure(fields.bonus, "bonus"),
-    first: figure(fields.signOn[0]),
-    second: figure(fields.signOn[1]),
-    grant: figure(fields.grant),
-    strike: fields.vehicle === "options" ? figure(fields.strike) : null,
-    price: priceApplies(fields) ? figure(fields.price) : null,
+    base: read(fields.base, opened?.base, terms?.base),
+    bonus: read(fields.bonus, opened?.bonus, terms?.bonus_pct, "bonus"),
+    first: read(fields.signOn[0], opened?.signOn[0], terms?.sign_on[0]),
+    second: read(fields.signOn[1], opened?.signOn[1], terms?.sign_on[1]),
+    grant: read(fields.grant, opened?.grant, terms?.grant),
+    strike: fields.vehicle === "options" ? read(fields.strike, opened?.strike, terms?.strike) : null,
+    price: priceApplies(fields) ? read(fields.price, opened?.price, terms?.price) : null,
   };
-  const vesting = fields.vesting.map((year) => figure(year, "vesting"));
+  const vesting = fields.vesting.map((year, i) => read(year, opened?.vesting[i], terms?.vesting?.[i], "vesting"));
   if ([...Object.values(numbers), ...vesting].some((value) => Number.isNaN(value))) return null;
   if (!/^[A-Z]{3}$/.test(fields.currency.trim().toUpperCase())) return null;
   // Trailing empty years are not part of the schedule; none at all is none.
@@ -142,7 +149,7 @@ export function offerFrom(fields: Fields, card: ApplicationCard, offer: KeptOffe
     },
     currency: fields.currency.trim().toUpperCase(),
     start_date: fields.start || null,
-    expires_at: fields.expires ? endOfDay(fields.expires) : null,
+    expires_at: !fields.expires ? null : opened && fields.expires === opened.expires ? (offer?.expires_at ?? null) : endOfDay(fields.expires),
     notes: offer?.notes ?? null,
   };
 }

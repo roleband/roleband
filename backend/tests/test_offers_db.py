@@ -430,10 +430,21 @@ async def test_among_several_roles_the_upgrade_takes_the_one_at_offer(db_session
     await add_pursuit(db_session, second.id, stage="applied")
     await db_session.commit()
 
-    await _move(db_session, {**CALCULATOR, "started_from": {"company": "northwind", "title": None}})
+    northwind = {**CALCULATOR["inputs"], "company": "northwind"}
+    await _move(db_session, {**CALCULATOR, "inputs": northwind, "started_from": {"company": "northwind", "title": None}})
 
     [offer] = await _kept(db_session)
     assert (await db_session.get(Pursuit, offer.pursuit_id)).job_id == roles["northwind"]
+
+
+async def test_an_offer_whose_company_changed_since_its_origin_stays_unattached(api_client, db_session):
+    await _roles(db_session)
+    # Started from Northwind's role, then changed to Contoso's terms in the calculator.
+    await _move(db_session, {**CALCULATOR, "started_from": {"company": "northwind", "title": None}})
+
+    [offer] = await _kept(db_session)
+    assert offer.pursuit_id is None
+    assert (await api_client.get("/api/profile/offer")).json()["offer"]["inputs"]["company"] == "contoso"
 
 
 @pytest.mark.parametrize("inputs", [
@@ -445,6 +456,8 @@ async def test_among_several_roles_the_upgrade_takes_the_one_at_offer(db_session
     {**CALCULATOR["inputs"], "sign_on": [10_000]},
     {**CALCULATOR["inputs"], "company": "Contoso Ltd"},
     {**CALCULATOR["inputs"], "unknown": 1},
+    # Too large for a float: refused, never an error that stops the upgrade.
+    {**CALCULATOR["inputs"], "base": 10**400},
 ])
 async def test_the_upgrade_leaves_an_offer_it_cannot_read_where_it_was(db_session, inputs):
     unreadable = {"inputs": inputs, "answered": [], "started_from": None}

@@ -99,8 +99,10 @@ async def _write(session, job_id: int, values: dict[str, Any], revision: int) ->
         raise _moved(err) from err
     except ValueError as err:
         raise api_error(422, ErrorCode.INVALID_INPUT, str(err)) from err
+    # Read under the write's lock: once committed, another window may remove it.
+    saved = await _one(session, offer.id)
     await session.commit()
-    return {"offer": await _one(session, offer.id)}
+    return {"offer": saved}
 
 
 @router.put("/api/jobs/{job_id}/pursuit/offer", response_model=ApplicationOfferResponse)
@@ -157,5 +159,6 @@ async def attach_offer_ep(job_id: int, payload: OfferAttach, session: SessionDep
         raise api_error(404, ErrorCode.OFFER_NOT_FOUND, str(err)) from err
     except LookupError as err:
         raise api_error(404, ErrorCode.APPLICATION_NOT_FOUND, str(err)) from err
+    saved = await _one(session, offer.id)
     await session.commit()
-    return {"offer": await _one(session, offer.id)}
+    return {"offer": saved}

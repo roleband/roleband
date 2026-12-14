@@ -94,6 +94,17 @@ def test_equity_in_a_private_company_follows_the_valuation_the_person_tests():
     priced = offer_figures(options, "USD", {"unit": "company", "grant_at": 4e9, "test_at": None, "share_count": 1e8})
     assert (priced.equity, priced.valued) == (50_000, "priced")
 
+    # A valuation tested at 0 values a dollar grant at 0, not at its grant price.
+    zero = offer_figures(_terms(listed=False), "USD", {"unit": "per_share", "grant_at": 10, "test_at": 0, "share_count": None})
+    assert zero.equity == 0
+
+    # A kept valuation is in dollars: shares in euros take only a price typed with the offer.
+    shares = _terms(listed=False, grant_unit="shares", grant=1_000, price=None)
+    kept = {"unit": "per_share", "grant_at": 40, "test_at": 40, "share_count": None}
+    assert offer_figures(shares, "EUR", kept).equity_missing == "valuation"
+    assert offer_figures(_terms(listed=False, grant_unit="shares", grant=1_000, price=30), "EUR", kept).equity == 7_500
+    assert offer_figures(shares, "USD", kept).equity == 10_000
+
     # A price typed with the offer, and no valuation kept: the grant's price.
     typed = offer_figures(_terms(listed=False, grant_unit="shares", grant=10_000, price=40), "USD", None)
     assert (typed.equity, typed.valued) == (100_000, "priced")
@@ -158,6 +169,17 @@ def test_a_posting_band_of_another_kind_is_said_to_be_so_and_never_placed(over, 
     assert stated.measure is None or stated.measure.position is None
     # The estimate is its own evidence and is still compared.
     assert _compare(job=_job(**over)).estimated.status == "compared"
+
+
+@pytest.mark.parametrize(
+    ("low", "high", "offer", "position"),
+    [(None, 220_000, 200_000, None), (None, 220_000, 230_000, "above"), (180_000, None, 170_000, "below"),
+     (180_000, None, 200_000, None)],
+    ids=["up-to-under", "up-to-over", "from-under", "from-over"],
+)
+def test_a_range_with_one_edge_has_no_middle_and_places_only_past_its_edge(low, high, offer, position):
+    measure = _compare(_terms(base=offer), job=_job(disclosed_base_min=low, disclosed_base_max=high)).stated.measure
+    assert (measure.middle, measure.difference, measure.position) == (None, None, position)
 
 
 def test_an_estimate_in_another_currency_keeps_its_figures_but_places_nothing():

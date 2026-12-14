@@ -10,7 +10,6 @@ import { number } from "../../copy/format";
 import {
   offersEquityMissing,
   offersEstimatedCurrency,
-  offersEstimatedMissing,
   offersEstimatedNone,
   offersEstimatedUnplaced,
   offersExpired,
@@ -65,8 +64,10 @@ export function statedWhy(stated: Stated, offerCurrency: string): string | null 
   }
 }
 
-/** Why the estimate is not compared, or null when it is. */
-export function estimatedWhy(estimated: Estimated, offerCurrency: string): string | null {
+/** Why the estimate is not compared, or null when it is. An offer missing
+ *  a figure is told the one it lacks: its base, or the parts of its total. */
+export function estimatedWhy(estimated: Estimated, offer: KeptOffer): string | null {
+  const offerCurrency = offer.currency;
   switch (estimated.status) {
     case "compared":
       return null;
@@ -79,7 +80,7 @@ export function estimatedWhy(estimated: Estimated, offerCurrency: string): strin
     case "currency_differs":
       return offersEstimatedCurrency({ currency: estimated.currency ?? "", offer: offerCurrency });
     case "offer_figure_missing":
-      return offersEstimatedMissing();
+      return offersStatedMissing({ figure: offer.comparison.offer?.base == null ? "base" : "total" });
   }
 }
 
@@ -94,7 +95,9 @@ export function rangeText(measure: OfferMeasure, currency: string): string {
 /** Where the offer falls against a range and how far from its middle, or
  *  null while it is not placed. */
 export function placement(measure: OfferMeasure, currency: string): string | null {
-  if (measure.position == null || measure.difference == null) return null;
+  if (measure.position == null) return null;
+  // A range with one edge has no middle to measure from: where the offer falls is all.
+  if (measure.difference == null) return offersPosition({ position: measure.position });
   const gap = Math.round(measure.difference);
   const direction = gap > 0 ? "over" : gap < 0 ? "under" : "at";
   return `${offersPosition({ position: measure.position })} · ${offersMiddle({

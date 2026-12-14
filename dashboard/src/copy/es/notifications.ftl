@@ -411,8 +411,8 @@ notif-offer-expires-in = { $days ->
    *[other] vence en { $days } días
 }
 notif-offer-expired = vencida
-notif-offer-expires-body = { $title } ({ $stage }): acepta, negocia o pide más tiempo
-notif-offer-expired-body = { $title } ({ $stage }): pregunta si la oferta sigue en pie
+notif-offer-expires-body = { $title }: acepta, negocia o pide más tiempo
+notif-offer-expired-body = { $title }: pregunta si la oferta sigue en pie
 
 ## Una candidatura sin noticias.
 notif-gone-quiet = Sin noticias de { $company } desde hace { $days } días

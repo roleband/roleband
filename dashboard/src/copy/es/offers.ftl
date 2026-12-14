@@ -12,6 +12,8 @@ offers-use-stock = Usar esa oferta
 
 offers-load-failed = No se pudo cargar la oferta
 
+offers-loading = Leyendo la oferta…
+
 offers-retry = Reintentar
 
 offers-edit = Editar
@@ -31,8 +33,6 @@ offers-bonus = Bono objetivo
 offers-equity = Acciones al año
 
 offers-total = Compensación total al año
-
-offers-sign-on = Prima inicial
 
 offers-starts = Empieza
 
@@ -108,8 +108,6 @@ offers-estimated-none = Aún no hay estimación para este puesto.
 offers-estimated-unplaced = El nivel de este puesto es una suposición, así que la estimación no se compara.
 
 offers-estimated-currency = La estimación está en { $currency } y esta oferta está en { $offer }, así que no se comparan.
-
-offers-estimated-missing = Añade el salario base de la oferta para compararla.
 
 offers-no-role = Esta oferta no pertenece a ningún puesto, así que no hay compensación con la que compararla.
 

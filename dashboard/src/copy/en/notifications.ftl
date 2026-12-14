@@ -494,9 +494,9 @@ notif-offer-expires-in = { $days ->
 # kind=notification
 notif-offer-expired = expired
 # kind=notification
-notif-offer-expires-body = { $title } ({ $stage }): accept, negotiate or ask for more time
+notif-offer-expires-body = { $title }: accept, negotiate or ask for more time
 # kind=notification note="The body of an offer whose deadline has passed: it cannot be accepted as it stands"
-notif-offer-expired-body = { $title } ({ $stage }): ask whether the offer still stands
+notif-offer-expired-body = { $title }: ask whether the offer still stands
 # kind=notification
 notif-gone-quiet = No news from { $company } in { $days } days
 # kind=notification

@@ -523,14 +523,13 @@
   "title": "No news from Stripe in 23 days"
  },
  {
-  "body": "Research Manager (offer): accept, negotiate or ask for more time",
+  "body": "Research Manager: accept, negotiate or ask for more time",
   "case": "offer-expires-in-days",
   "say": {
    "body": [
     {
      "k": "notif-offer-expires-body",
      "p": {
-      "stage": "offer",
       "title": "Research Manager"
      }
     }
@@ -551,14 +550,13 @@
   "title": "Offer from OpenAI · expires in 2 days"
  },
  {
-  "body": "Head of Product (offer): accept, negotiate or ask for more time",
+  "body": "Head of Product: accept, negotiate or ask for more time",
   "case": "offer-expires-in-a-day",
   "say": {
    "body": [
     {
      "k": "notif-offer-expires-body",
      "p": {
-      "stage": "offer",
       "title": "Head of Product"
      }
     }
@@ -579,14 +577,13 @@
   "title": "Offer from Stripe · expires in 1 day"
  },
  {
-  "body": "Head of Product (offer): accept, negotiate or ask for more time",
+  "body": "Head of Product: accept, negotiate or ask for more time",
   "case": "offer-expires-soon",
   "say": {
    "body": [
     {
      "k": "notif-offer-expires-body",
      "p": {
-      "stage": "offer",
       "title": "Head of Product"
      }
     }
@@ -605,14 +602,13 @@
   "title": "Offer from Stripe · expires within a day"
  },
  {
-  "body": "Research Manager (offer): ask whether the offer still stands",
+  "body": "Research Manager: ask whether the offer still stands",
   "case": "offer-expired",
   "say": {
    "body": [
     {
      "k": "notif-offer-expired-body",
      "p": {
-      "stage": "offer",
       "title": "Research Manager"
      }
     }

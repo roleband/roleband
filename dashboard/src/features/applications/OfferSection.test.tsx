@@ -11,7 +11,7 @@ import { fmtMoney } from "../../money";
 import { ToastProvider } from "../../ui";
 import { OfferDialog, offerFrom } from "./OfferDialog";
 import { OfferSection } from "./OfferSection";
-import { deadlineLeft, statedWhy } from "./offerView";
+import { deadlineLeft, estimatedWhy, placement, statedWhy } from "./offerView";
 
 /* The Offer block at Offer: its figures, the pay the posting states and the
  * pay estimated for the role, each under its own heading; another offer
@@ -123,6 +123,48 @@ describe("OfferSection", () => {
     expect(heads.filter((text) => text.includes("Product Manager"))).toHaveLength(2);
     expect(screen.getByText(msg("offers-stated-currency", { currency: "EUR", offer: "USD" }))).toBeInTheDocument();
     expect(screen.getByText(msg("offers-estimated-none"))).toBeInTheDocument();
+  });
+
+  it("shows each year's sign-on as typed, a second year without a first", async () => {
+    const terms = { ...kept().terms!, sign_on: [null, 50_000] as [number | null, number | null] };
+    vi.mocked(api.offers).mockResolvedValue({ offers: [kept({ terms })] });
+    renderOffer();
+    await screen.findByRole("table");
+
+    const row = (label: string) => within(table()).getByText(label).closest("tr") as HTMLElement;
+    expect(within(row(msg("offers-field-sign-on-first"))).getByText(msg("offers-not-given"))).toBeInTheDocument();
+    expect(within(row(msg("offers-field-sign-on-second"))).getByText(fmtMoney(50_000, "USD"))).toBeInTheDocument();
+  });
+
+  it("says it is reading the offers while they load", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.mocked(api.offers).mockReturnValue(new Promise(() => {}));
+      renderOffer();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(screen.getByText(msg("offers-loading"))).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps notes typed while an earlier save was under way, and saves them next", async () => {
+    let answer!: (value: { offer: KeptOffer }) => void;
+    vi.mocked(api.updateOffer)
+      .mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }))
+      .mockResolvedValueOnce({ offer: kept({ revision: 5, notes: "A, then B" }) });
+    renderOffer();
+    const notes = await screen.findByRole("textbox", { name: msg("offers-notes") });
+    await userEvent.clear(notes);
+    await userEvent.type(notes, "A");
+    await userEvent.tab();
+    await userEvent.type(notes, ", then B");
+
+    answer({ offer: kept({ revision: 4, notes: "A" }) });
+    await waitFor(() => expect(api.updateOffer).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(notes).toHaveValue("A, then B"));
+    await userEvent.tab();
+    await waitFor(() => expect(api.updateOffer).toHaveBeenLastCalledWith(101, { revision: 4, notes: "A, then B" }));
   });
 
   it("names each role in the compare menu, so two offers at one company stay apart", async () => {
@@ -239,6 +281,23 @@ describe("offerFrom", () => {
     expect([most?.terms.bonus_pct, most?.terms.vesting, most?.terms.base]).toEqual([1000, [100], 9_999_999_999_999]);
   });
 
+  it("keeps a figure and the deadline as they were when their fields are left as opened", async () => {
+    const terms = { ...kept().terms!, strike: 0.00001 };
+    const offer = kept({ terms, expires_at: "2026-11-24T07:59:59Z" });
+    const onSubmit = vi.fn(async () => true);
+    render(<ToastProvider><OfferDialog card={card} offer={offer} onCancel={vi.fn()} onSubmit={onSubmit} /></ToastProvider>);
+    const base = screen.getByRole("textbox", { name: msg("offers-field-base") });
+    await userEvent.clear(base);
+    await userEvent.type(base, "210000");
+    await userEvent.click(screen.getByRole("button", { name: msg("offers-save") }));
+
+    const [sent] = onSubmit.mock.calls[0] as unknown as [ReturnType<typeof offerFrom>];
+    expect(sent?.terms.base).toBe(210_000);
+    // The form shows four places and a day; neither rounds what was kept.
+    expect(sent?.terms.strike).toBe(0.00001);
+    expect(sent?.expires_at).toBe("2026-11-24T07:59:59Z");
+  });
+
   it("names the revision of the offer it edits and keeps its notes", () => {
     const sent = offerFrom(fields, card, kept())!;
     expect(sent.revision).toBe(3);
@@ -296,6 +355,25 @@ describe("statedWhy", () => {
     const stated = { ...kept().comparison.stated, measure: null, checked_at: null };
     expect(statedWhy({ ...stated, status: "not_read" }, "USD")).toBeNull();
     expect(statedWhy({ ...stated, status: "not_stated" }, "USD")).toBe(msg("offers-stated-none"));
+  });
+});
+
+describe("estimatedWhy", () => {
+  const missing = { ...kept().comparison.estimated, status: "offer_figure_missing" as const };
+
+  it("asks for the base when the offer has none, and for the parts of its total when it has one", () => {
+    const noBase = kept({ comparison: { ...kept().comparison, offer: { ...kept().comparison.offer!, base: null } } });
+    expect(estimatedWhy(missing, noBase)).toBe(msg("offers-stated-missing", { figure: "base" }));
+    expect(estimatedWhy(missing, kept())).toBe(msg("offers-stated-missing", { figure: "total" }));
+  });
+});
+
+describe("placement", () => {
+  it("places an offer past a range's one edge without a middle to measure from", () => {
+    const edge = { figure: "base" as const, low: null, middle: null, high: 220_000, offer: 230_000,
+                   position: "above" as const, difference: null };
+    expect(placement(edge, "USD")).toBe(msg("offers-position", { position: "above" }));
+    expect(placement({ ...edge, offer: 200_000, position: null }, "USD")).toBeNull();
   });
 });
 

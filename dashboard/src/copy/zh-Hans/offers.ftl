@@ -12,6 +12,8 @@ offers-use-stock = 使用那份
 
 offers-load-failed = 无法加载录用通知
 
+offers-loading = 正在读取录用通知…
+
 offers-retry = 重试
 
 offers-edit = 编辑
@@ -31,8 +33,6 @@ offers-bonus = 目标奖金
 offers-equity = 每年股权
 
 offers-total = 每年总薪酬
-
-offers-sign-on = 签约奖金
 
 offers-starts = 入职日期
 
@@ -106,8 +106,6 @@ offers-estimated-none = 这个职位还没有估算。
 offers-estimated-unplaced = 这个职位的职级是推测的，因此不与估算比较。
 
 offers-estimated-currency = 估算以 { $currency } 计，而这份录用通知用的是 { $offer }，因此不作比较。
-
-offers-estimated-missing = 填写录用通知的基本工资后即可比较。
 
 offers-no-role = 这份录用通知不属于任何职位，因此没有可对照的薪酬。
 

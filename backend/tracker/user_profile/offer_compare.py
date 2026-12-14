@@ -23,6 +23,7 @@ from datetime import date, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+from pydantic.config import JsonDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.db.models import Job, PursuitOffer
@@ -35,10 +36,12 @@ from tracker.taxonomy.locations import pay_country
 from tracker.user_profile.offer import OfferTerms, read_valuations, readable_terms
 
 OFFER_YEARS = 4
+#: The currency of every price a kept valuation holds: the Stock tab's dollars.
+VALUATION_CURRENCY = "USD"
 _EVEN_VESTING = (25.0, 25.0, 25.0, 25.0)
 
-_CODE = {"x-text": "code"}
-_IDENTIFIER = {"x-text": "identifier"}
+_CODE: JsonDict = {"x-text": "code"}
+_IDENTIFIER: JsonDict = {"x-text": "identifier"}
 
 Position = Literal["below", "within", "above"]
 EquityMissing = Literal["price", "strike", "valuation", "share_count"]
@@ -156,7 +159,7 @@ def _per_share(price: float, terms: OfferTerms) -> float:
 
 
 def _grant_value(
-    terms: OfferTerms, valuation: dict | None
+    terms: OfferTerms, currency: str, valuation: dict | None
 ) -> tuple[float | None, EquityMissing | None, Literal["entered", "priced"] | None]:
     """The whole grant's value, what it lacks, and which valuation a private
     one followed. As the Stock tab values it at today's price."""
@@ -173,7 +176,11 @@ def _grant_value(
             return None, "price", None
         return terms.grant * _per_share(terms.price, terms), None, None
 
-    kept = valuation if valuation is not None else (
+    if in_shares and currency != VALUATION_CURRENCY:
+        # A kept valuation's prices are dollars; shares in another currency
+        # are valued only by a price typed with the offer, in its currency.
+        valuation = None
+    kept: dict[str, Any] | None = valuation if valuation is not None else (
         {"unit": "per_share", "grant_at": terms.price, "test_at": terms.price, "share_count": None}
         if terms.price is not None else None
     )
@@ -186,7 +193,8 @@ def _grant_value(
         "entered" if entered else "priced" if priced is not None else None
     )
     if not in_shares:
-        ratio = tested / priced if priced and tested else 1.0
+        # A tested valuation of 0 values the grant at 0, not at its grant price.
+        ratio = tested / priced if priced and tested is not None else 1.0
         return terms.grant * ratio, None, valued
     if kept is None or tested is None:
         return None, "price" if not terms.company else "valuation", None
@@ -203,7 +211,7 @@ def offer_figures(terms: OfferTerms, currency: str, valuation: dict | None) -> O
     """The offer by the year. `valuation` is the kept valuation of the offer's
     company, as `user_profile.offer.read_valuations` holds it."""
     vesting, vesting_from = _vesting(terms)
-    grant, missing, valued = _grant_value(terms, valuation)
+    grant, missing, valued = _grant_value(terms, currency, valuation)
     # The schedule's years run to the last one that vests anything.
     years = max((i + 1 for i, share in enumerate(vesting) if share), default=OFFER_YEARS)
     equity = None if grant is None else grant * _vested_share(vesting) / years
@@ -233,18 +241,25 @@ def offer_figures(terms: OfferTerms, currency: str, valuation: dict | None) -> O
 
 def _measure(figure: Literal["base", "total"], low: float | None, middle: float | None, high: float | None,
              offer: float | None) -> Measure:
-    floor = low if low is not None else middle
-    ceiling = high if high is not None else middle
+    """`middle` is None for a stated range with one edge: the offer is placed
+    only past that edge, and no middle is made up for it."""
     position: Position | None = None
     difference = None
     if offer is not None and middle is not None:
+        floor = low if low is not None else middle
+        ceiling = high if high is not None else middle
         difference = offer - middle
-        if floor is not None and offer < floor:
+        if offer < floor:
             position = "below"
-        elif ceiling is not None and offer > ceiling:
+        elif offer > ceiling:
             position = "above"
         else:
             position = "within"
+    elif offer is not None:
+        if low is not None and offer < low:
+            position = "below"
+        elif high is not None and offer > high:
+            position = "above"
     return Measure(figure=figure, low=low, middle=middle, high=high, offer=offer, position=position,
                    difference=difference)
 
@@ -262,11 +277,14 @@ def _stated(job: Job | None, offer: OfferFigures | None) -> StatedEvidence:
         return StatedEvidence(status="not_stated", **{**empty, "ref": ref, "checked_at": job.structured_at})
     currency = job.disclosed_currency
     period = effective_period(job.disclosed_pay_period, low, high, currency)
-    basis = job.disclosed_pay_basis if job.disclosed_pay_basis in ("base", "total") else None
-    middle = (low + high) / 2 if low is not None and high is not None else low if low is not None else high
+    stated_basis = job.disclosed_pay_basis
+    basis: Literal["base", "total"] | None = (
+        "base" if stated_basis == "base" else "total" if stated_basis == "total" else None
+    )
+    middle = (low + high) / 2 if low is not None and high is not None else None
     figure: Literal["base", "total"] = basis or "base"
     offer_figure = None if offer is None else offer.base if figure == "base" else offer.total
-    facts = {"ref": ref, "basis": basis, "currency": currency, "period": period, "checked_at": job.structured_at}
+    facts: dict[str, Any] = {"ref": ref, "basis": basis, "currency": currency, "period": period, "checked_at": job.structured_at}
     band = Measure(figure=figure, low=low, middle=middle, high=high, offer=None, position=None, difference=None)
     if offer is None:
         return StatedEvidence(status="offer_figure_missing", **facts, measure=band)
@@ -295,7 +313,7 @@ def _estimated(job: Job | None, estimate: dict[str, Any] | None, source: str | N
     has_base = estimate.get("comp_base_median") is not None
     if not has_total and not has_base:
         return EstimatedEvidence(status="no_estimate", **{**empty, **where, "source": source})
-    facts = {
+    facts: dict[str, Any] = {
         **where,
         "ref": f"job:{job.id}:estimate:{source}",
         "source": source,

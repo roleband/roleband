@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useId, useRef, useState, type ReactNo
 import { api, type ApplicationCard, type KeptOffer, type OfferWrite } from "../../api";
 import { errorText } from "../../api/errorText";
 import { calendarDay, date as formatDate } from "../../copy/format";
-import { Button, Select } from "../../ui";
+import { Button, ResourceLoadState, Select } from "../../ui";
 import { Content } from "../../ui/Content";
 import {
   offersBase,
@@ -15,7 +15,10 @@ import {
   offersEstimated,
   offersEstimatedBy,
   offersExpires,
+  offersFieldSignOnFirst,
+  offersFieldSignOnSecond,
   offersLoadFailed,
+  offersLoading,
   offersNone,
   offersNotGiven,
   offersNotes,
@@ -29,7 +32,6 @@ import {
   offersRemoveKeep,
   offersRetry,
   offersSaveFailed,
-  offersSignOn,
   offersStarts,
   offersStated,
   offersStockHeld,
@@ -97,7 +99,9 @@ function OfferTable({ offers, now }: { offers: readonly KeptOffer[]; now: Date }
       },
     },
     { label: offersTotal(), cell: (o) => <Cell main={figure(o, o.comparison.offer?.total)} /> },
-    { label: offersSignOn(), cell: (o) => <Cell main={figure(o, o.comparison.offer?.sign_on)} /> },
+    // Each year's sign-on as typed: a second year is shown without a first.
+    { label: offersFieldSignOnFirst(), cell: (o) => <Cell main={figure(o, o.terms?.sign_on[0])} /> },
+    { label: offersFieldSignOnSecond(), cell: (o) => <Cell main={figure(o, o.terms?.sign_on[1])} /> },
     { label: offersStarts(), cell: (o) => <Cell main={o.start_date ? calendarDay(o.start_date) : offersNotGiven()} /> },
     {
       label: offersExpires(),
@@ -119,7 +123,7 @@ function OfferTable({ offers, now }: { offers: readonly KeptOffer[]; now: Date }
   );
   const estimatedRow = (o: KeptOffer, which: "base" | "total") => {
     const estimated = o.comparison.estimated;
-    const why = estimatedWhy(estimated, o.currency);
+    const why = estimatedWhy(estimated, o);
     const shown = measured(estimated[which], estimated.currency ?? o.currency);
     // The reason it is not compared is said once, under the first range.
     return <Cell main={shown.main} note={why ? (which === "base" ? why : null) : shown.note} />;
@@ -237,10 +241,12 @@ export function OfferSection({ card, now }: { card: ApplicationCard; now: Date }
 
   const writeNotes = async () => {
     if (!mine || notes == null || notes === (mine.notes ?? "")) return;
+    const sent = notes;
     try {
-      const { offer } = await api.updateOffer(card.job_id, { revision: mine.revision, notes: notes || null });
+      const { offer } = await api.updateOffer(card.job_id, { revision: mine.revision, notes: sent || null });
       replace(offer);
-      setNotes(null);
+      // Text typed while this save was under way stays, for the next one.
+      setNotes((now) => (now === sent ? null : now));
       setSaid(null);
     } catch (error) {
       await failedWith(error, offersNotesFailed());
@@ -293,7 +299,13 @@ export function OfferSection({ card, now }: { card: ApplicationCard; now: Date }
       </div>
     );
   }
-  if (offers == null) return <div className="app-offer" aria-busy="true" />;
+  if (offers == null) {
+    return (
+      <div className="app-offer">
+        <ResourceLoadState error={null} loading={offersLoading()} />
+      </div>
+    );
+  }
 
   return (
     <div className="app-offer">

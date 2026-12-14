@@ -350,8 +350,8 @@ notif-offer-expires-in = { $days ->
    *[other] { $days } 天后到期
 }
 notif-offer-expired = 已过期
-notif-offer-expires-body = { $title }（{ $stage }）：接受、谈判或请求更多时间
-notif-offer-expired-body = { $title }（{ $stage }）：问一问这份录用通知是否仍然有效
+notif-offer-expires-body = { $title }：接受、谈判或请求更多时间
+notif-offer-expired-body = { $title }：问一问这份录用通知是否仍然有效
 
 ## 一段没有回音的申请。
 notif-gone-quiet = { $company } 已 { $days } 天没有消息

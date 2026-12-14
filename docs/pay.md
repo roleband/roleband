@@ -410,7 +410,8 @@ compare: it reads the Stock tab's offer and the valuations. The offer is
 taken by the year in its own currency: base, target bonus, a year of the grant
 on average over the schedule's years (valued as the calculator values it today,
 a private grant by the company's kept valuation, a schedule adding to more than
-the grant vesting it once) and their sum, `total`, read only when the base, the
+the grant vesting it once; a kept valuation's prices are dollars, so shares in
+another currency take only a price typed with the offer) and their sum, `total`, read only when the base, the
 bonus and the grant are each given (a 0 typed for the bonus or the grant is
 none, a blank one is not given); the sign-on is a one-off and in no total. Two kinds of evidence stand beside it,
 each compared on its own and never combined:
@@ -422,7 +423,9 @@ each compared on its own and never combined:
 
 An offer missing the figure a comparison reads is `offer_figure_missing`, never
 zero, and a grant that cannot be valued (no price, strike, valuation or share
-count) leaves the total out and names what it lacks. Each piece of evidence
+count) leaves the total out and names what it lacks. A stated band with one
+edge has no middle: the offer is placed only past that edge, and otherwise not
+placed. Each piece of evidence
 carries `ref` (`job:<id>:stated`, `job:<id>:estimate:<source>`), so a note can
 name the figure it cites.
 

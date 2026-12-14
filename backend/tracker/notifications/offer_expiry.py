@@ -59,7 +59,7 @@ def classify_offer_expiry(
             "stage": stage,
             "say": _said(
                 S.say("notif-offer-expires", company=company_namer(names)(company), when=when),
-                S.say(body, title=title, stage=stage),
+                S.say(body, title=title),
             ),
         },
     )
