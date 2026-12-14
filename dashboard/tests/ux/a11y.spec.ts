@@ -21,11 +21,13 @@ const ROUTES = [
   "/pipeline/list",
   "/pipeline/board",
   "/pipeline/up-next",
+  "/pipeline/week",
   // A role in the pipeline, on its Workspace.
   "/company/openai/job/101?tab=workspace",
   "/profile",
   "/compare",
   "/statistics",
+  "/statistics/pipeline",
   "/company",
   "/review",
   "/notifications",

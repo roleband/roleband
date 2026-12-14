@@ -14,6 +14,7 @@ import {
   shellTabInsightsLevels,
   shellTabInsightsStock,
   shellTabInsightsSkills,
+  shellTabInsightsPipeline,
   shellTabSettingsCompanies,
   shellTabSettingsAi,
   shellTabSettingsSchedule,
@@ -27,6 +28,7 @@ import {
   shellTabPipelineBoard,
   shellTabPipelineList,
   shellTabPipelineUpNext,
+  shellTabPipelineWeek,
 } from "./copy/gen/shell";
 
 // A path sub-tab within a section. The slug is the URL segment
@@ -46,6 +48,7 @@ export const STATISTICS_TABS: SubTabDef[] = [
   { slug: "levels", get label() { return shellTabInsightsLevels(); } },
   { slug: "trajectory", get label() { return shellTabInsightsStock(); } },
   { slug: "skills", get label() { return shellTabInsightsSkills(); } },
+  { slug: "pipeline", get label() { return shellTabInsightsPipeline(); } },
 ];
 
 // Settings sub-tabs. The section shell switch-renders these; each is a
@@ -77,9 +80,11 @@ export const PROFILE_TABS: SubTabDef[] = [
 ];
 
 // Pipeline sub-tabs: the List, every application as a row of a table; the
-// Board, the same applications as columns of stages; and Up next, what is due.
+// Board, the same applications as columns of stages; Up next, what is due; and
+// This week, the weekly review of what moved.
 export const PIPELINE_TABS: SubTabDef[] = [
   { slug: "list", get label() { return shellTabPipelineList(); } },
   { slug: "board", get label() { return shellTabPipelineBoard(); } },
   { slug: "up-next", get label() { return shellTabPipelineUpNext(); } },
+  { slug: "week", get label() { return shellTabPipelineWeek(); } },
 ];

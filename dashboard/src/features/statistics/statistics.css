@@ -870,7 +870,8 @@
   overflow-x: auto;
 }
 
-.vel-open {
+.vel-open,
+.funnel-reached {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
@@ -878,13 +879,15 @@
   width: 100%;
 }
 
-.vel-open .bar-track {
+.vel-open .bar-track,
+.funnel-reached .bar-track {
   display: block;
   flex: none;
   width: 96px;
 }
 
-.vel-open .bar-fill {
+.vel-open .bar-fill,
+.funnel-reached .bar-fill {
   display: block;
 }
 
@@ -1292,4 +1295,36 @@
   .levels-table td.levels-skip:not(.lit) {
     display: none;
   }
+}
+
+/* ---- Pipeline: the person's own funnel, one table of stages ---- */
+.funnel-panel h3 {
+  margin: 0 0 var(--app-space-3);
+}
+
+.funnel-table {
+  width: 100%;
+}
+
+.funnel-sub,
+.funnel-none {
+  display: block;
+  color: var(--app-text-muted);
+  font-size: var(--app-type-meta);
+}
+
+.funnel-stopped {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-1) var(--app-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.funnel-endings .funnel-group {
+  padding-top: var(--app-space-4);
+  color: var(--app-text-muted);
+  font-weight: var(--app-weight-name);
+  text-align: left;
 }
