@@ -683,7 +683,7 @@ def test_a_symlinked_temp_path_is_accepted(tmp_path):
 
 
 _OFFERS_REVISION = "d0b93054fb42"
-_OFFERS_PARENT = "a3f7c2e9b1d4"
+_OFFERS_PARENT = "f64528a1b69f"
 _KEPT_TERMS = {
     "company": "probeco", "listed": False, "base": 210000, "bonus_pct": 10, "vehicle": "rsu",
     "grant_unit": "shares", "grant": 4000, "strike": None, "price": None, "vesting": [25, 25, 25, 25],
