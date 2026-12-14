@@ -129,16 +129,22 @@ async def find_receipt(session: AsyncSession, key: ReceiptKey) -> CommandReceipt
 
 async def find_own_receipt(session: AsyncSession, key: ReceiptKey, *,
                            legacy_before: datetime | None = None) -> CommandReceipt | None:
-    """The receipt under `key`, else, when `legacy_before` is given, the one the
-    same key left under `LEGACY_AGENT_PRINCIPAL` before that moment by a write
-    this principal's app ran: the write's own change row, recorded in the
-    receipt's transaction, names the app. A replay records no row and a refusal
-    records another kind, so another app that reused the key does not reach it."""
+    """The receipt under `key`, else, when `legacy_before` is given (the caller
+    holds a credential), the one the same key left under
+    `LEGACY_AGENT_PRINCIPAL` by a write this principal's app ran: the write's
+    own change row, recorded in the receipt's transaction, names the app. A
+    replay records no row and a refusal records another kind, so another app
+    that reused the key does not reach it.
+
+    No time bounds it: a header names an app only until the app's first
+    credential commits (`credentials.identify`), so every such row is from a
+    write admitted before then, including one that ran while the credential
+    was being registered."""
     found = await find_receipt(session, key)
     if found is not None or legacy_before is None or key.principal_id == LEGACY_AGENT_PRINCIPAL:
         return found
     earlier = await find_receipt(session, replace(key, principal_id=LEGACY_AGENT_PRINCIPAL))
-    if earlier is None or earlier.created_at >= legacy_before:
+    if earlier is None:
         return None
     same_app = await session.scalar(
         select(AgentActivity.id).where(

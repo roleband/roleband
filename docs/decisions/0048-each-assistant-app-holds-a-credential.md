@@ -60,7 +60,8 @@ under host sandboxes that may not let a command write the host's own folder.
   folder cannot be written, nothing is registered and the call goes as before,
   until `roleband connect` runs where it can write. A retry that crosses the
   upgrade replays its receipt: an app that finds no receipt of its own under a
-  key reads the `agent` receipt recorded before its first credential, and a
+  key reads the `agent` receipt that its own write, admitted without a
+  credential, left under that key (the write's change row names the app), and a
   changes feed position taken as `agent` stays readable.
 - **Bound to the workspace.** A credential is accepted only by the workspace it
   was registered in, so a scratch copy that takes a new workspace identity

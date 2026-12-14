@@ -14,6 +14,7 @@ import hashlib
 import http.client
 import json
 import socket
+import sys
 import threading
 import time
 from contextlib import contextmanager
@@ -173,6 +174,30 @@ def test_a_credentials_file_of_another_shape_keeps_what_it_can_and_never_fails(t
     assert document["workspaces"] == kept
     assert document["contexts"] == (contexts if isinstance(contexts, dict) else {})
     assert Store("codex", path).for_context("dev") is None
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="account-only ACLs are a Windows check")
+def test_on_windows_the_file_is_account_only_and_a_shared_one_is_not_used(tmp_path):
+    from tracker.cli.credentials import Saved, Store
+    from tracker.platform.windows_private import PrivatePathError, require_private
+
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    store = Store("codex", shared / CREDENTIALS_FILE)
+    store.save("ws_" + "a" * 32, Saved("c" * 32, "d" * 64, True), context="dev")
+    require_private(store.path)
+    assert store.for_context("dev") is not None
+
+    # The control: the same document written as the folder makes files is not used.
+    plain = shared / "plain.json"
+    plain.write_text(store.path.read_text(encoding="utf-8"), encoding="utf-8")
+    try:
+        require_private(plain)
+    except PrivatePathError:
+        pass
+    else:
+        pytest.skip("this temporary folder grants no other account access, so there is nothing to refuse")
+    assert Store("codex", plain).for_context("dev") is None
 
 
 # --------------------------------------------------------------------------- #

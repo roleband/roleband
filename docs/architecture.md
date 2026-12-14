@@ -1718,8 +1718,8 @@ it. The actor of an agent write comes from its principal, never its input.
 The principal is the app an active credential names, or `agent` for a call
 without one (`tracker/agents/credentials.py`,
 [0048](decisions/0048-each-assistant-app-holds-a-credential.md)); an app's
-lookup also replays an `agent` receipt it made under the key before its first
-credential.
+lookup also replays the `agent` receipt its own write left under the key
+without a credential, found through that write's change row.
 Duplicate verdict retries and receipt reads check whether both postings of
 each pair are still visible. An unavailable pair answers `not_found` and
 counts as refused in the reply. The stored verdict and receipt stay intact.

@@ -14,6 +14,12 @@ registration, and only a registered credential is sent. Every change happens
 under the file's lock (`Store.locked`), so two commands starting at once
 register one credential, not two. A file this module cannot read counts as
 empty, and one it cannot write leaves the call to go without a credential.
+
+The host's folder is the host's, and on Windows it may grant other accounts
+access, so the file carries its own account-only ACL from the moment it is
+created, and a file that grants another account access counts as empty: its
+secret may be known, so the next call makes a new credential, which waits for
+the person, and the write replaces the file with a private one.
 """
 
 from __future__ import annotations
@@ -22,6 +28,7 @@ import json
 import os
 import re
 import secrets
+import sys
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -65,6 +72,10 @@ class Store:
         try:
             if self.path.is_symlink():
                 return _empty()
+            if sys.platform == "win32" and self.path.exists():
+                from tracker.platform.windows_private import require_private
+
+                require_private(self.path)
             document = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, ValueError):
             return _empty()
@@ -137,10 +148,17 @@ class Store:
         data = (json.dumps(document, indent=2, sort_keys=True) + "\n").encode("utf-8")
         partial = self.path.with_name(f".{self.path.name}.{os.getpid()}.partial")
         try:
-            descriptor = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            if sys.platform == "win32":
+                from tracker.platform.windows_private import create_private_file
+
+                descriptor = create_private_file(partial)
+            else:
+                descriptor = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(descriptor, "wb") as handle:
                 handle.write(data)
-            os.chmod(partial, 0o600)
+            if sys.platform != "win32":
+                os.chmod(partial, 0o600)
+            # A rename on one volume keeps the file's own ACL.
             os.replace(partial, self.path)
         finally:
             partial.unlink(missing_ok=True)

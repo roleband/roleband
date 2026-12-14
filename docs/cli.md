@@ -248,7 +248,7 @@ keyed by workspace, and then registers its SHA-256 hash with
   workspace, the command sends the call once more with that workspace's.
 - The app is the principal of its receipts and changes feed positions, so two
   apps never share a receipt under one key. A retry that crosses the upgrade
-  replays the `agent` receipt the app made before its first credential, and a
+  replays the `agent` receipt the app's own write left under the key, and a
   position taken before it continues.
 - Registration needs only the master switch: an app the person lets only read
   still gets its credential. Under signed local HTTP the request is still

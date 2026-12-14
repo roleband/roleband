@@ -327,6 +327,31 @@ async def test_a_retry_that_crosses_the_upgrade_replays_and_writes_once(api_clie
     assert found.status_code == 200, found.json()
 
 
+async def test_a_write_that_ran_while_the_credential_registered_is_replayed(api_client, workspace):
+    """A header-only write admitted before the app's first credential committed
+    can be recorded after the credential's allowed time; its retry still
+    replays it rather than writing again."""
+    key = "idk_" + "6" * 32
+    item = await _first_pursuit(api_client, {HOST_HEADER: "claude-code"})
+    claude = Credential("claude-code")
+    await _register(api_client, claude)
+    # The write was admitted under the header while the registration was still
+    # open: its rows carry the app, and its receipt is younger than allowed_at.
+    await workspace.execute(update(AgentCredential).values(allowed_at=None))
+    await workspace.commit()
+    response, first = await _patch(api_client, item, key, {HOST_HEADER: "claude-code"})
+    assert response.status_code == 200 and first["meta"]["replayed"] is False, first
+    receipt = (await workspace.scalars(select(CommandReceipt))).one()
+    await workspace.execute(update(AgentCredential).values(allowed_at=receipt.created_at.replace(year=2000)))
+    await workspace.commit()
+
+    response, retried = await _patch(api_client, item, key, claude.headers())
+    assert response.status_code == 200, retried
+    assert retried["meta"]["replayed"] is True
+    assert retried["data"] == first["data"]
+    assert len((await workspace.scalars(select(CommandReceipt))).all()) == 1
+
+
 async def test_another_app_does_not_replay_a_legacy_receipt_it_did_not_make(api_client, workspace):
     key = "idk_" + "2" * 32
     item = await _first_pursuit(api_client, {HOST_HEADER: "claude-code"})
