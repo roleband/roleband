@@ -11,6 +11,11 @@ import { getJSON, putJSON, patchJSON, postJSON, deleteJSON } from "./transport";
 // local/cloud only. These wire types are aliases of the generated schemas
 // (`tracker/api/schemas/intelligence.py`).
 
+/** The guide to the `roleband` command (docs/cli.md): getting started, each
+ *  assistant app, what an app may read and change, and every command. The
+ *  Connect dialog on Settings > AI links here. */
+export const CLI_GUIDE_URL = "https://github.com/roleband/roleband/blob/main/docs/cli.md";
+
 /** Why a provider can (or cannot) run. `state` is the machine-readable reason;
  *  `message` is the plain-language line shown to the user. */
 export type IntelligenceAvailability = Schemas["ProviderAvailability"];

@@ -50,6 +50,8 @@ ai-assistants-card-allow-assistant-apps-to-connect = Allow assistant apps to con
 ai-assistants-card-run-this-once-in-a = Run this once in a terminal, then restart the app.
 # kind=sentence
 ai-assistants-card-let-the-app-run-commands = Let the app run commands, then ask it to run this.
+# kind=link note="In the Connect dialog, under the command: opens the guide to the roleband command (getting started, what an app may read and change, every command) in a new tab"
+ai-assistants-card-command-guide = How to use the command
 # kind=button wording=as-is
 ai-assistants-card-done = Done
 # kind=label wording=as-is

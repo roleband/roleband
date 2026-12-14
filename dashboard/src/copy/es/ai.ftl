@@ -38,6 +38,7 @@ ai-assistants-card-assistant-apps = Apps de asistente
 ai-assistants-card-allow-assistant-apps-to-connect = Permitir conectar apps de asistente
 ai-assistants-card-run-this-once-in-a = Ejecuta esto una vez en una terminal y luego reinicia la app.
 ai-assistants-card-let-the-app-run-commands = Permite que la app ejecute comandos y luego pídele que ejecute esto.
+ai-assistants-card-command-guide = Cómo usar el comando
 ai-assistants-card-done = Listo
 ai-assistants-card-anthropic = Anthropic
 ai-assistants-card-openai = OpenAI
