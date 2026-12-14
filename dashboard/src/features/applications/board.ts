@@ -5,7 +5,7 @@
 
 import type { ApplicationCard, ApplicationStep } from "../../api";
 import type { StageSlug } from "../../copy/vocabulary";
-import { interviewEnds } from "./interviewWords";
+import { interviewEnds, isDated } from "./interviewWords";
 
 export type ColumnId =
   | "saved" | "researching" | "applied" | "interviewing" | "offer" | "decided" | "closed";
@@ -110,7 +110,7 @@ export function stepDue(card: ApplicationCard): Due | null {
 export function dueOf(card: ApplicationCard): Due | null {
   const interview = card.next_interview;
   const options: Due[] = [];
-  if (interview) {
+  if (interview && isDated(interview)) {
     const on = new Date(interview.scheduled_at);
     options.push({ kind: "interview", at: interviewEnds(interview), on });
   }
@@ -242,9 +242,9 @@ export function owesNothing(card: Pick<ApplicationCard, "stage">): boolean {
 }
 
 /** Past Considering and not ended, with neither a next step nor an
- *  interview booked. */
+ *  interview booked or waiting for its date. */
 export function needsNextStep(card: ApplicationCard): boolean {
-  return isMoving(card) && card.stage !== "saved" && !card.next_action && !card.next_interview;
+  return isMoving(card) && card.stage !== "saved" && !card.next_action && !card.next_interview && !card.unscheduled_round;
 }
 
 export function columnOf(stage: StageSlug): ColumnDef {

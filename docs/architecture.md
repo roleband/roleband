@@ -1892,6 +1892,18 @@ and `steps.undo` opens it again. No operation deletes a step. The server keeps
 same transaction as every step write.
 `backend/tests/test_agent_pursuit_and_draft_writes.py` holds each write to
 the rows it changes.
+A pursuit's interview rounds are rows of `pursuit_interviews` in a sequence
+(`position`, 1 for the first), which a new date never changes; a round's date
+is optional, and one with none is on no day of any calendar read
+([0051](decisions/0051-interview-rounds-are-a-sequence.md)). `pursuits.get`
+and `applications.board` name the soonest dated round to come
+(`next_interview`), the round awaiting its outcome, and the first round with
+no date yet (`unscheduled_round`), each with its position and its
+`calendar_uid`, the UID of its calendar file. A round keeps the keys of the
+preparation ticked for it (`prepared`); the checklist itself is built by the
+dashboard from the role's page. Rounds are written from the dashboard alone
+(`/api/jobs/{job_id}/pursuit/interviews`); `backend/tests/test_interview_rounds_db.py`
+holds the sequence, the optional date and the preparation.
 A step may carry a kind: `tailor_cv` is the step the engine adds the first
 time a role reaches Researching or Networking, once per role
 (`pursuits.cv_step_added_at`, also set by a first move to Applied or later, so

@@ -28,7 +28,7 @@ from tests.upgrade_rehearsal import (
     require_own_pgdata,
     run_alembic,
 )
-from tracker.platform.embedded_db import run_psql
+from tracker.platform.embedded_db import EmbeddedDbError, run_psql
 
 HASHED: tuple[tuple[str, tuple[str, ...], str], ...] = (
     (
@@ -592,6 +592,83 @@ def test_the_insights_window_indexes_come_and_go_without_touching_a_row(baseline
     assert result.returncode == 0, (result.stderr + result.stdout)[-2000:]
     assert run_psql(dsn, bin_dir, indexes) == ""
     assert _digest(dsn, bin_dir) == before
+
+
+_ROUNDS_REVISION = "eba41c1e2124"
+_ROUNDS_PARENT = "b8e4d1f6a2c9"
+_ROUNDS_QUERY = (
+    "select string_agg(label || ':' || position || ':' || calendar_uid || ':' || prepared::text, ','"
+    " order by position) from pursuit_interviews where pursuit_id = (select min(id) from pursuits)"
+)
+
+
+def test_interview_rounds_take_their_place_in_date_order_and_keep_their_calendar_name(baseline_database):
+    """Rounds stored with a date each take a place in the order they were
+    scheduled, ties in the order added, and keep the calendar name their file
+    was saved under. Afterwards a round can be written with no date, and the
+    downgrade stops while one is stored rather than drop it."""
+    env, dsn, bin_dir = baseline_database
+    result = run_alembic(env, "upgrade", _ROUNDS_PARENT)
+    assert result.returncode == 0, (result.stderr + result.stdout)[-2000:]
+    _seed(dsn, bin_dir)
+    # Added in another order than they were scheduled: the final round first,
+    # then two rounds booked for the same moment.
+    run_psql(dsn, bin_dir, (
+        "insert into pursuit_interviews (pursuit_id, label, scheduled_at, all_day, notes)"
+        " select min(id), 'Final', '2026-07-09 15:00+00', false, 'Bring the portfolio' from pursuits"
+    ))
+    run_psql(dsn, bin_dir, (
+        "insert into pursuit_interviews (pursuit_id, label, scheduled_at, all_day)"
+        " select min(id), 'Screen', '2026-07-01 00:00+00', true from pursuits"
+    ))
+    run_psql(dsn, bin_dir, (
+        "insert into pursuit_interviews (pursuit_id, label, scheduled_at)"
+        " select min(id), 'Technical', '2026-07-01 00:00+00' from pursuits"
+    ))
+    ids = run_psql(dsn, bin_dir, "select string_agg(id::text, ',' order by id) from pursuit_interviews").split(",")
+
+    result = run_alembic(env, "upgrade", _ROUNDS_REVISION)
+    assert result.returncode == 0, (result.stderr + result.stdout)[-2000:]
+
+    final, screen, technical = ids
+    assert run_psql(dsn, bin_dir, _ROUNDS_QUERY) == ",".join([
+        f"Screen:1:interview-{screen}@roleband:[]",
+        f"Technical:2:interview-{technical}@roleband:[]",
+        f"Final:3:interview-{final}@roleband:[]",
+    ])
+    # What the rounds held before is read back as it was.
+    assert run_psql(dsn, bin_dir, f"select notes from pursuit_interviews where id = {final}") == "Bring the portfolio"
+    assert run_psql(dsn, bin_dir, f"select all_day from pursuit_interviews where id = {screen}") == "t"
+
+    # A round with no date, after the others; a new round gets a fresh name.
+    run_psql(dsn, bin_dir, (
+        "insert into pursuit_interviews (pursuit_id, position, label, prepared)"
+        " select min(id), 4, 'Team lunch', '[\"pay\"]' from pursuits"
+    ))
+    fresh = run_psql(dsn, bin_dir, "select calendar_uid from pursuit_interviews where label = 'Team lunch'")
+    assert re.fullmatch(r"[0-9a-f-]{36}@roleband", fresh)
+    # A date that changes keeps the round's place.
+    run_psql(dsn, bin_dir, f"update pursuit_interviews set scheduled_at = '2026-08-01 10:00+00' where id = {screen}")
+    assert run_psql(dsn, bin_dir, f"select position from pursuit_interviews where id = {screen}") == "1"
+    for refused in (
+        # An all-day round needs its day.
+        "insert into pursuit_interviews (pursuit_id, position, label, all_day) select min(id), 5, 'X', true from pursuits",
+        # Two rounds never share a place.
+        "insert into pursuit_interviews (pursuit_id, position, label) select min(id), 2, 'X' from pursuits",
+    ):
+        with pytest.raises(EmbeddedDbError):
+            run_psql(dsn, bin_dir, refused)
+
+    result = run_alembic(env, "downgrade", "-1")
+    assert result.returncode != 0
+    assert "rounds with no date" in result.stderr
+    assert run_psql(dsn, bin_dir, "select count(*) from pursuit_interviews where scheduled_at is null") == "1"
+    assert run_psql(dsn, bin_dir, _REVISION_QUERY) == _ROUNDS_REVISION
+
+    run_psql(dsn, bin_dir, "update pursuit_interviews set scheduled_at = '2026-08-02 12:00+00' where scheduled_at is null")
+    result = run_alembic(env, "downgrade", "-1")
+    assert result.returncode == 0, (result.stderr + result.stdout)[-2000:]
+    assert run_psql(dsn, bin_dir, "select count(*) from pursuit_interviews") == "4"
 
 
 def test_agent_credentials_arrive_empty_and_a_downgrade_keeps_a_stored_one(baseline_database):

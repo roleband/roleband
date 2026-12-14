@@ -22,7 +22,7 @@ import {
   applicationsPriorityMenu,
 } from "../../copy/gen/applications";
 import { dueText } from "./DueBadge";
-import { interviewWhen } from "./interviewWords";
+import { interviewWhen, isDated } from "./interviewWords";
 import { CLOSED_STAGES, daysInStage, daysToSay, dueState, isMoving, stepDue } from "./board";
 import { PRIORITY_LABEL, PRIORITY_STORED, priorityOf } from "./priority";
 import { PriorityMark, PriorityMenu } from "./PriorityMark";
@@ -53,7 +53,7 @@ function historyLines(card: ApplicationCard, history: History, now: Date): Line[
     tone: LOST.has(stage) ? "is-closed" : undefined,
   }));
   for (const interview of history.interviews) {
-    if (interview.outcome === "cancelled" || new Date(interview.scheduled_at) > now) continue;
+    if (!isDated(interview) || interview.outcome === "cancelled" || new Date(interview.scheduled_at) > now) continue;
     lines.push({
       at: interview.scheduled_at,
       when: recordDay(interview.scheduled_at, now),

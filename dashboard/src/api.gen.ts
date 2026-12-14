@@ -5287,6 +5287,7 @@ export interface components {
             steps: components["schemas"]["ApplicationStep"][];
             /** Title */
             title: string;
+            unscheduled_round: components["schemas"]["ApplicationCardInterview"] | null;
         };
         /**
          * ApplicationCardInterview
@@ -5295,6 +5296,8 @@ export interface components {
         ApplicationCardInterview: {
             /** All Day */
             all_day: boolean;
+            /** Calendar Uid */
+            calendar_uid: string;
             /** Format */
             format: ("video" | "phone" | "onsite") | null;
             /** Id */
@@ -5303,11 +5306,10 @@ export interface components {
             label: string;
             /** Link */
             link: string | null;
-            /**
-             * Scheduled At
-             * Format: date-time
-             */
-            scheduled_at: string;
+            /** Position */
+            position: number;
+            /** Scheduled At */
+            scheduled_at: string | null;
         };
         /** ApplicationComment */
         ApplicationComment: {
@@ -5348,7 +5350,7 @@ export interface components {
         };
         /**
          * ApplicationDetailResponse
-         * @description `GET /api/applications/{job_id}`: interviews newest first, stages in the
+         * @description `GET /api/applications/{job_id}`: interviews in their sequence, stages in the
          *     order reached, the steps ticked done, the latest done first, and the CV
          *     and cover letter kept with the role.
          */
@@ -5475,6 +5477,8 @@ export interface components {
         ApplicationInterview: {
             /** All Day */
             all_day: boolean;
+            /** Calendar Uid */
+            calendar_uid: string;
             /**
              * Created At
              * Format: date-time
@@ -5492,11 +5496,12 @@ export interface components {
             notes: string | null;
             /** Outcome */
             outcome: ("passed" | "not_passed" | "cancelled") | null;
-            /**
-             * Scheduled At
-             * Format: date-time
-             */
-            scheduled_at: string;
+            /** Position */
+            position: number;
+            /** Prepared */
+            prepared: string[];
+            /** Scheduled At */
+            scheduled_at: string | null;
             /**
              * Updated At
              * Format: date-time
@@ -5759,6 +5764,7 @@ export interface components {
             steps: components["schemas"]["PursuitNextStep"][];
             /** Title */
             title?: string;
+            unscheduled_round: components["schemas"]["BoardNextInterview"] | null;
         };
         /**
          * BoardDiffers
@@ -5779,6 +5785,8 @@ export interface components {
         BoardNextInterview: {
             /** All Day */
             all_day: boolean;
+            /** Calendar Uid */
+            calendar_uid: string;
             /** Format */
             format: ("video" | "phone" | "onsite") | null;
             /** Id */
@@ -5787,11 +5795,10 @@ export interface components {
             label: string;
             /** Link */
             link: string | null;
-            /**
-             * Scheduled At
-             * Format: date-time
-             */
-            scheduled_at: string;
+            /** Position */
+            position: number;
+            /** Scheduled At */
+            scheduled_at: string | null;
         };
         /**
          * BoardRegion
@@ -11151,6 +11158,8 @@ export interface components {
             notes?: string | null;
             /** Outcome */
             outcome?: ("passed" | "not_passed" | "cancelled") | null;
+            /** Prepared */
+            prepared?: string[] | null;
             /** Scheduled At */
             scheduled_at?: string | null;
         };
@@ -11171,11 +11180,10 @@ export interface components {
             notes?: string | null;
             /** Outcome */
             outcome?: ("passed" | "not_passed" | "cancelled") | null;
-            /**
-             * Scheduled At
-             * Format: date-time
-             */
-            scheduled_at: string;
+            /** Prepared */
+            prepared?: string[] | null;
+            /** Scheduled At */
+            scheduled_at?: string | null;
         };
         /**
          * JobCompPackage
@@ -15889,6 +15897,8 @@ export interface components {
             stage: "saved" | "researching" | "networking" | "applied" | "interviewing" | "offer" | "accepted" | "declined" | "withdrawn" | "rejected" | "role_closed";
             /** Steps */
             steps: components["schemas"]["PursuitNextStep"][];
+            /** Unscheduled Round */
+            unscheduled_round?: components["schemas"]["PursuitRound"] | null;
             /**
              * Updated At
              * Format: date-time
@@ -15984,6 +15994,8 @@ export interface components {
         PursuitRound: {
             /** All Day */
             all_day: boolean;
+            /** Calendar Uid */
+            calendar_uid?: string;
             /** Format */
             format: ("video" | "phone" | "onsite") | null;
             /** Id */
@@ -15992,11 +16004,10 @@ export interface components {
             label: string;
             /** Link */
             link: string | null;
-            /**
-             * Scheduled At
-             * Format: date-time
-             */
-            scheduled_at: string;
+            /** Position */
+            position?: number;
+            /** Scheduled At */
+            scheduled_at: string | null;
         };
         /**
          * PursuitState

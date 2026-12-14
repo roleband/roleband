@@ -114,6 +114,7 @@ function Harness({ card: initial, done: initialDone = [], side }: { card: Applic
         onAddInterview={vi.fn()}
         onEditInterview={handlers.onEditInterview}
         onOutcome={vi.fn()}
+        onPrepared={vi.fn()}
         onAddComment={async (body) => {
           const saved = await handlers.onAddComment(body);
           if (saved) {
@@ -978,8 +979,8 @@ describe("an edit that is open", () => {
 
 describe("the interviews block", () => {
   const interview = (id: number, label: string, at: Date, all_day: boolean) => ({
-    id, label, scheduled_at: at.toISOString(), all_day, format: null, link: null, notes: null, outcome: null,
-    created_at: "2026-11-01T09:00:00Z", updated_at: "2026-11-01T09:00:00Z",
+    id, position: id, label, scheduled_at: at.toISOString(), all_day, format: null, link: null, notes: null, outcome: null,
+    prepared: [], calendar_uid: `interview-${id}@roleband`, created_at: "2026-11-01T09:00:00Z", updated_at: "2026-11-01T09:00:00Z",
   });
   const ask = (label: string) => within(screen.getByText(label).closest("li")!).queryByRole("button", { name: msg("applications-ws-ask-outcome") });
 
@@ -1136,8 +1137,9 @@ describe("a block's add line", () => {
     none.unmount();
 
     detail = { ...detail, interviews: [{
-      id: 1, label: "Panel", scheduled_at: new Date(NOW.getTime() + DAY).toISOString(), all_day: false, format: null, link: null,
-      notes: "Ask about on-call", outcome: null, created_at: "2026-11-01T09:00:00Z", updated_at: "2026-11-01T09:00:00Z",
+      id: 1, position: 1, label: "Panel", scheduled_at: new Date(NOW.getTime() + DAY).toISOString(), all_day: false, format: null, link: null,
+      notes: "Ask about on-call", outcome: null, prepared: [], calendar_uid: "interview-1@roleband",
+      created_at: "2026-11-01T09:00:00Z", updated_at: "2026-11-01T09:00:00Z",
     }] };
     renderWorkspace({ stage: "interviewing" });
     const body = block(msg("applications-facts-interviews")).querySelector(".app-ws-body")!;

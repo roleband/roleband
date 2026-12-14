@@ -45,12 +45,12 @@ describe("the due field", () => {
   it("is the sooner of the next interview and the next step", () => {
     const interviewFirst = card({
       next_action_due: days(3),
-      next_interview: { id: 1, label: "Hiring manager", scheduled_at: days(1), all_day: false, format: "video", link: null },
+      next_interview: { id: 1, position: 1, calendar_uid: "interview-1@roleband", label: "Hiring manager", scheduled_at: days(1), all_day: false, format: "video", link: null },
     });
     expect(dueOf(interviewFirst)).toMatchObject({ kind: "interview" });
     const stepFirst = card({
       next_action_due: days(1),
-      next_interview: { id: 1, label: "Hiring manager", scheduled_at: days(3), all_day: false, format: null, link: null },
+      next_interview: { id: 1, position: 1, calendar_uid: "interview-1@roleband", label: "Hiring manager", scheduled_at: days(3), all_day: false, format: null, link: null },
     });
     expect(dueOf(stepFirst)).toMatchObject({ kind: "step" });
     expect(dueOf(card())).toBeNull();
@@ -58,7 +58,7 @@ describe("the due field", () => {
 
   it("holds an all-day interview open until its day ends: the next local midnight", () => {
     const allDay = (on: Date) => dueOf(card({
-      next_interview: { id: 1, label: "Onsite", scheduled_at: on.toISOString(), all_day: true, format: "onsite", link: null },
+      next_interview: { id: 1, position: 1, calendar_uid: "interview-1@roleband", label: "Onsite", scheduled_at: on.toISOString(), all_day: true, format: "onsite", link: null },
     }))!;
     expect(allDay(new Date(2026, 10, 4)).at).toEqual(new Date(2026, 10, 5));
 
@@ -77,7 +77,7 @@ describe("the due field", () => {
     const step = dueOf(card({ next_action_due: days(-1) }))!;
     expect(dueState(step, NOW)).toBe("overdue");
     const interview = dueOf(card({
-      next_interview: { id: 1, label: "Screen", scheduled_at: hours(-1), all_day: false, format: "phone", link: null },
+      next_interview: { id: 1, position: 1, calendar_uid: "interview-1@roleband", label: "Screen", scheduled_at: hours(-1), all_day: false, format: "phone", link: null },
     }))!;
     expect(dueState(interview, NOW)).toBe("soon");
   });
@@ -159,6 +159,12 @@ describe("an ending that owes nothing", () => {
     expect(needsNextStep(card({ stage: "applied", next_action: "Chase" }))).toBe(false);
     expect(needsNextStep(card({ stage: "accepted" }))).toBe(false);
     expect(needsNextStep(card({ stage: "rejected" }))).toBe(false);
+  });
+
+  it("counts a round waiting for its day as the role's next step", () => {
+    const waiting = { id: 7, position: 2, label: "Technical", scheduled_at: null, all_day: false, format: null, link: null, calendar_uid: "interview-7@roleband" };
+    expect(needsNextStep(card({ stage: "interviewing" }))).toBe(true);
+    expect(needsNextStep(card({ stage: "interviewing", unscheduled_round: waiting }))).toBe(false);
   });
 });
 
