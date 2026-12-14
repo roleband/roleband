@@ -623,7 +623,11 @@ applications-cv-download-label = 下载简历
 applications-cv-ready = 可以发送
 applications-cv-sent = { $day }已发送
 applications-cv-sent-with = 已随申请发出
-applications-cv-mark-sent = 标记为已发送
+applications-documents-mark-sent = { $held ->
+        [cv] 标记简历已发送
+        [letter] 标记求职信已发送
+       *[both] 标记两份已发送
+    }
 applications-cv-mark-sent-undo = 撤销
 applications-cv-discard-label = 丢弃简历
 applications-cv-discard-confirm = 永久丢弃这份简历？

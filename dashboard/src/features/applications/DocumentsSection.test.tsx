@@ -78,6 +78,9 @@ const emptyLetter = () => screen.queryByRole("button", { name: msg("applications
 const cvPage = () => screen.getByRole("button", { name: msg("applications-cv-open") });
 const letterPage = () => screen.getByRole("button", { name: msg("applications-letter-open") });
 const reader = (doc: ApplicationDocument) => screen.queryByRole("dialog", { name: doc.filename });
+/** Mark as sent, whichever drafts it names. */
+const MARK_NAMES = (["cv", "letter", "both"] as const).map((held) => msg("applications-documents-mark-sent", { held }));
+const MARKS = (name: string) => MARK_NAMES.includes(name);
 const fileInputs = () => [...document.querySelectorAll<HTMLInputElement>('input[type="file"]')];
 /** What a file drag carries: files, or only text dragged from a page. */
 const carrying = (types: string[], files: File[] = []) => ({ dataTransfer: { types, files, dropEffect: "none" } });
@@ -222,7 +225,7 @@ describe("what was sent", () => {
     expect(api.documentFile).toHaveBeenCalledWith(101, first.id, expect.any(AbortSignal));
     expect(within(dialog).getByText(msg("applications-cv-sent", { day: recordDay("2026-11-10T09:00:00Z", NOW) }))).toBeInTheDocument();
     // A copy that went is read only: no Mark as sent, no Replace, no bin.
-    expect(within(dialog).queryByRole("button", { name: msg("applications-cv-mark-sent") })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: MARKS })).toBeNull();
     expect(within(dialog).queryByRole("button", { name: msg("applications-document-replace") })).toBeNull();
     expect(within(dialog).queryByRole("button", { name: msg("applications-cv-discard-label") })).toBeNull();
     await userEvent.click(within(dialog).getByRole("button", { name: msg("applications-cv-download") }));
@@ -311,13 +314,37 @@ describe("the reader", () => {
     const dialog = reader(cv)!;
     await userEvent.upload(dialog.querySelector<HTMLInputElement>('input[type="file"]')!, new File(["v2"], "cv v2.pdf"));
 
-    const mark = within(dialog).getByRole("button", { name: msg("applications-cv-mark-sent") });
+    const mark = within(dialog).getByRole("button", { name: msg("applications-documents-mark-sent", { held: "cv" }) });
     expect(mark).toBeDisabled();
     expect(within(dialog).getByRole("button", { name: msg("applications-document-replace") })).toBeDisabled();
     expect(within(dialog).getByRole("button", { name: msg("applications-cv-discard-label") })).toBeDisabled();
     await userEvent.click(mark);
     expect(onSend).not.toHaveBeenCalled();
     await act(async () => land(false));
+    expect(mark).toBeEnabled();
+  });
+
+  it("holds Mark as sent while the other kind's file is on its way, and leaves that kind's Replace and bin alone", async () => {
+    vi.mocked(api.documentFile).mockResolvedValue(PDF);
+    const cv = cvDoc();
+    const letter = letterDoc();
+    const { onKeep, onSend } = renderSection({ documents: drafted(cv, letter), preparing: false, applied: true });
+    let land!: (kept: boolean) => void;
+    onKeep.mockImplementation(() => new Promise<boolean>((resolve) => (land = resolve)));
+    // A letter replacement is on its way; its reader is closed and the CV's opened.
+    await userEvent.click(letterPage());
+    await userEvent.upload(reader(letter)!.querySelector<HTMLInputElement>('input[type="file"]')!, new File(["v2"], "letter v2.txt"));
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(cvPage());
+    const dialog = reader(cv)!;
+
+    const mark = within(dialog).getByRole("button", { name: msg("applications-documents-mark-sent", { held: "both" }) });
+    expect(mark, "a send now would record the letter being replaced").toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: msg("applications-document-replace") })).toBeEnabled();
+    expect(within(dialog).getByRole("button", { name: msg("applications-cv-discard-label") })).toBeEnabled();
+    await userEvent.click(mark);
+    expect(onSend).not.toHaveBeenCalled();
+    await act(async () => land(true));
     expect(mark).toBeEnabled();
   });
 
@@ -329,7 +356,7 @@ describe("the reader", () => {
     await userEvent.click(within(reader(cv)!).getByRole("button", { name: msg("applications-cv-discard-label") }));
     expect(within(reader(cv)!).getByRole("group", { name: msg("applications-cv-discard-confirm") })).toBeInTheDocument();
 
-    await userEvent.click(within(reader(cv)!).getByRole("button", { name: msg("applications-cv-mark-sent") }));
+    await userEvent.click(within(reader(cv)!).getByRole("button", { name: msg("applications-documents-mark-sent", { held: "cv" }) }));
     expect(onSend).toHaveBeenCalledTimes(1);
     show({ drafts: [], submissions: [submission(9, "2026-11-21T11:59:00Z", cv)] });
     expect(within(reader(cv)!).queryByRole("group", { name: msg("applications-cv-discard-confirm") })).toBeNull();
@@ -360,7 +387,7 @@ describe("the reader", () => {
     const letter = letterDoc();
     const { onSend, onTakeBack, show } = renderSection({ documents: drafted(cv, letter), preparing: false, applied: true });
     await userEvent.click(cvPage());
-    const mark = within(reader(cv)!).getByRole("button", { name: msg("applications-cv-mark-sent") });
+    const mark = within(reader(cv)!).getByRole("button", { name: msg("applications-documents-mark-sent", { held: "both" }) });
 
     await userEvent.click(mark);
     expect(onSend).toHaveBeenCalledTimes(1);
@@ -375,8 +402,32 @@ describe("the reader", () => {
     await userEvent.click(mark);
     expect(onTakeBack).toHaveBeenCalledWith(went);
     show(drafted(cv, letter));
-    expect(mark).toHaveTextContent(msg("applications-cv-mark-sent"));
+    expect(mark).toHaveTextContent(msg("applications-documents-mark-sent", { held: "both" }));
     expect(mark).toHaveFocus();
+  });
+
+  it("names in Mark as sent the drafts it records: the CV alone, the letter alone, or both", async () => {
+    vi.mocked(api.documentFile).mockResolvedValue(PDF);
+    const cv = cvDoc();
+    const letter = letterDoc();
+    const { onSend, show } = renderSection({ documents: drafted(cv), preparing: false, applied: true });
+    await userEvent.click(cvPage());
+    const mark = within(reader(cv)!).getByRole("button", { name: msg("applications-documents-mark-sent", { held: "cv" }) });
+    expect(mark).toHaveTextContent("Mark CV sent");
+
+    // A letter kept meanwhile goes with the CV: the CV's reader says so.
+    show(drafted(cv, letter));
+    expect(mark).toHaveAccessibleName(msg("applications-documents-mark-sent", { held: "both" }));
+    expect(mark).toHaveTextContent("Mark both sent");
+    await userEvent.keyboard("{Escape}");
+
+    // The letter alone: its reader names only the letter.
+    show(drafted(letter));
+    await userEvent.click(letterPage());
+    const markLetter = within(reader(letter)!).getByRole("button", { name: msg("applications-documents-mark-sent", { held: "letter" }) });
+    expect(markLetter).toHaveTextContent("Mark letter sent");
+    await userEvent.click(markLetter);
+    expect(onSend).toHaveBeenCalledTimes(1);
   });
 
   it("offers Mark as sent only for a draft once the role is applied to", async () => {
@@ -385,7 +436,7 @@ describe("the reader", () => {
     await userEvent.click(cvPage());
     expect(reader(cvDoc())).not.toBeNull();
     // Before applying, the move that applies sends it.
-    expect(screen.queryByRole("button", { name: msg("applications-cv-mark-sent") })).toBeNull();
+    expect(screen.queryByRole("button", { name: MARKS })).toBeNull();
   });
 
   it("keeps Mark as sent as it was when the send is refused", async () => {
@@ -394,10 +445,10 @@ describe("the reader", () => {
     const { onSend } = renderSection({ documents: drafted(cv), preparing: false, applied: true });
     onSend.mockResolvedValueOnce(false);
     await userEvent.click(cvPage());
-    const mark = within(reader(cv)!).getByRole("button", { name: msg("applications-cv-mark-sent") });
+    const mark = within(reader(cv)!).getByRole("button", { name: msg("applications-documents-mark-sent", { held: "cv" }) });
     await userEvent.click(mark);
     expect(onSend).toHaveBeenCalled();
-    expect(mark).toHaveTextContent(msg("applications-cv-mark-sent"));
+    expect(mark).toHaveTextContent(msg("applications-documents-mark-sent", { held: "cv" }));
   });
 
   it("says a file it could not read, and reads it again on Try again", async () => {

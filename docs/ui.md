@@ -1594,7 +1594,8 @@ the way, offered at the end of the read and by the Workspace's step.
   went. Pressed, a
   page opens its file in a dialog (a PDF in the browser's own viewer, text as
   text) with Download; a draft adds Replace and a bin that asks first, and
-  once the role is applied to Mark as sent, which turns into Undo in its place
+  once the role is applied to Mark as sent, named for the drafts it records
+  (Mark CV sent, Mark letter sent, Mark both sent), which turns into Undo in its place
   while the dialog is open; a copy that went is read only. While a file of its
   kind is on its way, Mark as sent, Replace and the bin wait for it, and a
   reader closed after following a replacement gives the keyboard to the page

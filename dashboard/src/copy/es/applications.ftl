@@ -660,7 +660,11 @@ applications-cv-download-label = Descargar el CV
 applications-cv-ready = Listo para enviar
 applications-cv-sent = Enviado { $day }
 applications-cv-sent-with = Con tu candidatura
-applications-cv-mark-sent = Marcar como enviado
+applications-documents-mark-sent = { $held ->
+        [cv] Marcar CV enviado
+        [letter] Marcar carta enviada
+       *[both] Marcar ambos enviados
+    }
 applications-cv-mark-sent-undo = Deshacer
 applications-cv-discard-label = Descartar el CV
 applications-cv-discard-confirm = ¿Descartar este CV para siempre?
