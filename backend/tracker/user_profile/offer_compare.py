@@ -197,7 +197,11 @@ def _grant_value(
     if not in_shares:
         # A tested valuation of 0 values the grant at 0, not at its grant price.
         ratio = tested / priced if priced and tested is not None else 1.0
-        return terms.grant * ratio, None, valued
+        value = terms.grant * ratio
+        if not math.isfinite(value):
+            # A grant price so small that the ratio overflows values nothing.
+            return None, "valuation", None
+        return value, None, valued
     if kept is None or tested is None:
         return None, "price" if not terms.company else "valuation", None
     if kept.get("unit") == "per_share":

@@ -119,9 +119,11 @@ def test_equity_in_a_private_company_follows_the_valuation_the_person_tests():
         ({"vehicle": "options", "grant_unit": "shares", "price": 30}, None, "strike"),
         # A share count so small that the price per share overflows values nothing, never an infinite grant.
         ({"listed": False, "grant_unit": "shares"}, {"unit": "company", "grant_at": 4e9, "test_at": 6e9, "share_count": 1e-320}, "share_count"),
+        # Nor does a dollar grant priced so low that the tested value's ratio to it overflows.
+        ({"listed": False, "grant_unit": "dollars"}, {"unit": "company", "grant_at": 1e-320, "test_at": 6e9, "share_count": None}, "valuation"),
     ],
     ids=["private-no-valuation", "company-valuation-no-shares", "listed-no-price", "options-no-strike",
-         "company-valuation-overflowing-shares"],
+         "company-valuation-overflowing-shares", "dollar-grant-overflowing-ratio"],
 )
 def test_a_grant_that_cannot_be_valued_says_what_it_lacks_and_leaves_the_total_out(over, valuation, missing):
     figures = offer_figures(_terms(**over), "USD", valuation)
