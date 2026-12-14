@@ -178,7 +178,7 @@ export function Workspace(props: WorkspaceProps) {
   });
 
   const content: Record<WorkspaceSection, () => ReactNode> = {
-    offer: () => <OfferSection card={card} now={now} />,
+    offer: () => <OfferSection key={card.job_id} card={card} now={now} />,
     interviews: () => (
       <Interviews
         interviews={detail.interviews}

@@ -81,7 +81,7 @@ async def test_an_offer_in_a_private_company_reads_against_the_roles_stated_and_
     offer = (await _put(api_client, roles["northwind"]))["offer"]
 
     assert offer["role"]["job_id"] == roles["northwind"]
-    assert offer["revision"] == 1
+    assert offer["revision"] >= 1
     figures = offer["comparison"]["offer"]
     # 20,000 options at $35 tested over a $15 strike, over four even years.
     assert (figures["equity"], figures["valued"], figures["total"]) == (100_000, "entered", 320_000)
@@ -112,22 +112,76 @@ async def test_the_roles_company_is_the_offers_whatever_the_form_sent(api_client
 
 async def test_a_write_from_a_stale_read_is_refused_and_names_the_revision_it_is_at(api_client, db_session):
     roles = await _roles(db_session)
-    await _put(api_client, roles["northwind"])
+    read = (await _put(api_client, roles["northwind"]))["offer"]["revision"]
     # Another window changed the notes meanwhile.
     moved = await api_client.patch(f"/api/jobs/{roles['northwind']}/pursuit/offer",
-                                   json={"revision": 1, "notes": "Ask for 15% more base"})
-    assert moved.status_code == 200 and moved.json()["offer"]["revision"] == 2
+                                   json={"revision": read, "notes": "Ask for 15% more base"})
+    assert moved.status_code == 200, moved.text
+    now_at = moved.json()["offer"]["revision"]
+    assert now_at != read
 
-    stale = await _put(api_client, roles["northwind"], revision=1, status=409, notes="Accept as is")
+    stale = await _put(api_client, roles["northwind"], revision=read, status=409, notes="Accept as is")
     assert code_of(stale) == "offer-moved"
-    assert stale["detail"]["params"] == {"current": 2, "expected": 1}
+    assert stale["detail"]["params"] == {"current": now_at, "expected": read}
     # A second "first" offer for the same role is a stale write too.
     assert code_of(await _put(api_client, roles["northwind"], revision=0, status=409)) == "offer-moved"
-    gone = await api_client.delete(f"/api/jobs/{roles['northwind']}/pursuit/offer", params={"revision": 1})
+    gone = await api_client.delete(f"/api/jobs/{roles['northwind']}/pursuit/offer", params={"revision": read})
     assert gone.status_code == 409
 
     [kept] = await _offers(api_client)
     assert kept["notes"] == "Ask for 15% more base"
+
+
+async def test_a_page_holding_a_removed_offer_cannot_write_over_the_one_recorded_after_it(api_client, db_session):
+    roles = await _roles(db_session)
+    url = f"/api/jobs/{roles['northwind']}/pursuit/offer"
+    first = (await _put(api_client, roles["northwind"], notes="First offer"))["offer"]
+    # Another window removes it and records the revised offer in its place.
+    assert (await api_client.delete(url, params={"revision": first["revision"]})).status_code == 200
+    second = (await _put(api_client, roles["northwind"], notes="Revised offer"))["offer"]
+    assert second["revision"] != first["revision"]
+
+    # The first window still holds the removed offer's revision.
+    stale = await api_client.patch(url, json={"revision": first["revision"], "notes": "Accept the first"})
+    assert stale.status_code == 409 and code_of(stale.json()) == "offer-moved"
+    assert (await api_client.delete(url, params={"revision": first["revision"]})).status_code == 409
+    [kept] = await _offers(api_client)
+    assert (kept["id"], kept["notes"]) == (second["id"], "Revised offer")
+
+
+async def test_a_stock_tab_offer_cleared_and_entered_again_is_not_the_one_a_page_read(api_client, db_session):
+    roles = await _roles(db_session)
+    assert (await api_client.put("/api/profile/offer", json=CALCULATOR)).status_code == 200
+    [read] = await _offers(api_client)
+    await api_client.delete("/api/profile/offer")
+    assert (await api_client.put("/api/profile/offer", json=CALCULATOR)).status_code == 200
+    [again] = await _offers(api_client)
+    assert again["revision"] != read["revision"]
+
+    attach = f"/api/jobs/{roles['contoso']}/pursuit/offer/attach"
+    stale = await api_client.post(attach, json={"revision": read["revision"]})
+    assert stale.status_code == 409 and code_of(stale.json()) == "offer-moved"
+    taken = await api_client.post(attach, json={"revision": again["revision"]})
+    assert taken.status_code == 200, taken.text
+
+
+async def test_a_flush_that_changes_nothing_keeps_the_revision(db_session):
+    roles = await _roles(db_session)
+    pursuit = await db_session.scalar(select(Pursuit).where(Pursuit.job_id == roles["contoso"]))
+    offer = PursuitOffer(pursuit_id=pursuit.id, terms=TERMS, answered=[], notes="Same")
+    db_session.add(offer)
+    await db_session.commit()
+    await db_session.refresh(offer)
+    read = offer.revision
+
+    offer.notes = "Same"
+    await db_session.commit()
+    await db_session.refresh(offer)
+    assert offer.revision == read
+    offer.notes = "Changed"
+    await db_session.commit()
+    await db_session.refresh(offer)
+    assert offer.revision != read
 
 
 async def test_a_patch_keeps_what_it_leaves_out_and_cannot_clear_the_terms(api_client, db_session):
@@ -135,9 +189,10 @@ async def test_a_patch_keeps_what_it_leaves_out_and_cannot_clear_the_terms(api_c
     await _put(api_client, roles["northwind"], start_date="2027-01-04")
     url = f"/api/jobs/{roles['northwind']}/pursuit/offer"
 
-    refused = await api_client.patch(url, json={"revision": 1, "terms": None})
+    read = (await _offers(api_client))[0]["revision"]
+    refused = await api_client.patch(url, json={"revision": read, "terms": None})
     assert refused.status_code == 422
-    changed = (await api_client.patch(url, json={"revision": 1, "notes": "Cite the posted band"})).json()["offer"]
+    changed = (await api_client.patch(url, json={"revision": read, "notes": "Cite the posted band"})).json()["offer"]
     assert (changed["start_date"], changed["terms"]["base"]) == ("2027-01-04", 200_000)
 
 
@@ -171,11 +226,16 @@ async def test_the_stock_tabs_offer_stays_its_own_until_a_role_takes_it(api_clie
     # The calculator starts again empty, and keeps working.
     assert (await api_client.get("/api/profile/offer")).json()["offer"] is None
     assert (await api_client.put("/api/profile/offer", json=CALCULATOR)).status_code == 200
-    stale = await api_client.post(f"/api/jobs/{roles['northwind']}/pursuit/offer/attach", json={"revision": 1})
+    by_role = {o["role"]["job_id"] if o["role"] else None: o for o in await _offers(api_client)}
+    stale = await api_client.post(f"/api/jobs/{roles['northwind']}/pursuit/offer/attach",
+                                  json={"revision": by_role[None]["revision"]})
     assert code_of(stale.json()) == "offer-held"
-    await api_client.delete(f"/api/jobs/{roles['northwind']}/pursuit/offer", params={"revision": 1})
+    removed = await api_client.delete(f"/api/jobs/{roles['northwind']}/pursuit/offer",
+                                      params={"revision": by_role[roles["northwind"]]["revision"]})
+    assert removed.status_code == 200, removed.text
     await api_client.delete("/api/profile/offer")
-    nothing = await api_client.post(f"/api/jobs/{roles['northwind']}/pursuit/offer/attach", json={"revision": 1})
+    nothing = await api_client.post(f"/api/jobs/{roles['northwind']}/pursuit/offer/attach",
+                                    json={"revision": by_role[None]["revision"]})
     assert nothing.status_code == 404
     assert code_of(nothing.json()) == "offer-not-found"
 
@@ -192,7 +252,13 @@ async def test_an_expiring_offer_rings_and_its_reminder_follows_a_changed_deadli
     roles = await _roles(db_session)
     url = f"/api/jobs/{roles['northwind']}/pursuit/offer"
     soon = datetime.now(UTC) + timedelta(days=1, hours=1)
-    await _put(api_client, roles["northwind"], expires_at=soon.isoformat())
+    revision = (await _put(api_client, roles["northwind"], expires_at=soon.isoformat()))["offer"]["revision"]
+
+    async def deadline(at: datetime) -> None:
+        nonlocal revision
+        response = await api_client.patch(url, json={"revision": revision, "expires_at": at.isoformat()})
+        assert response.status_code == 200, response.text
+        revision = response.json()["offer"]["revision"]
 
     [rung] = await _reminders(db_session)
     assert (rung.category, rung.priority, rung.job_id) == ("pursuit_due", "high", roles["northwind"])
@@ -202,16 +268,16 @@ async def test_an_expiring_offer_rings_and_its_reminder_follows_a_changed_deadli
 
     # The company gave another day: a new reminder, unread.
     later = soon + timedelta(days=1)
-    assert (await api_client.patch(url, json={"revision": 1, "expires_at": later.isoformat()})).status_code == 200
+    await deadline(later)
     [moved] = await _reminders(db_session)
     assert moved.read_at is None
     assert moved.meta["say"]["title"]["p"]["when"] == {"k": "notif-offer-expires-in", "p": {"days": 2}}
     assert datetime.fromisoformat(moved.meta["expires_at"]) == later
 
     # A deadline past the notice retracts it; one passed says it expired.
-    assert (await api_client.patch(url, json={"revision": 2, "expires_at": (soon + timedelta(days=10)).isoformat()})).status_code == 200
+    await deadline(soon + timedelta(days=10))
     assert await _reminders(db_session) == []
-    assert (await api_client.patch(url, json={"revision": 3, "expires_at": (datetime.now(UTC) - timedelta(hours=3)).isoformat()})).status_code == 200
+    await deadline(datetime.now(UTC) - timedelta(hours=3))
     [lapsed] = await _reminders(db_session)
     assert lapsed.meta["say"]["title"]["p"]["when"] == {"k": "notif-offer-expired", "p": {}}
 
@@ -220,13 +286,15 @@ async def test_an_offer_that_ends_its_application_or_is_removed_rings_no_more(ap
     roles = await _roles(db_session)
     soon = (datetime.now(UTC) + timedelta(days=1)).isoformat()
     await _put(api_client, roles["northwind"], expires_at=soon)
-    await _put(api_client, roles["contoso"], expires_at=soon,
-               terms={**TERMS, "company": "contoso", "vehicle": "rsu", "grant_unit": "dollars", "strike": None})
+    contoso = (await _put(api_client, roles["contoso"], expires_at=soon,
+                          terms={**TERMS, "company": "contoso", "vehicle": "rsu", "grant_unit": "dollars",
+                                 "strike": None}))["offer"]
     assert len(await _reminders(db_session)) == 2
 
     declined = await api_client.put(f"/api/jobs/{roles['northwind']}/pursuit", json={"stage": "declined"})
     assert declined.status_code == 200, declined.text
-    removed = await api_client.delete(f"/api/jobs/{roles['contoso']}/pursuit/offer", params={"revision": 1})
+    removed = await api_client.delete(f"/api/jobs/{roles['contoso']}/pursuit/offer",
+                                      params={"revision": contoso["revision"]})
     assert removed.status_code == 200, removed.text
 
     assert await _reminders(db_session) == []

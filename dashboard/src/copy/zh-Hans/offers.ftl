@@ -81,9 +81,9 @@ offers-position = { $position ->
 }
 
 offers-middle = { $direction ->
-    [over] 比中位高 { $amount }
-    [under] 比中位低 { $amount }
-   *[at] 正好在中位
+    [over] 比中间值高 { $amount }
+    [under] 比中间值低 { $amount }
+   *[at] 正好在中间值
 }
 
 offers-stated-not-read = 还没有读取招聘信息中的薪酬。
@@ -135,9 +135,9 @@ offers-field-base = 每年基本工资
 
 offers-field-bonus = 目标奖金，%
 
-offers-field-sign-on-first = 签约奖金 1
+offers-field-sign-on-first = 第 1 年签约奖金
 
-offers-field-sign-on-second = 签约奖金 2
+offers-field-sign-on-second = 第 2 年签约奖金
 
 offers-field-vehicle = 股权
 

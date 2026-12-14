@@ -83,9 +83,9 @@ offers-position = { $position ->
 }
 
 offers-middle = { $direction ->
-    [over] { $amount } por encima del punto medio
-    [under] { $amount } por debajo del punto medio
-   *[at] En el punto medio
+    [over] { $amount } por encima del valor central
+    [under] { $amount } por debajo del valor central
+   *[at] En el valor central
 }
 
 offers-stated-not-read = La paga de la oferta de empleo aún no se ha leído.

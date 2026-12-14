@@ -32,6 +32,8 @@ whether an application's offer is that row or one of its own.
   stated basis, or an estimate for a level that is a guess is said to be so,
   never converted or read as the offer's kind.
 - A write names the revision it read and is refused when the offer moved since.
+  Revisions come from one sequence for the table, so an offer removed and
+  recorded again is never mistaken for the one a page still holds.
 - The deadline rings in the bell from three days before it, with the pursuit
   reminders, until the application ends; a changed deadline is a new reminder.
 - Private-company valuations stay per company in `app_settings`: every offer

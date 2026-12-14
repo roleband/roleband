@@ -25,10 +25,13 @@ _TERMS = {"company", "listed", "base", "bonus_pct", "vehicle", "grant_unit", "gr
 
 
 def upgrade() -> None:
+    # Every revision comes from one sequence, so a removed offer's revision is
+    # never its replacement's. Owned by the column, it goes with the table.
+    op.execute("CREATE SEQUENCE pursuit_offer_revisions")
     op.create_table(
         "pursuit_offers",
         sa.Column("id", sa.Integer(), primary_key=True),
-        sa.Column("revision", sa.Integer(), nullable=False, server_default=sa.text("1")),
+        sa.Column("revision", sa.Integer(), nullable=False, server_default=sa.text("nextval('pursuit_offer_revisions')")),
         sa.Column("pursuit_id", sa.Integer(), sa.ForeignKey("pursuits.id", ondelete="CASCADE"), nullable=True),
         sa.Column("terms", postgresql.JSONB(), nullable=False),
         sa.Column("currency", sa.String(3), nullable=False, server_default=sa.text("'USD'")),
@@ -44,6 +47,7 @@ def upgrade() -> None:
         sa.CheckConstraint("jsonb_typeof(terms) = 'object'", name="ck_pursuit_offer_terms"),
         sa.UniqueConstraint("pursuit_id", name="pursuit_offers_pursuit_id_key"),
     )
+    op.execute("ALTER SEQUENCE pursuit_offer_revisions OWNED BY pursuit_offers.revision")
     op.create_index("ix_pursuit_offers_expires_at", "pursuit_offers", ["expires_at"])
     op.create_index(
         "uq_pursuit_offers_unattached",

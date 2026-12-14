@@ -7,7 +7,7 @@ import { applicationCardFixture } from "../../test/fixtures";
 import { msg } from "../../test/msg";
 import { fmtMoney } from "../../money";
 import { ToastProvider } from "../../ui";
-import { offerFrom } from "./OfferDialog";
+import { OfferDialog, offerFrom } from "./OfferDialog";
 import { OfferSection } from "./OfferSection";
 
 /* The Offer block at Offer: its figures, the pay the posting states and the
@@ -90,6 +90,7 @@ beforeEach(() => {
   vi.mocked(api.offers).mockReset().mockResolvedValue({ offers: [kept(), contoso] });
   vi.mocked(api.updateOffer).mockReset();
   vi.mocked(api.writeOffer).mockReset();
+  vi.mocked(api.removeOffer).mockReset();
 });
 
 describe("OfferSection", () => {
@@ -134,6 +135,19 @@ describe("OfferSection", () => {
     await waitFor(() => expect(api.offers).toHaveBeenCalledTimes(2));
   });
 
+  it("keeps a removed offer gone when reading the list again fails", async () => {
+    vi.mocked(api.removeOffer).mockResolvedValue({ deleted: true, id: 1 });
+    renderOffer();
+    await userEvent.click(await screen.findByRole("button", { name: msg("offers-remove") }));
+    vi.mocked(api.offers).mockRejectedValue(new Error("offline"));
+    const confirm = screen.getByRole("group", { name: msg("offers-remove-confirm") });
+    await userEvent.click(within(confirm).getByRole("button", { name: msg("offers-remove") }));
+
+    expect(api.removeOffer).toHaveBeenCalledWith(101, 3);
+    expect(await screen.findByText(msg("offers-none"))).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: msg("offers-notes") })).not.toBeInTheDocument();
+  });
+
   it("offers the Stock tab's offer to a role that has none", async () => {
     const stock = kept({ id: 9, revision: 2, role: null });
     vi.mocked(api.offers).mockResolvedValue({ offers: [stock] });
@@ -174,9 +188,35 @@ describe("offerFrom", () => {
     expect(offerFrom({ ...fields, currency: "dollars" }, card, null)).toBeNull();
   });
 
+  it("leaves out a share price typed before the grant became dollars of RSUs", () => {
+    const sent = offerFrom({ ...fields, price: "lots" }, card, null);
+    expect(sent?.terms.price).toBeNull();
+    expect(offerFrom({ ...fields, unit: "shares", price: "lots" }, card, null)).toBeNull();
+    expect(offerFrom({ ...fields, unit: "shares", price: "30" }, card, null)?.terms.price).toBe(30);
+  });
+
   it("names the revision of the offer it edits and keeps its notes", () => {
     const sent = offerFrom(fields, card, kept())!;
     expect(sent.revision).toBe(3);
     expect(sent.notes).toBe("Cite the posted band");
+  });
+});
+
+describe("OfferDialog", () => {
+  it("says beside a figure it cannot read why the offer was not saved", async () => {
+    const onSubmit = vi.fn(async () => true);
+    render(<ToastProvider><OfferDialog card={card} offer={null} onCancel={vi.fn()} onSubmit={onSubmit} /></ToastProvider>);
+    const base = screen.getByRole("textbox", { name: msg("offers-field-base") });
+    await userEvent.type(base, "lots");
+    await userEvent.click(screen.getByRole("button", { name: msg("offers-save") }));
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    const why = screen.getByText(msg("offers-figure-invalid"));
+    expect(why).toBeVisible();
+    expect(why).not.toHaveClass("sr-only");
+    expect(base).toHaveAttribute("aria-invalid", "true");
+    expect(base).toHaveAccessibleDescription(msg("offers-figure-invalid"));
+    // A figure that reads is told nothing.
+    expect(screen.getByRole("textbox", { name: msg("offers-field-bonus") })).not.toHaveAttribute("aria-describedby");
   });
 });

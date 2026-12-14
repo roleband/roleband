@@ -251,8 +251,11 @@ export function OfferSection({ card, now }: { card: ApplicationCard; now: Date }
     setRemoving(false);
     try {
       await api.removeOffer(card.job_id, mine.revision);
+      // Gone from the list now: a reload that fails must not bring it back.
+      setOffers((was) => (was ?? []).filter((o) => o.id !== mine.id));
       setBeside("");
       setNotes(null);
+      setSaid(null);
       await load();
     } catch (error) {
       await failedWith(error, offersSaveFailed());

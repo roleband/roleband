@@ -23,14 +23,23 @@ from sqlalchemy import (
     Index,
     Integer,
     Numeric,
+    Sequence,
     String,
     Text,
     UniqueConstraint,
+    event,
     func,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.orm import (
+    DeclarativeBase,
+    Mapped,
+    Mapper,
+    mapped_column,
+    object_session,
+    relationship,
+)
 from sqlalchemy.types import UserDefinedType
 
 from tracker.config import get_settings
@@ -1403,6 +1412,9 @@ ENDED_STAGES = DECIDED_STAGES | CLOSED_STAGES
 OWES_NOTHING = ENDED_STAGES - {"accepted"}
 
 
+PURSUIT_OFFER_REVISIONS = Sequence("pursuit_offer_revisions", metadata=Base.metadata)
+
+
 class PursuitOffer(Base):
     """An offer the person holds: its terms, its deadline and their notes on it.
 
@@ -1411,15 +1423,21 @@ class PursuitOffer(Base):
     inputs (`user_profile/offer.OfferTerms`), validated on the way in and again
     on the way out, so a row another version wrote reads as no figures rather
     than as wrong ones. Every figure in it is in `currency`, by the year.
-    `revision` counts the row's writes as `pursuits.revision` does; a write
-    that names an older one is refused.
+
+    `revision` is the state a write started from, refused once the row has
+    moved. Each insert and each changing flush draws it from one sequence for
+    the whole table, never counting from 1 per row: an offer removed and
+    recorded again in the same place is a new row, and a page still holding the
+    removed offer's revision must not write over its replacement.
     """
 
     __tablename__ = "pursuit_offers"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    revision: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
-    __mapper_args__ = {"eager_defaults": True, "version_id_col": revision}
+    revision: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default=PURSUIT_OFFER_REVISIONS.next_value()
+    )
+    __mapper_args__ = {"eager_defaults": True, "version_id_col": revision, "version_id_generator": False}
 
     pursuit_id: Mapped[int | None] = mapped_column(
         ForeignKey("pursuits.id", ondelete="CASCADE"), nullable=True, unique=True
@@ -1450,6 +1468,16 @@ class PursuitOffer(Base):
             postgresql_where=text("pursuit_id IS NULL"),
         ),
     )
+
+
+@event.listens_for(PursuitOffer, "before_update")
+def _next_offer_revision(mapper: Mapper, connection: object, target: PursuitOffer) -> None:
+    # The mapper calls this for every dirty row, changed or not; only a row
+    # whose columns change takes a new revision. Its UPDATE still names the
+    # revision it read, so a stale copy of the row fails to write.
+    session = object_session(target)
+    if session is not None and session.is_modified(target, include_collections=False):
+        target.revision = PURSUIT_OFFER_REVISIONS.next_value()  # type: ignore[assignment]
 
 
 class ProfileClaim(Base):

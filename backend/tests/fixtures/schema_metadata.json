@@ -2173,7 +2173,7 @@
    "create": [
     "CREATE TABLE pursuit_offers (",
     "    id SERIAL NOT NULL,",
-    "    revision INTEGER DEFAULT 1 NOT NULL,",
+    "    revision INTEGER DEFAULT nextval('pursuit_offer_revisions') NOT NULL,",
     "    pursuit_id INTEGER,",
     "    terms JSONB NOT NULL,",
     "    currency VARCHAR(3) DEFAULT 'USD' NOT NULL,",

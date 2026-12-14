@@ -723,7 +723,7 @@ def test_the_kept_offer_moves_to_its_application_and_a_downgrade_refuses_to_lose
     check = run_alembic(env, "check")
     assert check.returncode == 0, (check.stderr + check.stdout)[-2000:]
     # A later write and the Stock tab's own offer both fit beside it.
-    run_psql(dsn, bin_dir, "update pursuit_offers set notes = 'Ask for more', revision = revision + 1")
+    run_psql(dsn, bin_dir, "update pursuit_offers set notes = 'Ask for more', revision = nextval('pursuit_offer_revisions')")
     run_psql(dsn, bin_dir, "insert into pursuit_offers (terms) values ('{}'::jsonb)")
     rows = _rows(dsn, bin_dir, "pursuit_offers")
 

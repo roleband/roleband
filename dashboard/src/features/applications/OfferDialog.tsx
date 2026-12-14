@@ -87,6 +87,10 @@ function figure(text: string): number | null {
   return Number.isFinite(value) && value >= 0 ? value : Number.NaN;
 }
 
+/** A share price is asked for shares, and for options to weigh their strike
+ *  against; one typed before the grant changed to dollars of RSUs is left out. */
+const priceApplies = (fields: Fields): boolean => fields.unit === "shares" || fields.vehicle === "options";
+
 /** The last moment of a picked day, in the reader's own zone: an offer to be
  *  decided by a day can still be decided on it. */
 function endOfDay(day: string): string {
@@ -105,7 +109,7 @@ export function offerFrom(fields: Fields, card: ApplicationCard, offer: KeptOffe
     second: figure(fields.signOn[1]),
     grant: figure(fields.grant),
     strike: fields.vehicle === "options" ? figure(fields.strike) : null,
-    price: figure(fields.price),
+    price: priceApplies(fields) ? figure(fields.price) : null,
   };
   const vesting = fields.vesting.map(figure);
   if ([...Object.values(numbers), ...vesting].some((value) => Number.isNaN(value))) return null;
@@ -158,10 +162,14 @@ export function OfferDialog({ card, offer, onCancel, onSubmit }: OfferDialogProp
     open.current = false;
   }, []);
   const ids = { start: useId(), expires: useId(), vesting: useId(), invalid: useId() };
+  const invalidId = (field: string) => `${ids.invalid}-${field}`;
   const title = offer ? offersDialogEdit() : offersDialogNew();
   const set = <K extends keyof Fields>(key: K, value: Fields[K]) => setFields((was) => ({ ...was, [key]: value }));
 
   const bad = (text: string) => tried && Number.isNaN(figure(text));
+  const invalid = (field: string) => (
+    <p id={invalidId(field)} className="app-interview-error">{offersFigureInvalid()}</p>
+  );
   const badCurrency = tried && !/^[A-Z]{3}$/.test(fields.currency.trim().toUpperCase());
 
   const submit = async (event: FormEvent) => {
@@ -186,9 +194,10 @@ export function OfferDialog({ card, offer, onCancel, onSubmit }: OfferDialogProp
         inputMode="decimal"
         value={fields[key]}
         aria-invalid={bad(fields[key]) || undefined}
-        aria-describedby={bad(fields[key]) ? ids.invalid : undefined}
+        aria-describedby={bad(fields[key]) ? invalidId(key) : undefined}
         onChange={(event) => set(key, event.target.value)}
       />
+      {bad(fields[key]) && invalid(key)}
     </div>
   );
 
@@ -201,7 +210,6 @@ export function OfferDialog({ card, offer, onCancel, onSubmit }: OfferDialogProp
         </header>
 
         <div className="app-interview-body app-offer-body">
-          <p id={ids.invalid} className="sr-only">{offersFigureInvalid()}</p>
           <div className="app-offer-row">
             <div className="app-interview-field app-offer-field app-offer-currency">
               <label htmlFor="app-offer-currency">{offersFieldCurrency()}</label>
@@ -227,12 +235,14 @@ export function OfferDialog({ card, offer, onCancel, onSubmit }: OfferDialogProp
                   inputMode="decimal"
                   value={fields.signOn[year]}
                   aria-invalid={bad(fields.signOn[year]) || undefined}
+                  aria-describedby={bad(fields.signOn[year]) ? invalidId(`sign-on-${year}`) : undefined}
                   onChange={(event) => {
                     const signOn: [string, string] = [...fields.signOn];
                     signOn[year] = event.target.value;
                     set("signOn", signOn);
                   }}
                 />
+                {bad(fields.signOn[year]) && invalid(`sign-on-${year}`)}
               </div>
             ))}
           </div>
@@ -268,7 +278,7 @@ export function OfferDialog({ card, offer, onCancel, onSubmit }: OfferDialogProp
           </div>
           <div className="app-offer-row">
             {fields.vehicle === "options" && money("strike", offersFieldStrike())}
-            {(fields.unit === "shares" || fields.vehicle === "options") && money("price", offersFieldPrice())}
+            {priceApplies(fields) && money("price", offersFieldPrice())}
             <Switch className="app-offer-listed" checked={fields.listed} onChange={(checked) => set("listed", checked)}>
               {offersFieldListed()}
             </Switch>
@@ -283,6 +293,7 @@ export function OfferDialog({ card, offer, onCancel, onSubmit }: OfferDialogProp
                   aria-label={offersFieldVestingYear({ year: year + 1 })}
                   value={fields.vesting[year]}
                   aria-invalid={bad(fields.vesting[year]) || undefined}
+                  aria-describedby={bad(fields.vesting[year]) ? invalidId("vesting") : undefined}
                   onChange={(event) => {
                     const vesting: Fields["vesting"] = [...fields.vesting];
                     vesting[year] = event.target.value;
@@ -291,6 +302,7 @@ export function OfferDialog({ card, offer, onCancel, onSubmit }: OfferDialogProp
                 />
               ))}
             </div>
+            {fields.vesting.some(bad) && invalid("vesting")}
           </fieldset>
 
           <div className="app-offer-row app-offer-days">
