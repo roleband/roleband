@@ -22,6 +22,7 @@ ai-assistants-card-assistant-apps = 助手应用
 ai-assistants-card-allow-assistant-apps-to-connect = 允许助手应用连接
 ai-assistants-card-run-this-once-in-a = 在终端中运行一次，然后重启应用。
 ai-assistants-card-let-the-app-run-commands = 允许该应用运行命令，然后让它运行这条命令。
+ai-assistants-card-command-guide = 如何使用该命令
 ai-assistants-card-done = 完成
 ai-assistants-card-anthropic = Anthropic
 ai-assistants-card-openai = OpenAI

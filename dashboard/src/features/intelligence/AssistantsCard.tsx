@@ -21,8 +21,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ageLabel } from "../../format";
 import { list } from "../../copy/format";
-import { type AgentAccessChoices, type AgentAccessState, type AppAccessChoices, api } from "../../api";
-import { AssistantMark, Button, CardMessage, Dialog, Icon, RouterLink, Switch, type AssistantApp } from "../../ui";
+import { type AgentAccessChoices, type AgentAccessState, type AppAccessChoices, CLI_GUIDE_URL, api } from "../../api";
+import {
+  AssistantMark, Button, CardMessage, Dialog, ExternalLink, Icon, RouterLink, Switch, type AssistantApp,
+} from "../../ui";
 import {
   AgentAccessDialog,
   AppAccessDialog,
@@ -63,6 +65,7 @@ import {
   aiAssistantsCardActivity,
   aiAssistantsCardDone,
   aiAssistantsCardLetTheAppRunCommands,
+  aiAssistantsCardCommandGuide,
   aiAssistantsCardLocalOnly,
   aiAssistantsCardNotShared,
   aiAssistantsCardOffNothingLeavesThisComputer,
@@ -469,6 +472,9 @@ function SetupDialog({
             : aiAssistantsCardRunThisOnceInA()}
         </p>
         <pre className="intel-snippet">{value}</pre>
+        <p className="intel-dialog-note">
+          <ExternalLink href={CLI_GUIDE_URL}>{aiAssistantsCardCommandGuide()}</ExternalLink>
+        </p>
         {copyError && (
           <p className="intel-dialog-note" role="alert">
             {copyError}

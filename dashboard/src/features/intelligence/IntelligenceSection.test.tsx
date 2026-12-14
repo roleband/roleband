@@ -28,6 +28,7 @@ import { IntelligenceTab } from "./IntelligenceSection";
 
 vi.mock("../../api", () => ({
   DEFAULT_FILTERS: { sort: "relevance", limit: 25, offset: 0 },
+  CLI_GUIDE_URL: "https://github.com/roleband/roleband/blob/main/docs/cli.md",
   api: {
     intelligence: vi.fn(),
     intelligenceFit: vi.fn(),
@@ -899,6 +900,35 @@ describe("assistants card", () => {
     expect(within(dialog).getByText("roleband capabilities")).toBeInTheDocument();
     expect(within(dialog).getByText(msg("ai-assistants-card-let-the-app-run-commands"), { exact: false })).toBeInTheDocument();
     expect(within(dialog).queryByText(/roleband connect/)).toBeNull();
+  });
+
+  it("links each app's Connect dialog to the guide to the command, in a new tab", async () => {
+    const guide = (await vi.importActual<typeof import("../../api/intelligence")>("../../api/intelligence")).CLI_GUIDE_URL;
+    expect(guide).toBe("https://github.com/roleband/roleband/blob/main/docs/cli.md");
+    mocked.agentAccess.mockResolvedValue({
+      ...agentAccessFixture,
+      enabled: true,
+      connect: [
+        { host: "claude-code", command: "roleband connect claude-code --apply" },
+        { host: "codex", command: "roleband connect codex --apply" },
+      ],
+    });
+    mount();
+    const card = await screen.findByRole("region", { name: msg("ai-assistants-card-assistant-apps-2") });
+    const buttons = within(card).getAllByRole("button", { name: msg("ai-assistants-card-connect") });
+    await waitFor(() => expect(buttons[0]).toBeEnabled());
+    const names = [msg("ai-assistants-card-connect-claude-code"), msg("ai-assistants-card-connect-the-codex-app"),
+      msg("ai-assistants-card-connect-another-app")];
+    for (const [index, name] of names.entries()) {
+      await userEvent.click(buttons[index]);
+      const dialog = screen.getByRole("dialog", { name });
+      const link = within(dialog).getByRole("link", { name: msg("ai-assistants-card-command-guide") });
+      expect(link).toHaveAttribute("href", guide);
+      expect(link).toHaveAttribute("target", "_blank");
+      await userEvent.click(within(dialog).getByRole("button", { name: msg("ai-assistants-card-done") }));
+    }
+    // The card itself keeps its one way out, to Activity.
+    expect(within(card).queryByRole("link", { name: msg("ai-assistants-card-command-guide") })).toBeNull();
   });
 
   describe("each app's tile", () => {
