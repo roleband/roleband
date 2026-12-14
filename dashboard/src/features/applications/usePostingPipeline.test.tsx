@@ -72,10 +72,12 @@ function deferred<T>() {
 
 const TITLE = "Staff Product Manager, API";
 const DAY = 86_400_000;
-const daysAgo = (days: number) => new Date(Date.now() - days * DAY).toISOString();
+/** The page's clock: the harness renders with it, and the fixtures' dates and what a test expects to read are worked out from it. */
+const NOW = new Date();
+const daysAgo = (days: number) => new Date(NOW.getTime() - days * DAY).toISOString();
 /** Tomorrow at noon, the reader's time: "tomorrow" whatever the hour now. */
 const tomorrowNoon = () => {
-  const d = new Date();
+  const d = NOW;
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 12).toISOString();
 };
 
@@ -121,7 +123,7 @@ function Posting({ initial, other, asked = null }: { initial: Job; other?: Job; 
     [],
   );
   const pipeline = usePostingPipeline(job, {
-    showSaved, paintPosting, paintNotes, rereadPosting, onSave, now: new Date(), column, tab, onTab: setTab,
+    showSaved, paintPosting, paintNotes, rereadPosting, onSave, now: NOW, column, tab, onTab: setTab,
   });
   return (
     <>
@@ -306,7 +308,7 @@ describe("a posting on the board", () => {
     });
     renderPosting(posting({ is_favorite: true, pursuit: pursuit("interviewing") }));
     const booked = await findRow(msg("applications-posting-interview"));
-    expect(booked.textContent, "when, as the application page says it, and only that").toBe(interviewWhen(interview, new Date()));
+    expect(booked.textContent, "when, as the application page says it, and only that").toBe(interviewWhen(interview, NOW));
     expect(within(column()).queryByText(/Hiring manager/), "the round stays on the application page").toBeNull();
     expect(row(msg("applications-posting-next-step"))).toHaveTextContent("Email the recruiter");
   });
@@ -616,7 +618,7 @@ describe("the role's CV and cover letter", () => {
   const none = { drafts: [], submissions: [] };
   const emptyPage = () => within(column()).queryByRole("button", { name: msg("applications-cv-empty") });
   const choose = async (file: File) => userEvent.upload(column().querySelector<HTMLInputElement>('input[type="file"]')!, file);
-  const sentLine = () => within(column()).queryByText(msg("applications-cv-sent", { day: recordDay(sent.submissions[0].sent_at, new Date()) }));
+  const sentLine = () => within(column()).queryByText(msg("applications-cv-sent", { day: recordDay(sent.submissions[0].sent_at, NOW) }));
 
   beforeEach(() => {
     vi.mocked(api.keepDocument).mockImplementation(async () => {
