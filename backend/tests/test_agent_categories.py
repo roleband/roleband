@@ -722,6 +722,10 @@ async def test_a_part_a_category_can_leave_out_is_optional_in_the_schema():
 #: that shows the operation leave that category's part out of its answer (or
 #: refuse an input that selects by it), as `module::test`.
 LEFT_OUT_BY: dict[tuple[str, DataClass], str] = {
+    ("pursuits.document_file", "candidate"):
+        "test_pursuit_documents_agent_db::test_both_reads_need_the_pursuit_and_the_background_shared",
+    ("pursuits.documents", "candidate"):
+        "test_pursuit_documents_agent_db::test_both_reads_need_the_pursuit_and_the_background_shared",
     ("applications.board", "public_posting"):
         "test_agent_offer_export_reads::test_a_board_card_leaves_its_posting_out_when_postings_are_not_shared",
     ("changes.list", "private_pursuit"):
