@@ -531,6 +531,13 @@ ai-assistants-card-other-used = Used { $age }
 ai-assistants-card-connected = Connected
 # kind=tooltip note="On the Connected button of an app tile"
 ai-assistants-card-reconnect = Run the command again to reconnect
+# kind=status note="An app tile's second line when the app's access is not working: pending is a new connection that waits for the person to allow it; revoked is access the person revoked, which only connecting the app again restores. $service is the company that makes the app"
+ai-assistants-card-credential-state = { $state ->
+    [pending] { $service } · waiting for you to allow it
+   *[revoked] { $service } · access revoked
+}
+# kind=button same-as=ai-egress-allow note="An app tile's action while the app asks to connect again: lets it in"
+ai-assistants-card-allow = Allow
 
 ## features/intelligence/AgentAccessDialog.tsx
 # kind=heading note="The dialog, opened from the gear beside the Allow assistant apps to connect switch, where the person chooses what every assistant app may read and change"
@@ -551,6 +558,10 @@ ai-access-dialog-held-for-all = Held back for all apps.
 ai-access-dialog-locked-cell = { $row }: held back for all apps
 # kind=button note="In one app's dialog: gives the app everything that all apps get"
 ai-access-dialog-match-all-apps = Match all apps
+# kind=button note="In one app's dialog: stops the app reaching RoleBand at once"
+ai-access-dialog-revoke = Revoke access
+# kind=sentence note="Beside Revoke access in one app's dialog: what revoking does and how the app comes back"
+ai-access-dialog-revoke-note = The app stops working at once. To use it again, connect it and allow it on its card.
 # kind=heading note="Above the grid of kinds of data, each read by any AI model, by AI on this computer only, or by none"
 ai-access-dialog-data = Data apps read
 # kind=heading note="Above the grid of kinds of change, each on or off"

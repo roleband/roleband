@@ -10,8 +10,8 @@ the Activity screen:
   again;
 - a **read** is recorded once its answer is built, before it is sent, on a
   session of its own. A read whose row cannot be written is not answered;
-- a **refusal** by the person's switches (`REFUSALS`) is recorded with the
-  category it asked for. Other failures (bad input, a missing record, a
+- a **refusal** by the person's switches or of a credential (`REFUSALS`) is
+  recorded with the category it asked for. Other failures (bad input, a missing record, a
   revision conflict) answer nothing and are not listed.
 
 A row says what happened as facts (`Said`): a topic the dashboard words in the
@@ -44,7 +44,10 @@ from tracker.db.models import AgentActivity
 ActivityKind = Literal["read", "change", "refused"]
 
 #: The refusals the person's switches make. Each is listed; any other failure is not.
-REFUSALS: frozenset[str] = frozenset({"access_disabled", "writes_disabled", "category_disabled"})
+REFUSALS: frozenset[str] = frozenset({
+    "access_disabled", "writes_disabled", "category_disabled",
+    "credential_pending", "credential_revoked", "credential_unknown",
+})
 
 #: One page of the Activity screen.
 PAGE_SIZE = 50
@@ -177,6 +180,12 @@ def refused_said(code: str, category: str | None) -> Said:
         return Said("refused.category", f"Asked for {_your(category)}", {"category": category})
     if code == "writes_disabled":
         return Said("refused.writes", "Tried a change while changes were off")
+    if code == "credential_pending":
+        return Said("refused.credential", "Called before you allowed it", {"state": "pending"})
+    if code == "credential_revoked":
+        return Said("refused.credential", "Called after you revoked its access", {"state": "revoked"})
+    if code == "credential_unknown":
+        return Said("refused.credential", "Called with access this computer did not give it", {"state": "unknown"})
     return Said("refused.access", "Asked while access was off")
 
 

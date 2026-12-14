@@ -51,6 +51,7 @@ from tracker.agents.operations.meta import (
     DESCRIBE,
     STATUS,
     AgentSwitchState,
+    CallerState,
     CapabilitiesInput,
     CapabilitiesResult,
     DescribeInput,
@@ -61,7 +62,7 @@ from tracker.agents.operations.meta import (
 )
 from tracker.agents.operations.outcomes import CONTRACT_VERSION
 from tracker.agents.operations.policy import acts, availability, withheld
-from tracker.agents.receipts import RevisionConflict
+from tracker.agents.receipts import LEGACY_AGENT_PRINCIPAL, RevisionConflict
 from tracker.api import job_requests, scan_requests
 from tracker.api.agent_operations import (
     PREFIX,
@@ -101,6 +102,7 @@ async def status(
             if authority is not None
             else EngineTrust(mode="local_loopback", verified=False),
             access=AgentSwitchState(enabled=switches.enabled, allow_writes=switches.allow_writes),
+            caller=CallerState(app=op.host, credential=op.principal_id != LEGACY_AGENT_PRINCIPAL),
         )
     )
 
@@ -534,7 +536,7 @@ async def receipt_get(
         )
     receipt = await receipts.receipt_of(
         session, params, workspace_id=op.workspace_id, principal_id=op.principal_id,
-        keyed=descriptor.idempotency == "required_key",
+        keyed=descriptor.idempotency == "required_key", legacy_before=op.legacy_before,
         withheld=[category for category in descriptor.data_classes if not op.shares(category)],
     )
     if descriptor.id == duplicates.DUPLICATES_DECIDE.id:
@@ -608,6 +610,7 @@ async def change_list(
     answer = await changes.changes_page(
         op.session, op.input_as(changes.ChangesListInput),
         workspace_id=op.workspace_id, principal_id=op.principal_id, shared=frozenset(op.answered_classes),
+        legacy_principal=LEGACY_AGENT_PRINCIPAL if op.legacy_before is not None else None,
     )
     warnings: list[EnvelopeNotice] = []
     if answer.shortened:

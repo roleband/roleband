@@ -35,6 +35,7 @@ from tracker.api.local_auth import LocalAuthentication
 from tracker.api.routers import (
     agent,
     agent_activity,
+    agent_credentials,
     applications,
     companies,
     intelligence,
@@ -179,6 +180,7 @@ app.include_router(recipes.router)
 app.include_router(usage.router)
 app.include_router(plugins.router)
 app.include_router(agent.router)
+app.include_router(agent_credentials.router)
 app.include_router(agent_activity.router)
 app.include_router(picks.router)
 app.include_router(setup.router)
