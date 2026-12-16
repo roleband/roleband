@@ -175,8 +175,11 @@
   transition: border-color var(--app-duration-fast);
 }
 
+/* Open is the door's own `aria-expanded`, read through the head this drawer
+   owns, so an expanded facet inside never lights the frame, and a drawer that
+   a count holds open lights it as well. */
 .filter-drawer:hover,
-.filter-drawer.is-open {
+.filter-drawer:has(> .filter-drawer-head > .filter-drawer-door[aria-expanded="true"]) {
   border-color: var(--app-border-strong);
 }
 
@@ -211,6 +214,11 @@
 .filter-drawer-door:focus-visible,
 .filter-drawer-door[aria-expanded="true"] {
   color: var(--app-text);
+}
+
+/* The door is flush with the tray's frame, so its ring is drawn inside it. */
+.filter-drawer-door:focus-visible {
+  outline-offset: calc(-1 * var(--app-ring-offset));
 }
 
 .filter-drawer-chevron {

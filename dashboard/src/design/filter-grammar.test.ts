@@ -108,9 +108,16 @@ describe("filter grammar — the Board register", () => {
     const door = rule(rail, ".filter-drawer-door");
     expect(door).toMatch(/min-height:\s*32px/);
     expect(door).not.toMatch(/font-weight/);
+    // Flush with the frame, so the focus ring is drawn inside it.
+    expect(rule(rail, ".filter-drawer-door:focus-visible"))
+      .toMatch(/outline-offset:\s*calc\(-1 \* var\(--app-ring-offset\)\)/);
+    // Open is the door's own aria-expanded, never a state class.
+    expect(rail).toMatch(/\.filter-drawer:has\(> \.filter-drawer-head > \.filter-drawer-door\[aria-expanded="true"\]\)/);
+    expect(rail).not.toMatch(/\.filter-drawer\.is-open/);
     const source = readFileSync(join(here, "..", "ui", "FilterRail.tsx"), "utf8");
     const drawer = source.slice(source.indexOf("export function FilterDrawer"));
     expect(drawer).not.toMatch(/filter-title"/);
+    expect(drawer).not.toMatch(/is-open/);
     expect(drawer).toMatch(/<Icon name="sliders"/);
   });
 });

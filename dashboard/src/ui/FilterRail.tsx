@@ -304,7 +304,7 @@ export function FilterDrawer({ id, title, count, children }: {
   const [opened, setOpened] = useGroupDisclosure(id ?? title, false);
   const expanded = opened || count > 0;
   return (
-    <div className={`filter-group filter-drawer${expanded ? " is-open" : ""}`}>
+    <div className="filter-group filter-drawer">
       <h3 className="filter-drawer-head">
         <button
           type="button"
