@@ -98,7 +98,6 @@ radar-filter-more = Más filtros
 radar-filter-listed-within = Publicado en los últimos
 radar-filter-any = Cualquiera
 radar-filter-days = { $count } d
-radar-filter-discloses-pay = Publica un rango
 radar-filter-pay-from = Base desde
 radar-filter-pay-from-full = Salario base desde
 radar-filter-pay-up-to = Base hasta

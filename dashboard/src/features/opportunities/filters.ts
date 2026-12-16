@@ -4,7 +4,7 @@ import {
 } from "../../copy/gen/radar";
 import { sharedNotForMe } from "../../copy/gen/shared";
 import { DEFAULT_FILTERS, type Filters } from "../../api";
-import { amount, flag, oneOf, slugs, type Decoder, type MemoryShape } from "../../hooks/filterMemory";
+import { amount, oneOf, slugs, type Decoder, type MemoryShape } from "../../hooks/filterMemory";
 
 /** A band slug a stored filter may still hold (`junior`), read as the band
  *  that covers it. The server folds `?level_band=junior` the same way. Kept
@@ -84,7 +84,10 @@ export const FILTER_FIELDS = {
   repost_today_only: { kind: "externalLens", lens: "repostsOnly" },
   favorites_only: { kind: "transport" },
   dismissed_only: { kind: "queryContext", mode: true },
-  discloses_pay: { kind: "railFilter" },
+  /* The API still narrows by a stated pay band (the CLI and the assistant
+     ask for it); the register offers no control for it, so the board never
+     remembers it or counts it, and Reset all puts it back to off. */
+  discloses_pay: { kind: "transport", reset: true },
   viewed: { kind: "railFilter" },
   ids: { kind: "transport" },
   /* Which list, like the mode for the baseline: "3 of 4 top picks" counts
@@ -145,7 +148,7 @@ export function countActiveFilters(filters: Filters, lenses: BoardLenses): numbe
  * would make a reader setting a range meet the same control in two places.
  */
 const SITUATIONAL: (keyof Filters)[] = [
-  "family", "track", "posted_within_days", "discloses_pay",
+  "posted_within_days", "family", "track",
   "base_min", "base_max", "workplace_type", "domain",
 ];
 
@@ -217,6 +220,9 @@ export const TOP_PICKS_MEMORY_SCOPE = "top-picks";
  *     the wire, and storing a projection is how two writers start.
  *   - **paging and transport** (`offset`, `limit`, `include_related`, `ids`,
  *     `favorites_only`). A page number belongs to the list it was counted on.
+ *   - **`discloses_pay`**. The register has no control for it, and a
+ *     remembered value nobody can see or switch off would narrow the list in
+ *     silence.
  */
 export const BOARD_MEMORY_SHAPE: MemoryShape<Filters> = {
   company: slugs,
@@ -229,7 +235,6 @@ export const BOARD_MEMORY_SHAPE: MemoryShape<Filters> = {
   base_min: amount,
   base_max: amount,
   posted_within_days: amount,
-  discloses_pay: flag,
   viewed: oneOf(["", "unread", "read"] as const),
 };
 
@@ -253,7 +258,7 @@ export function baselineKey(filters: Filters): string {
  *
  * Open is the board's DEFAULT view and the side bar's Radar entry is the way
  * back to it. Closed and Not-for-me are somewhere a
- * reader goes on purpose, rarely, so they live at the foot of
+ * reader goes on purpose, rarely, so they live at the head of
  * `More filters` rather than in a strip above every list.
  *
  * Not-for-me carries no status: a role the reader marked is theirs whatever

@@ -86,7 +86,6 @@ radar-filter-more = 更多筛选
 radar-filter-listed-within = 发布时间
 radar-filter-any = 不限
 radar-filter-days = { $count } 天
-radar-filter-discloses-pay = 公布薪酬区间
 radar-filter-pay-from = 基本工资最低
 radar-filter-pay-from-full = 基本工资最低
 radar-filter-pay-up-to = 基本工资最高

@@ -160,19 +160,67 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The situational drawer: one door over the groups a reader opens
-   to answer a specific question, then closes. It wears the facet head's own
-   recipe, so the column keeps one disclosure grammar; what separates it is
-   POSITION — last, under a hairline — not a second treatment. Its body does
-   not indent: the door is the head, and indentation is for hierarchy. */
+/* The situational drawer, drawn as a TRAY: one framed door over the groups a
+   reader opens to answer a specific question, then closes. A facet head is a
+   bare row with its chevron leading; the tray is a framed row on the same 32px
+   grid that leads with the Filters glyph and keeps its chevron at the far
+   edge, and once open the frame encloses the groups it holds. That frame is
+   the difference between "a set of filters" and "one more filter", so the
+   column needs no hairline above it. The head's text keeps the group head's
+   voice (body, sentence case, muted, ink for state, never weight). */
 .filter-drawer {
-  margin-top: var(--app-space-5);
-  padding-top: var(--app-space-3);
-  border-top: 1px solid var(--app-border);
+  margin-top: var(--app-space-4);
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-md);
+  transition: border-color var(--app-duration-fast);
+}
+
+.filter-drawer:hover,
+.filter-drawer.is-open {
+  border-color: var(--app-border-strong);
+}
+
+.filter-group h3.filter-drawer-head {
+  margin: 0;
+  color: var(--app-text-muted);
+  font-family: var(--app-font-sans);
+  font-size: var(--app-type-body);
+  font-weight: var(--app-weight-body);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.filter-drawer-door {
+  width: 100%;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-1);
+  padding: 0 var(--app-space-2);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--app-duration-fast);
+}
+
+.filter-drawer-door:hover,
+.filter-drawer-door:focus-visible,
+.filter-drawer-door[aria-expanded="true"] {
+  color: var(--app-text);
+}
+
+.filter-drawer-chevron {
+  display: inline-flex;
+  margin-left: auto;
 }
 
 .filter-drawer-body {
-  margin-top: var(--app-space-3);
+  padding: var(--app-space-3) var(--app-space-1) var(--app-space-2);
+  border-top: 1px solid var(--app-border);
 }
 
 .filter-drawer-body > .filter-group:last-child {

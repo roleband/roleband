@@ -91,6 +91,28 @@ describe("filter grammar — the Board register", () => {
     expect(state).not.toMatch(/font-weight/);
     expect(state).not.toMatch(/font-size/);
   });
+
+  /* The situational drawer holds groups, so it may not look like one: a
+     facet head is a bare row with its chevron leading, the drawer is a framed
+     tray whose frame encloses what it opens. Its text keeps the group head's
+     voice, and its state is ink, as every head's is. */
+  it("the drawer is a framed tray in the group head's voice, never a facet head", () => {
+    expect(rule(rail, ".filter-drawer")).toMatch(/border:\s*1px solid var\(--app-border\)/);
+    expect(rule(rail, ".filter-drawer-body")).toMatch(/border-top:\s*1px solid/);
+    expect(rule(rail, ".filter-drawer-chevron")).toMatch(/margin-left:\s*auto/);
+    const head = rule(rail, ".filter-group h3.filter-drawer-head");
+    expect(head).toMatch(BODY);
+    expect(head).toMatch(/text-transform:\s*none/);
+    expect(head).toMatch(/color:\s*var\(--app-text-muted\)/);
+    expect(head).not.toMatch(WHISPER);
+    const door = rule(rail, ".filter-drawer-door");
+    expect(door).toMatch(/min-height:\s*32px/);
+    expect(door).not.toMatch(/font-weight/);
+    const source = readFileSync(join(here, "..", "ui", "FilterRail.tsx"), "utf8");
+    const drawer = source.slice(source.indexOf("export function FilterDrawer"));
+    expect(drawer).not.toMatch(/filter-title"/);
+    expect(drawer).toMatch(/<Icon name="sliders"/);
+  });
 });
 
 /* A count is a fact wherever it renders: the tab bar's pill reads at the

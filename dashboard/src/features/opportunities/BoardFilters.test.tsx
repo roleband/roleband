@@ -76,9 +76,30 @@ describe("the board filter register", () => {
       "Filter by discipline", msg("radar-filter-listed-within")]) {
       expect(screen.getByRole("group", { name })).toBeInTheDocument();
     }
-    for (const label of [msg("radar-filter-discloses-pay"), msg("radar-filter-pay-min-aria"), msg("radar-filter-pay-max-aria")]) {
+    for (const label of [msg("radar-filter-pay-min-aria"), msg("radar-filter-pay-max-aria")]) {
       expect(screen.getByLabelText(label)).toBeInTheDocument();
     }
+  });
+
+  /* Inside the door, which roles are in the list at all comes first (Showing,
+     Listed within), then what the roles are. "Posts a range" is not offered:
+     the column's only switch is the reader's own Unread mark. */
+  it("orders the drawer population first, then discipline and career track, and offers no pay-band switch", async () => {
+    const user = userEvent.setup();
+    renderFilters();
+    await user.click(screen.getByRole("button", { name: "More filters" }));
+    const drawer = document.querySelector(".filter-drawer-body")!;
+    const titles = Array.from(drawer.querySelectorAll(":scope > .filter-group > h3"), (h) => h.textContent);
+    expect(titles).toEqual([
+      "Showing", msg("radar-filter-listed-within"), "Discipline", "Career track",
+      // The pay pair's titles also carry their spelled-out tip.
+      expect.stringMatching(new RegExp(`^${msg("radar-filter-pay-from")}`)),
+      expect.stringMatching(new RegExp(`^${msg("radar-filter-pay-up-to")}`)),
+      "Workplace", "World",
+    ]);
+    expect(Array.from(document.querySelectorAll(".ui-switch"), (sw) => sw.textContent))
+      .toEqual([msg("radar-filter-unread-only")]);
+    expect(screen.queryByText(/posts a range/i)).toBeNull();
   });
 
   it("opens the door on its own when something inside is narrowing the list", () => {

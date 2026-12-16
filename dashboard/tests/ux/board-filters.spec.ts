@@ -351,7 +351,7 @@ test("the top-bar lenses are one choice: whatever you click is what you see", as
   await expect(radar).toHaveAttribute("aria-current", "page");
 });
 
-test("discloses-pay filter reaches the API, is worn as state, and clears in place", async ({ page }) => {
+test("Listed within reaches the API, is worn as state on the drawer, and clears in place", async ({ page }) => {
   const jobRequests: string[] = [];
   await page.route("/api/jobs?**", (route) => {
     jobRequests.push(route.request().url());
@@ -360,31 +360,38 @@ test("discloses-pay filter reaches the API, is worn as state, and clears in plac
 
   await page.goto("/");
   await page.getByRole("button", { name: /^Filters/ }).click();
-  // Situational, so it lives behind the drawer; and it is ONE boolean, so it
-  // is a switch rather than an "Any / Discloses pay" track.
+  // Situational, so it lives behind the drawer, where it leads with Showing:
+  // the two decide which roles are in the list at all.
   await openMoreFilters(page);
-  const pay = page.getByRole("checkbox", { name: "Posts a range" });
-  await pay.check();
+  const heads = page.locator(".filter-drawer-body > .filter-group > h3");
+  await expect(heads.nth(0)).toHaveText("Showing");
+  await expect(heads.nth(1)).toHaveText(msg("radar-filter-listed-within"));
+  await expect(heads.nth(2)).toHaveText("Discipline");
+  await expect(heads.nth(3)).toHaveText("Career track");
+  // No pay-band switch: the board never asks for one.
+  await expect(page.getByRole("checkbox", { name: "Posts a range" })).toHaveCount(0);
 
+  const within = page.getByRole("group", { name: msg("radar-filter-listed-within") });
+  await within.getByRole("button", { name: "7d" }).click();
   await expect
-    .poll(() => jobRequests.some((url) => new URL(url).searchParams.get("discloses_pay") === "true"))
+    .poll(() => jobRequests.some((url) => new URL(url).searchParams.get("posted_within_days") === "7"))
     .toBe(true);
-  await expect(pay).toBeChecked();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Filters · 1" })).toBeVisible();
 
-  // Clearing happens where the state lives — and the drawer has opened itself,
+  // Clearing happens where the state lives, and the drawer has opened itself,
   // because a count on a closed door hides what is narrowing the list.
   await page.getByRole("button", { name: "Filters · 1" }).click();
   await expect(page.getByRole("button", { name: "More filters · 1" })).toHaveAttribute(
     "aria-expanded",
     "true",
   );
-  await page.getByRole("checkbox", { name: "Posts a range" }).uncheck();
-
+  await page.getByRole("group", { name: msg("radar-filter-listed-within") }).getByRole("button", { name: "Any" }).click();
+  await expect(page.getByRole("button", { name: "More filters" })).toBeVisible();
   await expect
-    .poll(() => jobRequests.some((url) => new URL(url).searchParams.get("discloses_pay") === "false"))
-    .toBe(true);
+    .poll(() => new URL(jobRequests.at(-1)!).searchParams.get("posted_within_days"))
+    .toBeNull();
+  expect(jobRequests.every((url) => new URL(url).searchParams.get("discloses_pay") !== "true")).toBe(true);
 });
 
 test("every position family, including sales, can be selected directly", async ({ page }) => {
@@ -836,28 +843,28 @@ test("the register remembers how you narrowed it, through a reload and a fresh v
   await rail.getByRole("button", { name: "Location", exact: true }).click();
   await rail.getByRole("checkbox", { name: "Bay Area" }).check();
   await rail.getByRole("button", { name: "More filters" }).click();
-  await rail.getByRole("checkbox", { name: "Posts a range" }).check();
-  await expect.poll(() => lists.at(-1)?.get("discloses_pay")).toBe("true");
+  await rail.getByRole("group", { name: msg("radar-filter-listed-within") }).getByRole("button", { name: "30d" }).click();
+  await expect.poll(() => lists.at(-1)?.get("posted_within_days")).toBe("30");
 
   // A reload. Neither of these was ever in the address.
   await page.reload();
   await expect.poll(() => lists.at(-1)?.getAll("location_group")).toEqual(["silicon_valley"]);
-  expect(lists.at(-1)!.get("discloses_pay")).toBe("true");
+  expect(lists.at(-1)!.get("posted_within_days")).toBe("30");
   await expect(rail.getByRole("checkbox", { name: "Bay Area" })).toBeChecked();
 
   // ...and a fresh visit from another screen, which lands on a bare `/`.
   await page.goto("/pipeline/list");
   await page.goto("/");
   await expect.poll(() => lists.at(-1)?.getAll("location_group")).toEqual(["silicon_valley"]);
-  expect(lists.at(-1)!.get("discloses_pay")).toBe("true");
+  expect(lists.at(-1)!.get("posted_within_days")).toBe("30");
 
   /* Reset all is a choice too, and it is remembered as one: coming back to a
      list still narrowed by what you just cleared would be the worst of both. */
   await page.locator(".results-count").getByRole("button", { name: "Reset all" }).click();
   await expect.poll(() => lists.at(-1)?.getAll("location_group")).toEqual([]);
   await page.goto("/");
-  await expect.poll(() => lists.at(-1)?.get("discloses_pay")).toBe("false");
-  expect(lists.at(-1)!.getAll("location_group")).toEqual([]);
+  await expect.poll(() => lists.at(-1)?.getAll("location_group")).toEqual([]);
+  expect(lists.at(-1)!.get("posted_within_days")).toBeNull();
 });
 
 test("a remembered company reaches the ADDRESS, so `/` still means the whole board", async ({
