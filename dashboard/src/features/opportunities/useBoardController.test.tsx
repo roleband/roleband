@@ -299,6 +299,15 @@ describe("Board controller behavior", () => {
     expect(lastList()).toMatchObject({ level_band: ["staff"], viewed: "unread", base_min: 200000 });
   });
 
+  it("drops a remembered pay-band filter the register no longer offers", async () => {
+    // Stored by an older register that had a switch for it: with no control
+    // left to show or clear it, it would narrow the list in silence.
+    writeEntry(BOARD_MEMORY_SCOPE, { level_band: ["staff"], discloses_pay: true });
+    const { result } = renderHook(() => useBoardController(lens));
+    await waitFor(() => expect(result.current.list).toEqual(direct));
+    expect(lastList()).toMatchObject({ level_band: ["staff"], discloses_pay: false });
+  });
+
   it("writes a remembered company into the address, once, so `/` still means unfiltered", async () => {
     writeEntry(BOARD_MEMORY_SCOPE, { company: ["openai"] });
     const { result, rerender } = renderHook((props) => useBoardController(props), {
@@ -331,12 +340,12 @@ describe("Board controller behavior", () => {
   });
 
   it("remembers what Reset all left behind, so a reset survives the trip", async () => {
-    writeEntry(BOARD_MEMORY_SCOPE, { level_band: ["staff"], discloses_pay: true });
+    writeEntry(BOARD_MEMORY_SCOPE, { level_band: ["staff"], workplace_type: ["remote"] });
     const { result } = renderHook(() => useBoardController(lens));
     await waitFor(() => expect(result.current.filters.level_band).toEqual(["staff"]));
     act(() => result.current.update(RESET_FILTERS));
     await waitFor(() =>
-      expect(readEntry(BOARD_MEMORY_SCOPE)).toMatchObject({ level_band: [], discloses_pay: false }),
+      expect(readEntry(BOARD_MEMORY_SCOPE)).toMatchObject({ level_band: [], workplace_type: [] }),
     );
   });
 

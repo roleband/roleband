@@ -16,6 +16,9 @@ describe("Board filter ownership", () => {
     // Filters key, which a runtime DEFAULT_FILTERS comparison cannot see.
     expect(FILTER_FIELDS.ids.kind).toBe("transport");
     expect(FILTER_FIELDS.favorites_only.kind).toBe("transport");
+    // The register offers no control for a stated pay band, so the board may
+    // not narrow by one the reader cannot see or switch off.
+    expect(FILTER_FIELDS.discloses_pay).toEqual({ kind: "transport", reset: true });
     // Which list is being read, as the mode is: never a filter the person set.
     expect(FILTER_FIELDS.top_picks.kind).toBe("queryContext");
   });
@@ -26,7 +29,7 @@ describe("Board filter ownership", () => {
     ["location_group", ["uk", "silicon_valley"], 2], ["domain", ["ai"], 1],
     ["workplace_type", ["remote"], 1], ["base_min", 0, 1], ["base_max", 0, 1],
     ["posted_within_days", 7, 1],
-    ["discloses_pay", true, 1], ["viewed", "unread", 1],
+    ["discloses_pay", true, 0], ["viewed", "unread", 1],
     // The two MODE fields move together and count as ONE: they
     // live in `More filters`, so "Closed" must not read as two filters.
     ["dismissed_only", true, 1], ["status", "closed", 1],
@@ -60,7 +63,7 @@ describe("Board filter ownership", () => {
     expect(encodeShape(BOARD_MEMORY_SHAPE, live)).toEqual({
       company: ["openai"], level_band: [], family: [], track: [], location_group: [],
       domain: [], workplace_type: [], base_min: null, base_max: null,
-      posted_within_days: null, discloses_pay: false, viewed: "",
+      posted_within_days: null, viewed: "",
     });
   });
 
@@ -83,6 +86,8 @@ describe("Board filter ownership", () => {
     expect(filters.level_band).toEqual(["staff"]);
     expect(filters.base_min).toBe(200000);
     expect(filters.viewed).toBe("unread");
+    // A pay-band filter remembered before the register dropped its control
+    // stays out: nothing on screen could show it or switch it off.
     expect(filters.discloses_pay).toBe(false);
     // A key outside the shape cannot enter the query through memory at all —
     // a stored `status` must never decide which population the board shows.
@@ -120,7 +125,7 @@ describe("Board filter ownership", () => {
     expect(reset).toMatchObject({ q: "platform", status: "open", dismissed_only: false,
       sort: "company", order: "asc",
       limit: 7, offset: 0, include_related: false, ids: [101], favorites_only: true,
-      new_today_only: false, repost_today_only: false });
+      new_today_only: false, repost_today_only: false, discloses_pay: false });
     expect(filters.company).toEqual(["google"]);
   });
 
@@ -181,7 +186,7 @@ describe("Board modes", () => {
     expect(countSituationalFilters({ ...DEFAULT_FILTERS, ...MODE_FILTERS.closed })).toBe(1);
     expect(countSituationalFilters({ ...DEFAULT_FILTERS, ...MODE_FILTERS.dismissed })).toBe(1);
     // ...and it adds to what is already in there rather than replacing it.
-    expect(countSituationalFilters({ ...DEFAULT_FILTERS, ...MODE_FILTERS.closed, discloses_pay: true })).toBe(2);
+    expect(countSituationalFilters({ ...DEFAULT_FILTERS, ...MODE_FILTERS.closed, track: ["technical"] })).toBe(2);
   });
 
   it("counts the comp pair once behind the door, the way the summary counts it", () => {
@@ -199,7 +204,7 @@ describe("Board modes", () => {
     const lenses = { newSignalsOnly: false, repostsOnly: false };
     expect(countNarrowingFilters(range, lenses)).toBe(1);
     // Grouping must not swallow unrelated filters standing beside it.
-    expect(countSituationalFilters({ ...range, discloses_pay: true })).toBe(2);
+    expect(countSituationalFilters({ ...range, workplace_type: ["remote"] })).toBe(2);
   });
 
   it("is clearable but does not narrow: the fraction counts one and the undo the other", () => {

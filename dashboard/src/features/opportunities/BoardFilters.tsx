@@ -9,7 +9,6 @@ import {
   radarFilterAny,
   radarFilterCompanyAria,
   radarFilterDays,
-  radarFilterDisclosesPay,
   radarFilterDisciplineAria,
   radarFilterLevelAria,
   radarFilterListedWithin,
@@ -99,8 +98,8 @@ function PayBound({ value, onCommit, placeholder, label }: {
  * `aria-pressed`/checked as the single source of "currently on".
  *
  * The MODE (which population the board shows) is a different kind of
- * question from the narrowing groups, so it sits last, at the foot of
- * `More filters`, as one exclusive control.
+ * question from the narrowing groups, so it leads `More filters`, beside
+ * Listed within, as one exclusive control.
  */
 
 export function BoardFilters({
@@ -295,34 +294,17 @@ export function BoardFilters({
       )}
 
       {/* Everything a reader opens to answer ONE question and then closes.
-          Ordered by how often that question is asked, and the two
-          facets whose data is mostly unknown come last saying so — a facet
-          that answers "unclassified" half the time has to admit it, or the
-          reader learns that facets do not work. */}
+          Which roles are in the list at all comes first (Showing, Listed
+          within), then what the roles are, and the two facets whose data is
+          mostly unknown come last saying so: a facet that answers
+          "unclassified" half the time has to admit it, or the reader learns
+          that facets do not work. */}
       <FilterDrawer title={radarFilterMore()} count={countSituationalFilters(filters)}>
-        {familyEntries.length > 0 && (
-          <FacetGroup
-            title={radarFieldDiscipline()}
-            ariaLabel={radarFilterDisciplineAria()}
-            entries={familyEntries}
-            selected={filters.family}
-            onChange={(next) => update({ family: next, offset: 0 })}
-          />
-        )}
-        {trackEntries.length > 0 && (
-          <FacetGroup
-            title={radarFieldCareerTrack()}
-            ariaLabel={radarFilterTrackAria()}
-            entries={trackEntries}
-            selected={filters.track}
-            onChange={(next) => update({ track: next, offset: 0 })}
-          />
-        )}
-
-        {/* Which POPULATION, directly above Listed within: the two decide
-            which roles are in the list at all, where every filter below them
-            narrows the roles by what they are. Open roles is the board: its
-            count is the toolbar's, and the side bar's Radar entry leads back.
+        {/* Which POPULATION, first and directly above Listed within: the two
+            decide which roles are in the list at all, where every filter
+            below them narrows the roles by what they are. Open roles is the
+            board: its count is the toolbar's, and the side bar's Radar entry
+            leads back.
             Closed and Not-for-me are somewhere a reader goes on purpose,
             rarely, so a strip above every list would be three permanent
             controls for a decision almost nobody is making.
@@ -356,16 +338,24 @@ export function BoardFilters({
           />
         </FilterGroup>
 
-        <div className="filter-group">
-          {/* One boolean, on the app's one boolean control, never an
-              "Any / Discloses pay" pair wearing a 36px segmented control. */}
-          <Switch
-            checked={filters.discloses_pay}
-            onChange={(on) => update({ discloses_pay: on, offset: 0 })}
-          >
-            <span>{radarFilterDisclosesPay()}</span>
-          </Switch>
-        </div>
+        {familyEntries.length > 0 && (
+          <FacetGroup
+            title={radarFieldDiscipline()}
+            ariaLabel={radarFilterDisciplineAria()}
+            entries={familyEntries}
+            selected={filters.family}
+            onChange={(next) => update({ family: next, offset: 0 })}
+          />
+        )}
+        {trackEntries.length > 0 && (
+          <FacetGroup
+            title={radarFieldCareerTrack()}
+            ariaLabel={radarFilterTrackAria()}
+            entries={trackEntries}
+            selected={filters.track}
+            onChange={(next) => update({ track: next, offset: 0 })}
+          />
+        )}
 
         {/* The comp pair, kept together. "At least this much" is asked far
             more often than "at most", but one half of one filter on screen
