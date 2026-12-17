@@ -15,7 +15,7 @@ import { prefersReducedMotion } from "../../hooks/reducedMotion";
  *   grows, one share for both: the list hands its place to the copy. The
  *   column's height is then a straight line between the column at the top
  *   (open, no copy) and the column while reading (shut, copy whole), so it is
- *   never taller than one of the two. A column that grew before it folded
+ *   never taller than the taller of the two. A column that grew before it folded
  *   would outrun its room and be pushed up past its stop line, taking the
  *   copy with it. With no copy to hand over to, it folds over the same
  *   length of scroll from the stop line.

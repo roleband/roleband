@@ -1577,7 +1577,8 @@ the way, offered at the end of the read and by the Workspace's step.
   It also folds by itself with the scroll: it stays open while the column
   travels to its stop line, so rows below the window's edge rise into view,
   and folds once the column is held, over the same scroll as the pay copy
-  grows, so the column is never taller than at the top or while reading. A
+  grows, so the column is never taller than the taller of its heights at the
+  top and while reading. A
   pay panel that starts leaving before the column is held waits for it; with
   no pay it folds over 170 px from the stop line. Back at the top it opens
   again. It lists at most two roles per category. Opened while reading, it stays open

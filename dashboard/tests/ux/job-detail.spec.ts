@@ -3242,7 +3242,7 @@ test("reached by a direct link, the detail is the page, not a dialog", async ({ 
   await expect(page.locator("body")).not.toHaveCSS("overflow", "hidden");
 });
 
-/* Similar positions: two categories, three rows each, visibly two blocks.
+/* Similar positions: two categories, two rows each, visibly two blocks.
    More rows, at body size under small labels, read as one wall. Each
    category's caption is quieter than the section's kicker above it. The
    source is answered with FIVE per scope on purpose: the cap must hold on
