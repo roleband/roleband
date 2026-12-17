@@ -101,3 +101,6 @@ error-document-held = 这个职位已有一份待发送的文件。请在它的�
 error-document-sent = 这份副本已随申请发出，因此会保持原样。
 error-nothing-to-send = 没有等待发送的简历或求职信。
 error-draft-held = 已有一份更新的文件等待发送。请先丢弃它再撤销。
+error-proposal-answered = 你已经回应过这条建议。
+error-proposal-changed = 你查看期间，这条建议发生了变化。请重试。
+error-proposal-not-found = 这条建议已不存在。

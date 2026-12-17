@@ -415,6 +415,7 @@ export function applicationDetailFixture(overrides: Partial<ApplicationDetail> =
   return {
     application: applicationCardFixture({ pursuit_id: 10, stage: "applied", stage_since: "2026-11-01T09:00:00Z" }),
     interviews: [],
+    proposals: [],
     done_steps: [],
     documents: { drafts: [], submissions: [] },
     stages_reached: [

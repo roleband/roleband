@@ -209,6 +209,12 @@
   border-bottom: 1px solid var(--app-border);
 }
 
+/* The switch sits on the title's line, as in a settings row, so it stays
+   under the pointer when the line under the title goes as it turns on. */
+.invite-access > .ui-switch {
+  align-self: flex-start;
+}
+
 .invite-access b {
   font-weight: var(--app-weight-ui);
 }

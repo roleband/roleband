@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { ActivityItem, ApplicationCard, ApplicationDetail, ApplicationInterview, ApplicationStep, NotesVersion } from "../../api";
+import type { ActivityItem, ApplicationCard, ApplicationDetail, ApplicationInterview, ApplicationProposal, ApplicationStep, NotesVersion } from "../../api";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { Button, Icon, Menu, MenuGroup, MenuItem, useToast } from "../../ui";
 import {
@@ -102,6 +102,8 @@ export interface WorkspaceProps {
   onOutcome: (interview: ApplicationInterview, outcome: Outcome) => void;
   /** Keeps what a round's preparation has ticked. */
   onPrepared: (interview: ApplicationInterview, prepared: string[]) => void;
+  /** Answers a proposal to the role's rounds. */
+  onProposal: (proposal: ApplicationProposal, answer: "accept" | "dismiss") => void;
   /** What a round to come is prepared from; none, the rounds list no checklist. */
   prep?: readonly PrepItem[];
   onAddComment: (body: string) => Promise<boolean>;
@@ -187,6 +189,7 @@ export function Workspace(props: WorkspaceProps) {
     interviews: () => (
       <Interviews
         interviews={detail.interviews}
+        proposals={detail.proposals}
         role={card}
         now={now}
         onAdd={props.onAddInterview}
@@ -194,6 +197,7 @@ export function Workspace(props: WorkspaceProps) {
         onOutcome={props.onOutcome}
         prep={props.prep ?? []}
         onPrepared={props.onPrepared}
+        onProposal={props.onProposal}
       />
     ),
     next: () => (

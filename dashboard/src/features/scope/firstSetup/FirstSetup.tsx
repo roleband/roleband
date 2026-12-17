@@ -57,6 +57,7 @@ import {
   allowSetup,
   isHost,
   setupRefused,
+  useAccessSwitch,
 } from "../../../patterns/assistantInvite/AssistantInvite";
 import { Onboarding } from "../../../patterns/onboarding/Onboarding";
 import {
@@ -368,6 +369,7 @@ export function AssistantSetup() {
     answered.current.access = started.current.access;
     setAccess(next);
   }, []);
+  const kind = useAccessSwitch(access);
 
   // Where the mark was last drawn: it never moves back.
   const shown = useRef(0);
@@ -409,6 +411,7 @@ export function AssistantSetup() {
         >
           <Invitation
             access={access}
+            kind={kind}
             onAccess={saved}
             sentence={profileSetupAssistantSentence()}
             connected={profileSetupAssistantSentenceConnected()}
@@ -444,9 +447,7 @@ export function AssistantSetup() {
         }}
         footnote={showsFootnote(view) ? profileSetupAssistantFootnote() : undefined}
       >
-        {access && setupRefused(access) && (
-          <AccessLine access={access} onAccess={saved} line={profileSetupAssistantAccess()} />
-        )}
+        <AccessLine access={access} kind={kind} onAccess={saved} line={profileSetupAssistantAccess()} />
         {quiet && (
           <>
             <SayLabel host={own}>{picksOnboardCarryOn({ host: caller ?? "other" })}</SayLabel>

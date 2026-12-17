@@ -51,6 +51,7 @@ import {
   activityReadProgress,
   activitySavedRole,
   activityTriedWhileChangesOff,
+  activityProposalRole,
   activityStepRole,
   activityUnfollowedCompany,
   activityUpdatedRole,
@@ -197,6 +198,9 @@ export function entryText(entry: ActivityEntry, { plain = false }: { plain?: boo
   if (topic === "offer.noted") return activityDraftedOfferNotes();
   if (role && topic === "pursuit.step" && typeof subject.action === "string") {
     return <Msg of={activityStepRole} elems={role} args={{ action: subject.action }} />;
+  }
+  if (role && topic === "pursuit.proposal" && typeof subject.kind === "string") {
+    return <Msg of={activityProposalRole} elems={role} args={{ kind: subject.kind }} />;
   }
   if (role && topic === "pursuit.moved") {
     return <Msg of={activityMovedRole} elems={role} args={{ stage: stageName(subject.stage) }} />;

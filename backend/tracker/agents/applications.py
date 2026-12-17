@@ -16,6 +16,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from tracker.agents.proposals import pending_of, public_proposal
 from tracker.agents.pursuits import (
     continues_notes,
     done_steps,
@@ -282,10 +283,12 @@ async def application(session: AsyncSession, job_id: int, *, now: datetime) -> d
         return None
     card = cards[0]
     interviews: list[dict[str, Any]] = []
+    proposals: list[dict[str, Any]] = []
     reached: list[dict[str, Any]] = []
     done: list[dict[str, Any]] = []
     if card["pursuit_id"] is not None:
         done = await done_steps(session, card["pursuit_id"])
+        proposals = [public_proposal(p) for p in await pending_of(session, card["pursuit_id"])]
         rows = await session.scalars(
             select(PursuitInterview)
             .where(PursuitInterview.pursuit_id == card["pursuit_id"])
@@ -305,7 +308,8 @@ async def application(session: AsyncSession, job_id: int, *, now: datetime) -> d
         reached.append({"stage": "saved", "at": starred_at})
     reached.sort(key=lambda r: r["at"])
     return {
-        "application": card, "interviews": interviews, "stages_reached": reached, "done_steps": done,
+        "application": card, "interviews": interviews, "proposals": proposals, "stages_reached": reached,
+        "done_steps": done,
         "documents": await documents_of(session, card["pursuit_id"]),
     }
 
@@ -439,6 +443,7 @@ async def activity(
                 "changed": _event_changed(detail.get("changed", [])),
                 "step": _event_step(detail.get("step")),
                 "documents": _event_documents(detail),
+                "interview": _event_round(detail.get("interview")),
             })
         else:
             c = comment_rows[i]
@@ -464,6 +469,16 @@ def _event_step(step: Any) -> dict | None:
     }
 
 
+def _event_round(said: Any) -> dict | None:
+    """The round an event added, re-dated or cancelled, as History reads it."""
+    if not isinstance(said, dict):
+        return None
+    return {
+        "id": said["id"], "action": said["action"], "label": said["label"],
+        "scheduled_at": said.get("scheduled_at"), "all_day": said.get("all_day", False),
+    }
+
+
 def _event_changed(changed: list[str]) -> list[str]:
     """The fields an event changed. `cv`, one change to the role's CV, reads
     as `documents`, the field of every change to the role's documents."""
@@ -481,7 +496,7 @@ def _event_documents(detail: dict) -> list[dict]:
     return [{"kind": d["kind"], "action": d["action"], "filename": d["filename"]} for d in told]
 
 
-def _on_board():
+def shown_on_board():
     """A pursuit the board shows: past Considering, or still starred."""
     return or_(
         Pursuit.stage != "saved",
@@ -504,7 +519,7 @@ async def calendar(session: AsyncSession, *, start: datetime, end: datetime) -> 
             PursuitInterview.scheduled_at >= start,
             PursuitInterview.scheduled_at < end,
             PursuitInterview.outcome.is_distinct_from("cancelled"),
-            _on_board(),
+            shown_on_board(),
         )
     )
     steps = await session.execute(
@@ -515,7 +530,7 @@ async def calendar(session: AsyncSession, *, start: datetime, end: datetime) -> 
             PursuitStep.due >= start,
             PursuitStep.due < end,
             Pursuit.stage.not_in(sorted(OWES_NOTHING)),
-            _on_board(),
+            shown_on_board(),
         )
     )
     items: list[dict] = [

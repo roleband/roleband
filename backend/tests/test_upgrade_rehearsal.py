@@ -796,9 +796,12 @@ def test_the_kept_offer_moves_to_its_application_and_a_downgrade_refuses_to_lose
     assert run_psql(dsn, bin_dir, moved) == run_psql(
         dsn, bin_dir, "select id, '210000', 1, timestamptz '2026-11-10T09:30:00+00:00' from jobs")
     assert _kept_setting(dsn, bin_dir) == "NONE"
-    # The migrated schema is the one the models describe.
+    # The migrated schema, with every later revision on it, is the one the
+    # models describe; `alembic check` reads only the head.
+    assert run_alembic(env, "upgrade", "head").returncode == 0
     check = run_alembic(env, "check")
     assert check.returncode == 0, (check.stderr + check.stdout)[-2000:]
+    assert run_alembic(env, "downgrade", _OFFERS_REVISION).returncode == 0
     # A later write and the Stock tab's own offer both fit beside it.
     run_psql(dsn, bin_dir, "update pursuit_offers set notes = 'Ask for more', revision = nextval('pursuit_offer_revisions')")
     run_psql(dsn, bin_dir, "insert into pursuit_offers (terms) values ('{}'::jsonb)")

@@ -1,5 +1,5 @@
 import { useCallback, useRef } from "react";
-import { api, ApiError, type NotesVersion, type ActivityItem, type ApplicationDetail, type ApplicationDocument, type ApplicationDocuments, type ApplicationSubmission, type ApplicationInterview, type ApplicationStep, type DocumentKind, type InterviewWrite } from "../../api";
+import { api, ApiError, type NotesVersion, type ActivityItem, type ApplicationDetail, type ApplicationDocument, type ApplicationDocuments, type ApplicationSubmission, type ApplicationInterview, type ApplicationProposal, type ApplicationStep, type DocumentKind, type InterviewWrite } from "../../api";
 import { errorText } from "../../api/errorText";
 import { useJobWorkspace } from "../../context/JobWorkspace";
 import { useAsyncResource, useRefetchOn } from "../../hooks/useAsyncResource";
@@ -43,6 +43,9 @@ export interface PostingWorkspaceActions {
   setOutcome: (interview: ApplicationInterview, outcome: NonNullable<ApplicationInterview["outcome"]>) => void;
   /** Keeps a round's ticked preparation, painted at once. */
   setPrepared: (interview: ApplicationInterview, prepared: string[]) => void;
+  /** Answers a proposal: accepting changes the rounds as it says, dismissing
+   *  leaves them. It leaves the page at once either way. */
+  answerProposal: (proposal: ApplicationProposal, answer: "accept" | "dismiss") => void;
   saveNotes: (notes: string, was: string, putBack?: boolean) => Promise<NotesSaved>;
   notesVersions: () => Promise<NotesVersion[]>;
   addComment: (body: string) => Promise<boolean>;
@@ -261,6 +264,33 @@ export function usePostingWorkspace(
     [card, stepWrite, paintDetail],
   );
 
+  /** An answered proposal leaves the list, and the round it added or
+   *  changed shows as the engine answered it, before the role reads again: a
+   *  read that fails keeps the application last read. A proposal whose answer
+   *  failed stays, to be answered again. */
+  const answerProposal = useCallback(
+    (proposal: ApplicationProposal, answer: "accept" | "dismiss") => {
+      if (!card) return;
+      const jobId = card.job_id;
+      void stepWrite(async () => {
+        const answered = answer === "accept"
+          ? await api.acceptProposal(jobId, proposal.id, proposal.fields)
+          : await api.dismissProposal(jobId, proposal.id);
+        const round = answered.interview ?? null;
+        paintDetail((current) => {
+          if (current.application.job_id !== jobId) return current;
+          const interviews = round == null
+            ? current.interviews
+            : current.interviews.some((one) => one.id === round.id)
+              ? current.interviews.map((one) => (one.id === round.id ? round : one))
+              : [...current.interviews, round];
+          return { ...current, interviews, proposals: current.proposals.filter((one) => one.id !== proposal.id) };
+        });
+      });
+    },
+    [card, stepWrite, paintDetail],
+  );
+
   /** The notes live on the pursuit, which the posting's own read carries. */
   /** Notes are saved over the text the page started from: notes written
    *  elsewhere meanwhile come back for the page to merge, never written over. */
@@ -406,6 +436,7 @@ export function usePostingWorkspace(
     removeStep,
     setOutcome,
     setPrepared,
+    answerProposal,
     saveNotes,
     notesVersions,
     addComment,

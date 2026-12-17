@@ -180,6 +180,7 @@ export function usePostingPipeline(
             onEditInterview={(interview, at) => setAsking({ kind: "edit", interview, at })}
             onOutcome={actions.setOutcome}
             onPrepared={actions.setPrepared}
+            onProposal={actions.answerProposal}
             onAddComment={actions.addComment}
             onEditComment={actions.editComment}
             onDeleteComment={actions.deleteComment}

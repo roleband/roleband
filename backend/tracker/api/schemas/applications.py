@@ -164,16 +164,62 @@ class ApplicationDocuments(Built):
     submissions: list[ApplicationSubmission]
 
 
+class ProposalFields(Built):
+    """What a proposal asks for: a new round's fields (`round_add`), or a
+    round's new date (`round_date`); none for a cancellation."""
+
+    label: str | None = Field(default=None, json_schema_extra=text("content"))
+    scheduled_at: datetime | None = None
+    all_day: bool = False
+    format: InterviewFormat | None = None
+    link: str | None = Field(default=None, json_schema_extra=text("identifier"))
+
+
+class ProposalAcceptWrite(Built):
+    """The proposal's fields as the person was shown them: a proposal that
+    changed since is not accepted."""
+
+    fields: ProposalFields
+
+
+class ApplicationProposal(Built):
+    """A change to the role's rounds that the person's assistant read in a
+    recruiter's mail, or that an invite in their calendar names, waiting for
+    the person's answer."""
+
+    id: int
+    kind: Literal["round_add", "round_date", "round_cancel"]
+    #: The round a `round_date` or a `round_cancel` is about.
+    interview_id: int | None
+    fields: ProposalFields
+    #: What the message or the invite says, in its proposer's words.
+    reason: str | None = Field(json_schema_extra=text("content"))
+    actor: Literal["agent", "calendar"]
+    source: Literal["mail", "calendar"]
+    status: Literal["pending", "accepted", "dismissed", "withdrawn"]
+    created_at: datetime
+    resolved_at: datetime | None
+
+
 class ApplicationDetailResponse(Built):
     """`GET /api/applications/{job_id}`: interviews in their sequence, stages in the
-    order reached, the steps ticked done, the latest done first, and the CV
-    and cover letter kept with the role."""
+    order reached, the steps ticked done, the latest done first, the CV
+    and cover letter kept with the role, and the proposals waiting for an
+    answer, the oldest first."""
 
     application: ApplicationCard
     interviews: list[ApplicationInterview]
+    proposals: list[ApplicationProposal]
     stages_reached: list[StageReached]
     done_steps: list[ApplicationStep]
     documents: ApplicationDocuments
+
+
+class ApplicationProposalResponse(Built):
+    """An answered proposal, and the round accepting it added or changed."""
+
+    proposal: ApplicationProposal
+    interview: ApplicationInterview | None = None
 
 
 class ApplicationDocumentsResponse(Built):
@@ -209,6 +255,17 @@ class EventDocument(Built):
     filename: str = Field(json_schema_extra=text("content"))
 
 
+class EventRound(Built):
+    """A round a write added, re-dated or cancelled, from a proposal the person
+    accepted or from their calendar, as it stood after the write."""
+
+    id: int
+    action: Literal["added", "dated", "cancelled"]
+    label: str = Field(json_schema_extra=text("content"))
+    scheduled_at: datetime | None
+    all_day: bool
+
+
 class ApplicationEvent(Built):
     kind: Literal["event"] = "event"
     id: int
@@ -227,6 +284,9 @@ class ApplicationEvent(Built):
     #: kept or put in another's place, sent (by the person, or by their move
     #: that applied), the send taken back, or a draft discarded.
     documents: list[EventDocument] = Field(default_factory=list)
+    #: The round this write added, re-dated or cancelled; `source` says
+    #: whether a recruiter's mail or the person's calendar told it.
+    interview: EventRound | None = None
 
 
 ActivityItem = Annotated[ApplicationComment | ApplicationEvent, Field(discriminator="kind")]

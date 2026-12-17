@@ -101,3 +101,6 @@ error-document-held = Este puesto ya tiene uno listo para enviar. Sustitúyelo d
 error-document-sent = Esa copia se envió con una candidatura, así que se queda como estaba.
 error-nothing-to-send = No hay ningún CV ni carta esperando a enviarse.
 error-draft-held = Hay uno más reciente listo para enviar. Descártalo primero para deshacer.
+error-proposal-answered = Ya respondiste a esa propuesta.
+error-proposal-changed = Esa propuesta cambió mientras la mirabas. Inténtalo de nuevo.
+error-proposal-not-found = Esa propuesta ya no existe.

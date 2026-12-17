@@ -34,6 +34,7 @@ from tracker.agents.operations import (
     picks,
     picks_preflight,
     picks_scope,
+    proposals,
     pursuits,
     radar,
     radar_filters,
@@ -508,6 +509,21 @@ async def step_done(op: Annotated[OperationContext, Depends(admitted(steps.STEPS
 )
 async def step_undo(op: Annotated[OperationContext, Depends(admitted(steps.STEPS_UNDO))]) -> Envelope[Any]:
     return await _step_write(op, steps.StepInput, "undo")
+
+
+@router.post(
+    f"{PREFIX}/pursuits/{{opportunity_id}}/proposals",
+    response_model=Envelope[proposals.ProposalItem],
+    openapi_extra=operation_route(proposals.PURSUITS_PROPOSE),
+)
+async def proposal_add(
+    op: Annotated[OperationContext, Depends(admitted(proposals.PURSUITS_PROPOSE))],
+) -> Envelope[Any]:
+    params = op.input_as(proposals.ProposalAddInput)
+    return await op.write(
+        lambda: proposals.add(op.session, params),
+        described=proposals.ProposalActivity(params.opportunity_id),
+    )
 
 
 @router.get(

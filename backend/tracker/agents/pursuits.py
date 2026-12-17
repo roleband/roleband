@@ -779,6 +779,48 @@ async def delete_interview(session: AsyncSession, job_id: int, interview_id: int
     )
 
 
+#: What happened to a round that came from outside the page, as History tells it.
+RoundChange = Literal["added", "dated", "cancelled"]
+
+#: Where such a change came from: a recruiter's mail, read by the person's
+#: assistant, or the person's calendar.
+RoundSource = Literal["mail", "calendar"]
+
+
+def _round_said(interview: PursuitInterview) -> dict[str, object]:
+    return {
+        "label": interview.label,
+        "scheduled_at": interview.scheduled_at.astimezone(UTC).isoformat() if interview.scheduled_at else None,
+        "all_day": interview.all_day,
+    }
+
+
+async def record_round_change(
+    session: AsyncSession, interview: PursuitInterview, *, action: RoundChange, source: RoundSource,
+) -> None:
+    """One History event for a change to a round that the person accepted from
+    a proposal or that their calendar made. The role's stage is unchanged, and
+    the event says so: its `from_stage` is its `to_stage`."""
+    stage = await session.scalar(select(Pursuit.stage).where(Pursuit.id == interview.pursuit_id))
+    if stage is None:
+        raise LookupError("pursuit not found")
+    session.add(
+        PursuitEvent(
+            pursuit_id=interview.pursuit_id,
+            actor="user",
+            event_type="updated",
+            from_stage=stage,
+            to_stage=stage,
+            source=source,
+            detail={
+                "changed": ["interviews"],
+                "interview": {"id": interview.id, "action": action, **_round_said(interview)},
+            },
+        )
+    )
+    await session.flush()
+
+
 def public_interview(interview: PursuitInterview) -> dict:
     return {
         "id": interview.id,

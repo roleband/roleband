@@ -26,6 +26,9 @@ import {
   applicationsFeedNextStep,
   applicationsFeedNotes,
   applicationsFeedPriority,
+  applicationsFeedRoundAdded,
+  applicationsFeedRoundCancelled,
+  applicationsFeedRoundDated,
   applicationsFeedStepAdded,
   applicationsFeedStepDone,
   applicationsFeedStepEdited,
@@ -94,6 +97,13 @@ const DOCUMENT_PHRASE: Record<DocumentChange["kind"], Record<DocumentChange["act
   },
 };
 
+/** A round a proposal or the person's calendar added, moved or cancelled. */
+const ROUND_PHRASE: Record<NonNullable<ActivityEvent["interview"]>["action"], (args: { label: string }) => string> = {
+  added: applicationsFeedRoundAdded,
+  dated: applicationsFeedRoundDated,
+  cancelled: applicationsFeedRoundCancelled,
+};
+
 /** What one recorded change did, one phrase per field it touched. A move
  *  names the stage; a next step is named by its words and what was done to
  *  it; the CV and the letter each by its file and what was done to it, after
@@ -109,6 +119,7 @@ export function eventChanges(event: ActivityEvent): string[] {
   if (event.changed.includes("priority")) changes.push(applicationsFeedPriority());
   if (event.changed.includes("notes")) changes.push(applicationsFeedNotes());
   for (const doc of event.documents ?? []) changes.push(DOCUMENT_PHRASE[doc.kind][doc.action]({ file: doc.filename }));
+  if (event.interview) changes.push(ROUND_PHRASE[event.interview.action]({ label: event.interview.label }));
   if (event.step) {
     changes.push(STEP_PHRASE[event.step.action]({ step: stepWords(event.step) }));
   } else if (event.changed.includes("next_action") || event.changed.includes("next_action_due")) {

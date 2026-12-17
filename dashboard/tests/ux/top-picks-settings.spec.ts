@@ -310,10 +310,10 @@ const scopeAfter = (counts: Partial<PicksScopeView["counts"]>, over: Partial<Pic
 };
 
 /** Settings › AI with Top picks set up and its scope stored; every change is
- *  recorded. A dry run answers `counted`, a save answers `counted` saved with
- *  `undo`, and the undo puts the stored scope back. */
+ *  recorded. A dry run answers `counted` (or what it gives for that change), a
+ *  save answers it saved with `undo`, and the undo puts the stored scope back. */
 async function openScope(page: Page, { counted = scopeAfter({ open_roles: 7 }), undo }: {
-  counted?: PicksScopeView;
+  counted?: PicksScopeView | ((change: PicksScopeInput) => PicksScopeView);
   undo?: Omit<PicksScopeInput, "dry_run">;
 } = {}) {
   const changes: PicksScopeInput[] = [];
@@ -323,7 +323,7 @@ async function openScope(page: Page, { counted = scopeAfter({ open_roles: 7 }), 
     const change = route.request().postDataJSON() as PicksScopeInput;
     changes.push(change);
     const undoing = undo !== undefined && change.if_revision === undo.if_revision && !change.dry_run;
-    const scope = undoing ? scopeAfter({}, { revision: 3 }) : counted;
+    const scope = undoing ? scopeAfter({}, { revision: 3 }) : typeof counted === "function" ? counted(change) : counted;
     const answer: PicksScopeResult = {
       saved: !change.dry_run,
       changed: ["levels"],
@@ -369,7 +369,12 @@ test("where the checks look lists the stored scope under the brief, before the d
 
 test("a scope wider than the Radar is counted before Save, saved with one write, and undone from the toast", async ({ page }) => {
   const undo: Omit<PicksScopeInput, "dry_run"> = { if_revision: 2, remove_levels: ["senior"], remove_places: ["new_york"] };
-  const { changes } = await openScope(page, { counted: scopeAfter({ open_roles: 7 }, { revision: 2 }), undo });
+  // A draft that names New York counts 7; one without it counts 5. The count
+  // of an earlier draft stays on screen until the next one is asked, so only
+  // the full change's own answer reads "7 … 3 more".
+  const counted = (change: PicksScopeInput) =>
+    scopeAfter({ open_roles: change.add_places?.includes("new_york") ? 7 : 5 }, { revision: 2 });
+  const { changes } = await openScope(page, { counted, undo });
   const dialog = await openEditor(page);
   const save = dialog.getByRole("button", { name: msg("ai-aim-line-save") });
   await expect(save).toBeDisabled();

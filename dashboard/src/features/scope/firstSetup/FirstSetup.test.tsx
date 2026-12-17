@@ -426,6 +426,8 @@ describe("setup in the assistant", () => {
     await settle();
     expect(setAgentAccess).toHaveBeenCalledWith({ enabled: true, allow_writes: true });
     expect(screen.queryByText(msg("profile-setup-assistant-access"))).toBeNull();
+    // The switch stays, on, so it can be turned off again here.
+    expect(screen.getByRole("checkbox", { name: msg("ai-assistants-card-allow-assistant-apps-to-connect") })).toBeChecked();
   });
 
   it("says the assistant is starting once it calls, and takes the sentence away", async () => {

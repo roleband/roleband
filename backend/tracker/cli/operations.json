@@ -26557,6 +26557,331 @@
    "client_effects": [],
    "contract_version": "1.0",
    "data_classes": [
+    "private_pursuit"
+   ],
+   "engine_effects": {
+    "external_action": false,
+    "model_egress": false,
+    "outbound_network": false,
+    "state_write": true
+   },
+   "examples": [
+    {
+     "kind": "round_add",
+     "message_id": "<CAF8x2@mail.example.com>",
+     "opportunity_id": 4821,
+     "reason": "The recruiter asks to meet the team on Thursday at 3pm.",
+     "round": {
+      "format": "video",
+      "label": "Technical interview",
+      "scheduled_at": "2026-12-03T15:00:00Z"
+     }
+    },
+    {
+     "date": {
+      "scheduled_at": "2026-12-04T10:00:00Z"
+     },
+     "interview_id": 12,
+     "kind": "round_date",
+     "message_id": "<CAF9a1@mail.example.com>",
+     "opportunity_id": 4821
+    }
+   ],
+   "idempotency": "required_key",
+   "input_schema": {
+    "$defs": {
+     "ProposedDateInput": {
+      "additionalProperties": false,
+      "properties": {
+       "all_day": {
+        "default": false,
+        "description": "true when the message gives the day and no time.",
+        "title": "All Day",
+        "type": "boolean"
+       },
+       "scheduled_at": {
+        "description": "The round's new start, with its UTC offset.",
+        "format": "date-time",
+        "title": "Scheduled At",
+        "type": "string"
+       }
+      },
+      "required": [
+       "scheduled_at"
+      ],
+      "title": "ProposedDateInput",
+      "type": "object"
+     },
+     "ProposedRoundInput": {
+      "additionalProperties": false,
+      "properties": {
+       "all_day": {
+        "default": false,
+        "description": "true when the message gives the day and no time.",
+        "title": "All Day",
+        "type": "boolean"
+       },
+       "format": {
+        "anyOf": [
+         {
+          "enum": [
+           "video",
+           "phone",
+           "onsite"
+          ],
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "video, phone or onsite, when the message says.",
+        "title": "Format"
+       },
+       "label": {
+        "description": "The round's name, as the message gives it.",
+        "maxLength": 120,
+        "minLength": 1,
+        "title": "Label",
+        "type": "string",
+        "x-text": "content"
+       },
+       "link": {
+        "anyOf": [
+         {
+          "maxLength": 2000,
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "The call's web address, when the message gives one.",
+        "title": "Link"
+       },
+       "scheduled_at": {
+        "anyOf": [
+         {
+          "format": "date-time",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "When it starts, with its UTC offset. Leave it out when the message gives no date yet.",
+        "title": "Scheduled At"
+       }
+      },
+      "required": [
+       "label"
+      ],
+      "title": "ProposedRoundInput",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "date": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/ProposedDateInput"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The round's new date, for round_date."
+     },
+     "interview_id": {
+      "anyOf": [
+       {
+        "minimum": 1,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The round a round_date or a round_cancel is about, from the pursuit's rounds (pursuits.get).",
+      "title": "Interview Id"
+     },
+     "kind": {
+      "description": "round_add proposes a new round; round_date a new date for a round; round_cancel that a round is cancelled.",
+      "enum": [
+       "round_add",
+       "round_date",
+       "round_cancel"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "message_id": {
+      "description": "The mail's own id (its Message-ID header, or the mail app's id for it): the same message is one proposal.",
+      "maxLength": 512,
+      "minLength": 1,
+      "title": "Message Id",
+      "type": "string"
+     },
+     "opportunity_id": {
+      "description": "The opportunity the pursuit is about.",
+      "minimum": 1,
+      "title": "Opportunity Id",
+      "type": "integer"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "maxLength": 500,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "What the message says, in a sentence or two, for the person to decide on.",
+      "title": "Reason",
+      "x-text": "content"
+     },
+     "round": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/ProposedRoundInput"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The new round, for round_add."
+     }
+    },
+    "required": [
+     "opportunity_id",
+     "kind",
+     "message_id"
+    ],
+    "title": "ProposalAddInput",
+    "type": "object"
+   },
+   "introduced": "1.0",
+   "metadata_source": "bundled",
+   "operation": "pursuits.propose",
+   "output_schema": {
+    "description": "A proposal as it is kept.",
+    "properties": {
+     "created": {
+      "description": "false when this message had proposed this already.",
+      "title": "Created",
+      "type": "boolean"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "fields": {
+      "additionalProperties": true,
+      "description": "What it proposes: the new round's fields, or the round's new date.",
+      "title": "Fields",
+      "type": "object"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "interview_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Interview Id"
+     },
+     "kind": {
+      "enum": [
+       "round_add",
+       "round_date",
+       "round_cancel"
+      ],
+      "title": "Kind",
+      "type": "string",
+      "x-text": "code"
+     },
+     "opportunity_id": {
+      "title": "Opportunity Id",
+      "type": "integer"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason",
+      "x-text": "content"
+     },
+     "status": {
+      "description": "pending until the person accepts or dismisses it on the role's page; withdrawn when the calendar invite it came from was cancelled first.",
+      "enum": [
+       "pending",
+       "accepted",
+       "dismissed",
+       "withdrawn"
+      ],
+      "title": "Status",
+      "type": "string",
+      "x-text": "code"
+     }
+    },
+    "required": [
+     "id",
+     "opportunity_id",
+     "kind",
+     "interview_id",
+     "fields",
+     "reason",
+     "status",
+     "created",
+     "created_at"
+    ],
+    "title": "ProposalItem",
+    "type": "object"
+   },
+   "output_schema_ref": "#/output_schema",
+   "required_scopes": [
+    "agent_access.enabled",
+    "agent_access.allow_writes"
+   ],
+   "summary": "Propose a change to a role's interview rounds from a recruiter's mail you read: a new round, a new date or a cancellation. The person accepts or dismisses it; nothing changes before then.",
+   "supports_dry_run": false,
+   "tool_tiers": [
+    "small",
+    "standard",
+    "full"
+   ]
+  },
+  {
+   "access": "write",
+   "availability": {
+    "reason": "offline",
+    "state": "unknown"
+   },
+   "client_effects": [],
+   "contract_version": "1.0",
+   "data_classes": [
     "private_pursuit",
     "public_posting"
    ],
@@ -32409,6 +32734,10 @@
   "pursuits.patch": {
    "method": "PATCH",
    "path": "/api/agent/v1/pursuits/{opportunity_id}"
+  },
+  "pursuits.propose": {
+   "method": "POST",
+   "path": "/api/agent/v1/pursuits/{opportunity_id}/proposals"
   },
   "pursuits.save": {
    "method": "PUT",

@@ -2,9 +2,10 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
-import type { ApplicationInterview } from "../../api";
+import type { ApplicationInterview, ApplicationProposal } from "../../api";
 import { msg } from "../../test/msg";
 import type { PrepItem } from "./roundPrep";
+import { interviewWhen } from "./interviewWords";
 import { Interviews } from "./WorkspaceInterviews";
 
 /* A role's rounds in the Workspace: in the order they were added, whatever
@@ -103,5 +104,90 @@ describe("a round's preparation", () => {
     expect(checklist("Technical")).toBeNull();
     // The notes are still there to start.
     expect(within(roundRow("Technical")).getByRole("button", { name: msg("applications-ws-round-prepare") })).toBeInTheDocument();
+  });
+});
+
+/* Proposed changes to the rounds, over them: each says what it asks and
+ * where it came from, and only the person's answer acts on it. */
+
+const proposal = (id: number, over: Partial<ApplicationProposal>): ApplicationProposal => ({
+  id, kind: "round_add", interview_id: null, fields: { all_day: false }, reason: null, actor: "agent", source: "mail",
+  status: "pending", created_at: "2026-11-20T09:00:00Z", resolved_at: null, ...over,
+});
+
+function showProposals(interviews: ApplicationInterview[], proposals: ApplicationProposal[]) {
+  const onProposal = vi.fn();
+  render(
+    <MemoryRouter>
+      <Interviews interviews={interviews} proposals={proposals} role={role} now={NOW} prep={[]}
+                  onAdd={vi.fn()} onEdit={vi.fn()} onOutcome={vi.fn()} onPrepared={vi.fn()} onProposal={onProposal} />
+    </MemoryRouter>,
+  );
+  return { onProposal };
+}
+
+const proposals = () => screen.queryByRole("list", { name: msg("applications-proposals") });
+
+describe("proposed changes to the rounds", () => {
+  const thursday = new Date(NOW.getTime() + 2 * DAY);
+  const screen1 = round(1, 1, "Screen", new Date(NOW.getTime() + DAY));
+
+  it("say each change, where it came from and why, over the rounds", () => {
+    showProposals([screen1], [
+      proposal(7, { fields: { label: "Technical", scheduled_at: thursday.toISOString(), all_day: false },
+                    reason: "The recruiter asks to meet the team on Thursday." }),
+      proposal(8, { kind: "round_date", interview_id: 1, fields: { scheduled_at: thursday.toISOString(), all_day: false },
+                    actor: "calendar", source: "calendar" }),
+      proposal(9, { kind: "round_cancel", interview_id: 1, fields: { all_day: false } }),
+    ]);
+
+    const lines = within(proposals()!).getAllByRole("listitem");
+    const when = interviewWhen({ scheduled_at: thursday.toISOString(), all_day: false }, NOW);
+    expect(lines.map((li) => li.querySelector(".app-ws-proposal-what")!.textContent)).toEqual([
+      msg("applications-proposal-add", { label: "Technical", when }),
+      msg("applications-proposal-date", { label: "Screen", when }),
+      msg("applications-proposal-cancel", { label: "Screen" }),
+    ]);
+    expect(within(lines[0]).getByText(msg("applications-proposal-from-mail"))).toBeInTheDocument();
+    expect(within(lines[0]).getByText("The recruiter asks to meet the team on Thursday.")).toBeInTheDocument();
+    expect(within(lines[1]).getByText(msg("applications-proposal-from-calendar"))).toBeInTheDocument();
+    // The proposals come before the rounds they change.
+    expect(proposals()!.compareDocumentPosition(document.querySelector("ol.app-ws-rounds")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("a new round with no day yet says so", () => {
+    showProposals([], [proposal(7, { fields: { label: "Final", all_day: false } })]);
+
+    expect(screen.getByText(msg("applications-proposal-add", { label: "Final", when: msg("applications-round-no-date") }))).toBeInTheDocument();
+  });
+
+  it("show on a role with no round yet, above the way to add one", () => {
+    showProposals([], [proposal(7, { fields: { label: "Technical", all_day: false } })]);
+
+    expect(proposals()).toBeInTheDocument();
+    expect(document.querySelector("ol.app-ws-rounds")).toBeNull();
+    expect(screen.getByRole("button", { name: msg("applications-interview-add") })).toBeInTheDocument();
+  });
+
+  it("act only on the person's answer, the one asked", async () => {
+    const technical = proposal(7, { fields: { label: "Technical", all_day: false } });
+    const cancel = proposal(9, { kind: "round_cancel", interview_id: 1, fields: { all_day: false } });
+    const { onProposal } = showProposals([screen1], [technical, cancel]);
+    expect(onProposal).not.toHaveBeenCalled();
+
+    const what = msg("applications-proposal-cancel", { label: "Screen" });
+    await userEvent.click(screen.getByRole("button", { name: msg("applications-proposal-dismiss-label", { what }) }));
+    expect(onProposal).toHaveBeenLastCalledWith(cancel, "dismiss");
+
+    const added = msg("applications-proposal-add", { label: "Technical", when: msg("applications-round-no-date") });
+    await userEvent.click(screen.getByRole("button", { name: msg("applications-proposal-accept-label", { what: added }) }));
+    expect(onProposal).toHaveBeenLastCalledWith(technical, "accept");
+    expect(onProposal).toHaveBeenCalledTimes(2);
+  });
+
+  it("are not listed when none waits", () => {
+    showProposals([screen1], []);
+
+    expect(proposals()).toBeNull();
   });
 });
