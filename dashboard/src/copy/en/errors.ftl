@@ -118,6 +118,8 @@ error-not-a-member = That posting isn't in this set anymore.
 error-suggestion-decided = You already answered that suggestion.
 # kind=error next=none note="Accepting or dismissing a proposed change to the interview rounds that was answered already, here or in another window"
 error-proposal-answered = You already answered that proposal.
+# kind=error note="Accepting a proposed interview round whose calendar invite moved after the page showed it; the page then shows the proposal as it is now"
+error-proposal-changed = That proposal changed while you were looking at it. Try again.
 # kind=error next=none note="Accepting or dismissing a proposed change to the interview rounds that is gone, with its round or its role"
 error-proposal-not-found = That proposal is gone.
 # kind=error next=none

@@ -117,6 +117,24 @@ def _utc(value: datetime | None) -> str | None:
 class ProposalAnswered(ValueError):
     """The proposal was answered already, or withdrawn."""
 
+
+class ProposalChanged(ValueError):
+    """The proposal is no longer what the person was shown: the invite it
+    came from moved since."""
+
+    def __init__(self) -> None:
+        super().__init__("the proposal changed since it was shown")
+
+
+def _shows(stored: dict[str, Any], seen: dict[str, Any]) -> bool:
+    """Whether the fields the person was shown are the proposal's own."""
+    for key, value in stored.items():
+        if key == "scheduled_at":
+            value = _parsed(value)
+        if seen.get(key) != value:
+            return False
+    return True
+
     def __init__(self, status: str) -> None:
         super().__init__(f"the proposal is {status} already")
         self.status = status
@@ -219,15 +237,20 @@ async def _proposal_on(session: AsyncSession, job_id: int, proposal_id: int) -> 
     return proposal
 
 
-async def accept(session: AsyncSession, job_id: int, proposal_id: int) -> tuple[PursuitProposal, PursuitInterview]:
+async def accept(
+    session: AsyncSession, job_id: int, proposal_id: int, *, seen: dict[str, Any] | None = None,
+) -> tuple[PursuitProposal, PursuitInterview]:
     """Applies a pending proposal as the person's own change to the round and
     tells it in History with the proposal's source. Answers the proposal and
     the round it added or changed. `ProposalAnswered` when it was answered
-    already."""
+    already; `ProposalChanged` when `seen`, the fields the person was shown,
+    are no longer the proposal's."""
     await lock_role_writes(session, job_id)
     proposal = await _proposal_on(session, job_id, proposal_id)
     if proposal.status != "pending":
         raise ProposalAnswered(proposal.status)
+    if seen is not None and not _shows(proposal.fields, seen):
+        raise ProposalChanged()
     fields = proposal.fields
     action: RoundChange
     if proposal.kind == "round_add":

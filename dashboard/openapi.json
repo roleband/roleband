@@ -16057,6 +16057,7 @@
      "not-a-member",
      "suggestion-decided",
      "proposal-answered",
+     "proposal-changed",
      "last-world",
      "recipe-invalid",
      "recipe-conflict",
@@ -37456,6 +37457,20 @@
      "created_at"
     ],
     "title": "ProfileSuggestionRow",
+    "type": "object"
+   },
+   "ProposalAcceptWrite": {
+    "additionalProperties": false,
+    "description": "The proposal's fields as the person was shown them: a proposal that\nchanged since is not accepted.",
+    "properties": {
+     "fields": {
+      "$ref": "#/components/schemas/ProposalFields"
+     }
+    },
+    "required": [
+     "fields"
+    ],
+    "title": "ProposalAcceptWrite",
     "type": "object"
    },
    "ProposalFields": {
@@ -61478,7 +61493,7 @@
   },
   "/api/jobs/{job_id}/pursuit/proposals/{proposal_id}/accept": {
    "post": {
-    "description": "Applies the proposal to the role's rounds as the person's own change.\nA round added from a calendar invite follows that event from then on.",
+    "description": "Applies the proposal to the role's rounds as the person's own change.\nGiven the fields the person was shown, one that changed since is refused.\nA round added from a calendar invite follows that event from then on; an\ninvite another round follows already is withdrawn, and adds no round.",
     "operationId": "accept_proposal_ep_api_jobs__job_id__pursuit_proposals__proposal_id__accept_post",
     "parameters": [
      {
@@ -61500,6 +61515,23 @@
       }
      }
     ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/ProposalAcceptWrite"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Payload"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "content": {

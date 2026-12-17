@@ -1920,7 +1920,8 @@ page (`/api/jobs/{job_id}/pursuit/proposals/{id}/accept`, `.../dismiss`): a
 new round, a new date or a cancellation, from a recruiter's mail the person's
 assistant read (`pursuits.propose`, naming the message) or from an invite in a
 connected calendar. Accepting writes the round as the person's own change and
-tells it in History with the proposal's source; no proposal moves a stage, and
+tells it in History with the proposal's source; it names the fields the person
+was shown, and a proposal the calendar changed since is refused; no proposal moves a stage, and
 the same message or invite is one proposal whatever its answer, and an
 invite cancelled, moved into the past or naming another role before the
 answer withdraws its proposal; an invite is one round, so accepting one that

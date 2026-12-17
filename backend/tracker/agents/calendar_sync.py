@@ -234,7 +234,11 @@ async def take_in(
                 made, withdrawn = await _propose_invite(session, account, event, now=now, names=names)
                 done.proposed += made
                 done.withdrawn += withdrawn
-            continue
+            # The person may have accepted the invite's proposal meanwhile:
+            # its round then follows the event, and the event is its change.
+            link = await _link_of(session, account, event)
+            if link is None:
+                continue
         link.seen_at = now
         if link.pending is not None:
             if _echoes(link.pending, event):
@@ -499,7 +503,13 @@ async def to_write(session: AsyncSession, account: CalendarAccount, *, now: date
         elif link.owned:
             if not live:
                 writes.append(_removal(link))
-            elif round_state(interview) != link.synced:
+            elif round_state(interview) != link.synced or (
+                link.pending is not None and _agreed(link.pending) != round_state(interview)
+            ):
+                # A recorded write the round no longer wants may or may not
+                # have reached the calendar; writing what the round wants now
+                # takes its place, so a later calendar change that happens to
+                # match it is never read as RoleBand's own.
                 writes.append(_write_for(interview, job, name(job.company), link))
     for link in links:
         if link.owned and (link.interview_id is None or link.interview_id not in shown):

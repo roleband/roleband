@@ -44,7 +44,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("answering a proposed round", () => {
   it("shows the round the engine added in place of the proposal, though the next read fails", async () => {
-    vi.spyOn(api, "acceptProposal").mockResolvedValue({ proposal: { ...proposed, status: "accepted" }, interview: added });
+    const accept = vi.spyOn(api, "acceptProposal").mockResolvedValue({ proposal: { ...proposed, status: "accepted" }, interview: added });
     const { hook, application, shown } = openRole();
 
     act(() => hook.result.current.answerProposal(proposed, "accept"));
@@ -52,6 +52,8 @@ describe("answering a proposed round", () => {
     await waitFor(() => expect(shown().proposals).toEqual([]));
     expect(shown().interviews.map((one) => one.label)).toEqual(["Screen", "Onsite"]);
     expect(application.rereadRole).not.toHaveBeenCalled();
+    // The engine refuses a proposal that changed since the page showed it.
+    expect(accept).toHaveBeenCalledWith(expect.any(Number), proposed.id, proposed.fields);
   });
 
   it("changes a round in its place when the proposal was a new date", async () => {

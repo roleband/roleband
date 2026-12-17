@@ -175,6 +175,13 @@ class ProposalFields(Built):
     link: str | None = Field(default=None, json_schema_extra=text("identifier"))
 
 
+class ProposalAcceptWrite(Built):
+    """The proposal's fields as the person was shown them: a proposal that
+    changed since is not accepted."""
+
+    fields: ProposalFields
+
+
 class ApplicationProposal(Built):
     """A change to the role's rounds that the person's assistant read in a
     recruiter's mail, or that an invite in their calendar names, waiting for

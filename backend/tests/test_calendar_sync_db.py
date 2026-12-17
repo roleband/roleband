@@ -22,6 +22,7 @@ import pytest_asyncio
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from tracker.agents import calendar_sync
 from tracker.agents.calendar_sync import (
     CalendarConflict,
     CalendarEvent,
@@ -855,3 +856,74 @@ async def test_an_invite_another_round_follows_is_withdrawn_when_accepted_again(
     assert await _rounds(api_client, beta) == {}
     assert await _proposals(api_client, beta) == []
     assert list(await _rounds(api_client, acme)) == ["Acme onsite"]
+
+
+async def test_an_invite_cancelled_while_its_proposal_is_accepted_cancels_the_round(
+    api_client, db_session, acme, account, monkeypatch,
+):
+    await _interviewing(api_client, acme)
+    calendar = StandInCalendar()
+    calendar.invite("inv-1", "Acme onsite", NOW + timedelta(days=5), "recruiting@acme.example")
+    await _sync(db_session, account, calendar)
+    [proposal] = await _proposals(api_client, acme)
+    calendar.cancel("inv-1")
+    # The person accepts after the pass found the invite unlinked, before it
+    # withdraws the proposal.
+    real_withdraw = calendar_sync.withdraw
+
+    async def accepted_first(session, source, source_ref, **kept):
+        response = await api_client.post(f"/api/jobs/{acme}/pursuit/proposals/{proposal['id']}/accept")
+        assert response.status_code == 200, response.text
+        return await real_withdraw(session, source, source_ref, **kept)
+
+    monkeypatch.setattr(calendar_sync, "withdraw", accepted_first)
+    await _sync(db_session, account, calendar)
+
+    assert (await _rounds(api_client, acme))["Acme onsite"]["outcome"] == "cancelled"
+
+
+async def test_a_proposal_that_moved_since_it_was_shown_is_not_accepted(api_client, db_session, acme, account):
+    await _interviewing(api_client, acme)
+    calendar = StandInCalendar()
+    calendar.invite("inv-1", "Acme onsite", NOW + timedelta(days=5), "recruiting@acme.example")
+    await _sync(db_session, account, calendar)
+    [shown] = await _proposals(api_client, acme)
+    calendar.move("inv-1", NOW + timedelta(days=6))
+    await _sync(db_session, account, calendar)
+    url = f"/api/jobs/{acme}/pursuit/proposals/{shown['id']}/accept"
+
+    stale = await api_client.post(url, json={"fields": shown["fields"]})
+
+    assert stale.status_code == 409 and stale.json()["detail"]["code"] == "proposal-changed"
+    assert await _rounds(api_client, acme) == {}
+    [now_shown] = await _proposals(api_client, acme)
+    fresh = await api_client.post(url, json={"fields": now_shown["fields"]})
+    assert fresh.status_code == 200, fresh.text
+    assert datetime.fromisoformat(fresh.json()["interview"]["scheduled_at"]) == NOW + timedelta(days=6)
+
+
+async def test_a_write_left_unsent_is_never_mistaken_for_a_later_calendar_move(api_client, db_session, acme, account):
+    await _interviewing(api_client, acme)
+    tech = await _round(api_client, acme, "Technical", NOW + timedelta(days=4))
+    calendar = StandInCalendar()
+    await _sync(db_session, account, calendar)
+    [ref] = calendar.events
+    url = f"/api/jobs/{acme}/pursuit/interviews/{tech['id']}"
+    await api_client.patch(url, json={"scheduled_at": _iso(NOW + timedelta(days=6))})
+
+    def cut_off() -> None:
+        raise ConnectionError("the write never left")
+
+    calendar.before_put = cut_off
+    with pytest.raises(ConnectionError):
+        await _sync(db_session, account, calendar)
+    # The round goes back to the day both sides agreed on.
+    await api_client.patch(url, json={"scheduled_at": _iso(NOW + timedelta(days=4))})
+    await _sync(db_session, account, calendar)
+    # Later the recruiter moves the event to the day the unsent write held.
+    calendar.move(ref, NOW + timedelta(days=6))
+
+    await _sync(db_session, account, calendar)
+
+    assert datetime.fromisoformat((await _rounds(api_client, acme))["Technical"]["scheduled_at"]) == NOW + timedelta(days=6)
+    assert calendar.events[ref].event.start == NOW + timedelta(days=6)

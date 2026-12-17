@@ -273,7 +273,9 @@ export function usePostingWorkspace(
       if (!card) return;
       const jobId = card.job_id;
       void stepWrite(async () => {
-        const answered = await (answer === "accept" ? api.acceptProposal : api.dismissProposal)(jobId, proposal.id);
+        const answered = answer === "accept"
+          ? await api.acceptProposal(jobId, proposal.id, proposal.fields)
+          : await api.dismissProposal(jobId, proposal.id);
         const round = answered.interview ?? null;
         paintDetail((current) => {
           if (current.application.job_id !== jobId) return current;

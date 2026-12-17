@@ -1076,6 +1076,7 @@
  "error-plugin-still-enabled": "v2:4bb7a5c1977fe87a7bf973ee41ac4af86285ff8a8d1cd049ff9c322e646d38b1",
  "error-price-key-refused": "v2:43ae8664328a2f06876df3b72ab93a764a360143cf1f2f6b0ee672fa7bfade7e",
  "error-proposal-answered": "v2:cfe4bc8de90d0c6785fe659e931b16e274828a230e01d46a60192846326c3645",
+ "error-proposal-changed": "v2:4b0b1ed2df8c59c54b21b7d0bdf7e638ffa38cb53e6f5bd725ee70ddfb5c2d8d",
  "error-proposal-not-found": "v2:b3398ff0f3999b676e4e5c4f028bc62ebf42c551261506c6dba2c39d28c01ffc",
  "error-recipe-conflict": "v2:9b36c1e5ddc491d5417f3b93a5f164250ce4dfa305a37d7c6e7c3688e2db577b",
  "error-recipe-invalid": "v2:2273943d6ce23887b1f1c3e1418c06017c5b82f690aab8d19ce10922afd78136",

@@ -93,6 +93,7 @@ class ErrorCode(StrEnum):
     NOT_A_MEMBER = "not-a-member"
     SUGGESTION_DECIDED = "suggestion-decided"
     PROPOSAL_ANSWERED = "proposal-answered"
+    PROPOSAL_CHANGED = "proposal-changed"
     LAST_WORLD = "last-world"
     RECIPE_INVALID = "recipe-invalid"
     RECIPE_CONFLICT = "recipe-conflict"
