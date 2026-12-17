@@ -113,6 +113,54 @@ describe("ActivityScreen: the list", () => {
     expect(within(read).getByText(msg("activity-category-postings"))).toBeInTheDocument();
   });
 
+  it("says an app drafted a role's offer notes, and shows the person's words it replaced", async () => {
+    const noted = entry({
+      id: 4,
+      operation: "offer.notes.patch",
+      kind: "change",
+      categories: ["offer", "private_pursuit", "public_posting"],
+      action_group: "tracking_progress",
+      summary: "Drafted the offer notes for Design Lead at contoso",
+      subject: { topic: "offer.noted", title: "Design Lead", company: "contoso" },
+      changes: [{ field: "notes", before: "Mine: ask about remote", after: "Ask for the posted top" }],
+    });
+    vi.mocked(api.agentActivity).mockResolvedValue(page({ items: [noted] }));
+    renderScreen();
+    await screen.findByText("Design Lead", { selector: "b *" });
+
+    const [row] = rows();
+    expect(row).toHaveTextContent(
+      msg("activity-drafted-offer-notes-role", { title: "Design Lead", company: companyName("contoso") }),
+    );
+    // The first entry is open: the person's own words are there, struck through, to put back.
+    const changed = within(inspector()).getByLabelText(msg("activity-what-changed"));
+    expect(within(changed).getByText("Mine: ask about remote").closest("s")).not.toBeNull();
+    expect(within(changed).getByText("Ask for the posted top").closest("s")).toBeNull();
+  });
+
+  it("says an app drafted offer notes without naming a role it was not shown", async () => {
+    const noted = entry({
+      id: 4,
+      operation: "offer.notes.patch",
+      kind: "change",
+      categories: ["offer", "private_pursuit"],
+      action_group: "tracking_progress",
+      summary: "stored sentence the screen never shows",
+      subject: { topic: "offer.noted" },
+      changes: [{ field: "notes", before: null, after: "Ask for the posted top" }],
+    });
+    vi.mocked(api.agentActivity).mockResolvedValue(page({ items: [noted] }));
+    renderScreen();
+    await screen.findAllByText(msg("activity-drafted-offer-notes"));
+
+    const [row] = rows();
+    expect(row).toHaveTextContent(msg("activity-drafted-offer-notes"));
+    expect(within(inspector()).getByRole("heading", { level: 2 })).toHaveTextContent(
+      msg("activity-drafted-offer-notes"),
+    );
+    expect(row).not.toHaveTextContent("stored sentence the screen never shows");
+  });
+
   it("groups the entries under one heading per day, newest first", async () => {
     renderScreen();
     await screen.findByText(ASKED_OFFER);

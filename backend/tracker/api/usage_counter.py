@@ -212,6 +212,7 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
             ("PATCH", "/api/jobs/{job_id}/pursuit/offer"),
             ("DELETE", "/api/jobs/{job_id}/pursuit/offer"),
             ("POST", "/api/jobs/{job_id}/pursuit/offer/attach"),
+            ("PATCH", "/api/agent/v1/offers/{opportunity_id}/notes"),
         )
     },
     ("POST", "/api/settings/price-feed/refresh"): (

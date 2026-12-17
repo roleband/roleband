@@ -19,7 +19,8 @@ import { uxProfile } from "./runProfile";
      from the walk's first step (setup's, or the browser's) asks again, on the
      answer given, which can be kept or changed;
    - a configured install from before sharing existed is asked once, in a
-     dialog whose safe answer has focus and whose Escape is "No thanks";
+     dialog that opens with the keyboard on the question, no answer ringed,
+     and whose Escape is "No thanks";
    - an answered install is not asked; a group widened since is asked alone;
    - Settings > Privacy turns one kind on with the words beside its switch.
 
@@ -270,8 +271,11 @@ test("Back from setup's first step asks again on the answer given, marked, and E
   await no.hover();
   await no.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
   expect(await edge(no)).toBe(marked);
-  // The intro is not played again, and Enter is on the answer given.
+  // The intro is not played again. The question holds the keyboard, and the
+  // first Tab reaches the answer given, where Enter changes nothing.
   await expect(page.getByRole("button", { name: msg("welcome-intro-begin") })).toHaveCount(0);
+  await expect(question).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(no).toBeFocused();
   await page.keyboard.press("Enter");
 
@@ -295,7 +299,10 @@ test("the browser's Back from the walk asks again too, and a changed answer reco
   await page.goBack();
   const question = page.getByRole("region", { name: msg("privacy-consent-title") });
   await expect(question.getByRole("button", { name: msg("privacy-happy-to-help") })).toHaveAccessibleDescription(msg("privacy-your-answer"));
-  // Enter on the marked answer changes nothing, so it has the keyboard.
+  // The question holds the keyboard, so the marked answer wears no ring; Enter
+  // on it changes nothing, so the first Tab goes to it.
+  await expect(question).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(question.getByRole("button", { name: msg("privacy-happy-to-help") })).toBeFocused();
   // Changing the answer: only crash reports now.
   await question.getByRole("button", { name: msg("privacy-choose") }).click();
@@ -342,13 +349,26 @@ test("with sharing switched off on this computer, Back from the walk opens the i
   expect(usage.answers).toEqual([]);
 });
 
-test("a configured install is asked once; the safe answer has focus and Escape declines", async ({ page }) => {
+test("a configured install is asked once, leaning neither way: no answer ringed, Enter records nothing, Tab reaches No thanks, Escape declines", async ({ page }) => {
   await configured(page);
   const usage = await usageServer(page, usageStateFixture("undecided"));
   await page.goto("/");
   const dialog = page.getByRole("dialog", { name: msg("privacy-consent-title") });
+  const question = dialog.getByRole("region", { name: msg("privacy-consent-title") });
+  const no = dialog.getByRole("button", { name: msg("privacy-no-thanks") });
+  const yes = dialog.getByRole("button", { name: msg("privacy-happy-to-help") });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("button", { name: msg("privacy-no-thanks") })).toBeFocused();
+  // Focus moved by script before any click would ring an answer: the question
+  // holds it instead, and draws no ring of its own.
+  await expect(question).toBeFocused();
+  for (const shape of [question, no, yes]) await expect(shape).toHaveCSS("outline-style", "none");
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeVisible();
+  expect(usage.answers).toEqual([]);
+  await page.keyboard.press("Tab");
+  await expect(no).toBeFocused();
+  await expect(no).toHaveCSS("outline-style", "solid");
+  await expect(yes).toHaveCSS("outline-style", "none");
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect.poll(() => usage.answers.length).toBe(1);

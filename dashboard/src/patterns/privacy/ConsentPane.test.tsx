@@ -1,4 +1,3 @@
-import { createRef } from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -86,6 +85,25 @@ it("lays the reason out a sentence a line, and records it as the one paragraph i
   expect(paragraphs).toContain(`${msg("privacy-never-label")}: ${msg("privacy-never")}`);
   // Read aloud, the two lines are one description, a space between them.
   expect(region()).toHaveAccessibleDescription(lines.join(" "));
+});
+
+it("opens leaning neither way: the question holds the keyboard, Enter records nothing, and the first Tab reaches No thanks", async () => {
+  const onAnswered = vi.fn();
+  render(<ConsentPane look="scene" state={usageStateFixture("undecided")} groups={[...ALL]} onAnswered={onAnswered} />);
+  expect(region()).toHaveFocus();
+  expect(within(region()).getAllByRole("button")).not.toContain(document.activeElement);
+  await userEvent.keyboard("{Enter}");
+  expect(api.saveUsageConsent).not.toHaveBeenCalled();
+  expect(onAnswered).not.toHaveBeenCalled();
+  await userEvent.tab();
+  expect(screen.getByRole("button", { name: msg("privacy-no-thanks") })).toHaveFocus();
+});
+
+it("asked about one kind, the first Tab still reaches No thanks", async () => {
+  render(<ConsentPane state={usageStateFixture("undecided")} groups={["questions"]} onAnswered={vi.fn()} />);
+  expect(region()).toHaveFocus();
+  await userEvent.tab();
+  expect(screen.getByRole("button", { name: msg("privacy-no-thanks") })).toHaveFocus();
 });
 
 it("asks with nothing ticked: no box until someone chooses", () => {
@@ -197,13 +215,15 @@ it("asked again after No thanks, marks No thanks as the answer, and pressing it 
   expect(api.saveUsageConsent).not.toHaveBeenCalled();
 });
 
-it("asked again after Happy to help, marks it, takes the keyboard to it, and No thanks records the words again", async () => {
-  const safe = createRef<HTMLButtonElement>();
-  render(<ConsentPane review safeRef={safe} state={answered([...ALL])} groups={[...ALL]} onAnswered={vi.fn()} />);
+it("asked again after Happy to help, marks it, the first Tab reaches it, and No thanks records the words again", async () => {
+  render(<ConsentPane review state={answered([...ALL])} groups={[...ALL]} onAnswered={vi.fn()} />);
   const happy = screen.getByRole("button", { name: msg("privacy-happy-to-help") });
   expect(yours()).toEqual([happy]);
+  // Opened, the question holds the keyboard: a ring on the answer would lean on it.
+  expect(region()).toHaveFocus();
   // Enter on the marked answer changes nothing, so it is the safe one here.
-  expect(safe.current).toBe(happy);
+  await userEvent.tab();
+  expect(happy).toHaveFocus();
   await userEvent.click(screen.getByRole("button", { name: msg("privacy-no-thanks") }));
   await waitFor(() => expect(api.saveUsageConsent).toHaveBeenCalled());
   const { answers, text } = sent();
@@ -214,8 +234,9 @@ it("asked again after Happy to help, marks it, takes the keyboard to it, and No 
 it("asked again after choosing some, opens on exactly the person's own ticks and records a change", async () => {
   render(<ConsentPane review state={answered(["crashes"])} groups={[...ALL]} onAnswered={vi.fn()} />);
   expect(yours()).toEqual([screen.getByRole("button", { name: msg("privacy-happy-to-help") })]);
-  // Open from the start, the boxes do not take the keyboard from the answer.
+  // Open from the start, the boxes do not take the keyboard from the question.
   for (const box of screen.getAllByRole("checkbox")) expect(box).not.toHaveFocus();
+  expect(region()).toHaveFocus();
   expect(screen.getByRole("checkbox", { name: /Anonymous usage data/ })).not.toBeChecked();
   expect(screen.getByRole("checkbox", { name: /Crash reports/ })).toBeChecked();
   expect(screen.getByRole("checkbox", { name: /Feedback surveys/ })).not.toBeChecked();

@@ -177,7 +177,7 @@ Each command that changes your data belongs to one kind of change, which Setting
 
 | Kind of change | Commands |
 |---|---|
-| Tracking progress | `pursuits patch`, `pursuits propose`, `pursuits save`, `steps add`, `steps done`, `steps edit`, `steps undo` |
+| Tracking progress | `offer notes patch`, `pursuits patch`, `pursuits propose`, `pursuits save`, `steps add`, `steps done`, `steps edit`, `steps undo` |
 | Keeping findings | — |
 | Tuning the radar | `background add-document`, `background set`, `brief patch`, `duplicates decide`, `picks begin`, `picks decide`, `picks finish`, `picks next`, `picks scope patch`, `picks switch`, `radar draft patch`, `radar filters patch`, `radar start` |
 | Controlling collection | `companies follow`, `companies follow-set`, `companies unfollow`, `recipes draft save` |
@@ -247,7 +247,7 @@ roleband tools export --dialect VALUE [options]
 
 ### applications
 
-Applications: the board of stages and the interview calendar.
+Applications by stage, and the interview calendar.
 
 #### `roleband applications board`
 
@@ -280,7 +280,7 @@ roleband applications calendar --end END --start START [options]
 
 ### background
 
-Who the person is: their background, as read and confirmed.
+The person's background.
 
 #### `roleband background add-document`
 
@@ -323,7 +323,7 @@ roleband background set --source VALUE [options]
 
 ### brief
 
-What the person wants from a move, in versions.
+What the person wants from a move.
 
 #### `roleband brief get`
 
@@ -373,7 +373,7 @@ roleband brief patch --if-revision IF_REVISION --reason REASON [options]
 
 ### changes
 
-What changed after a position: postings, stated pay, steps due, source health.
+What changed since a position.
 
 #### `roleband changes list`
 
@@ -393,7 +393,7 @@ roleband changes list [options]
 
 ### companies
 
-Companies: find, follow, unfollow; profiles, facts, share prices.
+Companies to find, follow and read.
 
 #### `roleband companies facts list`
 
@@ -517,7 +517,7 @@ roleband companies unfollow COMPANY [options]
 
 ### context
 
-One opportunity as one hashed packet.
+One opportunity in one packet.
 
 #### `roleband context export`
 
@@ -554,7 +554,7 @@ roleband doctor [options]
 
 ### duplicates
 
-Duplicate postings: pairs worth deciding, and verdicts.
+Duplicate postings to decide.
 
 #### `roleband duplicates decide`
 
@@ -585,7 +585,7 @@ roleband duplicates queue [options]
 
 ### insights
 
-Market figures: open roles, pay by level and country, trends, skills.
+Market figures: roles, pay, trends.
 
 #### `roleband insights compensation`
 
@@ -770,7 +770,19 @@ roleband insights velocity [options]
 
 ### offer
 
-The person's own offer.
+The person's offers.
+
+#### `roleband offer compare`
+
+Read an application's offer against the pay the posting states and the pay estimated for the role, kept apart, with a ref for each figure.
+Operation `offer.compare`. Reads **Offer**, **Progress and notes**, **Postings**, **Market statistics**.
+
+```
+roleband offer compare OPPORTUNITY_ID [options]
+```
+
+- `OPPORTUNITY_ID`: The opportunity whose application holds the offer.
+- `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
 
 #### `roleband offer get`
 
@@ -785,9 +797,24 @@ roleband offer get [options]
 - `--tier VALUE`: The caller's tool tier, which bounds the page of valuations. Default small. One of `small`, `standard`, `full`.
 - `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
 
+#### `roleband offer notes patch`
+
+Replace an application's offer notes against the revision read, citing the figures offer.compare names. The terms stay the person's.
+Operation `offer.notes.patch`. Changes your data under **Tracking progress**; reads **Offer**, **Progress and notes**, **Postings**, **Market statistics**.
+
+```
+roleband offer notes patch OPPORTUNITY_ID --if-revision IF_REVISION --notes NOTES [options]
+```
+
+- `OPPORTUNITY_ID`: The opportunity whose application holds the offer.
+- `--if-revision IF_REVISION` (required): The offer's revision as offer.compare read it. An offer that moved since is not changed.
+- `--notes NOTES` (required): Replaces the offer's negotiation notes; null clears them. Cite a figure by its ref in square brackets, as offer.compare names it: [offer:4821:base].
+- `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
+- `--idempotency-key KEY`: send under this key; a retry under it never writes twice (default: a new one).
+
 ### opportunities
 
-Open roles: search, one posting, its history, similar and duplicates.
+Open roles to search and read.
 
 #### `roleband opportunities duplicates`
 
@@ -902,7 +929,7 @@ roleband opportunities similar OPPORTUNITY_ID [options]
 
 ### picks
 
-Top picks: roles to judge, verdicts, the mode.
+Top picks to judge, and their mode.
 
 #### `roleband picks begin`
 
@@ -1061,7 +1088,7 @@ roleband picks switch [options]
 
 ### pursuits
 
-Saved and pursued roles: stage, priority, notes, next steps.
+Saved and pursued roles.
 
 #### `roleband pursuits document-file`
 
@@ -1172,7 +1199,7 @@ roleband pursuits save OPPORTUNITY_ID [options]
 
 ### radar
 
-Counts of open roles, pursuits and overdue steps; first setup of the radar and its filters.
+Radar counts, first setup and filters.
 
 #### `roleband radar draft patch`
 
@@ -1279,7 +1306,7 @@ roleband radar summary [options]
 
 ### receipts
 
-What a write sent under an idempotency key did.
+What a write sent with a key did.
 
 #### `roleband receipts get`
 
@@ -1296,7 +1323,7 @@ roleband receipts get --key KEY --operation OPERATION [options]
 
 ### recipes
 
-Careers-site listing recipes: the contract, a live preview, drafts.
+Careers-site listing recipes.
 
 #### `roleband recipes contract get`
 
@@ -1334,7 +1361,7 @@ roleband recipes validate [options]
 
 ### sources
 
-One public careers page, fetched.
+One careers page, fetched.
 
 #### `roleband sources inspect`
 
@@ -1351,7 +1378,7 @@ roleband sources inspect --url URL [options]
 
 ### steps
 
-A pursuit's next steps: add, change, tick done, open again.
+A pursuit's next steps.
 
 #### `roleband steps add`
 
@@ -1418,7 +1445,7 @@ roleband steps undo OPPORTUNITY_ID STEP_ID --if-revision IF_REVISION [options]
 
 ### vocabulary
 
-The values a search filter accepts.
+Values a search filter accepts.
 
 #### `roleband vocabulary list`
 
@@ -1714,6 +1741,15 @@ No operation sends a message, applies to a job, contacts anyone, deletes data
 or changes these settings. Every pursuit write appends a `pursuit_events` row
 with actor `agent` in the same transaction, so the person can correct any agent
 write in the dashboard and the event log keeps both versions.
+
+An application's offer is read through `offer.compare`, the comparison the
+Pipeline shows, with a ref for each figure; `offer.notes.patch` replaces its
+negotiation notes against the offer's revision (action group
+`tracking_progress`), and nothing else about the offer. A note cites a figure
+by its ref in square brackets, and one citing a ref the offer does not answer
+is refused. Both need the offer and the pursuits shared; the stated band and
+the estimate are left out while postings or market statistics are not
+([decision 0056](decisions/0056-an-assistant-drafts-offer-notes.md)).
 
 A duplicate verdict (`duplicates.decide`, action group `tuning_radar`) records
 `decided_by` `agent` and the assistant's one-line reason on the pair; a row

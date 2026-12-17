@@ -66,14 +66,6 @@ function WelcomeBody({ page }: { page: RefObject<HTMLElement | null> }) {
   useLayoutEffect(() => {
     page.current?.scrollTo?.({ top: 0 });
   }, [page, asking]);
-  // The question takes the keyboard to its safe answer, as the dialog that
-  // asks an existing install does: Enter on a question that just opened
-  // never shares, unless sharing is the answer already given and Enter keeps
-  // it. The page stays at its top.
-  const safe = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (asking) safe.current?.focus({ preventScroll: true });
-  }, [asking]);
   // Pushed, not replaced: Back from the two ways into setup comes back here
   // rather than leaving RoleBand. This entry is marked first, so coming back
   // to it asks again.
@@ -104,7 +96,6 @@ function WelcomeBody({ page }: { page: RefObject<HTMLElement | null> }) {
             state={readable}
             groups={toAsk}
             review={returning}
-            safeRef={safe}
             onAnswered={(next) => {
               void applySharing(next);
               sharingAnswered(next);
