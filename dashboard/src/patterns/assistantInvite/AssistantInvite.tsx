@@ -71,15 +71,17 @@ function refuseSetup(kind: AccessKind): Promise<AgentAccessState> {
     : api.patchAgentAccess({ groups: { tuning_radar: "off" } });
 }
 
-/** The setup's access switch for a screen, or null while the setup has not
- *  been refused on it. Once shown it stays, on or off, under the name it
- *  first had, so the person can turn it back off where they turned it on.
- *  A screen keeps one for both of its steps, so the switch outlives the step
- *  it appeared on. */
+/** The setup's access switch for a screen, or null until access is read.
+ *  It shows on every visit, on or off, so a person who turned it on still
+ *  finds it after a reload and can turn it off where they turned it on. It
+ *  is "Tuning the radar" when assistant apps may connect and only the
+ *  setup's changes are refused, else Settings › AI's own switch, and it keeps
+ *  the name it first had, so turning it on never renames it. A screen keeps
+ *  one for both of its steps, so the switch outlives the step it appeared on. */
 export function useAccessSwitch(access: AgentAccessState | null): AccessKind | null {
   const [kind, setKind] = useState<AccessKind | null>(null);
-  if (kind === null && access && setupRefused(access)) {
-    const first: AccessKind = access.enabled ? "tuning" : "connect";
+  if (kind === null && access) {
+    const first: AccessKind = access.enabled && setupRefused(access) ? "tuning" : "connect";
     setKind(first);
     return first;
   }

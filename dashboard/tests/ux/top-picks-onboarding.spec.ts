@@ -153,6 +153,10 @@ test.describe("before the setup conversation saves anything", () => {
     await expect(allow).toBeChecked();
     await expect(page.getByText(msg("picks-onboard-access"))).toHaveCount(0);
     expect(await allow.boundingBox()).toEqual(before);
+    // A reload still shows it, on.
+    await page.reload();
+    await expect(allow).toBeChecked();
+    await expect(page.getByText(msg("picks-onboard-access"))).toHaveCount(0);
     const off = page.waitForRequest((request) =>
       request.method() === "PUT" && request.url().endsWith("/api/intelligence/agents"));
     await allow.locator("xpath=..").click();

@@ -268,12 +268,26 @@ describe("TopPicksOnboarding before the conversation saves anything", () => {
     });
   }
 
-  it("shows no switch while access is unknown or on", async () => {
+  it("shows no switch while access is unknown", async () => {
     agentAccess.mockRejectedValue(new Error("engine away"));
     renderOnboarding();
     await settle();
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(copyField(SENTENCE)).toBeVisible();
+  });
+
+  it("shows the switch on when the screen opens with assistant apps already allowed, as after a reload", async () => {
+    setAgentAccess.mockResolvedValue(access({}, false));
+    renderOnboarding();
+    await settle();
+    expect(allowSwitch()).toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: msg("ai-access-dialog-tuning-the-radar") })).toBeNull();
+    expect(screen.queryByText(msg("picks-onboard-access"))).toBeNull();
+    // And it turns them off from here, as Settings does.
+    await userEvent.click(allowSwitch());
+    expect(setAgentAccess).toHaveBeenCalledExactlyOnceWith({ enabled: false, allow_writes: false });
+    expect(allowSwitch()).not.toBeChecked();
+    expect(screen.getByText(msg("picks-onboard-access"))).toBeVisible();
   });
 
   it("offers Terminal as the fallback: the engine's command for the chosen assistant, then setup in it", async () => {
@@ -465,11 +479,11 @@ describe("TopPicksOnboarding while setup goes on in the assistant", () => {
     }
   });
 
-  it("shows no switch while setup runs with its saves allowed", async () => {
+  it("shows the switch on while setup runs with its saves allowed", async () => {
     calling(0);
     renderOnboarding(going("rules"));
     await settle();
-    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(allowSwitch()).toBeChecked();
   });
 });
 
