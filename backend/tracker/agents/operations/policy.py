@@ -9,8 +9,9 @@ Under them, the person chooses per data category who may read it
 (`docs/decisions/0017-agent-access-open-by-default.md`). A category switched
 off is absent, not masked:
 
-- an operation whose primary category (the first it declares) is not shared
-  is refused with `category_disabled`;
+- an operation whose primary category (the first it declares, or the first
+  `required_classes` of them) is not shared is refused with
+  `category_disabled`;
 - an operation leaves out the part of its answer that belongs to any other
   category it declares that is not shared, and refuses an input that would
   select by that part.
@@ -92,7 +93,8 @@ def withheld(descriptor: OperationDescriptor, switches: AgentSwitches) -> frozen
 def availability(descriptor: OperationDescriptor, switches: AgentSwitches) -> Availability:
     if not switches.enabled:
         return Availability("unavailable", "access_disabled")
-    required = descriptor.data_classes if descriptor.every_class_required else descriptor.data_classes[:1]
+    required = descriptor.data_classes if descriptor.every_class_required else descriptor.data_classes[
+        :descriptor.required_classes]
     if any(not shared(switches, category) for category in required):
         return Availability("unavailable", "category_disabled")
     if descriptor.access == "write" and not switches.allow_writes:

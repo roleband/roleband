@@ -284,9 +284,9 @@ def test_the_switches_decide_what_a_real_engine_exports(home, engine, tmp_path):
     }) == 200
     data = _export(home, "--dialect", "anthropic")["data"]
     exported = {entry["operation"] for entry in data["operations"]}
-    assert writes <= exported
     offer_first = {d.id for d in CATALOG if d.data_classes and d.data_classes[0] == "offer"}
-    assert offer_first and not offer_first & exported
+    assert writes - offer_first <= exported
+    assert offer_first & writes and not offer_first & exported
     assert {entry["reason"] for entry in data["not_exported"]} == {"category_disabled"}
 
     # A call built from an exported tool reaches that operation on the engine:

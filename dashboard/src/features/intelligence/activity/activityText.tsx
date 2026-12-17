@@ -54,6 +54,8 @@ import {
   activityStepRole,
   activityUnfollowedCompany,
   activityUpdatedRole,
+  activityDraftedOfferNotes,
+  activityDraftedOfferNotesRole,
   activityValueDraft,
 } from "../../../copy/gen/activity";
 
@@ -190,6 +192,9 @@ export function entryText(entry: ActivityEntry, { plain = false }: { plain?: boo
   }
   if (role && topic === "pursuit.saved") return <Msg of={activitySavedRole} elems={role} />;
   if (role && topic === "pursuit.changed") return <Msg of={activityUpdatedRole} elems={role} />;
+  if (role && topic === "offer.noted") return <Msg of={activityDraftedOfferNotesRole} elems={role} />;
+  // An app that was not shown the posting wrote no role to name.
+  if (topic === "offer.noted") return activityDraftedOfferNotes();
   if (role && topic === "pursuit.step" && typeof subject.action === "string") {
     return <Msg of={activityStepRole} elems={role} args={{ action: subject.action }} />;
   }

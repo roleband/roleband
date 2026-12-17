@@ -1,5 +1,6 @@
 """An offer read against the pay measured for its role: the one comparison
-every reader of it calls (the Pipeline's, through `GET /api/offers`).
+every reader of it calls (the Pipeline's, through `GET /api/offers`, and the
+assistant's, through `offer.compare`).
 
 Two kinds of evidence, never mixed: what the posting states (its band, as Job
 detail reads it) and what the shown source estimates for the role's level,
@@ -19,6 +20,7 @@ Every reference figure carries `ref`, a stable name for it (`job:<id>:stated`,
 
 from __future__ import annotations
 
+import math
 from datetime import date, datetime
 from typing import Any, Literal
 
@@ -195,7 +197,11 @@ def _grant_value(
     if not in_shares:
         # A tested valuation of 0 values the grant at 0, not at its grant price.
         ratio = tested / priced if priced and tested is not None else 1.0
-        return terms.grant * ratio, None, valued
+        value = terms.grant * ratio
+        if not math.isfinite(value):
+            # A grant price so small that the ratio overflows values nothing.
+            return None, "valuation", None
+        return value, None, valued
     if kept is None or tested is None:
         return None, "price" if not terms.company else "valuation", None
     if kept.get("unit") == "per_share":
@@ -204,7 +210,11 @@ def _grant_value(
         pps = tested / kept["share_count"]
     else:
         return None, "share_count", None
-    return terms.grant * _per_share(pps, terms), None, valued
+    value = terms.grant * _per_share(pps, terms)
+    if not math.isfinite(value):
+        # A share count so small that the price per share overflows values nothing.
+        return None, "share_count", None
+    return value, None, valued
 
 
 def offer_figures(terms: OfferTerms, currency: str, valuation: dict | None) -> OfferFigures:

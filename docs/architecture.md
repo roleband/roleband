@@ -1688,7 +1688,10 @@ operation whose first declared data class is not shared is refused as
 and `capabilities` shows it unavailable for that reason. An operation that
 declares `every_class_required` is refused, and shown unavailable, the same way
 while any class it declares is not shared, because each class is in every
-answer it gives (`pursuits.documents`, `pursuits.document_file`). Otherwise an
+answer it gives (`pursuits.documents`, `pursuits.document_file`); one that
+declares `required_classes` is, while any of that many leading classes is not
+shared (`offer.compare` and `offer.notes.patch` need the offer and the pursuit,
+not the posting or the estimate). Otherwise an
 operation leaves out the part of its answer from any other class it declares: its keys are
 absent, never null, and optional in the result schema (a search column leaves
 `columns` and every row). It refuses an input that selects by that part, and
@@ -2041,6 +2044,10 @@ continuation names the packet's hash, and a part of a packet that changed since
 is refused as `revision_conflict`. A company fact's observation time is in the
 manifest, not the packet.
 `backend/tests/test_agent_offer_export_reads.py` holds each read to its route.
+`offer.compare` answers one application's offer through the Pipeline's
+comparison, whole and unpaged, with a ref for each figure; `offer.notes.patch`
+writes its notes ([0056](decisions/0056-an-assistant-drafts-offer-notes.md),
+held by `backend/tests/test_agent_offer_workbench_db.py`).
 
 **Trust boundary.** Mac and ordinary source mode use loopback access control.
 `LoopbackBoundary` (`backend/tracker/api/boundary.py`, outermost) refuses a Host

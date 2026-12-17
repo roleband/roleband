@@ -693,6 +693,36 @@ async def offer_get(
 
 
 @router.get(
+    f"{PREFIX}/offers/{{opportunity_id}}",
+    response_model=Envelope[offer.OfferWorkbench],
+    openapi_extra=operation_route(offer.OFFER_COMPARE),
+)
+async def offer_compare(
+    op: Annotated[OperationContext, Depends(admitted(offer.OFFER_COMPARE))],
+) -> Envelope[Any]:
+    shared = offer.shared_of(op.shares)
+    return op.ok(await offer.offer_compare(op.session, op.input_as(offer.OfferCompareInput), shared))
+
+
+@router.patch(
+    f"{PREFIX}/offers/{{opportunity_id}}/notes",
+    response_model=Envelope[offer.OfferWorkbench],
+    openapi_extra=operation_route(offer.OFFER_NOTES_PATCH),
+)
+async def offer_notes_patch(
+    op: Annotated[OperationContext, Depends(admitted(offer.OFFER_NOTES_PATCH))],
+) -> Envelope[Any]:
+    params = op.input_as(offer.OfferNotesPatchInput)
+    shared = offer.shared_of(op.shares)
+    return await op.write(
+        lambda: offer.patch_offer_notes(op.session, params, shared),
+        on_revision_conflict=offer.reread(params.opportunity_id),
+        shown=partial(offer.shown, shared=shared),
+        described=offer.OfferNotesActivity(params.opportunity_id),
+    )
+
+
+@router.get(
     f"{PREFIX}/applications",
     response_model=Envelope[applications.ApplicationBoard],
     openapi_extra=operation_route(applications.APPLICATIONS_BOARD),

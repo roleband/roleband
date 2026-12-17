@@ -4209,6 +4209,96 @@
     "title": "ChangesPage",
     "type": "object"
    },
+   "CitedFigure": {
+    "additionalProperties": false,
+    "description": "One figure a note can cite by its ref. An offer's figure is the\nperson's, by the year in the offer's currency (the sign-on paid once);\na stated or estimated one is a point of the range it belongs to.",
+    "properties": {
+     "currency": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Currency",
+      "x-text": "code"
+     },
+     "evidence": {
+      "enum": [
+       "offer",
+       "stated",
+       "estimated"
+      ],
+      "title": "Evidence",
+      "type": "string",
+      "x-text": "code"
+     },
+     "figure": {
+      "enum": [
+       "base",
+       "bonus",
+       "equity",
+       "sign_on_year_1",
+       "sign_on_year_2",
+       "total"
+      ],
+      "title": "Figure",
+      "type": "string",
+      "x-text": "code"
+     },
+     "period": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Period",
+      "x-text": "code"
+     },
+     "point": {
+      "anyOf": [
+       {
+        "enum": [
+         "low",
+         "middle",
+         "high"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Point",
+      "x-text": "code"
+     },
+     "ref": {
+      "title": "Ref",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "value": {
+      "title": "Value",
+      "type": "number"
+     }
+    },
+    "required": [
+     "ref",
+     "evidence",
+     "figure",
+     "point",
+     "value",
+     "currency",
+     "period"
+    ],
+    "title": "CitedFigure",
+    "type": "object"
+   },
    "CloudLLMProfileInput": {
     "properties": {
      "api_key": {
@@ -13261,6 +13351,84 @@
      "error"
     ],
     "title": "Envelope[OfferRead]",
+    "type": "object"
+   },
+   "Envelope_OfferWorkbench_": {
+    "additionalProperties": false,
+    "properties": {
+     "contract_version": {
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/OfferWorkbench"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "error": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EnvelopeError"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "meta": {
+      "$ref": "#/components/schemas/EnvelopeMeta"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "operation": {
+      "title": "Operation",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "request_id": {
+      "title": "Request Id",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "warnings": {
+      "items": {
+       "$ref": "#/components/schemas/EnvelopeNotice"
+      },
+      "title": "Warnings",
+      "type": "array"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workspace Id",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "request_id",
+     "workspace_id",
+     "operation",
+     "ok",
+     "data",
+     "meta",
+     "error"
+    ],
+    "title": "Envelope[OfferWorkbench]",
     "type": "object"
    },
    "Envelope_OperationView_": {
@@ -29424,6 +29592,142 @@
      "comparison"
     ],
     "title": "OfferView",
+    "type": "object"
+   },
+   "OfferWorkbench": {
+    "additionalProperties": false,
+    "description": "An application's offer and the pay evidence it is read against. The\nstated band and the estimate are kept apart and never combined; each\nsays in its `status` why it is not compared when it is not. `role` and\n`stated` are absent while the person does not share postings with\nassistants, and `estimated` while they do not share market statistics;\nin the replay of a notes write, also when they did not when the write\nran: a replay answers what that write answered, less what is not shared\nnow.",
+    "properties": {
+     "currency": {
+      "title": "Currency",
+      "type": "string",
+      "x-text": "code"
+     },
+     "estimated": {
+      "$ref": "#/components/schemas/EstimatedEvidence",
+      "title": "Estimated"
+     },
+     "expires_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expires At"
+     },
+     "figures": {
+      "items": {
+       "$ref": "#/components/schemas/CitedFigure"
+      },
+      "title": "Figures",
+      "type": "array"
+     },
+     "notes": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Notes",
+      "x-text": "content"
+     },
+     "offer": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/OfferFigures"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "opportunity_id": {
+      "title": "Opportunity Id",
+      "type": "integer"
+     },
+     "revision": {
+      "minimum": 1.0,
+      "title": "Revision",
+      "type": "integer"
+     },
+     "role": {
+      "$ref": "#/components/schemas/OfferedRole",
+      "title": "Role"
+     },
+     "saved_at": {
+      "format": "date-time",
+      "title": "Saved At",
+      "type": "string"
+     },
+     "start_date": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Start Date"
+     },
+     "stated": {
+      "$ref": "#/components/schemas/StatedEvidence",
+      "title": "Stated"
+     },
+     "terms": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/KeptOfferInputs"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "opportunity_id",
+     "revision",
+     "currency",
+     "terms",
+     "start_date",
+     "expires_at",
+     "notes",
+     "saved_at",
+     "offer",
+     "figures"
+    ],
+    "title": "OfferWorkbench",
+    "type": "object"
+   },
+   "OfferedRole": {
+    "additionalProperties": false,
+    "description": "The role the offer is for, as its posting names it.",
+    "properties": {
+     "company": {
+      "title": "Company",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string",
+      "x-text": "content"
+     }
+    },
+    "required": [
+     "title",
+     "company"
+    ],
+    "title": "OfferedRole",
     "type": "object"
    },
    "OffersResponse": {
@@ -52356,6 +52660,122 @@
      "agent"
     ],
     "x-operation": "offer.get"
+   }
+  },
+  "/api/agent/v1/offers/{opportunity_id}": {
+   "get": {
+    "operationId": "offer_compare_api_agent_v1_offers__opportunity_id__get",
+    "parameters": [
+     {
+      "description": "The opportunity whose application holds the offer.",
+      "in": "path",
+      "name": "opportunity_id",
+      "required": true,
+      "schema": {
+       "minimum": 1,
+       "title": "Opportunity Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Envelope_OfferWorkbench_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Offer Compare",
+    "tags": [
+     "agent"
+    ],
+    "x-operation": "offer.compare"
+   }
+  },
+  "/api/agent/v1/offers/{opportunity_id}/notes": {
+   "patch": {
+    "operationId": "offer_notes_patch_api_agent_v1_offers__opportunity_id__notes_patch",
+    "parameters": [
+     {
+      "description": "The opportunity whose application holds the offer.",
+      "in": "path",
+      "name": "opportunity_id",
+      "required": true,
+      "schema": {
+       "minimum": 1,
+       "title": "Opportunity Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "header",
+      "name": "X-RoleBand-Idempotency-Key",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": false,
+        "properties": {
+         "if_revision": {
+          "description": "The offer's revision as offer.compare read it. An offer that moved since is not changed.",
+          "minimum": 1,
+          "title": "If Revision",
+          "type": "integer"
+         },
+         "notes": {
+          "anyOf": [
+           {
+            "maxLength": 20000,
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "Replaces the offer's negotiation notes; null clears them. Cite a figure by its ref in square brackets, as offer.compare names it: [offer:4821:base].",
+          "title": "Notes",
+          "x-text": "content"
+         }
+        },
+        "required": [
+         "if_revision",
+         "notes"
+        ],
+        "title": "OfferNotesPatchInput",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Envelope_OfferWorkbench_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Offer Notes Patch",
+    "tags": [
+     "agent"
+    ],
+    "x-operation": "offer.notes.patch"
    }
   },
   "/api/agent/v1/operations/{operation}": {

@@ -356,21 +356,23 @@ def _routes() -> dict[str, AgentRoute]:
     "descriptor", [d for d in REGISTERED if d.data_classes], ids=lambda descriptor: descriptor.id,
 )
 async def test_each_operation_is_refused_while_its_primary_category_is_not_shared(api_client, workspace, descriptor):
-    """The switches are read before the input, so any path reaches the refusal."""
-    primary = descriptor.data_classes[0]
-    await _choose(workspace, **{primary: "not_shared"})
+    """The switches are read before the input, so any path reaches the
+    refusal. An operation that needs its first few categories is refused
+    for each of them."""
     route = _routes()[descriptor.id]
     (method,) = route.methods
     path = route.path.replace("{opportunity_id}", str(await _job(workspace, "INTERVIEW"))).replace(
         "{company}", "acme"
     )
+    for primary in descriptor.data_classes[:descriptor.required_classes]:
+        await _choose(workspace, **{primary: "not_shared"})
 
-    response = await api_client.request(method, path, json={} if method != "GET" else None,
-                                        headers={IDEMPOTENCY_KEY_HEADER: KEY})
+        response = await api_client.request(method, path, json={} if method != "GET" else None,
+                                            headers={IDEMPOTENCY_KEY_HEADER: KEY})
 
-    body = response.json()
-    assert body["operation"] == descriptor.id
-    _disabled(response, body, primary)
+        body = response.json()
+        assert body["operation"] == descriptor.id
+        _disabled(response, body, primary)
 
 
 async def test_postings_off_refuses_the_posting_reads(api_client, workspace):
@@ -742,6 +744,18 @@ LEFT_OUT_BY: dict[tuple[str, DataClass], str] = {
         "test_agent_duplicates_db::test_without_shared_pursuits_no_pair_is_the_persons_and_mine_is_refused",
     ("insights.overview", "private_pursuit"):
         "test_agent_categories::test_the_overview_counts_saved_roles_only_while_pursuits_are_shared",
+    ("offer.compare", "private_pursuit"):
+        "test_agent_offer_workbench_db::test_an_offer_or_pursuits_kept_back_refuse_both_and_carry_no_figure",
+    ("offer.compare", "public_posting"):
+        "test_agent_offer_workbench_db::test_postings_kept_back_leave_the_role_and_its_band_out_of_reads_and_replays",
+    ("offer.compare", "market_statistic"):
+        "test_agent_offer_workbench_db::test_estimates_kept_back_leave_the_estimate_out_and_cannot_be_cited",
+    ("offer.notes.patch", "private_pursuit"):
+        "test_agent_offer_workbench_db::test_an_offer_or_pursuits_kept_back_refuse_both_and_carry_no_figure",
+    ("offer.notes.patch", "public_posting"):
+        "test_agent_offer_workbench_db::test_postings_kept_back_leave_the_role_and_its_band_out_of_reads_and_replays",
+    ("offer.notes.patch", "market_statistic"):
+        "test_agent_offer_workbench_db::test_estimates_kept_back_leave_the_estimate_out_and_cannot_be_cited",
     ("opportunities.duplicates", "market_statistic"):
         "test_agent_relation_reads::test_rows_leave_out_the_pursuit_and_estimate_columns_of_a_category_off",
     ("opportunities.duplicates", "private_pursuit"):
