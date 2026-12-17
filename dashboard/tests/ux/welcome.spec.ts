@@ -910,17 +910,26 @@ test("Plus other companies asks one question, follows the list and the rest, the
   expect(saves).toHaveLength(1);
 });
 
-/* Opened from the keyboard, the sharing question takes the keyboard to its
-   safe answer, so Enter on a question that just opened never shares. */
-test("the sharing question, opened by keyboard, puts focus on No thanks", async ({ page }) => {
+/* Opened from the keyboard, the sharing question takes the keyboard itself,
+   not an answer: no answer wears a ring that reads as chosen, Enter on a
+   question that just opened never shares, and the first Tab reaches No thanks. */
+test("the sharing question, opened by keyboard, holds the keyboard itself and Tab reaches No thanks", async ({ page }) => {
   await install(page, FRESH);
   await page.route("/api/usage", (route) => route.request().method() === "GET"
     ? route.fulfill({ json: usageStateFixture("undecided") }) : route.fallback());
   await page.goto("/welcome");
   await page.getByRole("button", { name: "Tune the radar" }).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("region", { name: "Help us improve" }).getByRole("button", { name: "No thanks" })).toBeFocused();
+  const question = page.getByRole("region", { name: "Help us improve" });
+  const no = question.getByRole("button", { name: "No thanks" });
+  await expect(question).toBeFocused();
+  for (const shape of [question, no, question.getByRole("button", { name: "Happy to help" })]) {
+    await expect(shape).toHaveCSS("outline-style", "none");
+  }
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await page.keyboard.press("Tab");
+  await expect(no).toBeFocused();
+  await expect(no).toHaveCSS("outline-style", "solid");
 });
 
 /* Tune the radar pressed before the sharing state has been read waits for the
@@ -945,7 +954,7 @@ for (const read of ["undecided", "failed"] as const) {
       await expect(page).toHaveURL(SETUP_URL);
       return;
     }
-    await expect(page.getByRole("region", { name: "Help us improve" }).getByRole("button", { name: "No thanks" })).toBeFocused();
+    await expect(page.getByRole("region", { name: "Help us improve" })).toBeFocused();
     await expect(page).toHaveURL(/\/welcome$/);
   });
 }
