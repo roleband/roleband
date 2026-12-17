@@ -20,7 +20,11 @@ sign-in.
 - A round and its event are linked per account (`calendar_event_links`), with
   the state both sides last agreed on and the provider's version of the event.
   An event RoleBand writes carries the round's `calendar_uid` as its UID, so a
-  write repeated after a lost answer finds its own event.
+  write repeated after a lost answer finds its own event. Each write is
+  recorded on its link before it is sent, so the calendar reporting it back
+  reads as RoleBand's own write, never as the calendar's change, even when
+  the answer to it was lost; a write carries the event's version it was based
+  on, and a calendar changed since refuses it until the next read.
 - The calendar leads. For a linked event, a moved time re-dates the round and
   a cancelled or deleted event cancels it; when both sides changed since they
   last agreed, the calendar's change stands. Neither moves the role's stage,
@@ -35,7 +39,9 @@ sign-in.
 - RoleBand reads no mail. The person's assistant proposes from the mail it
   reads (`pursuits.propose`), naming the message; the person accepts or
   dismisses each proposal on the role's page. The same message or invite is
-  one proposal, and a dismissed one is never raised again.
+  one proposal, and a dismissed one is never raised again. An invite that
+  moves before the answer moves its proposal; one cancelled before the answer
+  withdraws it.
 - The sync's rules live in the engine (`tracker.agents.calendar_sync`); a
   provider only carries events and writes.
 

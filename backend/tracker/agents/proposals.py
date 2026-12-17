@@ -34,7 +34,7 @@ from tracker.db.models import Pursuit, PursuitInterview, PursuitProposal
 
 ProposalKind = Literal["round_add", "round_date", "round_cancel"]
 ProposalActor = Literal["agent", "calendar"]
-ProposalStatus = Literal["pending", "accepted", "dismissed"]
+ProposalStatus = Literal["pending", "accepted", "dismissed", "withdrawn"]
 
 #: How long a proposal's reason may be: a sentence or two of what the
 #: message or the invite says.
@@ -108,7 +108,7 @@ def _utc(value: datetime | None) -> str | None:
 
 
 class ProposalAnswered(ValueError):
-    """The proposal was accepted or dismissed already."""
+    """The proposal was answered already, or withdrawn."""
 
     def __init__(self, status: str) -> None:
         super().__init__(f"the proposal is {status} already")
@@ -128,8 +128,10 @@ async def propose(
     """The proposal, and whether this call made it. The same message or
     event proposing the same kind of change on the same role answers the
     proposal kept already, whatever its status: one delivered twice is one
-    proposal, and a dismissed one is never raised again. `LookupError` when
-    the role has no pursuit, or the round named is not one of its rounds."""
+    proposal, and a dismissed one is never raised again. A calendar invite
+    that moved before the person answered refreshes the pending proposal it
+    raised. `LookupError` when the role has no pursuit, or the round named is
+    not one of its rounds."""
     await lock_role_writes(session, job_id)
     pursuit = await _pursuit_of(session, job_id)
     if write.interview_id is not None:
@@ -147,6 +149,9 @@ async def propose(
         )
     )
     if kept is not None:
+        if kept.status == "pending" and source == "calendar":
+            kept.fields = write.stored_fields()
+            await session.flush()
         return kept, False
     proposal = PursuitProposal(
         pursuit_id=pursuit.id,
@@ -162,6 +167,33 @@ async def propose(
     session.add(proposal)
     await session.flush()
     return proposal, True
+
+
+async def withdraw(session: AsyncSession, source: RoundSource, source_ref: str) -> int:
+    """Withdraws the pending proposals one calendar invite raised, once the
+    calendar cancelled it before the person answered: there is no round left
+    to accept. Answers how many it withdrew."""
+    pending = (
+        await session.execute(
+            select(PursuitProposal, Pursuit.job_id)
+            .join(Pursuit, Pursuit.id == PursuitProposal.pursuit_id)
+            .where(
+                PursuitProposal.source == source,
+                PursuitProposal.source_ref == source_ref,
+                PursuitProposal.status == "pending",
+            )
+        )
+    ).all()
+    withdrawn = 0
+    for proposal, job_id in pending:
+        await lock_role_writes(session, job_id)
+        await session.refresh(proposal)
+        if proposal.status == "pending":
+            proposal.status = "withdrawn"
+            proposal.resolved_at = datetime.now(UTC)
+            withdrawn += 1
+    await session.flush()
+    return withdrawn
 
 
 async def _proposal_on(session: AsyncSession, job_id: int, proposal_id: int) -> PursuitProposal:

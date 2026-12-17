@@ -175,6 +175,21 @@ async def test_accepting_a_new_round_adds_it_last_and_tells_history_where_it_cam
     assert second.status_code == 409 and second.json()["detail"]["code"] == "proposal-answered"
 
 
+async def test_accepting_a_round_leaves_the_stage_where_the_person_put_it(api_client, db_session, roles):
+    job, _ = roles
+    response = await api_client.put(f"/api/jobs/{job}/pursuit", json={"stage": "applied"})
+    assert response.status_code == 200, response.text
+    _, proposed = await _propose(api_client, job, _new_round(), 1)
+
+    response = await _answer(api_client, job, proposed["data"]["id"], "accept")
+
+    assert response.status_code == 200, response.text
+    stage, rounds = await _pipeline(api_client, job)
+    assert stage == "applied" and [r[0] for r in rounds] == ["Technical"]
+    told = (await _history(api_client, job))[0]
+    assert told["from_stage"] == told["to_stage"] == "applied" and told["interview"]["action"] == "added"
+
+
 async def test_accepting_a_new_date_or_a_cancellation_changes_that_round_in_its_place(api_client, db_session, roles):
     job, _ = roles
     screen = await _interviewing(api_client, job)

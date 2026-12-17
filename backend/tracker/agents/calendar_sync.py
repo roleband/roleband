@@ -18,6 +18,11 @@ the engine reaches itself. The rules live here, the same for every provider:
   instead of making a second. A round first written is one from a day ago
   on; a past round never reaches the calendar for the first time. A round
   cancelled, undated or removed in RoleBand has its event removed.
+- Each write is recorded on its link before it is sent (`pending`), so the
+  calendar reporting it back reads as RoleBand's own write even when the
+  answer to it was lost, and anything else the calendar reports is the
+  calendar's change. A write carries the version it was based on; a calendar
+  that refuses it as stale is read again on the next pass.
 - An event delivered again at the version already seen changes nothing.
 - With `read_others`, an event RoleBand did not write that names exactly one
   role's company becomes a proposal for a new round
@@ -29,16 +34,16 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Literal, Protocol
 from urllib.parse import urlsplit
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tracker.agents.applications import shown_on_board
-from tracker.agents.proposals import ProposalWrite, ProposedRound, propose
+from tracker.agents.proposals import ProposalWrite, ProposedRound, propose, withdraw
 from tracker.agents.pursuits import InterviewUpdate, record_round_change, update_interview
 from tracker.company_discovery import company_names
 from tracker.db.models import (
@@ -86,9 +91,12 @@ class CalendarEvent:
 @dataclass(frozen=True)
 class EventWrite:
     """One write RoleBand asks of a calendar. `put` makes the event, or
-    replaces the one `event_ref` names; `remove` takes that event away.
-    `state` is the round as the write tells it, which `wrote` records as what
-    both sides agree on."""
+    replaces the one `event_ref` names; `remove` takes that event away, by
+    `event_ref` or else by `uid`. `version` is the event's version the write
+    was based on, for a calendar that refuses a write to an event changed
+    since. `state` is the round as the write tells it. `link_id` names the
+    link the write is recorded on; a new event's write has none until
+    `intend` records it."""
 
     action: Literal["put", "remove"]
     interview_id: int | None
@@ -101,6 +109,13 @@ class EventWrite:
     all_day: bool = False
     link: str | None = None
     state: dict[str, object] | None = None
+    version: str | None = None
+    link_id: int | None = None
+
+
+class CalendarConflict(Exception):
+    """The calendar refused a write because the event changed since it was
+    read: the next pass reads that change first."""
 
 
 class CalendarPort(Protocol):
@@ -111,10 +126,12 @@ class CalendarPort(Protocol):
         ...
 
     async def put(self, write: EventWrite) -> tuple[str, str | None]:
-        """Writes the event; answers its ref and its new version."""
+        """Writes the event, finding one RoleBand made by its UID; answers its
+        ref and its new version. `CalendarConflict` when `write.version` is
+        no longer the event's."""
         ...
 
-    async def remove(self, event_ref: str) -> None:
+    async def remove(self, write: EventWrite) -> None:
         """Takes the event away; one already gone is no error."""
         ...
 
@@ -128,6 +145,7 @@ class TakeIn:
     dated: int = 0
     cancelled: int = 0
     proposed: int = 0
+    withdrawn: int = 0
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -146,11 +164,44 @@ def round_state(interview: PursuitInterview) -> dict[str, object]:
     }
 
 
+REMOVED: dict[str, object] = {"removed": True}
+
+
+def _echoes(pending: dict[str, object], event: CalendarEvent) -> bool:
+    """Whether the event is what the pending write asked for."""
+    if pending.get("removed"):
+        return event.cancelled
+    return (
+        not event.cancelled
+        and _iso(event.start) == pending.get("scheduled_at")
+        and event.all_day == pending.get("all_day")
+    )
+
+
 async def _job_of(session: AsyncSession, interview: PursuitInterview) -> int:
     job_id = await session.scalar(select(Pursuit.job_id).where(Pursuit.id == interview.pursuit_id))
     if job_id is None:
         raise LookupError("pursuit not found")
     return job_id
+
+
+async def _link_of(session: AsyncSession, account: CalendarAccount, event: CalendarEvent) -> CalendarEventLink | None:
+    """The event's link: by its ref, or by the UID RoleBand gave an event
+    whose first write was never answered."""
+    link = await session.scalar(
+        select(CalendarEventLink).where(
+            CalendarEventLink.account_id == account.id, CalendarEventLink.event_ref == event.event_ref
+        )
+    )
+    if link is None and event.uid:
+        link = await session.scalar(
+            select(CalendarEventLink).where(
+                CalendarEventLink.account_id == account.id, CalendarEventLink.uid == event.uid
+            )
+        )
+        if link is not None:
+            link.event_ref = event.event_ref
+    return link
 
 
 async def take_in(
@@ -164,33 +215,39 @@ async def take_in(
     names: dict[str, str] | None = None
     for event in events:
         done.seen += 1
-        link = await session.scalar(
-            select(CalendarEventLink).where(
-                CalendarEventLink.account_id == account.id, CalendarEventLink.event_ref == event.event_ref
-            )
-        )
-        if link is None and event.uid and not event.cancelled:
-            link = await _found_own(session, account, event)
+        link = await _link_of(session, account, event)
         if link is None:
-            if account.read_others and not event.cancelled:
+            if event.cancelled:
+                done.withdrawn += await withdraw(session, "calendar", invite_ref(account, event.event_ref))
+            elif account.read_others:
                 if names is None:
                     names = await display_names(session)
                 done.proposed += await _propose_invite(session, account, event, now=now, names=names)
             continue
+        link.seen_at = now
+        if link.pending is not None:
+            if _echoes(link.pending, event):
+                done.repeated += 1
+                if link.pending.get("removed"):
+                    await session.delete(link)
+                else:
+                    link.synced = dict(link.pending)
+                    link.pending = None
+                    link.version = event.version
+                continue
+            # The calendar holds something other than what was sent: its own
+            # change stands, and the write is worked out again from it.
+            link.pending = None
         if event.version is not None and event.version == link.version:
-            link.seen_at = now
             done.repeated += 1
             continue
         link.version = event.version
-        link.seen_at = now
         interview = None if link.interview_id is None else await session.get(PursuitInterview, link.interview_id)
         if interview is None:
             continue
         synced = dict(link.synced)
         if event.cancelled:
-            # An undated round's event goes because RoleBand removed it, not
-            # because the round was called off.
-            if not synced.get("cancelled") and interview.scheduled_at is not None:
+            if not synced.get("cancelled"):
                 if interview.outcome != "cancelled":
                     await update_interview(
                         session, await _job_of(session, interview), interview.id, InterviewUpdate(outcome="cancelled")
@@ -217,30 +274,6 @@ async def take_in(
     return done
 
 
-async def _found_own(session: AsyncSession, account: CalendarAccount, event: CalendarEvent) -> CalendarEventLink | None:
-    """The link for an event RoleBand wrote whose write was never recorded
-    (the answer to it was lost): its UID names the round. Never for a
-    cancelled event: that is RoleBand's own removal coming back."""
-    interview = await session.scalar(select(PursuitInterview).where(PursuitInterview.calendar_uid == event.uid))
-    if interview is None:
-        return None
-    link = await session.scalar(
-        select(CalendarEventLink).where(
-            CalendarEventLink.account_id == account.id, CalendarEventLink.interview_id == interview.id
-        )
-    )
-    if link is None:
-        link = CalendarEventLink(
-            account_id=account.id, interview_id=interview.id, event_ref=event.event_ref, owned=True,
-            version=None, synced=round_state(interview),
-        )
-        session.add(link)
-    else:
-        link.event_ref = event.event_ref
-    await session.flush()
-    return link
-
-
 def invite_ref(account: CalendarAccount, event_ref: str) -> str:
     """A proposal's `source_ref` for an event: the event within its account."""
     return f"{account.id}/{event_ref}"
@@ -257,6 +290,18 @@ def _domain_labels(address: str | None) -> set[str]:
         return set()
     host = address.rsplit("@", 1)[1].lower().strip(".")
     return set(host.split(".")[:-1])
+
+
+def _web_link(link: str | None) -> str | None:
+    """The event's meeting link when it is a web address; a link that does not
+    parse is left out rather than holding up the invite."""
+    if not link:
+        return None
+    try:
+        scheme = urlsplit(link).scheme
+    except ValueError:
+        return None
+    return link if scheme in {"http", "https"} else None
 
 
 def _named(company: str, names: tuple[str, ...], title_words: set[str], title: str, domains: set[str]) -> bool:
@@ -302,12 +347,13 @@ async def _propose_invite(
         return 0
     job_id = matches.pop()
     label = event.title.strip()[:120] or "Interview"
-    link = event.link if event.link and urlsplit(event.link).scheme in {"http", "https"} else None
     _, made = await propose(
         session, job_id,
         ProposalWrite(
             kind="round_add",
-            round=ProposedRound(label=label, scheduled_at=event.start, all_day=event.all_day, link=link),
+            round=ProposedRound(
+                label=label, scheduled_at=event.start, all_day=event.all_day, link=_web_link(event.link)
+            ),
             source_ref=invite_ref(account, event.event_ref),
         ),
         actor="calendar", source="calendar",
@@ -342,15 +388,17 @@ async def follow_accepted(session: AsyncSession, proposal: PursuitProposal, inte
     await session.flush()
 
 
-def _write_for(interview: PursuitInterview, job: Job, company: str, event_ref: str | None) -> EventWrite:
+def _write_for(
+    interview: PursuitInterview, job: Job, company: str, link: CalendarEventLink | None
+) -> EventWrite:
     assert interview.scheduled_at is not None
     start = interview.scheduled_at
     end = start + (timedelta(days=1) if interview.all_day else ROUND_LENGTH)
     return EventWrite(
         action="put",
         interview_id=interview.id,
-        event_ref=event_ref,
-        uid=interview.calendar_uid,
+        event_ref=None if link is None else link.event_ref,
+        uid=interview.calendar_uid if link is None or link.uid is None else link.uid,
         title=f"{interview.label} · {company}",
         description=job.title,
         start=start,
@@ -358,6 +406,15 @@ def _write_for(interview: PursuitInterview, job: Job, company: str, event_ref: s
         all_day=interview.all_day,
         link=interview.link,
         state=round_state(interview),
+        version=None if link is None else link.version,
+        link_id=None if link is None else link.id,
+    )
+
+
+def _removal(link: CalendarEventLink) -> EventWrite:
+    return EventWrite(
+        action="remove", interview_id=link.interview_id, event_ref=link.event_ref, uid=link.uid,
+        version=link.version, link_id=link.id,
     )
 
 
@@ -368,13 +425,17 @@ async def to_write(session: AsyncSession, account: CalendarAccount, *, now: date
         (await session.scalars(select(CalendarEventLink).where(CalendarEventLink.account_id == account.id))).all()
     )
     by_round = {link.interview_id: link for link in links if link.interview_id is not None}
+    first_writes = and_(
+        PursuitInterview.scheduled_at >= now - FIRST_WRITE_FROM,
+        or_(PursuitInterview.outcome.is_(None), PursuitInterview.outcome != "cancelled"),
+    )
     rows = (
         await session.execute(
             select(PursuitInterview, Job)
             .join(Pursuit, Pursuit.id == PursuitInterview.pursuit_id)
             .join(Job, Job.id == Pursuit.job_id)
             .where(shown_on_board())
-            .where(or_(PursuitInterview.id.in_(list(by_round)), PursuitInterview.scheduled_at.is_not(None)))
+            .where(or_(PursuitInterview.id.in_(list(by_round)), first_writes))
             .order_by(PursuitInterview.id)
         )
     ).all()
@@ -386,52 +447,67 @@ async def to_write(session: AsyncSession, account: CalendarAccount, *, now: date
         link = by_round.get(interview.id)
         live = interview.scheduled_at is not None and interview.outcome != "cancelled"
         if link is None:
-            if live and interview.scheduled_at is not None and interview.scheduled_at >= now - FIRST_WRITE_FROM:
+            if live:
                 writes.append(_write_for(interview, job, name(job.company), None))
         elif link.owned:
             if not live:
-                writes.append(EventWrite(action="remove", interview_id=interview.id, event_ref=link.event_ref))
+                writes.append(_removal(link))
             elif round_state(interview) != link.synced:
-                writes.append(_write_for(interview, job, name(job.company), link.event_ref))
+                writes.append(_write_for(interview, job, name(job.company), link))
     for link in links:
         if link.owned and (link.interview_id is None or link.interview_id not in shown):
-            writes.append(EventWrite(action="remove", interview_id=link.interview_id, event_ref=link.event_ref))
+            writes.append(_removal(link))
     return writes
+
+
+async def intend(session: AsyncSession, account: CalendarAccount, write: EventWrite) -> EventWrite | None:
+    """Records a write on its link before it is sent, and answers it naming
+    that link; a new event's link is made here. None when the link went
+    since the write was worked out. Commit-free."""
+    pending = REMOVED if write.action == "remove" else dict(write.state or {})
+    if write.link_id is None:
+        link = CalendarEventLink(
+            account_id=account.id, interview_id=write.interview_id, uid=write.uid, owned=True, event_ref=None,
+            synced={}, pending=pending,
+        )
+        session.add(link)
+        await session.flush()
+        return replace(write, link_id=link.id)
+    kept = await session.get(CalendarEventLink, write.link_id)
+    if kept is None:
+        return None
+    kept.pending = pending
+    await session.flush()
+    return write
 
 
 async def wrote(
     session: AsyncSession, account: CalendarAccount, write: EventWrite, *, event_ref: str | None,
     version: str | None, now: datetime | None = None,
 ) -> None:
-    """Records a write the calendar made: a put links the round to its event
-    at the state it wrote, a removal drops the link. Commit-free."""
+    """Records the calendar's answer to a write: a put links the round to its
+    event at the state it wrote, a removal drops the link. Commit-free."""
     now = now or datetime.now(UTC)
+    link = None if write.link_id is None else await session.get(CalendarEventLink, write.link_id)
+    if link is None or link.account_id != account.id:
+        return
     if write.action == "remove":
-        link = await session.scalar(
-            select(CalendarEventLink).where(
-                CalendarEventLink.account_id == account.id, CalendarEventLink.event_ref == write.event_ref
-            )
-        )
-        if link is not None:
-            await session.delete(link)
-            await session.flush()
+        await session.delete(link)
+        await session.flush()
         return
     if event_ref is None or write.state is None:
         raise ValueError("a put is recorded with the event it wrote")
-    link = await session.scalar(
-        select(CalendarEventLink).where(
-            CalendarEventLink.account_id == account.id,
-            or_(CalendarEventLink.event_ref == event_ref, CalendarEventLink.interview_id == write.interview_id),
-        )
-    )
-    if link is None:
-        link = CalendarEventLink(account_id=account.id, interview_id=write.interview_id, owned=True)
-        session.add(link)
     link.event_ref = event_ref
     link.version = version
     link.synced = dict(write.state)
+    link.pending = None
     link.seen_at = now
     await session.flush()
+
+
+async def _connected(session: AsyncSession, account_id: int, *, lock: bool = False) -> CalendarAccount | None:
+    account = await session.get(CalendarAccount, account_id, with_for_update=lock, populate_existing=True)
+    return account if account is not None and account.state == "connected" else None
 
 
 async def sync_account(
@@ -441,28 +517,41 @@ async def sync_account(
     changes, then write RoleBand's. Each step commits on its own, so no
     transaction is held open across a call to the provider, and a pass cut
     short keeps what it finished: the next pass reads from the cursor kept
-    and writes what is still not agreed."""
+    and writes what is still not agreed. A pass stops at the first step that
+    finds the account no longer connected, and takes nothing in when another
+    pass moved the cursor while it read."""
     async with sessions() as session:
-        account = await session.get(CalendarAccount, account_id)
-        if account is None or account.state != "connected":
+        account = await _connected(session, account_id)
+        if account is None:
             return TakeIn()
         cursor = account.cursor
     events, after = await port.changes(cursor)
     async with sessions() as session, session.begin():
-        account = await session.get(CalendarAccount, account_id)
-        if account is None:
+        account = await _connected(session, account_id, lock=True)
+        if account is None or account.cursor != cursor:
             return TakeIn()
         done = await take_in(session, account, events, cursor=after, now=now)
         writes = await to_write(session, account, now=now)
-    for write in writes:
-        if write.action == "put":
-            event_ref, version = await port.put(write)
-        else:
-            assert write.event_ref is not None
-            await port.remove(write.event_ref)
-            event_ref, version = write.event_ref, None
+    for planned in writes:
         async with sessions() as session, session.begin():
-            account = await session.get(CalendarAccount, account_id)
+            account = await _connected(session, account_id)
+            if account is None:
+                break
+            write = await intend(session, account, planned)
+        if write is None:
+            continue
+        event_ref: str | None
+        version: str | None
+        try:
+            if write.action == "put":
+                event_ref, version = await port.put(write)
+            else:
+                await port.remove(write)
+                event_ref, version = write.event_ref, None
+        except CalendarConflict:
+            continue
+        async with sessions() as session, session.begin():
+            account = await _connected(session, account_id)
             if account is None:
                 break
             await wrote(session, account, write, event_ref=event_ref, version=version, now=now)

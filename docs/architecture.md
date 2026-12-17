@@ -1918,13 +1918,15 @@ new round, a new date or a cancellation, from a recruiter's mail the person's
 assistant read (`pursuits.propose`, naming the message) or from an invite in a
 connected calendar. Accepting writes the round as the person's own change and
 tells it in History with the proposal's source; no proposal moves a stage, and
-the same message or invite is one proposal whatever its answer
+the same message or invite is one proposal whatever its answer, and an
+invite cancelled before the answer withdraws its proposal
 (`tracker/agents/proposals.py`). Connected calendars (`calendar_accounts`)
 follow the rounds both ways under one set of rules, whatever the provider
 (`tracker/agents/calendar_sync.py`): each round's event is linked per account
 (`calendar_event_links`) with the state both sides last agreed on, the
 calendar leads for a linked event, and RoleBand writes its dated, live rounds
-by their `calendar_uid`
+by their `calendar_uid`, recording each write on its link before sending it so
+a lost answer never reads as the calendar's change
 ([0057](decisions/0057-an-interview-follows-the-persons-calendar.md)).
 `backend/tests/test_calendar_proposals_db.py` and
 `backend/tests/test_calendar_sync_db.py` hold both, the second against a

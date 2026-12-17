@@ -94,8 +94,11 @@ class ProposalItem(BaseModel):
     interview_id: int | None
     fields: dict[str, Any] = Field(description="What it proposes: the new round's fields, or the round's new date.")
     reason: str | None = Field(json_schema_extra=_CONTENT)
-    status: Literal["pending", "accepted", "dismissed"] = Field(
-        json_schema_extra=_CODE, description="pending until the person accepts or dismisses it on the role's page."
+    status: Literal["pending", "accepted", "dismissed", "withdrawn"] = Field(
+        json_schema_extra=_CODE, description=(
+            "pending until the person accepts or dismisses it on the role's page; withdrawn when the "
+            "calendar invite it came from was cancelled first."
+        ),
     )
     created: bool = Field(description="false when this message had proposed this already.")
     created_at: datetime

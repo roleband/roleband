@@ -35,7 +35,7 @@ def upgrade() -> None:
         sa.CheckConstraint("(kind = 'round_add') = (interview_id IS NULL)", name="ck_pursuit_proposal_round"),
         sa.CheckConstraint("actor IN ('agent','calendar')", name="ck_pursuit_proposal_actor"),
         sa.CheckConstraint("source IN ('mail','calendar')", name="ck_pursuit_proposal_source"),
-        sa.CheckConstraint("status IN ('pending','accepted','dismissed')", name="ck_pursuit_proposal_status"),
+        sa.CheckConstraint("status IN ('pending','accepted','dismissed','withdrawn')", name="ck_pursuit_proposal_status"),
         sa.CheckConstraint("(status = 'pending') = (resolved_at IS NULL)", name="ck_pursuit_proposal_resolved"),
         sa.CheckConstraint("jsonb_typeof(fields) = 'object'", name="ck_pursuit_proposal_fields"),
         sa.UniqueConstraint("pursuit_id", "source", "source_ref", "kind", name="uq_pursuit_proposal_source"),
@@ -73,13 +73,20 @@ def upgrade() -> None:
         sa.Column(
             "interview_id", sa.Integer(), sa.ForeignKey("pursuit_interviews.id", ondelete="SET NULL"), nullable=True
         ),
-        sa.Column("event_ref", sa.String(512), nullable=False),
+        sa.Column("event_ref", sa.String(512), nullable=True),
+        sa.Column("uid", sa.String(255), nullable=True),
         sa.Column("owned", sa.Boolean(), nullable=False),
         sa.Column("version", sa.String(255), nullable=True),
         sa.Column("synced", postgresql.JSONB(), nullable=False),
+        sa.Column("pending", postgresql.JSONB(), nullable=True),
         sa.Column("seen_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.CheckConstraint("jsonb_typeof(synced) = 'object'", name="ck_calendar_event_link_synced"),
+        sa.CheckConstraint(
+            "pending IS NULL OR jsonb_typeof(pending) = 'object'", name="ck_calendar_event_link_pending"
+        ),
+        sa.CheckConstraint("event_ref IS NOT NULL OR pending IS NOT NULL", name="ck_calendar_event_link_event"),
         sa.UniqueConstraint("account_id", "event_ref", name="uq_calendar_event_link_event"),
+        sa.UniqueConstraint("account_id", "uid", name="uq_calendar_event_link_uid"),
         sa.UniqueConstraint("account_id", "interview_id", name="uq_calendar_event_link_round"),
     )
     op.create_index("ix_calendar_event_links_account_id", "calendar_event_links", ["account_id"])

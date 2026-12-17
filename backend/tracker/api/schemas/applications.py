@@ -189,7 +189,7 @@ class ApplicationProposal(Built):
     reason: str | None = Field(json_schema_extra=text("content"))
     actor: Literal["agent", "calendar"]
     source: Literal["mail", "calendar"]
-    status: Literal["pending", "accepted", "dismissed"]
+    status: Literal["pending", "accepted", "dismissed", "withdrawn"]
     created_at: datetime
     resolved_at: datetime | None
 

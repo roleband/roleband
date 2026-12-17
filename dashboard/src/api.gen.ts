@@ -5780,7 +5780,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "pending" | "accepted" | "dismissed";
+            status: "pending" | "accepted" | "dismissed" | "withdrawn";
         };
         /**
          * ApplicationProposalResponse
@@ -16483,10 +16483,10 @@ export interface components {
             reason: string | null;
             /**
              * Status
-             * @description pending until the person accepts or dismisses it on the role's page.
+             * @description pending until the person accepts or dismisses it on the role's page; withdrawn when the calendar invite it came from was cancelled first.
              * @enum {string}
              */
-            status: "pending" | "accepted" | "dismissed";
+            status: "pending" | "accepted" | "dismissed" | "withdrawn";
         };
         /** ProviderAnswer */
         ProviderAnswer: {

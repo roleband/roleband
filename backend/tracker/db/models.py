@@ -1818,7 +1818,7 @@ class PursuitProposal(Base):
         CheckConstraint("(kind = 'round_add') = (interview_id IS NULL)", name="ck_pursuit_proposal_round"),
         CheckConstraint("actor IN ('agent','calendar')", name="ck_pursuit_proposal_actor"),
         CheckConstraint("source IN ('mail','calendar')", name="ck_pursuit_proposal_source"),
-        CheckConstraint("status IN ('pending','accepted','dismissed')", name="ck_pursuit_proposal_status"),
+        CheckConstraint("status IN ('pending','accepted','dismissed','withdrawn')", name="ck_pursuit_proposal_status"),
         CheckConstraint("(status = 'pending') = (resolved_at IS NULL)", name="ck_pursuit_proposal_resolved"),
         CheckConstraint("jsonb_typeof(fields) = 'object'", name="ck_pursuit_proposal_fields"),
         UniqueConstraint("pursuit_id", "source", "source_ref", "kind", name="uq_pursuit_proposal_source"),
@@ -1867,7 +1867,14 @@ class CalendarEventLink(Base):
     change since reads apart from the other's. `version` is the provider's
     version of the event at that moment; an event delivered again at the same
     version changes nothing. A round removed from RoleBand leaves its link
-    with no round until the sync removes the event."""
+    with no round until the sync removes the event.
+
+    `pending` is a write RoleBand sent and the calendar has not acknowledged:
+    the round as the write told it, or `{"removed": true}`. It is recorded
+    before the call, so an answer lost on the way back still leaves the write
+    recognisable when the calendar reports it, by `event_ref` or by `uid` (the
+    UID RoleBand gave an event it made). A link whose first write is still
+    unanswered has no `event_ref` yet."""
 
     __tablename__ = "calendar_event_links"
     __mapper_args__ = {"eager_defaults": True}
@@ -1877,15 +1884,22 @@ class CalendarEventLink(Base):
     interview_id: Mapped[int | None] = mapped_column(
         ForeignKey("pursuit_interviews.id", ondelete="SET NULL"), nullable=True, index=True
     )
-    event_ref: Mapped[str] = mapped_column(String(512))
+    event_ref: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    uid: Mapped[str | None] = mapped_column(String(255), nullable=True)
     owned: Mapped[bool] = mapped_column(Boolean)
     version: Mapped[str | None] = mapped_column(String(255), nullable=True)
     synced: Mapped[dict] = mapped_column(JSONB)
+    pending: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
     seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (
         CheckConstraint("jsonb_typeof(synced) = 'object'", name="ck_calendar_event_link_synced"),
+        CheckConstraint(
+            "pending IS NULL OR jsonb_typeof(pending) = 'object'", name="ck_calendar_event_link_pending"
+        ),
+        CheckConstraint("event_ref IS NOT NULL OR pending IS NOT NULL", name="ck_calendar_event_link_event"),
         UniqueConstraint("account_id", "event_ref", name="uq_calendar_event_link_event"),
+        UniqueConstraint("account_id", "uid", name="uq_calendar_event_link_uid"),
         UniqueConstraint("account_id", "interview_id", name="uq_calendar_event_link_round"),
     )
 
