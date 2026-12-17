@@ -429,16 +429,19 @@ def cited_figures(opportunity_id: int, offer: OfferFigures | None, sign_on: list
                         value=value, currency=offer.currency, period=None if name.startswith("sign_on") else "year")
             for name, value in own if value is not None
         ]
-    if (stated is not None and stated.ref is not None and stated.measure is not None
-            and stated.basis is not None and stated.period not in (None, "unclear")):
-        # A stated band's point names its basis and carries its period; a band
-        # the posting does not say is base or total, or what it is paid per,
-        # has nothing to cite it as.
+    if stated is not None and stated.ref is not None and stated.period is not None and _citable(stated):
         figures += _measured(stated.ref, "stated", stated.measure, stated.currency, stated.period)
     if estimated is not None and estimated.ref is not None:
         figures += _measured(estimated.ref, "estimated", estimated.base, estimated.currency, "year")
         figures += _measured(estimated.ref, "estimated", estimated.total, estimated.currency, "year")
     return figures
+
+
+def _citable(stated: StatedEvidence) -> bool:
+    """A stated band's point names its basis and carries its period; a band
+    the posting does not say is base or total, or what it is paid per, has
+    nothing to cite it as."""
+    return stated.measure is not None and stated.basis is not None and stated.period not in (None, "unclear")
 
 
 async def _application(session: AsyncSession, opportunity_id: int) -> tuple[Pursuit, Job]:
@@ -448,10 +451,14 @@ async def _application(session: AsyncSession, opportunity_id: int) -> tuple[Purs
         )
     ).first()
     if found is None:
-        raise OperationError(
-            "not_found", "There is no pursuit for this opportunity.", details={"opportunity_id": opportunity_id},
-        )
+        raise _no_pursuit(opportunity_id)
     return found[0], found[1]
+
+
+def _no_pursuit(opportunity_id: int) -> OperationError:
+    return OperationError(
+        "not_found", "There is no pursuit for this opportunity.", details={"opportunity_id": opportunity_id},
+    )
 
 
 async def workbench_of(session: AsyncSession, offer: PursuitOffer, job: Job, shared: Shared) -> OfferWorkbench:
@@ -461,6 +468,8 @@ async def workbench_of(session: AsyncSession, offer: PursuitOffer, job: Job, sha
     terms = readable_terms(offer.terms)
     kept = None if terms is None else KeptOfferInputs.model_validate(terms.model_dump(mode="json"))
     stated = comparison.stated if shared.postings else None
+    if stated is not None and not _citable(stated):
+        stated = stated.model_copy(update={"ref": None})
     estimated = comparison.estimated if shared.estimates else None
     sign_on: list[float | None] = list(terms.sign_on) if terms is not None else [None, None]
     parts: dict[str, Any] = {}
@@ -485,7 +494,11 @@ async def workbench_of(session: AsyncSession, offer: PursuitOffer, job: Job, sha
 
 async def offer_compare(session: AsyncSession, params: OfferCompareInput, shared: Shared) -> OfferWorkbench:
     _, job = await _application(session, params.opportunity_id)
-    offer = await read_application_offer(session, params.opportunity_id)
+    try:
+        offer = await read_application_offer(session, params.opportunity_id)
+    except LookupError as gone:
+        # The pursuit was removed between the two reads.
+        raise _no_pursuit(params.opportunity_id) from gone
     if offer is None:
         raise _no_offer(params.opportunity_id)
     return await workbench_of(session, offer, job, shared)

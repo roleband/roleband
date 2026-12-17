@@ -138,6 +138,29 @@ describe("ActivityScreen: the list", () => {
     expect(within(changed).getByText("Ask for the posted top").closest("s")).toBeNull();
   });
 
+  it("says an app drafted offer notes without naming a role it was not shown", async () => {
+    const noted = entry({
+      id: 4,
+      operation: "offer.notes.patch",
+      kind: "change",
+      categories: ["offer", "private_pursuit"],
+      action_group: "tracking_progress",
+      summary: "stored sentence the screen never shows",
+      subject: { topic: "offer.noted" },
+      changes: [{ field: "notes", before: null, after: "Ask for the posted top" }],
+    });
+    vi.mocked(api.agentActivity).mockResolvedValue(page({ items: [noted] }));
+    renderScreen();
+    await screen.findAllByText(msg("activity-drafted-offer-notes"));
+
+    const [row] = rows();
+    expect(row).toHaveTextContent(msg("activity-drafted-offer-notes"));
+    expect(within(inspector()).getByRole("heading", { level: 2 })).toHaveTextContent(
+      msg("activity-drafted-offer-notes"),
+    );
+    expect(row).not.toHaveTextContent("stored sentence the screen never shows");
+  });
+
   it("groups the entries under one heading per day, newest first", async () => {
     renderScreen();
     await screen.findByText(ASKED_OFFER);

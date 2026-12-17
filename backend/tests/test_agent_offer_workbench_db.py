@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from tests.factories import add_pursuit, make_job
 from tracker.agents.config import AgentAccessConfig, set_agent_access
+from tracker.agents.operations import offer as operation
 from tracker.agents.operations.offer import OFFER_NOTES_PATCH
 from tracker.agents.operations.workspace import ensure_workspace_id
 from tracker.api.agent_operations import IDEMPOTENCY_KEY_HEADER, PREFIX
@@ -177,6 +178,7 @@ async def test_a_band_the_posting_does_not_call_base_or_total_has_no_ref(api_cli
     status, body = await _compare(api_client, unclear.id)
     assert status == 200, body
     assert body["data"]["stated"]["status"] == "basis_unclear"
+    assert body["data"]["stated"]["ref"] is None
     assert all(figure["evidence"] != "stated" for figure in body["data"]["figures"])
     status, refused = await _notes(api_client, unclear.id, {
         "if_revision": body["data"]["revision"], "notes": f"Under the band [job:{unclear.id}:stated:base:high]",
@@ -205,6 +207,7 @@ async def test_a_band_paid_per_an_unclear_period_has_no_ref(api_client, roles, d
     # The band is still there to read, with why it is not compared.
     assert body["data"]["stated"]["status"] == "period_differs"
     assert body["data"]["stated"]["measure"]["high"] == 220_000
+    assert body["data"]["stated"]["ref"] is None
     assert all(figure["evidence"] != "stated" for figure in body["data"]["figures"])
 
 
@@ -216,6 +219,24 @@ async def test_an_application_with_no_offer_or_a_role_with_no_pursuit_is_not_fou
     db_session.add(stray)
     await db_session.commit()
     status, body = await _compare(api_client, stray.id)
+    assert (status, body["error"]["code"]) == (404, "not_found")
+
+
+async def test_a_pursuit_removed_while_the_offer_is_read_is_not_found(
+    api_client, roles, db_session, monkeypatch
+):
+    read = operation.read_application_offer
+    job = roles["initech"]
+
+    async def removed_first(session, opportunity_id):
+        # The role is dropped from the Pipeline after the pursuit was found.
+        pursuit = (await session.execute(select(Pursuit).where(Pursuit.job_id == opportunity_id))).scalar_one()
+        await session.delete(pursuit)
+        await session.flush()
+        return await read(session, opportunity_id)
+
+    monkeypatch.setattr(operation, "read_application_offer", removed_first)
+    status, body = await _compare(api_client, job)
     assert (status, body["error"]["code"]) == (404, "not_found")
 
 
