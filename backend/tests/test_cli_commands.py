@@ -597,6 +597,30 @@ def test_a_page_says_its_order(sort, order, label):
     assert out.getvalue() == f"0 of 0, {label}\n"
 
 
+@pytest.mark.parametrize("unavailable", [
+    {"writes_disabled": ["pursuits.patch"], "category_disabled": ["offer.get"]},
+    # An older engine of the same contract names each id with its reason.
+    {"pursuits.patch": "writes_disabled", "offer.get": "category_disabled"},
+])
+def test_the_human_index_marks_each_operation_the_engine_turns_off(unavailable):
+    from io import StringIO
+
+    from tracker.cli.render import write_human
+
+    data = {
+        "contract_version": "1.0", "metadata_source": "engine", "view": "summary",
+        "resources": {
+            "offer": {"summary": "The person's offers.", "operations": ["offer.get"]},
+            "pursuits": {"summary": "Saved and pursued roles.", "operations": ["pursuits.get", "pursuits.patch"]},
+        },
+        "effects": {"state_write": ["pursuits.patch"]}, "unavailable": unavailable,
+    }
+    out = StringIO()
+    write_human({"ok": True, "operation": "capabilities", "data": data, "meta": {}}, out, StringIO())
+    states = {line.split()[0]: line.split()[1] for line in out.getvalue().splitlines() if line.startswith("    ")}
+    assert states == {"offer.get": "unavailable", "pursuits.get": "available", "pursuits.patch": "unavailable"}
+
+
 def test_a_path_argument_and_a_posted_read_reach_a_real_engine(home, seeded_engine, tmp_path):
     """The two other shapes a route takes: a field in the path, and a read whose input is a body."""
     home.contexts(current="dev", dev={"url": seeded_engine.url})
