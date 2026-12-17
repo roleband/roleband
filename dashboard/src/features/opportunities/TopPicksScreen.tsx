@@ -272,7 +272,7 @@ function TopPicksList({ picks, rootRef, onPicksChange }: {
             {isDirect && list!.items.length > 0 && (
               <h2 className="search-section-head">{radarExactHead({ count: list!.items.length })}</h2>
             )}
-            <JobList sortControl={{ sort: filters.sort, order: filters.order, onSort }}>
+            <JobList sortControl={{ sort: filters.sort, order: filters.order, onSort }} stale={listStale}>
               {withSeams(list!.items, "items")}
             </JobList>
             {isDirect && relatedTotal > 0 && !expanded && (
@@ -285,7 +285,7 @@ function TopPicksList({ picks, rootRef, onPicksChange }: {
             {expanded && (
               <>
                 <h2 className="search-section-head">{radarOtherHead({ count: relatedTotal })}</h2>
-                <JobList>{withSeams(list!.related_items ?? [], "related_items")}</JobList>
+                <JobList stale={listStale}>{withSeams(list!.related_items ?? [], "related_items")}</JobList>
               </>
             )}
             <Pager total={pageableTotal} pageSize={filters.limit} offset={filters.offset}

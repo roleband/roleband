@@ -12,7 +12,9 @@ import { motionOff, motionTokens, overlaps, play, translationOf, visibleFrame, z
  * two reads (the page clamping to a shorter list) moves nothing. A row still
  * gliding from the answer before starts from where it is drawn, not where it
  * rested. Under reduced motion, or with no Web Animations, it is a cut. Only
- * rows that are on screen before or after move; the rest are cut, unseen. */
+ * rows that are on screen before or after move; the rest are cut, unseen.
+ *
+ * The host is the positioning box of what fades in it (`job-margin-host`). */
 
 const ROW = ".job-row[data-job-id]";
 /** How far an arriving row rises, in its own pixels. */
@@ -30,10 +32,22 @@ interface Drawn {
   moving: number;
   /** A copy to fade where it stood, taken only for a row on screen. */
   copy: HTMLElement | null;
-  /** The list that held it, where its copy fades: the list's own container
-   *  queries and line metrics shape the cells. */
-  list: HTMLElement | null;
+  /** The list that held it, which shapes the copy's cells. */
+  list: ListFrame | null;
 }
+
+/** A list as it stood at the read: where, how wide, and the row metrics it
+ *  declares. Its rows' columns follow its width (container queries), so a
+ *  copy fades in a stand-in of the same width that declares the same, even
+ *  when the list itself is gone (an answer with no rows). */
+interface ListFrame {
+  top: number;
+  left: number;
+  width: number;
+  metrics: [string, string][];
+}
+
+const LIST_METRICS = ["--row-cols", "--row-line-1", "--row-line-2"];
 
 export interface GlideRead {
   rows: Map<string, Drawn>;
@@ -60,6 +74,23 @@ export function readRows(host: HTMLElement, scroller: HTMLElement | null): Glide
   const zoom = zoomOf(host);
   const frame = frameOf(scroller);
   const rows = new Map<string, Drawn>();
+  const lists = new Map<HTMLElement, ListFrame>();
+  const frameOfList = (list: HTMLElement | null): ListFrame | null => {
+    if (!list) return null;
+    let read = lists.get(list);
+    if (!read) {
+      const box = boxOf(list);
+      const style = getComputedStyle(list);
+      read = {
+        top: (box.top - home.top) / zoom,
+        left: (box.left - home.left) / zoom,
+        width: list.offsetWidth,
+        metrics: LIST_METRICS.map((name) => [name, style.getPropertyValue(name)]),
+      };
+      lists.set(list, read);
+    }
+    return read;
+  };
   for (const row of host.querySelectorAll<HTMLElement>(ROW)) {
     const id = row.dataset.jobId!;
     const box = boxOf(row);
@@ -74,10 +105,31 @@ export function readRows(host: HTMLElement, scroller: HTMLElement | null): Glide
       width: row.offsetWidth,
       moving: movingBy(row),
       copy,
-      list: row.closest<HTMLElement>(".job-list"),
+      list: frameOfList(row.closest<HTMLElement>(".job-list")),
     });
   }
   return { rows };
+}
+
+/** The stand-in for `list` in `host` that leaving copies fade in. */
+function layerFor(host: HTMLElement, list: ListFrame): HTMLElement {
+  const layer = document.createElement("div");
+  layer.dataset.ghostLayer = "";
+  layer.setAttribute("aria-hidden", "true");
+  layer.inert = true;
+  Object.assign(layer.style, {
+    position: "absolute",
+    left: `${list.left}px`,
+    top: `${list.top}px`,
+    width: `${list.width}px`,
+    height: "0",
+    margin: "0",
+    pointerEvents: "none",
+    containerType: "inline-size",
+  });
+  for (const [name, value] of list.metrics) if (value) layer.style.setProperty(name, value);
+  host.append(layer);
+  return layer;
 }
 
 /** Plays `host`'s rows from `before` to where they are drawn now. */
@@ -120,6 +172,7 @@ export function glideRows(host: HTMLElement, before: GlideRead, scroller: HTMLEl
       });
     }
   }
+  const layers = new Map<ListFrame, HTMLElement>();
   for (const [id, was] of before.rows) {
     if (here.has(id) || !was.copy) continue;
     const copy = was.copy;
@@ -127,25 +180,29 @@ export function glideRows(host: HTMLElement, before: GlideRead, scroller: HTMLEl
     copy.inert = true;
     copy.dataset.ghost = "leave";
     delete copy.dataset.jobId;
-    // Inside the list that held it, which is also what places it (a query
-    // container contains its layout); the host only if that list is gone.
-    const layer = was.list?.isConnected && host.contains(was.list) ? was.list : host;
-    const origin = layer === host ? { top: 0, left: 0 } : {
-      top: (boxOf(layer).top - home.top) / zoom,
-      left: (boxOf(layer).left - home.left) / zoom,
-    };
+    const list = was.list;
+    let layer = host;
+    if (list) {
+      layer = layers.get(list) ?? layerFor(host, list);
+      layers.set(list, layer);
+    }
     Object.assign(copy.style, {
       position: "absolute",
-      left: `${was.left - origin.left}px`,
-      top: `${was.top - origin.top}px`,
+      left: `${was.left - (list?.left ?? 0)}px`,
+      top: `${was.top - (list?.top ?? 0)}px`,
       width: `${was.width}px`,
       margin: "0",
       pointerEvents: "none",
     });
     layer.append(copy);
-    void play(copy, { opacity: ["1", "0"] }, { duration: tokens.fast, ease: tokens.ease }).then(() => copy.remove());
+    const drop = () => {
+      copy.remove();
+      // A stand-in goes with its last copy.
+      if (layer !== host && !layer.querySelector("[data-ghost]")) layer.remove();
+    };
+    void play(copy, { opacity: ["1", "0"] }, { duration: tokens.fast, ease: tokens.ease }).then(drop);
     // In any case soon after, should the fade never end.
-    window.setTimeout(() => copy.remove(), tokens.slow * 3);
+    window.setTimeout(drop, tokens.slow * 3);
   }
 }
 

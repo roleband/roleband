@@ -985,14 +985,19 @@ test("switching a filter keeps the rows until the new ones arrive, and nothing j
   await expect(rows).toHaveCount(2);
   expect(await head.boundingBox()).toEqual(headBefore);
   expect(await rows.first().boundingBox()).toEqual(firstBefore);
-  // It quietens once the read outlasts a beat, and takes no clicks.
+  // It quietens once the read outlasts a beat, and takes no clicks, and its
+  // rows take no keys: none can even hold the focus.
   await expect(host.locator(".job-list")).toHaveCSS("opacity", "0.6");
   await expect(host.locator(".job-list")).toHaveCSS("pointer-events", "none");
+  await expect(rows.first()).toHaveAttribute("inert");
+  await rows.first().focus();
+  await expect(rows.first()).not.toBeFocused();
 
   release();
   await expect(host).not.toHaveAttribute("aria-busy", "true");
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toHaveAttribute("data-job-id", String(unread.items[0].id));
+  await expect(rows.first()).not.toHaveAttribute("inert");
   await expect(host.locator(".job-list")).toHaveCSS("opacity", "1");
   // The leaving row's copy fades and goes; it never counts as a row.
   await expect(host.locator("[data-ghost]")).toHaveCount(0);
@@ -1000,6 +1005,69 @@ test("switching a filter keeps the rows until the new ones arrive, and nothing j
   await expect.poll(() => host.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
   expect((await head.boundingBox())!.height).toBe(headBefore.height);
   expect((await rows.first().boundingBox())!.y).toBeCloseTo(firstBefore.y, 1);
+});
+
+/* A filter that leaves no rows takes the list away with them. The rows'
+   copies still fade where the rows stood and in their shape: at a width where
+   the list drops its location column, so do they. */
+test("rows leaving for an empty answer fade where they stood, in their own shape", async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await mockGet(page, "/api/jobs?**", async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get("viewed") !== "unread" || params.get("limit") === "1") {
+      return route.fulfill({ json: twoJobList });
+    }
+    await held;
+    return route.fulfill({ json: { ...twoJobList, total: 0, items: [] } });
+  });
+  type Shape = { title: string | null; x: number; y: number; width: number; height: number; loc: string | null };
+  type Probe = { shapeOf: (row: Element) => Shape; leaving: Shape[] };
+  await page.addInitScript(() => {
+    (window as unknown as Probe).shapeOf = (row) => {
+      const { x, y, width, height } = row.getBoundingClientRect();
+      const loc = row.querySelector(".jr-loc");
+      return { title: row.querySelector(".job-title")!.textContent, x, y, width, height, loc: loc && getComputedStyle(loc).display };
+    };
+  });
+  // The narrowest width that still keeps the rail beside a list too narrow
+  // for its location column.
+  await page.setViewportSize({ width: 1360, height: 800 });
+  await page.goto("/");
+
+  const host = page.locator(".board-content");
+  const rows = host.locator(".job-row[data-job-id]");
+  await expect(rows).toHaveCount(2);
+  const before = await rows.evaluateAll((all) => all.map((row) => (window as unknown as Probe).shapeOf(row)));
+  expect(before[0].loc).toBe("none");
+
+  // Each copy read the moment it is put in, before any of its fade.
+  await host.evaluate((el) => {
+    const probe = window as unknown as Probe;
+    probe.leaving = [];
+    new MutationObserver((records) => {
+      for (const record of records) for (const node of record.addedNodes) {
+        if (node instanceof HTMLElement && node.matches("[data-ghost]")) probe.leaving.push(probe.shapeOf(node));
+      }
+    }).observe(el, { childList: true, subtree: true });
+  });
+  await page.getByRole("complementary", { name: msg("shared-filters") }).getByText(msg("radar-filter-unread-only")).click();
+  await expect(host).toHaveAttribute("aria-busy", "true");
+  release();
+  await expect(rows).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => (window as unknown as Probe).leaving.length)).toBe(2);
+  const leaving = await page.evaluate(() => (window as unknown as Probe).leaving);
+  for (const [i, copy] of leaving.entries()) {
+    expect(copy.title).toBe(before[i].title);
+    expect(copy.loc).toBe(before[i].loc);
+    expect(copy.x).toBeCloseTo(before[i].x, 0);
+    expect(copy.y).toBeCloseTo(before[i].y, 0);
+    expect(copy.width).toBeCloseTo(before[i].width, 0);
+    expect(copy.height).toBeCloseTo(before[i].height, 0);
+  }
+  await expect(host.locator("[data-ghost], [data-ghost-layer]")).toHaveCount(0);
 });
 
 /* The first read has nothing to keep, so it draws the loading rows: under the

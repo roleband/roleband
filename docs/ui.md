@@ -1142,12 +1142,13 @@ close up by transform: nothing animates a height or a margin.
 - The Radar and Top picks lists (`patterns/jobs/useListGlide.ts`): a changed
   filter, sort or page keeps the rows drawn while it reads, and they quieten
   only once the read outlasts `--app-duration-fast`, so a quick answer swaps
-  with no dimming. While they wait they take no pointer, and a row act (save,
-  Not for me, an exclusion) does nothing, by key as much as by click; an open
-  related section stays drawn with them. When the answer comes, a row that
-  stays slides from where it is drawn, even part-way through the last glide, a
-  row that leaves fades out as a copy where it stood, inside the list that held
-  it so its cells keep their shape, and a row that arrives rises 6 px into
+  with no dimming. While they wait the rows are inert (`ListStale`): no
+  pointer, no key, no focus; an open related section stays drawn with them.
+  When the answer comes, a row that stays slides from where it is drawn, even
+  part-way through the last glide, a row that leaves fades out as a copy where
+  it stood, in a stand-in for its list as wide as it was and with its row
+  metrics, so its cells keep their shape even when the answer has no rows, and
+  a row that arrives rises 6 px into
   place, the first six a beat apart. Places are read against the list's host,
   so a scroll between the two reads moves nothing, and only rows on screen
   before or after move. The first read, with nothing

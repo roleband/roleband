@@ -178,28 +178,48 @@ describe("a job list gliding into a new answer", () => {
     expect([...host.querySelectorAll("[data-ghost]")].map((ghost) => ghost.textContent)).toEqual(["Role 1"]);
   });
 
-  it("fades a leaving row's copy inside the list that held it, placed against that list", () => {
+  it("fades a leaving row's copy in a stand-in for its list: where the list stood, as wide, with its row metrics", async () => {
     const list = document.createElement("div");
     list.className = "job-list";
+    list.style.setProperty("--row-cols", "minmax(0, 1fr) 128px 94px");
+    list.style.setProperty("--row-line-1", "20px");
+    list.style.setProperty("--row-line-2", "16px");
     host.append(list);
-    drawAt(list, 140, { height: 300 });
+    drawAt(list, 140, { height: 300, left: 10, width: 700 });
     const [a, b] = [1, 2].map(row);
     list.append(a, b);
-    drawAt(a, 176);
-    drawAt(b, 244);
+    drawAt(a, 176, { left: 10, width: 700 });
+    drawAt(b, 244, { left: 10, width: 700 });
     const before = readRows(host, scroller);
-    b.remove();
-    // A heading drawn above the list since moves it down 20px.
-    drawAt(list, 160, { height: 300 });
-    drawAt(a, 196);
+    // The answer has no rows: the list goes with them.
+    list.remove();
     glideRows(host, before, scroller);
 
-    const [ghost] = list.querySelectorAll<HTMLElement>("[data-ghost]");
-    expect(ghost.textContent).toBe("Role 2");
-    // Where the row was drawn, 144px down the host, is 84px down the list,
-    // which now starts 60px down the host.
-    expect(ghost.style.top).toBe("84px");
-    expect(host.querySelectorAll(":scope > [data-ghost]")).toHaveLength(0);
+    const [layer] = host.querySelectorAll<HTMLElement>(":scope > [data-ghost-layer]");
+    expect(layer.style.top).toBe("40px");
+    expect(layer.style.left).toBe("10px");
+    expect(layer.style.width).toBe("700px");
+    expect(layer.style.position).toBe("absolute");
+    expect(layer.style.containerType).toBe("inline-size");
+    expect(layer.style.getPropertyValue("--row-cols")).toBe("minmax(0, 1fr) 128px 94px");
+    expect(layer.style.getPropertyValue("--row-line-1")).toBe("20px");
+    expect(layer.style.getPropertyValue("--row-line-2")).toBe("16px");
+    expect(layer.inert).toBe(true);
+    // The copies stand where the rows were drawn, against the stand-in.
+    const ghosts = [...layer.querySelectorAll<HTMLElement>("[data-ghost]")];
+    expect(ghosts.map((ghost) => [ghost.textContent, ghost.style.top, ghost.style.left])).toEqual([
+      ["Role 1", "36px", "0px"],
+      ["Role 2", "104px", "0px"],
+    ]);
+
+    // It goes with the last of its copies.
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+    playedOn(ghosts[0])[0].finish();
+    await settle();
+    expect(layer.isConnected).toBe(true);
+    playedOn(ghosts[1])[0].finish();
+    await settle();
+    expect(host.querySelector("[data-ghost-layer]")).toBeNull();
   });
 
   it("starts a row still gliding from the answer before where it is drawn", () => {

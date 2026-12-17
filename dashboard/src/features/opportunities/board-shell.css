@@ -96,9 +96,9 @@
 /* The last answer, drawn while a changed filter reads: it quietens only once
    the read outlasts a beat, so a quick answer swaps with no dimming at all,
    and comes back to full ink as the new rows glide in (useListGlide). The
-   list as a whole, so no row's own transitions are restated here. Its rows
-   take no pointer: they answer the filters before, and an act on one would
-   land on a list about to be replaced. */
+   list as a whole, so no row's own transitions are restated here. It takes
+   no pointer: its rows answer the filters before and are inert besides
+   (`ListStale`), so no key acts on them either. */
 .board-content .job-list {
   transition: opacity var(--app-duration-medium) var(--app-ease);
 }
