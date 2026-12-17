@@ -652,7 +652,7 @@ def test_the_shipped_skill_says_any_answer_names_its_continuation_and_exit_9_is_
     rows = {line.split("|")[1].strip(): line for line in text.splitlines() if line.startswith("| ")}
     assert "not a failure" in rows["9"]
     # The index names what the person turned off; describe no longer carries the output schema.
-    assert "`data.unavailable`" in text
+    assert "`data.unavailable_by_reason`" in text
     assert "input and output schemas" not in text
 
 
