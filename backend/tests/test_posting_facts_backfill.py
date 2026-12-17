@@ -306,3 +306,137 @@ async def test_a_row_that_names_no_posting_is_selected_but_left_as_it_was(scoped
     scoped.expire_all()
     assert (await scoped.get(Job, job_id)).source_facts is None
     assert await due_postings(scoped, limit=10, now=NOW) == []
+
+
+# --------------------------------------------------------------------------- #
+# Microsoft and Apple: rows a listing read no longer serves
+# --------------------------------------------------------------------------- #
+
+MS_ID = "1970393557051399"
+MS_URL = f"https://apply.careers.microsoft.com/careers/job/{MS_ID}"
+APPLE_URL = "https://jobs.apple.com/en-us/details/200679653/head-of-strategy"
+
+#: The identity a listing read records, which is everything the sweep reads.
+IDENTITY = ("provider", "access_surface", "tenant_identity", "posting_id", "source_job_id")
+
+
+def _identity(facts: dict) -> tuple:
+    return tuple(facts[name] for name in IDENTITY)
+
+
+def test_a_microsoft_row_takes_the_position_its_url_and_req_id_agree_on():
+    repaired = repaired_facts(_job("microsoft", MS_ID, MS_URL, None))
+    assert (repaired["provider"], repaired["posting_id"], repaired["tenant_identity"]) == (
+        "microsoft", MS_ID, "microsoft.com"
+    )
+
+
+def test_a_microsoft_row_keyed_by_the_requisition_label_gets_no_facts():
+    # `displayJobId` is the employer's label, not a position: the detail route
+    # answers 404 for it while the posting is up, which would read as gone.
+    assert repaired_facts(_job("microsoft", "200044003", MS_URL, None)) is None
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://apply.careers.microsoft.com/careers?query=x",
+        f"https://jobs.careers.microsoft.com/global/en/job/{MS_ID}",
+        "",
+    ],
+    ids=["search", "another-host", "none"],
+)
+def test_a_microsoft_row_whose_url_is_not_a_position_gets_no_facts(url):
+    assert repaired_facts(_job("microsoft", MS_ID, url, None)) is None
+
+
+@pytest.mark.parametrize(
+    "req_id", ["200679653-2114", "200679653", "PIPE-200679653"],
+    ids=["per-location", "position-only", "pipeline"],
+)
+def test_an_apple_row_takes_the_position_its_url_names(req_id):
+    repaired = repaired_facts(_job("apple", req_id, APPLE_URL, None))
+    assert (repaired["provider"], repaired["posting_id"], repaired["tenant_identity"]) == (
+        "apple", "200679653", "jobs.apple.com"
+    )
+
+
+@pytest.mark.parametrize(
+    ("req_id", "url"),
+    [
+        ("200694089-2114", APPLE_URL),
+        ("2006796531-2114", APPLE_URL),
+        ("200679653-2114", "https://jobs.apple.com"),
+        ("200679653-2114", "https://jobs.apple.com/en-us/search"),
+    ],
+    ids=["another-position", "id-only-as-a-prefix", "no-position", "search"],
+)
+def test_an_apple_row_whose_names_disagree_gets_no_facts(req_id, url):
+    assert repaired_facts(_job("apple", req_id, url, None)) is None
+
+
+def test_a_repaired_row_records_what_the_listing_read_would():
+    # The repair stands in for a listing read that no longer reaches the row,
+    # so it must record the same identity that read would: any other board or
+    # id would make the sweep ask a route that never issued it.
+    from tracker.connectors.listing.apple import AppleAdapter
+    from tracker.connectors.listing.microsoft import MicrosoftAdapter
+
+    listed = [
+        MicrosoftAdapter("microsoft")._to_rawjob({
+            "id": int(MS_ID), "name": "Principal Product Manager",
+            "positionUrl": f"/careers/job/{MS_ID}", "atsJobId": "200044003",
+        }),
+        AppleAdapter("apple")._to_rawjob({
+            "positionId": "200679653", "reqId": "200679653-2114",
+            "postingTitle": "Head of Strategy", "locations": [{"name": "London"}],
+        }),
+    ]
+    for raw in listed:
+        assert raw is not None and raw.source_facts is not None
+        stored = _job(raw.company, raw.req_id, raw.url, None)
+        repaired = repaired_facts(stored)
+        assert repaired is not None, raw.company
+        assert _identity(repaired) == _identity(raw.source_facts.as_dict()), raw.company
+
+
+@pytest.mark.asyncio
+async def test_a_tracked_posting_no_listing_serves_is_asked_about_once_repaired(scoped):
+    # The person's case: a Microsoft role they track, last written by a read
+    # that recorded no facts, at a place the listing is no longer asked for
+    # and outside their scope. No scan will write it again.
+    await _track(
+        scoped, _company("microsoft", "microsoft", None),
+        _job("microsoft", MS_ID, MS_URL, None),
+    )
+    stored = (await scoped.scalars(select(Job))).one()
+    stored.in_scope = False
+    await scoped.commit()
+
+    assert await due_postings(scoped, limit=10, now=NOW) == []
+    assert await repair_posting_facts() == 1
+
+    scoped.expire_all()
+    due = await due_postings(scoped, limit=10, now=NOW)
+    assert [(d.posting_id, d.provider, d.status) for d in due] == [(MS_ID, "microsoft", "open")]
+
+
+@pytest.mark.asyncio
+async def test_the_repair_never_touches_a_postings_status(scoped):
+    open_row = _job("apple", "200679653-2114", APPLE_URL, None)
+    closed_row = make_job(
+        "200694089-2114", company="apple", url="https://jobs.apple.com/en-us/details/200694089/x",
+        status="closed", closed_at=NOW, closure_basis="absent_from_complete_listing",
+    )
+    await _track(scoped, _company("apple", "apple", None), open_row, closed_row)
+
+    assert await repair_posting_facts() == 2
+
+    scoped.expire_all()
+    rows = {row.req_id: row for row in (await scoped.scalars(select(Job))).all()}
+    assert rows["200679653-2114"].status == "open"
+    closed = rows["200694089-2114"]
+    assert (closed.status, closed.closed_at, closed.closure_basis) == (
+        "closed", NOW, "absent_from_complete_listing"
+    )
+    assert closed.source_facts["posting_id"] == "200694089"

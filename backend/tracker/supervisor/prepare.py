@@ -212,9 +212,10 @@ def migrate() -> None:
         calls and its connections belong to the loop that opened them, so a
         second `asyncio.run` would reuse them from a loop they are not in."""
         await backfill_arrivals()
-        # The facts a tracked-posting check reads, for the two adapters that
-        # recorded something else. A posting at a company the person stopped
-        # following is read by no listing, so no scan would repair it.
+        # The facts a tracked-posting check reads, where a row holds none or
+        # the wrong board. A tracked posting no listing serves any more (an
+        # unfollowed company, a place no longer queried, out of scope) is
+        # written by no scan, so no scan would repair it.
         await repair_posting_facts()
 
     asyncio.run(repairs())
