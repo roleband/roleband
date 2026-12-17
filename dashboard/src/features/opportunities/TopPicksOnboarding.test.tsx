@@ -268,6 +268,40 @@ describe("TopPicksOnboarding before the conversation saves anything", () => {
     });
   }
 
+  it("keeps \"Tuning the radar\" after a reload, so turning it off leaves assistant apps connected", async () => {
+    agentAccess.mockResolvedValue({ ...access(), groups: { ...agentAccessFixture.groups, tuning_radar: "off" } });
+    patchAgentAccess.mockResolvedValue(access());
+    const first = renderOnboarding();
+    await settle();
+    await userEvent.click(tuningSwitch());
+    expect(tuningSwitch()).toBeChecked();
+    first.unmount();
+    // The reload finds everything allowed, which alone would name Settings' switch.
+    agentAccess.mockResolvedValue(access());
+    renderOnboarding();
+    await settle();
+    expect(tuningSwitch()).toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: msg("ai-assistants-card-allow-assistant-apps-to-connect") })).toBeNull();
+    patchAgentAccess.mockResolvedValue({ ...access(), groups: { ...agentAccessFixture.groups, tuning_radar: "off" } });
+    await userEvent.click(tuningSwitch());
+    expect(patchAgentAccess).toHaveBeenLastCalledWith({ groups: { tuning_radar: "off" } });
+    expect(setAgentAccess).not.toHaveBeenCalled();
+    expect(tuningSwitch()).not.toBeChecked();
+  });
+
+  it("names Settings' switch after a reload once assistant apps may no longer connect, whatever it was shown as", async () => {
+    agentAccess.mockResolvedValue({ ...access(), groups: { ...agentAccessFixture.groups, tuning_radar: "off" } });
+    const first = renderOnboarding();
+    await settle();
+    expect(tuningSwitch()).not.toBeChecked();
+    first.unmount();
+    agentAccess.mockResolvedValue(access({}, false));
+    renderOnboarding();
+    await settle();
+    expect(allowSwitch()).not.toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: msg("ai-access-dialog-tuning-the-radar") })).toBeNull();
+  });
+
   it("shows no switch while access is unknown", async () => {
     agentAccess.mockRejectedValue(new Error("engine away"));
     renderOnboarding();

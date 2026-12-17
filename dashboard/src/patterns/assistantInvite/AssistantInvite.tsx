@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { aiAccessDialogTuningTheRadar, aiAssistantsCardAllowAssistantAppsToConnect } from "../../copy/gen/ai";
 import {
   picksHost,
@@ -71,20 +71,60 @@ function refuseSetup(kind: AccessKind): Promise<AgentAccessState> {
     : api.patchAgentAccess({ groups: { tuning_radar: "off" } });
 }
 
-/** The setup's access switch for a screen, or null until access is read.
- *  It shows on every visit, on or off, so a person who turned it on still
- *  finds it after a reload and can turn it off where they turned it on. It
- *  is "Tuning the radar" when assistant apps may connect and only the
- *  setup's changes are refused, else Settings › AI's own switch, and it keeps
- *  the name it first had, so turning it on never renames it. A screen keeps
- *  one for both of its steps, so the switch outlives the step it appeared on. */
-export function useAccessSwitch(access: AgentAccessState | null): AccessKind | null {
-  const [kind, setKind] = useState<AccessKind | null>(null);
-  if (kind === null && access) {
-    const first: AccessKind = access.enabled && setupRefused(access) ? "tuning" : "connect";
-    setKind(first);
-    return first;
+/** Where the tab keeps the name the access switch was shown under, so a
+ *  reload shows the same switch. In sessionStorage, like setup's own draft:
+ *  it lasts as long as the tab. */
+const SHOWN_KEY = "roleband.setup-access-switch";
+
+function tabStorage(): Storage | null {
+  try {
+    // Reading the property itself throws when site data is blocked.
+    return typeof window === "undefined" ? null : window.sessionStorage;
+  } catch {
+    return null;
   }
+}
+
+function shownBefore(): AccessKind | null {
+  try {
+    const kind = tabStorage()?.getItem(SHOWN_KEY);
+    return kind === "connect" || kind === "tuning" ? kind : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Which switch to show for `access`, given the one shown before in this tab.
+ *  While assistant apps may not connect it can only be Settings › AI's own
+ *  switch, and while they may but the setup's changes are refused, only
+ *  "Tuning the radar". Once everything is allowed it keeps the name it was
+ *  shown under, so the switch the person turned on is the one they find, and
+ *  turning it off takes back no more than they gave: "Tuning the radar" off
+ *  never disconnects every assistant app. Shown nowhere before, it is
+ *  Settings › AI's switch. */
+function accessKind(access: AgentAccessState, before: AccessKind | null): AccessKind {
+  if (!access.enabled) return "connect";
+  if (setupRefused(access)) return "tuning";
+  return before ?? "connect";
+}
+
+/** The setup's access switch for a screen, or null until access is read. It
+ *  shows on every visit, on or off, so a person who turned it on still finds
+ *  it after a reload and can turn it off where they turned it on. A screen
+ *  keeps one for both of its steps, so the switch outlives the step it
+ *  appeared on. */
+export function useAccessSwitch(access: AgentAccessState | null): AccessKind | null {
+  const [shown, setShown] = useState<AccessKind | null>(shownBefore);
+  const kind = access ? accessKind(access, shown) : null;
+  if (kind !== null && kind !== shown) setShown(kind);
+  useEffect(() => {
+    if (shown === null) return;
+    try {
+      tabStorage()?.setItem(SHOWN_KEY, shown);
+    } catch {
+      // A tab that cannot store it shows Settings › AI's switch after a reload.
+    }
+  }, [shown]);
   return kind;
 }
 
