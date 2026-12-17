@@ -335,7 +335,7 @@ async def test_capabilities_names_the_category_that_closes_an_operation(api_clie
         entry["operation"]: entry["availability"]
         for entry in _data(*await _get(api_client, "/capabilities", view="full"))["operations"]
     }
-    unavailable = _data(*await _get(api_client, "/capabilities"))["unavailable"]
+    unavailable = _data(*await _get(api_client, "/capabilities"))["unavailable_by_reason"]
 
     for closed in ("pursuits.list", "pursuits.get", "pursuits.save", "pursuits.patch"):
         assert operations[closed] == {"state": "unavailable", "reason": "category_disabled"}

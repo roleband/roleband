@@ -2,13 +2,13 @@
 name: roleband
 description: Read and update the person's job search in RoleBand (opportunities, pursuits, companies they follow, recipes, radar) through the `roleband` command. Use when the person asks about roles, companies, pay or applications they track in RoleBand, asks to follow or stop following a company, or asks for roles their radar does not show.
 ---
-<!-- roleband skill, version 10. `roleband connect` installed this file and `roleband capabilities` keeps it current; once you edit it, neither changes it. -->
+<!-- roleband skill, version 11. `roleband connect` installed this file and `roleband capabilities` keeps it current; once you edit it, neither changes it. -->
 
 # RoleBand
 
 `roleband` reaches the RoleBand engine running on this computer. Pass `--json` on every call and start the command with `roleband` itself: a variable set before it (`ROLEBAND_AGENT=1 roleband ...`) makes the host ask the person first. Where `roleband` is a tool rather than a shell command, call the tool named `roleband` and put the words after `roleband` in its arguments, one each: `capabilities --json` is `["capabilities", "--json"]`. Every call prints exactly one JSON envelope: read `ok` first, then `data`, or `error.code` and `error.message` when `ok` is false.
 
-1. Start with the `capabilities` command to see what this engine offers: `data.resources` gives what each resource is for and the ids of its operations, and `data.unavailable` names the operations the person's settings turn off.
+1. Start with the `capabilities` command to see what this engine offers: `data.resources` gives what each resource is for and the ids of its operations, and `data.unavailable_by_reason` names, under each reason, the operations the person's settings turn off.
 2. Before calling an operation, run the `describe` command with an id from that list. It gives what the operation does, its input schema, its effects and the setting that controls it.
 3. Call an operation by its id as words: `opportunities.search` is `roleband opportunities search`. A field the operation's address names is an argument (`roleband opportunities get 4821`); a plain value or list field is a flag (`level_band` is `--level-band`; repeat a list flag for more values). A nested field, such as the `document` of `recipes validate`, has no flag: give it in one JSON object with `--input @FILE`, or `--input -` reading `echo '{...}' | roleband ...`. Arguments and flags add the fields that object leaves out; a field given both ways fails with exit 2. `--help` after the command lists the flags.
 4. A filter value that names nothing fails with exit 2, and `error.next_actions` names the lookup that lists the accepted values, such as `roleband vocabulary list --kind location`. When `meta.next_cursor` is set, pass it as `--cursor` for the next page.

@@ -618,7 +618,9 @@ async def test_the_capability_index_groups_operation_ids_by_resource_within_its_
     assert "capabilities" in data["effects"]["file_write"]
     assert all("opportunities.search" not in ids for ids in data["effects"].values())
     writes = [descriptor.id for descriptor in CATALOG if descriptor.access == "write"]
-    assert data["unavailable"] == ({} if allow_writes else {"writes_disabled": writes})
+    assert data["unavailable_by_reason"] == ({} if allow_writes else {"writes_disabled": writes})
+    # A client that reads `unavailable` as ids mapped to reasons finds no such map to misread.
+    assert "unavailable" not in data
     # A write costs its id, not a repeated effect and reason: each is named once.
     assert response.text.count('"state_write"') == 1
     assert response.text.count('"writes_disabled"') == (0 if allow_writes else 1)
@@ -632,8 +634,9 @@ async def test_a_category_kept_back_shows_in_the_index_with_its_reason(api_clien
     await ensure_workspace_id(db_session)
     await db_session.commit()
     data = (await api_client.get(f"{PREFIX}/capabilities")).json()["data"]
-    assert data["unavailable"].keys() == {"category_disabled"}
-    assert sorted(data["unavailable"]["category_disabled"]) == ["offer.compare", "offer.get", "offer.notes.patch"]
+    assert "unavailable" not in data
+    assert data["unavailable_by_reason"].keys() == {"category_disabled"}
+    assert sorted(data["unavailable_by_reason"]["category_disabled"]) == ["offer.compare", "offer.get", "offer.notes.patch"]
 
 
 def test_every_resource_has_a_one_line_summary_and_every_summary_a_resource():

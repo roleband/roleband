@@ -597,12 +597,18 @@ def test_a_page_says_its_order(sort, order, label):
     assert out.getvalue() == f"0 of 0, {label}\n"
 
 
-@pytest.mark.parametrize("unavailable", [
-    {"writes_disabled": ["pursuits.patch"], "category_disabled": ["offer.get"]},
-    # An older engine of the same contract names each id with its reason.
-    {"pursuits.patch": "writes_disabled", "offer.get": "category_disabled"},
+_TURNED_OFF = {"offer.get": "unavailable", "pursuits.get": "available", "pursuits.patch": "unavailable"}
+
+
+@pytest.mark.parametrize(("listed", "states"), [
+    ({"unavailable_by_reason": {"writes_disabled": ["pursuits.patch"], "category_disabled": ["offer.get"]}},
+     _TURNED_OFF),
+    # An older engine of the same contract maps each id to its reason.
+    ({"unavailable": {"pursuits.patch": "writes_disabled", "offer.get": "category_disabled"}}, _TURNED_OFF),
+    # The bundled index cannot know: unknown, never available.
+    ({"unavailable_by_reason": None}, dict.fromkeys(_TURNED_OFF, "unknown")),
 ])
-def test_the_human_index_marks_each_operation_the_engine_turns_off(unavailable):
+def test_the_human_index_marks_each_operation_the_engine_turns_off(listed, states):
     from io import StringIO
 
     from tracker.cli.render import write_human
@@ -613,12 +619,12 @@ def test_the_human_index_marks_each_operation_the_engine_turns_off(unavailable):
             "offer": {"summary": "The person's offers.", "operations": ["offer.get"]},
             "pursuits": {"summary": "Saved and pursued roles.", "operations": ["pursuits.get", "pursuits.patch"]},
         },
-        "effects": {"state_write": ["pursuits.patch"]}, "unavailable": unavailable,
+        "effects": {"state_write": ["pursuits.patch"]}, **listed,
     }
     out = StringIO()
     write_human({"ok": True, "operation": "capabilities", "data": data, "meta": {}}, out, StringIO())
-    states = {line.split()[0]: line.split()[1] for line in out.getvalue().splitlines() if line.startswith("    ")}
-    assert states == {"offer.get": "unavailable", "pursuits.get": "available", "pursuits.patch": "unavailable"}
+    shown = {line.split()[0]: line.split()[1] for line in out.getvalue().splitlines() if line.startswith("    ")}
+    assert shown == states
 
 
 def test_a_path_argument_and_a_posted_read_reach_a_real_engine(home, seeded_engine, tmp_path):

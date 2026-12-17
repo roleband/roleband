@@ -2540,7 +2540,7 @@
         "type": "array",
         "x-text": "identifier"
        },
-       "unavailable": {
+       "unavailable_by_reason": {
         "anyOf": [
          {
           "additionalProperties": {
@@ -2555,7 +2555,7 @@
           "type": "null"
          }
         ],
-        "title": "Unavailable"
+        "title": "Unavailable By Reason"
        },
        "view": {
         "const": "summary",
@@ -2572,7 +2572,7 @@
        "view",
        "resources",
        "effects",
-       "unavailable",
+       "unavailable_by_reason",
        "continue_with"
       ],
       "title": "CapabilitiesSummary",

@@ -34,13 +34,17 @@ def capabilities_summary(entries: list[dict[str, Any]], *, resources: dict[str, 
     of the operations with each effect beyond reading, and the ids of those
     that cannot be called now, under the reason. An operation adds only its id
     here; its own summary is in `describe`, so the index grows with resources,
-    not with the text of every operation. `effects` and `unavailable` name
-    each effect and reason once, not once per operation: a write adds its id
-    to `state_write` and, while writes are off, to `writes_disabled`.
+    not with the text of every operation. `effects` and
+    `unavailable_by_reason` name each effect and reason once, not once per
+    operation: a write adds its id to `state_write` and, while writes are off,
+    to `writes_disabled`. The key is not `unavailable`: a client of this
+    contract that reads `unavailable` as a map of ids to reasons finds none and
+    says availability is unknown, rather than reading each reason as an id.
 
     `entries` are `summary_entry` or `full_entry` dicts and `resources` maps
     each resource to its summary. Bundled metadata cannot know the person's
-    switches, so there `unavailable` is null, which reads as unknown, never as
+    switches, so there `unavailable_by_reason` is null, which reads as
+    unknown, never as
     available."""
     grouped: dict[str, list[str]] = {}
     effects: dict[str, list[str]] = {}
@@ -61,7 +65,7 @@ def capabilities_summary(entries: list[dict[str, Any]], *, resources: dict[str, 
         "resources": {name: {"summary": resources[name], "operations": operations}
                       for name, operations in grouped.items()},
         "effects": dict(sorted(effects.items())),
-        "unavailable": dict(sorted(unavailable.items())) if availability_known else None,
+        "unavailable_by_reason": dict(sorted(unavailable.items())) if availability_known else None,
         "continue_with": [{"operation": "capabilities", "arguments": full}],
     }
 

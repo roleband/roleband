@@ -161,7 +161,8 @@ def test_offline_capabilities_and_describe_read_the_bundle(home):
         for name, summary in resources().items()
     }
     # Offline availability is unknown, never false: not an empty list of unavailable operations.
-    assert body["data"]["unavailable"] is None
+    assert body["data"]["unavailable_by_reason"] is None
+    assert "unavailable" not in body["data"]
 
     full = cli(home, "capabilities", "--offline", "--view", "full", "--json").envelope["data"]
     assert full["view"] == "full"
@@ -943,7 +944,8 @@ def test_a_real_engine_refuses_until_the_switch_and_then_names_its_workspace(hom
     index = cli(home, "capabilities", "--json")
     assert len(index.stdout.encode()) <= INDEX_BUDGET
     writes = [descriptor.id for descriptor in CATALOG if descriptor.access == "write"]
-    assert index.envelope["data"]["unavailable"] == {"writes_disabled": writes}
+    assert index.envelope["data"]["unavailable_by_reason"] == {"writes_disabled": writes}
+    assert "unavailable" not in index.envelope["data"]
     # The person reads the same answer one operation a line.
     shown = cli(home, "capabilities", "--format", "human")
     states = {line.split()[0]: line.split()[1] for line in shown.stdout.splitlines() if line.startswith("    ")}

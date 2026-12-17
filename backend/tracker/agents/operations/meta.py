@@ -132,7 +132,7 @@ class CapabilitiesSummary(_Versions):
     effects: dict[str, list[str]]
     #: The ids of the operations that cannot be called now, by the reason.
     #: Null when the answer is the client's bundled index, which cannot know.
-    unavailable: dict[str, list[str]] | None
+    unavailable_by_reason: dict[str, list[str]] | None
     #: The full view of the same list.
     continue_with: list[NextAction]
 

@@ -6453,8 +6453,8 @@ export interface components {
             };
             /** Supported Contract Versions */
             supported_contract_versions: string[];
-            /** Unavailable */
-            unavailable: {
+            /** Unavailable By Reason */
+            unavailable_by_reason: {
                 [key: string]: string[];
             } | null;
             /**
