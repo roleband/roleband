@@ -42,6 +42,7 @@ from tracker.api.schemas.profile_suggestions import (
 )
 from tracker.api.scope_saves import promote_after_save, promotion_fields, queue_follow_up
 from tracker.db.models import ProfileSuggestion
+from tracker.scope import first_setup as first_setup_store
 from tracker.scope.projection import recompute_saved_scope
 from tracker.settings_store import (
     PAY_FLOOR_MAX,
@@ -181,7 +182,10 @@ async def read_pay_floor(session: SessionDep) -> dict:
 
 @router.put("/api/profile/pay-floor", response_model=PayFloorResponse)
 async def save_pay_floor(payload: PayFloorInput, session: SessionDep) -> dict:
-    """Save the floor. It narrows nothing: no scope, count or Board query reads it."""
+    """Save the floor. It narrows nothing: no scope, count or Board query reads it.
+    Under first setup's lock, as an assistant's change of the filters is, so
+    neither writes over the other."""
+    await first_setup_store.lock(session)
     floor = await set_pay_floor(session, payload.amount, payload.currency)
     await session.commit()
     return {"pay_floor": floor}
@@ -189,6 +193,7 @@ async def save_pay_floor(payload: PayFloorInput, session: SessionDep) -> dict:
 
 @router.delete("/api/profile/pay-floor", response_model=PayFloorResponse)
 async def remove_pay_floor(session: SessionDep) -> dict:
+    await first_setup_store.lock(session)
     await clear_pay_floor(session)
     await session.commit()
     return {"pay_floor": None}

@@ -1097,6 +1097,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/v1/radar/filters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Radar Filters Get */
+        get: operations["radar_filters_get_api_agent_v1_radar_filters_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Radar Filters Patch */
+        patch: operations["radar_filters_patch_api_agent_v1_radar_filters_patch"];
+        trace?: never;
+    };
     "/api/agent/v1/radar/setup": {
         parameters: {
             query?: never;
@@ -3494,6 +3512,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/picks/scope": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Picks Scope View
+         * @description Where top picks looks, with the open roles it lets through and where it
+         *     differs from the Board's filters, and the kinds of role and places a
+         *     change can name (`picks_scope.vocabularies` accepts the same).
+         */
+        get: operations["picks_scope_view_api_picks_scope_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change Picks Scope
+         * @description The person changes where top picks looks: values added and removed, the
+         *     same change the assistant makes with `picks.scope.patch`. A dry run answers
+         *     the counts and saves nothing; a save answers the change that undoes it.
+         *     The Board's filters never change here.
+         */
+        patch: operations["change_picks_scope_api_picks_scope_patch"];
+        trace?: never;
+    };
     "/api/picks/setup": {
         parameters: {
             query?: never;
@@ -3849,6 +3896,8 @@ export interface paths {
         /**
          * Save Pay Floor
          * @description Save the floor. It narrows nothing: no scope, count or Board query reads it.
+         *     Under first setup's lock, as an assistant's change of the filters is, so
+         *     neither writes over the other.
          */
         put: operations["save_pay_floor_api_profile_pay_floor_put"];
         post?: never;
@@ -9423,6 +9472,48 @@ export interface components {
             /** Workspace Id */
             workspace_id: string | null;
         };
+        /** Envelope[RadarFiltersChange] */
+        Envelope_RadarFiltersChange_: {
+            /**
+             * Contract Version
+             * @default 1.0
+             */
+            contract_version: string;
+            data: components["schemas"]["RadarFiltersChange"] | null;
+            error: components["schemas"]["EnvelopeError"] | null;
+            meta: components["schemas"]["EnvelopeMeta"];
+            /** Ok */
+            ok: boolean;
+            /** Operation */
+            operation: string;
+            /** Request Id */
+            request_id: string;
+            /** Warnings */
+            warnings?: components["schemas"]["EnvelopeNotice"][];
+            /** Workspace Id */
+            workspace_id: string | null;
+        };
+        /** Envelope[RadarFilters] */
+        Envelope_RadarFilters_: {
+            /**
+             * Contract Version
+             * @default 1.0
+             */
+            contract_version: string;
+            data: components["schemas"]["RadarFilters"] | null;
+            error: components["schemas"]["EnvelopeError"] | null;
+            meta: components["schemas"]["EnvelopeMeta"];
+            /** Ok */
+            ok: boolean;
+            /** Operation */
+            operation: string;
+            /** Request Id */
+            request_id: string;
+            /** Warnings */
+            warnings?: components["schemas"]["EnvelopeNotice"][];
+            /** Workspace Id */
+            workspace_id: string | null;
+        };
         /** Envelope[RadarStatus] */
         Envelope_RadarStatus_: {
             /**
@@ -9805,7 +9896,7 @@ export interface components {
          * ErrorCode
          * @enum {string}
          */
-        ErrorCode: "engine-locked" | "job-not-found" | "company-not-found" | "company-profile-not-found" | "local-model-not-found" | "cloud-model-not-found" | "notification-not-found" | "activity-entry-not-found" | "link-not-found" | "suggestion-not-found" | "recipe-not-found" | "rule-not-found" | "fit-band-not-found" | "schedule-not-found" | "page-not-found" | "application-not-found" | "comment-not-found" | "interview-not-found" | "step-not-found" | "document-not-found" | "submission-not-found" | "plugin-not-found" | "credential-not-found" | "invalid-input" | "careers-page-refused" | "careers-page-unreachable" | "company-conflict" | "company-refused" | "consent-required" | "scope-refused" | "schedule-refused" | "scheduling-unavailable" | "discovery-unsupported" | "manual-scan-queued" | "switch-running" | "switch-not-started" | "no-switch-running" | "switch-not-stopped" | "price-key-refused" | "switch-not-managed" | "server-not-managed" | "model-unreachable" | "local-models-off" | "ai-egress-off" | "no-local-model" | "model-profiles-unreadable" | "key-saved-for-another-address" | "plugin-not-runnable" | "plugin-running" | "plugin-approval-stale" | "plugin-still-enabled" | "plugin-confirm-mismatch" | "plugin-estimates-moving" | "field-answered-by-plugin" | "link-to-itself" | "already-linked" | "verdict-decided" | "pair-refused" | "not-a-member" | "suggestion-decided" | "last-world" | "recipe-invalid" | "recipe-conflict" | "usage-catalogue-changed" | "comment-not-yours" | "document-refused" | "document-held" | "document-sent" | "nothing-to-send" | "draft-held" | "application-under-way" | "notes-moved" | "offer-moved" | "offer-held" | "offer-not-found";
+        ErrorCode: "engine-locked" | "job-not-found" | "company-not-found" | "company-profile-not-found" | "local-model-not-found" | "cloud-model-not-found" | "notification-not-found" | "activity-entry-not-found" | "link-not-found" | "suggestion-not-found" | "recipe-not-found" | "rule-not-found" | "fit-band-not-found" | "schedule-not-found" | "page-not-found" | "application-not-found" | "comment-not-found" | "interview-not-found" | "step-not-found" | "document-not-found" | "submission-not-found" | "plugin-not-found" | "credential-not-found" | "invalid-input" | "careers-page-refused" | "careers-page-unreachable" | "company-conflict" | "company-refused" | "consent-required" | "scope-refused" | "schedule-refused" | "scheduling-unavailable" | "discovery-unsupported" | "manual-scan-queued" | "switch-running" | "switch-not-started" | "no-switch-running" | "switch-not-stopped" | "price-key-refused" | "switch-not-managed" | "server-not-managed" | "model-unreachable" | "local-models-off" | "ai-egress-off" | "no-local-model" | "model-profiles-unreadable" | "key-saved-for-another-address" | "plugin-not-runnable" | "plugin-running" | "plugin-approval-stale" | "plugin-still-enabled" | "plugin-confirm-mismatch" | "plugin-estimates-moving" | "field-answered-by-plugin" | "link-to-itself" | "already-linked" | "verdict-decided" | "pair-refused" | "not-a-member" | "suggestion-decided" | "last-world" | "recipe-invalid" | "recipe-conflict" | "usage-catalogue-changed" | "comment-not-yours" | "document-refused" | "document-held" | "document-sent" | "nothing-to-send" | "draft-held" | "application-under-way" | "notes-moved" | "picks-scope-moved" | "picks-scope-refused" | "offer-moved" | "offer-held" | "offer-not-found";
         /**
          * ErrorDetail
          * @description The `detail` of every error the API answers on purpose.
@@ -12765,6 +12856,17 @@ export interface components {
             slug: string;
         };
         /**
+         * LevelSpan
+         * @description The person's two level markers: where they are and where they aim. The
+         *     Board holds every level between them.
+         */
+        LevelSpan: {
+            /** Aim */
+            aim: string;
+            /** Now */
+            now: string;
+        };
+        /**
          * LevelUnstatedDropped
          * @description The scope leaves out roles that state no level. `affects` is how many
          *     open roles it leaves out.
@@ -14925,6 +15027,43 @@ export interface components {
             verdicts: number;
         };
         /**
+         * PicksScopeKind
+         * @description A kind of role the scope can hold: a track and every family filed under it.
+         */
+        PicksScopeKind: {
+            /** Families */
+            families: string[];
+            /** Track */
+            track: string;
+        };
+        /**
+         * PicksScopePlace
+         * @description A place a change can name.
+         */
+        PicksScopePlace: {
+            /** Display */
+            display: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "metro" | "country" | "region" | "city";
+            /** Slug */
+            slug: string;
+        };
+        /**
+         * PicksScopeResponse
+         * @description `GET /api/picks/scope`: where top picks looks, and the values a change
+         *     can name, in the taxonomy's order.
+         */
+        PicksScopeResponse: {
+            /** Kinds */
+            kinds: components["schemas"]["PicksScopeKind"][];
+            /** Places */
+            places: components["schemas"]["PicksScopePlace"][];
+            scope: components["schemas"]["ScopeView"];
+        };
+        /**
          * PicksSetup
          * @description Where the setup conversation in the person's assistant stands, read
          *     from what it has saved, as `picks.status` tells the assistant.
@@ -16549,6 +16688,57 @@ export interface components {
             /** Ticker */
             ticker: string;
         };
+        /** RadarFilterValues */
+        RadarFilterValues: {
+            /** Domains */
+            domains: string[];
+            /** Excepted Places */
+            excepted_places: string[];
+            /** Excluded Domains */
+            excluded_domains: string[];
+            level: components["schemas"]["LevelSpan"] | null;
+            /** Levels */
+            levels: string[];
+            pay_floor: components["schemas"]["RadarPayFloor"] | null;
+            /** Places */
+            places: string[];
+            /** Roles */
+            roles: components["schemas"]["RoleChoice"][];
+        };
+        /** RadarFilters */
+        RadarFilters: {
+            filters: components["schemas"]["RadarFilterValues"];
+            /** Open Roles */
+            open_roles: number;
+            /** Revision */
+            revision: string;
+        };
+        /** RadarFiltersChange */
+        RadarFiltersChange: {
+            /** Before Open Roles */
+            before_open_roles: number;
+            /** Changed */
+            changed: string[];
+            /** More Open Roles */
+            more_open_roles: number;
+            radar: components["schemas"]["RadarFilters"];
+            /** Saved */
+            saved: boolean;
+            undo: components["schemas"]["NextAction"] | null;
+        };
+        /** RadarPayFloor */
+        RadarPayFloor: {
+            /**
+             * Amount
+             * @description The lowest yearly base pay worth a look, in whole units.
+             */
+            amount: number;
+            /**
+             * Currency
+             * @description Its ISO 4217 code, such as USD.
+             */
+            currency: string;
+        };
         /** RadarStatus */
         RadarStatus: {
             /** Answers */
@@ -17109,6 +17299,19 @@ export interface components {
             /** Roles */
             roles: "any" | string[];
             /** Track */
+            track: string;
+        };
+        /** RoleChange */
+        RoleChange: {
+            /**
+             * Families
+             * @description Role families of this track. Left out: the whole track, every family of it. Not with all.
+             */
+            families?: string[] | null;
+            /**
+             * Track
+             * @description A track, as vocabulary.list kind track names it, or all (add only) for every role of every kind.
+             */
             track: string;
         };
         /**
@@ -17950,6 +18153,63 @@ export interface components {
             saved: boolean;
             scope: components["schemas"]["ScopeView"];
             undo: components["schemas"]["NextAction"] | null;
+        };
+        /**
+         * ScopeChangeInput
+         * @description A change of where top picks looks, as values added and removed.
+         */
+        ScopeChangeInput: {
+            /**
+             * Add Levels
+             * @description Level bands to add (vocabulary.list kind level_band; unstated for roles with no stated level), or all.
+             */
+            add_levels?: string[];
+            /**
+             * Add Places
+             * @description Places to add (vocabulary.list kind location), or all.
+             */
+            add_places?: string[];
+            /**
+             * Add Roles
+             * @description Kinds of role to add.
+             */
+            add_roles?: components["schemas"]["RoleChange"][];
+            /**
+             * Add Work Modes
+             * @description Work modes to add (vocabulary.list kind workplace_type), or all.
+             */
+            add_work_modes?: string[];
+            /**
+             * Dry Run
+             * @description Answer the change and its counts, and save nothing.
+             * @default false
+             */
+            dry_run: boolean;
+            /**
+             * If Revision
+             * @description The revision of the scope you read (picks.scope.get).
+             */
+            if_revision: number;
+            /**
+             * Remove Levels
+             * @description Level bands to remove.
+             */
+            remove_levels?: string[];
+            /**
+             * Remove Places
+             * @description Places to remove.
+             */
+            remove_places?: string[];
+            /**
+             * Remove Roles
+             * @description Kinds of role to remove.
+             */
+            remove_roles?: components["schemas"]["RoleChange"][];
+            /**
+             * Remove Work Modes
+             * @description Work modes to remove.
+             */
+            remove_work_modes?: string[];
         };
         /**
          * ScopeCounts
@@ -22659,6 +22919,172 @@ export interface operations {
             };
         };
     };
+    radar_filters_get_api_agent_v1_radar_filters_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_RadarFilters_"];
+                };
+            };
+        };
+    };
+    radar_filters_patch_api_agent_v1_radar_filters_patch: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-RoleBand-Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Add Domains
+                     * @description Worlds to add (vocabulary.list kind domain), or all.
+                     */
+                    add_domains?: string[];
+                    /**
+                     * Add Excepted Places
+                     * @description Places to leave out inside an included place, such as one city of a country.
+                     */
+                    add_excepted_places?: string[];
+                    /**
+                     * Add Excluded Domains
+                     * @description Worlds to veto: their roles never show.
+                     */
+                    add_excluded_domains?: string[];
+                    /**
+                     * Add Places
+                     * @description Places to add (vocabulary.list kind location), or all.
+                     */
+                    add_places?: string[];
+                    /**
+                     * Add Roles
+                     * @description Kinds of role to add.
+                     */
+                    add_roles?: {
+                        /**
+                         * Families
+                         * @description Role families of this track. Left out: the whole track, every family of it. Not with all.
+                         */
+                        families?: string[] | null;
+                        /**
+                         * Track
+                         * @description A track, as vocabulary.list kind track names it, or all (add only) for every role of every kind.
+                         */
+                        track: string;
+                    }[];
+                    /**
+                     * Clear Pay Floor
+                     * @description Remove the pay floor. Not with pay_floor.
+                     * @default false
+                     */
+                    clear_pay_floor?: boolean;
+                    /**
+                     * Dry Run
+                     * @description Answer the change and its counts, and save nothing.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    /**
+                     * If Revision
+                     * @description The revision of the radar's filters you read (radar.filters.get).
+                     */
+                    if_revision: string;
+                    /**
+                     * Include Unstated Level
+                     * @description Whether a role that states no level passes. Left out: as it is.
+                     */
+                    include_unstated_level?: boolean | null;
+                    /** @description Where the person is and where they aim (vocabulary.list kind level_band); the Board holds every level between. Left out: as it is. */
+                    level?: {
+                        /** Aim */
+                        aim: string;
+                        /** Now */
+                        now: string;
+                    } | null;
+                    /**
+                     * Levels
+                     * @description The level bands the Board holds, exactly, when they are not one span. It takes the person's two level markers off, so prefer level. Not with level. Left out: as it is.
+                     */
+                    levels?: string[] | null;
+                    /** @description The pay floor to set. Left out: as it is. */
+                    pay_floor?: {
+                        /**
+                         * Amount
+                         * @description The lowest yearly base pay worth a look, in whole units.
+                         */
+                        amount: number;
+                        /**
+                         * Currency
+                         * @description Its ISO 4217 code, such as USD.
+                         */
+                        currency: string;
+                    } | null;
+                    /**
+                     * Remove Domains
+                     * @description Worlds to remove.
+                     */
+                    remove_domains?: string[];
+                    /**
+                     * Remove Excepted Places
+                     * @description Excepted places to take back in.
+                     */
+                    remove_excepted_places?: string[];
+                    /**
+                     * Remove Excluded Domains
+                     * @description Vetoed worlds to allow again.
+                     */
+                    remove_excluded_domains?: string[];
+                    /**
+                     * Remove Places
+                     * @description Places to remove.
+                     */
+                    remove_places?: string[];
+                    /**
+                     * Remove Roles
+                     * @description Kinds of role to remove.
+                     */
+                    remove_roles?: {
+                        /**
+                         * Families
+                         * @description Role families of this track. Left out: the whole track, every family of it. Not with all.
+                         */
+                        families?: string[] | null;
+                        /**
+                         * Track
+                         * @description A track, as vocabulary.list kind track names it, or all (add only) for every role of every kind.
+                         */
+                        track: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_RadarFiltersChange_"];
+                };
+            };
+        };
+    };
     radar_setup_status_api_agent_v1_radar_setup_get: {
         parameters: {
             query?: never;
@@ -26893,6 +27319,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PassedOverResponse"];
+                };
+            };
+        };
+    };
+    picks_scope_view_api_picks_scope_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PicksScopeResponse"];
+                };
+            };
+        };
+    };
+    change_picks_scope_api_picks_scope_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScopeChangeInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeChange"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

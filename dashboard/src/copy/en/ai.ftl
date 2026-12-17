@@ -50,6 +50,8 @@ ai-assistants-card-allow-assistant-apps-to-connect = Allow assistant apps to con
 ai-assistants-card-run-this-once-in-a = Run this once in a terminal, then restart the app.
 # kind=sentence
 ai-assistants-card-let-the-app-run-commands = Let the app run commands, then ask it to run this.
+# kind=link note="In the Connect dialog, under the command: opens the guide to the roleband command (getting started, what an app may read and change, every command) in a new tab"
+ai-assistants-card-command-guide = How to use the command
 # kind=button wording=as-is
 ai-assistants-card-done = Done
 # kind=label wording=as-is
@@ -702,6 +704,79 @@ ai-top-picks-card-brief = What you are looking for
 ai-top-picks-card-brief-none = Your assistant hasn't written it down yet.
 # kind=status note="A sentence the person copies and says to their assistant to change what it looks for; lower case, as typed in a chat. It names the app so a fresh chat knows what it is about: keep RoleBand as written"
 ai-top-picks-card-sentence = update my top picks in RoleBand
+# kind=heading note="On the Top picks card: the roles, levels, places and work modes the checks read, apart from the Radar's filters"
+ai-top-picks-card-scope = Where the checks look
+# kind=label note="Before the kinds of role the checks read, as a list"
+ai-top-picks-card-scope-roles = Roles
+# kind=label note="Before the levels the checks read, as a list"
+ai-top-picks-card-scope-levels = Levels
+# kind=label note="Before the places the checks read, as a list"
+ai-top-picks-card-scope-places = Places
+# kind=label note="Before the work modes the checks read, as a list"
+ai-top-picks-card-scope-modes = Work modes
+# kind=label note="In place of the list of work modes when the checks read every one"
+ai-top-picks-card-scope-modes-any = Any
+# kind=label note="The work mode of a posting that states none"
+ai-top-picks-card-scope-mode-unknown = Not stated
+# kind=sentence note="Under where the checks look while nothing is stored: it is the Radar's filters, live"
+ai-top-picks-card-scope-follows = The same as your Radar's filters, and it follows them until you change it.
+# kind=sentence note="Under where the checks look when it differs from the Radar's filters"
+ai-top-picks-card-scope-differs = Differs from your Radar's filters, so a pick can be a role your Radar hides.
+# kind=status note="How many open roles where the checks look lets through now. Roles, never picks"
+ai-top-picks-card-scope-count = { $count ->
+    [one] One open { -role(num: "one") } fits now.
+   *[other] { $count } open { -role(num: "other") } fit now.
+}
+# kind=button
+ai-top-picks-card-scope-edit = Change
+# kind=heading note="On the Top picks card when where the checks look couldn't load; Try again follows it"
+ai-top-picks-card-scope-load-failed = Where the checks look couldn't load
+# kind=sentence note="At the top of the dialog that changes where the checks look"
+ai-top-picks-scope-intro = Changes here never change your Radar.
+# kind=aria note="Hides or shows the kinds of one track; $kind is its name"
+ai-top-picks-scope-kind-more = Kinds of { $kind }
+# kind=label note="The field that finds a place to add"
+ai-top-picks-scope-place-search = Add a place
+# kind=aria note="Removes one place; $place is its name"
+ai-top-picks-scope-place-remove = Remove { $place }
+# kind=empty
+ai-top-picks-scope-place-none = No place by that name.
+# kind=error next=none note="Under a filter left with nothing chosen; the message is itself the instruction"
+ai-top-picks-scope-empty = { $filter ->
+    [roles] Choose at least one kind of role.
+    [levels] Choose at least one level. Roles with an unknown level pass only beside one.
+    [places] Choose at least one place.
+   *[work_modes] Choose at least one work mode.
+}
+# kind=status note="While the open roles a change lets through are counted"
+ai-top-picks-scope-counting = Counting the open roles…
+# kind=status note="How many open roles the change lets through, and against now. $direction is more, fewer or same; $change is how many more or fewer"
+ai-top-picks-scope-counts = { $direction ->
+    [more] { $count ->
+        [one] One open { -role(num: "one") } fits, { $change } more than now.
+       *[other] { $count } open { -role(num: "other") } fit, { $change } more than now.
+    }
+    [fewer] { $count ->
+        [one] One open { -role(num: "one") } fits, { $change } fewer than now.
+       *[other] { $count } open { -role(num: "other") } fit, { $change } fewer than now.
+    }
+   *[same] { $count ->
+        [one] One open { -role(num: "one") } fits, the same as now.
+       *[other] { $count } open { -role(num: "other") } fit, the same as now.
+    }
+}
+# kind=sentence note="Under the counts when the change brings more new roles a day than the checks read a day. $perDay and $cap are counts"
+ai-top-picks-scope-over-limit = About { $perDay } new { -role(num: "other") } a day, more than the { $cap } the checks read a day, so some wait for a later day.
+# kind=error next=none note="The counts of a change could not be read; Save still works"
+ai-top-picks-scope-count-failed = Couldn't count the open roles.
+# kind=error
+ai-top-picks-scope-save-failed = Couldn't save where the checks look. Try again.
+# kind=toast
+ai-top-picks-scope-saved = Saved where the checks look.
+# kind=toast
+ai-top-picks-scope-undone = Put back where the checks looked.
+# kind=error
+ai-top-picks-scope-undo-failed = Couldn't put it back. Try again.
 # kind=heading
 ai-top-picks-card-limit = Roles read a day, at most
 # kind=sentence note="Under the daily limit: reading uses the person's plan with their AI provider"

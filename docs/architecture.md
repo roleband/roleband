@@ -1503,6 +1503,14 @@ and reading limits.
 `picks.scope.patch` changes it by values added and removed, with a dry run and
 the change that undoes it; `picks.preflight` compares it with the brief, the
 followed companies and the open roles, and answers typed issues with counts.
+The person changes it in the app through `PATCH /api/picks/scope`, the same
+change on the same input less `run`: a stale `if_revision` answers 409
+`picks-scope-moved` with the revision it holds now, and a refusal answers 422
+`picks-scope-refused` with its `reason` (and the emptied `filters`). `GET
+/api/picks/scope` answers the scope with the kinds of role and the places a
+change can name: each track with the families the classifier files under it,
+the metros, countries and regions, and the tracked cities of the Board and the
+scope.
 
 **Runs and verdicts.** `picks.begin` opens a run with its queue (each
 posting's id and content hash) and the active brief's version, and answers
@@ -1618,8 +1626,9 @@ carries the reason the person gave (`dismiss_reason`, `dismiss_reason_text`).
 Not for me is the Board's own dismissal (`PUT /api/jobs/{job_id}/feedback`), which keeps a
 reason code and up to 200 characters of the person's words
 (`job_feedback.reason_text`) for the assistant to read back; clearing it puts
-a pick back on both screens. These routes are the app's: the agent switches do
-not gate them and Activity lists nothing for them.
+a pick back on both screens. These routes are the app's, `GET` and `PATCH
+/api/picks/scope` among them: the agent switches do not gate them and Activity
+lists nothing for them.
 
 ## API contract
 
@@ -2160,7 +2169,9 @@ window is visible, a newer answer of each kind winning, and writes nothing but
 access. By hand turns the draft into the walk's selection in the browser
 (`features/scope/firstSetup/handOff.ts`) and leaves it in the setup stash, so
 the walk's Start stays its one commit. The engine's side is in
-[cli.md](cli.md) and [decision 0045](decisions/0045-an-assistant-sets-the-radar-once-at-first-setup.md).
+[cli.md](cli.md) and [decision 0045](decisions/0045-an-assistant-sets-the-radar-once-at-first-setup.md);
+the filters an assistant changes after it, in
+[decision 0055](decisions/0055-an-assistant-tunes-the-radar-for-the-person.md).
 
 ## What can leave the computer
 

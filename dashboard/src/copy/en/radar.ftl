@@ -271,8 +271,6 @@ radar-filter-any = Any
 # kind=label note="A number of days, abbreviated: 7d"
 radar-filter-days = { $count }d
 # kind=label
-radar-filter-discloses-pay = Posts a range
-# kind=label
 radar-filter-pay-from = Base from
 # kind=tooltip note="The full words behind the Base from filter's title"
 radar-filter-pay-from-full = Base salary from

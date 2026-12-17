@@ -14211,6 +14211,162 @@
     "title": "Envelope[PursuitList]",
     "type": "object"
    },
+   "Envelope_RadarFiltersChange_": {
+    "additionalProperties": false,
+    "properties": {
+     "contract_version": {
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RadarFiltersChange"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "error": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EnvelopeError"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "meta": {
+      "$ref": "#/components/schemas/EnvelopeMeta"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "operation": {
+      "title": "Operation",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "request_id": {
+      "title": "Request Id",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "warnings": {
+      "items": {
+       "$ref": "#/components/schemas/EnvelopeNotice"
+      },
+      "title": "Warnings",
+      "type": "array"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workspace Id",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "request_id",
+     "workspace_id",
+     "operation",
+     "ok",
+     "data",
+     "meta",
+     "error"
+    ],
+    "title": "Envelope[RadarFiltersChange]",
+    "type": "object"
+   },
+   "Envelope_RadarFilters_": {
+    "additionalProperties": false,
+    "properties": {
+     "contract_version": {
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RadarFilters"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "error": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EnvelopeError"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "meta": {
+      "$ref": "#/components/schemas/EnvelopeMeta"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "operation": {
+      "title": "Operation",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "request_id": {
+      "title": "Request Id",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "warnings": {
+      "items": {
+       "$ref": "#/components/schemas/EnvelopeNotice"
+      },
+      "title": "Warnings",
+      "type": "array"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workspace Id",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "request_id",
+     "workspace_id",
+     "operation",
+     "ok",
+     "data",
+     "meta",
+     "error"
+    ],
+    "title": "Envelope[RadarFilters]",
+    "type": "object"
+   },
    "Envelope_RadarStatus_": {
     "additionalProperties": false,
     "properties": {
@@ -15689,6 +15845,8 @@
      "draft-held",
      "application-under-way",
      "notes-moved",
+     "picks-scope-moved",
+     "picks-scope-refused",
      "offer-moved",
      "offer-held",
      "offer-not-found"
@@ -25879,6 +26037,32 @@
     "title": "LevelGuideUnguided",
     "type": "object"
    },
+   "LevelSpan": {
+    "additionalProperties": false,
+    "description": "The person's two level markers: where they are and where they aim. The\nBoard holds every level between them.",
+    "properties": {
+     "aim": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Aim",
+      "type": "string",
+      "x-text": "code"
+     },
+     "now": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Now",
+      "type": "string",
+      "x-text": "code"
+     }
+    },
+    "required": [
+     "now",
+     "aim"
+    ],
+    "title": "LevelSpan",
+    "type": "object"
+   },
    "LevelUnstatedDropped": {
     "additionalProperties": false,
     "description": "The scope leaves out roles that state no level. `affects` is how many\nopen roles it leaves out.",
@@ -32467,6 +32651,95 @@
     "title": "PicksRemovedResponse",
     "type": "object"
    },
+   "PicksScopeKind": {
+    "additionalProperties": false,
+    "description": "A kind of role the scope can hold: a track and every family filed under it.",
+    "properties": {
+     "families": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Families",
+      "type": "array",
+      "x-text": "code"
+     },
+     "track": {
+      "title": "Track",
+      "type": "string",
+      "x-text": "code"
+     }
+    },
+    "required": [
+     "track",
+     "families"
+    ],
+    "title": "PicksScopeKind",
+    "type": "object"
+   },
+   "PicksScopePlace": {
+    "additionalProperties": false,
+    "description": "A place a change can name.",
+    "properties": {
+     "display": {
+      "title": "Display",
+      "type": "string",
+      "x-text": "content"
+     },
+     "kind": {
+      "enum": [
+       "metro",
+       "country",
+       "region",
+       "city"
+      ],
+      "title": "Kind",
+      "type": "string",
+      "x-text": "code"
+     },
+     "slug": {
+      "title": "Slug",
+      "type": "string",
+      "x-text": "code"
+     }
+    },
+    "required": [
+     "slug",
+     "display",
+     "kind"
+    ],
+    "title": "PicksScopePlace",
+    "type": "object"
+   },
+   "PicksScopeResponse": {
+    "additionalProperties": false,
+    "description": "`GET /api/picks/scope`: where top picks looks, and the values a change\ncan name, in the taxonomy's order.",
+    "properties": {
+     "kinds": {
+      "items": {
+       "$ref": "#/components/schemas/PicksScopeKind"
+      },
+      "title": "Kinds",
+      "type": "array"
+     },
+     "places": {
+      "items": {
+       "$ref": "#/components/schemas/PicksScopePlace"
+      },
+      "title": "Places",
+      "type": "array"
+     },
+     "scope": {
+      "$ref": "#/components/schemas/ScopeView"
+     }
+    },
+    "required": [
+     "scope",
+     "kinds",
+     "places"
+    ],
+    "title": "PicksScopeResponse",
+    "type": "object"
+   },
    "PicksSetup": {
     "additionalProperties": false,
     "description": "Where the setup conversation in the person's assistant stands, read\nfrom what it has saved, as `picks.status` tells the assistant.",
@@ -37862,6 +38135,191 @@
     "title": "Quote",
     "type": "object"
    },
+   "RadarFilterValues": {
+    "additionalProperties": false,
+    "properties": {
+     "domains": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Domains",
+      "type": "array",
+      "x-text": "code"
+     },
+     "excepted_places": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Excepted Places",
+      "type": "array",
+      "x-text": "code"
+     },
+     "excluded_domains": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Excluded Domains",
+      "type": "array",
+      "x-text": "code"
+     },
+     "level": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LevelSpan"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "levels": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Levels",
+      "type": "array",
+      "x-text": "code"
+     },
+     "pay_floor": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RadarPayFloor"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "places": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Places",
+      "type": "array",
+      "x-text": "code"
+     },
+     "roles": {
+      "items": {
+       "$ref": "#/components/schemas/RoleChoice"
+      },
+      "title": "Roles",
+      "type": "array"
+     }
+    },
+    "required": [
+     "roles",
+     "level",
+     "levels",
+     "places",
+     "excepted_places",
+     "domains",
+     "excluded_domains",
+     "pay_floor"
+    ],
+    "title": "RadarFilterValues",
+    "type": "object"
+   },
+   "RadarFilters": {
+    "additionalProperties": false,
+    "properties": {
+     "filters": {
+      "$ref": "#/components/schemas/RadarFilterValues"
+     },
+     "open_roles": {
+      "minimum": 0.0,
+      "title": "Open Roles",
+      "type": "integer"
+     },
+     "revision": {
+      "title": "Revision",
+      "type": "string",
+      "x-text": "code"
+     }
+    },
+    "required": [
+     "revision",
+     "filters",
+     "open_roles"
+    ],
+    "title": "RadarFilters",
+    "type": "object"
+   },
+   "RadarFiltersChange": {
+    "additionalProperties": false,
+    "properties": {
+     "before_open_roles": {
+      "minimum": 0.0,
+      "title": "Before Open Roles",
+      "type": "integer"
+     },
+     "changed": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Changed",
+      "type": "array",
+      "x-text": "code"
+     },
+     "more_open_roles": {
+      "title": "More Open Roles",
+      "type": "integer"
+     },
+     "radar": {
+      "$ref": "#/components/schemas/RadarFilters"
+     },
+     "saved": {
+      "title": "Saved",
+      "type": "boolean"
+     },
+     "undo": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/NextAction"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "saved",
+     "changed",
+     "radar",
+     "before_open_roles",
+     "more_open_roles",
+     "undo"
+    ],
+    "title": "RadarFiltersChange",
+    "type": "object"
+   },
+   "RadarPayFloor": {
+    "additionalProperties": false,
+    "properties": {
+     "amount": {
+      "description": "The lowest yearly base pay worth a look, in whole units.",
+      "maximum": 100000000.0,
+      "minimum": 1.0,
+      "title": "Amount",
+      "type": "integer"
+     },
+     "currency": {
+      "description": "Its ISO 4217 code, such as USD.",
+      "maxLength": 3,
+      "minLength": 3,
+      "pattern": "^[A-Za-z]{3}$",
+      "title": "Currency",
+      "type": "string",
+      "x-text": "code"
+     }
+    },
+    "required": [
+     "amount",
+     "currency"
+    ],
+    "title": "RadarPayFloor",
+    "type": "object"
+   },
    "RadarStatus": {
     "additionalProperties": false,
     "properties": {
@@ -39572,6 +40030,40 @@
      "roles"
     ],
     "title": "RoleAnswerModel",
+    "type": "object"
+   },
+   "RoleChange": {
+    "additionalProperties": false,
+    "properties": {
+     "families": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 40,
+        "minItems": 1,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Role families of this track. Left out: the whole track, every family of it. Not with all.",
+      "title": "Families"
+     },
+     "track": {
+      "description": "A track, as vocabulary.list kind track names it, or all (add only) for every role of every kind.",
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Track",
+      "type": "string"
+     }
+    },
+    "required": [
+     "track"
+    ],
+    "title": "RoleChange",
     "type": "object"
    },
    "RoleChoice": {
@@ -42013,6 +42505,101 @@
      "undo"
     ],
     "title": "ScopeChange",
+    "type": "object"
+   },
+   "ScopeChangeInput": {
+    "additionalProperties": false,
+    "description": "A change of where top picks looks, as values added and removed.",
+    "properties": {
+     "add_levels": {
+      "description": "Level bands to add (vocabulary.list kind level_band; unstated for roles with no stated level), or all.",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Add Levels",
+      "type": "array"
+     },
+     "add_places": {
+      "description": "Places to add (vocabulary.list kind location), or all.",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 1000,
+      "title": "Add Places",
+      "type": "array"
+     },
+     "add_roles": {
+      "description": "Kinds of role to add.",
+      "items": {
+       "$ref": "#/components/schemas/RoleChange"
+      },
+      "maxItems": 20,
+      "title": "Add Roles",
+      "type": "array"
+     },
+     "add_work_modes": {
+      "description": "Work modes to add (vocabulary.list kind workplace_type), or all.",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 5,
+      "title": "Add Work Modes",
+      "type": "array"
+     },
+     "dry_run": {
+      "default": false,
+      "description": "Answer the change and its counts, and save nothing.",
+      "title": "Dry Run",
+      "type": "boolean"
+     },
+     "if_revision": {
+      "description": "The revision of the scope you read (picks.scope.get).",
+      "minimum": 0.0,
+      "title": "If Revision",
+      "type": "integer"
+     },
+     "remove_levels": {
+      "description": "Level bands to remove.",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Remove Levels",
+      "type": "array"
+     },
+     "remove_places": {
+      "description": "Places to remove.",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 1000,
+      "title": "Remove Places",
+      "type": "array"
+     },
+     "remove_roles": {
+      "description": "Kinds of role to remove.",
+      "items": {
+       "$ref": "#/components/schemas/RoleChange"
+      },
+      "maxItems": 20,
+      "title": "Remove Roles",
+      "type": "array"
+     },
+     "remove_work_modes": {
+      "description": "Work modes to remove.",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 5,
+      "title": "Remove Work Modes",
+      "type": "array"
+     }
+    },
+    "required": [
+     "if_revision"
+    ],
+    "title": "ScopeChangeInput",
     "type": "object"
    },
    "ScopeCounts": {
@@ -54732,6 +55319,344 @@
     "x-operation": "steps.undo"
    }
   },
+  "/api/agent/v1/radar/filters": {
+   "get": {
+    "operationId": "radar_filters_get_api_agent_v1_radar_filters_get",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Envelope_RadarFilters_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Radar Filters Get",
+    "tags": [
+     "agent"
+    ],
+    "x-operation": "radar.filters.get"
+   },
+   "patch": {
+    "operationId": "radar_filters_patch_api_agent_v1_radar_filters_patch",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "X-RoleBand-Idempotency-Key",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": false,
+        "properties": {
+         "add_domains": {
+          "description": "Worlds to add (vocabulary.list kind domain), or all.",
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 40,
+          "title": "Add Domains",
+          "type": "array"
+         },
+         "add_excepted_places": {
+          "description": "Places to leave out inside an included place, such as one city of a country.",
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 1000,
+          "title": "Add Excepted Places",
+          "type": "array"
+         },
+         "add_excluded_domains": {
+          "description": "Worlds to veto: their roles never show.",
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 40,
+          "title": "Add Excluded Domains",
+          "type": "array"
+         },
+         "add_places": {
+          "description": "Places to add (vocabulary.list kind location), or all.",
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 1000,
+          "title": "Add Places",
+          "type": "array"
+         },
+         "add_roles": {
+          "description": "Kinds of role to add.",
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "families": {
+             "anyOf": [
+              {
+               "items": {
+                "type": "string"
+               },
+               "maxItems": 40,
+               "minItems": 1,
+               "type": "array"
+              },
+              {
+               "type": "null"
+              }
+             ],
+             "description": "Role families of this track. Left out: the whole track, every family of it. Not with all.",
+             "title": "Families"
+            },
+            "track": {
+             "description": "A track, as vocabulary.list kind track names it, or all (add only) for every role of every kind.",
+             "maxLength": 80,
+             "minLength": 1,
+             "title": "Track",
+             "type": "string"
+            }
+           },
+           "required": [
+            "track"
+           ],
+           "title": "RoleChange",
+           "type": "object"
+          },
+          "maxItems": 20,
+          "title": "Add Roles",
+          "type": "array"
+         },
+         "clear_pay_floor": {
+          "default": false,
+          "description": "Remove the pay floor. Not with pay_floor.",
+          "title": "Clear Pay Floor",
+          "type": "boolean"
+         },
+         "dry_run": {
+          "default": false,
+          "description": "Answer the change and its counts, and save nothing.",
+          "title": "Dry Run",
+          "type": "boolean"
+         },
+         "if_revision": {
+          "description": "The revision of the radar's filters you read (radar.filters.get).",
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "If Revision",
+          "type": "string"
+         },
+         "include_unstated_level": {
+          "anyOf": [
+           {
+            "type": "boolean"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "Whether a role that states no level passes. Left out: as it is.",
+          "title": "Include Unstated Level"
+         },
+         "level": {
+          "anyOf": [
+           {
+            "additionalProperties": false,
+            "description": "The person's two level markers: where they are and where they aim. The\nBoard holds every level between them.",
+            "properties": {
+             "aim": {
+              "maxLength": 80,
+              "minLength": 1,
+              "title": "Aim",
+              "type": "string",
+              "x-text": "code"
+             },
+             "now": {
+              "maxLength": 80,
+              "minLength": 1,
+              "title": "Now",
+              "type": "string",
+              "x-text": "code"
+             }
+            },
+            "required": [
+             "now",
+             "aim"
+            ],
+            "title": "LevelSpan",
+            "type": "object"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "Where the person is and where they aim (vocabulary.list kind level_band); the Board holds every level between. Left out: as it is."
+         },
+         "levels": {
+          "anyOf": [
+           {
+            "items": {
+             "type": "string"
+            },
+            "maxItems": 12,
+            "type": "array"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "The level bands the Board holds, exactly, when they are not one span. It takes the person's two level markers off, so prefer level. Not with level. Left out: as it is.",
+          "title": "Levels"
+         },
+         "pay_floor": {
+          "anyOf": [
+           {
+            "additionalProperties": false,
+            "properties": {
+             "amount": {
+              "description": "The lowest yearly base pay worth a look, in whole units.",
+              "maximum": 100000000,
+              "minimum": 1,
+              "title": "Amount",
+              "type": "integer"
+             },
+             "currency": {
+              "description": "Its ISO 4217 code, such as USD.",
+              "maxLength": 3,
+              "minLength": 3,
+              "pattern": "^[A-Za-z]{3}$",
+              "title": "Currency",
+              "type": "string",
+              "x-text": "code"
+             }
+            },
+            "required": [
+             "amount",
+             "currency"
+            ],
+            "title": "RadarPayFloor",
+            "type": "object"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "The pay floor to set. Left out: as it is."
+         },
+         "remove_domains": {
+          "description": "Worlds to remove.",
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 40,
+          "title": "Remove Domains",
+          "type": "array"
+         },
+         "remove_excepted_places": {
+          "description": "Excepted places to take back in.",
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 1000,
+          "title": "Remove Excepted Places",
+          "type": "array"
+         },
+         "remove_excluded_domains": {
+          "description": "Vetoed worlds to allow again.",
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 40,
+          "title": "Remove Excluded Domains",
+          "type": "array"
+         },
+         "remove_places": {
+          "description": "Places to remove.",
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 1000,
+          "title": "Remove Places",
+          "type": "array"
+         },
+         "remove_roles": {
+          "description": "Kinds of role to remove.",
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "families": {
+             "anyOf": [
+              {
+               "items": {
+                "type": "string"
+               },
+               "maxItems": 40,
+               "minItems": 1,
+               "type": "array"
+              },
+              {
+               "type": "null"
+              }
+             ],
+             "description": "Role families of this track. Left out: the whole track, every family of it. Not with all.",
+             "title": "Families"
+            },
+            "track": {
+             "description": "A track, as vocabulary.list kind track names it, or all (add only) for every role of every kind.",
+             "maxLength": 80,
+             "minLength": 1,
+             "title": "Track",
+             "type": "string"
+            }
+           },
+           "required": [
+            "track"
+           ],
+           "title": "RoleChange",
+           "type": "object"
+          },
+          "maxItems": 20,
+          "title": "Remove Roles",
+          "type": "array"
+         }
+        },
+        "required": [
+         "if_revision"
+        ],
+        "title": "RadarFiltersPatchInput",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Envelope_RadarFiltersChange_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Radar Filters Patch",
+    "tags": [
+     "agent"
+    ],
+    "x-operation": "radar.filters.patch"
+   }
+  },
   "/api/agent/v1/radar/setup": {
    "get": {
     "operationId": "radar_setup_status_api_agent_v1_radar_setup_get",
@@ -61096,6 +62021,68 @@
     ]
    }
   },
+  "/api/picks/scope": {
+   "get": {
+    "description": "Where top picks looks, with the open roles it lets through and where it\ndiffers from the Board's filters, and the kinds of role and places a\nchange can name (`picks_scope.vocabularies` accepts the same).",
+    "operationId": "picks_scope_view_api_picks_scope_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PicksScopeResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Picks Scope View",
+    "tags": [
+     "picks"
+    ]
+   },
+   "patch": {
+    "description": "The person changes where top picks looks: values added and removed, the\nsame change the assistant makes with `picks.scope.patch`. A dry run answers\nthe counts and saves nothing; a save answers the change that undoes it.\nThe Board's filters never change here.",
+    "operationId": "change_picks_scope_api_picks_scope_patch",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ScopeChangeInput"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ScopeChange"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Change Picks Scope",
+    "tags": [
+     "picks"
+    ]
+   }
+  },
   "/api/picks/setup": {
    "delete": {
     "description": "Delete the stored CV, every reading of it and the brief, clear what past\nverdicts say, drop the scope top picks read, and with them everything that\nrepeats any of it: the receipts of those writes and their rows on the\nActivity screen. The mode returns to never set up. Saved roles, Not for me\nmarks and the Board stay.",
@@ -61904,7 +62891,7 @@
     "summary": "Read Pay Floor"
    },
    "put": {
-    "description": "Save the floor. It narrows nothing: no scope, count or Board query reads it.",
+    "description": "Save the floor. It narrows nothing: no scope, count or Board query reads it.\nUnder first setup's lock, as an assistant's change of the filters is, so\nneither writes over the other.",
     "operationId": "save_pay_floor_api_profile_pay_floor_put",
     "requestBody": {
      "content": {

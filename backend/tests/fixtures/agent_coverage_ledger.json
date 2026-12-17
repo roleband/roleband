@@ -66,14 +66,6 @@
    "why": "The dashboard unfollows through the selection and switch routes companies.follow covers: an assistant names stopping as its own write, so following and stopping cannot be confused."
   },
   {
-   "operation": "picks.scope.get",
-   "why": "No dashboard route answers the top picks scope's filters or its counts (Top picks' passed-over route reads the scope only to count what the brief's rules rule out): an assistant reads where top picks looks, apart from the Board's filters the Settings route serves."
-  },
-  {
-   "operation": "picks.scope.patch",
-   "why": "An assistant changes where top picks looks, with the person, after a dry run; the Board's filters stay the Settings route's."
-  },
-  {
    "operation": "picks.preflight",
    "why": "An assistant's final check of setup, in the engine's counts: no dashboard route answers its typed issues (the passed-over route counts only what the brief's rules rule out)."
   },
@@ -84,6 +76,14 @@
   {
    "operation": "radar.start",
    "why": "The walk's Start is the dashboard's own Board save, the route settings covers; an assistant names first setup's one commit as its own write, locked to an install whose Board has no saved filters."
+  },
+  {
+   "operation": "radar.filters.get",
+   "why": "The Settings screen reads the whole settings document, which scope.get covers; an assistant reads only the Board's filters, with a revision over every value a change can touch and the open roles they let through."
+  },
+  {
+   "operation": "radar.filters.patch",
+   "why": "The Settings screen saves the whole settings document, which scope.propose covers; an assistant adds and removes values per filter through the same save, with a dry run, the undo and Activity's before and after."
   },
   {
    "operation": "companies.follow_set",
@@ -475,6 +475,11 @@
   },
   {
    "method": "GET",
+   "path": "/api/picks/scope",
+   "operation": "picks.scope.get"
+  },
+  {
+   "method": "GET",
    "path": "/api/picks/state",
    "operation": "picks.status"
   },
@@ -721,6 +726,11 @@
    "method": "PATCH",
    "path": "/api/jobs/{job_id}/pursuit/steps/{step_id}",
    "operation": "steps.edit"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/picks/scope",
+   "operation": "picks.scope.patch"
   },
   {
    "method": "PATCH",

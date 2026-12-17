@@ -55,9 +55,20 @@ export const api = {
 };
 
 export { ApiError, isNotFound } from "./transport";
-export type { PassCode, PassedOver, PicksState } from "./picks";
+export type {
+  PassCode,
+  PassedOver,
+  PicksScopeChange,
+  PicksScopeFilters,
+  PicksScopeInput,
+  PicksScopeRead,
+  PicksScopeResult,
+  PicksScopeView,
+  PicksState,
+} from "./picks";
 export { DEFAULT_FILTERS } from "./jobs";
 export { PRICE_FEED_KEY_URL } from "./companies";
+export { CLI_GUIDE_URL } from "./intelligence";
 export type {
   CompComponent, CompProvenance, CompSource, CompareScope, CompareSelection, DisclosedComp, DismissResult,
   Facets, Filters, ImportanceBand, Job, JobCompPackage, JobCompPolicy, JobCompReconciliation,
