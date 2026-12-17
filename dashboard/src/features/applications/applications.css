@@ -2592,6 +2592,7 @@
   margin: 0;
   color: var(--app-text-muted);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .app-ws-proposal-answers {

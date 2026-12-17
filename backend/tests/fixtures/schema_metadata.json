@@ -2291,7 +2291,7 @@
     "    reason TEXT,",
     "    actor VARCHAR(16) NOT NULL,",
     "    source VARCHAR(16) NOT NULL,",
-    "    source_ref VARCHAR(512) NOT NULL,",
+    "    source_ref VARCHAR(1024) NOT NULL,",
     "    status VARCHAR(16) DEFAULT 'pending' NOT NULL,",
     "    created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,",
     "    resolved_at TIMESTAMP WITH TIME ZONE,",

@@ -43,7 +43,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tracker.agents.applications import shown_on_board
-from tracker.agents.proposals import ProposalWrite, ProposedRound, propose, withdraw
+from tracker.agents.proposals import LINK_MAX, ProposalWrite, ProposedRound, propose, withdraw
 from tracker.agents.pursuits import InterviewUpdate, record_round_change, update_interview
 from tracker.company_discovery import company_names
 from tracker.db.models import (
@@ -132,7 +132,8 @@ class CalendarPort(Protocol):
         ...
 
     async def remove(self, write: EventWrite) -> None:
-        """Takes the event away; one already gone is no error."""
+        """Takes the event away; one already gone is no error.
+        `CalendarConflict` when `write.version` is no longer the event's."""
         ...
 
 
@@ -168,14 +169,22 @@ REMOVED: dict[str, object] = {"removed": True}
 
 
 def _echoes(pending: dict[str, object], event: CalendarEvent) -> bool:
-    """Whether the event is what the pending write asked for."""
+    """Whether the event is what the pending write asked for: its time and
+    the title it gave the event."""
     if pending.get("removed"):
         return event.cancelled
     return (
         not event.cancelled
         and _iso(event.start) == pending.get("scheduled_at")
         and event.all_day == pending.get("all_day")
+        and event.title == pending.get("title")
+        and event.link == pending.get("link")
     )
+
+
+def _agreed(pending: dict[str, object]) -> dict[str, object]:
+    """The round state a pending write carries, without the title it sent."""
+    return {key: value for key, value in pending.items() if key != "title"}
 
 
 async def _job_of(session: AsyncSession, interview: PursuitInterview) -> int:
@@ -219,10 +228,12 @@ async def take_in(
         if link is None:
             if event.cancelled:
                 done.withdrawn += await withdraw(session, "calendar", invite_ref(account, event.event_ref))
-            elif account.read_others:
+            else:
                 if names is None:
                     names = await display_names(session)
-                done.proposed += await _propose_invite(session, account, event, now=now, names=names)
+                made, withdrawn = await _propose_invite(session, account, event, now=now, names=names)
+                done.proposed += made
+                done.withdrawn += withdrawn
             continue
         link.seen_at = now
         if link.pending is not None:
@@ -231,7 +242,7 @@ async def take_in(
                 if link.pending.get("removed"):
                     await session.delete(link)
                 else:
-                    link.synced = dict(link.pending)
+                    link.synced = _agreed(link.pending)
                     link.pending = None
                     link.version = event.version
                 continue
@@ -293,9 +304,10 @@ def _domain_labels(address: str | None) -> set[str]:
 
 
 def _web_link(link: str | None) -> str | None:
-    """The event's meeting link when it is a web address; a link that does not
-    parse is left out rather than holding up the invite."""
-    if not link:
+    """The event's meeting link when it is a web address a round can keep; a
+    link that does not parse, or is too long to keep, is left out rather than
+    holding up the invite."""
+    if not link or len(link) > LINK_MAX:
         return None
     try:
         scheme = urlsplit(link).scheme
@@ -320,14 +332,15 @@ def _named(company: str, names: tuple[str, ...], title_words: set[str], title: s
     return False
 
 
-async def _propose_invite(
+async def _invited_role(
     session: AsyncSession, account: CalendarAccount, event: CalendarEvent, *, now: datetime, names: dict[str, str],
-) -> int:
-    """Proposes a round from an event that names exactly one role's company,
-    for a role on the board in a stage a round can come in. Answers how many
-    proposals it made: 0 or 1."""
-    if event.start is None or event.start < now or (event.uid or "").endswith("@roleband"):
-        return 0
+) -> tuple[int, str] | None:
+    """The role an upcoming event invites the person to, and its company's
+    name: the one role on the board, in a stage a round can come in, whose
+    company the event names. None when reading other events is off, the event
+    is past or RoleBand's own, or it names no role or more than one."""
+    if not account.read_others or event.start is None or event.start < now or (event.uid or "").endswith("@roleband"):
+        return None
     rows = (
         await session.execute(
             select(Job.id, Job.company)
@@ -344,9 +357,28 @@ async def _propose_invite(
         if _named(row.company, (*known.get(row.company, ()), names.get(row.company, "")), title_words, title, domains)
     }
     if len(matches) != 1:
-        return 0
+        return None
     job_id = matches.pop()
-    label = event.title.strip()[:120] or "Interview"
+    company = next(row.company for row in rows if row.id == job_id)
+    return job_id, company_namer(names)(company)
+
+
+async def _propose_invite(
+    session: AsyncSession, account: CalendarAccount, event: CalendarEvent, *, now: datetime, names: dict[str, str],
+) -> tuple[int, int]:
+    """Proposes a round from an event that invites the person to one role,
+    and withdraws what the same event proposed before on any other role, or
+    on every role once it invites to none. Answers how many proposals it
+    made (0 or 1) and how many it withdrew."""
+    ref = invite_ref(account, event.event_ref)
+    invited = await _invited_role(session, account, event, now=now, names=names)
+    withdrawn = await withdraw(session, "calendar", ref, keep_job=None if invited is None else invited[0])
+    if invited is None:
+        return 0, withdrawn
+    job_id, company = invited
+    # An untitled invite is named by its company: third-party content, as
+    # a title is, rather than a word of RoleBand's own.
+    label = event.title.strip()[:120] or company[:120]
     _, made = await propose(
         session, job_id,
         ProposalWrite(
@@ -354,16 +386,26 @@ async def _propose_invite(
             round=ProposedRound(
                 label=label, scheduled_at=event.start, all_day=event.all_day, link=_web_link(event.link)
             ),
-            source_ref=invite_ref(account, event.event_ref),
+            source_ref=ref,
         ),
         actor="calendar", source="calendar",
     )
-    return int(made)
+    return int(made), withdrawn
+
+
+class InviteFollowed(Exception):
+    """The invite a proposal came from already belongs to another round."""
+
+    def __init__(self, source_ref: str) -> None:
+        super().__init__("the invite already belongs to another round")
+        self.source_ref = source_ref
 
 
 async def follow_accepted(session: AsyncSession, proposal: PursuitProposal, interview: PursuitInterview) -> None:
     """Links a round added from a calendar invite to that event, so the
-    round follows it from then on. RoleBand never writes to that event."""
+    round follows it from then on. RoleBand never writes to that event.
+    `InviteFollowed` when the event already belongs to another round: one
+    event is one round. Commit-free."""
     if proposal.source != "calendar" or proposal.kind != "round_add":
         return
     account_id, _, event_ref = proposal.source_ref.partition("/")
@@ -377,7 +419,12 @@ async def follow_accepted(session: AsyncSession, proposal: PursuitProposal, inte
             CalendarEventLink.account_id == account.id, CalendarEventLink.event_ref == event_ref
         )
     )
+    if kept is not None and kept.interview_id not in (None, interview.id):
+        raise InviteFollowed(proposal.source_ref)
     if kept is not None:
+        kept.interview_id = interview.id
+        kept.synced = round_state(interview)
+        await session.flush()
         return
     session.add(
         CalendarEventLink(
@@ -463,9 +510,20 @@ async def to_write(session: AsyncSession, account: CalendarAccount, *, now: date
 async def intend(session: AsyncSession, account: CalendarAccount, write: EventWrite) -> EventWrite | None:
     """Records a write on its link before it is sent, and answers it naming
     that link; a new event's link is made here. None when the link went
-    since the write was worked out. Commit-free."""
-    pending = REMOVED if write.action == "remove" else dict(write.state or {})
+    since the write was worked out, or another pass made the new event's
+    link first. Called with the account locked. Commit-free."""
+    pending = REMOVED if write.action == "remove" else {**(write.state or {}), "title": write.title}
     if write.link_id is None:
+        # Another pass that planned the same first write may have made its
+        # link while this one waited for the account.
+        made = await session.scalar(
+            select(CalendarEventLink.id).where(
+                CalendarEventLink.account_id == account.id,
+                or_(CalendarEventLink.interview_id == write.interview_id, CalendarEventLink.uid == write.uid),
+            )
+        )
+        if made is not None:
+            return None
         link = CalendarEventLink(
             account_id=account.id, interview_id=write.interview_id, uid=write.uid, owned=True, event_ref=None,
             synced={}, pending=pending,
@@ -506,7 +564,13 @@ async def wrote(
 
 
 async def _connected(session: AsyncSession, account_id: int, *, lock: bool = False) -> CalendarAccount | None:
-    account = await session.get(CalendarAccount, account_id, with_for_update=lock, populate_existing=True)
+    # FOR NO KEY UPDATE: it keeps two passes apart, yet lets a round's
+    # transaction add a link to the account, whose foreign key takes only a
+    # key share. FOR UPDATE would wait on that transaction's role while the
+    # pass waits on the role in turn.
+    account = await session.get(
+        CalendarAccount, account_id, with_for_update={"key_share": True} if lock else None, populate_existing=True
+    )
     return account if account is not None and account.state == "connected" else None
 
 
@@ -534,7 +598,7 @@ async def sync_account(
         writes = await to_write(session, account, now=now)
     for planned in writes:
         async with sessions() as session, session.begin():
-            account = await _connected(session, account_id)
+            account = await _connected(session, account_id, lock=True)
             if account is None:
                 break
             write = await intend(session, account, planned)

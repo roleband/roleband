@@ -15,8 +15,8 @@ from fastapi.responses import Response
 
 from tracker.agents import applications as reads
 from tracker.agents import pipeline_record
-from tracker.agents.calendar_sync import follow_accepted
-from tracker.agents.proposals import ProposalAnswered, public_proposal
+from tracker.agents.calendar_sync import InviteFollowed, follow_accepted
+from tracker.agents.proposals import ProposalAnswered, public_proposal, withdraw
 from tracker.agents.proposals import accept as accept_proposal
 from tracker.agents.proposals import dismiss as dismiss_proposal
 from tracker.agents.pursuits import (
@@ -240,14 +240,20 @@ async def delete_interview_ep(job_id: int, interview_id: int, session: SessionDe
 )
 async def accept_proposal_ep(job_id: int, proposal_id: int, session: SessionDep) -> dict:
     """Applies the proposal to the role's rounds as the person's own change.
-    A round added from a calendar invite follows that event from then on."""
+    A round added from a calendar invite follows that event from then on; an
+    invite another round follows already is withdrawn, and adds no round."""
     try:
         proposal, interview = await accept_proposal(session, job_id, proposal_id)
+        await follow_accepted(session, proposal, interview)
     except LookupError as err:
         raise api_error(404, ErrorCode.PROPOSAL_NOT_FOUND, str(err)) from err
     except ProposalAnswered as err:
         raise api_error(409, ErrorCode.PROPOSAL_ANSWERED, str(err)) from err
-    await follow_accepted(session, proposal, interview)
+    except InviteFollowed as err:
+        await session.rollback()
+        await withdraw(session, "calendar", err.source_ref)
+        await session.commit()
+        raise api_error(409, ErrorCode.PROPOSAL_ANSWERED, str(err)) from err
     await session.commit()
     return {"proposal": public_proposal(proposal), "interview": public_interview(interview)}
 

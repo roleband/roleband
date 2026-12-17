@@ -264,16 +264,27 @@ export function usePostingWorkspace(
     [card, stepWrite, paintDetail],
   );
 
+  /** An answered proposal leaves the list, and the round it added or
+   *  changed shows as the engine answered it, before the role reads again: a
+   *  read that fails keeps the application last read. A proposal whose answer
+   *  failed stays, to be answered again. */
   const answerProposal = useCallback(
     (proposal: ApplicationProposal, answer: "accept" | "dismiss") => {
       if (!card) return;
-      void stepWrite(
-        () => (answer === "accept" ? api.acceptProposal : api.dismissProposal)(card.job_id, proposal.id),
-        () => paintDetail((current) => ({
-          ...current,
-          proposals: current.proposals.filter((one) => one.id !== proposal.id),
-        })),
-      );
+      const jobId = card.job_id;
+      void stepWrite(async () => {
+        const answered = await (answer === "accept" ? api.acceptProposal : api.dismissProposal)(jobId, proposal.id);
+        const round = answered.interview ?? null;
+        paintDetail((current) => {
+          if (current.application.job_id !== jobId) return current;
+          const interviews = round == null
+            ? current.interviews
+            : current.interviews.some((one) => one.id === round.id)
+              ? current.interviews.map((one) => (one.id === round.id ? round : one))
+              : [...current.interviews, round];
+          return { ...current, interviews, proposals: current.proposals.filter((one) => one.id !== proposal.id) };
+        });
+      });
     },
     [card, stepWrite, paintDetail],
   );

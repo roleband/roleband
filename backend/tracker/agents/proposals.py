@@ -40,6 +40,13 @@ ProposalStatus = Literal["pending", "accepted", "dismissed", "withdrawn"]
 #: message or the invite says.
 REASON_MAX = 500
 
+#: The longest meeting link a proposed round keeps.
+LINK_MAX = 2_000
+
+#: The longest `source_ref`: a calendar invite's carries its account before
+#: the provider's own event id, which may itself be 512 characters.
+SOURCE_REF_MAX = 1_024
+
 
 class ProposedRound(BaseModel):
     """A new round's fields, as a `round_add` proposes them."""
@@ -49,7 +56,7 @@ class ProposedRound(BaseModel):
     scheduled_at: AwareDatetime | None = None
     all_day: bool = False
     format: InterviewFormat | None = None
-    link: str | None = Field(default=None, max_length=2_000)
+    link: str | None = Field(default=None, max_length=LINK_MAX)
 
     _link_is_web = field_validator("link")(_web_link)
 
@@ -77,7 +84,7 @@ class ProposalWrite(BaseModel):
     round: ProposedRound | None = None
     date: ProposedDate | None = None
     reason: str | None = Field(default=None, max_length=REASON_MAX, json_schema_extra={"x-text": "content"})
-    source_ref: str = Field(min_length=1, max_length=512)
+    source_ref: str = Field(min_length=1, max_length=SOURCE_REF_MAX)
 
     @model_validator(mode="after")
     def _fits_its_kind(self) -> ProposalWrite:
@@ -169,10 +176,13 @@ async def propose(
     return proposal, True
 
 
-async def withdraw(session: AsyncSession, source: RoundSource, source_ref: str) -> int:
-    """Withdraws the pending proposals one calendar invite raised, once the
-    calendar cancelled it before the person answered: there is no round left
-    to accept. Answers how many it withdrew."""
+async def withdraw(
+    session: AsyncSession, source: RoundSource, source_ref: str, *, keep_job: int | None = None,
+) -> int:
+    """Withdraws the pending proposals one calendar invite raised, once it no
+    longer stands for a round to add on that role: the calendar cancelled it,
+    it moved into the past, or it now names another role (`keep_job`, whose
+    own proposal stays). Answers how many it withdrew."""
     pending = (
         await session.execute(
             select(PursuitProposal, Pursuit.job_id)
@@ -181,6 +191,7 @@ async def withdraw(session: AsyncSession, source: RoundSource, source_ref: str) 
                 PursuitProposal.source == source,
                 PursuitProposal.source_ref == source_ref,
                 PursuitProposal.status == "pending",
+                *(() if keep_job is None else (Pursuit.job_id != keep_job,)),
             )
         )
     ).all()

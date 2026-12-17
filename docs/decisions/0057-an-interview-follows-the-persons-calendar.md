@@ -40,8 +40,8 @@ sign-in.
   reads (`pursuits.propose`), naming the message; the person accepts or
   dismisses each proposal on the role's page. The same message or invite is
   one proposal, and a dismissed one is never raised again. An invite that
-  moves before the answer moves its proposal; one cancelled before the answer
-  withdraws it.
+  moves before the answer moves its proposal; one cancelled, moved into the
+  past or naming another role before the answer withdraws it.
 - The sync's rules live in the engine (`tracker.agents.calendar_sync`); a
   provider only carries events and writes.
 

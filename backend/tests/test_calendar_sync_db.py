@@ -19,16 +19,21 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from tracker.agents.calendar_sync import (
     CalendarConflict,
     CalendarEvent,
     EventWrite,
+    _connected,
+    intend,
+    invite_ref,
     sync_account,
     take_in,
+    to_write,
 )
+from tracker.agents.proposals import ProposalWrite, ProposedRound, propose
 from tracker.db.models import CalendarAccount, CalendarEventLink, Job, PursuitEvent, PursuitProposal
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("no_escape")]
@@ -100,9 +105,13 @@ class StandInCalendar:
         event_ref = write.event_ref or next(
             (r for r, k in self.events.items() if k.event.uid == write.uid), None
         )
+        kept = self.events.get(event_ref or "")
+        if kept is not None and not kept.event.cancelled and write.version is not None \
+                and kept.event.version != write.version:
+            raise CalendarConflict(event_ref)
         self.removed.append(event_ref or "")
-        if event_ref in self.events:
-            self._keep(replace(self.events[event_ref].event, cancelled=True))
+        if kept is not None:
+            self._keep(replace(kept.event, cancelled=True))
         if self.lose_removals:
             raise ConnectionError("the answer was lost")
 
@@ -667,3 +676,182 @@ async def test_an_invite_moved_or_cancelled_before_an_answer_updates_or_withdraw
     answer = await api_client.post(f"/api/jobs/{acme}/pursuit/proposals/{proposal['id']}/accept")
     assert answer.status_code == 409 and answer.json()["detail"]["code"] == "proposal-answered"
     assert (await _rounds(api_client, acme)) == {}
+
+
+async def _beta(db_session, api_client) -> int:
+    job = Job(
+        company="globex", req_id="g1", dedupe_key="globex:g1", title="Head of Product",
+        url="https://careers.example.test/g1", status="open", level_band="staff",
+        first_seen=NOW - timedelta(days=5), last_seen=NOW, in_scope=True,
+    )
+    db_session.add(job)
+    await db_session.commit()
+    await _interviewing(api_client, job.id)
+    return job.id
+
+
+async def _proposals(api_client, job_id: int) -> list[dict]:
+    return (await api_client.get(f"/api/applications/{job_id}")).json()["proposals"]
+
+
+async def test_a_removal_the_calendar_overtook_leaves_the_round_to_follow_the_calendar(
+    api_client, db_session, acme, account,
+):
+    await _interviewing(api_client, acme)
+    tech = await _round(api_client, acme, "Technical", NOW + timedelta(days=4))
+    calendar = StandInCalendar()
+    await _sync(db_session, account, calendar)
+    [ref] = calendar.events
+    await api_client.patch(f"/api/jobs/{acme}/pursuit/interviews/{tech['id']}", json={"scheduled_at": None})
+    # The recruiter moves the event just before RoleBand's removal reaches it.
+    real_remove = calendar.remove
+
+    async def moved_first(write: EventWrite) -> None:
+        calendar.move(ref, NOW + timedelta(days=6))
+        calendar.remove = real_remove  # type: ignore[method-assign]
+        await real_remove(write)
+
+    calendar.remove = moved_first  # type: ignore[method-assign]
+    await _sync(db_session, account, calendar)
+    assert calendar.removed == []
+
+    await _sync(db_session, account, calendar)
+
+    rounds = await _rounds(api_client, acme)
+    assert datetime.fromisoformat(rounds["Technical"]["scheduled_at"]) == NOW + timedelta(days=6)
+    assert [e.start for e in calendar.live().values()] == [NOW + timedelta(days=6)]
+    assert await _told(api_client, acme) == [("calendar", "dated", "Technical")]
+
+
+async def test_a_refused_write_is_not_taken_as_written_from_its_date_alone(api_client, db_session, acme, account):
+    await _interviewing(api_client, acme)
+    tech = await _round(api_client, acme, "Technical", NOW + timedelta(days=4))
+    calendar = StandInCalendar()
+    await _sync(db_session, account, calendar)
+    [ref] = calendar.events
+    await api_client.patch(f"/api/jobs/{acme}/pursuit/interviews/{tech['id']}", json={"label": "Onsite"})
+    # A change in the calendar that is not the time, just before the put.
+    calendar.before_put = lambda: calendar.touch(ref)
+    await _sync(db_session, account, calendar)
+    assert calendar.events[ref].event.title == "Technical · Acme"
+
+    await _sync(db_session, account, calendar)
+
+    assert calendar.events[ref].event.title == "Onsite · Acme"
+
+
+async def test_an_invite_moved_into_the_past_withdraws_its_proposal(api_client, db_session, acme, account):
+    await _interviewing(api_client, acme)
+    calendar = StandInCalendar()
+    calendar.invite("inv-1", "Acme onsite", NOW + timedelta(days=5), "recruiting@acme.example")
+    await _sync(db_session, account, calendar)
+    [proposal] = await _proposals(api_client, acme)
+
+    calendar.move("inv-1", NOW - timedelta(days=1))
+    await _sync(db_session, account, calendar)
+
+    assert await _proposals(api_client, acme) == []
+    answer = await api_client.post(f"/api/jobs/{acme}/pursuit/proposals/{proposal['id']}/accept")
+    assert answer.status_code == 409
+    assert await _rounds(api_client, acme) == {}
+
+
+async def test_an_invite_that_now_names_another_role_moves_its_proposal_there(api_client, db_session, acme, account):
+    await _interviewing(api_client, acme)
+    beta = await _beta(db_session, api_client)
+    calendar = StandInCalendar()
+    calendar.invite("inv-1", "Acme onsite", NOW + timedelta(days=5), "scheduler@mail.example")
+    await _sync(db_session, account, calendar)
+    assert len(await _proposals(api_client, acme)) == 1
+
+    calendar.events["inv-1"].event = replace(calendar.events["inv-1"].event, title="Globex onsite")
+    calendar.touch("inv-1")
+    await _sync(db_session, account, calendar)
+
+    assert await _proposals(api_client, acme) == []
+    [moved] = await _proposals(api_client, beta)
+    assert moved["fields"]["label"] == "Globex onsite"
+
+
+async def test_an_untitled_invite_is_named_by_its_company(api_client, db_session, acme, account):
+    await _interviewing(api_client, acme)
+    calendar = StandInCalendar()
+    calendar.invite("inv-1", "", NOW + timedelta(days=5), "recruiting@acme.example")
+
+    await _sync(db_session, account, calendar)
+
+    [proposal] = await _proposals(api_client, acme)
+    assert proposal["fields"]["label"] == "Acme"
+
+
+async def test_an_invite_with_a_long_link_or_id_is_still_proposed(api_client, db_session, acme, account):
+    await _interviewing(api_client, acme)
+    calendar = StandInCalendar()
+    short = "https://meet.example.test/abc"
+    calendar.invite("inv-1", "Acme screen", NOW + timedelta(days=5), "recruiting@acme.example",
+                    link="https://meet.example.test/" + "x" * 2_100)
+    calendar.invite("e" * 512, "Acme onsite", NOW + timedelta(days=6), "recruiting@acme.example", link=short)
+
+    await _sync(db_session, account, calendar)
+
+    links = {p["fields"]["label"]: p["fields"]["link"] for p in await _proposals(api_client, acme)}
+    assert links == {"Acme screen": None, "Acme onsite": short}
+
+
+async def test_two_passes_that_planned_the_same_first_write_make_one_event(api_client, db_session, acme, account):
+    await _interviewing(api_client, acme)
+    await _round(api_client, acme, "Technical", NOW + timedelta(days=4))
+    sessions = _sessions(db_session)
+    async with sessions() as session:
+        row = await session.get(CalendarAccount, account)
+        first = await to_write(session, row)
+        second = await to_write(session, row)
+
+    async with sessions() as session, session.begin():
+        row = await session.get(CalendarAccount, account)
+        assert await intend(session, row, first[0]) is not None
+    async with sessions() as session, session.begin():
+        row = await session.get(CalendarAccount, account)
+        assert await intend(session, row, second[0]) is None
+
+    assert await db_session.scalar(select(func.count()).select_from(CalendarEventLink)) == 1
+
+
+async def test_a_pass_holding_the_account_lets_an_accepted_invite_link_to_it(api_client, db_session, acme, account):
+    await _interviewing(api_client, acme)
+    tech = await _round(api_client, acme, "Technical", NOW + timedelta(days=4))
+    sessions = _sessions(db_session)
+    async with sessions() as holder, holder.begin():
+        assert await _connected(holder, account, lock=True) is not None
+        async with sessions() as other, other.begin():
+            await other.execute(text("set local lock_timeout = '2s'"))
+            # The link's foreign key to the locked account takes a key share.
+            other.add(CalendarEventLink(
+                account_id=account, interview_id=tech["id"], event_ref="inv-9", owned=False, synced={},
+            ))
+            await other.flush()
+
+
+async def test_an_invite_another_round_follows_is_withdrawn_when_accepted_again(api_client, db_session, acme, account):
+    await _interviewing(api_client, acme)
+    beta = await _beta(db_session, api_client)
+    async with _sessions(db_session)() as session, session.begin():
+        row = await session.get(CalendarAccount, account)
+        ref = invite_ref(row, "inv-1")
+        for job_id, label in ((acme, "Acme onsite"), (beta, "Globex onsite")):
+            await propose(
+                session, job_id,
+                ProposalWrite(kind="round_add", round=ProposedRound(label=label, scheduled_at=NOW + timedelta(days=5)),
+                              source_ref=ref),
+                actor="calendar", source="calendar",
+            )
+    [first] = await _proposals(api_client, acme)
+    [second] = await _proposals(api_client, beta)
+    assert (await api_client.post(f"/api/jobs/{acme}/pursuit/proposals/{first['id']}/accept")).status_code == 200
+
+    answer = await api_client.post(f"/api/jobs/{beta}/pursuit/proposals/{second['id']}/accept")
+
+    assert answer.status_code == 409 and answer.json()["detail"]["code"] == "proposal-answered"
+    assert await _rounds(api_client, beta) == {}
+    assert await _proposals(api_client, beta) == []
+    assert list(await _rounds(api_client, acme)) == ["Acme onsite"]

@@ -27,7 +27,7 @@ def upgrade() -> None:
         sa.Column("reason", sa.Text(), nullable=True),
         sa.Column("actor", sa.String(16), nullable=False),
         sa.Column("source", sa.String(16), nullable=False),
-        sa.Column("source_ref", sa.String(512), nullable=False),
+        sa.Column("source_ref", sa.String(1024), nullable=False),
         sa.Column("status", sa.String(16), nullable=False, server_default=sa.text("'pending'")),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.Column("resolved_at", sa.DateTime(timezone=True), nullable=True),
