@@ -1203,7 +1203,7 @@ li.jd-next .jd-next-title:focus-visible {
 
 /* ---- similar positions --------------------------------------------------- */
 
-/* Two categories, at most three rows each (JobDetail SIMILAR_PER_CATEGORY),
+/* Two categories, at most two rows each (JobDetail SIMILAR_PER_CATEGORY),
    told apart on three channels at once: a hairline opens each group after
    the first, the category head is a quiet caption in the reading face at the
    chrome floor (never the section kicker's uppercase mono, or the two levels
