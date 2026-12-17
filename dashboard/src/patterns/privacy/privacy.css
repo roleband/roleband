@@ -9,6 +9,15 @@
   max-width: 560px;
 }
 
+/* The question holds the keyboard when it opens (ConsentPane) so that neither
+   answer does: only script focuses it, and it is never a Tab stop. A ring
+   round it would frame the whole question; the controls inside keep their
+   own rings. Naming the attribute outweighs the global `[tabindex]` ring
+   whatever order the sheets load in. */
+.privacy-consent[tabindex]:focus-visible {
+  outline: none;
+}
+
 /* Inside the one-time dialog the pane is the whole panel: it owns the inset
    (ui/Dialog paints the surface and pads nothing). */
 .privacy-consent-dialog .privacy-consent {

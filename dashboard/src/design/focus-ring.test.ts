@@ -83,6 +83,7 @@ const SUPPRESSIONS: { file: string; selector: string; drawnBy: string; why: stri
   { file: "features/job-detail/job-detail.css", selector: "li.jd-next .jd-next-title:focus-visible", drawnBy: ".jd-next:has(.jd-next-title:focus-visible)", why: "a posting's next step is a clickable card: its title is the one control, stretched over the row, so the row the person presses wears the ring; a ring on the title too would hug its words inside the row's" },
   { file: "ui/Overlay.css", selector: ".ui-overlay-content", drawnBy: "", why: "focused only by script when a dialog opens with nothing focusable; never a Tab stop" },
   { file: "ui/Overlay.css", selector: ".ui-overlay-content[tabindex]:focus-visible", drawnBy: "", why: "the same, on the focus state, heavy enough to beat the global ring whatever order the sheets load in" },
+  { file: "patterns/privacy/privacy.css", selector: ".privacy-consent[tabindex]:focus-visible", drawnBy: "", why: "the usage-sharing question takes focus as a whole when it opens, so neither answer wears a ring that reads as chosen; focused only by script, never a Tab stop" },
   { file: "shell.css", selector: ".body:focus", drawnBy: "", why: "the page region the skip link sends focus to by script; never a Tab stop" },
   { file: "features/applications/applications.css", selector: ".app-ws-notes:focus-visible", drawnBy: "", why: "a role's notes are the page itself, with no box to ring: the caret is the mark of focus, as in any document (docs/ui.md, One focus ring)" },
 ];
