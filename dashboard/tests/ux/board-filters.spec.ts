@@ -959,7 +959,7 @@ test("switching a filter keeps the rows until the new ones arrive, and nothing j
     release = resolve;
   });
   const unread = { ...twoJobList, total: 1, items: twoJobList.items.slice(1) };
-  await page.route("/api/jobs?**", async (route) => {
+  await mockGet(page, "/api/jobs?**", async (route) => {
     const params = new URL(route.request().url()).searchParams;
     if (params.get("viewed") !== "unread" || params.get("limit") === "1") {
       return route.fulfill({ json: twoJobList });
@@ -977,7 +977,7 @@ test("switching a filter keeps the rows until the new ones arrive, and nothing j
   const headBefore = (await head.boundingBox())!;
   const firstBefore = (await rows.first().boundingBox())!;
 
-  await page.getByRole("complementary", { name: "Filters" }).getByText("Unread only").click();
+  await page.getByRole("complementary", { name: msg("shared-filters") }).getByText(msg("radar-filter-unread-only")).click();
   await expect(host).toHaveAttribute("aria-busy", "true");
   // The old answer, still drawn: no skeleton in its place, and every row and
   // the head exactly where they stood.
@@ -1009,7 +1009,7 @@ test("the loading rows wear the list's own head", async ({ page }) => {
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route("/api/jobs?**", async (route) => {
+  await mockGet(page, "/api/jobs?**", async (route) => {
     if (new URL(route.request().url()).searchParams.get("limit") !== "1") await held;
     return route.fulfill({ json: twoJobList });
   });

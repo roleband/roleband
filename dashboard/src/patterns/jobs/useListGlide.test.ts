@@ -178,6 +178,45 @@ describe("a job list gliding into a new answer", () => {
     expect([...host.querySelectorAll("[data-ghost]")].map((ghost) => ghost.textContent)).toEqual(["Role 1"]);
   });
 
+  it("fades a leaving row's copy inside the list that held it, placed against that list", () => {
+    const list = document.createElement("div");
+    list.className = "job-list";
+    host.append(list);
+    drawAt(list, 140, { height: 300 });
+    const [a, b] = [1, 2].map(row);
+    list.append(a, b);
+    drawAt(a, 176);
+    drawAt(b, 244);
+    const before = readRows(host, scroller);
+    b.remove();
+    // A heading drawn above the list since moves it down 20px.
+    drawAt(list, 160, { height: 300 });
+    drawAt(a, 196);
+    glideRows(host, before, scroller);
+
+    const [ghost] = list.querySelectorAll<HTMLElement>("[data-ghost]");
+    expect(ghost.textContent).toBe("Role 2");
+    // Where the row was drawn, 144px down the host, is 84px down the list,
+    // which now starts 60px down the host.
+    expect(ghost.style.top).toBe("84px");
+    expect(host.querySelectorAll(":scope > [data-ghost]")).toHaveLength(0);
+  });
+
+  it("starts a row still gliding from the answer before where it is drawn", () => {
+    const a = row(1);
+    host.append(a);
+    // At the read it rests at the host's top, drawn 68px below by a glide.
+    a.style.transform = "matrix(1, 0, 0, 1, 0, 68)";
+    drawAt(a, 168);
+    const before = readRows(host, scroller);
+    // The answer comes with the glide 20px from its end; the row's place is
+    // unchanged.
+    a.style.transform = "matrix(1, 0, 0, 1, 0, 20)";
+    drawAt(a, 120);
+    glideRows(host, before, scroller);
+    expect(frames(a)).toEqual({ transform: ["translateY(20px)", "none"] });
+  });
+
   it("is a cut under reduced motion", () => {
     setReducedMotion(true);
     const [a, b] = [1, 2].map(row);
