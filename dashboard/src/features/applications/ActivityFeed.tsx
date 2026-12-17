@@ -18,6 +18,8 @@ import {
   applicationsCommentSubmit,
   applicationsInterviewCancel,
   applicationsFeedByAgent,
+  applicationsFeedFromCalendar,
+  applicationsFeedFromMail,
   applicationsFeedEmpty,
   applicationsFeedLoadFailed,
   applicationsFeedFold,
@@ -70,6 +72,8 @@ function EventLine({ event, now }: { event: ActivityEvent; now: Date }) {
       <span className="app-event-text">
         {list(eventChanges(event))}
         {event.actor === "agent" && <span className="app-event-actor">{applicationsFeedByAgent()}</span>}
+        {event.source === "calendar" && <span className="app-event-actor">{applicationsFeedFromCalendar()}</span>}
+        {event.source === "mail" && <span className="app-event-actor">{applicationsFeedFromMail()}</span>}
       </span>
       <When iso={event.created_at} now={now} />
     </li>

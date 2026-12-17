@@ -115,6 +115,7 @@ function Harness({ card: initial, done: initialDone = [], side }: { card: Applic
         onEditInterview={handlers.onEditInterview}
         onOutcome={vi.fn()}
         onPrepared={vi.fn()}
+        onProposal={vi.fn()}
         onAddComment={async (body) => {
           const saved = await handlers.onAddComment(body);
           if (saved) {

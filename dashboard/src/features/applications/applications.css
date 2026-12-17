@@ -2557,6 +2557,50 @@
   font-weight: var(--app-weight-name);
 }
 
+/* Changes to the rounds that wait for the person, over the rounds: what each
+   asks, where it came from and why, and its two answers. */
+.app-ws-proposals {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  margin: 0 0 var(--app-space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.app-ws-proposal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--app-space-1) var(--app-space-3);
+  padding: var(--app-space-2) var(--app-space-3);
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-sm);
+}
+
+.app-ws-proposal-what {
+  font-weight: var(--app-weight-name);
+}
+
+.app-ws-proposal-from {
+  color: var(--app-text-muted);
+  font-size: var(--app-type-meta);
+}
+
+.app-ws-proposal-reason {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--app-text-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.app-ws-proposal-answers {
+  display: flex;
+  gap: var(--app-space-2);
+  margin-inline-start: auto;
+}
+
 /* A block's add line: a plus where a step's tick stands, then the words. */
 .app-ws-addline.ui-btn {
   display: flex;

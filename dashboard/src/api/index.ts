@@ -141,6 +141,7 @@ export type {
   DocumentKind,
   ApplicationFunnel,
   ApplicationInterview,
+  ApplicationProposal,
   ApplicationStep,
   ApplicationWeek,
   FunnelStage,

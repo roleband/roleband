@@ -62,6 +62,18 @@ describe("the feed", () => {
     expect(new Set((["added", "edited", "done", "reopened", "removed"] as const).map((action) => step(action)[0])).size).toBe(5);
   });
 
+  it("names a round its calendar or an accepted proposal changed, and leaves the stage unnamed", () => {
+    const round = (action: NonNullable<ActivityEvent["interview"]>["action"]) =>
+      eventChanges(event(1, {
+        source: "calendar", changed: ["interviews"],
+        interview: { id: 4, action, label: "Panel", scheduled_at: "2026-11-24T15:00:00Z", all_day: false },
+      }));
+    expect(round("added")).toEqual([msg("applications-feed-round-added", { label: "Panel" })]);
+    expect(round("dated")).toEqual([msg("applications-feed-round-dated", { label: "Panel" })]);
+    expect(round("cancelled")).toEqual([msg("applications-feed-round-cancelled", { label: "Panel" })]);
+    expect(new Set((["added", "dated", "cancelled"] as const).map((action) => round(action)[0])).size).toBe(3);
+  });
+
   it("names every change to the CV and the letter by its file, after the move that sent them and before the step a CV ticked", () => {
     type Kind = NonNullable<ActivityEvent["documents"]>[number]["kind"];
     type Action = NonNullable<ActivityEvent["documents"]>[number]["action"];

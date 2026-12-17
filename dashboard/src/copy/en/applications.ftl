@@ -447,6 +447,16 @@ applications-feed-letter-discarded = Cover letter discarded: { $file }
 applications-feed-updated = Updated
 # kind=label note="After a recorded change an agent made"
 applications-feed-by-agent = by an assistant app
+# kind=status note="A recorded change: a round was added from a proposal the person accepted; $label is the round's name"
+applications-feed-round-added = Round added: { $label }
+# kind=status note="A recorded change: a round's date changed, from the person's calendar or a proposal they accepted; $label is the round's name"
+applications-feed-round-dated = Round moved: { $label }
+# kind=status note="A recorded change: a round was cancelled, in the person's calendar or by a proposal they accepted; $label is the round's name"
+applications-feed-round-cancelled = Round cancelled: { $label }
+# kind=label note="After a recorded change the person's calendar made"
+applications-feed-from-calendar = from your calendar
+# kind=label note="After a recorded change the person accepted from a recruiter's mail their assistant read"
+applications-feed-from-mail = from a recruiter's mail
 # kind=aria note="Names the menu a month divider opens, which moves the feed to another point in the application's history"
 applications-feed-jump-label = Jump to
 # kind=aria note="A month divider in the feed. $month is the month's name, already formatted"
@@ -894,3 +904,23 @@ applications-capture-step-added = Next step added to { $title }.
 applications-capture-comment-added = Comment added to { $title }.
 # kind=status note="A toast once the role was saved. $title is the role's title"
 applications-capture-saved = { $title } saved to your pipeline.
+# kind=aria note="The list of changes to the role's interview rounds waiting for the person's answer, over the rounds"
+applications-proposals = Proposed changes to the rounds
+# kind=status note="A proposed new round: its name as the message or invite gives it, and when (a day and time, or No day yet)"
+applications-proposal-add = New round: { $label }, { $when }
+# kind=status note="A proposed new date for a round: the round's name and its new day and time"
+applications-proposal-date = Move { $label } to { $when }
+# kind=status note="A proposal to cancel a round: the round's name"
+applications-proposal-cancel = Cancel { $label }
+# kind=status note="Where a proposal came from: a recruiter's mail the person's assistant read"
+applications-proposal-from-mail = From a recruiter's mail, read by your assistant
+# kind=status note="Where a proposal came from: an invite in the person's calendar that names the role's company"
+applications-proposal-from-calendar = From an invite in your calendar
+# kind=button note="Applies a proposed change to the rounds"
+applications-proposal-accept = Accept
+# kind=button note="Answers a proposal no; the rounds stay as they are"
+applications-proposal-dismiss = Not now
+# kind=aria note="$what is the proposal, as its line says it"
+applications-proposal-accept-label = Accept: { $what }
+# kind=aria note="$what is the proposal, as its line says it"
+applications-proposal-dismiss-label = Not now: { $what }
