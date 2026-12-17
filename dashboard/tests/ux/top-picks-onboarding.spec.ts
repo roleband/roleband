@@ -143,11 +143,27 @@ test.describe("before the setup conversation saves anything", () => {
     await page.goto("/top-picks");
     const allow = page.getByRole("checkbox", { name: msg("ai-assistants-card-allow-assistant-apps-to-connect") });
     await expect(allow).not.toBeChecked();
+    await allow.scrollIntoViewIfNeeded();
+    const before = await allow.boundingBox();
     // The switch's label is its hit target.
     await allow.locator("xpath=..").click();
     expect((await saved).postDataJSON()).toEqual({ enabled: true, allow_writes: true });
-    await expect(allow).toHaveCount(0);
     expect(held.access.enabled).toBe(true);
+    // It stays where it was turned on, under the pointer, so it turns off from here too.
+    await expect(allow).toBeChecked();
+    await expect(page.getByText(msg("picks-onboard-access"))).toHaveCount(0);
+    expect(await allow.boundingBox()).toEqual(before);
+    // A reload still shows it, on.
+    await page.reload();
+    await expect(allow).toBeChecked();
+    await expect(page.getByText(msg("picks-onboard-access"))).toHaveCount(0);
+    const off = page.waitForRequest((request) =>
+      request.method() === "PUT" && request.url().endsWith("/api/intelligence/agents"));
+    await allow.locator("xpath=..").click();
+    expect((await off).postDataJSON()).toEqual({ enabled: false, allow_writes: false });
+    await expect(allow).not.toBeChecked();
+    await expect(page.getByText(msg("picks-onboard-access"))).toBeVisible();
+    expect(held.access.enabled).toBe(false);
   });
 
   test("Terminal gives the engine's command for the chosen assistant, then setup in it", async ({ page }) => {

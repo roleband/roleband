@@ -28,6 +28,8 @@ const SENTENCE = msg("picks-onboard-sentence");
 const SHORT = msg("picks-onboard-sentence-connected");
 const copyField = (text: string) => screen.getByRole("button", { name: msg("shared-copy-text", { text }) });
 const queryCopyField = (text: string) => screen.queryByRole("button", { name: msg("shared-copy-text", { text }) });
+const allowSwitch = () => screen.getByRole("checkbox", { name: msg("ai-assistants-card-allow-assistant-apps-to-connect") });
+const tuningSwitch = () => screen.getByRole("checkbox", { name: msg("ai-access-dialog-tuning-the-radar") });
 
 /** Access on, and each named app in the state given. */
 function access(apps: Partial<Record<"claude-code" | "codex" | "other", Partial<AgentAccessState["apps"][number]>>> = {}, enabled = true): AgentAccessState {
@@ -168,12 +170,66 @@ describe("TopPicksOnboarding before the conversation saves anything", () => {
     setAgentAccess.mockResolvedValue(access());
     renderOnboarding();
     await settle();
-    const allow = screen.getByRole("checkbox", { name: msg("ai-assistants-card-allow-assistant-apps-to-connect") });
+    const allow = allowSwitch();
     expect(allow).not.toBeChecked();
+    expect(screen.getByText(msg("picks-onboard-access"))).toBeVisible();
     expect(copyField(SENTENCE)).toBeVisible();
     await userEvent.click(allow);
     expect(setAgentAccess).toHaveBeenCalledExactlyOnceWith({ enabled: true, allow_writes: true });
-    expect(screen.queryByRole("checkbox")).toBeNull();
+    // It stays where it was turned on, on, its name unchanged; what it lets
+    // the assistant do is said only while it is off.
+    expect(allowSwitch()).toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: msg("ai-access-dialog-tuning-the-radar") })).toBeNull();
+    expect(screen.queryByText(msg("picks-onboard-access"))).toBeNull();
+  });
+
+  it("turns assistant apps off again from the same switch, as Settings does, and on once more", async () => {
+    agentAccess.mockResolvedValue(access({}, false));
+    setAgentAccess.mockResolvedValueOnce(access()).mockResolvedValueOnce(access({}, false)).mockResolvedValueOnce(access());
+    renderOnboarding();
+    await settle();
+    await userEvent.click(allowSwitch());
+    expect(allowSwitch()).toBeChecked();
+    await userEvent.click(allowSwitch());
+    expect(setAgentAccess).toHaveBeenLastCalledWith({ enabled: false, allow_writes: false });
+    expect(allowSwitch()).not.toBeChecked();
+    expect(screen.getByText(msg("picks-onboard-access"))).toBeVisible();
+    await userEvent.click(allowSwitch());
+    expect(setAgentAccess).toHaveBeenLastCalledWith({ enabled: true, allow_writes: true });
+    expect(setAgentAccess).toHaveBeenCalledTimes(3);
+    expect(allowSwitch()).toBeChecked();
+    expect(patchAgentAccess).not.toHaveBeenCalled();
+  });
+
+  it("leaves the switch as it was when a save fails, and says why", async () => {
+    agentAccess.mockResolvedValue(access({}, false));
+    setAgentAccess.mockRejectedValue(new Error("engine away"));
+    renderOnboarding();
+    await settle();
+    await userEvent.click(allowSwitch());
+    expect(allowSwitch()).not.toBeChecked();
+    expect(allowSwitch()).toBeEnabled();
+    expect(await screen.findByText(msg("error-generic"))).toBeVisible();
+  });
+
+  it("follows a change made elsewhere while it is on screen, and stays", async () => {
+    vi.useFakeTimers();
+    try {
+      agentAccess.mockResolvedValueOnce(access({}, false)).mockResolvedValueOnce(access()).mockResolvedValueOnce(access({}, false));
+      renderOnboarding();
+      await settle();
+      expect(allowSwitch()).not.toBeChecked();
+      await act(async () => {
+        vi.advanceTimersByTime(ONBOARD_POLL_MS);
+      });
+      expect(allowSwitch()).toBeChecked();
+      await act(async () => {
+        vi.advanceTimersByTime(ONBOARD_POLL_MS);
+      });
+      expect(allowSwitch()).not.toBeChecked();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("turns on the radar's changes too when the switch finds them off", async () => {
@@ -182,9 +238,9 @@ describe("TopPicksOnboarding before the conversation saves anything", () => {
     patchAgentAccess.mockResolvedValue(access());
     renderOnboarding();
     await settle();
-    await userEvent.click(screen.getByRole("checkbox", { name: msg("ai-assistants-card-allow-assistant-apps-to-connect") }));
+    await userEvent.click(allowSwitch());
     expect(patchAgentAccess).toHaveBeenCalledExactlyOnceWith({ groups: { tuning_radar: "on" } });
-    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(allowSwitch()).toBeChecked();
   });
 
   for (const [what, refusing] of [
@@ -202,16 +258,70 @@ describe("TopPicksOnboarding before the conversation saves anything", () => {
       await userEvent.click(tuning);
       expect(patchAgentAccess).toHaveBeenCalledExactlyOnceWith({ groups: { tuning_radar: "on" } });
       expect(setAgentAccess).not.toHaveBeenCalled();
-      expect(screen.queryByRole("checkbox")).toBeNull();
+      expect(tuningSwitch()).toBeChecked();
+      // Off again turns the radar's changes off and leaves the connection be.
+      patchAgentAccess.mockResolvedValue({ ...access(), groups: { ...agentAccessFixture.groups, tuning_radar: "off" } });
+      await userEvent.click(tuningSwitch());
+      expect(patchAgentAccess).toHaveBeenLastCalledWith({ groups: { tuning_radar: "off" } });
+      expect(setAgentAccess).not.toHaveBeenCalled();
+      expect(tuningSwitch()).not.toBeChecked();
     });
   }
 
-  it("shows no switch while access is unknown or on", async () => {
+  it("keeps \"Tuning the radar\" after a reload, so turning it off leaves assistant apps connected", async () => {
+    agentAccess.mockResolvedValue({ ...access(), groups: { ...agentAccessFixture.groups, tuning_radar: "off" } });
+    patchAgentAccess.mockResolvedValue(access());
+    const first = renderOnboarding();
+    await settle();
+    await userEvent.click(tuningSwitch());
+    expect(tuningSwitch()).toBeChecked();
+    first.unmount();
+    // The reload finds everything allowed, which alone would name Settings' switch.
+    agentAccess.mockResolvedValue(access());
+    renderOnboarding();
+    await settle();
+    expect(tuningSwitch()).toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: msg("ai-assistants-card-allow-assistant-apps-to-connect") })).toBeNull();
+    patchAgentAccess.mockResolvedValue({ ...access(), groups: { ...agentAccessFixture.groups, tuning_radar: "off" } });
+    await userEvent.click(tuningSwitch());
+    expect(patchAgentAccess).toHaveBeenLastCalledWith({ groups: { tuning_radar: "off" } });
+    expect(setAgentAccess).not.toHaveBeenCalled();
+    expect(tuningSwitch()).not.toBeChecked();
+  });
+
+  it("names Settings' switch after a reload once assistant apps may no longer connect, whatever it was shown as", async () => {
+    agentAccess.mockResolvedValue({ ...access(), groups: { ...agentAccessFixture.groups, tuning_radar: "off" } });
+    const first = renderOnboarding();
+    await settle();
+    expect(tuningSwitch()).not.toBeChecked();
+    first.unmount();
+    agentAccess.mockResolvedValue(access({}, false));
+    renderOnboarding();
+    await settle();
+    expect(allowSwitch()).not.toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: msg("ai-access-dialog-tuning-the-radar") })).toBeNull();
+  });
+
+  it("shows no switch while access is unknown", async () => {
     agentAccess.mockRejectedValue(new Error("engine away"));
     renderOnboarding();
     await settle();
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(copyField(SENTENCE)).toBeVisible();
+  });
+
+  it("shows the switch on when the screen opens with assistant apps already allowed, as after a reload", async () => {
+    setAgentAccess.mockResolvedValue(access({}, false));
+    renderOnboarding();
+    await settle();
+    expect(allowSwitch()).toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: msg("ai-access-dialog-tuning-the-radar") })).toBeNull();
+    expect(screen.queryByText(msg("picks-onboard-access"))).toBeNull();
+    // And it turns them off from here, as Settings does.
+    await userEvent.click(allowSwitch());
+    expect(setAgentAccess).toHaveBeenCalledExactlyOnceWith({ enabled: false, allow_writes: false });
+    expect(allowSwitch()).not.toBeChecked();
+    expect(screen.getByText(msg("picks-onboard-access"))).toBeVisible();
   });
 
   it("offers Terminal as the fallback: the engine's command for the chosen assistant, then setup in it", async () => {
@@ -373,16 +483,41 @@ describe("TopPicksOnboarding while setup goes on in the assistant", () => {
       const tuning = screen.getByRole("checkbox", { name: msg("ai-access-dialog-tuning-the-radar") });
       await userEvent.click(tuning);
       expect(patchAgentAccess).toHaveBeenLastCalledWith({ groups: { tuning_radar: "on" } });
-      expect(screen.queryByRole("checkbox")).toBeNull();
+      expect(tuningSwitch()).toBeChecked();
       unmount();
     }
   });
 
-  it("shows no switch while setup runs with its saves allowed", async () => {
+  it("keeps the switch turned on in step 1 once the assistant starts setup", async () => {
+    vi.useFakeTimers();
+    try {
+      agentAccess.mockResolvedValue(access({}, false));
+      setAgentAccess.mockResolvedValue(access());
+      const { rerender } = renderOnboarding();
+      await settle();
+      await act(async () => allowSwitch().click());
+      expect(allowSwitch()).toBeChecked();
+      agentAccess.mockResolvedValue(access({ "claude-code": { last_call_at: minutesAgo(0) } }));
+      rerender(
+        <ToastProvider>
+          <TopPicksOnboarding picks={going("rules")} onPicksChange={vi.fn()} />
+        </ToastProvider>,
+      );
+      await act(async () => {
+        vi.advanceTimersByTime(ONBOARD_POLL_MS);
+      });
+      expect(screen.queryByRole("button", { name: msg("shared-copy-text", { text: SENTENCE }) })).toBeNull();
+      expect(allowSwitch()).toBeChecked();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows the switch on while setup runs with its saves allowed", async () => {
     calling(0);
     renderOnboarding(going("rules"));
     await settle();
-    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(allowSwitch()).toBeChecked();
   });
 });
 
@@ -445,9 +580,9 @@ describe("TopPicksOnboarding's reads", () => {
         vi.advanceTimersByTime(ONBOARD_POLL_MS);
       });
       await act(async () => allow.click());
-      expect(screen.queryByRole("checkbox")).toBeNull();
+      expect(allowSwitch()).toBeChecked();
       await act(async () => answerLate(off));
-      expect(screen.queryByRole("checkbox")).toBeNull();
+      expect(allowSwitch()).toBeChecked();
     } finally {
       vi.useRealTimers();
     }
