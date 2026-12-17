@@ -38,6 +38,10 @@ from tracker.workflows.posting_facts_backfill import (
     unrepaired_ids,
 )
 
+#: One test builds the real Microsoft and Apple adapters; none may reach a
+#: board, whatever a later change to them sends.
+pytestmark = pytest.mark.usefixtures("no_escape")
+
 
 class Killed(RuntimeError):
     pass
