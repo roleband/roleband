@@ -343,7 +343,7 @@ async def test_capabilities_names_the_category_that_closes_an_operation(api_clie
     # Pursuits are a secondary category of these: they stay open.
     for open_ in ("opportunities.get", "opportunities.search", "radar.summary", "receipts.get"):
         assert operations[open_] == {"state": "available", "reason": None}
-        assert open_ not in unavailable
+        assert all(open_ not in ids for ids in unavailable.values())
 
 
 def _routes() -> dict[str, AgentRoute]:

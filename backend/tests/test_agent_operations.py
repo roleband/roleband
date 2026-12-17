@@ -612,15 +612,15 @@ async def test_the_capability_index_groups_operation_ids_by_resource_within_its_
         named = [name for name, on in entry["engine_effects"].items() if on] + entry["client_effects"]
         for effect in named:
             expected.setdefault(effect, []).append(entry["operation"])
-    assert data["effects"] == expected
-    assert "pursuits.patch" in data["effects"]["state_write"]
-    assert set(data["effects"]["outbound_network"]) == {"recipes.validate", "sources.inspect"}
-    assert "capabilities" in data["effects"]["file_write"]
-    assert all("opportunities.search" not in ids for ids in data["effects"].values())
+    assert data["operations_by_effect"] == expected
+    assert "pursuits.patch" in data["operations_by_effect"]["state_write"]
+    assert set(data["operations_by_effect"]["outbound_network"]) == {"recipes.validate", "sources.inspect"}
+    assert "capabilities" in data["operations_by_effect"]["file_write"]
+    assert all("opportunities.search" not in ids for ids in data["operations_by_effect"].values())
     writes = [descriptor.id for descriptor in CATALOG if descriptor.access == "write"]
     assert data["unavailable_by_reason"] == ({} if allow_writes else {"writes_disabled": writes})
-    # A client that reads `unavailable` as ids mapped to reasons finds no such map to misread.
-    assert "unavailable" not in data
+    # A client that reads `effects` or `unavailable` by operation id finds no such map to misread.
+    assert "effects" not in data and "unavailable" not in data
     # A write costs its id, not a repeated effect and reason: each is named once.
     assert response.text.count('"state_write"') == 1
     assert response.text.count('"writes_disabled"') == (0 if allow_writes else 1)

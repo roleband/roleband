@@ -6436,10 +6436,6 @@ export interface components {
             continue_with: components["schemas"]["NextAction"][];
             /** Contract Version */
             contract_version: string;
-            /** Effects */
-            effects: {
-                [key: string]: string[];
-            };
             /** Engine Version */
             engine_version: string | null;
             /**
@@ -6447,6 +6443,10 @@ export interface components {
              * @enum {string}
              */
             metadata_source: "bundled" | "engine";
+            /** Operations By Effect */
+            operations_by_effect: {
+                [key: string]: string[];
+            };
             /** Resources */
             resources: {
                 [key: string]: components["schemas"]["ResourceIndex"];

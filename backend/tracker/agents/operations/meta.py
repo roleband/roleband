@@ -129,7 +129,7 @@ class CapabilitiesSummary(_Versions):
     resources: dict[str, ResourceIndex]
     #: The ids of the operations with each engine or client effect, by
     #: effect. An operation under none of them only reads.
-    effects: dict[str, list[str]]
+    operations_by_effect: dict[str, list[str]]
     #: The ids of the operations that cannot be called now, by the reason.
     #: Null when the answer is the client's bundled index, which cannot know.
     unavailable_by_reason: dict[str, list[str]] | None

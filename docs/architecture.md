@@ -1853,15 +1853,16 @@ tokens, and the default index 1,475, which leaves room for operations to come
 (`tests/test_agent_operations.py`, `tests/test_cli.py`), because every session
 reads them and a small model carries them on every turn. By default
 `capabilities` lists each resource's one-line summary (`RESOURCES` in
-`catalog.py`) with the ids of its operations; `effects` lists, under each
-effect beyond reading, the ids that have it, and `unavailable_by_reason`,
-under each reason, the ids the switches turn off (null offline, where it is
-unknown). Each effect and reason is named once, so an operation adds only its
-id: a write adds it under `state_write` too, and under `writes_disabled` while
-changes are off. A client of this contract that reads `unavailable` as ids
-mapped to reasons finds no such key and says availability is unknown; the
-client reads that map from an engine that still answers it. `describe` gives
-how to call one: its
+`catalog.py`) with the ids of its operations; `operations_by_effect` lists,
+under each effect beyond reading, the ids that have it, and
+`unavailable_by_reason`, under each reason, the ids the switches turn off
+(null offline, where it is unknown). Each effect and reason is named once, so
+an operation adds only its id: a write adds it under `state_write` too, and
+under `writes_disabled` while changes are off. Neither reuses `effects` or
+`unavailable`, which a client of this contract reads by operation id: such a
+client finds the key missing, and says availability is unknown, rather than
+reading an effect or a reason as an id. The client reads `unavailable` from
+an engine that still answers it. `describe` gives how to call one: its
 summary, its input schema without generated titles, and no output schema.
 Each names its `view` `full` in `continue_with`
 (`backend/tracker/agents/operations/index.py`, shared with the client's

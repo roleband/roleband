@@ -162,7 +162,7 @@ def test_offline_capabilities_and_describe_read_the_bundle(home):
     }
     # Offline availability is unknown, never false: not an empty list of unavailable operations.
     assert body["data"]["unavailable_by_reason"] is None
-    assert "unavailable" not in body["data"]
+    assert "unavailable" not in body["data"] and "effects" not in body["data"]
 
     full = cli(home, "capabilities", "--offline", "--view", "full", "--json").envelope["data"]
     assert full["view"] == "full"

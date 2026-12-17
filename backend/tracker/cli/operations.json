@@ -2494,16 +2494,6 @@
         "type": "string",
         "x-text": "identifier"
        },
-       "effects": {
-        "additionalProperties": {
-         "items": {
-          "type": "string"
-         },
-         "type": "array"
-        },
-        "title": "Effects",
-        "type": "object"
-       },
        "engine_version": {
         "anyOf": [
          {
@@ -2524,6 +2514,16 @@
         "title": "Metadata Source",
         "type": "string",
         "x-text": "code"
+       },
+       "operations_by_effect": {
+        "additionalProperties": {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        "title": "Operations By Effect",
+        "type": "object"
        },
        "resources": {
         "additionalProperties": {
@@ -2571,7 +2571,7 @@
        "metadata_source",
        "view",
        "resources",
-       "effects",
+       "operations_by_effect",
        "unavailable_by_reason",
        "continue_with"
       ],

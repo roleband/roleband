@@ -619,7 +619,7 @@ def test_the_human_index_marks_each_operation_the_engine_turns_off(listed, state
             "offer": {"summary": "The person's offers.", "operations": ["offer.get"]},
             "pursuits": {"summary": "Saved and pursued roles.", "operations": ["pursuits.get", "pursuits.patch"]},
         },
-        "effects": {"state_write": ["pursuits.patch"]}, **listed,
+        "operations_by_effect": {"state_write": ["pursuits.patch"]}, **listed,
     }
     out = StringIO()
     write_human({"ok": True, "operation": "capabilities", "data": data, "meta": {}}, out, StringIO())
