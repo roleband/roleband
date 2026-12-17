@@ -127,12 +127,12 @@ class CapabilitiesSummary(_Versions):
     view: Literal["summary"] = Field(json_schema_extra=_CODE)
     #: Each resource's summary and operations, by name.
     resources: dict[str, ResourceIndex]
-    #: The engine and client effects of each operation that has any, by id.
-    #: An operation absent here only reads.
+    #: The ids of the operations with each engine or client effect, by
+    #: effect. An operation under none of them only reads.
     effects: dict[str, list[str]]
-    #: Why each operation that cannot be called now cannot, by id. Null when
-    #: the answer is the client's bundled index, which cannot know.
-    unavailable: dict[str, str] | None
+    #: The ids of the operations that cannot be called now, by the reason.
+    #: Null when the answer is the client's bundled index, which cannot know.
+    unavailable: dict[str, list[str]] | None
     #: The full view of the same list.
     continue_with: list[NextAction]
 

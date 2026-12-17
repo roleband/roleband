@@ -30,11 +30,13 @@ def resource_of(operation: str) -> str:
 
 def capabilities_summary(entries: list[dict[str, Any]], *, resources: dict[str, str], availability_known: bool,
                          tier: str | None) -> dict[str, Any]:
-    """Each resource's one-line summary and the ids of its operations, the
-    effects of the operations that do more than read, and the reason each one
-    that cannot be called now cannot. An operation adds only its id here; its
-    own summary is in `describe`, so the index grows with resources, not with
-    the text of every operation.
+    """Each resource's one-line summary and the ids of its operations, the ids
+    of the operations with each effect beyond reading, and the ids of those
+    that cannot be called now, under the reason. An operation adds only its id
+    here; its own summary is in `describe`, so the index grows with resources,
+    not with the text of every operation. `effects` and `unavailable` name
+    each effect and reason once, not once per operation: a write adds its id
+    to `state_write` and, while writes are off, to `writes_disabled`.
 
     `entries` are `summary_entry` or `full_entry` dicts and `resources` maps
     each resource to its summary. Bundled metadata cannot know the person's
@@ -42,16 +44,15 @@ def capabilities_summary(entries: list[dict[str, Any]], *, resources: dict[str, 
     available."""
     grouped: dict[str, list[str]] = {}
     effects: dict[str, list[str]] = {}
-    unavailable: dict[str, str] = {}
+    unavailable: dict[str, list[str]] = {}
     for entry in entries:
         operation = entry["operation"]
         grouped.setdefault(resource_of(operation), []).append(operation)
-        named = [name for name, on in entry["engine_effects"].items() if on] + list(entry["client_effects"])
-        if named:
-            effects[operation] = sorted(named)
+        for effect in [name for name, on in entry["engine_effects"].items() if on] + list(entry["client_effects"]):
+            effects.setdefault(effect, []).append(operation)
         state = entry["availability"]
-        if state["state"] != "available":
-            unavailable[operation] = state["reason"]
+        if availability_known and state["state"] != "available":
+            unavailable.setdefault(state["reason"], []).append(operation)
     full: dict[str, Any] = {"view": "full"}
     if tier is not None:
         full["tier"] = tier
@@ -59,8 +60,8 @@ def capabilities_summary(entries: list[dict[str, Any]], *, resources: dict[str, 
         "view": "summary",
         "resources": {name: {"summary": resources[name], "operations": operations}
                       for name, operations in grouped.items()},
-        "effects": effects,
-        "unavailable": unavailable if availability_known else None,
+        "effects": dict(sorted(effects.items())),
+        "unavailable": dict(sorted(unavailable.items())) if availability_known else None,
         "continue_with": [{"operation": "capabilities", "arguments": full}],
     }
 

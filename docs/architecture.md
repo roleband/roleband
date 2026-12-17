@@ -1849,12 +1849,16 @@ atomically, so there only `--overwrite` writes), and reports its path, size and 
 nothing: the switches still decide each call.
 
 Discovery answers fit the standard tier's capability index budget, 1,500
-tokens, and the default index 1,300 (`tests/test_agent_operations.py`,
-`tests/test_cli.py`), because every session reads them and a small model
-carries them on every turn. By default `capabilities` lists each resource's
-one-line summary (`RESOURCES` in `catalog.py`) with the ids of its
-operations, the effects beyond reading and the operations the switches turn
-off, so an operation adds only its id; `describe` gives how to call one: its
+tokens, and the default index 1,475, which leaves room for operations to come
+(`tests/test_agent_operations.py`, `tests/test_cli.py`), because every session
+reads them and a small model carries them on every turn. By default
+`capabilities` lists each resource's one-line summary (`RESOURCES` in
+`catalog.py`) with the ids of its operations; `effects` lists, under each
+effect beyond reading, the ids that have it, and `unavailable`, under each
+reason, the ids the switches turn off (null offline, where it is unknown).
+Each effect and reason is named once, so an operation adds only its id: a
+write adds it under `state_write` too, and under `writes_disabled` while
+changes are off. `describe` gives how to call one: its
 summary, its input schema without generated titles, and no output schema.
 Each names its `view` `full` in `continue_with`
 (`backend/tracker/agents/operations/index.py`, shared with the client's

@@ -71,7 +71,8 @@ def _capabilities(data: dict[str, Any]) -> list[str]:
     source = data["metadata_source"]
     lines = [f"contract {escape(data['contract_version'])}, metadata from {escape(source)}"]
     if "resources" in data:
-        unavailable = data.get("unavailable")
+        grouped = data.get("unavailable")
+        unavailable = None if grouped is None else {operation for ids in grouped.values() for operation in ids}
         for name, resource in data["resources"].items():
             lines.append(f"  {escape(name)}: {escape(resource['summary'])}")
             for operation in resource["operations"]:

@@ -6455,7 +6455,7 @@ export interface components {
             supported_contract_versions: string[];
             /** Unavailable */
             unavailable: {
-                [key: string]: string;
+                [key: string]: string[];
             } | null;
             /**
              * @description discriminator enum property added by openapi-typescript

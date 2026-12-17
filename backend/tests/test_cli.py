@@ -942,8 +942,12 @@ def test_a_real_engine_refuses_until_the_switch_and_then_names_its_workspace(hom
     } == {("read", "available"), ("write", "unavailable")}
     index = cli(home, "capabilities", "--json")
     assert len(index.stdout.encode()) <= INDEX_BUDGET
-    writes = {descriptor.id for descriptor in CATALOG if descriptor.access == "write"}
-    assert index.envelope["data"]["unavailable"] == dict.fromkeys(sorted(writes), "writes_disabled")
+    writes = [descriptor.id for descriptor in CATALOG if descriptor.access == "write"]
+    assert index.envelope["data"]["unavailable"] == {"writes_disabled": writes}
+    # The person reads the same answer one operation a line.
+    shown = cli(home, "capabilities", "--format", "human")
+    states = {line.split()[0]: line.split()[1] for line in shown.stdout.splitlines() if line.startswith("    ")}
+    assert states == {d.id: "unavailable" if d.access == "write" else "available" for d in CATALOG}
 
     described = cli(home, "describe", "capabilities", "--json")
     assert described.status == 0
