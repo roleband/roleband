@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { api } from "../../api";
 import type { UsageGroup, UsageState } from "../../api";
 import { Dialog } from "../../ui";
@@ -10,7 +10,9 @@ import { consentPayload, consentWords } from "./consentCopy";
    up before usage sharing existed never sees the welcome walk again, and a
    group widened since the user shared it asks again. Must be answered: the
    scrim does not close it, and Escape is "No thanks" for the groups asked,
-   recorded like the button, so the question is not asked again. */
+   recorded like the button, so the question is not asked again. The
+   question, not either answer, holds the keyboard when it opens
+   (ConsentPane). */
 
 export function UsageConsentDialog({
   state,
@@ -21,14 +23,7 @@ export function UsageConsentDialog({
   groups: UsageGroup[];
   onAnswered: (next: UsageState) => void;
 }) {
-  const safeRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(true);
-
-  // A child's effect runs before the Overlay's, which keeps focus it finds
-  // already inside (the FollowConfirmDialog pattern).
-  useEffect(() => {
-    if (open) safeRef.current?.focus();
-  }, [open]);
 
   const done = (next: UsageState) => {
     setOpen(false);
@@ -55,7 +50,7 @@ export function UsageConsentDialog({
       closeOnScrim={false}
       className="app-overlay privacy-consent-dialog"
     >
-      <ConsentPane state={state} groups={groups} onAnswered={done} safeRef={safeRef} />
+      <ConsentPane state={state} groups={groups} onAnswered={done} />
     </Dialog>
   );
 }

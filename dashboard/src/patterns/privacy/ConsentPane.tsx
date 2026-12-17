@@ -1,5 +1,4 @@
 import { Fragment, useEffect, useId, useRef, useState } from "react";
-import type { Ref } from "react";
 import { api } from "../../api";
 import type { UsageGroup, UsageState } from "../../api";
 import { errorText } from "../../api/errorText";
@@ -24,8 +23,12 @@ import "./privacy.css";
    which shows one clear box per kind, and "Happy to help" then shares exactly
    the ticked ones (nothing ticked, nothing to share: it waits). Asked about a
    single kind (one widened since it was shared) there is nothing to choose.
-   The safe answer is the one the caller focuses (`safeRef`): Enter on a screen
-   that just opened never shares.
+
+   It opens with the keyboard on the question itself, never on an answer. A
+   browser rings a button that script focuses before any click, and a ringed
+   answer reads as the one chosen or advised, which a consent screen must
+   never suggest. On the question, Enter does nothing and records nothing,
+   and the first Tab goes straight to the safe answer, "No thanks".
 
    Used by the welcome walk (a phase before the first step) and by the dialog
    that asks an existing install once. Settings has its own switches.
@@ -37,8 +40,9 @@ import "./privacy.css";
    answer records anew. The mark shows only when every kind asked has an
    answer that still holds, and only while the boxes show that answer: once a
    tick changes, what the screen shows is a new answer, which Happy to help
-   records. A marked answer takes the keyboard in place of the safe one, since
-   Enter on it changes nothing.
+   records. A marked answer is where the first Tab goes, in place of the safe
+   one, since Enter on it changes nothing; it is not focused on open either,
+   so it wears no ring the mark does not already explain.
 
    The welcome asks it in its own scene (`look="scene"`): each kind under an
    icon of its own, the never-sent promise as one more row of the same shape
@@ -52,7 +56,6 @@ export function ConsentPane({
   state,
   groups,
   onAnswered,
-  safeRef,
   look = "plain",
   review = false,
 }: {
@@ -60,7 +63,6 @@ export function ConsentPane({
   /** The groups this screen asks about; the record names only these. */
   groups: UsageGroup[];
   onAnswered: (next: UsageState) => void;
-  safeRef?: Ref<HTMLButtonElement>;
   look?: "plain" | "scene";
   /** Asked again after an answer: the answer is marked, and can be kept. */
   review?: boolean;
@@ -81,8 +83,32 @@ export function ConsentPane({
     ? held
     : null;
   const yours = kept ? (kept.answer === "none" ? "no" : "yes") : null;
+  // The question takes the keyboard when it opens, as a whole: an answer
+  // focused by script would wear its ring before any key and look chosen.
+  // A dialog around it keeps focus it finds inside (ui/Overlay), and this
+  // effect runs before the dialog's. The page under the welcome's scene stays
+  // where it is. From the question itself, Tab skips the way to choose and
+  // lands on the answer whose Enter is safe: "No thanks", or the answer
+  // already given. That only moves focus, so it listens on the element
+  // rather than making the section an interactive one.
+  const pane = useRef<HTMLElement>(null);
+  const firstAnswer = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const question = pane.current;
+    if (!question) return;
+    question.focus({ preventScroll: true });
+    const tabToAnswer = (event: KeyboardEvent) => {
+      if (event.key !== "Tab" || event.shiftKey || event.target !== question) return;
+      const target = firstAnswer.current;
+      if (!target || target.disabled) return;
+      event.preventDefault();
+      target.focus();
+    };
+    question.addEventListener("keydown", tabToAnswer);
+    return () => question.removeEventListener("keydown", tabToAnswer);
+  }, []);
   // The link that opened the boxes is gone: keep the keyboard where it was going.
-  // Boxes open from the start (asked again) leave focus to the safe answer.
+  // Boxes open from the start (asked again) leave focus on the question.
   const firstBox = useRef<HTMLInputElement>(null);
   const openedByLink = useRef(false);
   useEffect(() => {
@@ -104,12 +130,12 @@ export function ConsentPane({
 
   // The button of the answer given is current (`aria-current`) and keeps that answer; its
   // caption is its description, so its name stays the answer's own. The
-  // keyboard starts on it, or on No thanks when there is none.
+  // first Tab goes to it, or to No thanks when there is none.
   const answerButton = (which: "no" | "yes", label: string, record: () => void, disabled: boolean) => {
     const given = which === yours;
     return (
       <Button
-        ref={(yours ?? "no") === which ? safeRef : undefined}
+        ref={(yours ?? "no") === which ? firstAnswer : undefined}
         size={scene ? "lg" : undefined}
         className={scene ? "ui-btn-strong" : undefined}
         aria-current={given || undefined}
@@ -139,9 +165,11 @@ export function ConsentPane({
 
   return (
     <section
+      ref={pane}
       className={scene ? "privacy-consent privacy-consent--scene" : "privacy-consent"}
       aria-labelledby={titleId}
       aria-describedby={introId}
+      tabIndex={-1}
     >
       <header className="privacy-consent-head">
         <h2 id={titleId} className="privacy-consent-title">{words.title}</h2>

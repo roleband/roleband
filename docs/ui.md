@@ -1035,6 +1035,13 @@ where the ring is drawn:
   browser, so the row it came from is marked when the keyboard closes it.
 - `outline: none` only beside a named carrier, or on an element that only
   script focuses.
+- A question whose answers must not lean either way (the usage-sharing
+  question, `patterns/privacy/ConsentPane`) opens with focus on the question
+  itself, never on an answer: a browser rings a button that script focuses
+  before any click, and a ringed answer reads as chosen. Enter there does
+  nothing. The first Tab lands on the answer already given when the question
+  is asked again and marks one, since pressing it changes nothing; otherwise
+  on the answer that shares nothing.
 - An entry a jump lands on (the application feed's month menu) takes focus and
   wears a landing ring for 2.4 s: the same width, hue and place as the focus
   ring, drawn on its own layer (`::after`), so a pointer jump is marked too and
