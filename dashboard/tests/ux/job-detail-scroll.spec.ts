@@ -1,9 +1,9 @@
 /* The posting's side column under a whole scroll, frame by frame.
 
    The column stops under the bar (or the held tabs) and stays there while the
-   text scrolls. More like this folds as the column travels to its stop line,
-   and the pay panel's small copy grows at the top once the panel has left, so
-   the column never outgrows its room. These tests scroll a posting from its
+   text scrolls. More like this stays open while the column travels to its
+   stop line and folds once it is held, as the pay panel's small copy grows at
+   the top in its place, so the column never outgrows its room. These tests scroll a posting from its
    top to its end and back in small steps, with motion allowed and nothing
    finished early, and check every frame: the column is where a held column
    is, the copy is whole and in view whenever it shows, the scroll stays where
@@ -39,21 +39,23 @@ const SEED_TEXT = [
 const paragraph = (n: number) =>
   `Paragraph ${n}. You will set the direction for a platform that many teams build on, and explain what it leaves out to the people who depend on it.`;
 
-type Text = { kind: "seed" } | { kind: "paragraphs"; count: number };
+type Text = { kind: "seed" } | { kind: "paragraphs"; count: number; summary?: boolean };
 type Opening = {
   size: { width: number; height: number };
   inPipeline: boolean;
   text: Text;
   pay?: boolean;
   reducedMotion?: boolean;
+  /** Similar roles whose titles take two lines in the side column, for a taller column. */
+  longTitles?: boolean;
 };
 
 const DAY = 86_400_000;
 
-async function openPosting(page: Page, { size, inPipeline, text, pay = true, reducedMotion = false }: Opening) {
+async function openPosting(page: Page, { size, inPipeline, text, pay = true, reducedMotion = false, longTitles = false }: Opening) {
   await page.setViewportSize(size);
   const sections = text.kind === "seed" ? [] : [
-    { key: "summary", title: "Summary", content: SEED_TEXT.split("\n")[0] },
+    ...(text.summary === false ? [] : [{ key: "summary", title: "Summary", content: SEED_TEXT.split("\n")[0] }]),
     { key: "responsibilities", title: "Responsibilities", content: Array.from({ length: text.count }, (_, i) => paragraph(i + 1)).join("\n\n") },
   ];
   await mockGet(page, "/api/jobs/303", (route) => route.fulfill({ json: {
@@ -73,12 +75,15 @@ async function openPosting(page: Page, { size, inPipeline, text, pay = true, red
     }) }));
   }
   await mockGet(page, "/api/jobs/303/similar**", (route) => route.fulfill({ json: {
-    scope: "cross", items: [1, 2, 3].map((n) => ({ ...jobFixture, id: 900 + n, title: `Principal Product Manager, Platform ${n}`, score: 0.9 })),
+    scope: "cross", items: [1, 2, 3].map((n) => ({
+      ...jobFixture, id: 900 + n, score: 0.9,
+      title: longTitles ? `Principal Product Manager, Developer Platform and Infrastructure Experience ${n}` : `Principal Product Manager, Platform ${n}`,
+    })),
   } }));
   await page.emulateMedia({ reducedMotion: reducedMotion ? "reduce" : "no-preference" });
   await page.goto("/company/apple/job/303");
   const panel = detail(page);
-  await expect(panel.locator(".similar-row")).toHaveCount(6);
+  await expect(panel.locator(".similar-row")).toHaveCount(4);
   await expect(panel.locator(".jd-tabs")).toHaveCount(inPipeline ? 1 : 0);
   // A case with pay has the panel and its copy, or the hand-over checks would pass on nothing.
   if (pay) {
@@ -197,10 +202,11 @@ for (const size of WINDOWS) {
 
     /* The hardest text: just as tall as the open column. Built from the
        column the browser draws, so a font that sets a line taller or shorter
-       moves the text with it. */
+       moves the text with it. Similar roles on two lines and a text with no
+       summary let the text come down to the column's height. */
     test(`the side column holds through the whole scroll of a text as tall as the column: ${where}`, async ({ page, isMobile }) => {
       test.skip(isMobile, "phones are not supported");
-      await openPosting(page, { size, inPipeline, text: { kind: "paragraphs", count: 30 } });
+      await openPosting(page, { size, inPipeline, text: { kind: "paragraphs", count: 30, summary: false }, longTitles: true });
       const count = await page.evaluate(() => {
         const column = document.querySelector<HTMLElement>(".jd-aside")!;
         const main = column.parentElement!.querySelector<HTMLElement>(".jd-main")!;
@@ -215,7 +221,7 @@ for (const size of WINDOWS) {
         return fit + 1;
       });
       expect(count, "some paragraphs short of the 30 drawn").toBeGreaterThan(0);
-      await openPosting(page, { size, inPipeline, text: { kind: "paragraphs", count } });
+      await openPosting(page, { size, inPipeline, text: { kind: "paragraphs", count, summary: false }, longTitles: true });
       const result = await sweep(page);
       expect(result.text - result.open, "the text leads the open column by less than a paragraph").toBeLessThan(120);
       expectHeld(result);
@@ -252,7 +258,7 @@ test("the side column holds through the whole scroll of a short posting under re
   expectHeld(await sweep(page));
 });
 
-test("a short posting with no pay figure still folds More like this as the column arrives", async ({ page, isMobile }) => {
+test("a short posting with no pay figure still folds More like this once the column is held", async ({ page, isMobile }) => {
   test.skip(isMobile, "phones are not supported");
   await openPosting(page, { size: { width: 1728, height: 837 }, inPipeline: true, text: { kind: "seed" }, pay: false });
   expectHeld(await sweep(page));
@@ -266,3 +272,71 @@ test("a short posting with no pay figure still folds More like this as the colum
   await expect(panel.locator(".jd-fold")).toHaveAttribute("aria-expanded", "true");
   await expect(panel.locator(".similar-row").first()).toBeVisible();
 });
+
+type Views = {
+  /** Rows whose foot stands below the window's edge at the top of the page. */
+  below: number;
+  /** Each row's best view on the way down: the share of it inside the window
+   *  and the fold, times the fold's opacity. */
+  best: number[];
+  /** Whether the open column, at the top of the page, fits its room once held. */
+  fits: boolean;
+  /** Whether the fold was shut before the scroll ran out. */
+  shut: boolean;
+};
+
+/** Scrolls the posting down in `step` px steps until More like this has shut,
+ *  and gives each of its rows the best view it had on the way. */
+const rowViews = (page: Page, step = 5) => page.evaluate(async (step): Promise<Views> => {
+  const box = document.querySelector<HTMLElement>(".cover-scroll")!;
+  const fold = document.querySelector<HTMLElement>(".similar-fold")!;
+  const rows = Array.from(fold.querySelectorAll<HTMLElement>(".similar-row"));
+  const frames = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+  box.scrollTop = 0;
+  await frames();
+  const edge = () => box.getBoundingClientRect().bottom;
+  const below = rows.filter((row) => row.getBoundingClientRect().bottom > edge() + 0.5).length;
+  const column = fold.closest<HTMLElement>(".jd-aside")!;
+  const fits = column.getBoundingClientRect().height <= box.clientHeight - parseFloat(getComputedStyle(column).top);
+  const best = rows.map(() => 0);
+  let shut = false;
+  for (let y = 0; y <= box.scrollHeight - box.clientHeight; y += step) {
+    box.scrollTop = y;
+    await frames();
+    const clip = fold.getBoundingClientRect();
+    const seen = parseFloat(getComputedStyle(fold).opacity);
+    rows.forEach((row, i) => {
+      const r = row.getBoundingClientRect();
+      const inside = Math.max(0, Math.min(r.bottom, clip.bottom, edge()) - Math.max(r.top, clip.top, box.getBoundingClientRect().top));
+      best[i] = Math.max(best[i], (inside / r.height) * seen);
+    });
+    if (clip.height < 0.5) { shut = true; break; }
+  }
+  return { below, fits, best: best.map((v) => Math.round(v * 100) / 100), shut };
+}, step);
+
+/* The case that broke: at the top of the page the list's last rows stand
+   below the window's edge. The scroll that brings them up must not be the one
+   that folds them: the list stays open until the column is held, where every
+   row is in view, and only then hands its place to the pay copy. */
+/* The case that broke: at the top of the page the list's last rows stand
+   below the window's edge. The scroll that brings them up must not be the one
+   that folds them: the list stays open until the column is held, where every
+   row is in view, and only then hands its place to the pay copy. Each window
+   is short enough for rows to start below its edge and tall enough for the
+   held column to show them all; a role in the pipeline has its stage above
+   the facts, so its column is taller. */
+for (const pay of [true, false]) {
+  for (const inPipeline of [false, true]) {
+    test(`every row of More like this is seen whole before it folds: ${pay ? "with" : "without"} pay, ${inPipeline ? "a role in the pipeline" : "a posting from the Radar"}`, async ({ page, isMobile }) => {
+      test.skip(isMobile, "phones are not supported");
+      const size = { width: 1024, height: inPipeline ? 840 : 640 };
+      await openPosting(page, { size, inPipeline, pay, text: { kind: "paragraphs", count: 30 } });
+      const views = await rowViews(page);
+      expect(views.below, "some rows start below the window's edge").toBeGreaterThan(0);
+      expect(views.fits, "the open column fits its room once held").toBe(true);
+      expect(views.shut, "the list folds on the way down").toBe(true);
+      for (const [i, view] of views.best.entries()) expect(view, `row ${i + 1} is seen whole and unfaded`).toBe(1);
+    });
+  }
+}
