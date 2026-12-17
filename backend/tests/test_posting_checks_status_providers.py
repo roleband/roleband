@@ -42,6 +42,10 @@ NOW = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
 FIXTURES = Path(__file__).parent / "fixtures" / "listings"
 LEVER_ROW = json.loads((FIXTURES / "lever" / "page1.json").read_text())[0]
 AMAZON_HIT = json.loads((FIXTURES / "amazon" / "page1.json").read_text())["jobs"][0]
+#: The state an atoz.amazon job page is rendered from, as the site served it for
+#: a posting it holds and for one it took down (long texts cut).
+ATOZ_HELD = json.loads((FIXTURES / "amazon" / "atoz_job_held.json").read_text())
+ATOZ_NOT_HELD = json.loads((FIXTURES / "amazon" / "atoz_job_not_held.json").read_text())
 JIBE_ROW = json.loads((FIXTURES / "jibe" / "page1.json").read_text())["jobs"][0]["data"]
 JIBE_BOOKING_ROW = json.loads((FIXTURES / "jibe" / "booking_page1.json").read_text())["jobs"][0]["data"]
 
@@ -79,8 +83,9 @@ def _no_pacing(monkeypatch):
 
 def _serve(monkeypatch, handler) -> list[httpx.Request]:
     """Route every adapter client to `handler`, shaped as production shapes it:
-    a client that follows redirects, except for a source that pins its
-    destinations (`public_only`), which follows them itself, hop by hop."""
+    a client that sends the adapter's own headers and follows redirects, except
+    for a source that pins its destinations (`public_only`), which follows them
+    itself, hop by hop."""
     asked: list[httpx.Request] = []
 
     def respond(request: httpx.Request) -> httpx.Response:
@@ -89,8 +94,9 @@ def _serve(monkeypatch, handler) -> list[httpx.Request]:
 
     monkeypatch.setattr(
         "tracker.connectors.listing.base.make_tier_client",
-        lambda *a, public_only=False, **k: httpx.AsyncClient(
-            transport=httpx.MockTransport(respond), follow_redirects=not public_only
+        lambda *a, public_only=False, headers=None, **k: httpx.AsyncClient(
+            transport=httpx.MockTransport(respond), follow_redirects=not public_only,
+            headers=headers,
         ),
     )
     return asked
@@ -143,15 +149,86 @@ class Lever(Provider):
         return handle
 
 
-class Amazon(Provider):
+def atoz_state(state: dict, posting_id: str, **record) -> dict:
+    """`state` as the site keeps it for `posting_id`, with `record` overriding
+    fields of its job record."""
+    state = json.loads(json.dumps(state))
+    loaded = state["loaderData"]["1-2"]
+    loaded["jobId"] = posting_id
+    job = loaded["jobDetails"]["job"]
+    if job["id"] is not None:
+        job["id"] = posting_id
+    job.update(record)
+    return state
+
+
+def atoz_page(state: dict | None, posting_id: str | None = None, *, extra: str = "") -> str:
+    """An atoz.amazon job page rendered from `state`, kept for `posting_id`."""
+    if state is not None and posting_id is not None:
+        state = atoz_state(state, posting_id)
+    script = "" if state is None else f"<script>window.__SSR_DATA__={json.dumps(state)};</script>"
+    return (
+        "<!DOCTYPE html><html><head><title>Job Details - Candidate Hub - A to Z</title></head>"
+        f"<body><div id='root'>{extra}</div>{script}<script src='/assets/app.js'></script>"
+        "</body></html>"
+    )
+
+
+def _asks_for_html(request: httpx.Request) -> bool:
+    return "text/html" in request.headers.get("accept", "")
+
+
+def _to_atoz(posting_id: str) -> httpx.Response:
+    origin = quote(f"https://www.amazon.jobs/en/jobs/{posting_id}", safe="")
+    return httpx.Response(
+        301, headers={"location": f"https://atoz.amazon/en-us/jobs/job/{posting_id}#origurl={origin}"}
+    )
+
+
+class AmazonOnAtoz(Provider):
+    """Amazon sending every ask on to its candidate site, where any job address
+    answers 200 and the page's own state says whether the posting is held."""
+
+    talks_about_closure = atoz_page(
+        ATOZ_HELD, LIVE, extra="<p>Position closed. 404. This job is no longer available.</p>"
+    )
+
     def __init__(self):
         super().__init__("amazon", "amazon", None, "www.amazon.jobs")
 
     def handler(self, *, final_status=None, final_body=None, first_status=None):
         def handle(request: httpx.Request) -> httpx.Response:
+            if first_status is not None:
+                return httpx.Response(first_status, text="")
+            if request.url.host == "www.amazon.jobs":
+                return _to_atoz(request.url.path.rsplit("/", 1)[-1])
+            posting_id = request.url.path.rsplit("/", 1)[-1]
+            if final_status not in (None, 200):
+                return httpx.Response(final_status, text="")
+            if final_body is not None:
+                return httpx.Response(200, text=final_body)
+            held = ATOZ_HELD if posting_id == LIVE else ATOZ_NOT_HELD
+            return httpx.Response(200, text=atoz_page(held, posting_id))
+
+        return handle
+
+
+class Amazon(Provider):
+    """amazon.jobs as measured: a client whose `Accept` names `text/html` is
+    sent on to atoz.amazon, and any other is answered here, by status."""
+
+    def __init__(self):
+        super().__init__("amazon", "amazon", None, "www.amazon.jobs")
+
+    def handler(self, *, final_status=None, final_body=None, first_status=None):
+        on_atoz = AmazonOnAtoz().handler()
+
+        def handle(request: httpx.Request) -> httpx.Response:
             parts = request.url.path.split("/")
             if first_status is not None:
                 return httpx.Response(first_status, text="")
+            if request.url.host != "www.amazon.jobs" or _asks_for_html(request):
+                return on_atoz(request)
             if request.url.path == f"/en/jobs/{LIVE}":
                 return httpx.Response(
                     302, headers={"location": f"https://www.amazon.jobs/en/jobs/{LIVE}/senior-engineer"}
@@ -209,6 +286,7 @@ PROVIDERS = [
     pytest.param(Amazon(), id="amazon"),
     pytest.param(Jibe(), id="jibe"),
     pytest.param(JibeServedInPlace("careers.sig.com"), id="jibe-served-in-place"),
+    pytest.param(AmazonOnAtoz(), id="amazon-on-atoz"),
 ]
 
 
@@ -371,6 +449,110 @@ async def test_amazon_page_on_another_host_is_not_the_posting(monkeypatch):
         if request.url.host == "www.amazon.jobs":
             return httpx.Response(302, headers={"location": f"https://careers.example.net/en/jobs/{LIVE}"})
         return httpx.Response(404, text=NOT_FOUND_PAGE)
+
+    _serve(monkeypatch, handle)
+    adapter = _adapter(Amazon())
+    async with adapter:
+        answers = await adapter.check_postings([CheckRequest(job_id=1, posting_id=LIVE)])
+    assert answers[1].liveness is PostingLiveness.UNKNOWN
+
+
+@pytest.mark.asyncio
+async def test_amazon_asks_for_no_html_so_amazon_jobs_answers_by_status(monkeypatch):
+    # The adapter's client asks for HTML on every other request; amazon.jobs
+    # sends such a client to atoz.amazon, where every id answers 200.
+    asked = _serve(monkeypatch, Amazon().handler())
+    adapter = _adapter(Amazon())
+    async with adapter:
+        assert "text/html" in adapter.client.headers["accept"]
+        answers = await adapter.check_postings([CheckRequest(1, LIVE), CheckRequest(2, GONE)])
+
+    assert {r.url.host for r in asked} == {"www.amazon.jobs"}
+    assert not any(_asks_for_html(r) for r in asked)
+    assert [(answers[i].liveness, answers[i].evidence) for i in (1, 2)] == [
+        (PostingLiveness.LISTED, CheckEvidence.API_SERVED),
+        (PostingLiveness.GONE, CheckEvidence.API_GONE),
+    ]
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        atoz_page(None),
+        atoz_page(None, extra="<h1>Sign in to A to Z</h1>"),
+        atoz_page(ATOZ_HELD, "9999"),
+        atoz_page(ATOZ_NOT_HELD, "9999"),
+        atoz_page({**ATOZ_NOT_HELD, "errors": {"1-2": {"message": "Unexpected Server Error"}}}, LIVE),
+        atoz_page({**ATOZ_NOT_HELD, "loaderData": {"1": None}}),
+        atoz_page({**ATOZ_HELD, "loaderData": {"1-2": {"jobId": LIVE, "jobDetails": None}}}),
+        "<html><script>window.__SSR_DATA__={\"loaderData\": {\"1-2\": {\"jobId\": </script></html>",
+    ],
+    ids=[
+        "no-state", "sign-in", "another-posting", "another-posting-empty", "server-error",
+        "no-job-loader", "no-record", "truncated-state",
+    ],
+)
+@pytest.mark.parametrize("posting_id", [LIVE, GONE])
+@pytest.mark.asyncio
+async def test_an_atoz_page_without_a_record_of_the_posting_says_nothing(page, posting_id, monkeypatch):
+    # atoz.amazon answers 200 for any id, so its status says nothing: only a
+    # record kept under the id asked about does, and an empty record under
+    # another id is not the posting asked about coming down.
+    answers, _ = await _ask(AmazonOnAtoz(), posting_id, monkeypatch=monkeypatch, final_body=page)
+    assert answers[1].liveness is PostingLiveness.UNKNOWN
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        atoz_state(ATOZ_NOT_HELD, LIVE, title="Senior Engineer"),
+        atoz_state(ATOZ_HELD, LIVE, id="9999"),
+        atoz_state(ATOZ_HELD, LIVE, title=None),
+    ],
+    ids=["title-without-id", "another-id-under-this-key", "id-without-title"],
+)
+@pytest.mark.asyncio
+async def test_a_partly_filled_atoz_record_says_nothing(state, monkeypatch):
+    # Neither the posting nor the empty record the site keeps for one it
+    # does not hold: a page half rendered, or a record that is not this one.
+    answers, _ = await _ask(AmazonOnAtoz(), LIVE, monkeypatch=monkeypatch, final_body=atoz_page(state))
+    assert answers[1].liveness is PostingLiveness.UNKNOWN
+
+
+@pytest.mark.parametrize("status", [200, 404])
+@pytest.mark.parametrize(
+    "where",
+    [
+        "https://atoz.amazon/en-us/jobs/search?query=1001",
+        "https://atoz.amazon/en-us/jobs/job/9999",
+        "https://atoz.amazon/en-us/sign-in",
+        "https://atoz.amazon.example.net/en-us/jobs/job/1001",
+    ],
+    ids=["search", "another-posting", "sign-in", "lookalike-host"],
+)
+@pytest.mark.asyncio
+async def test_amazon_answer_on_atoz_must_come_from_the_postings_own_page(where, status, monkeypatch):
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "www.amazon.jobs":
+            return httpx.Response(301, headers={"location": where})
+        held = ATOZ_HELD if request.url.path.endswith(f"/{LIVE}") else ATOZ_NOT_HELD
+        return httpx.Response(status, text=atoz_page(held, LIVE))
+
+    _serve(monkeypatch, handle)
+    adapter = _adapter(Amazon())
+    async with adapter:
+        answers = await adapter.check_postings([CheckRequest(job_id=1, posting_id=LIVE)])
+    assert answers[1].liveness is PostingLiveness.UNKNOWN
+
+
+@pytest.mark.parametrize("held", [ATOZ_HELD, ATOZ_NOT_HELD], ids=["held", "not-held"])
+@pytest.mark.asyncio
+async def test_an_atoz_page_that_does_not_answer_200_says_nothing(held, monkeypatch):
+    # Only the 200 page was measured; a 404 there is not amazon.jobs' 404.
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "www.amazon.jobs":
+            return _to_atoz(LIVE)
+        return httpx.Response(404, text=atoz_page(held, LIVE))
 
     _serve(monkeypatch, handle)
     adapter = _adapter(Amazon())
@@ -552,7 +734,7 @@ def test_jibe_records_the_careers_host_not_the_ats_client_code(row, host):
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.parametrize("provider", PROVIDERS[:3])
+@pytest.mark.parametrize("provider", [*PROVIDERS[:3], PROVIDERS[-1]])
 @pytest.mark.asyncio
 async def test_the_sweep_records_what_each_provider_answers_and_closes_nothing(
     provider, db_session, monkeypatch

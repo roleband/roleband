@@ -24,6 +24,14 @@ redirects a posting it holds to its canonical path (`/en/jobs/{id}/{slug}`) and
 answers a plain 404 for one it does not, so the status of the page that
 redirect lands on is the whole signal. The listing's `id` is a UUID and is not
 a route; only `id_icims` is, so a posting keyed by anything else is never asked.
+
+That holds only for a client that does not ask for HTML. One whose `Accept`
+names `text/html` is sent on to Amazon's candidate site
+(`atoz.amazon/{locale}/jobs/job/{id}`), which answers 200 for any id at all, so
+the ask names no content type. Where Amazon sends it there anyway, the page's
+own record of the posting decides: the record served under the id asked about
+is the posting, and an empty record under that id is the site saying it holds
+none. Any other page says nothing.
 """
 
 from __future__ import annotations
@@ -37,7 +45,7 @@ from typing import Any
 from urllib.parse import quote, urlsplit
 
 from tracker.connectors.listing.base import BaseAdapter, country_manifest
-from tracker.connectors.sdk import FetchRequest
+from tracker.connectors.sdk import FetchRequest, FetchResponse
 from tracker.platform.paging import expand_saturated
 from tracker.platform.util import clean_location, parse_datetime
 from tracker.schema import (
@@ -61,6 +69,14 @@ _HOST = urlsplit(_ORIGIN).netloc
 #: The locale the sweep asks in. The posting is the same in every locale, and
 #: an unknown id answers 404 in each.
 _CHECK_LOCALE = "en"
+#: Any content type. A request whose `Accept` names `text/html` is a browser
+#: to amazon.jobs, which redirects it to `_ATOZ_HOST`; any other is answered on
+#: amazon.jobs itself, by status.
+_CHECK_HEADERS = {"Accept": "*/*"}
+#: Amazon's candidate site. Every job address there answers 200, held or not.
+_ATOZ_HOST = "atoz.amazon"
+#: What precedes the JSON state an atoz.amazon page is rendered from.
+_ATOZ_STATE = "window.__SSR_DATA__="
 _PAGE = 100  # server honors up to 100 per page
 # amazon.jobs refuses any offset at or past this for EVERY query, so `hits` is a
 # count only while it is below it. The USA query reports exactly 10000 at every
@@ -146,6 +162,69 @@ def _names_posting(url: str, ident: str) -> bool:
     ) is not None
 
 
+def _names_atoz_posting(url: str, ident: str) -> bool:
+    """Is this posting `ident`'s page on the candidate site: `/{locale}/jobs/job/{ident}`?"""
+    parts = urlsplit(url)
+    return parts.netloc == _ATOZ_HOST and re.fullmatch(
+        rf"/[a-z-]+/jobs/job/{re.escape(ident)}/?", parts.path
+    ) is not None
+
+
+def _atoz_holds(page: bytes, posting_id: str) -> bool | None:
+    """What an atoz.amazon job page's own state says about `posting_id`.
+
+    True when its job record is that posting, False when the record kept under
+    that id is empty, None for anything else: a page with no state, a state the
+    site reports errors in, a record for another id, or one only partly filled.
+    """
+    text = page.decode("utf-8", "replace")
+    start = text.find(_ATOZ_STATE)
+    if start < 0:
+        return None
+    try:
+        state, _ = json.JSONDecoder().raw_decode(text, start + len(_ATOZ_STATE))
+    except ValueError:
+        return None
+    if not isinstance(state, dict) or state.get("errors"):
+        return None
+    loaders = state.get("loaderData")
+    if not isinstance(loaders, dict):
+        return None
+    for loaded in loaders.values():
+        if not isinstance(loaded, dict) or loaded.get("jobId") != posting_id:
+            continue
+        details = loaded.get("jobDetails")
+        job = details.get("job") if isinstance(details, dict) else None
+        if not isinstance(job, dict):
+            return None
+        if job.get("id") == posting_id and job.get("title"):
+            return True
+        if job.get("id") is None and job.get("title") is None:
+            return False
+        return None
+    return None
+
+
+def _answer(resp: FetchResponse, ident: str, posting_id: str, at: datetime) -> PostingAnswer:
+    """Read one ask's response as an answer about posting `posting_id`."""
+    gone = PostingAnswer(
+        liveness=PostingLiveness.GONE, evidence=CheckEvidence.API_GONE, observed_at=at
+    )
+    listed = PostingAnswer(
+        liveness=PostingLiveness.LISTED, evidence=CheckEvidence.API_SERVED, observed_at=at
+    )
+    if _names_posting(resp.final_url, ident):
+        if resp.status == 404:
+            return gone
+        if resp.status == 200:
+            return listed
+    elif resp.status == 200 and _names_atoz_posting(resp.final_url, ident):
+        holds = _atoz_holds(resp.content, posting_id)
+        if holds is not None:
+            return listed if holds else gone
+    return PostingAnswer.unknown(at)
+
+
 class AmazonAdapter(BaseAdapter):
     name = "amazon"
     posted_date = "published"  # `posted_date`
@@ -194,21 +273,11 @@ class AmazonAdapter(BaseAdapter):
         for posting in postings:
             ident = quote(posting.posting_id, safe="")
             resp = await self.context.fetch(FetchRequest(
-                url=f"{_ORIGIN}/{_CHECK_LOCALE}/jobs/{ident}", source_key=self.company
+                url=f"{_ORIGIN}/{_CHECK_LOCALE}/jobs/{ident}",
+                headers=_CHECK_HEADERS,
+                source_key=self.company,
             ))
-            at = datetime.now(UTC)
-            if resp.status not in (200, 404) or not _names_posting(resp.final_url, ident):
-                answers[posting.job_id] = PostingAnswer.unknown(at)
-            elif resp.status == 404:
-                answers[posting.job_id] = PostingAnswer(
-                    liveness=PostingLiveness.GONE, evidence=CheckEvidence.API_GONE, observed_at=at
-                )
-            else:
-                answers[posting.job_id] = PostingAnswer(
-                    liveness=PostingLiveness.LISTED,
-                    evidence=CheckEvidence.API_SERVED,
-                    observed_at=at,
-                )
+            answers[posting.job_id] = _answer(resp, ident, posting.posting_id, datetime.now(UTC))
         return answers
 
     def _refine(self, query: _Query) -> list[_Query]:

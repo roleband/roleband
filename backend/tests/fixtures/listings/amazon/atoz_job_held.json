@@ -1,0 +1,82 @@
+{
+  "loaderData": {
+    "1": null,
+    "1-2": {
+      "jobId": "10632647",
+      "jobDetails": {
+        "job": {
+          "id": "10632647",
+          "title": "Commercial Account Executive, Americas Sales, Amazon Leo",
+          "team": "Amazon Leo Global B2B Operations",
+          "company": "Amazon Kuiper Commercial Services LLC",
+          "category": "Sales, Advertising, & Account Management",
+          "businessCategory": "alexa-and-amazon-devices",
+          "level": "6",
+          "locations": [
+            {
+              "buildingCode": "WAS19",
+              "city": "Arlington",
+              "country": "USA",
+              "countrySubdivision": "VA"
+            }
+          ],
+          "postedDate": "2026-12-17T22:38:41Z",
+          "scheduleType": "FULL_TIME",
+          "isPostedInternally": true,
+          "isPostedExternally": true,
+          "description": {
+            "fullDescription": "Amazon Leo is an initiative to launch a constellation of Low Earth Orbit satellites that will provide low-latency, high-speed broadband connectivity to…",
+            "summary": "Amazon Leo is an initiative to launch a constellation of Low Earth Orbit satellites that will provide low-latency, high-speed broadband connectivity to…",
+            "aboutTeam": null
+          },
+          "qualifications": {
+            "basic": "- Bachelor's degree in Management, Business Administration, Economics, Engineering, or Marketing\n- 7+ years of experience in enterprise sales, business…",
+            "preferred": "- MBA degree or above in related fields\n- 10+ years of enterprise sales experience in telecommunications, satellite communications, ISP, or related…"
+          },
+          "roleGuideline": {
+            "roleFamilyName": "Tech Sales"
+          },
+          "candidateContext": null
+        }
+      },
+      "similarJobs": [
+        {
+          "jobId": "10631243",
+          "jobGuid": "6996060c-a60b-49c6-b599-e31294ffaffd",
+          "jobTitle": "AWS Senior Cyber Strategist, Department of War — Cyber Enterprise",
+          "jobDepartment": "AWS WWPS: US-DoD (Sales and Support)",
+          "jobLocationList": [
+            {
+              "buildingCode": null,
+              "city": "Arlington",
+              "country": "USA",
+              "countrySubdivision": "VA"
+            },
+            {
+              "buildingCode": null,
+              "city": "Herndon",
+              "country": "USA",
+              "countrySubdivision": "VA"
+            }
+          ],
+          "jobBasicQualifications": [
+            {
+              "jobBasicQualification": "- Bachelor's degree or above\n- 8+ years of technology sales, or 5+ years of technology sales experience\n- Proven history of meeting or exceeding quota on…"
+            }
+          ],
+          "jobUpdatedDate": "2026-12-17T22:56:20Z",
+          "jobPostedDate": "2026-12-16T18:33:46Z",
+          "scheduleType": "FULL_TIME"
+        }
+      ]
+    }
+  },
+  "actionData": null,
+  "errors": null,
+  "locale": "en-US",
+  "basePath": "/en-us/jobs",
+  "guestAccessEnabled": true,
+  "featureGates": {
+    "AtoZForEveryoneHomeWebCDK:default_page_grid": true
+  }
+}

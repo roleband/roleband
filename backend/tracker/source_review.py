@@ -425,10 +425,15 @@ SOURCE_REVIEWS: dict[str, SourceReview] = {
         access_class=AccessClass.UNDOCUMENTED_ENDPOINT,
         review=ReviewResult.UNREVIEWED,
         listing_surface="GET https://www.amazon.jobs/en/search.json",
-        # The tracked-posting sweep asks `/en/jobs/{id_icims}`, which redirects
-        # a posting the site holds to its canonical path and answers 404 for
-        # one it does not; only the status is read.
-        detail_surface="GET https://www.amazon.jobs/{locale}/jobs/{id} (HTML, status only)",
+        # The tracked-posting sweep asks `/en/jobs/{id_icims}` with no content
+        # type, which redirects a posting the site holds to its canonical path
+        # and answers 404 for one it does not; only the status is read. A
+        # client asking for HTML is sent on to atoz.amazon instead, where the
+        # job page's own state is read for the posting's record.
+        detail_surface=(
+            "GET https://www.amazon.jobs/{locale}/jobs/{id} (status only),"
+            " or https://atoz.amazon/{locale}/jobs/job/{id} where redirected (page state)"
+        ),
         robots=_robots(
             RobotsStatus.ALLOWED,
             "https://www.amazon.jobs/robots.txt",
@@ -436,7 +441,10 @@ SOURCE_REVIEWS: dict[str, SourceReview] = {
             target="/en/search.json?base_query=&offset=0",
             detail_target="/en/jobs/10621664",
             rule=None,
-            note="disallows only `/internal` and its locale variants",
+            note="disallows only `/internal` and its locale variants."
+                 " atoz.amazon, where amazon.jobs redirects a client that asks"
+                 " for HTML, has its own file: it disallows only `/apis/` and"
+                 " `/assets/`, so its job pages are permitted by absence.",
         ),
         request_identity=_CHROME_UA,
         evidence=("listing and detail are separate surfaces and are classified"

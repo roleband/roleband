@@ -84,6 +84,13 @@ anything.
   asked about. Nothing on a page is ever read as closure: every textual "gone"
   marker measured on a live page was a false positive. An answer counts only
   when the address it landed on is still the posting's.
+- Amazon answers by status only to a client that does not ask for HTML: one
+  whose `Accept` names `text/html` is sent on to its candidate site,
+  `atoz.amazon`, which answers 200 for any id. The ask names no content type.
+  Where Amazon sends it to `atoz.amazon` anyway, the page's own job state is
+  read, not its words: the record kept under the id asked about is the
+  posting, and an empty record under that id is gone. Any other page, a record
+  for another id or one only partly filled, is no answer.
 - The published SmartRecruiters board (`smartrecruiters`) has no measured
   per-posting signal of its own and stays out: its posting page answers 200 for
   a posting that is gone. Only the walled Posting API
