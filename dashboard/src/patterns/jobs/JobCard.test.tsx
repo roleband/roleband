@@ -598,8 +598,8 @@ describe("JobCard dismiss action", () => {
       />
     );
 
-    const hide = screen.getByRole("button", { name: "Hide" });
-    expect(hide).toHaveAttribute("title", "Hide from your radar");
+    const hide = screen.getByRole("button", { name: msg("shared-hide") });
+    expect(hide).toHaveAttribute("title", msg("jobs-hide-title"));
     await user.click(hide);
     expect(onDismiss).toHaveBeenCalledTimes(1);
     expect(onOpen).not.toHaveBeenCalled();
@@ -615,8 +615,8 @@ describe("JobCard dismiss action", () => {
         onToggleCompare={vi.fn()}
       />
     );
-    expect(screen.getByRole("button", { name: "Restore" })).toHaveAttribute("title", "Restore to your radar");
-    expect(screen.queryByRole("button", { name: "Hide" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: msg("jobs-restore") })).toHaveAttribute("title", msg("jobs-restore-title"));
+    expect(screen.queryByRole("button", { name: msg("shared-hide") })).not.toBeInTheDocument();
   });
 
   it("renders no dismiss control on surfaces without the concept", () => {
@@ -629,7 +629,7 @@ describe("JobCard dismiss action", () => {
         onToggleCompare={vi.fn()}
       />
     );
-    expect(screen.queryByRole("button", { name: "Hide" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: msg("shared-hide") })).not.toBeInTheDocument();
   });
 });
 

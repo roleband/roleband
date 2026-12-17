@@ -187,6 +187,24 @@ describe("Showing on Top picks", () => {
     expect(within(companyGroup()).getByRole("checkbox", { name: "Amazon" })).toBeVisible();
   });
 
+  it("opens the hidden picks from an address that names them not-for-me, and writes hidden once Showing changes", async () => {
+    mount("/top-picks?show=not-for-me");
+    expect(await screen.findByText("Principal Engineer, Payments")).toBeVisible();
+    expect(lastRead()).toMatchObject({ top_picks: true, dismissed_only: true });
+
+    const { user, group } = await showing();
+    expect(within(group).getByRole("button", { name: msg("shared-hidden") })).toHaveAttribute("aria-pressed", "true");
+    await user.click(within(group).getByRole("button", { name: msg("shell-nav-top-picks") }));
+    await waitFor(() => expect(address).toBe("/top-picks"));
+    // Back on the picks the More filters drawer closes: open it again.
+    if (!screen.queryByRole("group", { name: msg("radar-filter-showing") })) {
+      await user.click(screen.getByRole("button", { name: msg("radar-filter-more") }));
+    }
+    const again = screen.getByRole("group", { name: msg("radar-filter-showing") });
+    await user.click(within(again).getByRole("button", { name: msg("shared-hidden") }));
+    await waitFor(() => expect(address).toBe("/top-picks?show=hidden"));
+  });
+
   it("reads an address that names another of the Radar's lists as the picks", async () => {
     mount("/top-picks?show=closed");
     expect(await screen.findByText("Staff Platform Engineer")).toBeVisible();

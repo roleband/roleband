@@ -211,7 +211,7 @@ it("carries the row's verbs on each column: Save writes the star, Hide hides and
   await user.click(stars[1]);
   expect(api.setFavorite).toHaveBeenCalledWith(2, true);
 
-  await user.click(screen.getByRole("button", { name: "Hide Director, Payments" }));
+  await user.click(screen.getByRole("button", { name: msg("compare-screen-hide", { title: "Director, Payments" }) }));
   expect(api.dismissJob).toHaveBeenCalledWith(3);
   expect(verbs.toggleCompare).toHaveBeenCalledWith(3);
 });
@@ -308,7 +308,7 @@ it("an Undo that fails takes the role back out of the comparison and offers Undo
   toasts.toast.mockClear();
   const user = userEvent.setup();
 
-  await user.click(screen.getByRole("button", { name: "Hide Director, Payments" }));
+  await user.click(screen.getByRole("button", { name: msg("compare-screen-hide", { title: "Director, Payments" }) }));
   const raised = () => toasts.toast.mock.calls.map(([t]) => t as Raised);
   const hidden = raised().find((t) => t.action?.label === "Undo")!;
   verbs.toggleCompare.mockClear();

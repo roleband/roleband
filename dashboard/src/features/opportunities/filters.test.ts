@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_FILTERS, type Filters } from "../../api";
 import {
-  BOARD_MEMORY_SHAPE, BOARD_MODES, FILTER_FIELDS, MODE_FILTERS, MODE_PARAM, RESET_FILTERS,
+  BOARD_MEMORY_SHAPE, BOARD_MODES, FILTER_FIELDS, MODE_FILTERS, MODE_PARAM, MODE_PARAMS, RESET_FILTERS,
   baselineFilters, baselineKey, boardMode, boardRequestFilters, countActiveFilters,
-  countNarrowingFilters, countSituationalFilters, modeFromParam,
+  countNarrowingFilters, countSituationalFilters, modeFromParam, modeParamsFor,
 } from "./filters";
 import { decodeShape, encodeShape } from "../../hooks/filterMemory";
 
@@ -65,6 +65,8 @@ describe("Board filter ownership", () => {
       domain: [], workplace_type: [], base_min: null, base_max: null,
       posted_within_days: null, discloses_pay: false, viewed: "",
     });
+    // Salary disclosed is a choice the board keeps, so a switched-on one is written.
+    expect(encodeShape(BOARD_MEMORY_SHAPE, { ...live, discloses_pay: true })).toMatchObject({ discloses_pay: true });
   });
 
   it("restores a Level filter saved on Junior as Entry / Junior, once", () => {
@@ -183,6 +185,13 @@ describe("Board modes", () => {
     // The address says what the control says: Showing › Hidden is `?show=hidden`.
     expect(MODE_PARAM.dismissed).toBe("hidden");
     expect(modeFromParam("hidden")).toBe("dismissed");
+    // A bookmark may name Hidden as `not-for-me`: it still opens Hidden, and
+    // is read on every surface that offers Hidden, never written.
+    expect(modeFromParam("not-for-me")).toBe("dismissed");
+    expect(MODE_PARAMS).toContain("not-for-me");
+    expect(modeParamsFor(["open", "dismissed"])).toEqual(["open", "hidden", "not-for-me"]);
+    expect(modeParamsFor(["open", "closed"])).toEqual(["open", "closed"]);
+    expect(Object.values(MODE_PARAM)).not.toContain("not-for-me");
   });
 
   it("is one of the situational filters the drawer counts, so no state hides behind a closed door", () => {

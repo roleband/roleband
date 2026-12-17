@@ -16,7 +16,11 @@ profile-persona-rail-tuned-for = Ajustado para
 
 ## features/scope/ProfileSuggestions.tsx
 profile-suggestions-you-hid-there = ocultaste { $dismissed_wrong_domain } de ahí: ámbito equivocado
-profile-suggestions-more-hidden-without = { $dismissed_other } más ocultos sin motivo
+profile-suggestions-more-hidden-without = { $dismissed_other ->
+    [one] { $dismissed_other } más oculto sin motivo
+    [many] { $dismissed_other } más ocultos sin motivo
+   *[other] { $dismissed_other } más ocultos sin motivo
+}
 profile-suggestions-in-progress = { $pursued } en curso
 profile-suggestions-you-saved-there = { $favorited ->
     [one] { $favorited } { -role(num: "one") } guardado

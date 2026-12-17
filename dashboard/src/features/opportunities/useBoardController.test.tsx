@@ -305,6 +305,12 @@ describe("Board controller behavior", () => {
     await waitFor(() => expect(result.current.list).toEqual(direct));
     expect(lastList()).toMatchObject({ level_band: ["staff"], discloses_pay: true });
     expect(result.current.filters.discloses_pay).toBe(true);
+
+    act(() => result.current.update({ discloses_pay: false, offset: 0 }));
+    await waitFor(() => expect(lastList()).toMatchObject({ level_band: ["staff"], discloses_pay: false }));
+    await waitFor(() =>
+      expect(readEntry(BOARD_MEMORY_SCOPE)).toMatchObject({ level_band: ["staff"], discloses_pay: false }),
+    );
   });
 
   it("writes a remembered company into the address, once, so `/` still means unfiltered", async () => {

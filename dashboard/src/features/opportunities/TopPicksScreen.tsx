@@ -74,6 +74,7 @@ import {
   TOP_PICKS_MEMORY_SCOPE,
   countNarrowingFilters,
   modeFromParam,
+  modeParamsFor,
   type BoardMode,
 } from "./filters";
 import { useBoardController, type BoardSurface } from "./useBoardController";
@@ -87,7 +88,7 @@ const nothingToClear = () => {};
 /** Showing's positions on Top picks: the picks, and the picks the person
  *  hid. `?show=hidden` is the second, as on the Radar. */
 const TOP_PICKS_MODES = ["open", "dismissed"] as const satisfies readonly BoardMode[];
-const TOP_PICKS_MODE_PARAMS = TOP_PICKS_MODES.map((mode) => MODE_PARAM[mode]);
+const TOP_PICKS_MODE_PARAMS = modeParamsFor(TOP_PICKS_MODES);
 
 /* Top picks: the few roles the person's assistant judged worth a move. It is
    the Radar's list, toolbar, filter column and row, narrowed to the picks,

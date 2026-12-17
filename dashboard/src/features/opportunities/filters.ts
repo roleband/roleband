@@ -34,11 +34,28 @@ export const MODE_PARAM: Record<BoardMode, string> = {
   dismissed: "hidden",
 };
 
+/* Read, never written: a bookmark or a pasted link may name Hidden by the
+ * words the board once used for it, and an address the board does not know
+ * falls back to Open without a word. */
+const MODE_PARAM_ALSO_READ: Readonly<Record<string, BoardMode>> = {
+  "not-for-me": "dismissed",
+};
+
 export function modeFromParam(param: string): BoardMode {
-  return (BOARD_MODES.find((mode) => MODE_PARAM[mode] === param) ?? "open");
+  return (BOARD_MODES.find((mode) => MODE_PARAM[mode] === param)
+    ?? MODE_PARAM_ALSO_READ[param] ?? "open");
 }
 
-export const MODE_PARAMS = Object.values(MODE_PARAM) as readonly string[];
+/** Every `?show=` value that opens one of `modes`: the name each is written
+ *  under, and the other names it is read under. */
+export function modeParamsFor(modes: readonly BoardMode[]): readonly string[] {
+  return [
+    ...modes.map((mode) => MODE_PARAM[mode]),
+    ...Object.keys(MODE_PARAM_ALSO_READ).filter((param) => modes.includes(MODE_PARAM_ALSO_READ[param])),
+  ];
+}
+
+export const MODE_PARAMS = modeParamsFor(BOARD_MODES);
 
 type FilterKind = "queryContext" | "railFilter" | "externalLens" | "pagination" | "transport";
 export interface BoardLenses { newSignalsOnly: boolean; repostsOnly: boolean }

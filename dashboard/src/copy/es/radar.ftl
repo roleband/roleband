@@ -80,7 +80,7 @@ radar-other-head = Otras coincidencias ({ $count })
 radar-truncated-other = Otras coincidencias muestra las { $shown } mejores de { $matched }. Ajusta los filtros para ver el resto.
 radar-truncated = Se muestran los { $shown } mejores de { $matched } puestos que coinciden, primero el mejor encaje. Ordena por Más recientes o ajusta los filtros para ver el resto.
 radar-level-not-placed-note = La oferta no indica nivel, o indica uno en los términos propios de la empresa que aún no está asignado.
-radar-exclude-offer = Ocultar todo “{ $value }”
+radar-exclude-offer = Ocultar todo lo de “{ $value }”
 
 ## El registro de filtros
 radar-field-career-track = Trayectoria

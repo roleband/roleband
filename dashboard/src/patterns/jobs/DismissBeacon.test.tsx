@@ -37,7 +37,7 @@ function Host({ onUndo }: { onUndo: (job: Job) => void }) {
 
 function mount(onUndo: (job: Job) => void) {
   render(<MemoryRouter><Host onUndo={onUndo} /></MemoryRouter>);
-  fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+  fireEvent.click(screen.getByRole("button", { name: msg("shared-hide") }));
 }
 
 function media(matches: (query: string) => boolean) {
@@ -74,7 +74,7 @@ describe("DismissBeacon", () => {
     const onUndo = vi.fn();
     mount(onUndo);
     fireEvent.pointerEnter(pill().closest(".job-beacon")!);
-    const reveal = screen.getByRole("dialog", { name: "Hidden" });
+    const reveal = screen.getByRole("dialog", { name: msg("shared-hidden") });
     expect(reveal).toHaveTextContent("Staff Product Manager, API");
     expect(within(reveal).queryByRole("button", { name: /exclude/ })).toBeNull();
     fireEvent.click(within(reveal).getByRole("button", { name: msg("common-undo") }));
@@ -88,7 +88,7 @@ describe("DismissBeacon", () => {
     expect(pill().closest(".job-beacon")).toHaveAttribute("data-docked");
     fireEvent.click(pill());
     expect(onUndo).not.toHaveBeenCalled();
-    const reveal = screen.getByRole("dialog", { name: "Hidden" });
+    const reveal = screen.getByRole("dialog", { name: msg("shared-hidden") });
     fireEvent.click(within(reveal).getByRole("button", { name: msg("common-undo") }));
     expect(onUndo).toHaveBeenCalledWith(jobFixture);
   });

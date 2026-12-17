@@ -854,7 +854,8 @@ async def demand(session: SessionDep, hidden: OffBoardDep, scope: InsightsScopeD
     # The motion over one period, the New rule's: roles new by the Board's rule
     # (not reposts) and roles that came down in the same 2 days, each once
     # (`db.queries.motion`), so the two numbers side by side describe one
-    # stretch of time. Hidden roles stay in: Insights is the market.
+    # stretch of time. Roles the person hid stay in, unlike hidden companies:
+    # Insights is the market.
     now = datetime.now(UTC)
     later = place_set_later_ids()
     new_rows = (
