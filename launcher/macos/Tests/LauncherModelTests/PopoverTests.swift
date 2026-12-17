@@ -132,3 +132,54 @@ private let notched = MenuBarScreen(frame: NSRect(x: 0, y: 0, width: 1512, heigh
     #expect(!popover.isShown)
     #expect(popover.animates, "the next close from the menu-bar item still fades")
 }
+
+@MainActor
+private final class Closes: NSObject, NSPopoverDelegate {
+    var count = 0
+    func popoverWillClose(_ notification: Notification) { count += 1 }
+}
+
+/// The panel as the menu-bar button shows it, watched the way the app watches it. Its button then
+/// leaves the screen, as a button hosted by the system's menu bar reports.
+@MainActor private func watchedPanel(expandedInterface: Bool) -> (NSPopover, NSWindow, PopoverDismissal, OutsideMouse, Closes) {
+    let (popover, anchor) = shownPopover()
+    let closes = Closes()
+    popover.delegate = closes
+    let outside = OutsideMouse()
+    let dismissal = PopoverDismissal(watchOutside: outside.watch)
+    dismissal.watch(popover, anchoredTo: anchor.contentView!, expandedInterface: expandedInterface)
+    anchor.setFrameOrigin(NSPoint(x: -5000, y: -5000))
+    dismissal.checkAnchor()
+    return (popover, anchor, dismissal, outside, closes)
+}
+
+@MainActor
+@Test func withTheExpandedInterfaceAClickElsewhereInTheMenuBarClosesThePanelAndItsPositionIsNotWatched() {
+    let (popover, anchor, dismissal, outside, closes) = watchedPanel(expandedInterface: true)
+    defer { popover.closeAtOnce(); anchor.close(); dismissal.stop() }
+    #expect(outside.callbacks.count == 1, "a click outside is watched while the system hosts the item")
+    #expect(popover.isShown && closes.count == 0, "the button's reported place does not close the panel")
+    outside.callbacks[0]()
+    #expect(closes.count == 1 && outside.removals == 1)
+    outside.callbacks[0]()
+    #expect(closes.count == 1)
+}
+
+@MainActor
+@Test func withoutTheExpandedInterfaceTheButtonLeavingTheScreenClosesThePanel() {
+    let (popover, anchor, dismissal, outside, closes) = watchedPanel(expandedInterface: false)
+    defer { popover.closeAtOnce(); anchor.close(); dismissal.stop() }
+    #expect(closes.count == 1 && outside.removals == 1)
+}
+
+@MainActor
+@Test func aWatchWithoutAnAnchorOpensWhateverTheButtonReportsAndClosesOnlyFromOutside() {
+    let outside = OutsideMouse()
+    let dismissal = PopoverDismissal(watchOutside: outside.watch)
+    var closes = 0
+    dismissal.start(anchor: nil, close: { closes += 1 })
+    dismissal.checkAnchor()
+    #expect(closes == 0 && outside.callbacks.count == 1)
+    outside.callbacks[0]()
+    #expect(closes == 1 && outside.removals == 1)
+}

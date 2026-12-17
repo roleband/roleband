@@ -17,9 +17,15 @@ final class PopoverDismissal {
         self.watchOutside = watchOutside
     }
 
-    func watch(_ popover: NSPopover, anchoredTo view: NSView) {
+    /// Closes the popover on a click outside it or when the app stops being active. Without the
+    /// expanded interface it also closes when its button moves or goes out of sight. With it, the
+    /// system hosts the item in another process and the button's frame no longer says where the item
+    /// is, so geometry is not watched; the system's session does not end on a click elsewhere in the
+    /// menu bar either, so outside clicks are still watched.
+    func watch(_ popover: NSPopover, anchoredTo view: NSView, expandedInterface: Bool) {
         let anchor = WeakAnchor(view: view, popover: popover)
-        start(anchor: anchor.frame, close: anchor.close)
+        if expandedInterface { start(anchor: nil, close: anchor.close) }
+        else { start(anchor: anchor.frame, close: anchor.close) }
     }
 
     /// Where a menu-bar button sits on screen, or nil when the person cannot see it: its window is
@@ -37,17 +43,21 @@ final class PopoverDismissal {
         return frame
     }
 
-    func start(anchor: @escaping () -> NSRect?, close: @escaping () -> Void) {
+    /// With no anchor, only outside clicks and deactivation close the popover.
+    func start(anchor: (() -> NSRect?)?, close: @escaping () -> Void) {
         stop()
-        guard let frame = anchor() else { close(); return }
-        self.anchor = anchor
-        self.originalFrame = frame
+        if let anchor {
+            guard let frame = anchor() else { close(); return }
+            self.anchor = anchor
+            self.originalFrame = frame
+        }
         self.close = close
         let generation = generation
         removeWatch = watchOutside { [weak self] in
             guard let self, self.generation == generation else { return }
             self.dismiss()
         }
+        guard anchor != nil else { return }
         // Menu-bar managers can move the positioning window off screen without removing it.
         let timer = Timer(timeInterval: 0.2, repeats: true) { [weak self] timer in
             guard let self else { timer.invalidate(); return }

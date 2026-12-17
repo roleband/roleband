@@ -410,7 +410,7 @@ private final class PanelClock: @unchecked Sendable {
     #expect(off.scheduleLink == nil)
     let on = ScheduleLine.of(phase: .idle, schedule: ScheduleState(enabled: true, pausable: true, pausedUntil: nil),
                              picture: picture, now: now)
-    #expect(on.scheduleLink == "scan-change-times")
+    #expect(on.scheduleLink == "scan-edit-schedule")
     #expect(ScheduleLine.of(phase: .stopping, schedule: nil, picture: picture, now: now).scheduleLink == nil)
 }
 

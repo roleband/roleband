@@ -593,7 +593,7 @@ enum ScheduleLine: Equatable {
 
     /// The link beside the line, which opens the Schedule page.
     var scheduleLink: String? {
-        if case .next = self { return "scan-change-times" }
+        if case .next = self { return "scan-edit-schedule" }
         return nil
     }
 }

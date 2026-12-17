@@ -272,7 +272,7 @@ public sealed class ScanTests
         Assert.AreEqual("scan-resume", paused.LinkKey);
         StringAssert.StartsWith(paused.Text, "Paused until ");
         var next = Line(Picture());
-        Assert.AreEqual("scan-change-times", next.LinkKey);
+        Assert.AreEqual("scan-edit-schedule", next.LinkKey);
         StringAssert.StartsWith(next.Text, "Next scan at ");
         Assert.AreEqual("Next scan soon", Line(Picture(next: "2026-11-08T14:59:00Z")).Text, "a time already reached is due");
         Assert.IsNull(ScanPanel.Schedule(copy, ScanPhase.Idle, Status(Reply(scan: Picture(scheduling: "cron", next: null))).Picture, Now));
