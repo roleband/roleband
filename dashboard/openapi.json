@@ -1417,7 +1417,7 @@
    },
    "ApplicationDetailResponse": {
     "additionalProperties": false,
-    "description": "`GET /api/applications/{job_id}`: interviews in their sequence, stages in the\norder reached, the steps ticked done, the latest done first, and the CV\nand cover letter kept with the role.",
+    "description": "`GET /api/applications/{job_id}`: interviews in their sequence, stages in the\norder reached, the steps ticked done, the latest done first, the CV\nand cover letter kept with the role, and the proposals waiting for an\nanswer, the oldest first.",
     "properties": {
      "application": {
       "$ref": "#/components/schemas/ApplicationCard"
@@ -1439,6 +1439,13 @@
       "title": "Interviews",
       "type": "array"
      },
+     "proposals": {
+      "items": {
+       "$ref": "#/components/schemas/ApplicationProposal"
+      },
+      "title": "Proposals",
+      "type": "array"
+     },
      "stages_reached": {
       "items": {
        "$ref": "#/components/schemas/StageReached"
@@ -1450,6 +1457,7 @@
     "required": [
      "application",
      "interviews",
+     "proposals",
      "stages_reached",
      "done_steps",
      "documents"
@@ -1606,6 +1614,16 @@
      "id": {
       "title": "Id",
       "type": "integer"
+     },
+     "interview": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EventRound"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "kind": {
       "const": "event",
@@ -2020,6 +2038,131 @@
      "terms"
     ],
     "title": "ApplicationOfferWrite",
+    "type": "object"
+   },
+   "ApplicationProposal": {
+    "additionalProperties": false,
+    "description": "A change to the role's rounds that the person's assistant read in a\nrecruiter's mail, or that an invite in their calendar names, waiting for\nthe person's answer.",
+    "properties": {
+     "actor": {
+      "enum": [
+       "agent",
+       "calendar"
+      ],
+      "title": "Actor",
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "fields": {
+      "$ref": "#/components/schemas/ProposalFields"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "interview_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Interview Id"
+     },
+     "kind": {
+      "enum": [
+       "round_add",
+       "round_date",
+       "round_cancel"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason",
+      "x-text": "content"
+     },
+     "resolved_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Resolved At"
+     },
+     "source": {
+      "enum": [
+       "mail",
+       "calendar"
+      ],
+      "title": "Source",
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "pending",
+       "accepted",
+       "dismissed"
+      ],
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "interview_id",
+     "fields",
+     "reason",
+     "actor",
+     "source",
+     "status",
+     "created_at",
+     "resolved_at"
+    ],
+    "title": "ApplicationProposal",
+    "type": "object"
+   },
+   "ApplicationProposalResponse": {
+    "additionalProperties": false,
+    "description": "An answered proposal, and the round accepting it added or changed.",
+    "properties": {
+     "interview": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ApplicationInterview"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "proposal": {
+      "$ref": "#/components/schemas/ApplicationProposal"
+     }
+    },
+    "required": [
+     "proposal"
+    ],
+    "title": "ApplicationProposalResponse",
     "type": "object"
    },
    "ApplicationStep": {
@@ -13887,6 +14030,84 @@
     "title": "Envelope[PricesPage]",
     "type": "object"
    },
+   "Envelope_ProposalItem_": {
+    "additionalProperties": false,
+    "properties": {
+     "contract_version": {
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ProposalItem"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "error": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EnvelopeError"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "meta": {
+      "$ref": "#/components/schemas/EnvelopeMeta"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "operation": {
+      "title": "Operation",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "request_id": {
+      "title": "Request Id",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "warnings": {
+      "items": {
+       "$ref": "#/components/schemas/EnvelopeNotice"
+      },
+      "title": "Warnings",
+      "type": "array"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workspace Id",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "request_id",
+     "workspace_id",
+     "operation",
+     "ok",
+     "data",
+     "meta",
+     "error"
+    ],
+    "title": "Envelope[ProposalItem]",
+    "type": "object"
+   },
    "Envelope_PursuitItem_": {
     "additionalProperties": false,
     "properties": {
@@ -15623,6 +15844,7 @@
      "application-not-found",
      "comment-not-found",
      "interview-not-found",
+     "proposal-not-found",
      "step-not-found",
      "document-not-found",
      "submission-not-found",
@@ -15665,6 +15887,7 @@
      "pair-refused",
      "not-a-member",
      "suggestion-decided",
+     "proposal-answered",
      "last-world",
      "recipe-invalid",
      "recipe-conflict",
@@ -16131,6 +16354,55 @@
      "filename"
     ],
     "title": "EventDocument",
+    "type": "object"
+   },
+   "EventRound": {
+    "additionalProperties": false,
+    "description": "A round a write added, re-dated or cancelled, from a proposal the person\naccepted or from their calendar, as it stood after the write.",
+    "properties": {
+     "action": {
+      "enum": [
+       "added",
+       "dated",
+       "cancelled"
+      ],
+      "title": "Action",
+      "type": "string"
+     },
+     "all_day": {
+      "title": "All Day",
+      "type": "boolean"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string",
+      "x-text": "content"
+     },
+     "scheduled_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scheduled At"
+     }
+    },
+    "required": [
+     "id",
+     "action",
+     "label",
+     "scheduled_at",
+     "all_day"
+    ],
+    "title": "EventRound",
     "type": "object"
    },
    "EventStep": {
@@ -36881,6 +37153,157 @@
     "title": "ProfileSuggestionRow",
     "type": "object"
    },
+   "ProposalFields": {
+    "additionalProperties": false,
+    "description": "What a proposal asks for: a new round's fields (`round_add`), or a\nround's new date (`round_date`); none for a cancellation.",
+    "properties": {
+     "all_day": {
+      "default": false,
+      "title": "All Day",
+      "type": "boolean"
+     },
+     "format": {
+      "anyOf": [
+       {
+        "enum": [
+         "video",
+         "phone",
+         "onsite"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Format"
+     },
+     "label": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Label",
+      "x-text": "content"
+     },
+     "link": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Link",
+      "x-text": "identifier"
+     },
+     "scheduled_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scheduled At"
+     }
+    },
+    "title": "ProposalFields",
+    "type": "object"
+   },
+   "ProposalItem": {
+    "description": "A proposal as it is kept.",
+    "properties": {
+     "created": {
+      "description": "false when this message had proposed this already.",
+      "title": "Created",
+      "type": "boolean"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "fields": {
+      "additionalProperties": true,
+      "description": "What it proposes: the new round's fields, or the round's new date.",
+      "title": "Fields",
+      "type": "object"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "interview_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Interview Id"
+     },
+     "kind": {
+      "enum": [
+       "round_add",
+       "round_date",
+       "round_cancel"
+      ],
+      "title": "Kind",
+      "type": "string",
+      "x-text": "code"
+     },
+     "opportunity_id": {
+      "title": "Opportunity Id",
+      "type": "integer"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason",
+      "x-text": "content"
+     },
+     "status": {
+      "description": "pending until the person accepts or dismisses it on the role's page.",
+      "enum": [
+       "pending",
+       "accepted",
+       "dismissed"
+      ],
+      "title": "Status",
+      "type": "string",
+      "x-text": "code"
+     }
+    },
+    "required": [
+     "id",
+     "opportunity_id",
+     "kind",
+     "interview_id",
+     "fields",
+     "reason",
+     "status",
+     "created",
+     "created_at"
+    ],
+    "title": "ProposalItem",
+    "type": "object"
+   },
    "ProviderAnswer": {
     "additionalProperties": false,
     "properties": {
@@ -54559,6 +54982,216 @@
     "x-operation": "pursuits.document_file"
    }
   },
+  "/api/agent/v1/pursuits/{opportunity_id}/proposals": {
+   "post": {
+    "operationId": "proposal_add_api_agent_v1_pursuits__opportunity_id__proposals_post",
+    "parameters": [
+     {
+      "description": "The opportunity the pursuit is about.",
+      "in": "path",
+      "name": "opportunity_id",
+      "required": true,
+      "schema": {
+       "minimum": 1,
+       "title": "Opportunity Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "header",
+      "name": "X-RoleBand-Idempotency-Key",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": false,
+        "properties": {
+         "date": {
+          "anyOf": [
+           {
+            "additionalProperties": false,
+            "properties": {
+             "all_day": {
+              "default": false,
+              "description": "true when the message gives the day and no time.",
+              "title": "All Day",
+              "type": "boolean"
+             },
+             "scheduled_at": {
+              "description": "The round's new start, with its UTC offset.",
+              "format": "date-time",
+              "title": "Scheduled At",
+              "type": "string"
+             }
+            },
+            "required": [
+             "scheduled_at"
+            ],
+            "title": "ProposedDateInput",
+            "type": "object"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "The round's new date, for round_date."
+         },
+         "interview_id": {
+          "anyOf": [
+           {
+            "minimum": 1,
+            "type": "integer"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "The round a round_date or a round_cancel is about, from the pursuit's rounds (pursuits.get).",
+          "title": "Interview Id"
+         },
+         "kind": {
+          "description": "round_add proposes a new round; round_date a new date for a round; round_cancel that a round is cancelled.",
+          "enum": [
+           "round_add",
+           "round_date",
+           "round_cancel"
+          ],
+          "title": "Kind",
+          "type": "string"
+         },
+         "message_id": {
+          "description": "The mail's own id (its Message-ID header, or the mail app's id for it): the same message is one proposal.",
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Message Id",
+          "type": "string"
+         },
+         "reason": {
+          "anyOf": [
+           {
+            "maxLength": 500,
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "What the message says, in a sentence or two, for the person to decide on.",
+          "title": "Reason",
+          "x-text": "content"
+         },
+         "round": {
+          "anyOf": [
+           {
+            "additionalProperties": false,
+            "properties": {
+             "all_day": {
+              "default": false,
+              "description": "true when the message gives the day and no time.",
+              "title": "All Day",
+              "type": "boolean"
+             },
+             "format": {
+              "anyOf": [
+               {
+                "enum": [
+                 "video",
+                 "phone",
+                 "onsite"
+                ],
+                "type": "string"
+               },
+               {
+                "type": "null"
+               }
+              ],
+              "description": "video, phone or onsite, when the message says.",
+              "title": "Format"
+             },
+             "label": {
+              "description": "The round's name, as the message gives it.",
+              "maxLength": 120,
+              "minLength": 1,
+              "title": "Label",
+              "type": "string",
+              "x-text": "content"
+             },
+             "link": {
+              "anyOf": [
+               {
+                "maxLength": 2000,
+                "type": "string"
+               },
+               {
+                "type": "null"
+               }
+              ],
+              "description": "The call's web address, when the message gives one.",
+              "title": "Link"
+             },
+             "scheduled_at": {
+              "anyOf": [
+               {
+                "format": "date-time",
+                "type": "string"
+               },
+               {
+                "type": "null"
+               }
+              ],
+              "description": "When it starts, with its UTC offset. Leave it out when the message gives no date yet.",
+              "title": "Scheduled At"
+             }
+            },
+            "required": [
+             "label"
+            ],
+            "title": "ProposedRoundInput",
+            "type": "object"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "The new round, for round_add."
+         }
+        },
+        "required": [
+         "kind",
+         "message_id"
+        ],
+        "title": "ProposalAddInput",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Envelope_ProposalItem_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Proposal Add",
+    "tags": [
+     "agent"
+    ],
+    "x-operation": "pursuits.propose"
+   }
+  },
   "/api/agent/v1/pursuits/{opportunity_id}/steps": {
    "post": {
     "operationId": "step_add_api_agent_v1_pursuits__opportunity_id__steps_post",
@@ -60419,6 +61052,104 @@
      }
     },
     "summary": "Attach Offer Ep"
+   }
+  },
+  "/api/jobs/{job_id}/pursuit/proposals/{proposal_id}/accept": {
+   "post": {
+    "description": "Applies the proposal to the role's rounds as the person's own change.\nA round added from a calendar invite follows that event from then on.",
+    "operationId": "accept_proposal_ep_api_jobs__job_id__pursuit_proposals__proposal_id__accept_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "proposal_id",
+      "required": true,
+      "schema": {
+       "title": "Proposal Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApplicationProposalResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Accept Proposal Ep"
+   }
+  },
+  "/api/jobs/{job_id}/pursuit/proposals/{proposal_id}/dismiss": {
+   "post": {
+    "description": "Answers the proposal no; the role's rounds stay as they are.",
+    "operationId": "dismiss_proposal_ep_api_jobs__job_id__pursuit_proposals__proposal_id__dismiss_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "proposal_id",
+      "required": true,
+      "schema": {
+       "title": "Proposal Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApplicationProposalResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Dismiss Proposal Ep"
    }
   },
   "/api/jobs/{job_id}/pursuit/steps": {

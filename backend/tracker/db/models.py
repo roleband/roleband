@@ -1782,6 +1782,114 @@ class PursuitInterview(Base):
     )
 
 
+class PursuitProposal(Base):
+    """A change to a role's interview rounds that someone else noticed and the
+    person has not answered yet: an assistant reading a recruiter's mail, or a
+    calendar invite that names the company (`tracker.agents.proposals`).
+
+    Nothing changes until the person accepts it, and only the rounds change:
+    no proposal moves a role's stage. `kind` says what it asks for:
+    `round_add` a new round from `fields`, `round_date` a new date for
+    `interview_id`, `round_cancel` that round cancelled. `source_ref` is the
+    message or event it came from; with the role, the source and the kind it
+    names the proposal, so the same message delivered twice is one proposal
+    and a dismissed one is never raised again."""
+
+    __tablename__ = "pursuit_proposals"
+    __mapper_args__ = {"eager_defaults": True}
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    pursuit_id: Mapped[int] = mapped_column(ForeignKey("pursuits.id", ondelete="CASCADE"), index=True)
+    interview_id: Mapped[int | None] = mapped_column(
+        ForeignKey("pursuit_interviews.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    kind: Mapped[str] = mapped_column(String(16))
+    fields: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=text("'{}'::jsonb"))
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    actor: Mapped[str] = mapped_column(String(16))
+    source: Mapped[str] = mapped_column(String(16))
+    source_ref: Mapped[str] = mapped_column(String(512))
+    status: Mapped[str] = mapped_column(String(16), default="pending", server_default=text("'pending'"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        CheckConstraint("kind IN ('round_add','round_date','round_cancel')", name="ck_pursuit_proposal_kind"),
+        CheckConstraint("(kind = 'round_add') = (interview_id IS NULL)", name="ck_pursuit_proposal_round"),
+        CheckConstraint("actor IN ('agent','calendar')", name="ck_pursuit_proposal_actor"),
+        CheckConstraint("source IN ('mail','calendar')", name="ck_pursuit_proposal_source"),
+        CheckConstraint("status IN ('pending','accepted','dismissed')", name="ck_pursuit_proposal_status"),
+        CheckConstraint("(status = 'pending') = (resolved_at IS NULL)", name="ck_pursuit_proposal_resolved"),
+        CheckConstraint("jsonb_typeof(fields) = 'object'", name="ck_pursuit_proposal_fields"),
+        UniqueConstraint("pursuit_id", "source", "source_ref", "kind", name="uq_pursuit_proposal_source"),
+    )
+
+
+class CalendarAccount(Base):
+    """One of the person's calendars that interview rounds sync with
+    (`tracker.agents.calendar_sync`): the account as its provider names it,
+    and the calendar in it the rounds are written to.
+
+    `read_others` lets the sync read the account's other events, to propose
+    the rounds a recruiter's invite names. `cursor` is the provider's own
+    mark of how far its changes have been read. `credential` is the
+    provider's token, sealed like every saved key (`tracker.platform.secrets`);
+    an account the Mac app syncs through the system calendar holds none."""
+
+    __tablename__ = "calendar_accounts"
+    __mapper_args__ = {"eager_defaults": True}
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    provider: Mapped[str] = mapped_column(String(16))
+    account: Mapped[str] = mapped_column(String(255))
+    calendar_ref: Mapped[str] = mapped_column(String(512))
+    calendar_name: Mapped[str] = mapped_column(String(255))
+    read_others: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    cursor: Mapped[str | None] = mapped_column(Text, nullable=True)
+    credential: Mapped[str | None] = mapped_column(Text, nullable=True)
+    state: Mapped[str] = mapped_column(String(16), default="connected", server_default=text("'connected'"))
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        CheckConstraint("provider IN ('macos','google','microsoft','caldav')", name="ck_calendar_account_provider"),
+        CheckConstraint("state IN ('connected','paused','needs_consent')", name="ck_calendar_account_state"),
+        UniqueConstraint("provider", "account", "calendar_ref", name="uq_calendar_account_calendar"),
+    )
+
+
+class CalendarEventLink(Base):
+    """One interview round's event in one synced calendar.
+
+    `synced` is the round as both sides last agreed on it (its label, date,
+    all-day mark, format, link, and whether it is cancelled), so either side's
+    change since reads apart from the other's. `version` is the provider's
+    version of the event at that moment; an event delivered again at the same
+    version changes nothing. A round removed from RoleBand leaves its link
+    with no round until the sync removes the event."""
+
+    __tablename__ = "calendar_event_links"
+    __mapper_args__ = {"eager_defaults": True}
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("calendar_accounts.id", ondelete="CASCADE"), index=True)
+    interview_id: Mapped[int | None] = mapped_column(
+        ForeignKey("pursuit_interviews.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    event_ref: Mapped[str] = mapped_column(String(512))
+    owned: Mapped[bool] = mapped_column(Boolean)
+    version: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    synced: Mapped[dict] = mapped_column(JSONB)
+    seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        CheckConstraint("jsonb_typeof(synced) = 'object'", name="ck_calendar_event_link_synced"),
+        UniqueConstraint("account_id", "event_ref", name="uq_calendar_event_link_event"),
+        UniqueConstraint("account_id", "interview_id", name="uq_calendar_event_link_round"),
+    )
+
+
 # --------------------------------------------------------------------------- #
 # Market rollups: demand, skills and pay over time.
 # --------------------------------------------------------------------------- #

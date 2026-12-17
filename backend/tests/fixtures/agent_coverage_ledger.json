@@ -88,6 +88,10 @@
   {
    "operation": "companies.follow_set",
    "why": "The dashboard follows a set through its own selection and directory switch; an assistant names the set and the one agreement text that covers it."
+  },
+  {
+   "operation": "pursuits.propose",
+   "why": "No dashboard route proposes: the person answers proposals on the role's page. An assistant proposes a change to a role's interview rounds from a recruiter's mail it read, for the person to accept or dismiss there."
   }
  ],
  "rows": [
@@ -890,6 +894,18 @@
    "path": "/api/jobs/{job_id}/pursuit/offer/attach",
    "excluded": "person_only",
    "reason": "Which role the Stock tab's offer belongs to is the person's choice."
+  },
+  {
+   "method": "POST",
+   "path": "/api/jobs/{job_id}/pursuit/proposals/{proposal_id}/accept",
+   "excluded": "person_only",
+   "reason": "Accepts a proposed change to a role's interview rounds; a proposal waits for the person's own answer, and an assistant proposes through pursuits.propose."
+  },
+  {
+   "method": "POST",
+   "path": "/api/jobs/{job_id}/pursuit/proposals/{proposal_id}/dismiss",
+   "excluded": "person_only",
+   "reason": "Dismisses a proposed change to a role's interview rounds; a proposal waits for the person's own answer, and an assistant proposes through pursuits.propose."
   },
   {
    "method": "POST",

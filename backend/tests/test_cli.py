@@ -941,7 +941,9 @@ def test_a_real_engine_refuses_until_the_switch_and_then_names_its_workspace(hom
         (e["access"], e["availability"]["state"]) for e in capabilities.envelope["data"]["operations"]
     } == {("read", "available"), ("write", "unavailable")}
     index = cli(home, "capabilities", "--json")
-    assert len(index.stdout.encode()) <= INDEX_BUDGET
+    # The engine's index keeps its margin (test_agent_operations); the CLI adds
+    # the context it reached, and the whole answer fits the discovery budget.
+    assert len(index.stdout.encode()) <= DISCOVERY_BUDGET
     writes = {descriptor.id for descriptor in CATALOG if descriptor.access == "write"}
     assert index.envelope["data"]["unavailable"] == dict.fromkeys(sorted(writes), "writes_disabled")
 

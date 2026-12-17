@@ -154,6 +154,7 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
             ("PATCH", "/api/agent/v1/pursuits/{opportunity_id}/steps/{step_id}"),
             ("POST", "/api/agent/v1/pursuits/{opportunity_id}/steps/{step_id}/done"),
             ("POST", "/api/agent/v1/pursuits/{opportunity_id}/steps/{step_id}/undo"),
+            ("POST", "/api/agent/v1/pursuits/{opportunity_id}/proposals"),
             ("PUT", "/api/agent/v1/background"),
             ("POST", "/api/agent/v1/background/documents"),
             ("PATCH", "/api/agent/v1/brief"),
@@ -172,7 +173,8 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
     },
     **{
         (method, path): (
-            "an application's own comments, interviews, next steps, CV and cover letter: the stage "
+            "an application's own comments, interviews and their proposals, next steps, CV and cover "
+            "letter: the stage "
             "change is the counted action, and a new action would widen the catalogue and re-ask "
             "every sharer")
         for method, path in (
@@ -182,6 +184,8 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
             ("POST", "/api/jobs/{job_id}/pursuit/interviews"),
             ("PATCH", "/api/jobs/{job_id}/pursuit/interviews/{interview_id}"),
             ("DELETE", "/api/jobs/{job_id}/pursuit/interviews/{interview_id}"),
+            ("POST", "/api/jobs/{job_id}/pursuit/proposals/{proposal_id}/accept"),
+            ("POST", "/api/jobs/{job_id}/pursuit/proposals/{proposal_id}/dismiss"),
             ("POST", "/api/jobs/{job_id}/pursuit/steps"),
             ("PATCH", "/api/jobs/{job_id}/pursuit/steps/{step_id}"),
             ("DELETE", "/api/jobs/{job_id}/pursuit/steps/{step_id}"),

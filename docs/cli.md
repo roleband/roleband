@@ -177,7 +177,7 @@ Each command that changes your data belongs to one kind of change, which Setting
 
 | Kind of change | Commands |
 |---|---|
-| Tracking progress | `pursuits patch`, `pursuits save`, `steps add`, `steps done`, `steps edit`, `steps undo` |
+| Tracking progress | `pursuits patch`, `pursuits propose`, `pursuits save`, `steps add`, `steps done`, `steps edit`, `steps undo` |
 | Keeping findings | — |
 | Tuning the radar | `background add-document`, `background set`, `brief patch`, `duplicates decide`, `picks begin`, `picks decide`, `picks finish`, `picks next`, `picks scope patch`, `picks switch`, `radar draft patch`, `radar filters patch`, `radar start` |
 | Controlling collection | `companies follow`, `companies follow-set`, `companies unfollow`, `recipes draft save` |
@@ -1135,6 +1135,23 @@ roleband pursuits patch OPPORTUNITY_ID --if-revision IF_REVISION [options]
 - `--notes NOTES`: Replaces the notes. null clears them; leave the field out to keep them.
 - `--priority PRIORITY`: 5 Urgent, 4 High, 3 Medium, 2 Low, 1 No priority. Cannot be null.
 - `--stage VALUE`: The new stage. Cannot be null. One of `saved`, `researching`, `networking`, `applied`, `interviewing`, `offer`, `accepted`, `declined`, `withdrawn`, `rejected`, `role_closed`.
+- `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
+- `--idempotency-key KEY`: send under this key; a retry under it never writes twice (default: a new one).
+
+#### `roleband pursuits propose`
+
+Propose a change to a role's interview rounds from a recruiter's mail you read: a new round, a new date or a cancellation. The person accepts or dismisses it; nothing changes before then.
+Operation `pursuits.propose`. Changes your data under **Tracking progress**; reads **Progress and notes**.
+
+```
+roleband pursuits propose OPPORTUNITY_ID --kind VALUE --message-id MESSAGE_ID [options]
+```
+
+- `OPPORTUNITY_ID`: The opportunity the pursuit is about.
+- `--interview-id INTERVIEW_ID`: The round a round_date or a round_cancel is about, from the pursuit's rounds (pursuits.get).
+- `--kind VALUE` (required): round_add proposes a new round; round_date a new date for a round; round_cancel that a round is cancelled. One of `round_add`, `round_date`, `round_cancel`.
+- `--message-id MESSAGE_ID` (required): The mail's own id (its Message-ID header, or the mail app's id for it): the same message is one proposal.
+- `--reason REASON`: What the message says, in a sentence or two, for the person to decide on.
 - `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
 - `--idempotency-key KEY`: send under this key; a retry under it never writes twice (default: a new one).
 

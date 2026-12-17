@@ -34,6 +34,7 @@ export type ApplicationBoard = Schemas["ApplicationBoardResponse"];
 export type ApplicationDetail = Schemas["ApplicationDetailResponse"];
 
 export type ApplicationInterview = Schemas["ApplicationInterview"];
+export type ApplicationProposal = Schemas["ApplicationProposal"];
 
 /** One entry of an application's feed: a comment or a recorded change. */
 export type ActivityItem = Schemas["ApplicationActivityResponse"]["items"][number];
@@ -113,6 +114,10 @@ export const applicationsApi = {
     patchJSON<Schemas["ApplicationInterviewResponse"]>(
       `/api/jobs/${jobId}/pursuit/interviews/${interviewId}`, update,
     ),
+  acceptProposal: (jobId: number, proposalId: number) =>
+    postJSON<Schemas["ApplicationProposalResponse"]>(`/api/jobs/${jobId}/pursuit/proposals/${proposalId}/accept`),
+  dismissProposal: (jobId: number, proposalId: number) =>
+    postJSON<Schemas["ApplicationProposalResponse"]>(`/api/jobs/${jobId}/pursuit/proposals/${proposalId}/dismiss`),
   deleteInterview: (jobId: number, interviewId: number) =>
     deleteJSON<Schemas["ApplicationDeleted"]>(`/api/jobs/${jobId}/pursuit/interviews/${interviewId}`),
   addStep: (jobId: number, step: StepWrite) =>

@@ -995,6 +995,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/v1/pursuits/{opportunity_id}/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Proposal Add */
+        post: operations["proposal_add_api_agent_v1_pursuits__opportunity_id__proposals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agent/v1/pursuits/{opportunity_id}/steps": {
         parameters: {
             query?: never;
@@ -2956,6 +2973,47 @@ export interface paths {
          *     worked out in the calculator, for a role that has none yet.
          */
         post: operations["attach_offer_ep_api_jobs__job_id__pursuit_offer_attach_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job_id}/pursuit/proposals/{proposal_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept Proposal Ep
+         * @description Applies the proposal to the role's rounds as the person's own change.
+         *     A round added from a calendar invite follows that event from then on.
+         */
+        post: operations["accept_proposal_ep_api_jobs__job_id__pursuit_proposals__proposal_id__accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job_id}/pursuit/proposals/{proposal_id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dismiss Proposal Ep
+         * @description Answers the proposal no; the role's rounds stay as they are.
+         */
+        post: operations["dismiss_proposal_ep_api_jobs__job_id__pursuit_proposals__proposal_id__dismiss_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5473,8 +5531,9 @@ export interface components {
         /**
          * ApplicationDetailResponse
          * @description `GET /api/applications/{job_id}`: interviews in their sequence, stages in the
-         *     order reached, the steps ticked done, the latest done first, and the CV
-         *     and cover letter kept with the role.
+         *     order reached, the steps ticked done, the latest done first, the CV
+         *     and cover letter kept with the role, and the proposals waiting for an
+         *     answer, the oldest first.
          */
         ApplicationDetailResponse: {
             application: components["schemas"]["ApplicationCard"];
@@ -5483,6 +5542,8 @@ export interface components {
             done_steps: components["schemas"]["ApplicationStep"][];
             /** Interviews */
             interviews: components["schemas"]["ApplicationInterview"][];
+            /** Proposals */
+            proposals: components["schemas"]["ApplicationProposal"][];
             /** Stages Reached */
             stages_reached: components["schemas"]["StageReached"][];
         };
@@ -5551,6 +5612,7 @@ export interface components {
             from_stage: ("saved" | "researching" | "networking" | "applied" | "interviewing" | "offer" | "accepted" | "declined" | "withdrawn" | "rejected" | "role_closed") | null;
             /** Id */
             id: number;
+            interview?: components["schemas"]["EventRound"] | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -5677,6 +5739,56 @@ export interface components {
             /** Start Date */
             start_date?: string | null;
             terms: components["schemas"]["OfferInputs"];
+        };
+        /**
+         * ApplicationProposal
+         * @description A change to the role's rounds that the person's assistant read in a
+         *     recruiter's mail, or that an invite in their calendar names, waiting for
+         *     the person's answer.
+         */
+        ApplicationProposal: {
+            /**
+             * Actor
+             * @enum {string}
+             */
+            actor: "agent" | "calendar";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            fields: components["schemas"]["ProposalFields"];
+            /** Id */
+            id: number;
+            /** Interview Id */
+            interview_id: number | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "round_add" | "round_date" | "round_cancel";
+            /** Reason */
+            reason: string | null;
+            /** Resolved At */
+            resolved_at: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "mail" | "calendar";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "accepted" | "dismissed";
+        };
+        /**
+         * ApplicationProposalResponse
+         * @description An answered proposal, and the round accepting it added or changed.
+         */
+        ApplicationProposalResponse: {
+            interview?: components["schemas"]["ApplicationInterview"] | null;
+            proposal: components["schemas"]["ApplicationProposal"];
         };
         /**
          * ApplicationStep
@@ -9347,6 +9459,27 @@ export interface components {
             /** Workspace Id */
             workspace_id: string | null;
         };
+        /** Envelope[ProposalItem] */
+        Envelope_ProposalItem_: {
+            /**
+             * Contract Version
+             * @default 1.0
+             */
+            contract_version: string;
+            data: components["schemas"]["ProposalItem"] | null;
+            error: components["schemas"]["EnvelopeError"] | null;
+            meta: components["schemas"]["EnvelopeMeta"];
+            /** Ok */
+            ok: boolean;
+            /** Operation */
+            operation: string;
+            /** Request Id */
+            request_id: string;
+            /** Warnings */
+            warnings?: components["schemas"]["EnvelopeNotice"][];
+            /** Workspace Id */
+            workspace_id: string | null;
+        };
         /** Envelope[PursuitItem] */
         Envelope_PursuitItem_: {
             /**
@@ -9813,7 +9946,7 @@ export interface components {
          * ErrorCode
          * @enum {string}
          */
-        ErrorCode: "engine-locked" | "job-not-found" | "company-not-found" | "company-profile-not-found" | "local-model-not-found" | "cloud-model-not-found" | "notification-not-found" | "activity-entry-not-found" | "link-not-found" | "suggestion-not-found" | "recipe-not-found" | "rule-not-found" | "fit-band-not-found" | "schedule-not-found" | "page-not-found" | "application-not-found" | "comment-not-found" | "interview-not-found" | "step-not-found" | "document-not-found" | "submission-not-found" | "plugin-not-found" | "credential-not-found" | "invalid-input" | "careers-page-refused" | "careers-page-unreachable" | "company-conflict" | "company-refused" | "consent-required" | "scope-refused" | "schedule-refused" | "scheduling-unavailable" | "discovery-unsupported" | "manual-scan-queued" | "switch-running" | "switch-not-started" | "no-switch-running" | "switch-not-stopped" | "price-key-refused" | "switch-not-managed" | "server-not-managed" | "model-unreachable" | "local-models-off" | "ai-egress-off" | "no-local-model" | "model-profiles-unreadable" | "key-saved-for-another-address" | "plugin-not-runnable" | "plugin-running" | "plugin-approval-stale" | "plugin-still-enabled" | "plugin-confirm-mismatch" | "plugin-estimates-moving" | "field-answered-by-plugin" | "link-to-itself" | "already-linked" | "verdict-decided" | "pair-refused" | "not-a-member" | "suggestion-decided" | "last-world" | "recipe-invalid" | "recipe-conflict" | "usage-catalogue-changed" | "comment-not-yours" | "document-refused" | "document-held" | "document-sent" | "nothing-to-send" | "draft-held" | "application-under-way" | "notes-moved" | "picks-scope-moved" | "picks-scope-refused" | "offer-moved" | "offer-held" | "offer-not-found";
+        ErrorCode: "engine-locked" | "job-not-found" | "company-not-found" | "company-profile-not-found" | "local-model-not-found" | "cloud-model-not-found" | "notification-not-found" | "activity-entry-not-found" | "link-not-found" | "suggestion-not-found" | "recipe-not-found" | "rule-not-found" | "fit-band-not-found" | "schedule-not-found" | "page-not-found" | "application-not-found" | "comment-not-found" | "interview-not-found" | "proposal-not-found" | "step-not-found" | "document-not-found" | "submission-not-found" | "plugin-not-found" | "credential-not-found" | "invalid-input" | "careers-page-refused" | "careers-page-unreachable" | "company-conflict" | "company-refused" | "consent-required" | "scope-refused" | "schedule-refused" | "scheduling-unavailable" | "discovery-unsupported" | "manual-scan-queued" | "switch-running" | "switch-not-started" | "no-switch-running" | "switch-not-stopped" | "price-key-refused" | "switch-not-managed" | "server-not-managed" | "model-unreachable" | "local-models-off" | "ai-egress-off" | "no-local-model" | "model-profiles-unreadable" | "key-saved-for-another-address" | "plugin-not-runnable" | "plugin-running" | "plugin-approval-stale" | "plugin-still-enabled" | "plugin-confirm-mismatch" | "plugin-estimates-moving" | "field-answered-by-plugin" | "link-to-itself" | "already-linked" | "verdict-decided" | "pair-refused" | "not-a-member" | "suggestion-decided" | "proposal-answered" | "last-world" | "recipe-invalid" | "recipe-conflict" | "usage-catalogue-changed" | "comment-not-yours" | "document-refused" | "document-held" | "document-sent" | "nothing-to-send" | "draft-held" | "application-under-way" | "notes-moved" | "picks-scope-moved" | "picks-scope-refused" | "offer-moved" | "offer-held" | "offer-not-found";
         /**
          * ErrorDetail
          * @description The `detail` of every error the API answers on purpose.
@@ -9933,6 +10066,26 @@ export interface components {
              * @enum {string}
              */
             kind: "cv" | "letter";
+        };
+        /**
+         * EventRound
+         * @description A round a write added, re-dated or cancelled, from a proposal the person
+         *     accepted or from their calendar, as it stood after the write.
+         */
+        EventRound: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "added" | "dated" | "cancelled";
+            /** All Day */
+            all_day: boolean;
+            /** Id */
+            id: number;
+            /** Label */
+            label: string;
+            /** Scheduled At */
+            scheduled_at: string | null;
         };
         /** EventStep */
         EventStep: {
@@ -16273,6 +16426,68 @@ export interface components {
             /** World */
             world: string;
         };
+        /**
+         * ProposalFields
+         * @description What a proposal asks for: a new round's fields (`round_add`), or a
+         *     round's new date (`round_date`); none for a cancellation.
+         */
+        ProposalFields: {
+            /**
+             * All Day
+             * @default false
+             */
+            all_day: boolean;
+            /** Format */
+            format?: ("video" | "phone" | "onsite") | null;
+            /** Label */
+            label?: string | null;
+            /** Link */
+            link?: string | null;
+            /** Scheduled At */
+            scheduled_at?: string | null;
+        };
+        /**
+         * ProposalItem
+         * @description A proposal as it is kept.
+         */
+        ProposalItem: {
+            /**
+             * Created
+             * @description false when this message had proposed this already.
+             */
+            created: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Fields
+             * @description What it proposes: the new round's fields, or the round's new date.
+             */
+            fields: {
+                [key: string]: unknown;
+            };
+            /** Id */
+            id: number;
+            /** Interview Id */
+            interview_id: number | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "round_add" | "round_date" | "round_cancel";
+            /** Opportunity Id */
+            opportunity_id: number;
+            /** Reason */
+            reason: string | null;
+            /**
+             * Status
+             * @description pending until the person accepts or dismisses it on the role's page.
+             * @enum {string}
+             */
+            status: "pending" | "accepted" | "dismissed";
+        };
         /** ProviderAnswer */
         ProviderAnswer: {
             /** Currency */
@@ -22557,6 +22772,101 @@ export interface operations {
             };
         };
     };
+    proposal_add_api_agent_v1_pursuits__opportunity_id__proposals_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-RoleBand-Idempotency-Key": string;
+            };
+            path: {
+                /** @description The opportunity the pursuit is about. */
+                opportunity_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The round's new date, for round_date. */
+                    date?: {
+                        /**
+                         * All Day
+                         * @description true when the message gives the day and no time.
+                         * @default false
+                         */
+                        all_day?: boolean;
+                        /**
+                         * Scheduled At
+                         * Format: date-time
+                         * @description The round's new start, with its UTC offset.
+                         */
+                        scheduled_at: string;
+                    } | null;
+                    /**
+                     * Interview Id
+                     * @description The round a round_date or a round_cancel is about, from the pursuit's rounds (pursuits.get).
+                     */
+                    interview_id?: number | null;
+                    /**
+                     * Kind
+                     * @description round_add proposes a new round; round_date a new date for a round; round_cancel that a round is cancelled.
+                     * @enum {string}
+                     */
+                    kind: "round_add" | "round_date" | "round_cancel";
+                    /**
+                     * Message Id
+                     * @description The mail's own id (its Message-ID header, or the mail app's id for it): the same message is one proposal.
+                     */
+                    message_id: string;
+                    /**
+                     * Reason
+                     * @description What the message says, in a sentence or two, for the person to decide on.
+                     */
+                    reason?: string | null;
+                    /** @description The new round, for round_add. */
+                    round?: {
+                        /**
+                         * All Day
+                         * @description true when the message gives the day and no time.
+                         * @default false
+                         */
+                        all_day?: boolean;
+                        /**
+                         * Format
+                         * @description video, phone or onsite, when the message says.
+                         */
+                        format?: ("video" | "phone" | "onsite") | null;
+                        /**
+                         * Label
+                         * @description The round's name, as the message gives it.
+                         */
+                        label: string;
+                        /**
+                         * Link
+                         * @description The call's web address, when the message gives one.
+                         */
+                        link?: string | null;
+                        /**
+                         * Scheduled At
+                         * @description When it starts, with its UTC offset. Leave it out when the message gives no date yet.
+                         */
+                        scheduled_at?: string | null;
+                    } | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_ProposalItem_"];
+                };
+            };
+        };
+    };
     step_add_api_agent_v1_pursuits__opportunity_id__steps_post: {
         parameters: {
             query?: never;
@@ -26318,6 +26628,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApplicationOfferResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    accept_proposal_ep_api_jobs__job_id__pursuit_proposals__proposal_id__accept_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+                proposal_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationProposalResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dismiss_proposal_ep_api_jobs__job_id__pursuit_proposals__proposal_id__dismiss_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+                proposal_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationProposalResponse"];
                 };
             };
             /** @description Validation Error */

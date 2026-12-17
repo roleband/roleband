@@ -15,6 +15,10 @@ from fastapi.responses import Response
 
 from tracker.agents import applications as reads
 from tracker.agents import pipeline_record
+from tracker.agents.calendar_sync import follow_accepted
+from tracker.agents.proposals import ProposalAnswered, public_proposal
+from tracker.agents.proposals import accept as accept_proposal
+from tracker.agents.proposals import dismiss as dismiss_proposal
 from tracker.agents.pursuits import (
     CommentNotEditable,
     CommentWrite,
@@ -61,6 +65,7 @@ from tracker.api.schemas.applications import (
     ApplicationDetailResponse,
     ApplicationDocumentsResponse,
     ApplicationInterviewResponse,
+    ApplicationProposalResponse,
     ApplicationStepResponse,
     NotesVersionsResponse,
 )
@@ -225,6 +230,41 @@ async def delete_interview_ep(job_id: int, interview_id: int, session: SessionDe
         raise api_error(404, ErrorCode.INTERVIEW_NOT_FOUND, str(err)) from err
     await session.commit()
     return {"id": interview_id, "deleted": True}
+
+
+# --- proposals -----------------------------------------------------------------
+
+
+@router.post(
+    "/api/jobs/{job_id}/pursuit/proposals/{proposal_id}/accept", response_model=ApplicationProposalResponse
+)
+async def accept_proposal_ep(job_id: int, proposal_id: int, session: SessionDep) -> dict:
+    """Applies the proposal to the role's rounds as the person's own change.
+    A round added from a calendar invite follows that event from then on."""
+    try:
+        proposal, interview = await accept_proposal(session, job_id, proposal_id)
+    except LookupError as err:
+        raise api_error(404, ErrorCode.PROPOSAL_NOT_FOUND, str(err)) from err
+    except ProposalAnswered as err:
+        raise api_error(409, ErrorCode.PROPOSAL_ANSWERED, str(err)) from err
+    await follow_accepted(session, proposal, interview)
+    await session.commit()
+    return {"proposal": public_proposal(proposal), "interview": public_interview(interview)}
+
+
+@router.post(
+    "/api/jobs/{job_id}/pursuit/proposals/{proposal_id}/dismiss", response_model=ApplicationProposalResponse
+)
+async def dismiss_proposal_ep(job_id: int, proposal_id: int, session: SessionDep) -> dict:
+    """Answers the proposal no; the role's rounds stay as they are."""
+    try:
+        proposal = await dismiss_proposal(session, job_id, proposal_id)
+    except LookupError as err:
+        raise api_error(404, ErrorCode.PROPOSAL_NOT_FOUND, str(err)) from err
+    except ProposalAnswered as err:
+        raise api_error(409, ErrorCode.PROPOSAL_ANSWERED, str(err)) from err
+    await session.commit()
+    return {"proposal": public_proposal(proposal)}
 
 
 # --- next steps ----------------------------------------------------------------

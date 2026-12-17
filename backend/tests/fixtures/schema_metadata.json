@@ -1,13 +1,15 @@
 {
  "_why": "The schema as the models declare it, frozen so a change to a column, index, constraint or default cannot land without showing up in a reviewer's diff. `alembic check` already answers 'do the models and the migrations agree?', but only against a live cluster and only in a CI log; this fixture answers 'did the models change at all?' with no database, in the pull request itself. The two claims are independent: a model edit WITH a matching migration keeps `check` green and still belongs in review, which is what this catches. Regenerate deliberately, in the same change as the migration: `.venv/bin/python -m scripts.freeze_schema_metadata`.",
  "embedding_dim": 768,
- "table_count": 89,
+ "table_count": 92,
  "classes": {
   "AgentActivity": "agent_activity",
   "AgentCredential": "agent_credentials",
   "AiTaskLog": "ai_task_log",
   "AppSetting": "app_settings",
   "BindingReconciliationDecision": "binding_reconciliation_decisions",
+  "CalendarAccount": "calendar_accounts",
+  "CalendarEventLink": "calendar_event_links",
   "CandidateBackground": "candidate_background",
   "CandidateDocument": "candidate_document",
   "Cluster": "clusters",
@@ -73,6 +75,7 @@
   "PursuitEvent": "pursuit_events",
   "PursuitInterview": "pursuit_interviews",
   "PursuitOffer": "pursuit_offers",
+  "PursuitProposal": "pursuit_proposals",
   "PursuitStep": "pursuit_steps",
   "PursuitSubmission": "pursuit_submissions",
   "ReferenceChange": "reference_change",
@@ -227,6 +230,64 @@
     "actor": "'system'",
     "evidence": "dict()"
    },
+   "python_onupdate": {},
+   "comment": null,
+   "column_comments": {}
+  },
+  "calendar_accounts": {
+   "create": [
+    "CREATE TABLE calendar_accounts (",
+    "    id SERIAL NOT NULL,",
+    "    provider VARCHAR(16) NOT NULL,",
+    "    account VARCHAR(255) NOT NULL,",
+    "    calendar_ref VARCHAR(512) NOT NULL,",
+    "    calendar_name VARCHAR(255) NOT NULL,",
+    "    read_others BOOLEAN DEFAULT true NOT NULL,",
+    "    cursor TEXT,",
+    "    credential TEXT,",
+    "    state VARCHAR(16) DEFAULT 'connected' NOT NULL,",
+    "    last_synced_at TIMESTAMP WITH TIME ZONE,",
+    "    last_error TEXT,",
+    "    created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,",
+    "    PRIMARY KEY (id),",
+    "    CONSTRAINT ck_calendar_account_provider CHECK (provider IN ('macos','google','microsoft','caldav')),",
+    "    CONSTRAINT ck_calendar_account_state CHECK (state IN ('connected','paused','needs_consent')),",
+    "    CONSTRAINT uq_calendar_account_calendar UNIQUE (provider, account, calendar_ref)",
+    ")"
+   ],
+   "indexes": [],
+   "python_defaults": {
+    "read_others": "True",
+    "state": "'connected'"
+   },
+   "python_onupdate": {},
+   "comment": null,
+   "column_comments": {}
+  },
+  "calendar_event_links": {
+   "create": [
+    "CREATE TABLE calendar_event_links (",
+    "    id SERIAL NOT NULL,",
+    "    account_id INTEGER NOT NULL,",
+    "    interview_id INTEGER,",
+    "    event_ref VARCHAR(512) NOT NULL,",
+    "    owned BOOLEAN NOT NULL,",
+    "    version VARCHAR(255),",
+    "    synced JSONB NOT NULL,",
+    "    seen_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,",
+    "    PRIMARY KEY (id),",
+    "    CONSTRAINT ck_calendar_event_link_synced CHECK (jsonb_typeof(synced) = 'object'),",
+    "    CONSTRAINT uq_calendar_event_link_event UNIQUE (account_id, event_ref),",
+    "    CONSTRAINT uq_calendar_event_link_round UNIQUE (account_id, interview_id),",
+    "    FOREIGN KEY(account_id) REFERENCES calendar_accounts (id) ON DELETE CASCADE,",
+    "    FOREIGN KEY(interview_id) REFERENCES pursuit_interviews (id) ON DELETE SET NULL",
+    ")"
+   ],
+   "indexes": [
+    "CREATE INDEX ix_calendar_event_links_account_id ON calendar_event_links (account_id)",
+    "CREATE INDEX ix_calendar_event_links_interview_id ON calendar_event_links (interview_id)"
+   ],
+   "python_defaults": {},
    "python_onupdate": {},
    "comment": null,
    "column_comments": {}
@@ -2211,6 +2272,46 @@
    "python_onupdate": {
     "updated_at": "now()"
    },
+   "comment": null,
+   "column_comments": {}
+  },
+  "pursuit_proposals": {
+   "create": [
+    "CREATE TABLE pursuit_proposals (",
+    "    id SERIAL NOT NULL,",
+    "    pursuit_id INTEGER NOT NULL,",
+    "    interview_id INTEGER,",
+    "    kind VARCHAR(16) NOT NULL,",
+    "    fields JSONB DEFAULT '{}'::jsonb NOT NULL,",
+    "    reason TEXT,",
+    "    actor VARCHAR(16) NOT NULL,",
+    "    source VARCHAR(16) NOT NULL,",
+    "    source_ref VARCHAR(512) NOT NULL,",
+    "    status VARCHAR(16) DEFAULT 'pending' NOT NULL,",
+    "    created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,",
+    "    resolved_at TIMESTAMP WITH TIME ZONE,",
+    "    PRIMARY KEY (id),",
+    "    CONSTRAINT ck_pursuit_proposal_kind CHECK (kind IN ('round_add','round_date','round_cancel')),",
+    "    CONSTRAINT ck_pursuit_proposal_round CHECK ((kind = 'round_add') = (interview_id IS NULL)),",
+    "    CONSTRAINT ck_pursuit_proposal_actor CHECK (actor IN ('agent','calendar')),",
+    "    CONSTRAINT ck_pursuit_proposal_source CHECK (source IN ('mail','calendar')),",
+    "    CONSTRAINT ck_pursuit_proposal_status CHECK (status IN ('pending','accepted','dismissed')),",
+    "    CONSTRAINT ck_pursuit_proposal_resolved CHECK ((status = 'pending') = (resolved_at IS NULL)),",
+    "    CONSTRAINT ck_pursuit_proposal_fields CHECK (jsonb_typeof(fields) = 'object'),",
+    "    CONSTRAINT uq_pursuit_proposal_source UNIQUE (pursuit_id, source, source_ref, kind),",
+    "    FOREIGN KEY(pursuit_id) REFERENCES pursuits (id) ON DELETE CASCADE,",
+    "    FOREIGN KEY(interview_id) REFERENCES pursuit_interviews (id) ON DELETE CASCADE",
+    ")"
+   ],
+   "indexes": [
+    "CREATE INDEX ix_pursuit_proposals_interview_id ON pursuit_proposals (interview_id)",
+    "CREATE INDEX ix_pursuit_proposals_pursuit_id ON pursuit_proposals (pursuit_id)"
+   ],
+   "python_defaults": {
+    "fields": "dict()",
+    "status": "'pending'"
+   },
+   "python_onupdate": {},
    "comment": null,
    "column_comments": {}
   },

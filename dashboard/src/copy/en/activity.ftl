@@ -143,6 +143,12 @@ activity-step-role = { $action ->
         [undo] Opened a next step again on { $title } at { $company }
        *[edit] Changed a next step on { $title } at { $company }
     }
+# kind=status note="An app proposed a change to a role's interview rounds from a recruiter's mail, for the person to accept or not; $kind says which change"
+activity-proposal-role = { $kind ->
+        [round_date] Proposed a new date for a round of { $title } at { $company }
+        [round_cancel] Proposed cancelling a round of { $title } at { $company }
+       *[round_add] Proposed an interview round for { $title } at { $company }
+    }
 # kind=status note="An AI assistant followed a company, so its open roles are collected; $company names the company"
 activity-followed-company = Followed { $company }
 # kind=status note="An AI assistant stopped following a company; $company names the company"

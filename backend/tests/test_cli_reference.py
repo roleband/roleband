@@ -67,7 +67,7 @@ def test_each_access_label_is_a_message_of_the_settings_copy():
         assert message in copy, f"{message} is not a plain message in {gen.COPY}"
     reference = gen.render()
     assert "**Tuning the radar**" in reference
-    assert "| Tracking progress | `pursuits patch`, `pursuits save`," in reference
+    assert "| Tracking progress | `pursuits patch`, `pursuits propose`, `pursuits save`," in reference
 
 
 def test_the_exit_statuses_are_the_ones_the_help_lists():

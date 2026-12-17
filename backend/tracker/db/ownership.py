@@ -595,6 +595,27 @@ TABLE_OWNERS: dict[str, TableOwnership] = {
         writers=("tracker/agents/pursuits.py",),
         readers=("tracker/agents/applications.py",),
     ),
+    # An answered proposal stays, so the same message or invite is never
+    # proposed again.
+    "pursuit_proposals": TableOwnership(
+        claim="user",
+        lifecycle="authored",
+        writers=("tracker/agents/proposals.py",),
+        readers=("tracker/agents/proposals.py",),
+    ),
+    "calendar_accounts": TableOwnership(
+        claim="user",
+        lifecycle="authored",
+        writers=("tracker/agents/calendar_sync.py",),
+        readers=("tracker/agents/calendar_sync.py",),
+    ),
+    # Which event in which calendar is which round; the sync's bookkeeping.
+    "calendar_event_links": TableOwnership(
+        claim="infra",
+        lifecycle="operational",
+        writers=("tracker/agents/calendar_sync.py",),
+        readers=("tracker/agents/calendar_sync.py",),
+    ),
     # A ticked step stays, dated, for History; only the person's own delete
     # removes one.
     "pursuit_steps": TableOwnership(

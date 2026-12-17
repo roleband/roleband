@@ -1911,6 +1911,24 @@ preparation ticked for it (`prepared`); the checklist itself is built by the
 dashboard from the role's page. Rounds are written from the dashboard alone
 (`/api/jobs/{job_id}/pursuit/interviews`); `backend/tests/test_interview_rounds_db.py`
 holds the sequence, the optional date and the preparation.
+A change to the rounds that someone else noticed waits as a proposal
+(`pursuit_proposals`) until the person accepts or dismisses it on the role's
+page (`/api/jobs/{job_id}/pursuit/proposals/{id}/accept`, `.../dismiss`): a
+new round, a new date or a cancellation, from a recruiter's mail the person's
+assistant read (`pursuits.propose`, naming the message) or from an invite in a
+connected calendar. Accepting writes the round as the person's own change and
+tells it in History with the proposal's source; no proposal moves a stage, and
+the same message or invite is one proposal whatever its answer
+(`tracker/agents/proposals.py`). Connected calendars (`calendar_accounts`)
+follow the rounds both ways under one set of rules, whatever the provider
+(`tracker/agents/calendar_sync.py`): each round's event is linked per account
+(`calendar_event_links`) with the state both sides last agreed on, the
+calendar leads for a linked event, and RoleBand writes its dated, live rounds
+by their `calendar_uid`
+([0057](decisions/0057-an-interview-follows-the-persons-calendar.md)).
+`backend/tests/test_calendar_proposals_db.py` and
+`backend/tests/test_calendar_sync_db.py` hold both, the second against a
+stand-in calendar.
 A step may carry a kind: `tailor_cv` is the step the engine adds the first
 time a role reaches Researching or Networking, once per role
 (`pursuits.cv_step_added_at`, also set by a first move to Applied or later, so

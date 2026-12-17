@@ -1,5 +1,5 @@
 import { useCallback, useRef } from "react";
-import { api, ApiError, type NotesVersion, type ActivityItem, type ApplicationDetail, type ApplicationDocument, type ApplicationDocuments, type ApplicationSubmission, type ApplicationInterview, type ApplicationStep, type DocumentKind, type InterviewWrite } from "../../api";
+import { api, ApiError, type NotesVersion, type ActivityItem, type ApplicationDetail, type ApplicationDocument, type ApplicationDocuments, type ApplicationSubmission, type ApplicationInterview, type ApplicationProposal, type ApplicationStep, type DocumentKind, type InterviewWrite } from "../../api";
 import { errorText } from "../../api/errorText";
 import { useJobWorkspace } from "../../context/JobWorkspace";
 import { useAsyncResource, useRefetchOn } from "../../hooks/useAsyncResource";
@@ -43,6 +43,9 @@ export interface PostingWorkspaceActions {
   setOutcome: (interview: ApplicationInterview, outcome: NonNullable<ApplicationInterview["outcome"]>) => void;
   /** Keeps a round's ticked preparation, painted at once. */
   setPrepared: (interview: ApplicationInterview, prepared: string[]) => void;
+  /** Answers a proposal: accepting changes the rounds as it says, dismissing
+   *  leaves them. It leaves the page at once either way. */
+  answerProposal: (proposal: ApplicationProposal, answer: "accept" | "dismiss") => void;
   saveNotes: (notes: string, was: string, putBack?: boolean) => Promise<NotesSaved>;
   notesVersions: () => Promise<NotesVersion[]>;
   addComment: (body: string) => Promise<boolean>;
@@ -261,6 +264,20 @@ export function usePostingWorkspace(
     [card, stepWrite, paintDetail],
   );
 
+  const answerProposal = useCallback(
+    (proposal: ApplicationProposal, answer: "accept" | "dismiss") => {
+      if (!card) return;
+      void stepWrite(
+        () => (answer === "accept" ? api.acceptProposal : api.dismissProposal)(card.job_id, proposal.id),
+        () => paintDetail((current) => ({
+          ...current,
+          proposals: current.proposals.filter((one) => one.id !== proposal.id),
+        })),
+      );
+    },
+    [card, stepWrite, paintDetail],
+  );
+
   /** The notes live on the pursuit, which the posting's own read carries. */
   /** Notes are saved over the text the page started from: notes written
    *  elsewhere meanwhile come back for the page to merge, never written over. */
@@ -406,6 +423,7 @@ export function usePostingWorkspace(
     removeStep,
     setOutcome,
     setPrepared,
+    answerProposal,
     saveNotes,
     notesVersions,
     addComment,
