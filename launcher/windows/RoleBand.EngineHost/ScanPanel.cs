@@ -115,7 +115,7 @@ public static class ScanPanel
         if (schedule is not null || picture?.NextScanAt is not null)
             return new(ScheduleLineKind.Next, picture?.NextScan(now) is { } next
                 ? copy.Format("scan-next", ("time", Clock(copy, next, now)))
-                : copy["scan-next-soon"], "scan-change-times", "scan-opens-schedule");
+                : copy["scan-next-soon"], "scan-edit-schedule", "scan-opens-schedule");
         return null;
     }
 

@@ -439,7 +439,7 @@ final class LauncherDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
         NSApp.activate()
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKeyAndOrderFront(nil)
-        if !statusInterface.installed { panelDismissal.watch(popover, anchoredTo: button) }
+        panelDismissal.watch(popover, anchoredTo: button, expandedInterface: statusInterface.installed)
         model.panelShown()
     }
     private func showSetup() {

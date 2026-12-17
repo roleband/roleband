@@ -410,7 +410,7 @@
   "scan-paused-until": "En pausa hasta las {time}",
   "scan-schedule-off": "Escaneos programados desactivados",
   "scan-schedule-off-help": "Desactivado por el ajuste del motor {setting}. Aún puedes escanear ahora.",
-  "scan-change-times": "Cambiar horarios",
+  "scan-edit-schedule": "Editar programación",
   "scan-resume": "Reanudar",
   "scan-resume-help": "Los escaneos programados vuelven a empezar",
   "scan-opens-schedule": "Abre Horarios en tu navegador",

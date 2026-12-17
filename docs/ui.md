@@ -65,7 +65,9 @@ through. At rest, an update the person can install takes the badge as a download
 and the label adds its version; any other state's badge outranks it. The panel header is the gold mark alone, without
 the product name. When the menu-bar item cannot be seen (off screen, or behind the
 camera housing of a notched display), the panel opens as a window instead of a
-popover. The window keeps the panel's width and a fixed height, and scrolls.
+popover. The window keeps the panel's width and a fixed height, and scrolls. The popover
+closes on a click anywhere outside it, the menu bar included, as the system's own menu-bar
+panels do.
 
 Opening the running app again (from Applications, Spotlight or the Dock) brings
 forward a window that is already open. Otherwise it opens the Radar in the browser

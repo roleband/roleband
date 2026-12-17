@@ -410,7 +410,7 @@
   "scan-paused-until": "暂停至 {time}",
   "scan-schedule-off": "计划扫描已关闭",
   "scan-schedule-off-help": "已被引擎设置 {setting} 关闭。你仍可以立即扫描。",
-  "scan-change-times": "更改时间",
+  "scan-edit-schedule": "编辑计划",
   "scan-resume": "恢复",
   "scan-resume-help": "计划扫描将重新开始",
   "scan-opens-schedule": "在浏览器中打开计划",

@@ -410,7 +410,7 @@
   "scan-paused-until": "Paused until {time}",
   "scan-schedule-off": "Scheduled scanning is off",
   "scan-schedule-off-help": "Turned off by the engine setting {setting}. You can still scan now.",
-  "scan-change-times": "Change times",
+  "scan-edit-schedule": "Edit schedule",
   "scan-resume": "Resume",
   "scan-resume-help": "Scheduled scans start again",
   "scan-opens-schedule": "Opens Schedule in your browser",
