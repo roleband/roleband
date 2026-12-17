@@ -150,7 +150,7 @@ function Checklist({ interview, items, onPrepared }: {
 
 /** A proposal said as one line: the new round, or which round moves or is
  *  cancelled. A round gone since the proposal was made is named by nothing. */
-export function proposalWords(proposal: ApplicationProposal, rounds: readonly ApplicationInterview[], now: Date): string {
+function proposalWords(proposal: ApplicationProposal, rounds: readonly ApplicationInterview[], now: Date): string {
   const when = (scheduledAt: string | null | undefined, allDay: boolean | undefined) =>
     interviewWhen({ scheduled_at: scheduledAt ?? null, all_day: allDay ?? false }, now);
   if (proposal.kind === "round_add") {
