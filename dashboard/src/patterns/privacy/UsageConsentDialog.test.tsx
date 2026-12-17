@@ -25,8 +25,8 @@ beforeEach(() => {
 function ask(groups: readonly (typeof ALL)[number][] = ALL) {
   const onAnswered = vi.fn();
   render(<UsageConsentDialog state={usageStateFixture("undecided")} groups={[...groups]} onAnswered={onAnswered} />);
-  const dialog = screen.getByRole("dialog", { name: "Help us improve" });
-  return { onAnswered, dialog, question: within(dialog).getByRole("region", { name: "Help us improve" }) };
+  const dialog = screen.getByRole("dialog", { name: msg("privacy-consent-title") });
+  return { onAnswered, dialog, question: within(dialog).getByRole("region", { name: msg("privacy-consent-title") }) };
 }
 
 it("opens with the keyboard on the question, on neither answer", () => {

@@ -40,7 +40,7 @@ function welcome(entry: string | { pathname: string; state: unknown } = "/welcom
   );
 }
 
-const question = () => screen.findByRole("region", { name: "Help us improve" });
+const question = () => screen.findByRole("region", { name: msg("privacy-consent-title") });
 
 it("asked from the intro, the question holds the keyboard, Enter records nothing, and the first Tab reaches No thanks", async () => {
   vi.mocked(api.usage).mockResolvedValue(usageStateFixture("undecided"));
