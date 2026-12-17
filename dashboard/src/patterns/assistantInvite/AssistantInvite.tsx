@@ -58,6 +58,34 @@ export function allowSetup(access: Pick<AgentAccessState, "enabled">): Promise<A
       .then((opened) => (opened.groups.tuning_radar === "off" ? tuning() : opened));
 }
 
+/** Which switch refuses the setup's saves: Settings › AI's own while
+ *  assistant apps may not connect, else its "Tuning the radar" change. */
+export type AccessKind = "connect" | "tuning";
+
+/** Takes back what `allowSetup` gave under the same switch: assistant apps
+ *  may no longer connect, as Settings › AI's switch turns them off, or the
+ *  "Tuning the radar" changes are off again. */
+function refuseSetup(kind: AccessKind): Promise<AgentAccessState> {
+  return kind === "connect"
+    ? api.setAgentAccess({ enabled: false, allow_writes: false })
+    : api.patchAgentAccess({ groups: { tuning_radar: "off" } });
+}
+
+/** The setup's access switch for a screen, or null while the setup has not
+ *  been refused on it. Once shown it stays, on or off, under the name it
+ *  first had, so the person can turn it back off where they turned it on.
+ *  A screen keeps one for both of its steps, so the switch outlives the step
+ *  it appeared on. */
+export function useAccessSwitch(access: AgentAccessState | null): AccessKind | null {
+  const [kind, setKind] = useState<AccessKind | null>(null);
+  if (kind === null && access && setupRefused(access)) {
+    const first: AccessKind = access.enabled ? "tuning" : "connect";
+    setKind(first);
+    return first;
+  }
+  return kind;
+}
+
 /** The label over the sentence, with the marks of the assistants it works in. */
 export function SayLabel({ children = picksOnboardSay(), host }: { children?: ReactNode; host?: Host | null }) {
   return (
@@ -80,8 +108,10 @@ export function SayLabel({ children = picksOnboardSay(), host }: { children?: Re
 /** Step 1's action: the sentence to say, or the command for Terminal, and
  *  under it that setup waits in the assistant. `sentence` is the whole
  *  sentence for an assistant not yet connected; `connected` its second half. */
-export function Invitation({ access, onAccess, sentence, connected: short, accessLine }: {
+export function Invitation({ access, kind, onAccess, sentence, connected: short, accessLine }: {
   access: AgentAccessState | null;
+  /** The screen's access switch, from `useAccessSwitch`. */
+  kind: AccessKind | null;
   onAccess: (next: AgentAccessState) => void;
   sentence: string;
   connected: string;
@@ -93,7 +123,7 @@ export function Invitation({ access, onAccess, sentence, connected: short, acces
   const said = connected ? short : sentence;
   return (
     <>
-      {access && setupRefused(access) && <AccessLine access={access} onAccess={onAccess} line={accessLine} />}
+      <AccessLine access={access} kind={kind} onAccess={onAccess} line={accessLine} />
       {terminal && !connected ? (
         <TerminalLines access={access} sentence={short} onBack={() => setTerminal(false)} />
       ) : (
@@ -115,21 +145,25 @@ export function Invitation({ access, onAccess, sentence, connected: short, acces
   );
 }
 
-/** What refuses the setup's saves comes first, as a switch: Settings › AI's
- *  own switch while assistant apps may not connect, else its "Tuning the
- *  radar" change. `line` says what turning it on lets the assistant do. */
-export function AccessLine({ access, onAccess, line }: {
-  access: AgentAccessState;
+/** What refuses the setup's saves comes first, as a switch (`kind`, from
+ *  `useAccessSwitch`; nothing while it is null). It reads on once the setup
+ *  can save, and turning it off takes back what turning it on gave. `line`
+ *  says what turning it on lets the assistant do, shown while it is off, as
+ *  Settings › AI drops its own once on. */
+export function AccessLine({ access, kind, onAccess, line }: {
+  access: AgentAccessState | null;
+  kind: AccessKind | null;
   onAccess: (next: AgentAccessState) => void;
   line: string;
 }) {
   const { toast } = useToast();
   const [saving, setSaving] = useState(false);
-  const label = access.enabled ? aiAccessDialogTuningTheRadar() : aiAssistantsCardAllowAssistantAppsToConnect();
-  const allow = (next: boolean) => {
-    if (!next) return;
+  if (!access || !kind) return null;
+  const label = kind === "tuning" ? aiAccessDialogTuningTheRadar() : aiAssistantsCardAllowAssistantAppsToConnect();
+  const on = !setupRefused(access);
+  const change = (next: boolean) => {
     setSaving(true);
-    allowSetup(access)
+    (next ? allowSetup(access) : refuseSetup(kind))
       .then(onAccess)
       .catch((e: unknown) => toast({ key: "assistant-setup-access", text: errorText(e), tone: "error" }))
       .finally(() => setSaving(false));
@@ -138,9 +172,9 @@ export function AccessLine({ access, onAccess, line }: {
     <div className="invite-access">
       <div>
         <b>{label}</b>
-        <p>{line}</p>
+        {!on && <p>{line}</p>}
       </div>
-      <Switch checked={false} disabled={saving} onChange={allow} label={label} />
+      <Switch checked={on} disabled={saving} onChange={change} label={label} />
     </div>
   );
 }

@@ -38,7 +38,7 @@ import {
   PictureArrow,
   SayLabel,
   isHost,
-  setupRefused,
+  useAccessSwitch,
   DOTS,
 } from "../../patterns/assistantInvite/AssistantInvite";
 import { Onboarding } from "../../patterns/onboarding/Onboarding";
@@ -96,6 +96,7 @@ export function TopPicksOnboarding({ picks, onPicksChange }: {
     answered.current.access = started.current.access;
     setAccess(next);
   }, []);
+  const kind = useAccessSwitch(access);
 
   // Where the mark was last drawn: it never moves back.
   const shown = useRef(0);
@@ -131,7 +132,7 @@ export function TopPicksOnboarding({ picks, onPicksChange }: {
         }}
         footnote={view.state === "reading" ? undefined : picksOnboardFootnote()}
       >
-        {access && setupRefused(access) && <AccessLine access={access} onAccess={saved} line={picksOnboardAccess()} />}
+        <AccessLine access={access} kind={kind} onAccess={saved} line={picksOnboardAccess()} />
         {quiet && (
           <>
             <SayLabel host={own}>{picksOnboardCarryOn({ host: caller ?? "other" })}</SayLabel>
@@ -153,6 +154,7 @@ export function TopPicksOnboarding({ picks, onPicksChange }: {
     >
       <Invitation
         access={access}
+        kind={kind}
         onAccess={saved}
         sentence={picksOnboardSentence()}
         connected={picksOnboardSentenceConnected()}
