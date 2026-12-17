@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setReducedMotion } from "../../test/reducedMotion";
-import type { Box } from "./motionPlay";
+import type { Box } from "../../ui/motionPlay";
 import { columnAround, planRows, RowMotion, rowTiming } from "./rowMotion";
 
 describe("when a finish and a reopen play", () => {

@@ -93,6 +93,22 @@
   min-width: 0;
 }
 
+/* The last answer, drawn while a changed filter reads: it quietens only once
+   the read outlasts a beat, so a quick answer swaps with no dimming at all,
+   and comes back to full ink as the new rows glide in (useListGlide). The
+   list as a whole, so no row's own transitions are restated here. Its rows
+   take no pointer: they answer the filters before, and an act on one would
+   land on a list about to be replaced. */
+.board-content .job-list {
+  transition: opacity var(--app-duration-medium) var(--app-ease);
+}
+
+.board-content[data-stale] .job-list {
+  opacity: 0.6;
+  pointer-events: none;
+  transition-delay: var(--app-duration-fast);
+}
+
 /* The reader's own mark, first in the register. The switch row
    carries the group gap so the facets below it start on the register's rhythm;
    the label recipe is ui/Switch's own (body / muted / the whole row is the

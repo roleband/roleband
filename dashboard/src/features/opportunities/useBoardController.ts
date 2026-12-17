@@ -240,17 +240,25 @@ export function useBoardController({
     () => boardRequestFilters(filters, { newSignalsOnly, repostsOnly }),
     [filters, newSignalsOnly, repostsOnly],
   );
+  // A changed filter keeps the rows on screen, marked stale, until its own
+  // answer comes: the list never blinks through a loading state.
   const {
     data: list,
     error: listError,
     refreshError: listRefreshError,
+    stale: listStale,
     mutate: mutateList,
     retry: retryList,
     refresh: refreshList,
   } = useAsyncResource<JobListData>(
     (signal) => api.jobs(request, signal),
     [request],
+    { bridge: true },
   );
+  // The list that answers the current request. Rows still drawn from the last
+  // one are no answer to anything asked of this one: no offer compares
+  // against them and no baseline counts them.
+  const answered = listStale ? null : list;
   // Estimates moved together, or a role was saved somewhere: re-read the page
   // in place, so the reader keeps their rows and their scroll.
   const { referenceVersion, runVersion } = useSyncEpoch();
@@ -259,7 +267,7 @@ export function useBoardController({
 
   // An offer answers for both the query and the rows on screen. The route
   // params can change before the effects copy them into the request filters.
-  const target = useMemo(() => ({ request, list, mode, companyKey }), [request, list, mode, companyKey]);
+  const target = useMemo(() => ({ request, list: answered, mode, companyKey }), [request, answered, mode, companyKey]);
   const asked = useRef(target);
   asked.current = target;
   type Offer = { target: typeof target } & ({ list: JobListData; more: number } | { error: Error });
@@ -311,10 +319,10 @@ export function useBoardController({
   }, [readFresh]);
   useRefetchOn(topPicks ? arrivals : 0, readArrival);
   useEffect(() => {
-    if (!list || !arrivedEarly.current) return;
+    if (!answered || !arrivedEarly.current) return;
     arrivedEarly.current = false;
     void readFresh();
-  }, [list, readFresh]);
+  }, [answered, readFresh]);
   /* The first scan's re-read (FirstScanReread): an empty board takes the new
      list at once, since no row can move under the reader; a list on screen
      is offered it, as at a scan's end. */
@@ -338,7 +346,7 @@ export function useBoardController({
   const [baselineVersion, setBaselineVersion] = useState(0);
   const invalidateBaseline = useCallback(() => setBaselineVersion((version) => version + 1), []);
   const baseline = useBoardBaseline({
-    filters, lenses: { newSignalsOnly, repostsOnly }, list,
+    filters, lenses: { newSignalsOnly, repostsOnly }, list: answered,
     version: String(baselineVersion),
   });
 
@@ -528,7 +536,7 @@ export function useBoardController({
   const bestFitUnranked = filters.sort === "relevance" && !filters.q && list != null && list.ranked_by !== "intent";
 
   return {
-    filters, facets, list, listError, retryList, baseline, mode, onModeChange,
+    filters, facets, list, listStale, listError, retryList, baseline, mode, onModeChange,
     listRefreshError: offerError ?? listRefreshError,
     retryListRefresh: offerError ? requestFresh : refreshList,
     facetsError: facetsResource.error,

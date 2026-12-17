@@ -11,7 +11,7 @@ import {
   zoomOf,
   type Box,
   type MotionTokens,
-} from "./motionPlay";
+} from "../../ui/motionPlay";
 
 /* A ticked step finishes where it stood, and the list closes up under it.
  *

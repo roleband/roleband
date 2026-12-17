@@ -2137,7 +2137,10 @@ reads use `hooks/useAsyncResource`; several writers to one subject order through
 paints its last answer and refreshes it in place; every write through
 `transport.ts` forgets all kept answers (`dashboard/src/api/keptAnswers.ts`). A
 read whose rows must not move under the reader, like the Board's list, keeps
-nothing.
+nothing. A read whose inputs the reader changes in place passes `bridge`: the
+Radar's and Top picks' list keeps its last answer drawn, marked `stale`, while
+a changed filter reads, so the list never blinks through a loading state; the
+offer of a newer list and the unfiltered count never read the stale rows.
 
 **Comparison per screen.** Radar and the Pipeline each keep a comparison of
 their own. The store holds one selection per screen (`compare_selection.scope`,

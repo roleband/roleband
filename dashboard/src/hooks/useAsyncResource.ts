@@ -14,6 +14,9 @@ export interface AsyncResource<T> {
    *  a screen that is still showing valid rows, but it must not vanish either:
    *  polls may be quiet, never silent. */
   refreshError: Error | null;
+  /** `data` answers the inputs before the current ones, drawn while the
+   *  current request reads. Only ever true for a read made with `bridge`. */
+  stale: boolean;
   mutate: (update: (current: T | null) => T | null) => void;
   /** Reload from scratch: clears data and shows the loading state. */
   retry: () => void;
@@ -60,11 +63,19 @@ export interface AsyncResource<T> {
  * data paints nothing and counts for none of this. A screen with nothing on it
  * takes the answer whatever `hold` or a paint says: there is nothing to
  * protect, and the answer is all that could fill it.
+ *
+ * `bridge` keeps the last answer drawn while a changed request reads, where
+ * the inputs-change rule above would clear it: a list whose filter was switched
+ * keeps its rows until the new ones arrive, instead of blinking through a
+ * loading state. `stale` says the data answers the inputs before, so the screen
+ * can mark it and must not act on it. A failure still clears it: the error
+ * belongs to the current inputs, the rows to the old ones. `retry` never
+ * bridges, since it is the reload from scratch.
  */
 export function useAsyncResource<T>(
   request: (signal: AbortSignal) => Promise<T>,
   dependencies: DependencyList,
-  options?: { keep?: string; hold?: () => boolean },
+  options?: { keep?: string; hold?: () => boolean; bridge?: boolean },
 ): AsyncResource<T> {
   const requestRef = useRef(request);
   requestRef.current = request;
@@ -77,6 +88,7 @@ export function useAsyncResource<T>(
     key: symbol;
     kept: string | null;
     seed: { value: unknown } | undefined;
+    bridge: boolean;
   } | null>(null);
   const changed =
     keyRef.current === null ||
@@ -95,9 +107,10 @@ export function useAsyncResource<T>(
       key: Symbol("async-resource"),
       kept,
       seed: kept === null || retried ? undefined : keptAnswer(kept),
+      bridge: (options?.bridge ?? false) && !retried,
     };
   }
-  const { key: requestKey, kept, seed } = keyRef.current;
+  const { key: requestKey, kept, seed, bridge } = keyRef.current;
 
   type State = {
     requestKey: symbol;
@@ -106,6 +119,7 @@ export function useAsyncResource<T>(
     loading: boolean;
     refreshing: boolean;
     refreshError: Error | null;
+    stale: boolean;
   };
   const [state, setState] = useState<State>(() => seeded<T>(requestKey, seed));
 
@@ -114,6 +128,10 @@ export function useAsyncResource<T>(
   // just now would cause, so the state itself may still be a step behind. The
   // rule it serves: an answer is dropped only to protect painted data.
   const shown = useRef<T | null>(state.data);
+  // Whether what is shown answers inputs before the current ones (a bridged
+  // read). Such data answers nothing asked now, so no answer is dropped to
+  // protect it.
+  const shownStale = useRef(false);
 
   // The generation every write is checked against. A ref, not state: it must be
   // readable and writable synchronously from inside a settled promise.
@@ -141,6 +159,7 @@ export function useAsyncResource<T>(
     preserveData: boolean,
     keptAs: string | null,
     seed?: { value: unknown },
+    bridging = false,
   ): Promise<void> => {
     const mine = ++generation.current;
     // A seeded read shows data too, so every rule about what may undo it is
@@ -160,14 +179,19 @@ export function useAsyncResource<T>(
     // so it covers a request that was already in flight when the newer one began.
     const isCurrent = () => mounted.current && generation.current === mine && keyForWrites.current === key;
 
+    // Bridged: the last answer stays drawn, marked stale, until this one comes.
+    const bridged = !seed && !preserve && bridging ? shown.current : null;
     if (seed) shown.current = seed.value as T;
-    else if (!preserve) shown.current = null;
+    else if (!preserve && bridged === null) shown.current = null;
+    if (!preserve) shownStale.current = bridged !== null;
     setState((prev) =>
       seed
         ? seeded<T>(key, seed)
         : preserve
           ? { ...prev, requestKey: key, refreshing: true, refreshError: null }
-          : { requestKey: key, data: null, error: null, loading: true, refreshing: false, refreshError: null },
+          : bridged !== null
+            ? { requestKey: key, data: bridged, error: null, loading: false, refreshing: false, refreshError: null, stale: true }
+            : { requestKey: key, data: null, error: null, loading: true, refreshing: false, refreshError: null, stale: false },
     );
 
     let settled: Promise<T>;
@@ -185,23 +209,30 @@ export function useAsyncResource<T>(
         // nothing painted there is nothing to protect, so the answer is taken,
         // as a load's is. The read is over either way: a screen that was still
         // loading when the refresh began stops loading here.
-        const protecting = preserve && shown.current !== null;
+        const protecting = preserve && shown.current !== null && !shownStale.current;
         if (protecting && (heldAtStart || holdRef.current?.() || paints.current !== paintedAt)) {
           setState((prev) => ({ ...prev, loading: false, refreshing: false }));
           return;
         }
         shown.current = data;
+        shownStale.current = false;
         if (keptAs !== null) keepAnswer(keptAs, data, since);
-        setState({ requestKey: key, data, error: null, loading: false, refreshing: false, refreshError: null });
+        setState({ requestKey: key, data, error: null, loading: false, refreshing: false, refreshError: null, stale: false });
       },
       (error: unknown) => {
         if (!isCurrent()) return;
         if (controller.signal.aborted) return;
-        if (!preserve) shown.current = null;
+        // Stale data is no last good result to keep showing: the failure is
+        // the current inputs' own, as a bridged read's is.
+        const keepShowing = preserve && !shownStale.current;
+        if (!keepShowing) {
+          shown.current = null;
+          shownStale.current = false;
+        }
         setState((prev) =>
-          preserve
+          keepShowing
             ? { ...prev, refreshing: false, refreshError: toError(error) }
-            : { requestKey: key, data: null, error: toError(error), loading: false, refreshing: false, refreshError: null },
+            : { requestKey: key, data: null, error: toError(error), loading: false, refreshing: false, refreshError: null, stale: false },
         );
       },
     );
@@ -218,8 +249,8 @@ export function useAsyncResource<T>(
   }, []);
 
   useEffect(() => {
-    void start(requestKey, false, kept, seed);
-  }, [requestKey, kept, seed, start]);
+    void start(requestKey, false, kept, seed, bridge);
+  }, [requestKey, kept, seed, bridge, start]);
 
   const mutate = useCallback((update: (current: T | null) => T | null) => {
     const next = update(shown.current);
@@ -241,11 +272,18 @@ export function useAsyncResource<T>(
   if (state.requestKey !== requestKey) {
     // The inputs changed in THIS render; the effect has not run yet. Report the
     // load that is about to start rather than the previous query's answer: this
-    // query's kept answer if it has one, else nothing.
+    // query's kept answer if it has one, else nothing, or the last answer
+    // still drawn when the read bridges.
+    if (!seed && bridge && shown.current !== null) {
+      return {
+        data: shown.current, error: null, loading: false, refreshing: false, refreshError: null, stale: true,
+        mutate, retry, refresh,
+      };
+    }
     const next = seeded<T>(requestKey, seed);
     return {
       data: next.data, error: null, loading: next.loading, refreshing: next.refreshing, refreshError: null,
-      mutate, retry, refresh,
+      stale: false, mutate, retry, refresh,
     };
   }
   return {
@@ -254,6 +292,7 @@ export function useAsyncResource<T>(
     loading: state.loading,
     refreshing: state.refreshing,
     refreshError: state.refreshError,
+    stale: state.stale,
     mutate,
     retry,
     refresh,
@@ -271,8 +310,8 @@ function keptName(keep: string, dependencies: DependencyList): string | null {
 /** The state a request starts in: its kept answer, refreshing, or a load. */
 function seeded<T>(requestKey: symbol, seed: { value: unknown } | undefined) {
   return seed
-    ? { requestKey, data: seed.value as T, error: null, loading: false, refreshing: true, refreshError: null }
-    : { requestKey, data: null, error: null, loading: true, refreshing: false, refreshError: null };
+    ? { requestKey, data: seed.value as T, error: null, loading: false, refreshing: true, refreshError: null, stale: false }
+    : { requestKey, data: null, error: null, loading: true, refreshing: false, refreshError: null, stale: false };
 }
 
 /** Re-read a resource in place when `value` changes after mount, never for the

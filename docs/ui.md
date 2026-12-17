@@ -1116,7 +1116,7 @@ primitives (`features/scope/motion/primitives.tsx`) honour it via
 
 A thing that changes place on a screen (a card that changes column, a row that
 leaves a list) is measured by hand and played with `animate` from `motion/mini`,
-through `features/applications/motionPlay.ts`: read where each element is drawn,
+through `ui/motionPlay.ts`: read where each element is drawn,
 let React commit, read where it rests, and play the difference back to nothing.
 The difference is divided by the element's zoom (its drawn width over its
 `offsetWidth`): a measured box is in the window's pixels and a translate in the
@@ -1139,6 +1139,16 @@ close up by transform: nothing animates a height or a margin.
   colour, never a ring at an offset (which reads as a second edge beside its
   border); it holds through the travel and 400 ms more, then fades, and under
   reduced motion holds as long and goes at once.
+- The Radar and Top picks lists (`patterns/jobs/useListGlide.ts`): a changed
+  filter, sort or page keeps the rows drawn while it reads, and they quieten
+  only once the read outlasts `--app-duration-fast`, so a quick answer swaps
+  with no dimming; they take no pointer while they wait. When the answer comes, a row that stays slides from where it
+  stood, a row that leaves fades out as a copy where it stood, and a row that
+  arrives rises 6 px into place, the first six a beat apart. Places are read
+  against the list's host, so a scroll between the two reads moves nothing,
+  and only rows on screen before or after move. The first read, with nothing
+  to keep, draws loading rows under the list's own head, sort buttons and all,
+  so the rows that replace them start where they did.
 - Next steps, in the Workspace and in Up next (`rowMotion.ts`): a ticked step's
   ring fills and its words quieten, then its copy fades fast, and the rows
   under it set off as it is all but gone: the copy and the row rising into its
@@ -1886,7 +1896,8 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | First-run setup magnification: the factor, window units, placed pop-ups, the planet's pointer | `features/scope/setupZoom.test.ts`, `features/scope/welcome/globeDrag.test.ts`, `setup-magnification.spec.ts`, `setup-magnification-webkit.spec.ts`, `setup-magnification-unhinted.spec.ts` |
 | The board during and after the first scan | `board-first-scan.spec.ts` |
 | A role's interview rounds stand in the order added, whatever their days: a round with no day yet says so in its place, has no calendar file and is on no day of Up next, and its card names it; a round to come ticks its own preparation from the role's skills, comp band and company, and its notes start from the round before it; a new day keeps a round where it was | `features/applications/WorkspaceInterviews.test.tsx`, `features/applications/roundPrep.test.ts`, `interview-rounds.spec.ts` |
-| A moved card, a finished step or a folded list moves by transform, opacity and box-shadow only, from where it was drawn to where it rests under any zoom, leaves nothing moved, and never makes a second tick wait; a second press of a fold lands at once; under reduced motion it is a cut to the same end and the same focus | `features/applications/motionPlay.test.ts`, `boardTravel.test.ts`, `rowMotion.test.ts`, `applications.spec.ts` |
+| A moved card, a finished step or a folded list moves by transform, opacity and box-shadow only, from where it was drawn to where it rests under any zoom, leaves nothing moved, and never makes a second tick wait; a second press of a fold lands at once; under reduced motion it is a cut to the same end and the same focus | `ui/motionPlay.test.ts`, `boardTravel.test.ts`, `rowMotion.test.ts`, `applications.spec.ts` |
+| A changed filter on the Radar keeps its rows and their head where they stand until its answer comes, with no loading rows; rows that stay slide, rows that leave fade as copies that never count as rows, new ones rise in turn; a scroll between the reads moves nothing; under reduced motion it is a cut; the first read's loading rows wear the list's real head | `hooks/useAsyncResource.test.tsx`, `features/opportunities/useBoardController.test.tsx`, `patterns/jobs/useListGlide.test.ts`, `board-filters.spec.ts` |
 | Settings › AI shows loading while Top picks settings are read and offers Try again if the read fails. A successful read before setup leaves the card hidden. Once set up, the card shows the switch, status and daily limit from 1 to the most the engine takes, and asks before Remove. Long text, rings and contrast are checked at 1440 and 2000 | `features/intelligence/TopPicksCard.test.tsx`, `top-picks-settings.spec.ts` |
 | The Top picks card says where the checks look (roles, levels, places, work modes, the open roles they let through) and whether that follows or differs from the Radar's filters. Change opens a dialog over the same four filters: each change is counted with a dry run before Save, a filter left with nothing chosen (an unknown level alone counts as none) blocks Save and sends nothing, a save offers Undo, and values changed elsewhere meanwhile are read again with the reason said. The dialog fits 1440 and meets contrast in both themes | `features/intelligence/TopPicksScope.test.tsx`, `features/intelligence/topPicksScopeModel.test.ts`, `top-picks-settings.spec.ts` |
 

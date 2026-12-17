@@ -503,7 +503,9 @@ test("Showing sits directly above Listed within; Not for me lists the removed pi
     new RegExp(`${msg("radar-count-not-for-me")}\\s*·\\s*${msg("radar-show-all")}$`),
   );
   await expect(page.locator(".board-list-end")).toHaveCount(0);
-  // A different list in the same place: its first row starts where the picks' did.
+  // A different list in the same place: its first row starts where the picks' did,
+  // measured at rest, once the list has glided into it.
+  await expect.poll(() => page.evaluate(() => document.querySelector(".board-content")?.getAnimations({ subtree: true }).length ?? -1)).toBe(0);
   expect(await pageTop(row)).toBe(firstRow);
 
   await page.locator(".results-count").getByRole("button", { name: msg("radar-show-all") }).click();

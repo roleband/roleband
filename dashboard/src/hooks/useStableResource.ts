@@ -10,7 +10,7 @@ import type { AsyncResource } from "./useAsyncResource";
  *  identity every time. Every consumer then re-renders on any provider render,
  *  which on the Companies register is every cell.
  *
- *  An `AsyncResource` is exactly five read fields and three callbacks, and the
+ *  An `AsyncResource` is exactly six read fields and three callbacks, and the
  *  callbacks are already stable, so the identity is fully determined by the
  *  fields. The literal below is typed, so a field added to the interface fails
  *  the build here rather than being dropped from the comparison in silence.
@@ -19,9 +19,9 @@ import type { AsyncResource } from "./useAsyncResource";
  *  own return would change identity semantics for every reader in the app, and
  *  the case that needs it is a provider handing a resource to a context. */
 export function useStableResource<T>(resource: AsyncResource<T>): AsyncResource<T> {
-  const { data, error, loading, refreshing, refreshError, mutate, retry, refresh } = resource;
+  const { data, error, loading, refreshing, refreshError, stale, mutate, retry, refresh } = resource;
   return useMemo(
-    () => ({ data, error, loading, refreshing, refreshError, mutate, retry, refresh }),
-    [data, error, loading, refreshing, refreshError, mutate, retry, refresh],
+    () => ({ data, error, loading, refreshing, refreshError, stale, mutate, retry, refresh }),
+    [data, error, loading, refreshing, refreshError, stale, mutate, retry, refresh],
   );
 }

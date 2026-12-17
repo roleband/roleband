@@ -948,3 +948,78 @@ for (const [theme, os] of [["dark", "light"], ["light", "dark"]] as const) {
     await expect(sort).toHaveCSS("appearance", "none");
   });
 }
+
+/* A filter switched over a list keeps its rows drawn until its own answer
+   comes, then the list glides into it: no loading rows, and nothing above or
+   in the list moves while it reads. The read is held open here so the wait
+   is long enough to look at. */
+test("switching a filter keeps the rows until the new ones arrive, and nothing jumps", async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const unread = { ...twoJobList, total: 1, items: twoJobList.items.slice(1) };
+  await page.route("/api/jobs?**", async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get("viewed") !== "unread" || params.get("limit") === "1") {
+      return route.fulfill({ json: twoJobList });
+    }
+    await held;
+    return route.fulfill({ json: unread });
+  });
+  await page.setViewportSize({ width: 1600, height: 800 });
+  await page.goto("/");
+
+  const host = page.locator(".board-content");
+  const rows = host.locator(".job-row[data-job-id]");
+  const head = host.locator(".list-head");
+  await expect(rows).toHaveCount(2);
+  const headBefore = (await head.boundingBox())!;
+  const firstBefore = (await rows.first().boundingBox())!;
+
+  await page.getByRole("complementary", { name: "Filters" }).getByText("Unread only").click();
+  await expect(host).toHaveAttribute("aria-busy", "true");
+  // The old answer, still drawn: no skeleton in its place, and every row and
+  // the head exactly where they stood.
+  await expect(host.locator(".ui-skel-row")).toHaveCount(0);
+  await expect(rows).toHaveCount(2);
+  expect(await head.boundingBox()).toEqual(headBefore);
+  expect(await rows.first().boundingBox()).toEqual(firstBefore);
+  // It quietens once the read outlasts a beat, and takes no clicks.
+  await expect(host.locator(".job-list")).toHaveCSS("opacity", "0.6");
+  await expect(host.locator(".job-list")).toHaveCSS("pointer-events", "none");
+
+  release();
+  await expect(host).not.toHaveAttribute("aria-busy", "true");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toHaveAttribute("data-job-id", String(unread.items[0].id));
+  await expect(host.locator(".job-list")).toHaveCSS("opacity", "1");
+  // The leaving row's copy fades and goes; it never counts as a row.
+  await expect(host.locator("[data-ghost]")).toHaveCount(0);
+  // At rest, the remaining row stands where the first one stood.
+  await expect.poll(() => host.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+  expect((await head.boundingBox())!.height).toBe(headBefore.height);
+  expect((await rows.first().boundingBox())!.y).toBeCloseTo(firstBefore.y, 1);
+});
+
+/* The first read has nothing to keep, so it draws the loading rows: under the
+   list's real head, so the rows that replace them start where they did. */
+test("the loading rows wear the list's own head", async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("/api/jobs?**", async (route) => {
+    if (new URL(route.request().url()).searchParams.get("limit") !== "1") await held;
+    return route.fulfill({ json: twoJobList });
+  });
+  await page.setViewportSize({ width: 1600, height: 800 });
+  await page.goto("/");
+
+  const head = page.locator(".board-content .list-head");
+  await expect(page.locator(".board-content .ui-skel-row").first()).toBeVisible();
+  const loading = (await head.boundingBox())!;
+  release();
+  await expect(page.locator(".board-content .job-row")).toHaveCount(2);
+  expect(await head.boundingBox()).toEqual(loading);
+});

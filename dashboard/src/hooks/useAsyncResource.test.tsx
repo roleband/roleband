@@ -482,3 +482,149 @@ describe("useAsyncResource — kept answers", () => {
     expect(keptAnswer("one too many")).toEqual({ value: 41 });
   });
 });
+
+describe("useAsyncResource with bridge", () => {
+  /** A read whose answers the test hands out, one per input. */
+  function readsByDays() {
+    const pending = new Map<number, ReturnType<typeof deferred<string>>>();
+    const load = vi.fn((days: number) => {
+      const answer = deferred<string>();
+      pending.set(days, answer);
+      return answer.promise;
+    });
+    return { load, answer: (days: number) => pending.get(days)! };
+  }
+
+  it("keeps the last answer drawn, marked stale, until the changed request answers", async () => {
+    const { load, answer } = readsByDays();
+    const { result, rerender } = renderHook(
+      ({ days }) => useAsyncResource(() => load(days), [days], { bridge: true }),
+      { initialProps: { days: 30 } },
+    );
+    expect(result.current).toMatchObject({ data: null, loading: true, stale: false });
+    await act(async () => answer(30).resolve("last 30 days"));
+    expect(result.current).toMatchObject({ data: "last 30 days", loading: false, stale: false });
+
+    rerender({ days: 7 });
+    // The very render that changes the inputs, before the read starts.
+    expect(result.current).toMatchObject({ data: "last 30 days", loading: false, stale: true });
+    await waitFor(() => expect(load).toHaveBeenCalledWith(7));
+    expect(result.current).toMatchObject({ data: "last 30 days", loading: false, stale: true });
+
+    await act(async () => answer(7).resolve("last 7 days"));
+    expect(result.current).toMatchObject({ data: "last 7 days", loading: false, stale: false });
+  });
+
+  it("takes only the newest answer when the inputs change twice while reading", async () => {
+    const { load, answer } = readsByDays();
+    const { result, rerender } = renderHook(
+      ({ days }) => useAsyncResource(() => load(days), [days], { bridge: true }),
+      { initialProps: { days: 30 } },
+    );
+    await act(async () => answer(30).resolve("last 30 days"));
+    rerender({ days: 7 });
+    await waitFor(() => expect(load).toHaveBeenCalledWith(7));
+    rerender({ days: 1 });
+    await waitFor(() => expect(load).toHaveBeenCalledWith(1));
+
+    await act(async () => answer(7).resolve("last 7 days"));
+    expect(result.current).toMatchObject({ data: "last 30 days", stale: true });
+    await act(async () => answer(1).resolve("today"));
+    expect(result.current).toMatchObject({ data: "today", stale: false });
+  });
+
+  it("clears the stale answer when the changed request fails: the error is the new one's", async () => {
+    const { load, answer } = readsByDays();
+    const { result, rerender } = renderHook(
+      ({ days }) => useAsyncResource(() => load(days), [days], { bridge: true }),
+      { initialProps: { days: 30 } },
+    );
+    await act(async () => answer(30).resolve("last 30 days"));
+    rerender({ days: 7 });
+    await waitFor(() => expect(load).toHaveBeenCalledWith(7));
+
+    await act(async () => answer(7).reject(new Error("offline")));
+    expect(result.current).toMatchObject({ data: null, loading: false, stale: false });
+    expect(result.current.error?.message).toBe("offline");
+  });
+
+  it("has nothing to bridge on a first load, and retry reloads from scratch", async () => {
+    const { load, answer } = readsByDays();
+    const { result } = renderHook(() => useAsyncResource(() => load(30), [], { bridge: true }));
+    expect(result.current).toMatchObject({ data: null, loading: true, stale: false });
+    await act(async () => answer(30).resolve("last 30 days"));
+
+    act(() => result.current.retry());
+    expect(result.current).toMatchObject({ data: null, loading: true, stale: false });
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+    expect(result.current).toMatchObject({ data: null, loading: true, stale: false });
+  });
+
+  it("never marks data stale without it", async () => {
+    const { load, answer } = readsByDays();
+    const { result, rerender } = renderHook(
+      ({ days }) => useAsyncResource(() => load(days), [days]),
+      { initialProps: { days: 30 } },
+    );
+    await act(async () => answer(30).resolve("last 30 days"));
+    rerender({ days: 7 });
+    expect(result.current).toMatchObject({ data: null, loading: true, stale: false });
+  });
+});
+
+describe("useAsyncResource refreshed while a bridged read is out", () => {
+  it("takes the refresh's answer: stale rows are nothing to protect", async () => {
+    const answers: ReturnType<typeof deferred<string>>[] = [];
+    const load = vi.fn(() => {
+      const answer = deferred<string>();
+      answers.push(answer);
+      return answer.promise;
+    });
+    const { result, rerender } = renderHook(
+      ({ days }) => useAsyncResource(() => load(), [days], { bridge: true }),
+      { initialProps: { days: 30 } },
+    );
+    await act(async () => answers[0].resolve("last 30 days"));
+    rerender({ days: 7 });
+    await waitFor(() => expect(answers).toHaveLength(2));
+
+    // A row act paints the stale rows while the refresh is out.
+    let refreshed!: Promise<void>;
+    act(() => {
+      refreshed = result.current.refresh({ preserveData: true });
+    });
+    act(() => result.current.mutate((data) => `${data} (edited)`));
+    await act(async () => {
+      answers[2].resolve("last 7 days");
+      await refreshed;
+    });
+    expect(result.current).toMatchObject({ data: "last 7 days", stale: false });
+  });
+
+  it("fails as the changed read would: no stale rows left under a failure", async () => {
+    const answers: ReturnType<typeof deferred<string>>[] = [];
+    const load = vi.fn(() => {
+      const answer = deferred<string>();
+      answers.push(answer);
+      return answer.promise;
+    });
+    const { result, rerender } = renderHook(
+      ({ days }) => useAsyncResource(() => load(), [days], { bridge: true }),
+      { initialProps: { days: 30 } },
+    );
+    await act(async () => answers[0].resolve("last 30 days"));
+    rerender({ days: 7 });
+    await waitFor(() => expect(answers).toHaveLength(2));
+
+    let refreshed!: Promise<void>;
+    act(() => {
+      refreshed = result.current.refresh({ preserveData: true });
+    });
+    await act(async () => {
+      answers[2].reject(new Error("offline"));
+      await refreshed;
+    });
+    expect(result.current).toMatchObject({ data: null, stale: false, refreshError: null });
+    expect(result.current.error?.message).toBe("offline");
+  });
+});

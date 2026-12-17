@@ -511,6 +511,53 @@ describe("Board reads", () => {
     act(() => result.current.updateFilters({ workplace_type: ["remote"] }));
     expect(result.current.fresh).toBeNull();
   });
+
+  it("a filter edit keeps the rows on screen, marked stale, until its own answer comes", async () => {
+    const first = { ...jobListFixture, total: 2, items: [jobFixture, { ...jobFixture, id: 2, title: "Second" }] };
+    const remote = { ...jobListFixture, total: 1, items: [{ ...jobFixture, id: 2, title: "Second" }] };
+    vi.mocked(api.jobs).mockResolvedValue(first);
+    const { result } = renderHook((props) => useBoardController(props), { initialProps: lens });
+    await waitFor(() => expect(result.current.list).toEqual(first));
+    expect(result.current.listStale).toBe(false);
+
+    const answer = deferred<typeof remote>();
+    vi.mocked(api.jobs).mockReturnValue(answer.promise);
+    act(() => result.current.updateFilters({ workplace_type: ["remote"] }));
+    // No loading state: the board keeps its rows and its counts.
+    expect(result.current.list).toEqual(first);
+    expect(result.current.listStale).toBe(true);
+    expect(result.current.total).toBe(2);
+    await waitFor(() => expect(lastList()).toMatchObject({ workplace_type: ["remote"] }));
+
+    await act(async () => answer.resolve(remote));
+    expect(result.current.list).toEqual(remote);
+    expect(result.current.listStale).toBe(false);
+  });
+
+  it("a finished scan while a filter reads offers nothing against the old rows", async () => {
+    const first = { ...jobListFixture, total: 1 };
+    vi.mocked(api.jobs).mockResolvedValue(first);
+    const { result, rerender } = renderHook((props) => useBoardController(props), { initialProps: lens });
+    await waitFor(() => expect(result.current.list).toEqual(first));
+
+    const answer = deferred<typeof first>();
+    vi.mocked(api.jobs).mockReturnValue(answer.promise);
+    act(() => result.current.updateFilters({ workplace_type: ["remote"] }));
+    await waitFor(() => expect(lastList()).toMatchObject({ workplace_type: ["remote"] }));
+    const reads = listCalls();
+
+    // The old rows answer the old filters: a read for the new ones would
+    // always differ from them and offer a change that is only the filter.
+    epoch.runVersion = 1;
+    rerender({ ...lens });
+    await act(async () => { await Promise.resolve(); });
+    expect(listCalls()).toBe(reads);
+    expect(result.current.fresh).toBeNull();
+
+    await act(async () => answer.resolve({ ...first, items: [{ ...jobFixture, id: 9 }] }));
+    expect(result.current.listStale).toBe(false);
+    expect(result.current.fresh).toBeNull();
+  });
 });
 
 describe("Top picks and the Radar's lenses", () => {
