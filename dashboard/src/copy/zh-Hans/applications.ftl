@@ -244,7 +244,7 @@ applications-list-clear = 没有待开始的事项
 
 applications-list-clear-board = 在看板上查看进行中的职位
 
-applications-list-not-for-me = 不适合我 · { $title }
+applications-list-hidden = 已隐藏 · { $title }
 
 applications-list-column-left = 左移
 

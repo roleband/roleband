@@ -1,4 +1,4 @@
-"""The "not for me" primitive: endpoint behavior.
+"""The hide primitive: endpoint behavior.
 
 Dismissal is a VIEW filter — it must never touch `in_scope`, which is a
 projection of the saved scope axes and gets recomputed wholesale on scope
@@ -67,7 +67,7 @@ def test_dismiss_upserts_and_offers_the_employer_vocabulary():
     assert session._job.in_scope is True
 
     # Second verdict upserts (reason can be revised, no duplicate row), and it
-    # is a NEW mark: the Not-for-me lens orders by it, newest first.
+    # is a NEW mark: Showing Hidden orders by it, newest first.
     session.feedback.created_at = None
     asyncio.run(set_feedback(7, FeedbackPayload(verdict="dismissed", reason="other"), session))
     assert session.feedback.reason == "other"

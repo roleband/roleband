@@ -21,7 +21,7 @@ import {
   jobsHeadRole,
   jobsUnfollowedBadge,
 } from "../../copy/gen/jobs";
-import { sharedNotForMe } from "../../copy/gen/shared";
+import { sharedHide } from "../../copy/gen/shared";
 import {
   applicationsFactPayNone,
   applicationsBoardLoadFailed,
@@ -128,7 +128,7 @@ interface RowActions {
   onMove: (card: ApplicationCard, stage: StageSlug) => void;
   /** The star: the role leaves the pipeline. */
   onRemove: (card: ApplicationCard) => void;
-  onNotForMe: (card: ApplicationCard) => void;
+  onHide: (card: ApplicationCard) => void;
 }
 
 function Row({ row, now, columns, actions, match }: {
@@ -218,7 +218,7 @@ function Row({ row, now, columns, actions, match }: {
       {columns.map((column) => column === "role"
         ? cells.role()
         : <td key={column} className={HEAD[column].num ? "num" : undefined} data-col={column}>{cells[column]()}</td>)}
-      {/* Compare and the star stay in reach; every move, Not for me among
+      {/* Compare and the star stay in reach; every move, Hide among
           them, is in the menu. The star takes the role out of the pipeline,
           so the menu does not offer that again. */}
       <td className="app-list-actions">
@@ -266,10 +266,10 @@ function Row({ row, now, columns, actions, match }: {
             <MenuItem
               onSelect={() => {
                 setMenuOpen(false);
-                actions.onNotForMe(card);
+                actions.onHide(card);
               }}
             >
-              {sharedNotForMe()}
+              {sharedHide()}
             </MenuItem>
           </StageMenu>
         </span>
@@ -377,7 +377,7 @@ export function ListView({ board, now }: {
       leaving(card.job_id);
       remove(card);
     },
-    onNotForMe: (card) => {
+    onHide: (card) => {
       leaving(card.job_id);
       dismiss(card);
     },

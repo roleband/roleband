@@ -225,7 +225,7 @@ describe("Board controller behavior", () => {
     await act(async () => result.current.dismiss(jobFixture));
     expect(result.current.dismissal).toEqual({ job: jobFixture, section: "items", beforeId: null });
     // A related row: the way back is now THAT row's — the first is gone from
-    // the margin (it waits in the Not-for-me lens), not stacked under it.
+    // the margin (it waits in Hidden), not stacked under it.
     const [first] = direct.related_items;
     await act(async () => result.current.dismiss(first));
     expect(result.current.dismissal).toMatchObject({ job: first, section: "related_items", beforeId: null });
@@ -299,13 +299,12 @@ describe("Board controller behavior", () => {
     expect(lastList()).toMatchObject({ level_band: ["staff"], viewed: "unread", base_min: 200000 });
   });
 
-  it("drops a remembered pay-band filter the register no longer offers", async () => {
-    // Stored by an older register that had a switch for it: with no control
-    // left to show or clear it, it would narrow the list in silence.
+  it("keeps a remembered Salary disclosed, which the register shows and can switch off", async () => {
     writeEntry(BOARD_MEMORY_SCOPE, { level_band: ["staff"], discloses_pay: true });
     const { result } = renderHook(() => useBoardController(lens));
     await waitFor(() => expect(result.current.list).toEqual(direct));
-    expect(lastList()).toMatchObject({ level_band: ["staff"], discloses_pay: false });
+    expect(lastList()).toMatchObject({ level_band: ["staff"], discloses_pay: true });
+    expect(result.current.filters.discloses_pay).toBe(true);
   });
 
   it("writes a remembered company into the address, once, so `/` still means unfiltered", async () => {

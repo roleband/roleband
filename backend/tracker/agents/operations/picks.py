@@ -527,7 +527,7 @@ class RunSummary(Shape):
 class ListInput(Shape):
     view: View = Field(
         default="picks",
-        description="picks, near_misses, passed, or removed (picks the person marked Not for me, with why).",
+        description="picks, near_misses, passed, or removed (picks the person hid, with why).",
     )
     days: int = Field(default=7, ge=1, le=90, description="How far back near misses and passes go.")
     limit: int = Field(default=MAX_BATCH, ge=1, le=200)

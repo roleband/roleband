@@ -106,7 +106,7 @@ def place_set_outranked(
 
 def place_set_member_in(job_ids):
     """ORM clause: this posting, or another member of its place set, is in
-    `job_ids` (a select of ids). Not for me on any member hides the role
+    `job_ids` (a select of ids). Hiding any member hides the role
     (a role-level rule, evaluated per set), so a place
     filter cannot bring it back through a sibling."""
     return or_(

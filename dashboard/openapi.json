@@ -54065,7 +54065,7 @@
     "operationId": "picks_list_api_agent_v1_picks_get",
     "parameters": [
      {
-      "description": "picks, near_misses, passed, or removed (picks the person marked Not for me, with why).",
+      "description": "picks, near_misses, passed, or removed (picks the person hid, with why).",
       "in": "query",
       "name": "view",
       "required": false,
@@ -60539,7 +60539,7 @@
     "summary": "Clear Feedback"
    },
    "put": {
-    "description": "Record \"not for me\". Upserts \u2014 one verdict per job.\n\nDeliberately does NOT touch `in_scope`: that column is a projection of the\nsaved scope axes and is recomputed wholesale on every scope save, which\nwould silently resurrect anything folded into it. Dismissal is a list-time\nfilter instead (see `_structured_conds`).",
+    "description": "Record that the person hid a role. Upserts \u2014 one verdict per job.\n\nDeliberately does NOT touch `in_scope`: that column is a projection of the\nsaved scope axes and is recomputed wholesale on every scope save, which\nwould silently resurrect anything folded into it. Dismissal is a list-time\nfilter instead (see `_structured_conds`).",
     "operationId": "set_feedback_api_jobs__job_id__feedback_put",
     "parameters": [
      {
@@ -62850,7 +62850,7 @@
   },
   "/api/picks/setup": {
    "delete": {
-    "description": "Delete the stored CV, every reading of it and the brief, clear what past\nverdicts say, drop the scope top picks read, and with them everything that\nrepeats any of it: the receipts of those writes and their rows on the\nActivity screen. The mode returns to never set up. Saved roles, Not for me\nmarks and the Board stay.",
+    "description": "Delete the stored CV, every reading of it and the brief, clear what past\nverdicts say, drop the scope top picks read, and with them everything that\nrepeats any of it: the receipts of those writes and their rows on the\nActivity screen. The mode returns to never set up. Saved roles, hidden\nroles and the Board stay.",
     "operationId": "remove_picks_setup_api_picks_setup_delete",
     "responses": {
      "200": {

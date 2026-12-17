@@ -28,7 +28,7 @@ const AXIS = 96; // left gutter for band names + counts
 /** Empty fit above and below what is drawn, so nothing touches the frame. */
 const MARGIN = 0.02;
 /** Fit is cosine similarity, so it spans -1 to 1. An intent built only from
- *  "Not for me" points away from the whole board and every fit is negative;
+ *  a hidden role points away from the whole board and every fit is negative;
  *  the field reaches down to wherever the bins are. */
 const FIT_FLOOR = -1;
 const FIT_CEIL = 1;

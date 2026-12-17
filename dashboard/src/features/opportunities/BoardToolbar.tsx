@@ -1,7 +1,7 @@
 import { errorText } from "../../api/errorText";
 import { commonTryAgain } from "../../copy/gen/common";
 import {
-  radarCountNotForMe,
+  radarCountHidden,
   radarNewToday,
   radarNewTodayClear,
   radarOrderReverse,
@@ -132,8 +132,8 @@ export function BoardToolbar({
   // opened the Closed pile reads "34 of 34 roles", which looks like a filter
   // is holding something back when nothing is.
   const narrowed = countNarrowingFilters(filters, lenses) > 0;
-  // The Not-for-me lens is a different list, not a narrowing of this one: it
-  // reads "3 roles you marked not for me · Show all", never "3 of 40".
+  // Hidden is a different list, not a narrowing of this one: it
+  // reads "3 roles you hid · Show all", never "3 of 40".
   const inLens = filters.dismissed_only;
   /* Clears every FILTER and lens. It deliberately leaves the mode alone: the
      mode is which list you are looking at, not how it is narrowed, and the way
@@ -147,7 +147,7 @@ export function BoardToolbar({
     update(RESET_FILTERS);
   };
   /* The lens's way out, and it switches the whole MODE rather than clearing
-     the flag. The Not-for-me pile carries an EMPTY `status`, so a
+     the flag. The Hidden pile carries an EMPTY `status`, so a
      role you marked stays yours after its posting closes; clearing
      `dismissed_only` on its own leaves that behind, and the list then shows
      open and closed roles together under a tab bar still reading Open. */
@@ -177,7 +177,7 @@ export function BoardToolbar({
         total={narrowed && !inLens ? baseTotal : null}
         noun={noun}
         meta={inLens ? (
-          <>{" "}<span>{radarCountNotForMe()}</span></>
+          <>{" "}<span>{radarCountHidden()}</span></>
         ) : baselineError && (
           <>
             {" "}<span role="status">{radarTotalFailed()}</span>{" "}

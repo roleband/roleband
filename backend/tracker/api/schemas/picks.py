@@ -49,7 +49,7 @@ class PassedOverResponse(Built):
     `GET /api/jobs?top_picks=true&dismissed_only=true&status=`."""
 
     passed_this_week: int
-    #: Near misses that stand, newest first, without the ones marked Not for me.
+    #: Near misses that stand, newest first, without the hidden ones.
     near_misses: list[NearMiss]
     #: Passes by why, the most first.
     passes: list[PassGroup]

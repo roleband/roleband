@@ -11,7 +11,8 @@ shared-count-company = { $count ->
    *[other] { $count } 家{ -company(num: "other") }
 }
 shared-curated-list = 精选列表
-shared-not-for-me = 不适合我
+shared-hide = 隐藏
+shared-hidden = 已隐藏
 shared-results-role = { $count ->
    *[other] { $n } 个{ -role(num: "other") }
 }

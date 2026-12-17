@@ -215,8 +215,8 @@ async def remove_picks_setup(session: SessionDep) -> PicksRemovedResponse:
     """Delete the stored CV, every reading of it and the brief, clear what past
     verdicts say, drop the scope top picks read, and with them everything that
     repeats any of it: the receipts of those writes and their rows on the
-    Activity screen. The mode returns to never set up. Saved roles, Not for me
-    marks and the Board stay."""
+    Activity screen. The mode returns to never set up. Saved roles, hidden
+    roles and the Board stay."""
     removed = await mode.remove(session, datetime.now(UTC))
     await reconcile_picks_stalled(session)
     # The receipts of the writes that saved these hold them too, and so do

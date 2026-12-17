@@ -336,8 +336,8 @@ def test_the_rule_forms_are_the_engines():
     assert _ticked(paragraph.split("checkable form in `check`:")[1].split(".")[0]) == forms
 
 
-def test_the_not_for_me_reasons_are_the_ones_the_app_stores():
-    paragraph = next(part for part in FILES["judging.md"].split("\n\n") if "A Not for me carries why" in part)
+def test_the_hidden_pick_reasons_are_the_ones_the_app_stores():
+    paragraph = next(part for part in FILES["judging.md"].split("\n\n") if "A hidden pick carries why" in part)
     assert sorted(_ticked(paragraph.split("`reaction.reason`:")[1].split(", and")[0])) == sorted(FEEDBACK_REASONS)
 
 

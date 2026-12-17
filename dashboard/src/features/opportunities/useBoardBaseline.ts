@@ -13,7 +13,7 @@ export function useBoardBaseline({ filters, lenses, list, version }: {
 }) {
   const key = JSON.stringify([baselineKey(filters), version]);
   // Measured only where the toolbar shows it: a narrowing filter or lens on,
-  // outside the Not-for-me lens. The mode alone is the population itself, and
+  // outside Hidden. The mode alone is the population itself, and
   // its unfiltered total is the list's own.
   const narrowed = countNarrowingFilters(filters, lenses) > 0 && !filters.dismissed_only;
   const unfilteredTotal = !narrowed && list ? list.total : null;

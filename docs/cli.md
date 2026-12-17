@@ -987,7 +987,7 @@ roleband picks list [options]
 
 - `--days DAYS`: How far back near misses and passes go. Default 7.
 - `--limit LIMIT`: Default 50.
-- `--view VALUE`: picks, near_misses, passed, or removed (picks the person marked Not for me, with why). Default picks. One of `picks`, `near_misses`, `passed`, `removed`.
+- `--view VALUE`: picks, near_misses, passed, or removed (picks the person hid, with why). Default picks. One of `picks`, `near_misses`, `passed`, `removed`.
 - `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
 
 #### `roleband picks next`

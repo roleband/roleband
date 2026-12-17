@@ -17,7 +17,8 @@ shared-count-company = { $count ->
    *[other] { $count } { -company(num: "other") }
 }
 shared-curated-list = lista seleccionada
-shared-not-for-me = No es para mí
+shared-hide = Ocultar
+shared-hidden = Ocultos
 shared-results-role = { $count ->
     [one] { $n } { -role(num: "one") }
     [many] { $n } de { -role(num: "other") }

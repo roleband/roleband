@@ -152,7 +152,7 @@ async def test_a_posting_named_by_id_or_saved_is_never_collapsed(api_client, db_
 
 
 @pytest.mark.asyncio
-async def test_not_for_me_on_the_row_hides_the_role_not_just_one_posting(api_client, db_session):
+async def test_hiding_the_row_hides_the_role_not_just_one_posting(api_client, db_session):
     """Broken rule caught: the representative is picked AFTER the dismissed
     filter, so dismissing London promotes Bristol and the role comes back."""
     london, bristol, leeds, other = await _aecom(db_session)
@@ -359,9 +359,9 @@ async def test_a_facet_counts_a_set_under_every_value_a_member_has(api_client, d
 
 
 @pytest.mark.asyncio
-async def test_not_for_me_on_any_member_hides_the_role(api_client, db_session):
-    """Broken rules caught (two holes in a role-level Not for me): a place
-    filter bringing a dismissed role back through a sibling, and Not for me on
+async def test_hiding_any_member_hides_the_role(api_client, db_session):
+    """Broken rules caught (two holes in a role-level hide): a place
+    filter bringing a dismissed role back through a sibling, and hiding
     a sibling leaving the role on the unfiltered Board."""
     london, bristol, other = await _london_bristol(db_session)
     db_session.add(JobFeedback(job_id=london.id, verdict="dismissed"))
@@ -372,7 +372,7 @@ async def test_not_for_me_on_any_member_hides_the_role(api_client, db_session):
     db_session.add(JobFeedback(job_id=bristol.id, verdict="dismissed"))
     await db_session.commit()
     assert await _board(api_client) == (1, [other.id])
-    # The Not-for-me lens lists the posting the person marked.
+    # Showing Hidden lists the posting the person hid.
     assert (await _board(api_client, dismissed_only=True))[1] == [bristol.id]
 
 

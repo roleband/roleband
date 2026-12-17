@@ -113,7 +113,7 @@ async def test_duplicates_queue_finds_the_persons_postings_among_more_ids_than_t
 
 async def test_a_standing_reaction_is_read_among_more_ids_than_the_limit(db_session):
     """What the person did with each posting an assistant judged, asked of a
-    run-sized list: a save, a pursuit, and a Not for me that stands over both."""
+    run-sized list: a save, a pursuit, and a hide that stands over both."""
     ids = await _seed(db_session, RUN_SIZE)
     saved, pursued, refused, outside = ids[-1], ids[-2], ids[-3], ids[0]
     db_session.add_all([

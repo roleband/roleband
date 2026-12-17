@@ -1,4 +1,4 @@
-/* Jobs: the board, a posting's detail, facets, similar postings, saving, the comparison and "not for me".
+/* Jobs: the board, a posting's detail, facets, similar postings, saving, the comparison and hiding.
    One domain of the typed client; `index.ts` composes `api`. */
 
 import type { operations } from "../api.gen";
@@ -116,9 +116,8 @@ export interface Filters {
   // Counterpart chip to new_today_only: roles re-listed today (repost successors).
   repost_today_only: boolean;
   favorites_only: boolean;
-  // The Not-for-me lens (Show › Not for me): ONLY rows the user marked
-  // "not for me", newest mark first (default browsing always excludes them
-  // server-side).
+  // Showing › Hidden: ONLY rows the user hid, newest mark first (default
+  // browsing always excludes them server-side).
   dismissed_only: boolean;
   // Only roles whose posting states a pay band (the AI pass found one).
   discloses_pay: boolean;
@@ -214,7 +213,7 @@ export const jobsApi = {
       `/api/jobs/${id}/favorite`,
       on ? "PUT" : "DELETE",
     ),
-  /** "Not for me". The response echoes the employer's verbatim team/department
+  /** Hide. The response echoes the employer's verbatim team/department
    *  so the flow can OFFER an exclusion rule — writing one is a separate,
    *  explicitly-confirmed call (`createScopeRule`). */
   dismissJob: (id: number, reason?: string | null) =>

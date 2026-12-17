@@ -248,7 +248,7 @@ test("Est. TC selects and copies like the labels beside it", async ({ page, isMo
   expect(await selected("Est. TC")).toMatch(/^est\. tc$/i);
 });
 
-test("each column carries Save and Not for me; Not for me leaves the comparison with a way back", async ({ page }) => {
+test("each column carries Save and Hide; Hide leaves the comparison with a way back", async ({ page }) => {
   let favorite: [number, boolean] | null = null;
   await page.route("/api/jobs/*/favorite", async (route) => {
     const id = Number(new URL(route.request().url()).pathname.split("/")[3]);
@@ -271,7 +271,7 @@ test("each column carries Save and Not for me; Not for me leaves the comparison 
   await cover.getByRole("button", { name: /^Save$/ }).nth(1).click();
   await expect.poll(() => favorite).toEqual([702, true]);
 
-  await cover.getByRole("button", { name: "Not for me: Director, Payments" }).click();
+  await cover.getByRole("button", { name: "Hide Director, Payments" }).click();
   await expect.poll(() => dismissed).toEqual([703]);
   await expect(cover).toContainText("Comparing 2 roles");
   await page.getByRole("button", { name: "Undo" }).click();
@@ -397,7 +397,7 @@ test("Remove hovers like the icon buttons beside it: undoable is not danger", as
   await page.goto("/compare");
   const title = ROLES[0].title;
   const removeName = msg("compare-screen-remove-from-comparison", { title });
-  const notForMeName = msg("compare-screen-not-for-me", { title });
+  const hideName = msg("compare-screen-hide", { title });
   await expect(page.getByRole("button", { name: removeName })).toBeVisible();
   const paint = async (name: string) => {
     const button = page.getByRole("button", { name, exact: true });
@@ -411,8 +411,8 @@ test("Remove hovers like the icon buttons beside it: undoable is not danger", as
     return style;
   };
   const remove = await paint(removeName);
-  const notForMe = await paint(notForMeName);
-  expect(remove).toEqual(notForMe);
+  const hide = await paint(hideName);
+  expect(remove).toEqual(hide);
 });
 
 /* Open the comparison OVER the list: the modal cover is the shell that can
@@ -458,7 +458,7 @@ test("inside the cover, the way back is painted on top and a pointer takes it", 
    toast host is app chrome outside the dialog — so a painted Undo that Tab
    cannot reach is still no way back. The ring runs cover -> toast -> cover:
    never on into the list mounted underneath, which is where DOM order goes.
-   Taken on "Not for me", which is two writes behind one Undo. */
+   Taken on Hide, which is two writes behind one Undo. */
 test("inside the cover, Tab reaches the way back and comes round to the cover", async ({ page, isMobile }, testInfo) => {
   test.skip(testInfo.project.name === "mobile", "Tab order is a keyboard flow; a phone has no Tab key.");
   const dismissed: number[] = [];
@@ -473,9 +473,9 @@ test("inside the cover, Tab reaches the way back and comes round to the cover", 
   const cover = await openOverTheList(page, isMobile);
   const back = cover.getByRole("button", { name: "Back" });
 
-  await cover.getByRole("button", { name: "Not for me: Director, Payments" }).click();
+  await cover.getByRole("button", { name: "Hide Director, Payments" }).click();
   await expect.poll(() => dismissed).toEqual([703]);
-  const toast = page.getByRole("status").filter({ hasText: "Not for me · Director, Payments" });
+  const toast = page.getByRole("status").filter({ hasText: "Hidden · Director, Payments" });
   const undo = toast.getByRole("button", { name: "Undo" });
   const close = toast.getByRole("button", { name: "Dismiss" });
   await expectOnTop(undo, "Undo");

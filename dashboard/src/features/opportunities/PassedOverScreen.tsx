@@ -68,7 +68,7 @@ async function load(signal: AbortSignal): Promise<PassedOverData> {
 /* Passed over: what the person's assistant read this week and did not pick.
    The near misses come first, each with the one thing that failed; then the
    passes by why, and what the hard rules ruled out before any reading. The
-   picks the person removed are not here: they are Top picks' Not for me. It
+   picks the person removed are not here: they are Top picks' Hidden. It
    is a page of Top picks: the rail keeps Top picks marked and the top bar
    names the page. */
 export function PassedOverScreen() {

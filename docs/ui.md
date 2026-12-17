@@ -923,9 +923,9 @@ counts as opening Top picks and puts the dot out. If the update read fails,
 Try again keeps the current list in place. The refreshed list waits for
 Show the update. Top picks keeps the Radar's
 Showing control in More filters, directly above Listed within, with two positions: its picks, and
-the picks the person marked Not for me, each with the assistant's reasons,
+the picks the person hid, each with the assistant's reasons,
 what the person said and Put it back, its one way back: the row itself
-carries no Restore there, as it does in the Radar's Not for me. Passed over lists only what the
+carries no Restore there, as it does in the Radar's Hidden. Passed over lists only what the
 assistant passed over, and the line where the picks end leads to it every
 week, as plain text in a week with nothing passed over. The side bar opens
 expanded or collapsed as the person last left it, a view choice too
@@ -1657,7 +1657,7 @@ the read. At 860 px and narrower the posting is one column.
 
 A columnar cover (Compare) uses the window's width itself. **Compare** (`features/compare/`) runs full width with up to three
 roles (`COMPARE_CAP` in `context/JobWorkspace.tsx`): sticky column heads with
-the role and its verbs (save, not for me, remove), a field ledger from
+the role and its verbs (save, hide, remove), a field ledger from
 `attributes.tsx`, and one description column per role. It is not a rail entry;
 it opens from the margin beacon, Job detail, the top-bar chip and the palette.
 Radar and the Pipeline each keep their own selection
@@ -1881,7 +1881,7 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | First-run setup | `routing/setupMode.test.tsx`, `features/scope/walk/Walk.test.tsx`, `features/companies/SetupCompanies.test.tsx`, `welcome.spec.ts` |
 | First setup's two ways in and the assistant screen | `features/scope/firstSetup/setupView.test.ts`, `features/scope/firstSetup/FirstSetup.test.tsx`, `first-setup.spec.ts` |
 | Top picks offers a pick that arrives while it is open as the list's update, and taking it puts the dot out; the Radar is not offered it | `features/opportunities/picksUpdate.test.tsx` |
-| Top picks' Showing: its picks or the picks marked Not for me, each with both voices and Put it back, counted as a list of its own; Passed over lists only the assistant's passes; the end line names Passed over every week; long words, rings and contrast at 1440 and 2000 | `features/opportunities/topPicksNotForMe.test.tsx`, `features/opportunities/TopPicksScreen.test.tsx`, `top-picks.spec.ts`, `passed-over.spec.ts` |
+| Top picks' Showing: its picks or the hidden picks, each with both voices and Put it back, counted as a list of its own; Passed over lists only the assistant's passes; the end line names Passed over every week; long words, rings and contrast at 1440 and 2000 | `features/opportunities/topPicksHidden.test.tsx`, `features/opportunities/TopPicksScreen.test.tsx`, `top-picks.spec.ts`, `passed-over.spec.ts` |
 | Onboarding: the copy control; Top picks' onboarding follows the setup conversation and gives way to the list | `ui/CopyField.test.tsx`, `features/opportunities/setupProgress.test.ts`, `features/opportunities/TopPicksOnboarding.test.tsx`, `top-picks-onboarding.spec.ts` |
 | First-run setup magnification: the factor, window units, placed pop-ups, the planet's pointer | `features/scope/setupZoom.test.ts`, `features/scope/welcome/globeDrag.test.ts`, `setup-magnification.spec.ts`, `setup-magnification-webkit.spec.ts`, `setup-magnification-unhinted.spec.ts` |
 | The board during and after the first scan | `board-first-scan.spec.ts` |

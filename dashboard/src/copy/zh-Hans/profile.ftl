@@ -15,8 +15,8 @@ profile-persona-rail-level = 级别
 profile-persona-rail-tuned-for = 设定目标
 
 ## features/scope/ProfileSuggestions.tsx
-profile-suggestions-you-marked-there-not-for = 你把那里的 { $dismissed_wrong_domain } 标为不适合我：领域不对
-profile-suggestions-more-not-for-me-with = 另有 { $dismissed_other } 个标为不适合我，未注明原因
+profile-suggestions-you-hid-there = 你隐藏了那里的 { $dismissed_wrong_domain }：领域不对
+profile-suggestions-more-hidden-without = 另有 { $dismissed_other } 个已隐藏，未注明原因
 profile-suggestions-in-progress = { $pursued }正在推进
 profile-suggestions-you-saved-there = { $favorited } 个已保存的{ -role(num: "other") }
 profile-suggestions-your-aim-names-it = 你的目标

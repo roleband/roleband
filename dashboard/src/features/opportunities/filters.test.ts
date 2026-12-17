@@ -16,9 +16,9 @@ describe("Board filter ownership", () => {
     // Filters key, which a runtime DEFAULT_FILTERS comparison cannot see.
     expect(FILTER_FIELDS.ids.kind).toBe("transport");
     expect(FILTER_FIELDS.favorites_only.kind).toBe("transport");
-    // The register offers no control for a stated pay band, so the board may
-    // not narrow by one the reader cannot see or switch off.
-    expect(FILTER_FIELDS.discloses_pay).toEqual({ kind: "transport", reset: true });
+    // Salary disclosed is a switch on the register: the person sets it, the
+    // board remembers and counts it, and Reset all clears it like the rest.
+    expect(FILTER_FIELDS.discloses_pay).toEqual({ kind: "railFilter" });
     // Which list is being read, as the mode is: never a filter the person set.
     expect(FILTER_FIELDS.top_picks.kind).toBe("queryContext");
   });
@@ -29,7 +29,7 @@ describe("Board filter ownership", () => {
     ["location_group", ["uk", "silicon_valley"], 2], ["domain", ["ai"], 1],
     ["workplace_type", ["remote"], 1], ["base_min", 0, 1], ["base_max", 0, 1],
     ["posted_within_days", 7, 1],
-    ["discloses_pay", true, 0], ["viewed", "unread", 1],
+    ["discloses_pay", true, 1], ["viewed", "unread", 1],
     // The two MODE fields move together and count as ONE: they
     // live in `More filters`, so "Closed" must not read as two filters.
     ["dismissed_only", true, 1], ["status", "closed", 1],
@@ -63,7 +63,7 @@ describe("Board filter ownership", () => {
     expect(encodeShape(BOARD_MEMORY_SHAPE, live)).toEqual({
       company: ["openai"], level_band: [], family: [], track: [], location_group: [],
       domain: [], workplace_type: [], base_min: null, base_max: null,
-      posted_within_days: null, viewed: "",
+      posted_within_days: null, discloses_pay: false, viewed: "",
     });
   });
 
@@ -86,9 +86,9 @@ describe("Board filter ownership", () => {
     expect(filters.level_band).toEqual(["staff"]);
     expect(filters.base_min).toBe(200000);
     expect(filters.viewed).toBe("unread");
-    // A pay-band filter remembered before the register dropped its control
-    // stays out: nothing on screen could show it or switch it off.
+    // Only a real boolean is a remembered switch: "yes" falls back to off.
     expect(filters.discloses_pay).toBe(false);
+    expect(decodeShape(BOARD_MEMORY_SHAPE, { discloses_pay: true }).discloses_pay).toBe(true);
     // A key outside the shape cannot enter the query through memory at all —
     // a stored `status` must never decide which population the board shows.
     expect(filters.status).toBe(DEFAULT_FILTERS.status);
@@ -125,7 +125,8 @@ describe("Board filter ownership", () => {
     expect(reset).toMatchObject({ q: "platform", status: "open", dismissed_only: false,
       sort: "company", order: "asc",
       limit: 7, offset: 0, include_related: false, ids: [101], favorites_only: true,
-      new_today_only: false, repost_today_only: false, discloses_pay: false });
+      new_today_only: false, repost_today_only: false });
+    expect(reset.discloses_pay).toBe(false);
     expect(filters.company).toEqual(["google"]);
   });
 
@@ -159,7 +160,7 @@ describe("Board modes", () => {
     }
   });
 
-  it("the bin outranks the market: a role you marked stays in Not for me after it closes", () => {
+  it("the bin outranks the market: a role you hid stays in Hidden after it closes", () => {
     // MODE_FILTERS.dismissed deliberately clears `status` rather than pinning
     // it to open — a role dismissed in June must not vanish from the bin the
     // night its posting closes, which is the one place it has to stay.
@@ -179,6 +180,9 @@ describe("Board modes", () => {
     // Open is the FALLBACK, so the default board keeps a clean address — the
     // whole reason the side bar's plain `/` link can reach it.
     expect(MODE_PARAM.open).toBe("open");
+    // The address says what the control says: Showing › Hidden is `?show=hidden`.
+    expect(MODE_PARAM.dismissed).toBe("hidden");
+    expect(modeFromParam("hidden")).toBe("dismissed");
   });
 
   it("is one of the situational filters the drawer counts, so no state hides behind a closed door", () => {

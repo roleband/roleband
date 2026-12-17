@@ -1,9 +1,9 @@
 """A posting's reader state is the same on every surface that lists it.
 
-Saved, Not for me, and how many twins a posting has are read for every job row
+Saved, hidden, and how many twins a posting has are read for every job row
 an answer carries, not only the Board's: a row that says "not saved" must have
 been looked at. The lineage contract seed has a stack, twins and pairs in the
-review queues; one posting is saved and one marked not for me, and each
+review queues; one posting is saved and one hidden, and each
 surface that shows them must say so.
 """
 
@@ -68,7 +68,7 @@ async def test_a_saved_posting_reads_as_saved_wherever_it_is_listed(api_client, 
     "/api/jobs/{twin_left}/twins",
     "/api/twins/review?status=reviewed&confidence=",
 ])
-async def test_a_posting_marked_not_for_me_reads_so_and_counts_its_twins(api_client, marked, path):
+async def test_a_hidden_posting_reads_so_and_counts_its_twins(api_client, marked, path):
     rows = _rows(await _get(api_client, path.format(twin_left=marked.twin_left)))
     dismissed = [row for row in rows if row["id"] == marked.twin_left]
     assert dismissed, f"the dismissed posting is not in {path}, so nothing was measured"

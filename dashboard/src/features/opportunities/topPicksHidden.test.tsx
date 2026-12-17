@@ -54,7 +54,7 @@ const payPick = removed(7, "Principal Engineer, Payments", "pay_too_low", WORDS)
 const otherPick = removed(8, "Head of Data Platform", "other", null);
 const list = (items: Row[]) => ({ ...jobListFixture, items, total: items.length });
 
-/** The rows a list request reads: the removed picks on Not for me, the picks otherwise. */
+/** The rows a list request reads: the hidden picks while Showing is Hidden, the picks otherwise. */
 function serve(removedRows: Row[], picks: Row[] = [pick]) {
   vi.mocked(api.jobs).mockImplementation(async (filters: Filters) => list(filters.dismissed_only ? removedRows : picks));
 }
@@ -114,20 +114,20 @@ describe("the title once Top picks is set up", () => {
     drawnTitle();
   });
 
-  it("stands over the picks marked Not for me too", async () => {
-    mount("/top-picks?show=not-for-me");
+  it("stands over the hidden picks too", async () => {
+    mount("/top-picks?show=hidden");
     expect(await screen.findByText("Principal Engineer, Payments")).toBeVisible();
     drawnTitle();
   });
 });
 
 describe("Showing on Top picks", () => {
-  it("offers the picks and the picks marked Not for me, with no count on either", async () => {
+  it("offers the picks and the hidden picks, with no count on either", async () => {
     mount();
     expect(await screen.findByText("Staff Platform Engineer")).toBeVisible();
     const { group } = await showing();
     const positions = within(group).getAllByRole("button");
-    expect(positions.map((b) => b.textContent)).toEqual([msg("shell-nav-top-picks"), msg("shared-not-for-me")]);
+    expect(positions.map((b) => b.textContent)).toEqual([msg("shell-nav-top-picks"), msg("shared-hidden")]);
     expect(within(group).getByRole("button", { name: msg("shell-nav-top-picks") })).toHaveAttribute("aria-pressed", "true");
     // The Radar's Closed is not a position here.
     expect(within(group).queryByRole("button", { name: msg("radar-mode-closed") })).toBeNull();
@@ -137,10 +137,10 @@ describe("Showing on Top picks", () => {
     mount();
     await screen.findByText("Staff Platform Engineer");
     const { user, group } = await showing();
-    await user.click(within(group).getByRole("button", { name: msg("shared-not-for-me") }));
+    await user.click(within(group).getByRole("button", { name: msg("shared-hidden") }));
 
     await waitFor(() => expect(lastRead()).toMatchObject({ top_picks: true, dismissed_only: true, status: "" }));
-    expect(address).toBe("/top-picks?show=not-for-me");
+    expect(address).toBe("/top-picks?show=hidden");
     expect(await screen.findByText("Principal Engineer, Payments")).toBeVisible();
     expect(screen.queryByText("Staff Platform Engineer")).toBeNull();
   });
@@ -173,7 +173,7 @@ describe("Showing on Top picks", () => {
     expect(within(companyGroup()).getByRole("checkbox", { name: "OpenAI" })).toBeVisible();
     expect(within(companyGroup()).queryByRole("checkbox", { name: "Stripe" })).toBeNull();
 
-    await user.click(within(group).getByRole("button", { name: msg("shared-not-for-me") }));
+    await user.click(within(group).getByRole("button", { name: msg("shared-hidden") }));
     const stripe = await screen.findByRole("checkbox", { name: "Stripe" });
     expect(stripe.closest("label")).toHaveTextContent("Stripe1");
     expect(within(companyGroup()).queryByRole("checkbox", { name: "OpenAI" })).toBeNull();
@@ -194,10 +194,10 @@ describe("Showing on Top picks", () => {
   });
 
   it("counts the removed picks as a list of their own, never as a fraction, and Show all goes back", async () => {
-    mount("/top-picks?show=not-for-me");
+    mount("/top-picks?show=hidden");
     await screen.findByText("Principal Engineer, Payments");
     const count = document.querySelector<HTMLElement>(".results-count")!;
-    expect(count).toHaveTextContent(msg("radar-count-not-for-me"));
+    expect(count).toHaveTextContent(msg("radar-count-hidden"));
     expect(count.textContent).not.toMatch(/\bof\b/);
 
     await userEvent.click(within(count).getByRole("button", { name: msg("radar-show-all") }));
@@ -206,9 +206,9 @@ describe("Showing on Top picks", () => {
   });
 });
 
-describe("a pick marked Not for me", () => {
+describe("a hidden pick", () => {
   it("keeps the assistant's reasons, and says what the person said, in their own words, beside them", async () => {
-    mount("/top-picks?show=not-for-me");
+    mount("/top-picks?show=hidden");
     await screen.findByText("Principal Engineer, Payments");
     const row = rowOf("Principal Engineer, Payments");
     expect(within(row).getByText("Leads risk")).toHaveClass("pick-reason-opening");
@@ -222,7 +222,7 @@ describe("a pick marked Not for me", () => {
 
   it("ends the person's words once, though they ended them with a full stop", async () => {
     serve([removed(9, "Staff Engineer, Ledger", "company", "  Not this company again. ")]);
-    mount("/top-picks?show=not-for-me");
+    mount("/top-picks?show=hidden");
     await screen.findByText("Staff Engineer, Ledger");
     const said = rowOf("Staff Engineer, Ledger").querySelector<HTMLElement>(".pick-said")!;
     expect(said.textContent).toBe(
@@ -232,7 +232,7 @@ describe("a pick marked Not for me", () => {
   });
 
   it("says only the way back for something else with no words", async () => {
-    mount("/top-picks?show=not-for-me");
+    mount("/top-picks?show=hidden");
     await screen.findByText("Head of Data Platform");
     expect(rowOf("Head of Data Platform").querySelector(".pick-said")?.textContent).toBe(msg("picks-removed-put-back"));
   });
@@ -244,8 +244,8 @@ describe("a pick marked Not for me", () => {
     expect(said).not.toContain(msg("picks-removed-said", { reason: "unknown" }));
   });
 
-  it("goes back with Put it back: Not for me is cleared, the row leaves the list and the role does not open", async () => {
-    mount("/top-picks?show=not-for-me");
+  it("goes back with Put it back: the pick is unhidden, the row leaves the list and the role does not open", async () => {
+    mount("/top-picks?show=hidden");
     await screen.findByText("Principal Engineer, Payments");
     const row = rowOf("Principal Engineer, Payments");
     await userEvent.click(within(row).getByRole("button", { name: msg("picks-removed-put-back-name", { title: "Principal Engineer, Payments" }) }));
@@ -257,12 +257,12 @@ describe("a pick marked Not for me", () => {
   });
 
   it("offers one way back, the link, which names the role and is reached by Tab; the row has no Restore", async () => {
-    mount("/top-picks?show=not-for-me");
+    mount("/top-picks?show=hidden");
     await screen.findByText("Head of Data Platform");
     for (const title of ["Principal Engineer, Payments", "Head of Data Platform"]) {
       const row = rowOf(title);
       expect(within(row).queryByRole("button", { name: msg("jobs-restore") })).toBeNull();
-      expect(within(row).queryByRole("button", { name: msg("shared-not-for-me") })).toBeNull();
+      expect(within(row).queryByRole("button", { name: msg("shared-hide") })).toBeNull();
       expect(within(row).getAllByRole("button", { name: new RegExp(msg("picks-removed-put-back")) })).toHaveLength(1);
     }
     // Keyboard: Tab reaches the link, Enter puts the role back without asking why.
@@ -275,15 +275,15 @@ describe("a pick marked Not for me", () => {
     await waitFor(() => expect(screen.queryByText("Head of Data Platform")).toBeNull());
   });
 
-  it("keeps Not for me on the open picks' rows", async () => {
+  it("keeps Hide on the open picks' rows", async () => {
     mount("/top-picks");
     await screen.findByText("Staff Platform Engineer");
-    expect(within(rowOf("Staff Platform Engineer")).getByRole("button", { name: msg("shared-not-for-me") })).toBeVisible();
+    expect(within(rowOf("Staff Platform Engineer")).getByRole("button", { name: msg("shared-hide") })).toBeVisible();
   });
 
   it("comes back to the list when it could not be put back", async () => {
     vi.mocked(api.undismissJob).mockRejectedValue(new Error("engine away"));
-    mount("/top-picks?show=not-for-me");
+    mount("/top-picks?show=hidden");
     await screen.findByText("Principal Engineer, Payments");
     const reads = listReads().length;
     await userEvent.click(within(rowOf("Principal Engineer, Payments")).getByRole("button", { name: msg("picks-removed-put-back-name", { title: "Principal Engineer, Payments" }) }));
@@ -295,17 +295,17 @@ describe("a pick marked Not for me", () => {
   it("still asks why before a pick on the picks list is removed", async () => {
     mount();
     await screen.findByText("Staff Platform Engineer");
-    await userEvent.click(within(rowOf("Staff Platform Engineer")).getByRole("button", { name: msg("shared-not-for-me") }));
+    await userEvent.click(within(rowOf("Staff Platform Engineer")).getByRole("button", { name: msg("shared-hide") }));
     expect(await screen.findByRole("heading", { name: msg("picks-why-title") })).toBeVisible();
     expect(api.dismissJob).not.toHaveBeenCalled();
     expect(api.undismissJob).not.toHaveBeenCalled();
   });
 });
 
-describe("the Not for me list's edges", () => {
+describe("the hidden list's edges", () => {
   it("says, in the house empty box, that nothing is marked, with the way back to the picks", async () => {
     serve([]);
-    mount("/top-picks?show=not-for-me");
+    mount("/top-picks?show=hidden");
     const title = await screen.findByText(msg("picks-removed-empty-title"));
     const box = title.closest<HTMLElement>(".empty")!;
     expect(box).not.toBeNull();
@@ -316,18 +316,18 @@ describe("the Not for me list's edges", () => {
 
   it("says a filter emptied it, not that nothing is marked, and Reset all clears the filter on this list", async () => {
     serve([]);
-    mount("/top-picks?show=not-for-me&company=stripe");
+    mount("/top-picks?show=hidden&company=stripe");
     const title = await screen.findByText(msg("picks-empty-filtered-title"));
     expect(screen.queryByText(msg("picks-removed-empty-title"))).toBeNull();
     await userEvent.click(within(title.closest<HTMLElement>(".empty")!).getByRole("button", { name: msg("radar-reset") }));
     await waitFor(() => expect(lastRead().company ?? []).toEqual([]));
     expect(lastRead().dismissed_only).toBe(true);
-    expect(address).toMatch(/show=not-for-me/);
+    expect(address).toMatch(/show=hidden/);
   });
 
   it("says the search found nothing, not that nothing is marked", async () => {
     serve([]);
-    mount("/top-picks?show=not-for-me");
+    mount("/top-picks?show=hidden");
     await screen.findByText(msg("picks-removed-empty-title"));
     await userEvent.type(screen.getByRole("searchbox"), "ledger");
     expect(await screen.findByText(msg("picks-empty-search-title"))).toBeVisible();
@@ -335,7 +335,7 @@ describe("the Not for me list's edges", () => {
   });
 
   it("ends without the picks' end line, which is about the checks", async () => {
-    mount("/top-picks?show=not-for-me");
+    mount("/top-picks?show=hidden");
     await screen.findByText("Principal Engineer, Payments");
     expect(screen.queryByText(msg("picks-end-passed", { count: 6 }))).toBeNull();
     expect(document.querySelector(".board-list-end")).toBeNull();

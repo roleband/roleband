@@ -44,7 +44,7 @@ picks-end-passed = { $count ->
 }
 picks-end-passed-none = 本周没有略过任何{ -role }。
 
-## 显示“不适合我”：你移除的首选
+## 显示“已隐藏”：你隐藏的首选
 picks-removed-said = { $reason ->
     [pay_too_low] 你说薪资太低。
     [wrong_level] 你说级别不合适。
@@ -57,10 +57,10 @@ picks-removed-said = { $reason ->
 picks-removed-words = 你的原话：“{ $words }”。
 picks-removed-put-back = 恢复
 picks-removed-put-back-name = 恢复：{ $title }
-picks-removed-empty-title = 没有标记为“不适合我”的首选
-picks-removed-empty = 你标记为不适合我的首选会连同你的原因保留在这里，以防你改变主意。
+picks-removed-empty-title = 没有隐藏的首选
+picks-removed-empty = 你隐藏的首选会连同你的原因保留在这里，以防你改变主意。
 
-## 首选上的“不适合我”：提问
+## 隐藏首选：提问
 picks-why-title = 为什么不适合你？
 picks-why-role = { $title } · { $company }
 picks-why-pay = 薪资太低

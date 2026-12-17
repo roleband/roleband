@@ -1019,7 +1019,7 @@ async def test_velocity_states_the_employer_dated_share_of_each_age_sample(api_c
 @pytest.mark.asyncio
 async def test_each_header_chip_counts_the_board_view_it_opens(api_client, db_session, seeded):
     """The chips are links to Board views, so a chip and its list are one
-    number: `open_total` never counts roles marked Not for me, which the Board
+    number: `open_total` never counts hidden roles, which the Board
     hides. Marking one plain role, one of today's new roles and today's repost moves
     every chip with its list."""
     for key in ("g-senior", "s-senior", "o-repost"):

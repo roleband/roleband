@@ -13,7 +13,7 @@ import { ApplicationsScreen } from "./ApplicationsScreen";
  * Considering and none past it, in the board's order, each with its
  * posting's facts beside it; a move starts work on a role and takes it off
  * the List; its last cell keeps Compare and the star, which takes the role off
- * the pipeline, in reach, and a menu with every move, Not for me among them; a header sorts
+ * the pipeline, in reach, and a menu with every move, Hide among them; a header sorts
  * and the sort lives in the address; a header moves, by its menu or a drag,
  * and hides, and the layout stays; its filter is its own; and a postings
  * read that fails leaves the roles on screen. */
@@ -244,12 +244,12 @@ describe("moving from a row", () => {
     expect(rowOf(considering)).not.toBeNull();
   });
 
-  it("offers Not for me in its menu, and leaves taking the role off the pipeline to the star", async () => {
+  it("offers Hide in its menu, and leaves taking the role off the pipeline to the star", async () => {
     render(at());
     await loaded();
 
     const menu = await openMoves(considering);
-    expect(within(menu).getByRole("button", { name: msg("shared-not-for-me") })).toBeInTheDocument();
+    expect(within(menu).getByRole("button", { name: msg("shared-hide") })).toBeInTheDocument();
     expect(within(menu).queryByRole("button", { name: msg("applications-menu-remove") })).toBeNull();
   });
 });
@@ -419,7 +419,7 @@ describe("the List's columns", () => {
 describe("a row's actions", () => {
   const actionsOf = (card: ApplicationCard) => within(rowOf(card).querySelector<HTMLElement>(".app-list-actions")!);
 
-  it("keeps Compare and the star in reach, then the menu that holds every move, Not for me among them", async () => {
+  it("keeps Compare and the star in reach, then the menu that holds every move, Hide among them", async () => {
     render(at());
     await loaded();
     const names = actionsOf(considering).getAllByRole("button").map((button) => button.getAttribute("aria-label"));
@@ -440,27 +440,27 @@ describe("a row's actions", () => {
     await waitFor(() => expect(api.setFavorite).toHaveBeenLastCalledWith(1, true));
   });
 
-  it("marks Not for me and takes the role off the pipeline, and Undo takes back both", async () => {
+  it("hides the role and takes it off the pipeline, and Undo takes back both", async () => {
     render(at());
     await loaded();
 
-    await userEvent.click(within(await openMoves(considering)).getByRole("button", { name: msg("shared-not-for-me") }));
+    await userEvent.click(within(await openMoves(considering)).getByRole("button", { name: msg("shared-hide") }));
     expect(rowOf(considering)).toBeNull();
     await waitFor(() => expect(api.setFavorite).toHaveBeenCalledWith(1, false));
     expect(api.dismissJob).toHaveBeenCalledWith(1);
-    expect(await screen.findByText(msg("applications-list-not-for-me", { title: considering.title }))).toBeInTheDocument();
+    expect(await screen.findByText(msg("applications-list-hidden", { title: considering.title }))).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: msg("applications-move-undo") }));
     await waitFor(() => expect(api.setFavorite).toHaveBeenLastCalledWith(1, true));
     expect(api.undismissJob).toHaveBeenCalledWith(1);
   });
 
-  it("puts the role back, and says so, when its Not for me cannot finish", async () => {
+  it("puts the role back, and says so, when hiding it cannot finish", async () => {
     vi.mocked(api.setFavorite).mockRejectedValueOnce(new Error("offline"));
     render(at());
     await loaded();
 
-    await userEvent.click(within(await openMoves(considering)).getByRole("button", { name: msg("shared-not-for-me") }));
+    await userEvent.click(within(await openMoves(considering)).getByRole("button", { name: msg("shared-hide") }));
     expect(await screen.findByText(msg("applications-change-failed", { title: considering.title }))).toBeInTheDocument();
     await waitFor(() => expect(api.undismissJob).toHaveBeenCalledWith(1));
     await waitFor(() => expect(rowOf(considering)).not.toBeNull());
@@ -512,7 +512,7 @@ describe("keeping the keyboard's place in the List", () => {
     const [first, second] = rowOrder();
     const cardOf = (id: number) => [considering, waiting].find((card) => card.job_id === id)!;
 
-    await userEvent.click(within(await openMoves(cardOf(first))).getByRole("button", { name: msg("shared-not-for-me") }));
+    await userEvent.click(within(await openMoves(cardOf(first))).getByRole("button", { name: msg("shared-hide") }));
     await waitFor(() => expect(titleLink(cardOf(second))).toHaveFocus());
 
     await userEvent.click(within(await openMoves(cardOf(second))).getByRole("button", { name: "Researching" }));

@@ -15,13 +15,13 @@ import {
   profileSuggestionsDismissSuggestionAbout,
   profileSuggestionsInProgress,
   profileSuggestionsInferredFromYourRecentActivity,
-  profileSuggestionsMoreNotForMeWith,
+  profileSuggestionsMoreHiddenWithout,
   profileSuggestionsNoThanks,
   profileSuggestionsSuggestedAdjustments,
   profileSuggestionsTurnItOn,
   profileSuggestionsTurnOn,
   profileSuggestionsTurnedOnOnYourRadar,
-  profileSuggestionsYouMarkedThereNotFor,
+  profileSuggestionsYouHidThere,
   profileSuggestionsYouSavedThere,
   profileSuggestionsYourAimNamesIt,
 } from "../../copy/gen/profile";
@@ -38,16 +38,16 @@ import { domainName, sectorName } from "../../copy/vocab";
    resolved key). Rendered on the walk's Summary. */
 
 /* In the glossary's words (docs/copy.md): a role sent away is
-   marked not for me, never passed on; one being chased is in progress, never
+   hidden, never passed on; one being chased is in progress, never
    pursued. Settings › AI calls the intent statement "Your aim". */
 export function basisClauses(suggestion: ProfileSuggestion): string[] {
   const basis = suggestion.basis;
   const clauses: string[] = [];
   if (suggestion.kind === "world_off") {
     if (basis.dismissed_wrong_domain > 0) {
-      clauses.push(profileSuggestionsYouMarkedThereNotFor({ dismissed_wrong_domain: sharedCountRole({ count: basis.dismissed_wrong_domain }) }));
+      clauses.push(profileSuggestionsYouHidThere({ dismissed_wrong_domain: sharedCountRole({ count: basis.dismissed_wrong_domain }) }));
     }
-    if (basis.dismissed_other > 0) clauses.push(profileSuggestionsMoreNotForMeWith({ dismissed_other: basis.dismissed_other }));
+    if (basis.dismissed_other > 0) clauses.push(profileSuggestionsMoreHiddenWithout({ dismissed_other: basis.dismissed_other }));
   } else {
     if (basis.pursued > 0) clauses.push(profileSuggestionsInProgress({ pursued: sharedCountRole({ count: basis.pursued }) }));
     if (basis.favorited > 0) clauses.push(profileSuggestionsYouSavedThere({ favorited: basis.favorited }));

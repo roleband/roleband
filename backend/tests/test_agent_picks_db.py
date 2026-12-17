@@ -1397,7 +1397,7 @@ async def test_status_says_what_the_app_already_knows_and_what_waits(api_client,
 
 
 # --------------------------------------------------------------------------- #
-# Not for me on a pick, and putting it back
+# Hiding a pick, and putting it back
 # --------------------------------------------------------------------------- #
 
 
@@ -1407,7 +1407,7 @@ async def _picked(api_client, workspace) -> None:
     _data(*await _write(api_client, "POST", "/picks/runs/finish", {"run": run["run"], "outcome": "finished"}))
 
 
-async def test_not_for_me_on_a_pick_removes_it_keeps_the_reason_and_can_be_put_back(api_client, db_session, workspace):
+async def test_hiding_a_pick_removes_it_keeps_the_reason_and_can_be_put_back(api_client, db_session, workspace):
     jobs = workspace["jobs"]
     await _picked(api_client, workspace)
 
@@ -1549,7 +1549,7 @@ async def test_passed_over_reads_the_weeks_near_misses_passes_by_why_and_what_th
     # The underpaid role states a base under the floor: no assistant read it.
     assert (passed["ruled_out"], passed["ruled_out_by_rule"]) == (1, [{"rule": "Base under 200,000", "count": 1}])
 
-    # A near miss the person marked Not for me leaves the list.
+    # A near miss the person hid leaves the list.
     await api_client.put(f"/api/jobs/{jobs['principal']}/feedback", json={"verdict": "dismissed"})
     assert (await api_client.get("/api/picks/passed")).json()["near_misses"] == []
 
@@ -2179,7 +2179,7 @@ async def test_remove_deletes_the_cv_the_reading_and_the_brief_and_nothing_else(
         left_open = await session.get(PickRun, open_run["run"])
     assert (counts["pick_brief"], counts["candidate_document"]) == (0, 0)
     assert _data(*await _read(api_client, "/background"))["saved"] is False
-    # The person's saved role, their Not for me and the postings are untouched; that two roles were
+    # The person's saved role, the roles they hid and the postings are untouched; that two roles were
     # read is still on record.
     assert (counts["jobs"], counts["favorites"], counts["job_feedback"], counts["pick_verdict"], counts["pick_run"]) == (
         4, 1, 1, 2, 2,
@@ -2421,7 +2421,7 @@ async def test_removed_picks_read_newest_removal_first_not_newest_pick_first(api
     assert [row["id"] for row in removed["items"]] == [jobs["staff"], jobs["principal"]]
 
 
-async def test_picks_marked_not_for_me_list_with_the_assistants_reasons_and_the_persons_own(
+async def test_hidden_picks_list_with_the_assistants_reasons_and_the_persons_own(
     api_client, db_session, workspace,
 ):
     jobs = workspace["jobs"]
@@ -2432,7 +2432,7 @@ async def test_picks_marked_not_for_me_list_with_the_assistants_reasons_and_the_
     await api_client.put(f"/api/jobs/{jobs['principal']}/feedback", json={"verdict": "dismissed"})
     # A role the person dismissed that no assistant picked is not a removed pick.
     await api_client.put(f"/api/jobs/{jobs['lead']}/feedback", json={"verdict": "dismissed", "reason": "wrong_role"})
-    # Not for me carries no status: a removed pick whose posting closed stays listed.
+    # Hidden carries no status: a removed pick whose posting closed stays listed.
     async with _fresh(db_session) as session:
         await session.execute(update(Job).where(Job.id == jobs["principal"]).values(status="closed"))
         await session.commit()
@@ -2467,7 +2467,7 @@ async def test_picks_marked_not_for_me_list_with_the_assistants_reasons_and_the_
 
 
 async def test_a_role_top_picks_should_not_show_is_never_listed_as_a_pick(api_client, db_session, workspace):
-    """Not for me, a hidden company, a role outside the scope top picks reads,
+    """A hidden role, a hidden company, a role outside the scope top picks reads,
     and a closed posting: each leaves the list, as it leaves the Radar."""
     jobs = workspace["jobs"]
     await _judged(api_client, workspace)
@@ -2478,7 +2478,7 @@ async def test_a_role_top_picks_should_not_show_is_never_listed_as_a_pick(api_cl
     assert await listed() == {jobs["staff"], jobs["principal"]}
 
     await api_client.put(f"/api/jobs/{jobs['staff']}/feedback", json={"verdict": "dismissed", "reason": "company"})
-    assert await listed() == {jobs["principal"]}, "Not for me removes it here as on the Radar"
+    assert await listed() == {jobs["principal"]}, "Hiding removes it here as on the Radar"
     assert [row["id"] for row in (await _radar(api_client, top_picks=True, dismissed_only=True))["items"]] == [
         jobs["staff"]
     ]

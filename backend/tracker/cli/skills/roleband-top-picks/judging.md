@@ -128,17 +128,17 @@ Each item of `data.results` is `saved` or `refused`, with the code in
 
 `data.reactions` from `picks begin` says what the person did with earlier
 picks and near misses: each one's `reaction.kind` is `saved`, `pursued` or
-`not_for_me`.
+`not_for_me`, which is a role the person hid (Hide, on the eye icon).
 
 | They | You may |
 |---|---|
 | Saved or pursued a pick | Add it to `examples` as `wanted`; raise the weight of the pulls its reasons rest on |
-| Marked a pick Not for me | Add it to `examples` as `unwanted` with their reason; lower a pull, or add a pull or trade-off the reason reveals |
+| Hid a pick | Add it to `examples` as `unwanted` with their reason; lower a pull, or add a pull or trade-off the reason reveals |
 | Did so several times for the same reason | Add one entry to `proposed_rules`. Never add the rule itself |
 | Saved a near miss | Treat it as a missed pick; change the brief so it would now be picked |
 | Did nothing | Nothing |
 
-A Not for me carries why in `reaction.reason`: `pay_too_low`, `wrong_level`,
+A hidden pick carries why in `reaction.reason`: `pay_too_low`, `wrong_level`,
 `wrong_role`, `wrong_domain`, `company`, `wrong_place` or `other`, and the
 person's own words, when they wrote any, in `reaction.reason_text`. Their words
 outweigh the code.

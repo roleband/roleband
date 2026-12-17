@@ -11,7 +11,7 @@ import {
   compareUseCompareControllerCouldNotHide,
   compareUseCompareControllerCouldNotUnsave,
   compareUseCompareControllerCouldnTRestore,
-  compareUseCompareControllerNotForMe,
+  compareUseCompareControllerHidden,
   compareUseCompareControllerRemovedFromCompare,
   compareUseCompareControllerUndo,
 } from "../../copy/gen/compare";
@@ -19,9 +19,9 @@ import {
 /**
  * Compare's state: the selection turned into loaded roles, the two ways a
  * role leaves the comparison, and the two verbs a column head carries (Save,
- * Not for me). Every removal is undoable from its
+ * Hide). Every removal is undoable from its
  * toast — the selection is the user's work, so nothing here discards it
- * silently — and "Not for me" is undoable as a whole: the role comes back to
+ * silently — and Hide is undoable as a whole: the role comes back to
  * the radar AND to the comparison.
  */
 export function useCompareController() {
@@ -91,7 +91,7 @@ export function useCompareController() {
     [comparison, toast, saveRole],
   );
 
-  /** Not for me: the role leaves the radar and the comparison together, and
+  /** Hide: the role leaves the radar and the comparison together, and
    *  Undo brings it back to both. Two writes, one gesture, one way back. */
   const dismiss = useCallback(
     (job: Job) => {
@@ -116,7 +116,7 @@ export function useCompareController() {
         .then(() => {
           toast({
             key: "compare",
-            text: compareUseCompareControllerNotForMe({ title: String(job.title) }),
+            text: compareUseCompareControllerHidden({ title: String(job.title) }),
             action: { label: compareUseCompareControllerUndo(), onClick: undo },
           });
         })

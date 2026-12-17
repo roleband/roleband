@@ -104,6 +104,8 @@ jobs-sign-date-moved-inline = its date moved later while it stayed listed
 jobs-restore = Restore
 # kind=tooltip
 jobs-restore-title = Restore to your radar
+# kind=tooltip note="The eye icon on a role, beside the Restore tooltip it trades places with"
+jobs-hide-title = Hide from your radar
 # kind=aria note="aria-pressed carries whether the role is in compare"
 jobs-compare = Compare
 # kind=tooltip note="$key is the keyboard shortcut"
@@ -141,9 +143,9 @@ jobs-sort-by-descending = Sort by { $label }, descending
 
 ## Beacons in the margin (DismissBeacon.tsx, CompareBeacon.tsx)
 # kind=aria note="The way-back pill undoes the dismissal"
-jobs-dismissed-aria = Marked { $title } Not for me. Undo
+jobs-dismissed-aria = Hid { $title }. Undo
 # kind=status
-jobs-not-for-me-just-now = Not for me · just now
+jobs-hidden-just-now = Hidden · just now
 # kind=aria
 jobs-compare-beacon-aria = { $count } in compare. Compare { $count } roles
 # kind=aria

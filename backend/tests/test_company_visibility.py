@@ -72,7 +72,7 @@ def test_domain_filter_matches_worlds_and_unclassified():
 
 
 def test_dismissed_rows_hide_from_browse_and_stay_filterable_back():
-    # Default browse excludes dismissed rows ("not for me" is sticky), and
+    # Default browse excludes dismissed rows (hiding is sticky), and
     # a place set whose member is dismissed (the role's mark)...
     browse = _filter_sql({"status": "open"})
     assert "NOT (jobs.id IN (SELECT job_feedback.job_id" in browse

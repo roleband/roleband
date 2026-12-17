@@ -18,8 +18,10 @@ shared-count-company = { $count ->
 }
 # kind=label note="The companies a fresh install follows. Used inside sentences"
 shared-curated-list = curated list
-# kind=button note="The verb for sending a role away"
-shared-not-for-me = Not for me
+# kind=button note="The verb for taking a role off the radar, on the eye icon and in menus. Restore puts it back"
+shared-hide = Hide
+# kind=label note="What a hidden role is: Showing's option for the roles the person hid, whatever their posting's status, and the undo pill's name"
+shared-hidden = Hidden
 # kind=status note="A results count; $n is the styled number, $count selects the plural" same-as=shared-count-role
 shared-results-role = { $count ->
     [one] { $n } { -role(num: "one") }

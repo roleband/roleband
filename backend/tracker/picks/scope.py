@@ -19,7 +19,7 @@ places, the domains and the excluded ones. Work modes are its own: none
 stored reads as every work mode. The learned per-company exclusions are not
 copied; they are the person's lessons about a company and apply to both.
 
-Followed companies, hidden companies and Not for me stay shared. Collection
+Followed companies, hidden companies and hidden roles stay shared. Collection
 at followed companies can keep a posting for either scope
 (`workflows/collection.py`).
 

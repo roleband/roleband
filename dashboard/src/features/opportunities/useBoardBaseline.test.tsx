@@ -29,7 +29,7 @@ describe("Board baseline resource", () => {
 
   it.each([
     ["the Closed pile", { status: "closed", dismissed_only: false }],
-    ["the Not-for-me lens", { status: "", dismissed_only: true }],
+    ["Showing Hidden", { status: "", dismissed_only: true }],
   ])("measures nothing in %s with no narrowing filter: the list's own total is the population", async (_name, mode) => {
     const jobs = vi.spyOn(api, "jobs");
     const input = { ...props(), filters: { ...DEFAULT_FILTERS, ...mode }, list: { ...jobListFixture, total: 34 } };

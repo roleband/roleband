@@ -4,6 +4,7 @@ import {
   jobsCompareFull,
   jobsCompareFullCap,
   jobsCompareTitle,
+  jobsHideTitle,
   jobsLevelNotMappedTitle,
   jobsLevelNotStatedTitle,
   jobsLevelUnconfirmed,
@@ -37,7 +38,7 @@ import {
   jobsViewed,
   jobsWhyWorldTitle,
 } from "../../copy/gen/jobs";
-import { sharedBaseUnknown, sharedCountPosting, sharedNotForMe } from "../../copy/gen/shared";
+import { sharedBaseUnknown, sharedCountPosting, sharedHide } from "../../copy/gen/shared";
 import { useId, type ReactNode } from "react";
 import { Badge, Content, Icon } from "../../ui";
 import { Button } from "../../ui/Button";
@@ -108,11 +109,11 @@ export function JobCard({
   viewed?: boolean;
   onOpen: () => void;
   onToggleFav: () => void;
-  /* "Not for me" (or restore, when the row is already dismissed). Optional:
+  /* Hide (or Restore, when the row is already hidden). Optional:
      surfaces without a dismissal concept (Compare) simply omit it. */
   onDismiss?: () => void;
   /** One line under the facts, for what a lens has to say about THIS row
-   *  (the Not-for-me lens's exclusion offer). Clicks inside must stop
+   *  (the exclusion offer while Showing is Hidden). Clicks inside must stop
    *  propagation themselves; the row opens on click. */
   foot?: ReactNode;
   /** Lines under the whole row, across the role and its place: what a list
@@ -334,8 +335,8 @@ export function JobCard({
               e.stopPropagation();
               onDismiss();
             }}
-            aria-label={job.is_dismissed ? jobsRestore() : sharedNotForMe()}
-            title={job.is_dismissed ? jobsRestoreTitle() : sharedNotForMe()}
+            aria-label={job.is_dismissed ? jobsRestore() : sharedHide()}
+            title={job.is_dismissed ? jobsRestoreTitle() : jobsHideTitle()}
           >
             <Icon name={job.is_dismissed ? "refresh" : "eyeOff"} size={14} />
           </Button>

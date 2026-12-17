@@ -204,7 +204,7 @@ def _candidate_stmt(day: date, tracked: set[int], off_board: Sequence[str] = ())
       over.
     * tracked ids -- those already produced their own per-role notification;
       appearing in both channels would double-report one event.
-    * dismissed ("not for me") -- the user has already answered this question,
+    * dismissed (hidden) -- the user has already answered this question,
       and a digest that re-offers a rejected role is not learning from them.
 
     `in_scope` and `off_board` keep the digest honest against the Board: the

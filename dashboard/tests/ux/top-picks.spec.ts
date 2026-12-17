@@ -180,7 +180,7 @@ const lines = (page: Page) => page.evaluate(() => {
 
 /* The Radar and Top picks are one screen twice: the same title in the same
    place, then the toolbar, the filter column and the list, each on one line on
-   both, whatever Top picks shows (its picks, none, or those marked Not for me). */
+   both, whatever Top picks shows (its picks, none, or the hidden ones). */
 for (const width of [1440, 2000]) {
   test(`the Radar and Top picks draw their title and start their lists on one line at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 });
@@ -195,9 +195,9 @@ for (const width of [1440, 2000]) {
     await expect(page.locator(".job-row .pick-reasons").first()).toBeVisible();
     const picks = await lines(page);
 
-    await page.goto("/top-picks?show=not-for-me");
+    await page.goto("/top-picks?show=hidden");
     await expect(page.locator(".job-row").first()).toBeVisible();
-    const notForMe = await lines(page);
+    const hidden = await lines(page);
 
     await mockGet(page, "/api/jobs?**", (route) => route.fulfill({ json: picksList([]) }));
     await page.goto("/top-picks");
@@ -205,11 +205,11 @@ for (const width of [1440, 2000]) {
     const empty = await lines(page);
 
     expect(radar.title, "the Radar draws its title").not.toBeNull();
-    for (const [name, at] of [["Top picks", picks], ["Not for me", notForMe], ["Top picks, empty", empty]] as const) {
+    for (const [name, at] of [["Top picks", picks], ["Hidden", hidden], ["Top picks, empty", empty]] as const) {
       expect({ ...at, row: undefined }, name).toEqual({ ...radar, row: undefined });
     }
     expect(picks.row, "the first pick").toBe(radar.row);
-    expect(notForMe.row, "the first marked pick").toBe(radar.row);
+    expect(hidden.row, "the first hidden pick").toBe(radar.row);
   });
 }
 
@@ -459,7 +459,7 @@ test("a note that asks for an action stays above the list while the checks are a
   await expect(page.locator(".board-list-end")).toContainText(msg("picks-end-waiting", { count: 14 }));
 });
 
-/* Showing: the picks, or the picks the person marked Not for me, each with
+/* Showing: the picks, or the picks the person hid, each with
    the assistant's reasons, what the person said and the way back. */
 
 /** Showing, at the foot of the filter column. */
@@ -477,12 +477,12 @@ const said = (reason: string, words: string) =>
 const pageTop = (locator: Locator) => locator.evaluate((el) =>
   Math.round(el.getBoundingClientRect().top + document.querySelector(".main")!.scrollTop));
 
-test("Showing sits directly above Listed within; Not for me lists the removed picks with both voices, nothing above the list", async ({ page }) => {
+test("Showing sits directly above Listed within; Hidden lists the hidden picks with both voices, nothing above the list", async ({ page }) => {
   await installTopPicksRoutes(page);
   await page.goto("/top-picks");
   const firstRow = await pageTop(page.locator(".job-row").first());
   const group = await showing(page);
-  await expect(group.getByRole("button")).toHaveText([msg("shell-nav-top-picks"), msg("shared-not-for-me")]);
+  await expect(group.getByRole("button")).toHaveText([msg("shell-nav-top-picks"), msg("shared-hidden")]);
   const labels = await page.locator(".board-filters [role=group]").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")));
   expect(labels[labels.indexOf(msg("radar-filter-showing")) + 1], "the control after Showing is Listed within")
     .toBe(msg("radar-filter-listed-within"));
@@ -492,15 +492,15 @@ test("Showing sits directly above Listed within; Not for me lists the removed pi
     return pathname === "/api/facets" && searchParams.get("top_picks") === "true"
       && searchParams.get("dismissed_only") === "true" && searchParams.get("status") === "";
   });
-  await group.getByRole("button", { name: msg("shared-not-for-me") }).click();
+  await group.getByRole("button", { name: msg("shared-hidden") }).click();
   expect((await markedFacets).ok()).toBe(true);
-  await expect(page).toHaveURL(/\/top-picks\?show=not-for-me$/);
+  await expect(page).toHaveURL(/\/top-picks\?show=hidden$/);
   const row = page.locator(".job-row").filter({ hasText: "Principal Product Manager, Payments" });
   await expect(row.locator(".pick-reasons li")).toHaveCount(3);
   // The words' own full stop gives way to the sentence's.
   await expect(row.locator(".pick-said")).toHaveText(said("pay_too_low", "The base is under what I hold today"));
   await expect(page.locator(".results-count")).toHaveText(
-    new RegExp(`${msg("radar-count-not-for-me")}\\s*·\\s*${msg("radar-show-all")}$`),
+    new RegExp(`${msg("radar-count-hidden")}\\s*·\\s*${msg("radar-show-all")}$`),
   );
   await expect(page.locator(".board-list-end")).toHaveCount(0);
   // A different list in the same place: its first row starts where the picks' did.
@@ -511,7 +511,7 @@ test("Showing sits directly above Listed within; Not for me lists the removed pi
   await expect(page.locator(".job-row").first()).toContainText("Staff Product Manager, API");
 });
 
-test("Put it back clears Not for me, takes the row off the list and opens nothing", async ({ page }) => {
+test("Put it back unhides the pick, takes the row off the list and opens nothing", async ({ page }) => {
   await installTopPicksRoutes(page);
   const calls: { method: string; id: number }[] = [];
   await mockApi(page, ["PUT", "DELETE"], "/api/jobs/*/feedback", (route) => {
@@ -519,7 +519,7 @@ test("Put it back clears Not for me, takes the row off the list and opens nothin
     calls.push({ method: route.request().method(), id });
     return route.fulfill({ json: { job_id: id, is_dismissed: false, reason: null, company: "openai", department: null, team: null } });
   });
-  await page.goto("/top-picks?show=not-for-me");
+  await page.goto("/top-picks?show=hidden");
   const row = page.locator(".job-row").filter({ hasText: "Principal Product Manager, Payments" });
   // The link is the one way back here: the row carries no Restore, even under the pointer.
   await row.hover();
@@ -529,13 +529,13 @@ test("Put it back clears Not for me, takes the row off the list and opens nothin
   await page.keyboard.press("Enter");
   await expect(row).toHaveCount(0);
   expect(calls).toEqual([{ method: "DELETE", id: 701 }]);
-  await expect(page).toHaveURL(/\/top-picks\?show=not-for-me$/);
+  await expect(page).toHaveURL(/\/top-picks\?show=hidden$/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test("nothing marked Not for me: the house empty box says so, and Show all goes back to the picks", async ({ page }) => {
+test("nothing hidden: the house empty box says so, and Show all goes back to the picks", async ({ page }) => {
   await installTopPicksRoutes(page, { removed: picksList([]) });
-  await page.goto("/top-picks?show=not-for-me");
+  await page.goto("/top-picks?show=hidden");
   const box = page.locator(".empty");
   await expect(box).toContainText(msg("picks-removed-empty-title"));
   await expect(box).toContainText(msg("picks-removed-empty"));
@@ -555,7 +555,7 @@ for (const width of [1440, 2000]) {
     await installTopPicksRoutes(page, {
       removed: picksList([removedPickFixture({ title: LONG_TITLE, pick_reasons: reasons, dismiss_reason: "wrong_role", dismiss_reason_text: LONG_WORDS })]),
     });
-    await page.goto("/top-picks?show=not-for-me");
+    await page.goto("/top-picks?show=hidden");
     const row = page.locator(".job-row").first();
     await expect(row.locator(".pick-said")).toHaveText(said("wrong_role", LONG_WORDS));
 
@@ -594,10 +594,10 @@ test("a week with nothing passed over keeps the sentence where the link stands, 
 });
 
 for (const theme of ["light", "dark"] as const) {
-  test(`Not for me on Top picks: accessible contrast and names (${theme})`, async ({ page }) => {
+  test(`Hidden on Top picks: accessible contrast and names (${theme})`, async ({ page }) => {
     await installTopPicksRoutes(page);
     await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
-    await page.goto("/top-picks?show=not-for-me");
+    await page.goto("/top-picks?show=hidden");
     await expect(page.locator(".pick-said")).toBeVisible();
     const violations = (await new AxeBuilder({ page }).analyze()).violations
       .filter((v) => v.impact === "serious" || v.impact === "critical")

@@ -2,7 +2,7 @@
 
 The queue is never stored. It is the open, visible roles the top picks scope
 admits (`feed_filters`, read through `db/queries/jobs.apply_job_filters`: open,
-in the top picks scope, at a followed company, not marked Not for me, one row
+in the top picks scope, at a followed company, not hidden, one row
 per place set). The scope is the feed's own, apart from the Board's filters
 (`picks/scope.py`). The queue narrows that set by what only this mode knows:
 
@@ -110,7 +110,7 @@ def closed_cases(active_version: int, now: datetime) -> Select[Any]:
 
 def _newer_in_stack(filters: dict[str, Any]) -> ColumnElement[bool]:
     """Another posting of this one's duplicate stack that the feed admits is
-    newer. A newer posting the feed does not admit (marked Not for me, closed,
+    newer. A newer posting the feed does not admit (hidden, closed,
     outside the scope) never stands in for one it does."""
     on_board = apply_job_filters(select(Job.id), filters).correlate(None)
     return exists().where(

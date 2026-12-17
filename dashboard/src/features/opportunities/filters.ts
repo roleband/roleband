@@ -2,9 +2,9 @@ import {
   radarModeClosed,
   radarModeOpen,
 } from "../../copy/gen/radar";
-import { sharedNotForMe } from "../../copy/gen/shared";
+import { sharedHidden } from "../../copy/gen/shared";
 import { DEFAULT_FILTERS, type Filters } from "../../api";
-import { amount, oneOf, slugs, type Decoder, type MemoryShape } from "../../hooks/filterMemory";
+import { amount, flag, oneOf, slugs, type Decoder, type MemoryShape } from "../../hooks/filterMemory";
 
 /** A band slug a stored filter may still hold (`junior`), read as the band
  *  that covers it. The server folds `?level_band=junior` the same way. Kept
@@ -25,13 +25,13 @@ export type BoardMode = (typeof BOARD_MODES)[number];
  * concrete reason: the side bar's Radar entry is a LINK to `/`, and a link
  * can only put the board back in its default view if the departure from that
  * view is in the URL to begin with. `open` is the fallback, so the default
- * board keeps a clean address. A role you send away is "Not for me" on the
- * button, in the beacon and here (docs/copy.md); the API's own name for it is
- * `dismissed_only`. */
+ * board keeps a clean address. A role you take off the radar is hidden: Hide
+ * on the button, Hidden in Showing, in the beacon and here (docs/copy.md); the
+ * API's own name for it is `dismissed_only`. */
 export const MODE_PARAM: Record<BoardMode, string> = {
   open: "open",
   closed: "closed",
-  dismissed: "not-for-me",
+  dismissed: "hidden",
 };
 
 export function modeFromParam(param: string): BoardMode {
@@ -84,10 +84,7 @@ export const FILTER_FIELDS = {
   repost_today_only: { kind: "externalLens", lens: "repostsOnly" },
   favorites_only: { kind: "transport" },
   dismissed_only: { kind: "queryContext", mode: true },
-  /* The API still narrows by a stated pay band (the CLI and the assistant
-     ask for it); the register offers no control for it, so the board never
-     remembers it or counts it, and Reset all puts it back to off. */
-  discloses_pay: { kind: "transport", reset: true },
+  discloses_pay: { kind: "railFilter" },
   viewed: { kind: "railFilter" },
   ids: { kind: "transport" },
   /* Which list, like the mode for the baseline: "3 of 4 top picks" counts
@@ -149,7 +146,7 @@ export function countActiveFilters(filters: Filters, lenses: BoardLenses): numbe
  */
 const SITUATIONAL: (keyof Filters)[] = [
   "posted_within_days", "family", "track",
-  "base_min", "base_max", "workplace_type", "domain",
+  "discloses_pay", "base_min", "base_max", "workplace_type", "domain",
 ];
 
 export function countSituationalFilters(filters: Filters): number {
@@ -220,9 +217,6 @@ export const TOP_PICKS_MEMORY_SCOPE = "top-picks";
  *     the wire, and storing a projection is how two writers start.
  *   - **paging and transport** (`offset`, `limit`, `include_related`, `ids`,
  *     `favorites_only`). A page number belongs to the list it was counted on.
- *   - **`discloses_pay`**. The register has no control for it, and a
- *     remembered value nobody can see or switch off would narrow the list in
- *     silence.
  */
 export const BOARD_MEMORY_SHAPE: MemoryShape<Filters> = {
   company: slugs,
@@ -235,6 +229,7 @@ export const BOARD_MEMORY_SHAPE: MemoryShape<Filters> = {
   base_min: amount,
   base_max: amount,
   posted_within_days: amount,
+  discloses_pay: flag,
   viewed: oneOf(["", "unread", "read"] as const),
 };
 
@@ -257,13 +252,13 @@ export function baselineKey(filters: Filters): string {
 /* ---- the mode: which population, not how it is narrowed --------
  *
  * Open is the board's DEFAULT view and the side bar's Radar entry is the way
- * back to it. Closed and Not-for-me are somewhere a
+ * back to it. Closed and Hidden are somewhere a
  * reader goes on purpose, rarely, so they live at the head of
  * `More filters` rather than in a strip above every list.
  *
- * Not-for-me carries no status: a role the reader marked is theirs whatever
+ * Hidden carries no status: a role the reader hid is theirs whatever
  * the market did with the posting, so `status` is cleared rather than pinned
- * to open; otherwise a role marked in June leaves the pile the night its
+ * to open; otherwise a role hidden in June leaves the pile the night its
  * posting closes, which is the one place it has to stay.
  */
 export const MODE_FILTERS: Record<BoardMode, Pick<Filters, "status" | "dismissed_only">> = {
@@ -275,10 +270,10 @@ export const MODE_FILTERS: Record<BoardMode, Pick<Filters, "status" | "dismissed
 export const MODE_LABEL: Record<BoardMode, string> = {
   get open() { return radarModeOpen(); },
   get closed() { return radarModeClosed(); },
-  get dismissed() { return sharedNotForMe(); },
+  get dismissed() { return sharedHidden(); },
 };
 
-/** The bin wins over the market: a role you marked is in the Not-for-me tab
+/** The bin wins over the market: a role you hid is in Hidden
  *  whatever its status, which is what makes the three modes a partition the
  *  user can reason about. */
 export function boardMode(filters: Pick<Filters, "status" | "dismissed_only">): BoardMode {

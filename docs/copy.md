@@ -20,7 +20,7 @@ operations it calls answer in English (section 5).
 The reader is someone looking for their next role, at any level, and not technical
 about this product: they never need to know what a scraper or a sync is. They
 already have words for what it does (*role*, *posting*, *saved*, *applied*,
-*level*, *not for me*). RoleBand uses their words and never makes them learn ours.
+*level*, *hidden*). RoleBand uses their words and never makes them learn ours.
 
 ### The eight rules
 
@@ -34,7 +34,7 @@ already have words for what it does (*role*, *posting*, *saved*, *applied*,
    level.
 3. **The frame names it; the parts don't.** The page title, section heading or
    card names the object once. Controls inside it are bare verbs (*Save*,
-   *Compare*, *Not for me*), because the noun is already on screen.
+   *Compare*, *Hide*), because the noun is already on screen.
 4. **The second mention is a pointer, not a noun:** *this role*, *it*, *both*.
    Never *this position* or *this opportunity*.
 5. **Two of the same thing are told apart by their own facts, never by a label.**
@@ -82,13 +82,13 @@ radar looks for**.
 | **Total compensation**; *TC*, *Est. TC* in a column, row or chip | pay, total pay, comp, package | Base salary, bonus and equity for a year. *TC* never stands in a heading or a sentence, and always carries its full words for hover and screen readers |
 | **Base salary**; *Base*, *Est. base* in a column, row or chip | base pay | |
 | **Equity** | stock (for a grant) | *Stock* means the share price |
-| **Posted range** | pay band, published band, disclosed band, stated pay | What an employer writes in a posting, named with its basis where known (*posted base range*). An employer *posts a range*; *Pay transparency* stays, as the legal term |
+| **Posted range** | pay band, published band, disclosed band, stated pay | What an employer writes in a posting, named with its basis where known (*posted base range*). An employer *posts a range*; *Pay transparency* stays, as the legal term. The Radar's switch for roles whose posting states a base salary is **Salary disclosed**: one figure counts, so it never says *range* |
 | **Comp band** | estimated pay, pay by level | A company's compensation at one level. A comp band is never a range, and a posted range is never a band |
 | **Compensation** | pay | The topic as a whole: the Insights tab, a panel heading |
 | **Minimum base** | pay floor | The yearly base salary a person sets as their lowest |
 | **level** | seniority, band, career stage, tier | *Band* is a comp band only; the Strong to Weak fit groups are *fit grades* |
 | **Career track**, **Discipline**, **World** | role kind, work style, role family, job family, position type | The settings for what your radar looks for |
-| **Save** / **Not for me** / **Restore** | favorite, bookmark, dismiss, hide, reject | *Dismiss* is for notifications only |
+| **Save**; **Hide** / **Hidden** / **Restore** | favorite, bookmark, not for me, dismiss, reject | A hidden role is off the radar until restored, as a hidden company is. The eye icon is *Hide*, its hover *Hide from your radar*. *Dismiss* is for notifications only |
 | **Follow** (a company) | track, enable, activate | *Followed companies*, *Following* |
 | **Scan** | sync, refresh, fetch, scrape, check | *Scan now*, *Scanned 3h ago*. *Check* means verification |
 | **Best fit** (ranking) | best match, relevance, score, matching | *Match* means a search or filter hit, nothing else. The model behind Best fit is the *ranking model* |

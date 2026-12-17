@@ -9,6 +9,8 @@ import {
   radarFilterAny,
   radarFilterCompanyAria,
   radarFilterDays,
+  radarFilterDisclosesPay,
+  radarFilterDisclosesPayHint,
   radarFilterDisciplineAria,
   radarFilterLevelAria,
   radarFilterListedWithin,
@@ -44,7 +46,7 @@ import {
   BOARD_MEMORY_SCOPE, BOARD_MODES, MODE_LABEL, countSituationalFilters, type BoardMode,
 } from "./filters";
 import { domainName, roleName, trackName } from "../../copy/vocab";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 /** How long a typed pay bound settles before it is asked for: the header
  *  search box's pause, so "250000" is one request, not six. */
@@ -126,12 +128,13 @@ export function BoardFilters({
   mode: BoardMode;
   onModeChange: (mode: BoardMode) => void;
   /** The positions of Showing, in order, each with its name: the Radar's
-   *  three populations by default. Top picks offers its picks and the picks
-   *  marked Not for me. */
+   *  three populations by default. Top picks offers its picks and the hidden
+   *  picks. */
   modes?: readonly { value: BoardMode; label: string }[];
   /** Where the register remembers which groups were left open. */
   memoryScope?: string;
 }) {
+  const disclosesPayHintId = useId();
   if (facetsError) {
     return (
       <div className="board-filters">
@@ -237,10 +240,10 @@ export function BoardFilters({
       {/* The reader's OWN mark leads the register: the first thing someone
           hunting for the role they have not opened yet wants gone is every
           role they have. A SWITCH: this is one boolean, and a four-way
-          All / Unread / Read / Not for me would ask the reader to decide a
+          All / Unread / Read / Hidden would ask the reader to decide a
           non-choice in the loudest control the column has, resting on its
           default. "Read only" is history rather than a hunt (the API keeps
-          `viewed=read`), and "Not for me" is a POPULATION rather than a
+          `viewed=read`), and Hidden is a POPULATION rather than a
           lens. */}
       <div className="board-unread">
         <Switch
@@ -305,7 +308,7 @@ export function BoardFilters({
             below them narrows the roles by what they are. Open roles is the
             board: its count is the toolbar's, and the side bar's Radar entry
             leads back.
-            Closed and Not-for-me are somewhere a reader goes on purpose,
+            Closed and Hidden are somewhere a reader goes on purpose,
             rarely, so a strip above every list would be three permanent
             controls for a decision almost nobody is making.
             Exclusive by construction: one segmented control, a position per
@@ -363,6 +366,24 @@ export function BoardFilters({
             meet the same control in two places. Both are situational and
             both count on the door; they are ONE filter in `Filters · N`
             (`group: "comp"`). */}
+        <div className="filter-group">
+          {/* One boolean, on the app's one boolean control, never an
+              "Any / Salary disclosed" pair wearing a 36px segmented control.
+              It leads the pay filters: it says whose figure Base from and
+              Base up to read, the employer's or the estimate. */}
+          <Switch
+            checked={filters.discloses_pay}
+            onChange={(on) => update({ discloses_pay: on, offset: 0 })}
+            title={radarFilterDisclosesPayHint()}
+            describedBy={disclosesPayHintId}
+          >
+            <span>{radarFilterDisclosesPay()}</span>
+          </Switch>
+          {/* The hover reaches a pointer only: the same sentence describes the
+              switch to a screen reader. */}
+          <span id={disclosesPayHintId} className="sr-only">{radarFilterDisclosesPayHint()}</span>
+        </div>
+
         <FilterGroup title={<Abbr short={radarFilterPayFrom()} full={radarFilterPayFromFull()} />}>
           <div className="range-row">
             <PayBound

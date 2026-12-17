@@ -199,7 +199,7 @@ it("compresses the facts the roles agree on into one Same cell, and a run into o
   expect(screen.getByRole("button", { name: msg("compare-screen-show-or-hide-matching-fields", { fields: "open", count: 7 }) })).toHaveAttribute("aria-expanded", "true");
 });
 
-it("carries the row's verbs on each column: Save writes the star, Not for me hides and leaves", async () => {
+it("carries the row's verbs on each column: Save writes the star, Hide hides and leaves", async () => {
   renderThree();
   await screen.findByText(/First only/);
   vi.mocked(api.setFavorite).mockResolvedValue({ job_id: 2, is_favorite: true } as never);
@@ -211,7 +211,7 @@ it("carries the row's verbs on each column: Save writes the star, Not for me hid
   await user.click(stars[1]);
   expect(api.setFavorite).toHaveBeenCalledWith(2, true);
 
-  await user.click(screen.getByRole("button", { name: "Not for me: Director, Payments" }));
+  await user.click(screen.getByRole("button", { name: "Hide Director, Payments" }));
   expect(api.dismissJob).toHaveBeenCalledWith(3);
   expect(verbs.toggleCompare).toHaveBeenCalledWith(3);
 });
@@ -308,7 +308,7 @@ it("an Undo that fails takes the role back out of the comparison and offers Undo
   toasts.toast.mockClear();
   const user = userEvent.setup();
 
-  await user.click(screen.getByRole("button", { name: "Not for me: Director, Payments" }));
+  await user.click(screen.getByRole("button", { name: "Hide Director, Payments" }));
   const raised = () => toasts.toast.mock.calls.map(([t]) => t as Raised);
   const hidden = raised().find((t) => t.action?.label === "Undo")!;
   verbs.toggleCompare.mockClear();

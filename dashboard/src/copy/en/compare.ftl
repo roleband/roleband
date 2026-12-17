@@ -44,10 +44,10 @@ compare-screen-back-aria = Back
 compare-screen-comparison = Comparison
 # kind=heading wording=as-is
 compare-screen-pick-at-least-two = Pick at least two
-# kind=label wording=as-is
-compare-screen-not-for-me = Not for me: { $title }
-# kind=heading
-compare-screen-not-for-me-hide-this = Not for me
+# kind=aria
+compare-screen-hide = Hide { $title }
+# kind=tooltip
+compare-screen-hide-title = Hide from your radar
 # kind=label
 compare-screen-remove-from-comparison = Remove { $title }
 # kind=heading
@@ -112,8 +112,8 @@ compare-use-compare-controller-could-not-unsave = { $direction ->
 # kind=label wording=as-is
 compare-use-compare-controller-couldn-t-restore = Couldn't restore { $title }
 # kind=toast
-compare-use-compare-controller-not-for-me = Not for me · { $title }
+compare-use-compare-controller-hidden = Hidden · { $title }
 # kind=toast
-compare-use-compare-controller-could-not-hide = Couldn't mark { $title } Not for me
+compare-use-compare-controller-could-not-hide = Couldn't hide { $title }
 
 ## features/compare/CompareScreen.tsx

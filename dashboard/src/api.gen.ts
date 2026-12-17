@@ -2701,7 +2701,7 @@ export interface paths {
         get?: never;
         /**
          * Set Feedback
-         * @description Record "not for me". Upserts — one verdict per job.
+         * @description Record that the person hid a role. Upserts — one verdict per job.
          *
          *     Deliberately does NOT touch `in_scope`: that column is a projection of the
          *     saved scope axes and is recomputed wholesale on every scope save, which
@@ -3616,8 +3616,8 @@ export interface paths {
          * @description Delete the stored CV, every reading of it and the brief, clear what past
          *     verdicts say, drop the scope top picks read, and with them everything that
          *     repeats any of it: the receipts of those writes and their rows on the
-         *     Activity screen. The mode returns to never set up. Saved roles, Not for me
-         *     marks and the Board stay.
+         *     Activity screen. The mode returns to never set up. Saved roles, hidden
+         *     roles and the Board stay.
          */
         delete: operations["remove_picks_setup_api_picks_setup_delete"];
         options?: never;
@@ -22299,7 +22299,7 @@ export interface operations {
     picks_list_api_agent_v1_picks_get: {
         parameters: {
             query?: {
-                /** @description picks, near_misses, passed, or removed (picks the person marked Not for me, with why). */
+                /** @description picks, near_misses, passed, or removed (picks the person hid, with why). */
                 view?: "picks" | "near_misses" | "passed" | "removed";
                 /** @description How far back near misses and passes go. */
                 days?: number;

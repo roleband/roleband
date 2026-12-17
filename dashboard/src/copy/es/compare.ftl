@@ -27,8 +27,8 @@ compare-screen-comparing = { $capacity ->
 compare-screen-back-aria = Atrás
 compare-screen-comparison = Comparación
 compare-screen-pick-at-least-two = Elige al menos dos
-compare-screen-not-for-me = No es para mí: { $title }
-compare-screen-not-for-me-hide-this = No es para mí
+compare-screen-hide = Ocultar { $title }
+compare-screen-hide-title = Ocultar de tu radar
 compare-screen-remove-from-comparison = Quitar { $title }
 compare-screen-remove = Quitar
 compare-screen-show-or-hide-matching-fields = { $fields ->
@@ -71,8 +71,8 @@ compare-attributes-reposts = Republicaciones
 compare-use-compare-controller-removed-from-compare = Quitado de la comparación: { $title }
 compare-use-compare-controller-undo = Deshacer
 compare-use-compare-controller-couldn-t-restore = No se pudo restaurar { $title }
-compare-use-compare-controller-not-for-me = No es para mí · { $title }
-compare-use-compare-controller-could-not-hide = No se pudo marcar { $title } como No es para mí
+compare-use-compare-controller-hidden = Oculto · { $title }
+compare-use-compare-controller-could-not-hide = No se pudo ocultar { $title }
 
 ## Añadir un puesto desde la comparación.
 compare-screen-add-another = Añadir otro

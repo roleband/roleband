@@ -13,7 +13,8 @@ retired: ["work style", "role kind", "career stage", "position type", "role fami
   "twin openings", "same opening", "fetch the latest", "default pack", "starter set",
   "recommended set", "default list", "featured companies",
   "matching model", "pay band", "published band", "disclosed band", "salary band",
-  "stated pay", "total pay", "total package", "estimated pay", "est. pay", "pay floor"]
+  "stated pay", "total pay", "total package", "estimated pay", "est. pay", "pay floor",
+  "not for me"]
 
 # Each term's Never list. Checked in the catalog; the
 # literals not yet migrated are held to `banned` and `retired`.
