@@ -26,6 +26,15 @@ which `--check` asserts):
   `title` becomes `Internal job title`. The originals are never written, not
   even as unreferenced table entries.
 
+  Then email addresses, in every format, read as text: an address outside
+  the reserved example domains becomes `contact@example.com`, its `@` kept in
+  the form it was written (`@`, `%40`, `\\u0040`, `&#64;`, ...) so a URL, an
+  escaped string or an entity stays valid. A flat JSON object whose `email`
+  is an address, at any level of string escaping, is a person: its email
+  becomes `person@example.com` and its name fields `Given`, `Family` or
+  `Given Family`. An object typed as anything but a `Person` (a JSON-LD
+  `Organization` naming its inbox) keeps its names.
+
 A reduced page is checked before it is written: its decoded route data must
 equal the capture's except for the scrubbed person fields, so a reduction that
 lost or changed anything the adapter reads refuses to write.
@@ -66,9 +75,82 @@ _PERSON_ID = "00000000-0000-4000-8000-{:012d}"
 
 
 def scrub_text(text: str) -> str:
-    """The pass every fixture takes: analytics container ids and CSRF values."""
+    """The pass every fixture takes: analytics ids, CSRF values, people and emails."""
     text = _GTM.sub(GTM_PLACEHOLDER, text)
-    return _CSRF.sub(lambda m: f"{m.group(1)}{ZERO_UUID}{m.group(2)}", text)
+    text = _CSRF.sub(lambda m: f"{m.group(1)}{ZERO_UUID}{m.group(2)}", text)
+    text = _FLAT_OBJECT.sub(_scrub_record, text)
+    return _EMAIL.sub(_scrub_email, text)
+
+
+# --------------------------------------------------------------------------- #
+# Emails and the records that carry them
+# --------------------------------------------------------------------------- #
+
+# An `@` as a page, a URL, a JSON string or an HTML entity writes it.
+_AT = r"(?:@|%40|\\u0040|&\#0*64;|&\#x0*40;|&commat;)"
+_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
+# The local part starts right after an escape (a `%XX` byte, a JSON `\u`
+# escape, `\n`) or at a character no address holds, so an escape's own hex
+# digits or letter are never taken for the start of a name.
+_EMAIL = re.compile(
+    r"(?:(?<=%[0-9A-Fa-f]{2})|(?<=\\u[0-9A-Fa-f]{4})|(?<=\\[nrtbf])|(?<![A-Za-z0-9._%+\\-]))"
+    r"(?P<local>[A-Za-z0-9._+-]+)(?P<at>" + _AT + r")"
+    r"(?P<domain>" + _LABEL + r"(?:\." + _LABEL + r")*\.[A-Za-z]{2,63})(?![A-Za-z0-9-])",
+    re.I,
+)
+_RESERVED_DOMAIN = re.compile(r"(?:[a-z0-9-]+\.)*(?:example\.(?:com|org|net)|example|invalid|test)", re.I)
+CONTACT_EMAIL = "contact@example.com"
+PERSON_EMAIL = PERSON_NAMES["email"]
+
+
+def is_reserved_domain(domain: str) -> bool:
+    """A domain set aside for examples (RFC 2606), which no one's mail reaches."""
+    return _RESERVED_DOMAIN.fullmatch(domain) is not None
+
+
+def _scrub_email(m: re.Match[str]) -> str:
+    if is_reserved_domain(m["domain"]):
+        return m[0]
+    local, domain = CONTACT_EMAIL.split("@")
+    return f"{local}{m['at']}{domain}"
+
+
+# A quote at any level of string escaping (`"`, `\"`, `\\\"`) or as an entity.
+_QUOTE = r'(?P<q>\\*"|&quot;|&\#0*34;)'
+_FLAT_OBJECT = re.compile(r"\{[^{}]*\}")
+
+
+def _field(keys: str) -> re.Pattern[str]:
+    """A string field named by `keys`, quoted alike on key and value."""
+    return re.compile(
+        _QUOTE + r"(?P<key>" + keys + r")(?P=q)(?P<sep>\s*:\s*)(?P=q)(?P<value>(?:(?!(?P=q)).)*)(?P=q)"
+    )
+
+
+_EMAIL_FIELD = _field("email")
+_TYPE_FIELD = _field("@type")
+_NAME_FIELD = _field("name|fullName|displayName|firstName|lastName")
+RECORD_NAMES = {
+    "name": "Given Family", "fullName": "Given Family", "displayName": "Given Family",
+    "firstName": PERSON_NAMES["firstName"], "lastName": PERSON_NAMES["lastName"],
+}
+
+
+def _scrub_record(m: re.Match[str]) -> str:
+    record = m[0]
+    email = _EMAIL_FIELD.search(record)
+    if email is None or _EMAIL.search(email["value"]) is None:
+        return record
+    kind = _TYPE_FIELD.search(record)
+    if kind is not None and kind["value"] != "Person":
+        return record
+
+    def replace(field: re.Match[str], value: str) -> str:
+        q = field["q"]
+        return f"{q}{field['key']}{q}{field['sep']}{q}{value}{q}"
+
+    record = _EMAIL_FIELD.sub(lambda f: replace(f, PERSON_EMAIL), record)
+    return _NAME_FIELD.sub(lambda f: replace(f, RECORD_NAMES[f["key"]]), record)
 
 
 # --------------------------------------------------------------------------- #
@@ -316,7 +398,7 @@ def main(argv: list[str] | None = None) -> int:
         if after != before:
             changed.append((path.relative_to(FIXTURES).as_posix(), len(before.encode()), len(after.encode())))
             if not args.check:
-                path.write_text(after, encoding="utf-8")
+                path.write_text(after, encoding="utf-8", newline="\n")
     for name, old, new in changed:
         print(f"{'would change' if args.check else 'wrote'} {name}: {old:,} -> {new:,} bytes")
     if not changed:
