@@ -698,7 +698,7 @@ async function openLongPosting(page: Page, size: { width: number; height: number
   await page.goto("/company/apple/job/303");
   const panel = detail(page);
   await expect(panel.getByRole("heading", { name: "Responsibilities" })).toBeVisible();
-  await expect(panel.locator(".similar-row")).toHaveCount(6);
+  await expect(panel.locator(".similar-row")).toHaveCount(4);
   const tabs = panel.locator(".jd-tabs");
   await expect(tabs).toHaveCount(inPipeline ? 1 : 0);
   return {
@@ -2760,7 +2760,7 @@ test("More like this folds to its heading, and the next posting opens folded", a
   await again.click();
   await expect(again).toHaveAttribute("aria-expanded", "true");
   await expect(panel.locator(".similar-row").first()).toBeVisible();
-  await expect(panel.locator(".similar-row")).toHaveCount(6);
+  await expect(panel.locator(".similar-row")).toHaveCount(4);
 });
 
 /* More like this is for choosing where to go next: open at the top of a
@@ -3242,12 +3242,12 @@ test("reached by a direct link, the detail is the page, not a dialog", async ({ 
   await expect(page.locator("body")).not.toHaveCSS("overflow", "hidden");
 });
 
-/* Similar positions: two categories, three rows each, visibly two blocks.
+/* Similar positions: two categories, two rows each, visibly two blocks.
    More rows, at body size under small labels, read as one wall. Each
    category's caption is quieter than the section's kicker above it. The
    source is answered with FIVE per scope on purpose: the cap must hold on
    the page even when the request's `limit` is ignored. */
-test("similar positions show at most three per category, fetched as three, and the categories are set apart", async ({ page }) => {
+test("similar positions show at most two per category, fetched as two, and the categories are set apart", async ({ page }) => {
   const similar = (scope: string) =>
     Array.from({ length: 5 }, (_, i) => ({
       ...jobFixture,
@@ -3269,17 +3269,17 @@ test("similar positions show at most three per category, fetched as three, and t
   await expect(groups).toHaveCount(2);
   await expect(groups.nth(0)).toContainText("Other companies");
   await expect(groups.nth(1)).toContainText("Same company · OpenAI");
-  await expect(groups.nth(0).locator(".similar-row")).toHaveCount(3);
-  await expect(groups.nth(1).locator(".similar-row")).toHaveCount(3);
-  await expect(panel.getByText("Other similar role 4")).toHaveCount(0);
-  await expect(panel.getByText("Same similar role 4")).toHaveCount(0);
+  await expect(groups.nth(0).locator(".similar-row")).toHaveCount(2);
+  await expect(groups.nth(1).locator(".similar-row")).toHaveCount(2);
+  await expect(panel.getByText("Other similar role 3")).toHaveCount(0);
+  await expect(panel.getByText("Same similar role 3")).toHaveCount(0);
 
-  // Fetched as three, per scope: nothing is requested only to be hidden.
+  // Fetched as two, per scope: nothing is requested only to be hidden.
   // (The COUNT of requests is not asserted: dev StrictMode doubles every
   // mount, so the same pair is issued more than once there.)
   expect(requested.length).toBeGreaterThanOrEqual(2);
-  for (const scope of ["within", "cross"]) expect(requested).toContain(`?scope=${scope}&limit=3`);
-  for (const query of requested) expect(query).toMatch(/(\?|&)limit=3(&|$)/);
+  for (const scope of ["within", "cross"]) expect(requested).toContain(`?scope=${scope}&limit=2`);
+  for (const query of requested) expect(query).toMatch(/(\?|&)limit=2(&|$)/);
 
   // Set apart on the page, not only in the DOM: the second category opens
   // with a hairline (the first stands under the section's own), and a

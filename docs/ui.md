@@ -1574,9 +1574,14 @@ the way, offered at the end of the read and by the Workspace's step.
   no scroll of its own. Rows of a column taller than the window come into
   view at the end of the page. Its More like this section folds to its
   heading, a choice this browser keeps for every posting (`similarFold.ts`).
-  It also folds by itself with the scroll as the column travels to its stop
-  line, and is shut by the time the column is held, before the pay copy
-  grows; back at the top it opens again. Opened while reading, it stays open
+  It also folds by itself with the scroll: it stays open while the column
+  travels to its stop line, so rows below the window's edge rise into view,
+  and folds once the column is held, over the same scroll as the pay copy
+  grows, so the column is never taller than the taller of its heights at the
+  top and while reading. A
+  pay panel that starts leaving before the column is held waits for it; with
+  no pay it folds over 170 px from the stop line. Back at the top it opens
+  again. It lists at most two roles per category. Opened while reading, it stays open
   for that posting, and none of this changes the kept choice; under reduced
   motion it shuts in one step halfway along. It never folds where the folded
   page would no longer scroll past the fold's end, since that would move the
@@ -1875,7 +1880,7 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | Pay split bar: hatch strength, gaps, forced colours; the split label's help mark | `pay-split-bar.spec.ts` |
 | Visible primaries counted | `job-detail.spec.ts`, `profile.spec.ts` |
 | The posting's side column stays in view with no scroll of its own and keeps its first rows, folds More like this, and follows the description in one column; the pay panel's small copy grows with the scroll; a section's heading sticks; the bar carries the role; a posting opened from a list has no way to step to another row; the posting ends on two numbered next steps, Tailor your CV then Apply, which save the role first and leave once it is applied; Tailor CV hands over one sentence in the copy control, offers to connect an assistant when none is set up, and offers both when the engine cannot say; the Tailor your CV step opens the hand-off at the step, and the CV under Pipeline, beside the cover letter's page, is added, opened, downloaded and discarded after a question; an application sent twice keeps each send's CV and letter, a replaced draft leaves what went alone, and the first send's files open read only under Sent before; the bar's actions end on the text's right edge on a wide window; the next posting turns in place, in one cover, with no loading line | `job-detail.spec.ts` |
-| On a short, a column-tall and a long text, from the Radar and the Pipeline, with motion on and under reduced motion, the side column folds More like this with the scroll, holds at its stop line, shows the pay copy whole whenever it shows, and a short page reaches the end of the pay hand-over | `job-detail-scroll.spec.ts` |
+| On a short, a column-tall and a long text, from the Radar and the Pipeline, with motion on and under reduced motion, the side column folds More like this with the scroll once it is held, after every row has been seen whole, holds at its stop line, shows the pay copy whole whenever it shows, and a short page reaches the end of the pay hand-over | `job-detail-scroll.spec.ts` |
 | A posting steps by its box's width alone: frame, columns and type together, the text across its column, the bar, menus and pop-ups at their size, nothing zoomed | `job-detail-steps.spec.ts` |
 | A posting that opened with no text reads it once and says so under a running line, offers the posting when the site is slow and Try again when the read failed, and asks nothing when nothing can read it; text that came in leaves its held headings' ground on the page's own pixels | `job-detail.spec.ts`, `features/job-detail/postingText.test.tsx` |
 | First-run setup | `routing/setupMode.test.tsx`, `features/scope/walk/Walk.test.tsx`, `features/companies/SetupCompanies.test.tsx`, `welcome.spec.ts` |

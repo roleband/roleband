@@ -83,7 +83,7 @@ const SHOW_REQUIREMENTS: boolean = false;
 const stated = (job: Job): boolean => job.level_basis !== "none" && job.level_basis !== "unmapped";
 
 /** Similar positions shown per category (same company / other companies). */
-const SIMILAR_PER_CATEGORY = 3;
+const SIMILAR_PER_CATEGORY = 2;
 /** Where applying is tracked. */
 
 /** The pipeline's part of the posting, which the route composes in (a feature
@@ -205,10 +205,12 @@ export function JobDetail({
   const { job, turning } = useShownPosting(fresh, {
     wanted: jobId, loading, failed: notFound, box: scrollRef, returning,
   });
-  // Three per category, fetched as three: more near-identical rows under the
-  // two category labels read as one wall of text. The cap is a reading limit, not a ranking one: applied at the request so nothing is
-  // fetched to be hidden, and again on the response so the reader never sees
-  // more than three even if a source ignores `limit`.
+  // Two per category, fetched as two: more near-identical rows under the two
+  // category labels read as one wall of text, and a longer list stands below
+  // the window's edge on a smaller screen, where its last rows fold before
+  // they are read. The cap is a reading limit, not a ranking one: applied at
+  // the request so nothing is fetched to be hidden, and again on the response
+  // so the reader never sees more than two even if a source ignores `limit`.
   const capped = (r: { items: SimilarJob[] }) => r.items.slice(0, SIMILAR_PER_CATEGORY);
   const similarWithin = useAsyncResource<SimilarJob[]>(
     (signal) => api.similar(jobId, "within", SIMILAR_PER_CATEGORY, signal).then(capped),
@@ -302,9 +304,9 @@ export function JobDetail({
   /** The room in the side column for the Workspace's short lists. */
   const [beside, setBeside] = useState<HTMLElement | null>(null);
   // More like this is for choosing where to go next, so it stands open at the
-  // top of a posting and folds once the person is reading: with the scroll, as
-  // the side column travels to its stop line (readingChrome.ts), leaving the
-  // role's own facts beside the text. Opened while reading, it stays open for that posting.
+  // top of a posting and folds once the person is reading: with the scroll,
+  // once the side column is held and as the pay copy takes its place
+  // (readingChrome.ts), leaving the role's own facts beside the text. Opened while reading, it stays open for that posting.
   // Folded at the top, it is folded everywhere: a choice kept with the person's settings.
   const [similarFolded, setSimilarFolded] = useState(readSimilarFolded);
   const [reading, setReading] = useState(false);

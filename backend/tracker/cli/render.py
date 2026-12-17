@@ -71,7 +71,7 @@ def _capabilities(data: dict[str, Any]) -> list[str]:
     source = data["metadata_source"]
     lines = [f"contract {escape(data['contract_version'])}, metadata from {escape(source)}"]
     if "resources" in data:
-        unavailable = data.get("unavailable")
+        unavailable = _unavailable_ids(data)
         for name, resource in data["resources"].items():
             lines.append(f"  {escape(name)}: {escape(resource['summary'])}")
             for operation in resource["operations"]:
@@ -83,6 +83,18 @@ def _capabilities(data: dict[str, Any]) -> list[str]:
             state = entry["availability"]["state"]
             lines.append(f"  {escape(entry['operation']):<16} {escape(state):<12} {escape(entry['summary'])}")
     return [*lines, "tools for your own agent: roleband tools export --dialect openai|anthropic"]
+
+
+def _unavailable_ids(data: dict[str, Any]) -> set[str] | None:
+    """The ids the index says cannot be called now, or None where
+    availability is unknown. An engine lists them under each reason in
+    `unavailable_by_reason`; an older engine of the same contract maps each id
+    to its reason in `unavailable`."""
+    if "unavailable_by_reason" in data:
+        grouped = data["unavailable_by_reason"]
+        return None if grouped is None else {operation for ids in grouped.values() for operation in ids}
+    listed = data.get("unavailable")
+    return None if listed is None else set(listed)
 
 
 def _describe(data: dict[str, Any]) -> list[str]:

@@ -604,13 +604,26 @@ async def test_the_capability_index_groups_operation_ids_by_resource_within_its_
     # An operation's own summary is left to describe, so the index grows by an id per operation.
     for descriptor in CATALOG:
         assert descriptor.summary not in response.text, descriptor.id
-    # Only what a call does beyond reading the engine is listed.
-    assert data["effects"]["pursuits.patch"] == ["state_write"]
-    assert data["effects"]["sources.inspect"] == ["outbound_network"]
-    assert data["effects"]["capabilities"] == ["file_write"]
-    assert "opportunities.search" not in data["effects"]
-    writes = sorted(descriptor.id for descriptor in CATALOG if descriptor.access == "write")
-    assert data["unavailable"] == ({} if allow_writes else dict.fromkeys(writes, "writes_disabled"))
+    # Only what a call does beyond reading the engine is listed, each effect
+    # once with the ids that have it, as the full view states them one by one.
+    listed = (await api_client.get(f"{PREFIX}/capabilities", params={"view": "full"})).json()["data"]["operations"]
+    expected: dict[str, list[str]] = {}
+    for entry in listed:
+        named = [name for name, on in entry["engine_effects"].items() if on] + entry["client_effects"]
+        for effect in named:
+            expected.setdefault(effect, []).append(entry["operation"])
+    assert data["operations_by_effect"] == expected
+    assert "pursuits.patch" in data["operations_by_effect"]["state_write"]
+    assert set(data["operations_by_effect"]["outbound_network"]) == {"recipes.validate", "sources.inspect"}
+    assert "capabilities" in data["operations_by_effect"]["file_write"]
+    assert all("opportunities.search" not in ids for ids in data["operations_by_effect"].values())
+    writes = [descriptor.id for descriptor in CATALOG if descriptor.access == "write"]
+    assert data["unavailable_by_reason"] == ({} if allow_writes else {"writes_disabled": writes})
+    # A client that reads `effects` or `unavailable` by operation id finds no such map to misread.
+    assert "effects" not in data and "unavailable" not in data
+    # A write costs its id, not a repeated effect and reason: each is named once.
+    assert response.text.count('"state_write"') == 1
+    assert response.text.count('"writes_disabled"') == (0 if allow_writes else 1)
     assert data["continue_with"] == [{"operation": "capabilities", "arguments": {"view": "full"}}]
 
 
@@ -621,8 +634,9 @@ async def test_a_category_kept_back_shows_in_the_index_with_its_reason(api_clien
     await ensure_workspace_id(db_session)
     await db_session.commit()
     data = (await api_client.get(f"{PREFIX}/capabilities")).json()["data"]
-    assert data["unavailable"] == dict.fromkeys(
-        ("offer.compare", "offer.get", "offer.notes.patch"), "category_disabled")
+    assert "unavailable" not in data
+    assert data["unavailable_by_reason"].keys() == {"category_disabled"}
+    assert sorted(data["unavailable_by_reason"]["category_disabled"]) == ["offer.compare", "offer.get", "offer.notes.patch"]
 
 
 def test_every_resource_has_a_one_line_summary_and_every_summary_a_resource():

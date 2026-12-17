@@ -347,5 +347,5 @@ async def test_both_reads_need_the_pursuit_and_the_background_shared(
         assert "Jane CV" not in json.dumps(body) and not body.get("data")
 
     # Discovery says so before any call: both reads are unavailable.
-    unavailable = (await api_client.get(f"{PREFIX}/capabilities")).json()["data"]["unavailable"]
-    assert unavailable["pursuits.documents"] == unavailable["pursuits.document_file"] == "category_disabled"
+    unavailable = (await api_client.get(f"{PREFIX}/capabilities")).json()["data"]["unavailable_by_reason"]
+    assert {"pursuits.documents", "pursuits.document_file"} <= set(unavailable["category_disabled"])

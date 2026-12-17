@@ -8,14 +8,22 @@ import { prefersReducedMotion } from "../../hooks/reducedMotion";
  *   at the heading's own left edge so it reads as the heading risen into the
  *   bar. The bar's actions end on the text's right edge, so on a wide
  *   window they stay beside the text they act on.
- * - More like this. It stands open at the top of a posting and folds as the
- *   side column travels to its stop line, shut by the time the column is
- *   held. The pay copy grows later, so the column has made room for it before
- *   it grows: a column that grew first would outrun its room and be pushed up
- *   past its stop line, taking the copy with it.
+ * - More like this. It stands open at the top of a posting and stays open
+ *   while the side column travels to its stop line: the column rises into
+ *   the room its last rows need, so every row is in view once it is held.
+ *   Only then does it fold, over the same stretch of scroll as the pay copy
+ *   grows, one share for both: the list hands its place to the copy. The
+ *   column's height is then a straight line between the column at the top
+ *   (open, no copy) and the column while reading (shut, copy whole), so it is
+ *   never taller than the taller of the two. A column that grew before it folded
+ *   would outrun its room and be pushed up past its stop line, taking the
+ *   copy with it. With no copy to hand over to, it folds over the same
+ *   length of scroll from the stop line.
  * - The pay panel's small copy. The panel leads the page; as its last part
  *   leaves, the copy grows at the top of the side column and its figure comes
- *   down from the panel's size.
+ *   down from the panel's size. A panel short enough to start leaving before
+ *   the column is held waits for it: the copy grows over what is left of the
+ *   exit, and is whole as the panel's foot leaves.
  *
  * The fold and the copy follow the scroll, forward and back, so their state is
  * the scroll position's and nothing else's. A posting with its Posting and
@@ -30,8 +38,14 @@ import { prefersReducedMotion } from "../../hooks/reducedMotion";
  * while reading) is the screen's to draw.
  */
 
-/** How much of the panel's exit the copy grows over, in pixels. */
+/** How much of the panel's exit the copy grows over, in pixels, and how far
+ *  More like this folds over when there is no copy. */
 const HANDOVER = 170;
+
+/** Where `at` stands between `from` and `to`, 0 to 1. A stretch of no length
+ *  is a step just past its end, so a page that cannot scroll stays at 0. */
+const share = (at: number, from: number, to: number) =>
+  to > from ? Math.min(1, Math.max(0, (at - from) / (to - from))) : at > to ? 1 : 0;
 
 export function useReadingChrome(
   scrollRef: RefObject<HTMLElement | null>,
@@ -86,31 +100,49 @@ export function useReadingChrome(
         }
       }
 
+      const at = scroller.scrollTop;
+      // The pay panel's exit, in scroll positions: from where its foot is
+      // HANDOVER above the line it leaves under to where it has wholly left.
+      // No panel, or a side column that follows the text in one column:
+      // nothing docks.
+      const panel = dock && dock.offsetParent !== null ? main?.querySelector(".pkg-panel") ?? null : null;
+      const exitFrom = panel ? at - (below + HANDOVER - panel.getBoundingClientRect().bottom) : null;
+
+      // Where the column is held, and how far the page scrolls once More like
+      // this is shut. In one column the side column is not held, and follows
+      // the text open.
+      let stop: number | null = null;
+      let reach = -Infinity;
+      const column = (fold ?? dock)?.closest<HTMLElement>(".jd-aside") ?? null;
+      const grid = column?.parentElement;
+      const style = column ? getComputedStyle(column) : null;
+      if (column && grid && main && style?.position === "sticky") {
+        stop = grid.getBoundingClientRect().top - top - parseFloat(style.top) + at;
+        // A column taller than the text sets the page's length, and folding
+        // it shortens the page. That is safe while the folded page still
+        // scrolls past the fold's end; a page shorter than that would pull
+        // the scroll back and open the fold again. Measured on the column
+        // open and without the copy, which the fold and the copy moving do
+        // not change, so neither can flip it.
+        const row = grid.getBoundingClientRect().height;
+        const floor = parseFloat(grid.style.minHeight) || 0;
+        const shut = column.getBoundingClientRect().height
+          - (dock?.getBoundingClientRect().height ?? 0)
+          - (fold?.getBoundingClientRect().height ?? 0);
+        reach = scroller.scrollHeight - row - scroller.clientHeight
+          + Math.max(main.getBoundingClientRect().height, shut, floor);
+      }
+      // The hand-over: from the later of the column's stop and the panel's
+      // exit, to the panel's last pixel; with no panel, HANDOVER from the stop.
+      const from = stop == null ? exitFrom : exitFrom == null ? stop : Math.max(stop, exitFrom);
+      const to = exitFrom != null ? exitFrom + HANDOVER : from != null ? from + HANDOVER : null;
+
       if (fold) {
-        const column = fold.closest<HTMLElement>(".jd-aside");
-        const grid = column?.parentElement;
         let progress = 0;
-        // In one column the side column is not held, and follows the text open.
-        const style = column ? getComputedStyle(column) : null;
-        if (column && grid && main && style?.position === "sticky") {
-          // How far the page scrolls before the column reaches its stop line.
-          const travel = grid.getBoundingClientRect().top - top - parseFloat(style.top) + scroller.scrollTop;
-          // A column taller than the text sets the page's length, and folding
-          // it shortens the page. That is safe while the folded page still
-          // scrolls past the fold's end; a page shorter than that would pull
-          // the scroll back and open the fold again. Measured on the column
-          // open and without the copy, which the fold and the copy moving do
-          // not change, so neither can flip it.
-          const row = grid.getBoundingClientRect().height;
-          const floor = parseFloat(grid.style.minHeight) || 0;
-          const shut = column.getBoundingClientRect().height
-            - (dock?.getBoundingClientRect().height ?? 0)
-            - fold.getBoundingClientRect().height;
-          const reach = scroller.scrollHeight - row - scroller.clientHeight
-            + Math.max(main.getBoundingClientRect().height, shut, floor);
-          if (reach >= travel) {
-            progress = travel > 0 ? Math.min(1, Math.max(0, scroller.scrollTop / travel)) : scroller.scrollTop > 0 ? 1 : 0;
-          }
+        // A page that ends before the hand-over starts never folds; one that
+        // ends inside it is shut by its end.
+        if (stop != null && from != null && to != null && reach >= from) {
+          progress = share(at, from, Math.min(to, reach));
         }
         // Asked for less motion, it shuts at once halfway along.
         if (calm) progress = progress >= 0.5 ? 1 : 0;
@@ -132,12 +164,7 @@ export function useReadingChrome(
       }
 
       if (dock) {
-        const panel = main?.querySelector(".pkg-panel") ?? null;
-        let progress = 0;
-        // No panel, or a side column that follows the text in one column: nothing docks.
-        if (dock.offsetParent !== null && panel) {
-          progress = Math.min(1, Math.max(0, (below + HANDOVER - panel.getBoundingClientRect().bottom) / HANDOVER));
-        }
+        let progress = exitFrom != null && from != null && to != null ? share(at, from, to) : 0;
         if (calm) progress = progress >= 1 ? 1 : 0;
         // Only on a change: the handover is a few dozen frames of a scroll
         // that is otherwise all 0 or all 1, and the row size is layout, so

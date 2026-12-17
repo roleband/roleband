@@ -358,8 +358,8 @@ async def test_an_offer_or_pursuits_kept_back_refuse_both_and_carry_no_figure(ap
         assert "200000" not in str(body)
     assert (await _stored_notes(db_session, job))[0] == "Mine: ask about remote"
     # Discovery says so before any call: neither is offered while either category is kept back.
-    unavailable = (await api_client.get(f"{PREFIX}/capabilities")).json()["data"]["unavailable"]
-    assert unavailable["offer.compare"] == unavailable["offer.notes.patch"] == "category_disabled"
+    unavailable = (await api_client.get(f"{PREFIX}/capabilities")).json()["data"]["unavailable_by_reason"]
+    assert {"offer.compare", "offer.notes.patch"} <= set(unavailable["category_disabled"])
 
 
 async def test_estimates_kept_back_leave_the_estimate_out_and_cannot_be_cited(api_client, roles, db_session):

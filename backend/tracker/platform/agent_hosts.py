@@ -65,7 +65,7 @@ class Skill:
         return SKILLS_SOURCE / self.name
 
 
-ROLEBAND_SKILL = Skill("roleband", 10, ("SKILL.md",))
+ROLEBAND_SKILL = Skill("roleband", 11, ("SKILL.md",))
 TOP_PICKS_SKILL = Skill("roleband-top-picks", 13, ("SKILL.md", "setup.md", "judging.md"))
 SETUP_SKILL = Skill("roleband-setup", 3, ("SKILL.md",))
 #: Every skill `connect` installs. The first is the one a connected host
