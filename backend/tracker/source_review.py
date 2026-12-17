@@ -223,6 +223,10 @@ class SourceReview:
     #: between them only by route detection (`company_store.record_route`), so
     #: the route it is on answers for it (`declared_adapter`).
     route_family: str | None = None
+    #: The robots file of a host the one-posting route is redirected to and read
+    #: on, with that page's path as `target`. None where the route stays on the
+    #: host `robots` was read from.
+    redirect_robots: RobotsEvidence | None = None
 
     def __post_init__(self) -> None:
         # A disguise on an unwalled source would fetch every follower's
@@ -441,10 +445,17 @@ SOURCE_REVIEWS: dict[str, SourceReview] = {
             target="/en/search.json?base_query=&offset=0",
             detail_target="/en/jobs/10621664",
             rule=None,
-            note="disallows only `/internal` and its locale variants."
-                 " atoz.amazon, where amazon.jobs redirects a client that asks"
-                 " for HTML, has its own file: it disallows only `/apis/` and"
-                 " `/assets/`, so its job pages are permitted by absence.",
+            note="disallows only `/internal` and its locale variants",
+        ),
+        redirect_robots=RobotsEvidence(
+            status=RobotsStatus.ALLOWED,
+            checked=date(2026, 12, 18),
+            robots_url="https://atoz.amazon/robots.txt",
+            sha256="c859ada97d182a2330e639d133ceccf4c1f9c34edb2ed7c9e80519e0515f8785",
+            target="/en-us/jobs/job/10632663",
+            winning_rule=None,
+            note="where amazon.jobs redirects a client that asks for HTML;"
+                 " disallows only `/apis/` and `/assets/`",
         ),
         request_identity=_CHROME_UA,
         evidence=("listing and detail are separate surfaces and are classified"

@@ -162,6 +162,21 @@ def atoz_state(state: dict, posting_id: str, **record) -> dict:
     return state
 
 
+def _without(state: dict, *fields: str) -> dict:
+    """`state` with these fields gone from its job record."""
+    job = state["loaderData"]["1-2"]["jobDetails"]["job"]
+    for key in fields:
+        del job[key]
+    return state
+
+
+def _only(state: dict, *fields: str) -> dict:
+    """`state` with its job record cut down to these fields."""
+    loaded = state["loaderData"]["1-2"]
+    loaded["jobDetails"]["job"] = {k: loaded["jobDetails"]["job"][k] for k in fields}
+    return state
+
+
 def atoz_page(state: dict | None, posting_id: str | None = None, *, extra: str = "") -> str:
     """An atoz.amazon job page rendered from `state`, kept for `posting_id`."""
     if state is not None and posting_id is not None:
@@ -506,10 +521,20 @@ async def test_an_atoz_page_without_a_record_of_the_posting_says_nothing(page, p
     "state",
     [
         atoz_state(ATOZ_NOT_HELD, LIVE, title="Senior Engineer"),
+        atoz_state(ATOZ_NOT_HELD, LIVE, company="Amazon.com Services LLC"),
+        atoz_state(ATOZ_NOT_HELD, LIVE, postedDate="2026-12-16T18:33:46Z"),
         atoz_state(ATOZ_HELD, LIVE, id="9999"),
         atoz_state(ATOZ_HELD, LIVE, title=None),
+        atoz_state(ATOZ_HELD, LIVE, title=""),
+        _without(atoz_state(ATOZ_HELD, LIVE), "description"),
+        _without(atoz_state(ATOZ_NOT_HELD, LIVE), "postedDate"),
+        _only(atoz_state(ATOZ_NOT_HELD, LIVE), "id", "title"),
     ],
-    ids=["title-without-id", "another-id-under-this-key", "id-without-title"],
+    ids=[
+        "title-without-id", "empty-but-company", "empty-but-posted-date",
+        "another-id-under-this-key", "id-without-title", "id-with-blank-title",
+        "held-missing-a-field", "empty-missing-a-field", "empty-with-only-id-and-title",
+    ],
 )
 @pytest.mark.asyncio
 async def test_a_partly_filled_atoz_record_says_nothing(state, monkeypatch):

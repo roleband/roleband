@@ -77,6 +77,13 @@ _CHECK_HEADERS = {"Accept": "*/*"}
 _ATOZ_HOST = "atoz.amazon"
 #: What precedes the JSON state an atoz.amazon page is rendered from.
 _ATOZ_STATE = "window.__SSR_DATA__="
+#: The fields of an atoz.amazon job record that describe the posting. The site
+#: fills them for a posting it holds and sends every one null for an id it does
+#: not, so a record answers only when it carries them all.
+_ATOZ_RECORD = (
+    "id", "title", "team", "company", "category", "businessCategory", "level",
+    "locations", "postedDate", "scheduleType", "description", "qualifications",
+)
 _PAGE = 100  # server honors up to 100 per page
 # amazon.jobs refuses any offset at or past this for EVERY query, so `hits` is a
 # count only while it is below it. The USA query reports exactly 10000 at every
@@ -174,8 +181,9 @@ def _atoz_holds(page: bytes, posting_id: str) -> bool | None:
     """What an atoz.amazon job page's own state says about `posting_id`.
 
     True when its job record is that posting, False when the record kept under
-    that id is empty, None for anything else: a page with no state, a state the
-    site reports errors in, a record for another id, or one only partly filled.
+    that id is empty in every field, None for anything else: a page with no
+    state, a state the site reports errors in, a record for another id, a record
+    missing a field, or an empty one with any field filled.
     """
     text = page.decode("utf-8", "replace")
     start = text.find(_ATOZ_STATE)
@@ -195,11 +203,11 @@ def _atoz_holds(page: bytes, posting_id: str) -> bool | None:
             continue
         details = loaded.get("jobDetails")
         job = details.get("job") if isinstance(details, dict) else None
-        if not isinstance(job, dict):
+        if not isinstance(job, dict) or not all(key in job for key in _ATOZ_RECORD):
             return None
-        if job.get("id") == posting_id and job.get("title"):
+        if job["id"] == posting_id and isinstance(job["title"], str) and job["title"]:
             return True
-        if job.get("id") is None and job.get("title") is None:
+        if all(job[key] is None for key in _ATOZ_RECORD):
             return False
         return None
     return None
