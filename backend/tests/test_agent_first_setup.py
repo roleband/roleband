@@ -44,7 +44,7 @@ from tracker.api.routers import settings as settings_routes
 from tracker.company_store import ensure_builtins
 from tracker.db.models import AgentActivity, JobRequest, TrackedCompany
 from tracker.scope import first_setup as store
-from tracker.settings_store import get_pay_floor, get_persona_profile
+from tracker.settings_store import PAY_FLOOR_MAX, get_pay_floor, get_persona_profile
 from tracker.workflows.directory_sweep import read_follow
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("no_escape")]
@@ -324,6 +324,34 @@ async def test_start_writes_the_board_as_the_walks_start_does(engine, api_client
     status = await _status(api_client)
     assert (status["state"], status["finished_by"], status["can_start"]) == ("finished", "assistant", False)
     assert draft.started_at is not None
+
+
+async def test_setup_takes_any_pay_floor_profile_takes(engine, api_client, db_session):
+    """A yearly base in won or yen runs to tens of millions. Setup's ceiling is
+    Profile's, so a floor the person can save later in Profile is one they can
+    give the assistant now; above it, the refusal names the limit."""
+    won, yen = 80_000_000, 15_000_000
+    profile = await api_client.put("/api/profile/pay-floor", json={"amount": won, "currency": "KRW"})
+    assert profile.status_code == 200 and profile.json()["pay_floor"] == {"amount": won, "currency": "KRW"}
+    assert (await api_client.delete("/api/profile/pay-floor")).status_code == 200
+
+    saved = _data(*await _patch(api_client, pay_floor_amount=yen, pay_floor_currency="JPY"))
+    assert saved["draft"]["pay_floor"] == {"amount": yen, "currency": "JPY"}
+    saved = _data(*await _patch(api_client, pay_floor_amount=won, pay_floor_currency="krw"))
+    assert saved["draft"]["pay_floor"] == {"amount": won, "currency": "KRW"}
+
+    for amount, kind, limit in ((PAY_FLOOR_MAX + 1, "less_than_equal", PAY_FLOOR_MAX), (0, "greater_than", 0)):
+        error = _refused(
+            *await _patch(api_client, pay_floor_amount=amount, pay_floor_currency="KRW"), "invalid_input",
+        )
+        assert error["details"]["errors"] == [{"location": ["pay_floor_amount"], "type": kind, "limit": limit}]
+    kept = (await _draft(db_session)).pay_floor
+    assert kept is not None and (kept.amount, kept.currency) == (won, "KRW")
+
+    await _deciding(api_client)
+    _data(*await _start(api_client))
+    db_session.expire_all()
+    assert await get_pay_floor(db_session) == {"amount": won, "currency": "KRW"}
 
 
 async def test_once_started_every_first_setup_write_is_refused(engine, api_client, db_session):

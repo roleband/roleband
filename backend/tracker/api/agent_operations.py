@@ -65,6 +65,7 @@ from tracker.agents.operations.envelope import (
     partial,
     request_id_or_new,
     success,
+    validation_details,
 )
 from tracker.agents.operations.outcomes import EXPECTED_WORKSPACE_QUERY, outcome
 from tracker.agents.operations.policy import admit, shared
@@ -469,18 +470,8 @@ async def _input(descriptor: OperationDescriptor, request: Request, lists: froze
     except ValidationError as error:
         raise OperationError(
             "invalid_input", "The input does not match the operation's schema.",
-            details=_validation_details(error),
+            details=validation_details(error.errors()),
         ) from None
-
-
-def _validation_details(error: RequestValidationError | ValidationError) -> dict[str, Any]:
-    # Location and kind only: the offending value can be anything the caller sent.
-    return {
-        "errors": [
-            {"location": [str(part) for part in item.get("loc", ())], "type": str(item.get("type", ""))}
-            for item in error.errors()
-        ]
-    }
 
 
 def _parameters(descriptor: OperationDescriptor, path: str, *, body: bool = False) -> list[dict[str, Any]]:
@@ -583,7 +574,7 @@ class AgentRoute(APIRoute):
             except RequestValidationError as error:
                 refused = OperationError(
                     "invalid_input", "The input does not match the operation's schema.",
-                    details=_validation_details(error),
+                    details=validation_details(error.errors()),
                 )
             except Exception:
                 log.exception("agent operation %s failed", operation)

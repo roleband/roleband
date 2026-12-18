@@ -71,6 +71,11 @@ class _RecordingGoogle:
 
         return BaseAdapter.planned_location_items(self)
 
+    def queried_places(self):
+        from tracker.connectors.listing.base import BaseAdapter  # noqa: PLC0415
+
+        return BaseAdapter.queried_places(self)
+
     @property
     def _enabled_locations(self):
         return self._enabled

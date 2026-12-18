@@ -1672,6 +1672,12 @@ async def test_a_brief_patch_is_checked_against_the_briefs_schema_and_the_revisi
     }), "invalid_input")
     assert bad["details"]["errors"][0]["location"][:3] == ["rules", "0", "check"]
     assert bad["next_actions"] == [{"operation": "brief.get", "arguments": {"view": "schema"}}]
+    # A part past its bound names the brief's limit, not the count it was sent.
+    many = _refused(*await _write(api_client, "PATCH", "/brief", {
+        "if_revision": 1, "reason": "Rules.", "rules": [{"text": f"Rule {n}"} for n in range(41)],
+    }), "invalid_input")
+    assert many["details"]["errors"] == [{"location": ["rules"], "type": "too_long", "limit": 40}]
+    assert many["next_actions"] == [{"operation": "brief.get", "arguments": {"view": "schema"}}]
 
     stale = _refused(*await _write(api_client, "PATCH", "/brief", {"if_revision": 7, "reason": "Budget.", "budget": 5}),
                      "revision_conflict")

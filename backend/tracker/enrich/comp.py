@@ -20,10 +20,22 @@ from tracker.comp_providers.static import StaticCompProvider
 from tracker.schema import LEVEL_BAND_ORDER, OUR_ESTIMATE_SOURCE, UNPLACED_BASES, LevelBand
 
 
+def _standing(est: CompEstimate) -> tuple[bool, bool]:
+    """Which answer of one source leads; the greater wins, a tie keeps the first.
+
+    The job's own family first: another family's figure (`cross_family`) leads
+    only when no provider of this source answers for the job's own, so a
+    family's own base outranks the reference family's total. Then the widest:
+    a base-only answer leads only when no answer of the same standing gives a
+    total."""
+    return not est.borrowed, est.median is not None
+
+
 class CompResolver:
     def __init__(self, providers: list[CompProvider] | None = None, *, fingerprint: str | None = None) -> None:
-        # Priority order: first successful primary result wins the headline range;
-        # every provider's result is retained in `sources` for transparency.
+        # Priority order: of the answers that stand highest (`_standing`), the
+        # first wins the headline range; every provider's result is retained in
+        # `sources` for transparency.
         self.providers: list[CompProvider] = providers or [StaticCompProvider()]
         #: The reference fingerprint these providers stand for,
         #: stamped on every estimate as `comp_ref_fp`. None outside the pipeline.
@@ -62,9 +74,7 @@ class CompResolver:
                     "source": est.source,
                 }
             )
-            # The widest answer leads: a base-only answer stands only when no
-            # provider of this source answers the total.
-            if primary is None or (primary.median is None and est.median is not None):
+            if primary is None or _standing(est) > _standing(primary):
                 primary = est
         return primary, sources
 

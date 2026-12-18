@@ -6,6 +6,6 @@ export {ago} from "./format/ago";
 export {daysAgo} from "./format/days";
 export {timeZone} from "./format/zone";
 export {duration} from "./format/duration";
-export {parseNumber, numberInput} from "./format/input";
+export {parseNumber, numberInput, decimalMark} from "./format/input";
 export {compactMoney} from "./format/comp";
 export {country, regionSample, regionCountry, matchLanguage} from "./format/regions";
