@@ -14,15 +14,19 @@ so a streak that began "seven hours ago" is seeded against the real clock.
 from __future__ import annotations
 
 import ast
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
+import pytest_asyncio
 from sqlalchemy import select
 
 from tests.factories import make_job
 from tracker.config import get_settings
+from tracker.connectors.listing.greenhouse import GreenhouseAdapter
 from tracker.db.models import (
     Favorite,
     Job,
@@ -45,16 +49,27 @@ from tracker.schema import (
     SettledClaim,
     SourceJobFacts,
 )
+from tracker.settings_store import set_enabled_locations
 from tracker.workflows.posting_checks import (
     SETTLED_AGREED,
     SETTLED_CLOSED,
     SETTLED_LAPSED,
+    Route,
+    _Bindings,
+    _Places,
     burst_expired,
     burst_providers,
     due_postings,
     flagged_companies,
     is_settled,
+    route_claim,
     sweep_postings,
+)
+from tracker.workflows.scope_filter import (
+    PicksCollectionFilter,
+    listing_places,
+    load_scope_filter,
+    picks_for,
 )
 
 pytestmark = pytest.mark.usefixtures("no_escape")
@@ -473,6 +488,260 @@ async def test_a_settled_claim_at_a_followed_company_asks_for_its_listing_and_cl
     assert (await db_session.scalars(select(Notification))).all() == []
     schedule = await _schedule(db_session, "figma")
     assert schedule.manual_requested_at is not None, "the scheduler drains this ahead of everything else"
+
+
+# --------------------------------------------------------------------------- #
+# A listing that asks one place at a time speaks only for those places
+# --------------------------------------------------------------------------- #
+
+UK, ABROAD = ["uk"], ["silicon_valley"]
+
+
+async def _tracking_sweden_and_the_uk(session) -> None:
+    await set_enabled_locations(session, ["sweden", "uk"])
+    await session.commit()
+
+
+@pytest_asyncio.fixture
+async def per_place_board(db_session, monkeypatch):
+    """Greenhouse stood in for a source whose listing asks one place at a time,
+    as Microsoft's and Apple's do, and the person tracking Sweden and the UK."""
+    monkeypatch.setattr(
+        GreenhouseAdapter, "location_queries", {"sweden": ["Stockholm"], "uk": ["London"], "united_states": ["US"]}
+    )
+    await _tracking_sweden_and_the_uk(db_session)
+
+
+async def _followed(session, slug: str, *, bound: bool = True, adapter: str = "greenhouse") -> None:
+    """A company the person follows, its binding authoritative unless `bound`
+    is false, in which case it has no binding row at all."""
+    session.add(_company(slug, adapter=adapter, board_token=slug if adapter == "greenhouse" else None))
+    await session.flush()
+    if bound:
+        await _authoritative(session, slug)
+    await session.commit()
+
+
+async def _settled_claims(session, slug: str, *, places: list[list[str]], board) -> list[Job]:
+    jobs = [
+        _job(slug, f"p{n}", f"30{n:02d}", location_groups=groups) for n, groups in enumerate(places)
+    ]
+    await _tracked(session, *jobs)
+    session.add_all([_earlier_gone(job, hours=7) for job in jobs])
+    await session.commit()
+    board.gone = {f"30{n:02d}" for n in range(len(jobs))}
+    return jobs
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bound", [True, False], ids=["authoritative binding", "no binding row"])
+async def test_a_settled_claim_outside_the_places_a_followed_company_is_asked_about_closes_by_the_sweep(
+    db_session, board, per_place_board, bound
+):
+    await _followed(db_session, "figma", bound=bound)
+    abroad, here = await _settled_claims(db_session, "figma", places=[ABROAD, UK], board=board)
+
+    counts = await sweep_postings(db_session, limit=10, now=_now())
+    assert (counts["settled_closed"], counts["escalated"]) == (1, 1)
+
+    closed = await _refreshed(db_session, abroad)
+    assert closed.status == "closed"
+    assert closed.closure_basis == ClosureBasis.PROVIDER_STATED_NOT_LISTED.value
+    assert closed.closure_run_id is None
+    (event,) = (await db_session.scalars(select(JobLifecycleEvent))).all()
+    assert (event.job_id, event.event_type, event.run_id) == (abroad.id, "closed", None)
+    assert (await _check(db_session, abroad)).settled_as == SETTLED_CLOSED
+
+    # The posting a listing does reach still waits for it.
+    assert (await _refreshed(db_session, here)).status == "open"
+    assert (await _check(db_session, here)).escalated_at is not None
+    assert (await _schedule(db_session, "figma")).manual_requested_at is not None
+
+
+@pytest.mark.asyncio
+async def test_a_source_that_lists_its_whole_board_still_asks_for_a_posting_in_any_place(db_session, board):
+    await _followed(db_session, "figma")
+    await _tracking_sweden_and_the_uk(db_session)
+    (abroad,) = await _settled_claims(db_session, "figma", places=[ABROAD], board=board)
+
+    counts = await sweep_postings(db_session, limit=10, now=_now())
+    assert (counts["settled_closed"], counts["escalated"]) == (0, 1)
+    assert (await _refreshed(db_session, abroad)).status == "open"
+
+
+@pytest.mark.asyncio
+async def test_an_unfollowed_company_closes_inside_or_outside_the_places_it_would_be_asked_about(
+    db_session, board, per_place_board
+):
+    db_session.add(_company("opentable", enabled=False))
+    jobs = await _settled_claims(db_session, "opentable", places=[ABROAD, UK], board=board)
+
+    counts = await sweep_postings(db_session, limit=10, now=_now())
+    assert counts["settled_closed"] == 2
+    assert {(await _refreshed(db_session, job)).status for job in jobs} == {"closed"}
+
+
+@pytest.mark.asyncio
+async def test_a_posting_outside_the_places_closes_only_on_a_settled_claim_the_provider_still_makes(
+    db_session, board, per_place_board
+):
+    """The negative control: the places rule routes a claim, it never makes one."""
+    await _followed(db_session, "figma")
+    first, soon, listed, settled = [
+        _job("figma", key, posting, location_groups=ABROAD)
+        for key, posting in [("a", "4001"), ("b", "4002"), ("c", "4003"), ("d", "4004")]
+    ]
+    await _tracked(db_session, first, soon, listed, settled)
+    db_session.add_all([
+        _earlier_gone(soon, hours=1, streak=2),     # two answers of one stretch
+        _earlier_gone(listed, hours=7),             # an earlier gone answer, listed now
+        _earlier_gone(settled, hours=7),            # the one claim that is settled and still gone
+    ])
+    await db_session.commit()
+    board.gone = {"4001", "4002", "4004"}
+
+    counts = await sweep_postings(db_session, limit=10, now=_now())
+    assert counts["settled_closed"] == 1, "only the claim that was settled and still gone closes"
+    assert (await _refreshed(db_session, settled)).status == "closed"
+    for job in (first, soon, listed):
+        assert (await _refreshed(db_session, job)).status == "open"
+    assert (await _check(db_session, first)).gone_streak == 1, "one answer is a counter"
+    assert (await _check(db_session, listed)).gone_streak == 0, "a listed answer ends the streak"
+
+
+@pytest.mark.asyncio
+async def test_a_failed_ask_and_a_burst_close_nothing_outside_the_places(db_session, board, per_place_board):
+    await _followed(db_session, "figma")
+    jobs = await _settled_claims(db_session, "figma", places=[ABROAD] * 5, board=board)
+
+    board.down = True
+    counts = await sweep_postings(db_session, limit=10, now=_now())
+    assert counts["settled_closed"] == 0, "an answer we did not get is never an answer"
+
+    board.down = False
+    for job in jobs:
+        (await _check(db_session, job)).next_due_at = _now() - timedelta(minutes=1)
+    await db_session.commit()
+    counts = await sweep_postings(db_session, limit=10, now=_now())
+    assert (counts["withheld"], counts["settled_closed"]) == (5, 0), "a provider's bad hour closes nothing"
+    assert {(await _refreshed(db_session, job)).status for job in jobs} == {"open"}
+
+
+@pytest.mark.asyncio
+async def test_a_place_the_person_adds_during_a_pass_sends_the_claim_to_the_listing(
+    db_session, board, per_place_board, monkeypatch
+):
+    """The pass reads the scope before it locks a posting; a closing is decided
+    on the scope as it is when the posting is locked."""
+    await _followed(db_session, "figma")
+    (abroad,) = await _settled_claims(db_session, "figma", places=[ABROAD], board=board)
+    await set_enabled_locations(db_session, ["sweden", "uk", "united_states"])
+    await db_session.commit()
+    real_load, reads = _Places.load, []
+
+    async def read_before_the_save(session, providers):
+        """The first read is the pass's, taken before the save above landed."""
+        places = await real_load(session, providers)
+        reads.append(places)
+        if len(reads) > 1:
+            return places
+        return replace(places, board=replace(places.board, enabled_locations=frozenset({"sweden", "uk"})))
+
+    monkeypatch.setattr(_Places, "load", read_before_the_save)
+
+    counts = await sweep_postings(db_session, limit=10, now=_now())
+    assert len(reads) == 2, "the closing read the scope again"
+    assert (counts["settled_closed"], counts["escalated"]) == (0, 1)
+    assert (await _refreshed(db_session, abroad)).status == "open"
+
+
+@pytest.mark.asyncio
+async def test_a_pass_with_no_closing_reads_the_scope_once(db_session, board, per_place_board, monkeypatch):
+    await _followed(db_session, "figma")
+    await _settled_claims(db_session, "figma", places=[UK, UK], board=board)
+    real_load, reads = _Places.load, []
+
+    async def counting(session, providers):
+        reads.append(providers)
+        return await real_load(session, providers)
+
+    monkeypatch.setattr(_Places, "load", counting)
+    counts = await sweep_postings(db_session, limit=10, now=_now())
+    assert counts["escalated"] == 1
+    assert len(reads) == 1
+
+
+async def _route(session, job: Job, places: _Places) -> Route:
+    return await route_claim(
+        session, job, on_roster=True, bindings=_Bindings(session),
+        queried_places=places.of(job.company, "microsoft"),
+    )
+
+
+@pytest.mark.asyncio
+async def test_the_person_with_a_us_role_at_microsoft_while_tracking_sweden_and_the_uk(db_session):
+    """Microsoft's listing runs one query per tracked place: its real manifest,
+    the person's places, and a US posting no such listing reaches."""
+    await _followed(db_session, "microsoft", adapter="microsoft")
+    await _tracking_sweden_and_the_uk(db_session)
+    us = _job("microsoft", "us", "5001", location_groups=["silicon_valley", "united_states"])
+    stockholm = _job("microsoft", "se", "5002", location_groups=["sweden"])
+    unplaced = _job("microsoft", "none", "5003", location_groups=[])
+    await _tracked(db_session, us, stockholm, unplaced)
+
+    places = await _Places.load(db_session, ["microsoft"])
+    assert places.of("microsoft", "microsoft") == ["sweden", "uk"]
+    routes = {job.id: await _route(db_session, job, places) for job in (us, stockholm, unplaced)}
+    assert routes == {us.id: Route.CLOSE, stockholm.id: Route.ESCALATE, unplaced.id: Route.CLOSE}
+
+
+@pytest.mark.asyncio
+async def test_a_change_of_places_moves_where_a_claim_goes(db_session):
+    await _followed(db_session, "microsoft", adapter="microsoft")
+    us = _job("microsoft", "us", "5001", location_groups=["silicon_valley", "united_states"])
+    await _tracked(db_session, us)
+
+    await set_enabled_locations(db_session, ["united_states"])
+    await db_session.commit()
+    assert await _route(db_session, us, await _Places.load(db_session, ["microsoft"])) is Route.ESCALATE
+    await _tracking_sweden_and_the_uk(db_session)
+    assert await _route(db_session, us, await _Places.load(db_session, ["microsoft"])) is Route.CLOSE
+
+
+@pytest.mark.asyncio
+async def test_the_top_picks_places_reach_a_company_unless_it_is_hidden_from_them(db_session):
+    await _followed(db_session, "microsoft", adapter="microsoft")
+    us = _job("microsoft", "us", "5001", location_groups=["silicon_valley", "united_states"])
+    await _tracked(db_session, us)
+    board = replace(await load_scope_filter(db_session), enabled_locations=frozenset({"uk"}))
+    picks = replace(board, enabled_locations=frozenset({"united_states"}))
+
+    read_by_picks = _Places(board, PicksCollectionFilter(picks, None, frozenset()))
+    assert read_by_picks.of("microsoft", "microsoft") == ["silicon_valley", "uk", "united_states"]
+    assert await _route(db_session, us, read_by_picks) is Route.ESCALATE
+
+    hidden = _Places(board, PicksCollectionFilter(picks, None, frozenset({"microsoft"})))
+    assert hidden.of("microsoft", "microsoft") == ["uk"]
+    assert await _route(db_session, us, hidden) is Route.CLOSE
+
+
+@pytest.mark.asyncio
+async def test_a_pass_reads_no_scope_when_no_provider_lists_by_place(db_session):
+    places = await _Places.load(db_session, ["greenhouse", "lever"])
+    assert places.board is None
+    assert places.of("figma", "greenhouse") is None
+    with pytest.raises(LookupError):
+        places.of("microsoft", "microsoft")
+
+
+def test_the_places_a_listing_is_asked_about_are_the_boards_and_the_picks_that_read_it():
+    board = SimpleNamespace(enabled_locations=frozenset({"uk"}))
+    picks = PicksCollectionFilter(
+        SimpleNamespace(enabled_locations=frozenset({"germany"})), None, frozenset({"hidden-co"})
+    )
+    assert listing_places(board, None) == {"uk"}
+    assert listing_places(board, picks_for(picks, "figma")) == {"uk", "germany"}
+    assert listing_places(board, picks_for(picks, "hidden-co")) == {"uk"}
 
 
 @pytest.mark.asyncio

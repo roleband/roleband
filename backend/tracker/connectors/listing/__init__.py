@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, fields
 
 from tracker.connectors.listing.accenture import AccentureAdapter
@@ -18,6 +18,7 @@ from tracker.connectors.listing.base import (
     DetailMode,
     ListingScope,
     RateLimiterPool,
+    planned_places,
 )
 from tracker.connectors.listing.deel import DeelAdapter
 from tracker.connectors.listing.eightfold import EightfoldAdapter
@@ -168,11 +169,17 @@ def adapter_location_gaps(adapter_name: str, wanted: Iterable[str]) -> list[str]
     is missing from this build is already `unattempted`, and naming
     it here would blame a coverage manifest for a build problem.
     """
-    cls = ADAPTER_REGISTRY.get(adapter_name)
-    manifest = getattr(cls, "location_queries", None) if cls is not None else None
+    manifest = location_manifest(adapter_name)
     if manifest is None:
         return []
     return sorted(uncovered_groups(manifest, wanted))
+
+
+def location_manifest(adapter_name: str) -> Mapping[str, Sequence] | None:
+    """The place queries `adapter_name` lists by (`BaseAdapter.location_queries`),
+    or None for a source that lists its whole board or a name this build does
+    not know. Read off the class, so no adapter is built and no token is read."""
+    return getattr(ADAPTER_REGISTRY.get(adapter_name), "location_queries", None)
 
 
 def build_adapter(
@@ -234,6 +241,8 @@ __all__ = [
     "route_family_of",
     "text_from_posting",
     "build_adapter",
+    "location_manifest",
+    "planned_places",
     "UnknownAdapterError",
     "BaseAdapter",
     "BoardProbe",

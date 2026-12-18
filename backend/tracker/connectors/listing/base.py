@@ -13,7 +13,15 @@ from __future__ import annotations
 
 import logging
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping, Sequence
+from collections.abc import (
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Collection,
+    Iterable,
+    Mapping,
+    Sequence,
+)
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, ClassVar, Literal
@@ -280,6 +288,43 @@ def require_tenant_host(url: str, host: str) -> None:
     """
     if (urlsplit(check_url(url)).hostname or "") != host.lower():
         raise BlockedDestination("URL is outside the tenant's host")
+
+
+def planned_manifest_items(
+    manifest: Mapping[str, Sequence], wanted: Collection[str] | None
+) -> list[tuple[str, Sequence]]:
+    """The `(group, terms)` entries of a location manifest run for `wanted`.
+
+    One rule for the adapter's own read (`BaseAdapter.planned_location_items`)
+    and for whoever has to know, without reading, which places a listing would
+    ask about (`planned_places`). `wanted` None is
+    no scope supplied (CLI, smoke, tests): it falls back to the SHIPPED
+    DEFAULTS, not to the whole manifest. Manifests are generated per country,
+    so "everything declared" is a query per country, and a standalone run would
+    issue every one of them. The default scope is what an unconfigured run
+    should mean.
+    """
+    if wanted is None:
+        wanted = frozenset(default_enabled_location_groups())
+    return [
+        (declared, terms)
+        for declared, terms in manifest.items()
+        if any(
+            location_group_covers(declared, w) or location_group_covers(w, declared)
+            for w in wanted
+        )
+    ]
+
+
+def planned_places(manifest: Mapping[str, Sequence] | None, wanted: Collection[str] | None) -> list[str] | None:
+    """The location groups a listing with this manifest asks about for
+    `wanted`, sorted, or None when it has no manifest and lists the whole
+    board. What a read reports it asked (`scope.catalog_store.scanned_places`)
+    and what the per-posting sweep predicts the next read will ask
+    (`workflows.posting_checks`) both come from here."""
+    if manifest is None:
+        return None
+    return sorted({group for group, _ in planned_manifest_items(manifest, wanted)})
 
 
 class BaseAdapter(ABC):
@@ -1023,22 +1068,12 @@ class BaseAdapter(ABC):
         manifest = self.location_queries
         if manifest is None:
             return []
-        # No scope supplied (CLI, smoke, tests) falls back to the SHIPPED
-        # DEFAULTS, not to the whole manifest. Manifests are generated per
-        # country, so "everything declared" is a query per country, and a
-        # standalone run would issue every one of them. The default scope is
-        # what an unconfigured run should mean.
-        wanted = self._enabled_locations
-        if wanted is None:
-            wanted = frozenset(default_enabled_location_groups())
-        return [
-            (declared, terms)
-            for declared, terms in manifest.items()
-            if any(
-                location_group_covers(declared, w) or location_group_covers(w, declared)
-                for w in wanted
-            )
-        ]
+        return planned_manifest_items(manifest, self._enabled_locations)
+
+    def queried_places(self) -> list[str] | None:
+        """The location groups this read asks about, or None when it lists the
+        whole board (`planned_places`)."""
+        return planned_places(self.location_queries, self._enabled_locations)
 
     def planned_location_terms(self) -> list:
         """`planned_location_items()` flattened — the query vocabulary to iterate."""
