@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from tracker.schema import LevelBand, WorkplaceType
 from tracker.taxonomy.countries import BY_SLUG
 from tracker.taxonomy.locations import LOCATION_GROUPS
-from tracker.taxonomy.roles import family_named, get_group
+from tracker.taxonomy.roles import family_named, get_group, keyword_spans
 
 
 def _bounded_needles() -> dict[str, tuple[str, ...]]:
@@ -313,12 +313,14 @@ def parse_query(raw: str, *, companies: Mapping[str, Iterable[str]]) -> ParsedQu
     # the same rule, so the filter matches how postings are filed; the chosen
     # family's own keywords leave the remainder. Place names are read first and
     # blanked out here: "silicon" inside "silicon valley" names the region, not
-    # the Hardware / Silicon family.
+    # the Hardware / Silicon family. The words taken out are the ones the
+    # family was read from (`roles.keyword_spans`), matched by the same rule.
     families: list[str] = []
-    family = family_named(_blanked(text, spans[places_from:]))
+    unplaced = _blanked(text, spans[places_from:])
+    family = family_named(unplaced)
     group = get_group(family) if family else None
     if group is not None:
-        spans.extend(span for kw in group.keywords for span in _find_all(low, kw))
+        spans.extend(keyword_spans(unplaced, group.slug))
         families.append(group.slug)
 
     # --- level bands ------------------------------------------------------- #

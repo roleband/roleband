@@ -406,12 +406,12 @@ def classify_role(text: str) -> str | None:
         carriers = [i for i, part in enumerate(parts) if _first_family(part) == family]
         devex = ("developer experience",)
         if carriers and carriers[0] > 0 and not any(
-            _first_family(_without(parts[i], devex)) == family or names_a_role(_without(parts[i], devex))
+            _first_family(_without(parts[i], devex)) == family or _names_role(_without(parts[i], devex))
             for i in carriers
         ):
             for part in parts[: carriers[0]]:
                 own = _first_family(part)
-                if own is not None and names_a_role(part):
+                if own is not None and _names_role(part):
                     return own
     if family is None or family in ENGINEERING_FAMILIES:
         return family
@@ -422,7 +422,7 @@ def classify_role(text: str) -> str | None:
         return family
     for part in parts[: carriers[0]]:
         own = _names_engineering(part)
-        if own is not None and names_a_role(part):
+        if own is not None and _names_role(part):
             return own
         # A recruiter serving Business Development still recruits. A second
         # named role keeps list precedence through the carrier guard above.
@@ -454,7 +454,32 @@ def _names_business_role(part: str) -> bool:
     "Operations Analyst"): a dual title, which keeps its business family. A
     part whose only role word is engineer or developer is a team ("Compliance
     Engineering", "Developer & End-user Experience Platform")."""
-    return names_a_role(part) and not any(w in part.lower() for w in ("engineer", "developer"))
+    return _names_role(part) and not _ENGINEERING_WORD.search(_hay(part))
+
+
+def _names_role(part: str) -> bool:
+    """Whether a part of a title names a role, in English (`names_a_role`) or
+    in a language titles are read in beside it: "Jefe de Producto" and
+    "产品经理" name one, "Desarrollo de Software" names a team."""
+    return names_a_role(part) or bool(_TRANSLATED_ROLE_NOUN.search(_hay(part)))
+
+
+#: The role nouns of German, Spanish and Chinese titles, matched in the folded
+#: title. German writes one at the end of a compound ("Projektleiter",
+#: "Softwareentwickler"); a Spanish one is its own word, and from a word start
+#: "lider" is not the end of "slider" or "collider".
+_TRANSLATED_ROLE_NOUN = re.compile(
+    r"leiter|leitung|entwickler|ingenieur|wissenschaftler"
+    r"|(?<![a-z0-9])(?:gerente|jef[ea]|responsable|lider|gestor|ingenier[oa]|desarrollador"
+    r"|cientific[oa]|analista)"
+    r"|经理|經理|总监|總監|负责人|負責人|工程师|工程師|分析师|分析師|科学家|科學家"
+)
+
+#: The engineering words among the role nouns, in each language titles are
+#: read in: a part whose only role word is one of them names a team.
+_ENGINEERING_WORD = re.compile(
+    r"engineer|developer|ingenieur|entwickler|ingenier[oa]|desarrollador|工程师|工程師"
+)
 
 
 def _names_engineering(part: str) -> str | None:
@@ -534,13 +559,67 @@ def _title_keyword(hay: str, keyword: str, family: str) -> bool:
     work ("SOC Analyst", "Cyber Manager - AI SOC"); in any other it is the
     system on a chip hardware files ("SoC Design Engineer").
     """
-    if family == "product_management" and keyword.endswith("product"):
-        return bool(re.search(re.escape(keyword) + r"s?\b(?!\s+security\b)", hay))
-    if family == "finance_accounting" and keyword == "controller":
-        return bool(_FINANCE_CONTROLLER.search(hay))
+    found = _keyword_pattern(keyword, family).search(hay)
     if family == "security_engineering" and keyword == "soc":
-        return bool(_word_start(keyword).search(hay) and _SECURITY_OPERATIONS.search(hay))
-    return bool(_word_start(keyword).search(hay))
+        return bool(found and _SECURITY_OPERATIONS.search(hay))
+    return bool(found)
+
+
+@functools.cache
+def _keyword_pattern(keyword: str, family: str) -> re.Pattern[str]:
+    """What `keyword` matches in a padded title as this family's keyword."""
+    if family == "product_management" and keyword.endswith("product"):
+        return re.compile(re.escape(keyword) + r"s?\b(?!\s+security\b)")
+    if family == "finance_accounting" and keyword == "controller":
+        return _FINANCE_CONTROLLER
+    return _word_start(keyword)
+
+
+def keyword_spans(text: str, family: str) -> list[tuple[int, int]]:
+    """The spans of `text` that name `family` by its own keywords, matched as a
+    title's are (`_title_keyword`): from a word start, with accents and a gender
+    ending not counting. A span covers the whole word its keyword starts and the
+    gender ending after it, so "Softwareentwickler/in" is one span. A search
+    takes these words out of a query once the family filters on them."""
+    hay, starts, ends = _hay_mapped(text)
+    spans: list[tuple[int, int]] = []
+    for keyword in _BY_SLUG[family].keywords:
+        if not _title_keyword(hay, keyword, family):
+            continue
+        for match in _keyword_pattern(keyword, family).finditer(hay):
+            stop = match.end()
+            if _ASCII_WORD.fullmatch(hay[stop - 1]):
+                while stop < len(hay) and _ASCII_WORD.fullmatch(hay[stop]):
+                    stop += 1
+            read = [i for i in range(match.start(), stop) if starts[i] >= 0]
+            if read:
+                spans.append((starts[read[0]], ends[read[-1]]))
+    return spans
+
+
+_ASCII_WORD = re.compile(r"[a-z0-9]")
+
+
+def _hay_mapped(text: str) -> tuple[str, list[int], list[int]]:
+    """`_hay(text)`, and for each of its characters where in `text` the
+    characters it reads start and end. A dropped gender ending belongs to the
+    character before it; the padding reads nothing (-1)."""
+    chars: list[str] = []
+    starts: list[int] = []
+    ends: list[int] = []
+    for i, char in enumerate(text):
+        for folded in _fold(char):
+            chars.append(folded)
+            starts.append(i)
+            ends.append(i + 1)
+    folded_text = "".join(chars)
+    dropped: set[int] = set()
+    for match in _GENDER_ENDING.finditer(folded_text):
+        ends[match.start() - 1] = ends[match.end() - 1]
+        dropped.update(range(match.start(), match.end()))
+    kept = [i for i in range(len(chars)) if i not in dropped]
+    hay = " " + "".join(chars[i] for i in kept) + " "
+    return hay, [-1, *(starts[i] for i in kept), -1], [-1, *(ends[i] for i in kept), -1]
 
 
 #: Keywords that are a whole word, never the start of a longer one: "swe" starts

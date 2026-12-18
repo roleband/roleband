@@ -421,6 +421,21 @@ def test_a_false_friend_is_not_filed_as_software_or_product(title):
     assert _family(title) not in ("software_engineering", "product_management")
 
 
+@pytest.mark.parametrize(("title", "family"), [
+    # The English controls: a role after the comma keeps its family over the
+    # engineering role before it, and a team there does not.
+    ("Software Engineer, Product Manager", "product_management"),
+    ("Data Engineer, Project Manager", "program_management"),
+    ("Software Engineer, Supply Chain & Logistics", "software_engineering"),
+    # The same roles written in Spanish, German and Chinese.
+    ("Software Engineer, Jefe de Producto", "product_management"),
+    ("Data Engineer, Projektleiter (m/w/d)", "program_management"),
+    ("Software Engineer, 产品经理", "product_management"),
+])
+def test_a_second_role_in_any_language_keeps_its_family(title, family):
+    assert _family(title) == family
+
+
 @pytest.mark.parametrize(("title", "place"), [
     ("Softwareentwickler (m/w/d)", "Berlin, Germany"),
     ("Jefe de Producto", "Madrid, Spain"),

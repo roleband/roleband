@@ -99,6 +99,27 @@ def test_the_family_s_words_leave_the_remainder():
     assert p.remainder == "kubernetes"
 
 
+@pytest.mark.parametrize(("query", "family", "remainder"), [
+    # The controls: an English role leaves the skill behind, plural or not.
+    ("software engineer rust", "software_engineering", "rust"),
+    ("software engineers rust", "software_engineering", "rust"),
+    # The role run on, written without its accent, with a gender ending, or in
+    # Chinese with no space before it, leaves the remainder the same way.
+    ("softwareentwickler rust", "software_engineering", "rust"),
+    ("softwareentwickler/in rust", "software_engineering", "rust"),
+    ("cientifico de datos python", "data_science", "python"),
+    ("científico de datos python", "data_science", "python"),
+    ("jefa de producto fintech", "product_management", "fintech"),
+    ("北京产品经理", "product_management", "北京"),
+    # A whole-word keyword takes no longer word it starts.
+    ("swedish software engineer", "software_engineering", "swedish"),
+])
+def test_the_words_a_family_is_read_from_leave_the_remainder(query, family, remainder):
+    p = parse(query)
+    assert p.family == [family]
+    assert p.remainder == remainder
+
+
 def test_applied_science_query_parses_a_family():
     # Amazon's canonical title phrase is "applied science". Carried only in
     # department_keywords, which `parse_query` never reads, it would send the
