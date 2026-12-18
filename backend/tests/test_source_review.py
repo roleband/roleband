@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import date
 
+import httpx
 import pytest
 
 from tracker.config import COMPANIES, get_settings
@@ -401,6 +402,75 @@ def test_the_status_only_providers_record_their_one_posting_route(provider):
     entry = SOURCE_REVIEWS[provider]
     assert entry.detail_surface, "the posting route is a request surface of its own"
     assert entry.robots.detail_target, "and robots is evaluated against it, not only the listing"
+
+
+def _amazon_probe(atoz: httpx.Response | Exception):
+    """Re-check `amazon` with amazon.jobs serving an allowing file and atoz.amazon,
+    the host its posting route is redirected to, answering `atoz`."""
+    from scripts.check_source_review import check_evidence
+
+    asked: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.host)
+        if request.url.host == "atoz.amazon":
+            if isinstance(atoz, Exception):
+                raise atoz
+            return atoz
+        return httpx.Response(200, text="User-agent: *\nDisallow: /internal\n")
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await check_evidence(client, "amazon"), asked
+
+    return run()
+
+
+@pytest.mark.asyncio
+async def test_a_rule_that_walls_the_redirected_posting_page_is_drift():
+    """amazon.jobs can send the posting route on to atoz.amazon, where the page is
+    read: that host's file decides it, though amazon.jobs' own file still allows."""
+    from scripts.check_source_review import exit_code
+
+    result, asked = await _amazon_probe(
+        httpx.Response(200, text="User-agent: *\nDisallow: /en-us/jobs/\n")
+    )
+
+    assert asked == ["www.amazon.jobs", "atoz.amazon"]
+    assert result["state"] == "drifted"
+    assert result["detail"].startswith("https://atoz.amazon/robots.txt:")
+    assert exit_code([result]) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_redirect_host_that_still_allows_the_page_is_not_drift():
+    # Both files differ from the recorded bytes and keep the verdict: moved.
+    result, asked = await _amazon_probe(
+        httpx.Response(200, text="User-agent: *\nDisallow: /apis/\n")
+    )
+    assert asked == ["www.amazon.jobs", "atoz.amazon"]
+    assert result["state"] == "moved"
+
+
+@pytest.mark.parametrize(
+    "atoz",
+    [httpx.Response(503, text="down"), httpx.ConnectError("refused")],
+    ids=["unreachable", "refused"],
+)
+@pytest.mark.asyncio
+async def test_a_redirect_host_that_cannot_be_read_is_unverified(atoz):
+    from scripts.check_source_review import exit_code
+
+    result, _ = await _amazon_probe(atoz)
+    assert result["state"] == "unknown"
+    assert exit_code([result]) == 3
+
+
+def test_the_redirected_posting_page_is_recorded_with_its_own_file():
+    redirect = SOURCE_REVIEWS["amazon"].redirect_robots
+    assert redirect is not None and redirect.robots_url == "https://atoz.amazon/robots.txt"
+    assert redirect.status is RobotsStatus.ALLOWED and redirect.sha256 and redirect.target
+    assert "atoz.amazon" in (SOURCE_REVIEWS["amazon"].detail_surface or "")
 
 
 @pytest.mark.asyncio

@@ -223,6 +223,10 @@ class SourceReview:
     #: between them only by route detection (`company_store.record_route`), so
     #: the route it is on answers for it (`declared_adapter`).
     route_family: str | None = None
+    #: The robots file of a host the one-posting route is redirected to and read
+    #: on, with that page's path as `target`. None where the route stays on the
+    #: host `robots` was read from.
+    redirect_robots: RobotsEvidence | None = None
 
     def __post_init__(self) -> None:
         # A disguise on an unwalled source would fetch every follower's
@@ -425,10 +429,15 @@ SOURCE_REVIEWS: dict[str, SourceReview] = {
         access_class=AccessClass.UNDOCUMENTED_ENDPOINT,
         review=ReviewResult.UNREVIEWED,
         listing_surface="GET https://www.amazon.jobs/en/search.json",
-        # The tracked-posting sweep asks `/en/jobs/{id_icims}`, which redirects
-        # a posting the site holds to its canonical path and answers 404 for
-        # one it does not; only the status is read.
-        detail_surface="GET https://www.amazon.jobs/{locale}/jobs/{id} (HTML, status only)",
+        # The tracked-posting sweep asks `/en/jobs/{id_icims}` with no content
+        # type, which redirects a posting the site holds to its canonical path
+        # and answers 404 for one it does not; only the status is read. A
+        # client asking for HTML is sent on to atoz.amazon instead, where the
+        # job page's own state is read for the posting's record.
+        detail_surface=(
+            "GET https://www.amazon.jobs/{locale}/jobs/{id} (status only),"
+            " or https://atoz.amazon/{locale}/jobs/job/{id} where redirected (page state)"
+        ),
         robots=_robots(
             RobotsStatus.ALLOWED,
             "https://www.amazon.jobs/robots.txt",
@@ -437,6 +446,16 @@ SOURCE_REVIEWS: dict[str, SourceReview] = {
             detail_target="/en/jobs/10621664",
             rule=None,
             note="disallows only `/internal` and its locale variants",
+        ),
+        redirect_robots=RobotsEvidence(
+            status=RobotsStatus.ALLOWED,
+            checked=date(2026, 12, 18),
+            robots_url="https://atoz.amazon/robots.txt",
+            sha256="c859ada97d182a2330e639d133ceccf4c1f9c34edb2ed7c9e80519e0515f8785",
+            target="/en-us/jobs/job/10632663",
+            winning_rule=None,
+            note="where amazon.jobs redirects a client that asks for HTML;"
+                 " disallows only `/apis/` and `/assets/`",
         ),
         request_identity=_CHROME_UA,
         evidence=("listing and detail are separate surfaces and are classified"

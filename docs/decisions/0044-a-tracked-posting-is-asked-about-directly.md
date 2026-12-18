@@ -79,11 +79,20 @@ anything.
   robots evidence that `scripts/check_source_review.py` re-reads.
 - Lever, Amazon and Jibe answer from the posting's own address: it returns the
   posting, or a page that stands for it, while it is up and a plain 404 once it
-  is not. Amazon's and Jibe's pages are read for their status and nothing else;
-  Lever serves JSON, so a 200 counts only when the body carries the posting we
-  asked about. Nothing on a page is ever read as closure: every textual "gone"
-  marker measured on a live page was a false positive. An answer counts only
-  when the address it landed on is still the posting's.
+  is not. Jibe's page, and Amazon's on amazon.jobs, are read for their status
+  and nothing else; Lever serves JSON, so a 200 counts only when the body
+  carries the posting we asked about. No words on a page are ever read as
+  closure: every textual "gone" marker measured on a live page was a false
+  positive. An answer counts only when the address it landed on is still the
+  posting's.
+- amazon.jobs answers by status only to a client that does not ask for HTML:
+  one whose `Accept` names `text/html` is sent on to Amazon's candidate site,
+  `atoz.amazon`, which answers 200 for any id. The ask names no content type.
+  Where Amazon sends it to `atoz.amazon` anyway, status says nothing, and the
+  job record in the page's own state is read instead: a record for the id
+  asked about is the posting, and a record under that id with every field
+  null is gone. Any other page, a record for another id, or one missing a
+  field or only partly filled, is no answer.
 - The published SmartRecruiters board (`smartrecruiters`) has no measured
   per-posting signal of its own and stays out: its posting page answers 200 for
   a posting that is gone. Only the walled Posting API

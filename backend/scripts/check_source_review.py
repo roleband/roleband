@@ -54,6 +54,7 @@ from tracker.source_review import (
     SOURCE_REVIEWS,
     FetchTier,
     ReviewResult,
+    RobotsEvidence,
     RobotsStatus,
     effective_review,
 )
@@ -88,6 +89,22 @@ async def check_evidence(client: httpx.AsyncClient, provider: str) -> dict:
         return {**base, "state": SKIPPED,
                 "detail": "refuses the identified client: re-read its robots file on its walled tier by hand"}
 
+    result = await _reread(client, robots, base)
+    redirect = entry.redirect_robots
+    if redirect is None or result["state"] in (DRIFTED, UNKNOWN):
+        return result
+    # The posting route is read on a second host too: its file decides that
+    # page, and the worse of the two outcomes is the provider's.
+    second = await _reread(client, redirect, base)
+    if second["state"] == HOLDS:
+        return result
+    return {**second, "detail": f"{redirect.robots_url}: {second['detail']}"}
+
+
+async def _reread(client: httpx.AsyncClient, robots: RobotsEvidence, base: dict) -> dict:
+    """Re-read one robots file and compare it with what the register recorded."""
+    if robots.robots_url is None:
+        return {**base, "state": SKIPPED, "detail": "no robots URL recorded"}
     try:
         response = await client.get(robots.robots_url)
     except httpx.HTTPError as exc:

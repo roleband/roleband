@@ -1,0 +1,40 @@
+{
+  "loaderData": {
+    "1": null,
+    "1-2": {
+      "jobId": "10617542",
+      "jobDetails": {
+        "job": {
+          "id": null,
+          "title": null,
+          "team": null,
+          "company": null,
+          "category": null,
+          "businessCategory": null,
+          "level": null,
+          "locations": null,
+          "postedDate": null,
+          "scheduleType": null,
+          "isPostedInternally": false,
+          "isPostedExternally": false,
+          "description": null,
+          "qualifications": null,
+          "roleGuideline": null,
+          "candidateContext": {
+            "isHasApplied": null,
+            "informationalRequestCount": null,
+            "isJobITWEligible": null
+          }
+        }
+      }
+    }
+  },
+  "actionData": null,
+  "errors": null,
+  "locale": "en-US",
+  "basePath": "/en-us/jobs",
+  "guestAccessEnabled": true,
+  "featureGates": {
+    "AtoZForEveryoneHomeWebCDK:default_page_grid": true
+  }
+}
