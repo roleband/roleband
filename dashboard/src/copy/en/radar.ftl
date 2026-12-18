@@ -27,8 +27,8 @@ radar-field-title = Title
 radar-search-label = Search titles and descriptions
 # kind=tooltip note="The search field's placeholder"
 radar-search-placeholder = Search titles and descriptions…
-# kind=status note="Follows the count in the Not-for-me lens: 3 roles you marked not for me. A fragment until ResultsSummary takes whole sentences"
-radar-count-not-for-me = you marked Not for me
+# kind=status note="Follows the count while Showing is Hidden: 3 roles you hid. A fragment until ResultsSummary takes whole sentences"
+radar-count-hidden = you hid
 # kind=status
 radar-total-failed = Couldn't count the total
 # kind=aria
@@ -112,9 +112,9 @@ radar-board-fresh-changed = This list has changed since it loaded.
 # kind=button
 radar-board-fresh-show = Show the update
 # kind=heading
-radar-empty-not-for-me-title = Nothing marked “Not for me”
+radar-empty-hidden-title = Nothing hidden
 # kind=empty
-radar-empty-not-for-me = Anything you mark Not for me waits here, in case you change your mind.
+radar-empty-hidden = Anything you hide waits here, in case you change your mind.
 # kind=heading
 radar-empty-closed-title = Nothing has closed yet
 # kind=empty
@@ -237,7 +237,7 @@ radar-truncated = Showing the best { $shown } of { $matched } matching roles, be
 # kind=sentence
 radar-level-not-placed-note = The posting names no level, or one in the company's own terms that isn't matched yet.
 # kind=link note="$value is the employer's own team or department name"
-radar-exclude-offer = Not for me: all of “{ $value }”
+radar-exclude-offer = Hide all of “{ $value }”
 
 ## The filter register (BoardFilters.tsx); group titles are the field names above
 # kind=label
@@ -270,6 +270,10 @@ radar-filter-listed-within = Listed within
 radar-filter-any = Any
 # kind=label note="A number of days, abbreviated: 7d"
 radar-filter-days = { $count }d
+# kind=label note="A switch: only roles whose posting states its base salary, one figure or a range"
+radar-filter-discloses-pay = Salary disclosed
+# kind=tooltip note="The switch's hover and its screen-reader description: what it keeps, and what the other rows show instead"
+radar-filter-discloses-pay-hint = Only roles whose posting states a base salary. Others show an estimate.
 # kind=label
 radar-filter-pay-from = Base from
 # kind=tooltip note="The full words behind the Base from filter's title"

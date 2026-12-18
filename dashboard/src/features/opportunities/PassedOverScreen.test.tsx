@@ -122,7 +122,7 @@ describe("PassedOverScreen", () => {
       msg("picks-passed-read", { count: 4 }),
       msg("picks-passed-ruled", { count: 2 }),
     ]);
-    // The picks the person removed live on Top picks' Not for me: no way back is offered here.
+    // The picks the person removed live on Top picks' Hidden: no way back is offered here.
     expect(screen.queryByRole("button", { name: msg("picks-removed-put-back") })).toBeNull();
     // Short lists under their own heads: no column head over the rows.
     expect(document.querySelector(".list-head")).toBeNull();

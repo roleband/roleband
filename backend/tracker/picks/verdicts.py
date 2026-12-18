@@ -229,7 +229,7 @@ class Reaction:
 
     kind: Literal["saved", "pursued", "not_for_me"]
     at: datetime
-    #: A Not for me's reason code and the person's own words, when given.
+    #: A hidden role's reason code and the person's own words, when given.
     reason: str | None = None
     reason_text: str | None = None
 
@@ -242,7 +242,7 @@ class Listed:
 
 
 async def reactions_of(session: AsyncSession, job_ids: list[int]) -> dict[int, Reaction]:
-    """The person's standing reaction to each posting: Not for me, else a
+    """The person's standing reaction to each posting: hidden, else a
     pursuit, else a save."""
     if not job_ids:
         return {}
@@ -272,7 +272,7 @@ _PICKED = aliased(Job)
 def standing_pick_ids(body: BriefBody, *, keep_removed: bool = False) -> Select[Any]:
     """Ids of the postings that are picks now: a pick that stands, on a
     posting no current hard rule of `body` rules out and, unless
-    `keep_removed`, the person has not marked Not for me."""
+    `keep_removed`, the person has not hidden."""
     stmt = (
         select(PickVerdict.job_id)
         .join(_PICKED, _PICKED.id == PickVerdict.job_id)
@@ -354,7 +354,7 @@ async def listed(
 
     - `picks`: picks the person has not removed and no current hard rule rules out;
     - `near_misses` and `passed`: those verdicts since `since`;
-    - `removed`: picks the person marked Not for me.
+    - `removed`: picks the person hid.
 
     `keep_removed` lists the removed picks among the picks, for a reader that
     may not learn what the person dismissed.

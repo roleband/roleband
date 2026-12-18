@@ -55,7 +55,7 @@
   },
   {
    "operation": "picks.decide",
-   "why": "A verdict is an assistant's judgment written back; the person reacts to a pick through the Board's own save and Not for me."
+   "why": "A verdict is an assistant's judgment written back; the person reacts to a pick through the Board's own save and hide."
   },
   {
    "operation": "picks.finish",

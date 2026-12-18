@@ -130,12 +130,12 @@ async def test_a_trials_picks_ring_nothing_and_the_routines_pick_of_the_same_rol
     assert len(desktop_banners) == 1
 
 
-async def test_a_pick_on_a_role_the_person_already_marked_not_for_me_rings_nothing(
+async def test_a_pick_on_a_role_the_person_already_hid_rings_nothing(
     api_client, db_session, workspace, desktop_banners,
 ):
     jobs = workspace["jobs"]
     run = await _begin(api_client)
-    # Marked Not for me on the Radar while the run was reading.
+    # Hidden on the Radar while the run was reading.
     response = await api_client.put(f"/api/jobs/{jobs['staff']}/feedback", json={"verdict": "dismissed"})
     assert response.status_code == 200, response.text
 

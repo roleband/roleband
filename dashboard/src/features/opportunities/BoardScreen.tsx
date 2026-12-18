@@ -2,8 +2,8 @@ import { shellNavRadar } from "../../copy/gen/shell";
 import {
   radarEmptyClosed,
   radarEmptyClosedTitle,
-  radarEmptyNotForMe,
-  radarEmptyNotForMeTitle,
+  radarEmptyHidden,
+  radarEmptyHiddenTitle,
   radarExactHead,
   radarExcludeOffer,
   radarLevelNotPlacedNote,
@@ -185,8 +185,8 @@ export function BoardScreen(props: CompanyLens) {
           // is the MODE, and the mode is URL state, so it asks the
           // route rather than patching `filters`, like every other control
           // that moves the board between populations.
-          <EmptyState title={radarEmptyNotForMeTitle()}>
-            {radarEmptyNotForMe()}{" "}
+          <EmptyState title={radarEmptyHiddenTitle()}>
+            {radarEmptyHidden()}{" "}
             <Button variant="link" onClick={() => onModeChange("open")}>
               {radarShowAll()}
             </Button>
@@ -334,7 +334,7 @@ function LevelNotPlacedHead({ n }: { n: number }) {
   );
 }
 
-/* The Not-for-me lens's line under a row: the employer's own team/department
+/* Hidden's line under a row: the employer's own team/department
    vocabulary, verbatim, as the offer to make it a standing per-company
    exclusion. The ONLY path to a rule: nothing is learned without the click.
    It is not in the dismiss beacon's reveal, because a rule is a decision made

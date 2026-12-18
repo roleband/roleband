@@ -23,8 +23,8 @@ import {
   compareScreenLoadFailed,
   compareScreenLoading,
   compareScreenNoDescriptionForThisRole,
-  compareScreenNotForMe,
-  compareScreenNotForMeHideThis,
+  compareScreenHide,
+  compareScreenHideTitle,
   compareScreenOnYourOrInUse,
   compareScreenPickAtLeastTwo,
   compareScreenRadar,
@@ -132,7 +132,7 @@ export function CompareScreen({
       style={{ "--cmp-columns": jobs.length } as CSSProperties}
     >
       {/* Head row: one column per role — identity, and the verbs the row has
-          (Save, Not for me) plus the way out of the comparison. Sticky, so
+          (Save, Hide) plus the way out of the comparison. Sticky, so
           the reader deep in a description keeps both. */}
       <div className="cmp-corner" />
       {jobs.map((j) => (
@@ -147,8 +147,8 @@ export function CompareScreen({
               variant="icon"
               size="sm"
               onClick={() => dismiss(j)}
-              aria-label={compareScreenNotForMe({ title: String(j.title) })}
-              title={compareScreenNotForMeHideThis()}
+              aria-label={compareScreenHide({ title: String(j.title) })}
+              title={compareScreenHideTitle()}
             >
               <Icon name="eyeOff" size={14} />
             </Button>

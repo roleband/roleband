@@ -54,6 +54,7 @@ jobs-sign-date-moved-inline = 在持续发布期间日期被推后
 ## 行操作
 jobs-restore = 恢复
 jobs-restore-title = 恢复到你的雷达
+jobs-hide-title = 从你的雷达隐藏
 jobs-compare = 对比
 jobs-compare-title = 对比（{ $key }）
 jobs-compare-full = 对比已满
@@ -74,8 +75,8 @@ jobs-sort-by-ascending = 按{ $label }升序排序
 jobs-sort-by-descending = 按{ $label }降序排序
 
 ## 边栏标记
-jobs-dismissed-aria = 已将 { $title } 标记为不适合我。撤销
-jobs-not-for-me-just-now = 不适合我 · 刚刚
+jobs-dismissed-aria = 已隐藏 { $title }。撤销
+jobs-hidden-just-now = 已隐藏 · 刚刚
 jobs-compare-beacon-aria = 对比中有 { $count } 个。对比 { $count } 个职位
 jobs-compare-beacon-aria-full = 对比中有 { $count } 个，已满。对比 { $count } 个职位
 jobs-compare-full-pill = 已满

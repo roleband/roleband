@@ -58,6 +58,7 @@ jobs-sign-date-moved-inline = su fecha se retrasó mientras seguía publicado
 ## Acciones de la fila
 jobs-restore = Restaurar
 jobs-restore-title = Restaurar en tu radar
+jobs-hide-title = Ocultar de tu radar
 jobs-compare = Comparar
 jobs-compare-title = Comparar ({ $key })
 jobs-compare-full = La comparación está llena
@@ -78,8 +79,8 @@ jobs-sort-by-ascending = Ordenar por { $label }, ascendente
 jobs-sort-by-descending = Ordenar por { $label }, descendente
 
 ## Indicadores en el margen
-jobs-dismissed-aria = Marcaste { $title } como No es para mí. Deshacer
-jobs-not-for-me-just-now = No es para mí · ahora mismo
+jobs-dismissed-aria = Ocultaste { $title }. Deshacer
+jobs-hidden-just-now = Oculto · ahora mismo
 jobs-compare-beacon-aria = { $count } en comparación. Comparar { $count } puestos
 jobs-compare-beacon-aria-full = { $count } en comparación, llena. Comparar { $count } puestos
 jobs-compare-full-pill = llena

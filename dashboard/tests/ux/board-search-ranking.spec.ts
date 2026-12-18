@@ -235,17 +235,17 @@ test("dismissing feeds the loop: the next fetch re-requests the ranked list", as
 
   // Dismiss: optimistic removal + the way-back beacon in the margin;
   // the negative signal lands.
-  await page.getByRole("button", { name: /Not for me/ }).first().click();
+  await page.getByRole("button", { name: "Hide", exact: true }).first().click();
   await expect.poll(() => feedbackVerdict).toEqual({ verdict: "dismissed", reason: null });
 
   // Undo re-fetches the SAME ranked list — the re-rank happens server-side on
   // the next fetch, which is exactly what this asserts.
   // On a pointer the pill's click IS the undo; on the phone the tap opens the
   // reveal and Undo is its primary (the same split board-filters.spec asserts).
-  const pill = page.getByRole("button", { name: /^Marked .*Not for me\. Undo$/ });
+  const pill = page.getByRole("button", { name: /^Hid .*\. Undo$/ });
   if (test.info().project.name === "mobile") {
     await pill.click();
-    await page.getByRole("dialog", { name: msg("shared-not-for-me") }).getByRole("button", { name: msg("common-undo") }).click();
+    await page.getByRole("dialog", { name: msg("shared-hidden") }).getByRole("button", { name: msg("common-undo") }).click();
   } else {
     await pill.click();
   }
@@ -445,14 +445,14 @@ test("dismissing rows respects the section split: related survives losing the ex
 
   // Dismiss a RELATED row: the related count decrements, the exact row stays.
   const pmRow = page.getByRole("article").filter({ hasText: "Senior Product Manager" });
-  await pmRow.getByRole("button", { name: /Not for me/ }).click();
+  await pmRow.getByRole("button", { name: "Hide", exact: true }).click();
   await expect(page.getByRole("heading", { name: msg("radar-other-head", { count: 1 }) })).toBeVisible();
   await expect(page.getByRole("heading", { name: msg("radar-exact-head", { count: 1 }) })).toBeVisible();
 
   // Dismiss the EXACT row: the still-populated related section must survive —
   // this page must NOT collapse into the empty state.
   const exactArticle = page.getByRole("article").filter({ hasText: "Personalization & Discovery" });
-  await exactArticle.getByRole("button", { name: /Not for me/ }).click();
+  await exactArticle.getByRole("button", { name: "Hide", exact: true }).click();
   await expect(page.getByText("Nothing matches your filters")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: /^Other matches/ })).toBeVisible();
   await expect(page.getByText("Applied Science Manager, Prime Video - Content Localization")).toBeVisible();

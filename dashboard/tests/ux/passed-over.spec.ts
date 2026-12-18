@@ -1,5 +1,5 @@
-/* Not for me on a pick asks why, and Passed over lists what the assistant read
-   and did not pick; what the person removed is Top picks' own Not for me
+/* Hide on a pick asks why, and Passed over lists what the assistant read
+   and did not pick; what the person hid is Top picks' own Hidden
    (top-picks.spec.ts). The rows on Passed over are the
    Radar's rows; the page is one of Top picks, so the rail keeps Top picks
    marked and the top bar names the page with Top picks as the way back. */
@@ -29,12 +29,12 @@ async function recordFeedback(page: Page) {
   return calls;
 }
 
-test("Not for me asks why first; a reason removes the pick and goes with it", async ({ page }) => {
+test("Hide asks why first; a reason removes the pick and goes with it", async ({ page }) => {
   await installTopPicksRoutes(page);
   const calls = await recordFeedback(page);
   await page.goto("/top-picks");
   const row = pickRow(page, "Staff Product Manager, API");
-  await row.getByRole("button", { name: "Not for me" }).click();
+  await row.getByRole("button", { name: "Hide", exact: true }).click();
 
   const dialog = page.getByRole("dialog", { name: msg("picks-why-title") });
   await expect(dialog).toBeVisible();
@@ -53,7 +53,7 @@ test("Skip the reason removes the pick with no reason", async ({ page }) => {
   await installTopPicksRoutes(page);
   const calls = await recordFeedback(page);
   await page.goto("/top-picks");
-  await pickRow(page, "Staff Product Manager, API").getByRole("button", { name: "Not for me" }).click();
+  await pickRow(page, "Staff Product Manager, API").getByRole("button", { name: "Hide", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: msg("picks-why-skip") }).click();
   await expect(pickRow(page, "Staff Product Manager, API")).toHaveCount(0);
   expect(calls).toEqual([{ method: "PUT", id: 501, body: { verdict: "dismissed", reason: null } }]);
@@ -66,11 +66,11 @@ test("Keep it and Escape leave the pick where it was, and send nothing", async (
   const row = pickRow(page, "Staff Product Manager, API");
   const dialog = page.getByRole("dialog", { name: msg("picks-why-title") });
 
-  await row.getByRole("button", { name: "Not for me" }).click();
+  await row.getByRole("button", { name: "Hide", exact: true }).click();
   await dialog.getByRole("button", { name: msg("picks-why-keep") }).click();
   await expect(dialog).toHaveCount(0);
 
-  await row.getByRole("button", { name: "Not for me" }).click();
+  await row.getByRole("button", { name: "Hide", exact: true }).click();
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
@@ -82,7 +82,7 @@ test("Keep it and Escape leave the pick where it was, and send nothing", async (
 test("the dialog's answers sit in one row of reasons, inside the dialog, under the role they are about", async ({ page, isMobile }) => {
   await installTopPicksRoutes(page);
   await page.goto("/top-picks");
-  await pickRow(page, "Staff Product Manager, API").getByRole("button", { name: "Not for me" }).click();
+  await pickRow(page, "Staff Product Manager, API").getByRole("button", { name: "Hide", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: msg("picks-why-title") });
   await expect(dialog.locator(".pick-feedback-role")).toHaveText(
     msg("picks-why-role", { title: "Staff Product Manager, API", company: "OpenAI" }),
@@ -184,7 +184,7 @@ for (const theme of ["light", "dark"] as const) {
     expect(await serious()).toEqual([]);
 
     await page.goto("/top-picks");
-    await pickRow(page, "Staff Product Manager, API").getByRole("button", { name: "Not for me" }).click();
+    await pickRow(page, "Staff Product Manager, API").getByRole("button", { name: "Hide", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: msg("picks-why-title") });
     await expect(dialog).toBeVisible();
     // It fades in: contrast is read once it has settled, not through the fade.

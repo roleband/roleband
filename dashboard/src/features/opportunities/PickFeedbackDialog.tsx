@@ -31,7 +31,7 @@ const PICK_FEEDBACK_REASONS = [
 
 export type PickFeedbackReason = (typeof PICK_FEEDBACK_REASONS)[number][0];
 
-/** Not for me on a pick asks why before anything happens. A reason removes
+/** Hide on a pick asks why before anything happens. A reason removes
  *  the role at once, as does Skip the reason with none; Keep it, Escape and the
  *  scrim leave it a pick. The safe answer takes the focus. */
 export function PickFeedbackDialog({

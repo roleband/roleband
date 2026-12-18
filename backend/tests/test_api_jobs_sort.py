@@ -135,7 +135,7 @@ def test_discloses_pay_filter_is_off_by_default():
     assert "disclosed_base_min" not in sql
 
 
-def test_the_not_for_me_lens_orders_by_the_mark_newest_first():
+def test_showing_hidden_orders_by_the_mark_newest_first():
     # The lens is a review list: the row the reader marked LAST is first, so a
     # mis-click is the first row. The key exists, reads the mark's
     # timestamp through a correlated subquery (the ordinary list query gains

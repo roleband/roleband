@@ -15,8 +15,12 @@ profile-persona-rail-level = Nivel
 profile-persona-rail-tuned-for = Ajustado para
 
 ## features/scope/ProfileSuggestions.tsx
-profile-suggestions-you-marked-there-not-for = marcaste { $dismissed_wrong_domain } de ahí como No es para mí: ámbito equivocado
-profile-suggestions-more-not-for-me-with = { $dismissed_other } más marcados como No es para mí sin motivo
+profile-suggestions-you-hid-there = ocultaste { $dismissed_wrong_domain } de ahí: ámbito equivocado
+profile-suggestions-more-hidden-without = { $dismissed_other ->
+    [one] { $dismissed_other } más oculto sin motivo
+    [many] { $dismissed_other } más ocultos sin motivo
+   *[other] { $dismissed_other } más ocultos sin motivo
+}
 profile-suggestions-in-progress = { $pursued } en curso
 profile-suggestions-you-saved-there = { $favorited ->
     [one] { $favorited } { -role(num: "one") } guardado

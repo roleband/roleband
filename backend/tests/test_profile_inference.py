@@ -239,7 +239,7 @@ def test_pass_expires_pending_whose_evidence_is_gone():
 
 # --- the loader's own path ---------------------------------------------------
 # The pass tests above hand `suggest_worlds` its signals directly, so they say
-# nothing about `load_world_signals`: whether a "not for me" the person gave a
+# nothing about `load_world_signals`: whether a hide the person gave a
 # reason for reaches the scoring at all, and whether the two dismissal buckets
 # split on that reason. These run the real queries over real rows.
 
@@ -286,7 +286,7 @@ async def test_two_wrong_world_dismissals_raise_a_turn_off_suggestion(db_session
 async def test_dismissals_short_of_the_floor_raise_nothing(db_session, reason, count):
     # Negative controls on the same path. One wrong-world dismissal is under
     # the floor; a dismissal naming another reason, or none at all, is no
-    # evidence about the world. A loader that read every "not for me" as a
+    # evidence about the world. A loader that read every hide as a
     # wrong-world one passes the test above and fails here.
     await _dismiss_advertising(db_session, reason, count)
 

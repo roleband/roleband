@@ -86,7 +86,7 @@ def positive_embeddings_stmt() -> Select:
 
 
 def negative_embeddings_stmt() -> Select:
-    """Embeddings of jobs the user pushed away: dismissed ("not for me")."""
+    """Embeddings of jobs the user pushed away: dismissed (hidden)."""
     dismissed = select(JobFeedback.job_id).where(JobFeedback.verdict == "dismissed")
     return select(Job.embedding).where(
         Job.id.in_(dismissed), Job.embedding.isnot(None)

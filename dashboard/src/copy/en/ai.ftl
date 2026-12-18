@@ -18,8 +18,8 @@ ai-aim-line-open-roles-ranked-by-how = { $total ->
 }
 # kind=status
 ai-aim-line-open-roles-ranked-by-what = { $total ->
-    [one] { $total } open role, ranked by what you save and mark Not for me
-   *[other] { $total } open roles, ranked by what you save and mark Not for me
+    [one] { $total } open role, ranked by what you save and hide
+   *[other] { $total } open roles, ranked by what you save and hide
 }
 # kind=sentence
 ai-aim-line-open-roles-sorted-by-date = { $total ->

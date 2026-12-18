@@ -21405,7 +21405,7 @@
      },
      "view": {
       "default": "picks",
-      "description": "picks, near_misses, passed, or removed (picks the person marked Not for me, with why).",
+      "description": "picks, near_misses, passed, or removed (picks the person hid, with why).",
       "enum": [
        "picks",
        "near_misses",

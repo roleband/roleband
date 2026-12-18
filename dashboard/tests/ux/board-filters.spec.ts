@@ -368,8 +368,6 @@ test("Listed within reaches the API, is worn as state on the drawer, and clears 
   await expect(heads.nth(1)).toHaveText(msg("radar-filter-listed-within"));
   await expect(heads.nth(2)).toHaveText("Discipline");
   await expect(heads.nth(3)).toHaveText("Career track");
-  // No pay-band switch: the board never asks for one.
-  await expect(page.getByRole("checkbox", { name: "Posts a range" })).toHaveCount(0);
 
   const within = page.getByRole("group", { name: msg("radar-filter-listed-within") });
   await within.getByRole("button", { name: "7d" }).click();
@@ -392,6 +390,36 @@ test("Listed within reaches the API, is worn as state on the drawer, and clears 
     .poll(() => new URL(jobRequests.at(-1)!).searchParams.get("posted_within_days"))
     .toBeNull();
   expect(jobRequests.every((url) => new URL(url).searchParams.get("discloses_pay") !== "true")).toBe(true);
+});
+
+test("Salary disclosed says what it keeps, reaches the API, is worn as state, and clears in place", async ({ page }) => {
+  const jobRequests: string[] = [];
+  await page.route("/api/jobs?**", (route) => {
+    jobRequests.push(route.request().url());
+    return route.fulfill({ json: jobListFixture });
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /^Filters/ }).click();
+  // ONE boolean, so a switch rather than an "Any / Salary disclosed" track.
+  await openMoreFilters(page);
+  const pay = page.getByRole("checkbox", { name: "Salary disclosed" });
+  // What it keeps, said to a screen reader as well as on hover.
+  await expect(pay).toHaveAccessibleDescription("Only roles whose posting states a base salary. Others show an estimate.");
+  await pay.check();
+  await expect
+    .poll(() => jobRequests.some((url) => new URL(url).searchParams.get("discloses_pay") === "true"))
+    .toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Filters · 1" })).toBeVisible();
+
+  // The drawer opens itself to show what is narrowing the list.
+  await page.getByRole("button", { name: "Filters · 1" }).click();
+  await expect(page.getByRole("button", { name: "More filters · 1" })).toHaveAttribute("aria-expanded", "true");
+  await page.getByRole("checkbox", { name: "Salary disclosed" }).uncheck();
+  await expect
+    .poll(() => jobRequests.some((url) => new URL(url).searchParams.get("discloses_pay") === "false"))
+    .toBe(true);
 });
 
 test("every position family, including sales, can be selected directly", async ({ page }) => {
@@ -439,8 +467,8 @@ test("dismissing a role hides it, and the pill in the margin is a one-click way 
   const row = page.getByRole("article").filter({ hasText: "Staff Product Manager, API" });
   await expect(row).toBeVisible();
 
-  // "Not for me" removes the row without opening it.
-  await row.getByRole("button", { name: "Not for me" }).click();
+  // Hide removes the row without opening it.
+  await row.getByRole("button", { name: "Hide", exact: true }).click();
   await expect(row).toHaveCount(0);
   await expect.poll(() => feedbackPut).toEqual({ verdict: "dismissed", reason: null });
 
@@ -455,12 +483,12 @@ test("dismissing a role hides it, and the pill in the margin is a one-click way 
   await expect(beacon.locator("xpath=ancestor::*[contains(@class,'job-beacon')]")).not.toHaveAttribute("data-docked");
 
   // The reveal names the role — and offers NO rule: that decision lives in
-  // the Not-for-me lens. On a pointer it opens on hover and the pill's
+  // Hidden. On a pointer it opens on hover and the pill's
   // click IS the undo; on the phone (no hover) the tap opens it and Undo is
   // its primary.
   const touch = test.info().project.name === "mobile";
   if (touch) await beacon.click(); else await beacon.hover();
-  const reveal = page.getByRole("dialog", { name: "Not for me" });
+  const reveal = page.getByRole("dialog", { name: "Hidden" });
   await expect(reveal).toContainText("Staff Product Manager, API");
   await expect(reveal.getByRole("button", { name: /exclude/ })).toHaveCount(0);
 
@@ -503,32 +531,32 @@ test("the way back leaves on its own, and a second dismissal moves it rather tha
   const second = page.getByRole("article").filter({ hasText: "Principal Engineer, Platform" });
   await expect(first).toBeVisible();
 
-  await first.getByRole("button", { name: "Not for me" }).click();
+  await first.getByRole("button", { name: "Hide", exact: true }).click();
   await expect(page.getByRole("button", { name: msg("jobs-dismissed-aria", { title: "Staff Product Manager, API" }) })).toBeVisible();
   await page.clock.runFor(5000);
-  await second.getByRole("button", { name: "Not for me" }).click();
+  await second.getByRole("button", { name: "Hide", exact: true }).click();
   // The pill is the SECOND role's now; the first waits in the lens. That was
   // the last row on the page, so the list is empty and the pill DOCKS — the
   // way back survives an emptied list.
   const pill = page.getByRole("button", { name: msg("jobs-dismissed-aria", { title: "Principal Engineer, Platform" }) });
   await expect(pill).toBeVisible();
   await expect(pill.locator("xpath=ancestor::*[contains(@class,'job-beacon')]")).toHaveAttribute("data-docked", "true");
-  await expect(page.getByRole("button", { name: /Marked Staff Product Manager/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Hid Staff Product Manager/ })).toHaveCount(0);
   // The second click gave it a full clock: alive at 7s, gone after 8s.
   await page.clock.runFor(7000);
-  await expect(page.getByRole("button", { name: /Marked Principal/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Hid Principal/ })).toBeVisible();
   await page.clock.runFor(1500);
-  await expect(page.getByRole("button", { name: /Not for me\. Undo/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Hid .*\. Undo$/ })).toHaveCount(0);
   await expect(page.locator(".job-seam")).toHaveCount(0);
 });
 
 /* The MODE: which population the board is showing. Open roles is
    the board itself — the side bar's Radar entry links to it — and Closed and
-   Not-for-me sit in `More filters`, above Listed within, because a reader goes
+   Hidden sit in `More filters`, above Listed within, because a reader goes
    there on purpose and comes back. They are exclusive by construction (one control,
    three positions), they count as one filter, and `?show=` carries them so the
    view is shareable and the top bar's plain `/` can undo them. */
-test("Not for me, reached from the drawer, restores a role and grows a standing rule", async ({
+test("Hidden, reached from the drawer, restores a role and grows a standing rule", async ({
   page,
 }) => {
   // The LIST requests only; the baseline asks for one row and is not one.
@@ -564,20 +592,20 @@ test("Not for me, reached from the drawer, restores a role and grows a standing 
 
     if (width < 1360) await page.getByRole("button", { name: /^Filters/ }).click();
     await openMoreFilters(page);
-    await page.getByRole("group", { name: "Showing" }).getByRole("button", { name: "Not for me" }).click();
+    await page.getByRole("group", { name: "Showing" }).getByRole("button", { name: "Hidden" }).click();
 
     await expect.poll(() => lists.at(-1)?.get("dismissed_only"), { message: `${width}px` }).toBe("true");
     // A role you marked is yours whatever the market did with the posting.
     expect(lists.at(-1)!.get("status")).toBe("");
     // Shareable: the view is in the address, so the link survives a reload.
-    await expect(page).toHaveURL(/show=not-for-me/);
+    await expect(page).toHaveURL(/show=hidden/);
     if (width < 1360) await page.keyboard.press("Escape");
     // It IS a filter now, and it counts as exactly one.
     await expect(page.getByRole("button", { name: "Filters · 1" })).toBeVisible();
   }
 
   // The count names the lens in the reader's words, and the row offers restore.
-  await expect(page.getByText("1 role you marked Not for me")).toBeVisible();
+  await expect(page.getByText("1 role you hid")).toBeVisible();
   const row = page.getByRole("article").filter({ hasText: "Staff Product Manager, API" });
   await expect(row.getByRole("button", { name: msg("jobs-restore") })).toBeVisible();
 
@@ -621,11 +649,11 @@ test("the empty pile teaches the control, and its way out switches the whole mod
     return route.fulfill({ json: twoJobList });
   });
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/?show=not-for-me");
+  await page.goto("/?show=hidden");
 
   // An empty PILE says so and names the control that fills it — it does not
   // blame a filter, because no filter is holding anything back here.
-  await expect(page.getByText("Nothing marked “Not for me”")).toBeVisible();
+  await expect(page.getByText("Nothing hidden")).toBeVisible();
   await page.locator(".empty, .ui-empty-inline").getByRole("button", { name: msg("radar-show-all") }).click();
   await expect(page.getByRole("article").filter({ hasText: "Staff Product Manager, API" })).toBeVisible();
 

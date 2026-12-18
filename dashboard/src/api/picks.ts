@@ -1,7 +1,7 @@
 /* Top picks: what the rail and the screen read of the mode, the screen's way
    to resume the checks, and what the Settings card changes. One domain of the
    typed client; the two calls the shell makes live in `startup.ts`. The list
-   is `/api/jobs?top_picks=true`, and the picks the person marked Not for me
+   is `/api/jobs?top_picks=true`, and the picks the person hid
    are that list with `dismissed_only`. */
 
 import type { Schemas } from "./schemas";

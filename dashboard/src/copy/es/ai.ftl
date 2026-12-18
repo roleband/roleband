@@ -12,9 +12,9 @@ ai-aim-line-open-roles-ranked-by-how = { $total ->
    *[other] { $total } { -role(num: "other") } abiertos, ordenados por lo bien que encajan
 }
 ai-aim-line-open-roles-ranked-by-what = { $total ->
-    [one] { $total } { -role(num: "one") } abierto, ordenado según lo que guardas y marcas como No es para mí
-    [many] { $total } de { -role(num: "other") } abiertos, ordenados según lo que guardas y marcas como No es para mí
-   *[other] { $total } { -role(num: "other") } abiertos, ordenados según lo que guardas y marcas como No es para mí
+    [one] { $total } { -role(num: "one") } abierto, ordenado según lo que guardas y ocultas
+    [many] { $total } de { -role(num: "other") } abiertos, ordenados según lo que guardas y ocultas
+   *[other] { $total } { -role(num: "other") } abiertos, ordenados según lo que guardas y ocultas
 }
 ai-aim-line-open-roles-sorted-by-date = { $total ->
     [one] { $total } { -role(num: "one") } abierto, ordenado por fecha. Tu objetivo { $q } lo ordenará cuando la clasificación esté lista.

@@ -24,9 +24,9 @@ profile-persona-rail-tuned-for = Tuned for
 
 ## features/scope/ProfileSuggestions.tsx
 # kind=toast
-profile-suggestions-you-marked-there-not-for = you marked { $dismissed_wrong_domain } there Not for me: wrong world
+profile-suggestions-you-hid-there = you hid { $dismissed_wrong_domain } there: wrong world
 # kind=toast
-profile-suggestions-more-not-for-me-with = { $dismissed_other } more marked Not for me without a reason
+profile-suggestions-more-hidden-without = { $dismissed_other } more hidden without a reason
 # kind=toast wording=as-is
 profile-suggestions-in-progress = { $pursued } in progress
 # kind=toast note="A clause after Based on: 3 saved roles"

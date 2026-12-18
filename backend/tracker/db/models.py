@@ -1253,7 +1253,7 @@ FEEDBACK_TEXT_MAX = 200
 
 
 class JobFeedback(Base):
-    """Per-job negative signal: "not for me".
+    """Per-job negative signal: the person hid the role.
 
     One verdict per job, upserted. Deliberately a VIEW filter, not a scope
     input: `in_scope` is a projection of the saved scope axes and gets

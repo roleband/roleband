@@ -56,7 +56,7 @@ picks-end-passed = { $count ->
 }
 picks-end-passed-none = Nada descartado esta semana.
 
-## Mostrando No es para mí: los destacados que quitaste
+## Mostrando Ocultos: los destacados que ocultaste
 picks-removed-said = { $reason ->
     [pay_too_low] Dijiste que el sueldo es bajo.
     [wrong_level] Dijiste que el nivel no encaja.
@@ -69,8 +69,8 @@ picks-removed-said = { $reason ->
 picks-removed-words = En tus palabras: «{ $words }».
 picks-removed-put-back = Recuperarlo
 picks-removed-put-back-name = Recuperarlo: { $title }
-picks-removed-empty-title = Ningún destacado marcado como «No es para mí»
-picks-removed-empty = Un destacado que marques como No es para mí espera aquí con tu motivo, por si cambias de opinión.
+picks-removed-empty-title = Ningún destacado oculto
+picks-removed-empty = Un destacado que ocultes espera aquí con tu motivo, por si cambias de opinión.
 
 ## Descartar una selección: la pregunta
 picks-why-title = ¿Por qué no es para ti?

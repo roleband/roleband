@@ -25,8 +25,8 @@ compare-screen-comparing = { $capacity ->
 compare-screen-back-aria = 返回
 compare-screen-comparison = 对比
 compare-screen-pick-at-least-two = 至少选择两个
-compare-screen-not-for-me = 不适合我：{ $title }
-compare-screen-not-for-me-hide-this = 不适合我
+compare-screen-hide = 隐藏{ $title }
+compare-screen-hide-title = 从你的雷达隐藏
 compare-screen-remove-from-comparison = 移除{ $title }
 compare-screen-remove = 移除
 compare-screen-show-or-hide-matching-fields = { $fields ->
@@ -61,8 +61,8 @@ compare-attributes-reposts = 重新发布次数
 compare-use-compare-controller-removed-from-compare = 已从对比中移除{ $title }
 compare-use-compare-controller-undo = 撤销
 compare-use-compare-controller-couldn-t-restore = 无法恢复{ $title }
-compare-use-compare-controller-not-for-me = 不适合我 · { $title }
-compare-use-compare-controller-could-not-hide = 无法将{ $title }标记为不适合我
+compare-use-compare-controller-hidden = 已隐藏 · { $title }
+compare-use-compare-controller-could-not-hide = 无法隐藏{ $title }
 
 ## 从对比中再添加一个职位。
 compare-screen-add-another = 再添加一个

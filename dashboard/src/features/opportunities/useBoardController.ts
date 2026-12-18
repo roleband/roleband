@@ -40,7 +40,7 @@ export interface BoardDismissal {
 export const DISMISS_TTL_MS = 8000;
 
 /** The vocabulary a row offers as a standing exclusion:
- *  the employer's own team/department, verbatim. Offered in the Not-for-me
+ *  the employer's own team/department, verbatim. Offered in Hidden
  *  lens, where a rule is a decision made on review. */
 export interface ExclusionOffer {
   company: string;
@@ -407,7 +407,7 @@ export function useBoardController({
      sit level with it in the margin (patterns/jobs/DismissBeacon). ONE at a
      time: a second dismissal replaces the first, so the pill moves to the
      newest row's line and never stacks. It leaves on its own after
-     DISMISS_TTL_MS; everything older is in the Not-for-me lens. */
+     DISMISS_TTL_MS; everything older is in Hidden. */
   const [dismissal, setDismissal] = useState<BoardDismissal | null>(null);
   const mounted = useRef(false);
   const ttl = useRef<number | null>(null);
@@ -442,13 +442,13 @@ export function useBoardController({
     [clearTtl]
   );
 
-  /** Not for me, or restore on the Not-for-me lens. `reason` is the code the
+  /** Hide, or Restore while Showing is Hidden. `reason` is the code the
    *  person chose for why, when the screen asked. */
   const dismiss = useCallback(
     (job: Job, reason?: string | null) => {
       if (staleNow.current) return;
       if (job.is_dismissed) {
-        // Not-for-me lens: the same button restores.
+        // Hidden: the same button restores.
         mutateList((prev) => (prev ? removeJob(prev, job.id) : prev));
         api.undismissJob(job.id).then(() => {
           invalidateBaseline();

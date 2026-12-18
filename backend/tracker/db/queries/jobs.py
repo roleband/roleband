@@ -114,7 +114,7 @@ def insights_role_conds(eligible: Callable[[Any], list] | None = None) -> list:
 
     One rule for every Statistics tab, so a headline count cannot differ from
     tab to tab. Off-board companies are removed by the caller (`exclude_hidden`).
-    Roles marked Not for me stay: Insights describes the market, the Board the
+    Hidden roles stay: Insights describes the market, the Board the
     person's list. `eligible` takes a read's filter that members of one set do
     not share (a place), so the member that passes it stands for the role
     (`place_set_outranked`)."""
@@ -199,7 +199,7 @@ def place_set_later_ids() -> Select:
 
 def board_posting_ids(hidden: list[str]) -> Select:
     """Ids of the postings the Board can show: open, in scope, of a company on
-    the Board, not marked Not for me. The Board's own standing conditions
+    the Board, not hidden. The Board's own standing conditions
     (`structured_conds`), before the one-row-per-place-set collapse: every
     member of a set is a posting the user can open, and a question about a
     pair is about postings, not Board rows."""
@@ -395,7 +395,7 @@ def known_order(value: object) -> SortOrder:
     return "asc" if isinstance(value, str) and value.lower() == "asc" else "desc"
 
 
-# When the reader marked a row "not for me": the Not-for-me lens orders by it,
+# When the reader hid a row: Showing Hidden orders by it,
 # newest mark first, so a mis-click is the first row. Correlated
 # rather than joined, so the ordinary list query is untouched.
 _DISMISSED_AT = (
@@ -645,10 +645,10 @@ def structured_conds(
         conds.append(is_repost_job_clause())
     if params.get("favorites_only"):
         conds.append(Job.id.in_(select(Favorite.job_id)))
-    # Dismissed rows ("not for me") hide from browse by default and are
+    # Dismissed (hidden) rows stay out of browse by default and are
     # filterable back. By-ID picks and saved roles stay resolvable — a saved
     # job the user later dismissed must still show in the pipeline and Compare.
-    # Not for me is the role's: marking any member of a place set
+    # Hiding is the role's: hiding any member of a place set
     # hides every member, so no filter brings it back through a sibling.
     # `keep_dismissed` lists them like any other role, for a reader that may
     # not learn what the person dismissed.
@@ -686,7 +686,7 @@ def structured_conds(
     # posting filter and the caller's match, so a place filter
     # admits a set when ANY member is at one of its places, a Remote filter
     # when any member is remote, and every total counts the set once. Rows a
-    # person names (ids, saved only) and the Not-for-me lens list each posting they
+    # person names (ids, saved only) and Showing Hidden list each posting they
     # hold. The New and Reposted lenses stay the role's: they read the
     # representative the posting filters chose.
     if (
@@ -732,7 +732,7 @@ def board_count_stmt(params: dict) -> Select:
     """How many rows the Board lists for `params`: `browse_jobs`' total, as a
     count. A chip that links to a Board view counts through this, so the
     number on the chip and the list it opens cannot disagree (a count that
-    kept roles marked Not for me would not match the Board, which hides them).
+    kept hidden roles would not match the Board, which hides them).
     """
     return apply_job_filters(select(func.count()).select_from(Job), params)
 

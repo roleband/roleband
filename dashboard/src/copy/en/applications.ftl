@@ -273,14 +273,14 @@ applications-tabs-label = Pipeline views
 ## The List: the backlog, every role still in Considering, as a row of a table
 # kind=label note="The List's column of the next interview or next step, and when it is due"
 applications-list-head-next = Next step
-# kind=label note="The List's last column, read to screen readers only: Not for me, Compare, Save and the row's moves"
+# kind=label note="The List's last column, read to screen readers only: Hide, Compare, Save and the row's moves"
 applications-list-head-actions = Actions
 # kind=heading note="The List when roles are saved but none is still in Considering: work has started on every one"
 applications-list-clear = Nothing waiting to start
 # kind=link note="Under the cleared List: opens the Board, where the roles under way are"
 applications-list-clear-board = See the roles under way on the Board
-# kind=toast note="A row's Not for me took the role off the pipeline" same-as=compare-use-compare-controller-not-for-me
-applications-list-not-for-me = Not for me · { $title }
+# kind=toast note="A row's Hide took the role off the pipeline" same-as=compare-use-compare-controller-hidden
+applications-list-hidden = Hidden · { $title }
 # kind=button note="A column header's menu: the column trades places with the one shown before it"
 applications-list-column-left = Move left
 # kind=button note="A column header's menu: the column trades places with the one shown after it"

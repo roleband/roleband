@@ -11,7 +11,7 @@ import {
   applicationsMoveUndo,
   applicationsRemoveFailed,
   applicationsRemoved,
-  applicationsListNotForMe,
+  applicationsListHidden,
   applicationsUndoFailed,
   applicationsUpnextDone,
   applicationsUpnextOutcomeSet,
@@ -34,7 +34,7 @@ type Outcome = NonNullable<InterviewUpdate["outcome"]>;
  * the order asked for, as the posting's do; a write that landed is announced,
  * and this re-reads the board on every announcement, whichever surface sent
  * it. A move is `useStageMove`, the same as the application page's. Leaving
- * the pipeline removes the star; Not for me also records the verdict on the
+ * the pipeline removes the star; Hide also records the verdict on the
  * posting, as Radar's does. `said` words the move's toast, so the board can
  * say a card left for a column it hides.
  */
@@ -151,7 +151,7 @@ export function useBoardController({ said }: { said?: (title: string, stage: Sta
     [drop, reread, saveRole, toast],
   );
 
-  /** Not for me on a role in Considering: the posting is marked, as on Radar,
+  /** Hide on a role in Considering: the posting is marked, as on Radar,
    *  and the role leaves the pipeline, in one write in order with the role's
    *  others. One Undo takes back both. A failure part way puts back what was
    *  done and reads again. */
@@ -175,7 +175,7 @@ export function useBoardController({ said }: { said?: (title: string, stage: Sta
           if (outcome !== "saved") return;
           toast({
             key: "applications",
-            text: applicationsListNotForMe({ title }),
+            text: applicationsListHidden({ title }),
             action: {
               label: applicationsMoveUndo(),
               onClick: () => {

@@ -280,7 +280,7 @@
 }
 
 /* One line under the facts, when a lens has something to say about this
-   row (the Not-for-me lens's exclusion offer). Link rank, so it
+   row (the exclusion offer while Showing is Hidden). Link rank, so it
    never outranks the title beside it. */
 .job-foot {
   min-width: 0;

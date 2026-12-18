@@ -75,7 +75,7 @@ picks-end-passed = { $count ->
 # kind=sentence note="Last on the line in a week the assistant passed over nothing; it stands where the link to Passed over stands in other weeks"
 picks-end-passed-none = Nothing passed over this week.
 
-## Showing Not for me: the picks the person removed (features/opportunities/TopPicksScreen.tsx)
+## Showing Hidden: the picks the person hid (features/opportunities/TopPicksScreen.tsx)
 # kind=sentence note="Under a removed pick, after the assistant's reasons: the reason the person gave, by its code"
 picks-removed-said = { $reason ->
     [pay_too_low] You said the pay is too low.
@@ -88,16 +88,16 @@ picks-removed-said = { $reason ->
 }
 # kind=sentence note="Under a removed pick: the person's own words, quoted"
 picks-removed-words = In your words: “{ $words }”.
-# kind=link note="Clears Not for me, so the role is a top pick and on the Radar again"
+# kind=link note="Unhides the role, so it is a top pick and on the Radar again"
 picks-removed-put-back = Put it back
 # kind=aria note="The link's accessible name: its visible words, then the role it puts back"
 picks-removed-put-back-name = Put it back: { $title }
-# kind=heading note="Showing Not for me, and no pick is marked"
-picks-removed-empty-title = No top picks marked “Not for me”
+# kind=heading note="Showing Hidden, and no pick is hidden"
+picks-removed-empty-title = No hidden top picks
 # kind=empty note="Under the title; the link Show all follows it and goes back to the picks"
-picks-removed-empty = A top pick you mark Not for me waits here with your reason, in case you change your mind.
+picks-removed-empty = A top pick you hide waits here with your reason, in case you change your mind.
 
-## Not for me on a pick: the question (features/opportunities/PickFeedbackDialog.tsx)
+## Hide on a pick: the question (features/opportunities/PickFeedbackDialog.tsx)
 # kind=heading
 picks-why-title = Why is this not for you?
 # kind=label note="Under the question: the role's title, then its company"

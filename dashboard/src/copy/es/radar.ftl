@@ -14,7 +14,7 @@ radar-field-company = Empresa
 radar-field-title = Título
 radar-search-label = Buscar en títulos y descripciones
 radar-search-placeholder = Buscar en títulos y descripciones…
-radar-count-not-for-me = que marcaste como No es para mí
+radar-count-hidden = que ocultaste
 radar-total-failed = No se pudo contar el total
 radar-total-retry-aria = Volver a contar el total
 radar-show-all-title = Volver a los puestos que no has marcado
@@ -65,8 +65,8 @@ radar-board-fresh-more = { $count ->
 }
 radar-board-fresh-changed = Esta lista ha cambiado desde que se cargó.
 radar-board-fresh-show = Ver la actualización
-radar-empty-not-for-me-title = Nada marcado como «No es para mí»
-radar-empty-not-for-me = Lo que marques como No es para mí espera aquí, por si cambias de opinión.
+radar-empty-hidden-title = Nada oculto
+radar-empty-hidden = Lo que ocultes espera aquí, por si cambias de opinión.
 radar-empty-closed-title = Aún no se ha cerrado nada
 radar-empty-closed = Un puesto aparece aquí cuando ya no está en su página de empleo.
 radar-empty-first-scan-finish = Terminar la configuración
@@ -80,7 +80,7 @@ radar-other-head = Otras coincidencias ({ $count })
 radar-truncated-other = Otras coincidencias muestra las { $shown } mejores de { $matched }. Ajusta los filtros para ver el resto.
 radar-truncated = Se muestran los { $shown } mejores de { $matched } puestos que coinciden, primero el mejor encaje. Ordena por Más recientes o ajusta los filtros para ver el resto.
 radar-level-not-placed-note = La oferta no indica nivel, o indica uno en los términos propios de la empresa que aún no está asignado.
-radar-exclude-offer = No es para mí: todo “{ $value }”
+radar-exclude-offer = Ocultar todo lo de “{ $value }”
 
 ## El registro de filtros
 radar-field-career-track = Trayectoria
@@ -98,6 +98,8 @@ radar-filter-more = Más filtros
 radar-filter-listed-within = Publicado en los últimos
 radar-filter-any = Cualquiera
 radar-filter-days = { $count } d
+radar-filter-discloses-pay = Salario publicado
+radar-filter-discloses-pay-hint = Solo puestos cuya oferta indica un salario base. Los demás muestran una estimación.
 radar-filter-pay-from = Base desde
 radar-filter-pay-from-full = Salario base desde
 radar-filter-pay-up-to = Base hasta

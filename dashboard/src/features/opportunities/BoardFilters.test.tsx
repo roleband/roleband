@@ -68,7 +68,7 @@ describe("the board filter register", () => {
     // control in two places.
     expect(screen.queryByLabelText("Minimum comp")).toBeNull();
     expect(screen.queryByLabelText("Maximum comp")).toBeNull();
-    expect(screen.queryByLabelText("Discloses pay")).toBeNull();
+    expect(screen.queryByLabelText(msg("radar-filter-discloses-pay"))).toBeNull();
 
     // Opened, every one of them is there: the tiers rank groups, never drop them.
     await user.click(door);
@@ -82,9 +82,9 @@ describe("the board filter register", () => {
   });
 
   /* Inside the door, which roles are in the list at all comes first (Showing,
-     Listed within), then what the roles are. "Posts a range" is not offered:
-     the column's only switch is the reader's own Unread mark. */
-  it("orders the drawer population first, then discipline and career track, and offers no pay-band switch", async () => {
+     Listed within), then what the roles are. Salary disclosed leads the pay
+     filters, as a switch beside the reader's own Unread mark. */
+  it("orders the drawer population first, then discipline and career track, then pay led by Salary disclosed", async () => {
     const user = userEvent.setup();
     renderFilters();
     await user.click(screen.getByRole("button", { name: "More filters" }));
@@ -98,8 +98,26 @@ describe("the board filter register", () => {
       "Workplace", "World",
     ]);
     expect(Array.from(document.querySelectorAll(".ui-switch"), (sw) => sw.textContent))
-      .toEqual([msg("radar-filter-unread-only")]);
-    expect(screen.queryByText(/posts a range/i)).toBeNull();
+      .toEqual([msg("radar-filter-unread-only"), msg("radar-filter-discloses-pay")]);
+    // The switch sits directly above Base from, the figures it qualifies.
+    const switchGroup = screen.getByRole("checkbox", { name: msg("radar-filter-discloses-pay") }).closest(".filter-group")!;
+    expect(switchGroup.nextElementSibling?.querySelector("h3")?.textContent)
+      .toMatch(new RegExp(`^${msg("radar-filter-pay-from")}`));
+    // The name never promises a range: one stated figure is enough.
+    expect(screen.queryByText(/range/i)).toBeNull();
+  });
+
+  it("names the salary switch for what it keeps, on hover and to a screen reader alike", async () => {
+    const user = userEvent.setup();
+    const { update } = renderFilters();
+    await user.click(screen.getByRole("button", { name: "More filters" }));
+    const disclosed = screen.getByRole("checkbox", { name: msg("radar-filter-discloses-pay") });
+    const why = msg("radar-filter-discloses-pay-hint");
+    // A keyboard or screen-reader user meets the same sentence a pointer hovers.
+    expect(disclosed).toHaveAccessibleDescription(why);
+    expect(disclosed.closest("label")).toHaveAttribute("title", why);
+    await user.click(disclosed);
+    expect(update).toHaveBeenCalledWith({ discloses_pay: true, offset: 0 });
   });
 
   it("opens the door on its own when something inside is narrowing the list", () => {
@@ -205,12 +223,12 @@ describe("the board filter register", () => {
     await user.click(screen.getByRole("button", { name: "More filters" }));
     const showing = screen.getByRole("group", { name: "Showing" });
     expect(within(showing).getAllByRole("button").map((b) => b.textContent))
-      .toEqual(["Open", "Closed", "Not for me"]);
-    expect(within(showing).getByRole("button", { name: "Open" })).toHaveAttribute("aria-pressed", "true");
+      .toEqual([msg("radar-mode-open"), msg("radar-mode-closed"), msg("shared-hidden")]);
+    expect(within(showing).getByRole("button", { name: msg("radar-mode-open") })).toHaveAttribute("aria-pressed", "true");
 
     // One control, one value: picking Closed cannot leave the bin on, which
     // two independent switches would have allowed.
-    await user.click(within(showing).getByRole("button", { name: "Not for me" }));
+    await user.click(within(showing).getByRole("button", { name: msg("shared-hidden") }));
     // Through the ROUTE, never `update`: the mode is URL state and has exactly
     // one writer, so it cannot oscillate.
     expect(onModeChange).toHaveBeenCalledWith("dismissed");
@@ -220,14 +238,14 @@ describe("the board filter register", () => {
   it("offers only the positions a screen names, in its order and with its names, still through the route", async () => {
     const user = userEvent.setup();
     const { update, onModeChange } = renderFilters({
-      modes: [{ value: "open", label: "Top picks" }, { value: "dismissed", label: "Not for me" }],
+      modes: [{ value: "open", label: "Top picks" }, { value: "dismissed", label: "Hidden" }],
     });
     await user.click(screen.getByRole("button", { name: "More filters" }));
     const showing = screen.getByRole("group", { name: "Showing" });
-    expect(within(showing).getAllByRole("button").map((b) => b.textContent)).toEqual(["Top picks", "Not for me"]);
+    expect(within(showing).getAllByRole("button").map((b) => b.textContent)).toEqual(["Top picks", "Hidden"]);
     expect(within(showing).getByRole("button", { name: "Top picks" })).toHaveAttribute("aria-pressed", "true");
 
-    await user.click(within(showing).getByRole("button", { name: "Not for me" }));
+    await user.click(within(showing).getByRole("button", { name: "Hidden" }));
     expect(onModeChange).toHaveBeenCalledExactlyOnceWith("dismissed");
     expect(update).not.toHaveBeenCalled();
   });
@@ -521,7 +539,7 @@ describe("the Unread lens", () => {
     expect(RESET_FILTERS).toEqual(expect.objectContaining({ viewed: "" }));
   });
 
-  /* "Not for me" is the reader's strongest mark, and it is a different LIST,
+  /* Hidden is the reader's strongest mark, and it is a different LIST,
    * so it is not a lens on this one; and it is a list a reader visits rarely,
    * so it is not a permanent strip either. It is the last choice in the
    * drawer. */

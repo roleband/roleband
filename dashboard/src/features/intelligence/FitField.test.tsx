@@ -59,7 +59,7 @@ function draw(fit: IntelligenceFit, onSelect = vi.fn()) {
   return { lines, zones, left, shape, labels, onSelect };
 }
 
-// The installed app's board with no saved role and no aim, only "Not for me":
+// The installed app's board with no saved role and no aim, only hidden roles:
 // the intent points away from every role, so every fit is below zero.
 const awayFromEverything: IntelligenceFit = {
   ...intelligenceFitFixture,

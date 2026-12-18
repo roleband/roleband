@@ -1049,7 +1049,7 @@ describe("the board's writes", () => {
     expect(api.updateInterview).toHaveBeenNthCalledWith(1, applied.job_id, round.id, { outcome: "passed" });
   });
 
-  it("says a failed Not for me did not save, in the words every other change uses, and restores the posting", async () => {
+  it("says a failed Hide did not save, in the words every other change uses, and restores the posting", async () => {
     vi.mocked(api.dismissJob).mockResolvedValue({} as Awaited<ReturnType<typeof api.dismissJob>>);
     vi.mocked(api.undismissJob).mockResolvedValue({} as Awaited<ReturnType<typeof api.undismissJob>>);
     vi.mocked(api.setFavorite).mockRejectedValue(new ApiError("down", 500));

@@ -1465,8 +1465,8 @@ work mode.
 **The queue is a query.** Each run takes its own ranked slice
 (`picks/queue.py`). The query starts
 from the open roles in the top picks scope (`apply_job_filters` with the
-scope's gate in place of `jobs.in_scope`: at a followed company, not hidden,
-not marked Not for me, one row per place set), and narrows it in three steps:
+scope's gate in place of `jobs.in_scope`: at a followed company not hidden from
+the radar, not a role the person hid, one row per place set), and narrows it in three steps:
 the newest posting the scope admits of each duplicate stack; no posting whose case is closed, because it or another
 posting of its stack or place set has a verdict for its current text
 (`content_hash`) that stands; and no posting a checkable rule rules out. A
@@ -1578,7 +1578,7 @@ background, its documents, the brief and the scope (`receipts.forget` and
 `activity.forget`, the one place each is deleted, so neither `command_receipts`
 nor `agent_activity` is append only), since a receipt repeats the whole answer
 and a change's row lists the values it wrote; and returns the mode to never set
-up. Saved roles, Not for me marks, postings, runs and verdict rows stay, as do
+up. Saved roles, hidden roles, postings, runs and verdict rows stay, as do
 the Activity rows of every other operation. Files go before rows. A Remove
 that fails after deleting the files leaves no CV on disk, only rows naming
 files that are gone; one that fails while deleting them leaves the file it
@@ -1603,7 +1603,7 @@ of the peers that may represent its place set), so a pick the person's wider
 net reached is listed where they read their picks, whatever the Board's filters
 hide; a role their own narrowing of the scope puts outside it goes, as a role
 the Board drops goes from the Board. Followed companies, hidden companies and
-Not for me stay shared. Every filter, the search, each sort and the paging work
+hidden roles stay shared. Every filter, the search, each sort and the paging work
 as on the Radar; Newest orders by when the pick was made, and each row carries
 `pick_reasons` and `picked_at`. Radar and Top picks send their Showing mode
 to `GET /api/facets` with the same `status` and `dismissed_only` values as the
@@ -1619,11 +1619,11 @@ through the same reader as the assistant's `picks.status`, and when an assistant
 last called a `picks.*` operation), and the run open now as it reads (`reading`:
 the roles it was handed and how many it has judged, null with no run open). `GET /api/picks/passed` lists the last seven days'
 near misses, passes by code and what the rules ruled out before any reading.
-The picks marked Not for me are `GET /api/jobs?top_picks=true&dismissed_only=true&status=`,
+The hidden picks are `GET /api/jobs?top_picks=true&dismissed_only=true&status=`,
 newest mark first: `status` defaults to `open`, and the empty value keeps the
-marked picks whose postings have closed, as the Radar's own Not for me does. Each of those rows also
+hidden picks whose postings have closed, as the Radar's own Hidden does. Each of those rows also
 carries the reason the person gave (`dismiss_reason`, `dismiss_reason_text`).
-Not for me is the Board's own dismissal (`PUT /api/jobs/{job_id}/feedback`), which keeps a
+Hiding is the Board's own dismissal (`PUT /api/jobs/{job_id}/feedback`), which keeps a
 reason code and up to 200 characters of the person's words
 (`job_feedback.reason_text`) for the assistant to read back; clearing it puts
 a pick back on both screens. These routes are the app's, `GET` and `PATCH

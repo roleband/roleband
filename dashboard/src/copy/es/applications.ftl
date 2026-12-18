@@ -252,7 +252,7 @@ applications-list-clear = Nada pendiente de empezar
 
 applications-list-clear-board = Ver en el Tablero los puestos en curso
 
-applications-list-not-for-me = No es para mí · { $title }
+applications-list-hidden = Oculto · { $title }
 
 applications-list-column-left = Mover a la izquierda
 

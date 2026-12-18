@@ -305,7 +305,7 @@ async def test_the_queue_is_every_open_role_on_the_board_those_open_before_the_m
     # `before_on` was open days before the mode was turned on: a person who has just set up is not
     # made to wait for new roles to arrive.
     assert set(waiting) == {"staff", "principal", "senior", "nopay", "total", "unplaced", "before_on"}
-    # Each absent for its own reason: not followed, closed, out of scope, Not for me.
+    # Each absent for its own reason: not followed, closed, out of scope, hidden.
     assert not {"unfollowed", "closed", "out_of_scope", "dismissed"} & set(waiting)
 
 
@@ -436,7 +436,7 @@ async def test_a_newer_posting_the_board_does_not_show_never_stands_in_for_its_s
 
     waiting = await _queue(db_session)
 
-    assert "senior" not in waiting, "marked Not for me: off the Board"
+    assert "senior" not in waiting, "hidden: off the Board"
     assert "staff" in waiting, "the stack's newest posting the Board shows is judged"
 
 
@@ -482,7 +482,7 @@ async def test_volume_falls_when_a_level_rule_is_added_and_returns_when_it_is_re
     again = await queue.volume(db_session, _body(), now=NOW)
 
     # Eight roles arrived in scope at followed companies: seven on one day (one of them closed since)
-    # and one eight days ago. The role marked Not for me does not count. A normal day is the median.
+    # and one eight days ago. The hidden role does not count. A normal day is the median.
     assert (without.expected_per_day, without.busiest_day) == (4, 7)
     # Only the principal role and the one stating no level pass the rule: two on the busy day, none on the other.
     assert (with_rule.expected_per_day, with_rule.busiest_day) == (1, 2)

@@ -54,7 +54,7 @@ it("renders the proposal with its evidence in plain language", async () => {
   expect(await screen.findByText("Turn off Advertising?")).toBeInTheDocument();
   // The basis is the user's own history, spelled out — not a bare score.
   expect(
-    screen.getByText("Based on: you marked 2 roles there Not for me: wrong world · 1 more marked Not for me without a reason"),
+    screen.getByText("Based on: you hid 2 roles there: wrong world · 1 more hidden without a reason"),
   ).toBeInTheDocument();
 });
 
@@ -62,7 +62,7 @@ it("counts roles in the reader's language, never in English inside a translated 
   await activate("es");
   try {
     const off = basisClauses({ ...offSuggestion, basis: { ...offSuggestion.basis, dismissed_wrong_domain: 2 } });
-    expect(off[0]).toBe(msg("profile-suggestions-you-marked-there-not-for", { dismissed_wrong_domain: msg("shared-count-role", { count: 2 }) }));
+    expect(off[0]).toBe(msg("profile-suggestions-you-hid-there", { dismissed_wrong_domain: msg("shared-count-role", { count: 2 }) }));
     const on = basisClauses({ ...offSuggestion, kind: "world_on", basis: { ...offSuggestion.basis, pursued: 0, favorited: 3, sectors: [], intent_matched: false } });
     expect(on).toEqual([msg("profile-suggestions-you-saved-there", { favorited: 3 })]);
     expect([...off, ...on].join(" ")).not.toMatch(/\broles?\b/);
@@ -75,8 +75,8 @@ it("says each count in the glossary's words, singular and plural", () => {
   const basis = { ...offSuggestion.basis, dismissed_wrong_domain: 1, dismissed_other: 2 };
   // Both forms spelled out, never "s" appended; "pass" and "pursue" are not the person's words.
   expect(basisClauses({ ...offSuggestion, basis })).toEqual([
-    "you marked 1 role there Not for me: wrong world",
-    "2 more marked Not for me without a reason",
+    "you hid 1 role there: wrong world",
+    "2 more hidden without a reason",
   ]);
   const on = {
     ...offSuggestion, kind: "world_on" as const,

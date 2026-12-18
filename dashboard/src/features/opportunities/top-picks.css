@@ -20,7 +20,7 @@
   color: var(--row-ink, var(--app-text));
 }
 
-/* A pick marked Not for me: the assistant's reasons, then what the person
+/* A hidden pick: the assistant's reasons, then what the person
    said and the way back, as one block in the reasons' place, voice and ink. */
 .pick-removed {
   margin: -6px 0 0;
@@ -54,7 +54,7 @@
   padding-right: var(--job-margin, 0px);
 }
 
-/* Not for me asks why: the reasons are one row of answers that wraps, the
+/* Hide asks why: the reasons are one row of answers that wraps, the
    dialog's other children keep the form's column. */
 .ledger-form > .pick-feedback-reasons {
   display: flex;

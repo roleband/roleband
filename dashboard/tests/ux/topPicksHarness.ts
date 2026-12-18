@@ -1,6 +1,6 @@
 /* Top picks as a person with picks sees it: the Radar's routes, the checks on
    and healthy, a list of picks with their reasons, and the picks the person
-   marked Not for me (`dismissed_only=true`). The lists and the facets answer
+   hid (`dismissed_only=true`). The lists and the facets answer
    the Top picks lens only (`top_picks=true`); the Radar's own reads keep the
    board harness's answers, so a spec that opens both screens sees each list
    where it belongs. */
@@ -29,7 +29,7 @@ export const pickFixture = (over: Partial<Row> = {}): Row => ({
   ...over,
 });
 
-/** A pick the person marked Not for me, with the reason they chose and their words. */
+/** A pick the person hid, with the reason they chose and their words. */
 export const removedPickFixture = (over: Partial<Row> = {}): Row => pickFixture({
   id: 701,
   title: "Principal Product Manager, Payments",

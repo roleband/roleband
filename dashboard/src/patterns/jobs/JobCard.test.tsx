@@ -549,7 +549,7 @@ describe("JobCard", () => {
   // Density: pay disclosure is not a row-scanning signal — it says nothing
   // about THIS role's comp, and it would spend an eyebrow slot on every
   // disclosing row. It stays reachable as a
-  // filter (FilterBar's "Discloses pay" pill), which is where a reader who
+  // filter (More filters' Salary disclosed switch), which is where a reader who
   // cares about it actually starts. The row must stay silent either way.
   it("keeps pay disclosure off the row — it is a filter, not an eyebrow chip", () => {
     const { rerender } = render(
@@ -598,7 +598,7 @@ describe("JobCard", () => {
 });
 
 describe("JobCard dismiss action", () => {
-  it("offers Not-for-me without triggering open, and restore when dismissed", async () => {
+  it("offers Hide on the eye, named for its hover, without opening the row, and Restore when hidden", async () => {
     const user = userEvent.setup();
     const onOpen = vi.fn();
     const onDismiss = vi.fn();
@@ -614,11 +614,13 @@ describe("JobCard dismiss action", () => {
       />
     );
 
-    await user.click(screen.getByRole("button", { name: "Not for me" }));
+    const hide = screen.getByRole("button", { name: msg("shared-hide") });
+    expect(hide).toHaveAttribute("title", msg("jobs-hide-title"));
+    await user.click(hide);
     expect(onDismiss).toHaveBeenCalledTimes(1);
     expect(onOpen).not.toHaveBeenCalled();
 
-    // The same slot restores on the Dismissed lens.
+    // The same slot restores while Showing is Hidden.
     rerender(
       <JobCard
         job={{ ...jobFixture, is_dismissed: true }}
@@ -629,8 +631,8 @@ describe("JobCard dismiss action", () => {
         onToggleCompare={vi.fn()}
       />
     );
-    expect(screen.getByRole("button", { name: "Restore" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Not for me" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: msg("jobs-restore") })).toHaveAttribute("title", msg("jobs-restore-title"));
+    expect(screen.queryByRole("button", { name: msg("shared-hide") })).not.toBeInTheDocument();
   });
 
   it("renders no dismiss control on surfaces without the concept", () => {
@@ -643,7 +645,7 @@ describe("JobCard dismiss action", () => {
         onToggleCompare={vi.fn()}
       />
     );
-    expect(screen.queryByRole("button", { name: "Not for me" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: msg("shared-hide") })).not.toBeInTheDocument();
   });
 });
 

@@ -164,7 +164,7 @@ async def list_jobs(
 
 async def _with_pick_reasons(session: AsyncSession, listed: dict, *, removed: bool) -> dict:
     """The rows of a Top picks list, each with why it was picked and when.
-    On the picks the person marked Not for me (`removed`), each also carries
+    On the picks the person hid (`removed`), each also carries
     the reason they gave: a code, their own words, both or neither."""
     rows = [*listed["items"], *(listed.get("related_items") or [])]
     ids = [row["id"] for row in rows]
@@ -248,19 +248,19 @@ async def _listed(
     if top_picks:
         # Top picks is its own list narrowed to the roles an assistant picked:
         # every filter, the search and each sort work as they do on the Radar,
-        # and so do hidden companies and Not for me. The scope is the one top
+        # and so do hidden companies and hidden roles. The scope is the one top
         # picks reads, not the Board's
         # (`docs/decisions/0037-top-picks-reads-its-own-scope.md`): a pick made
         # in a wider net is the person's to see, and the Board's filters would
         # hide it. Newest means newest pick, since that is what arrived.
         params["pick_ids"] = await _standing_pick_ids(session)
         params["scope_gate"] = await picks_scope.row_gate(session)
-        # The Not-for-me lens keeps its own order, below.
+        # Showing Hidden keeps its own order, below.
         if sort == DEFAULT_SORT and not dismissed_only:
             picked = pick_verdicts.picked_at()
             ordering = [picked.asc() if order == "asc" else picked.desc(), Job.id.desc()]
 
-    # The Not-for-me lens is a review list, not a ranking: it reads in the
+    # Showing Hidden is a review list, not a ranking: it reads in the
     # order the reader made the marks, newest first, whatever sort the board
     # carries. Ranking a dismissed set by intent would put the
     # roles the reader liked LEAST at the bottom, which is where a mis-click
@@ -931,7 +931,7 @@ class FeedbackPayload(BaseModel):
 
 @router.put("/api/jobs/{job_id}/feedback", response_model=DismissResponse)
 async def set_feedback(job_id: int, payload: FeedbackPayload, session: SessionDep) -> dict:
-    """Record "not for me". Upserts — one verdict per job.
+    """Record that the person hid a role. Upserts — one verdict per job.
 
     Deliberately does NOT touch `in_scope`: that column is a projection of the
     saved scope axes and is recomputed wholesale on every scope save, which

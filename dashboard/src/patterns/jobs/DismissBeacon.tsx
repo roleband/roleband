@@ -1,9 +1,9 @@
 import {
   jobsDismissedAria,
-  jobsNotForMeJustNow,
+  jobsHiddenJustNow,
 } from "../../copy/gen/jobs";
 import { commonUndo } from "../../copy/gen/common";
-import { sharedNotForMe } from "../../copy/gen/shared";
+import { sharedHidden } from "../../copy/gen/shared";
 import { RefObject } from "react";
 import { Job } from "../../api";
 import { Button } from "../../ui/Button";
@@ -17,7 +17,7 @@ import { MarginBeacon, RevealRole } from "./MarginBeacon";
  * reveal names the role so the reader can confirm it was the wrong one, and
  * carries Undo for where there is no hover (tap opens the reveal; keyboard
  * reaches it with ArrowDown). It offers no employer-vocabulary exclusion: a
- * standing rule is a decision made on review, in the Not-for-me lens, not in
+ * standing rule is a decision made on review, while Showing is Hidden, not in
  * the seconds after a click.
  */
 export interface Dismissal {
@@ -48,10 +48,10 @@ export function DismissBeacon({
       label={jobsDismissedAria({ title: job.title })}
       pill={<Icon name="undo" size={14} />}
       onActivate={() => onUndo(job)}
-      revealLabel={sharedNotForMe()}
+      revealLabel={sharedHidden()}
       reveal={
         <>
-          <div className="eyebrow">{jobsNotForMeJustNow()}</div>
+          <div className="eyebrow">{jobsHiddenJustNow()}</div>
           <div className="job-reveal-row">
             <RevealRole job={job} struck />
           </div>

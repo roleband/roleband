@@ -11,7 +11,7 @@ import { msg } from "../../test/msg";
  * the margin level with the seam the row left, the pill IS the undo — one
  * click — and its reveal names the role and carries Undo for where there is
  * no hover. It offers no standing rule: that decision lives in the
- * Not-for-me lens. Rendered against a real host with a real seam element,
+ * Hidden list. Rendered against a real host with a real seam element,
  * because "level with" is a claim about the anchor. */
 
 /* As on the Board: the row is there first, and the seam + beacon appear on
@@ -27,7 +27,7 @@ function Host({ onUndo }: { onUndo: (job: Job) => void }) {
       ) : (
         <article className="job-row">
           {jobFixture.title}
-          <button type="button" onClick={() => setGone(true)}>Not for me</button>
+          <button type="button" onClick={() => setGone(true)}>Hide</button>
         </article>
       )}
       {gone && <DismissBeacon host={host} dismissal={{ job: jobFixture }} onUndo={onUndo} />}
@@ -37,7 +37,7 @@ function Host({ onUndo }: { onUndo: (job: Job) => void }) {
 
 function mount(onUndo: (job: Job) => void) {
   render(<MemoryRouter><Host onUndo={onUndo} /></MemoryRouter>);
-  fireEvent.click(screen.getByRole("button", { name: "Not for me" }));
+  fireEvent.click(screen.getByRole("button", { name: msg("shared-hide") }));
 }
 
 function media(matches: (query: string) => boolean) {
@@ -74,7 +74,7 @@ describe("DismissBeacon", () => {
     const onUndo = vi.fn();
     mount(onUndo);
     fireEvent.pointerEnter(pill().closest(".job-beacon")!);
-    const reveal = screen.getByRole("dialog", { name: "Not for me" });
+    const reveal = screen.getByRole("dialog", { name: msg("shared-hidden") });
     expect(reveal).toHaveTextContent("Staff Product Manager, API");
     expect(within(reveal).queryByRole("button", { name: /exclude/ })).toBeNull();
     fireEvent.click(within(reveal).getByRole("button", { name: msg("common-undo") }));
@@ -88,7 +88,7 @@ describe("DismissBeacon", () => {
     expect(pill().closest(".job-beacon")).toHaveAttribute("data-docked");
     fireEvent.click(pill());
     expect(onUndo).not.toHaveBeenCalled();
-    const reveal = screen.getByRole("dialog", { name: "Not for me" });
+    const reveal = screen.getByRole("dialog", { name: msg("shared-hidden") });
     fireEvent.click(within(reveal).getByRole("button", { name: msg("common-undo") }));
     expect(onUndo).toHaveBeenCalledWith(jobFixture);
   });

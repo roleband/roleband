@@ -2,8 +2,8 @@
 
 Turning the mode off closes the routine's open runs and keeps saved verdicts.
 Remove clears the stored CV, every reading of it, the brief, and what past
-verdicts say about the person. It leaves their saved roles, their Not for me
-marks and the Board's own data where they are, and returns the mode to never
+verdicts say about the person. It leaves their saved roles, the roles
+they hid and the Board's own data where they are, and returns the mode to never
 set up.
 
 Nothing here commits: the caller owns the transaction.

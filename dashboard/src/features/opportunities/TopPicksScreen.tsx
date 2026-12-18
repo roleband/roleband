@@ -31,7 +31,7 @@ import {
   picksResume,
   picksResumeFailed,
 } from "../../copy/gen/picks";
-import { sharedNotForMe } from "../../copy/gen/shared";
+import { sharedHidden } from "../../copy/gen/shared";
 import {
   radarBoardFreshChanged,
   radarBoardFreshShow,
@@ -75,6 +75,7 @@ import {
   TOP_PICKS_MEMORY_SCOPE,
   countNarrowingFilters,
   modeFromParam,
+  modeParamsFor,
   type BoardMode,
 } from "./filters";
 import { useBoardController, type BoardSurface } from "./useBoardController";
@@ -86,15 +87,15 @@ import { ASSISTANT_APPS_PATH, assistantAppPath } from "../../routing/landing";
 // Top picks reads with the Radar's lenses off, so there is none to clear.
 const nothingToClear = () => {};
 /** Showing's positions on Top picks: the picks, and the picks the person
- *  marked Not for me. `?show=not-for-me` is the second, as on the Radar. */
+ *  hid. `?show=hidden` is the second, as on the Radar. */
 const TOP_PICKS_MODES = ["open", "dismissed"] as const satisfies readonly BoardMode[];
-const TOP_PICKS_MODE_PARAMS = TOP_PICKS_MODES.map((mode) => MODE_PARAM[mode]);
+const TOP_PICKS_MODE_PARAMS = modeParamsFor(TOP_PICKS_MODES);
 
 /* Top picks: the few roles the person's assistant judged worth a move. It is
    the Radar's list, toolbar, filter column and row, narrowed to the picks,
    with each pick's reasons under its row. Its filters and its search are its
    own. Showing, at the foot of the filters, switches to the picks the person
-   marked Not for me, each with the reason they gave and the way back. Before
+   hid, each with the reason they gave and the way back. Before
    setup it is the onboarding (TopPicksOnboarding), which gives way to the
    list once the checks are set up. Opening it puts out the rail's dot.
    Its title stands where the Radar's does, so the two screens' toolbars and
@@ -147,7 +148,7 @@ function TopPicksList({ picks, rootRef, onPicksChange }: {
     showFresh();
     picksOpened();
   }, [showFresh]);
-  // The pick whose Not for me is asking why, before anything is removed.
+  // The pick whose Hide is asking why, before anything is removed.
   const [asking, setAsking] = useState<Job | null>(null);
   const keep = useCallback(() => setAsking(null), []);
   const remove = useCallback((job: Job, reason: PickFeedbackReason | null) => {
@@ -157,7 +158,7 @@ function TopPicksList({ picks, rootRef, onPicksChange }: {
   const { viewedIds, compareIds, compareFull, compareCap } = useJobWorkspace();
   const { openJob, toggleCompare } = useJobActions();
   const narrowed = countNarrowingFilters(filters, NO_LENSES) > 0;
-  // The picks marked Not for me: a different list, not a narrowing of this one.
+  // The hidden picks: a different list, not a narrowing of this one.
   const inLens = filters.dismissed_only;
   const resetAll = useCallback(() => updateFilters(RESET_FILTERS), [updateFilters]);
   const railMode = useMediaQuery(RAIL_QUERY);
@@ -175,7 +176,7 @@ function TopPicksList({ picks, rootRef, onPicksChange }: {
         viewed={job.viewed_at != null || viewedIds.has(job.id)}
         onOpen={() => openJob(job.id, job.company)}
         onToggleFav={() => toggleFav(job)}
-        // A removed pick's button puts it back, as on the Radar's Not for me.
+        // A removed pick's button puts it back, as on the Radar's Hidden.
         /* A marked pick goes back by the link under it, the one way back on this list. */
         onDismiss={job.is_dismissed ? undefined : () => setAsking(job)}
         under={job.is_dismissed
@@ -214,7 +215,7 @@ function TopPicksList({ picks, rootRef, onPicksChange }: {
       update={updateFilters}
       mode={mode}
       onModeChange={onModeChange}
-      modes={TOP_PICKS_MODES.map((value) => ({ value, label: value === "open" ? shellNavTopPicks() : sharedNotForMe() }))}
+      modes={TOP_PICKS_MODES.map((value) => ({ value, label: value === "open" ? shellNavTopPicks() : sharedHidden() }))}
       memoryScope={TOP_PICKS_MEMORY_SCOPE}
     />
   );
@@ -354,9 +355,9 @@ export function PickReasons({ reasons }: { reasons: NonNullable<Job["pick_reason
   );
 }
 
-/** Under a pick the person marked Not for me: the assistant's reasons, then
+/** Under a pick the person hid: the assistant's reasons, then
  *  what the person said (the reason they chose, their own words) and the way
- *  back, which clears Not for me so the role is a pick and on the Radar
+ *  back, which unhides it so the role is a pick and on the Radar
  *  again. Their words are content, never translated. */
 function RemovedPickUnder({ job, onPutBack }: { job: Job; onPutBack: () => void }) {
   const said = job.dismiss_reason && job.dismiss_reason !== "other" ? job.dismiss_reason : null;

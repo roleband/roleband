@@ -178,7 +178,7 @@ test("a world suggestion explains itself, applies on accept, and the Summary rea
   const inbox = page.getByRole("region", { name: "Suggested adjustments" });
   await expect(inbox.getByText("Turn off Logistics & Fulfillment?")).toBeVisible();
   // The basis is the user's own history in plain language, never a bare score.
-  await expect(inbox.getByText(/you marked 2 roles there Not for me: wrong world/)).toBeVisible();
+  await expect(inbox.getByText(/you hid 2 roles there: wrong world/)).toBeVisible();
 
   await inbox.getByRole("button", { name: /Accept: turn off Logistics & Fulfillment/ }).click();
   await expect.poll(() => accepted).toBe(true);

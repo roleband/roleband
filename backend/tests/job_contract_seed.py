@@ -13,7 +13,7 @@ and `_job_requirements` can take:
 | `none_stated` | checked, no band stated, so the package is our estimate split |
 | `hourly` | a stated hourly band, which is never decomposed |
 | `total` | a stated total-comp band at netflix: the employee chooses the mix |
-| `dismissed` | "not for me" with a reason |
+| `dismissed` | hidden, with a reason |
 | `closed` | a closed posting, visible only with `status=all` |
 """
 
