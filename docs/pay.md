@@ -409,11 +409,13 @@ negotiation notes ([0052](decisions/0052-an-offer-belongs-to-its-application.md)
 forget one, and `POST .../offer/attach` makes the calculator's offer the
 application's. Every write names the revision it read and is refused with
 `offer-moved` when the offer changed since. None of these routes is a usage
-action. A new offer starts in the currency its posting states pay in (the
-application card's `pay_currency`), else in that of the first of the person's
-places inside a country with one (`GET /api/offers` lists their countries as
-`place_countries`; the dashboard's `money.currencyForPlaces`, the pay floor's
-mapping, names the currency), else in US dollars.
+action. The dashboard's offer form starts a new offer in the currency its
+posting states pay in (the application card's `pay_currency`), else in that of
+the first of the person's places inside a country with one (`GET /api/offers`
+lists their countries as `place_countries`; the dashboard's
+`money.currencyForPlaces`, the pay floor's mapping, names the currency), else in
+US dollars. The API itself chooses nothing: a `PUT` that leaves `currency` out
+records US dollars.
 
 `user_profile/offer_compare.compare_offer` reads an offer against its role; the
 Pipeline reads it through `GET /api/offers`, and any other reader of an offer's

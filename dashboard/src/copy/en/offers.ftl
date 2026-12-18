@@ -86,7 +86,7 @@ offers-estimated-by = { $source ->
 offers-range-base = Base range
 # kind=label note="A range of total compensation: the posting's range or the estimate's"
 offers-range-total = Total range
-# kind=label note="A range the posting calls on-target earnings: base plus commission at target, no equity"
+# kind=label note="A range the posting calls on-target earnings: base salary plus commission at target, no equity"
 offers-range-on-target = On-target earnings range
 # kind=status note="Where the offer's figure falls against a range"
 offers-position = { $position ->
