@@ -1,9 +1,10 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, type KeptOffer } from "../../api";
 import { ApiError } from "../../api/transport";
+import { activate } from "../../copy/activate";
 import { applicationCardFixture } from "../../test/fixtures";
 import { msg } from "../../test/msg";
 import { companyName } from "../../format";
@@ -90,7 +91,7 @@ const table = () => screen.getByRole("table");
 const group = (name: string) => within(table()).getByText(name).closest("tbody") as HTMLElement;
 
 beforeEach(() => {
-  vi.mocked(api.offers).mockReset().mockResolvedValue({ offers: [kept(), contoso] });
+  vi.mocked(api.offers).mockReset().mockResolvedValue({ offers: [kept(), contoso], place_countries: [] });
   vi.mocked(api.updateOffer).mockReset();
   vi.mocked(api.writeOffer).mockReset();
   vi.mocked(api.removeOffer).mockReset();
@@ -127,7 +128,7 @@ describe("OfferSection", () => {
 
   it("shows each year's sign-on as typed, a second year without a first", async () => {
     const terms = { ...kept().terms!, sign_on: [null, 50_000] as [number | null, number | null] };
-    vi.mocked(api.offers).mockResolvedValue({ offers: [kept({ terms })] });
+    vi.mocked(api.offers).mockResolvedValue({ offers: [kept({ terms })], place_countries: [] });
     renderOffer();
     await screen.findByRole("table");
 
@@ -169,7 +170,7 @@ describe("OfferSection", () => {
 
   it("names each role in the compare menu, so two offers at one company stay apart", async () => {
     const second = kept({ id: 3, revision: 1, role: { job_id: 303, company: "northwind", title: "Principal Product Manager", stage: "offer" } });
-    vi.mocked(api.offers).mockResolvedValue({ offers: [kept(), second, contoso] });
+    vi.mocked(api.offers).mockResolvedValue({ offers: [kept(), second, contoso], place_countries: [] });
     renderOffer();
     const menu = await screen.findByRole("combobox", { name: msg("offers-compare") });
     const labels = within(menu).getAllByRole("option").map((option) => option.textContent);
@@ -227,7 +228,7 @@ describe("OfferSection", () => {
 
   it("offers the Stock tab's offer to a role that has none", async () => {
     const stock = kept({ id: 9, revision: 2, role: null });
-    vi.mocked(api.offers).mockResolvedValue({ offers: [stock] });
+    vi.mocked(api.offers).mockResolvedValue({ offers: [stock], place_countries: [] });
     vi.mocked(api.attachOffer).mockResolvedValue({ offer: kept({ id: 9, revision: 3 }) });
     renderOffer();
 
@@ -285,7 +286,7 @@ describe("offerFrom", () => {
     const terms = { ...kept().terms!, strike: 0.00001 };
     const offer = kept({ terms, expires_at: "2026-11-24T07:59:59Z" });
     const onSubmit = vi.fn(async () => true);
-    render(<ToastProvider><OfferDialog card={card} offer={offer} onCancel={vi.fn()} onSubmit={onSubmit} /></ToastProvider>);
+    render(<ToastProvider><OfferDialog card={card} offer={offer} placeCountries={[]} onCancel={vi.fn()} onSubmit={onSubmit} /></ToastProvider>);
     const base = screen.getByRole("textbox", { name: msg("offers-field-base") });
     await userEvent.clear(base);
     await userEvent.type(base, "210000");
@@ -308,7 +309,7 @@ describe("offerFrom", () => {
 describe("OfferDialog", () => {
   it("says beside a figure it cannot read why the offer was not saved", async () => {
     const onSubmit = vi.fn(async () => true);
-    render(<ToastProvider><OfferDialog card={card} offer={null} onCancel={vi.fn()} onSubmit={onSubmit} /></ToastProvider>);
+    render(<ToastProvider><OfferDialog card={card} offer={null} placeCountries={[]} onCancel={vi.fn()} onSubmit={onSubmit} /></ToastProvider>);
     const base = screen.getByRole("textbox", { name: msg("offers-field-base") });
     await userEvent.type(base, "lots");
     await userEvent.click(screen.getByRole("button", { name: msg("offers-save") }));
@@ -325,7 +326,7 @@ describe("OfferDialog", () => {
 
   it("says the most a bonus or a year of vesting holds when one is over it", async () => {
     const onSubmit = vi.fn(async () => true);
-    render(<ToastProvider><OfferDialog card={card} offer={null} onCancel={vi.fn()} onSubmit={onSubmit} /></ToastProvider>);
+    render(<ToastProvider><OfferDialog card={card} offer={null} placeCountries={[]} onCancel={vi.fn()} onSubmit={onSubmit} /></ToastProvider>);
     const bonus = screen.getByRole("textbox", { name: msg("offers-field-bonus") });
     await userEvent.type(bonus, "1500");
     await userEvent.type(screen.getByRole("textbox", { name: msg("offers-field-vesting-year", { year: 1 }) }), "120");
@@ -340,13 +341,100 @@ describe("OfferDialog", () => {
     const onSubmit = vi.fn(async () => false);
     render(
       <StrictMode>
-        <ToastProvider><OfferDialog card={card} offer={kept()} onCancel={vi.fn()} onSubmit={onSubmit} /></ToastProvider>
+        <ToastProvider><OfferDialog card={card} offer={kept()} placeCountries={[]} onCancel={vi.fn()} onSubmit={onSubmit} /></ToastProvider>
       </StrictMode>,
     );
     await userEvent.click(screen.getByRole("button", { name: msg("offers-save") }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(msg("offers-save-failed"));
     expect(screen.getByRole("button", { name: msg("offers-save") })).not.toHaveAttribute("aria-busy");
+  });
+});
+
+describe("a new offer's currency", () => {
+  afterEach(() => activate("en"));
+
+  const opened = (role = card, placeCountries: readonly string[] = [], offer: KeptOffer | null = null) => {
+    cleanup();
+    render(<ToastProvider><OfferDialog card={role} offer={offer} placeCountries={placeCountries} onCancel={vi.fn()} onSubmit={vi.fn(async () => true)} /></ToastProvider>);
+    // Found by its id: the label is in the reader's language.
+    return (document.getElementById("app-offer-currency") as HTMLInputElement).value;
+  };
+
+  it("starts in the currency the posting states its pay in, whatever the person's places", () => {
+    expect(opened(applicationCardFixture({ pay_currency: "EUR" }), ["united_states"])).toBe("EUR");
+  });
+
+  it("starts in the currency of the person's first place with one when the posting states none", () => {
+    expect(opened(card, ["uk", "united_states"])).toBe("GBP");
+    expect(opened(card, ["sweden", "germany"])).toBe("EUR");
+  });
+
+  it("starts in the currency of the person's places in another language and region", async () => {
+    await activate("es", { region: "es-ES" });
+    expect(opened(card, ["spain"])).toBe("EUR");
+  });
+
+  it("starts in dollars for a person in the US, and for one whose places name no country", () => {
+    expect(opened(card, ["united_states"])).toBe("USD");
+    expect(opened(card, [])).toBe("USD");
+  });
+
+  it("keeps the currency an offer was kept in", () => {
+    expect(opened(applicationCardFixture({ pay_currency: "USD" }), ["uk"], kept({ currency: "EUR" }))).toBe("EUR");
+  });
+
+  it("records a new offer from the Offer block in the currency of the places the offers read names", async () => {
+    vi.mocked(api.offers).mockResolvedValue({ offers: [contoso], place_countries: ["germany"] });
+    renderOffer();
+    await userEvent.click(await screen.findByRole("button", { name: msg("offers-record") }));
+    expect(screen.getByRole("textbox", { name: msg("offers-field-currency") })).toHaveValue("EUR");
+  });
+});
+
+describe("an on-target earnings band", () => {
+  const onTarget = (offer: number | null, position: "within" | null) => kept({
+    comparison: {
+      ...kept().comparison,
+      stated: {
+        status: offer == null ? "offer_figure_missing" : "compared", ref: "job:101:stated", basis: "total",
+        currency: "USD", period: "year", checked_at: "2026-11-02T00:00:00Z",
+        measure: { ...measure("total", 250_000, 275_000, 300_000, offer, position), figure: "on_target" },
+      },
+    },
+  });
+
+  it("stands in a row of its own, apart from a band of total pay", async () => {
+    vi.mocked(api.offers).mockResolvedValue({ offers: [onTarget(280_000, "within")], place_countries: [] });
+    renderOffer();
+    await screen.findByRole("table");
+
+    const row = within(group(msg("offers-stated"))).getByRole("row", { name: new RegExp(msg("offers-range-on-target")) });
+    expect(within(row).getByText(`${fmtMoney(250_000, "USD")}–${fmtMoney(300_000, "USD")}`)).toBeInTheDocument();
+    expect(within(group(msg("offers-stated"))).queryByText(msg("offers-range-total"))).toBeNull();
+  });
+
+  it("asks for the base and bonus when the offer lacks them, never the equity", () => {
+    expect(statedWhy(onTarget(null, null).comparison.stated, "USD")).toBe(msg("offers-stated-missing", { figure: "on_target" }));
+    const total = { ...kept().comparison.stated, status: "offer_figure_missing" as const, basis: "total" as const,
+                    measure: measure("total", 250_000, 275_000, 300_000, null, null) };
+    expect(statedWhy(total, "USD")).toBe(msg("offers-stated-missing", { figure: "total" }));
+  });
+});
+
+describe("an equity line that needs a price", () => {
+  it("asks for the price per share in the offer's own currency", async () => {
+    const pounds = kept({
+      currency: "GBP",
+      comparison: {
+        ...kept().comparison,
+        offer: { ...kept().comparison.offer!, currency: "GBP", equity: null, equity_missing: "price", valued: null, total: null },
+      },
+    });
+    vi.mocked(api.offers).mockResolvedValue({ offers: [pounds], place_countries: [] });
+    renderOffer();
+    await screen.findByRole("table");
+    expect(screen.getByText(msg("offers-equity-missing", { what: "price", currency: "GBP" }))).toBeInTheDocument();
   });
 });
 

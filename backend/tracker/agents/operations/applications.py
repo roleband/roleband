@@ -74,11 +74,13 @@ class BoardCard(Shape):
     priority_set: bool
     #: False for a role moved past Considering whose star was later taken away.
     starred: bool
-    #: The posting's facts; the five are absent when the person does not share postings.
+    #: The posting's facts; the six are absent when the person does not share postings.
     company: str | MISSING = Field(default=MISSING, json_schema_extra=_IDENTIFIER)
     title: str | MISSING = Field(default=MISSING, json_schema_extra=_CONTENT)
     level_band: str | None | MISSING = Field(default=MISSING, json_schema_extra=_CODE)
     posting_status: str | MISSING = Field(default=MISSING, json_schema_extra=_CODE)
+    #: The currency of the pay band the posting states; null when it states none.
+    pay_currency: str | None | MISSING = Field(default=MISSING, json_schema_extra=_CODE)
     #: The company is tracked and not followed: nothing checks the posting any
     #: more, so `posting_status` is only as current as its last sighting.
     company_unfollowed: bool | MISSING = Field(default=MISSING)
@@ -202,7 +204,7 @@ OPERATIONS: tuple[OperationDescriptor, ...] = (APPLICATIONS_BOARD, APPLICATIONS_
 
 
 #: The card keys that belong to the posting rather than the pursuit.
-_POSTING_KEYS = frozenset({"company", "title", "level_band", "posting_status", "company_unfollowed"})
+_POSTING_KEYS = frozenset({"company", "title", "level_band", "posting_status", "pay_currency", "company_unfollowed"})
 
 
 async def board(

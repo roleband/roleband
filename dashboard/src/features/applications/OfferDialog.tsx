@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useId, useRef, useState } from "react";
 import type { ApplicationCard, KeptOffer, OfferWrite } from "../../api";
 import { number, numberInput, parseNumber } from "../../copy/format";
 import { companyName } from "../../format";
+import { currencyForPlaces } from "../../money";
 import { Button, Dialog, Select, Switch } from "../../ui";
 import "../../design/materials/register-material.css";
 import {
@@ -61,11 +62,17 @@ interface Fields {
 
 const typed = (value: number | null | undefined): string => (value == null ? "" : numberInput(value));
 
-function fieldsOf(offer: KeptOffer | null): Fields {
+/** The currency a new offer starts in: the posting's, when it states pay,
+ *  else that of the person's places. */
+function startCurrency(card: ApplicationCard, placeCountries: readonly string[]): string {
+  return card.pay_currency ?? currencyForPlaces(placeCountries, []);
+}
+
+function fieldsOf(offer: KeptOffer | null, currency = "USD"): Fields {
   const terms = offer?.terms;
   const vesting = terms?.vesting ?? [];
   return {
-    currency: offer?.currency ?? "USD",
+    currency: offer?.currency ?? currency,
     base: typed(terms?.base),
     bonus: typed(terms?.bonus_pct),
     signOn: [typed(terms?.sign_on[0]), typed(terms?.sign_on[1])],
@@ -158,6 +165,9 @@ export interface OfferDialogProps {
   card: ApplicationCard;
   /** The offer to change; null records a new one. */
   offer: KeptOffer | null;
+  /** The countries of the person's places (`GET /api/offers`), which a new
+   *  offer's currency starts from when the posting states none. */
+  placeCountries: readonly string[];
   onCancel: () => void;
   /** Saves the offer. The form closes when the caller takes it away, and on
    *  `false` stays open with what was typed and says the save failed. */
@@ -166,9 +176,9 @@ export interface OfferDialogProps {
 
 /** The terms of an offer, in one form: the cash, the equity and the dates.
  *  Every figure is optional; one left blank is not given, never zero. */
-export function OfferDialog({ card, offer, onCancel, onSubmit }: OfferDialogProps) {
+export function OfferDialog({ card, offer, placeCountries, onCancel, onSubmit }: OfferDialogProps) {
   const [now] = useState(() => new Date());
-  const [fields, setFields] = useState<Fields>(() => fieldsOf(offer));
+  const [fields, setFields] = useState<Fields>(() => fieldsOf(offer, startCurrency(card, placeCountries)));
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);

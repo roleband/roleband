@@ -186,6 +186,32 @@ async def test_a_band_the_posting_does_not_call_base_or_total_has_no_ref(api_cli
     assert (status, refused["error"]["code"]) == (422, "invalid_input")
 
 
+async def test_an_on_target_band_is_cited_as_on_target_and_read_as_the_pipeline_reads_it(api_client, roles, db_session):
+    seller = make_job(
+        "s1", company="umbrella", title="Enterprise Account Executive", family="sales_business_development",
+        description_text="Enterprise Account Executive\n\nThe On Target Earnings (OTE) range for this role is "
+                         "$250,000 - $300,000.\n",
+        disclosed_base_min=250_000, disclosed_base_max=300_000, disclosed_currency="USD", disclosed_pay_basis="total",
+        disclosed_pay_period="year", disclosed_snippet="$250,000 - $300,000", structured_at=READ, level_basis="stated",
+    )
+    db_session.add(seller)
+    await db_session.flush()
+    await add_pursuit(db_session, seller.id, stage="offer")
+    await db_session.commit()
+    recorded = await api_client.put(
+        f"/api/jobs/{seller.id}/pursuit/offer",
+        json={"revision": 0, "terms": {**TERMS, "company": "umbrella", "base": 160_000, "bonus_pct": 75},
+              "currency": "USD"},
+    )
+    assert recorded.status_code == 200, recorded.text
+
+    status, body = await _compare(api_client, seller.id)
+    assert status == 200, body
+    assert body["data"]["stated"] == (await _dashboard(api_client, seller.id))["comparison"]["stated"]
+    assert body["data"]["stated"]["measure"]["offer"] == 280_000
+    assert _refs(body)[f"job:{seller.id}:stated:on_target:high"] == 300_000
+
+
 async def test_a_band_paid_per_an_unclear_period_has_no_ref(api_client, roles, db_session):
     unclear = make_job(
         "p1", company="globex", disclosed_base_min=180_000, disclosed_base_max=220_000,

@@ -661,10 +661,15 @@ insights-offer-valuation-test = { $unit ->
     [per_share] Share price to test
    *[company] Valuation to test
 }
+# kind=status note="Beside a valuation the person types: every kept valuation is in US dollars"
+insights-offer-valuation-currency = { $unit ->
+    [per_share] US dollars a share
+   *[company] US dollars
+}
 # kind=label
 insights-offer-share-count = Shares outstanding
 # kind=sentence
-insights-offer-valuation-hint = Enter the valuation on your offer and the one to test, such as the latest round or your own expectation.
+insights-offer-valuation-hint = Enter the valuation on your offer and the one to test, in US dollars, such as the latest round or your own expectation.
 # kind=sentence
 insights-offer-valuation-none = Without a valuation, the equity is shown at the valuation it was priced at.
 # kind=label

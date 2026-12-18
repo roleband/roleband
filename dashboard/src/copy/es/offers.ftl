@@ -41,7 +41,7 @@ offers-expires = Vence
 offers-bonus-value = { $amount } ({ $pct }%)
 
 offers-equity-missing = { $what ->
-    [price] Falta el precio por acción
+    [price] Falta el precio por acción en { $currency }
     [strike] Falta el precio de ejercicio
     [valuation] Falta la valoración de la empresa
    *[share_count] Falta el número de acciones
@@ -78,6 +78,8 @@ offers-range-base = Rango del salario base
 
 offers-range-total = Rango de compensación total
 
+offers-range-on-target = Rango de ingresos objetivo
+
 offers-position = { $position ->
     [below] Por debajo del rango
     [above] Por encima del rango
@@ -100,6 +102,7 @@ offers-stated-basis = La oferta de empleo no dice si su rango es salario base o 
 
 offers-stated-missing = { $figure ->
     [total] Añade el salario base, el bono y las acciones de la oferta para compararla.
+    [on_target] Añade el salario base y el bono de la oferta para compararla.
    *[base] Añade el salario base de la oferta para compararla.
 }
 

@@ -194,7 +194,9 @@ class CitedFigure(Shape):
 
     ref: str = Field(json_schema_extra=_IDENTIFIER)
     evidence: Literal["offer", "stated", "estimated"] = Field(json_schema_extra=_CODE)
-    figure: Literal["base", "bonus", "equity", "sign_on_year_1", "sign_on_year_2", "total"] = Field(
+    #: A stated band of on-target earnings is `on_target`: the offer's base
+    #: and bonus are read against it, never its equity.
+    figure: Literal["base", "bonus", "equity", "sign_on_year_1", "sign_on_year_2", "total", "on_target"] = Field(
         json_schema_extra=_CODE
     )
     #: The point of a range; null for the offer's own figure.

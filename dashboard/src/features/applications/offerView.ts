@@ -60,9 +60,14 @@ export function statedWhy(stated: Stated, offerCurrency: string): string | null 
     case "basis_unclear":
       return offersStatedBasis();
     case "offer_figure_missing":
-      return offersStatedMissing({ figure: stated.basis === "total" ? "total" : "base" });
+      return offersStatedMissing({ figure: statedFigure(stated) });
   }
 }
+
+/** The offer's figure a stated band reads: its base, its total, or its base
+ *  and bonus for a band the posting calls on-target earnings. */
+export const statedFigure = (stated: Stated): OfferMeasure["figure"] =>
+  stated.measure?.figure ?? (stated.basis === "total" ? "total" : "base");
 
 /** Why the estimate is not compared, or null when it is. An offer missing
  *  a figure is told the one it lacks: its base, or the parts of its total. */
@@ -106,9 +111,11 @@ export function placement(measure: OfferMeasure, currency: string): string | nul
   })}`;
 }
 
-/** The equity line's note: what it lacks, or a stated percent of base. */
-export const equityMissing = (what: NonNullable<OfferComparison["offer"]>["equity_missing"]): string | null =>
-  what ? offersEquityMissing({ what }) : null;
+/** The equity line's note: what it lacks. A price per share is asked for in
+ *  the offer's currency, the only one a typed price values shares in. */
+export const equityMissing = (
+  what: NonNullable<OfferComparison["offer"]>["equity_missing"], currency: string,
+): string | null => (what ? offersEquityMissing({ what, currency }) : null);
 
 /** The bonus as a percent of base, as the person entered it. */
 export const bonusPct = (offer: KeptOffer): string | null =>

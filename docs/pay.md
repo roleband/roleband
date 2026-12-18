@@ -409,7 +409,11 @@ negotiation notes ([0052](decisions/0052-an-offer-belongs-to-its-application.md)
 forget one, and `POST .../offer/attach` makes the calculator's offer the
 application's. Every write names the revision it read and is refused with
 `offer-moved` when the offer changed since. None of these routes is a usage
-action.
+action. A new offer starts in the currency its posting states pay in (the
+application card's `pay_currency`), else in that of the first of the person's
+places inside a country with one (`GET /api/offers` lists their countries as
+`place_countries`; the dashboard's `money.currencyForPlaces`, the pay floor's
+mapping, names the currency), else in US dollars.
 
 `user_profile/offer_compare.compare_offer` reads an offer against its role; the
 Pipeline reads it through `GET /api/offers`, and any other reader of an offer's
@@ -422,15 +426,17 @@ not compare: it reads the Stock tab's offer and the valuations. The offer is
 taken by the year in its own currency: base, target bonus, a year of the grant
 on average over the schedule's years (valued as the calculator values it today,
 a private grant by the company's kept valuation, a schedule adding to more than
-the grant vesting it once; a kept valuation's prices are dollars, so shares in
-another currency take only a price typed with the offer) and their sum, `total`, read only when the base, the
+the grant vesting it once; a kept valuation's prices are dollars, and the Stock
+tab's valuation form says so, so shares in another currency take only a price
+typed with the offer, and without one they need a price per share in the
+offer's currency, never a valuation) and their sum, `total`, read only when the base, the
 bonus and the grant are each given (a 0 typed for the bonus or the grant is
 none, a blank one is not given); the sign-on is a one-off and in no total. Two kinds of evidence stand beside it,
 each compared on its own and never combined:
 
 | Evidence | What it is | Compared with | Not compared, and said so |
 |---|---|---|---|
-| `stated` | the band the posting states, as Job detail reads it | the offer's base, or its total for a band of total pay | not read yet, none stated, another currency, a rate by the hour or the month, a band of no stated basis |
+| `stated` | the band the posting states, as Job detail reads it | the offer's base, or its total for a band of total pay; for a band of total pay the posting calls on-target earnings (`names_on_target_earnings`, as Job detail names it), its base and target bonus, figure `on_target`, since equity is never in it | not read yet, none stated, another currency, a rate by the hour or the month, a band of no stated basis |
 | `estimated` | the shown source's estimate for the role's level, company and place | the offer's base against an estimated base, its total against an estimated total | no estimate, a level that is a guess (`UNPLACED_BASES`), another currency |
 
 An offer missing the figure a comparison reads is `offer_figure_missing`, never

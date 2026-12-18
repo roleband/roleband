@@ -24,6 +24,8 @@ from tracker.api.schemas.offers import (
     OffersResponse,
 )
 from tracker.db.models import Job, Pursuit, PursuitOffer
+from tracker.settings_store import get_enabled_locations
+from tracker.taxonomy.locations import canonical_location_slugs, country_code, country_slug
 from tracker.user_profile.offer import (
     NoCalculatorOffer,
     OfferHeld,
@@ -78,12 +80,23 @@ def _instant(value: datetime | None) -> datetime | None:
     return value.replace(tzinfo=UTC)
 
 
+def _countries(places: list[str]) -> list[str]:
+    countries = (country_slug(code) for code in map(country_code, places) if code)
+    return list(dict.fromkeys(slug for slug in countries if slug))
+
+
 @router.get("/api/offers", response_model=OffersResponse)
 async def offers_ep(session: SessionDep) -> dict:
-    """Every offer kept, each against its role's stated and estimated pay."""
+    """Every offer kept, each against its role's stated and estimated pay, and
+    the countries of the person's places, which a new offer's currency starts
+    from."""
     kept = await every_offer(session)
     compared = await compare_kept_offers(session, [(offer, job) for offer, job, _ in kept])
-    return {"offers": [_view(o, j, p, c) for (o, j, p), c in zip(kept, compared, strict=True)]}
+    places = canonical_location_slugs(await get_enabled_locations(session))
+    return {
+        "offers": [_view(o, j, p, c) for (o, j, p), c in zip(kept, compared, strict=True)],
+        "place_countries": _countries(places),
+    }
 
 
 async def _write(session, job_id: int, values: dict[str, Any], revision: int) -> dict:

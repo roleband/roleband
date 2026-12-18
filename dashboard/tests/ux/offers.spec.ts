@@ -54,7 +54,7 @@ function privateOffer(expiresAt: string): KeptOffer {
   };
 }
 
-async function openOffer(page: Page, offers: KeptOffer[]) {
+async function openOffer(page: Page, offers: KeptOffer[], placeCountries: string[] = []) {
   await installBoardRoutes(page);
   await mockGet(page, "/api/jobs/404", (route) => route.fulfill({ json: ROLE }));
   await mockGet(page, "/api/jobs/404/similar**", (route) => route.fulfill({ json: { scope: "cross", items: [] } }));
@@ -65,10 +65,10 @@ async function openOffer(page: Page, offers: KeptOffer[]) {
       stage_since: new Date(Date.now() - 2 * DAY).toISOString(),
     }),
   }) }));
-  await mockGet(page, "/api/offers", (route) => route.fulfill({ json: { offers } }));
+  await mockGet(page, "/api/offers", (route) => route.fulfill({ json: { offers, place_countries: placeCountries } }));
   await page.goto("/company/openai/job/404?tab=workspace");
   const block = detail(page).locator(".app-offer");
-  await expect(block.getByRole("table")).toBeVisible();
+  if (offers.length) await expect(block.getByRole("table")).toBeVisible();
   return block;
 }
 
@@ -119,7 +119,7 @@ test("a private grant with no valuation says what it needs, and the total is not
   const block = await openOffer(page, [offer]);
   const table = block.getByRole("table");
 
-  await expect(row(table, msg("offers-equity"))).toContainText(msg("offers-equity-missing", { what: "valuation" }));
+  await expect(row(table, msg("offers-equity"))).toContainText(msg("offers-equity-missing", { what: "valuation", currency: "USD" }));
   await expect(row(table, msg("offers-total"))).toContainText(msg("offers-not-given"));
   await expect(row(table, msg("offers-expires"))).toContainText(msg("offers-expired"));
   await expect(table.locator('tbody[data-kind="stated"]')).toContainText(msg("offers-stated-none"));
@@ -129,4 +129,10 @@ test("a private grant with no valuation says what it needs, and the total is not
   for (const position of ["below", "within", "above"]) {
     await expect(row(estimated, msg("offers-range-total"))).not.toContainText(msg("offers-position", { position }));
   }
+});
+
+test("a new offer for a person whose places are in the UK starts in pounds", async ({ page }) => {
+  const block = await openOffer(page, [], ["uk"]);
+  await block.getByRole("button", { name: msg("offers-record") }).click();
+  await expect(page.getByRole("textbox", { name: msg("offers-field-currency") })).toHaveValue("GBP");
 });

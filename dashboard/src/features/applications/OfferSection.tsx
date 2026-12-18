@@ -25,6 +25,7 @@ import {
   offersNotesFailed,
   offersNotesHint,
   offersRangeBase,
+  offersRangeOnTarget,
   offersRangeTotal,
   offersRecord,
   offersRemove,
@@ -52,6 +53,7 @@ import {
   offerName,
   placement,
   rangeText,
+  statedFigure,
   statedWhy,
 } from "./offerView";
 
@@ -92,7 +94,7 @@ function OfferTable({ offers, now }: { offers: readonly KeptOffer[]; now: Date }
       label: offersEquity(),
       cell: (o) => {
         const figures = o.comparison.offer;
-        const note = equityMissing(figures?.equity_missing ?? null)
+        const note = equityMissing(figures?.equity_missing ?? null, o.currency)
           ?? (figures?.equity != null && figures.vesting_from === "assumed" ? offersVestingAssumed() : null)
           ?? (figures?.valued ? offersValued({ valued: figures.valued }) : null);
         return <Cell main={figure(o, figures?.equity)} note={note} />;
@@ -116,11 +118,13 @@ function OfferTable({ offers, now }: { offers: readonly KeptOffer[]; now: Date }
     const shown = measured(o.comparison.stated.measure, o.comparison.stated.currency ?? o.currency);
     return why ? <Cell main={o.comparison.stated.measure ? shown.main : "—"} note={why} /> : <Cell {...shown} />;
   };
-  // A band of base pay and one of total pay are different figures: each
-  // basis gets its own row, so two offers' bands are never read as one kind.
-  const statedRows = (["base", "total"] as const).filter(
-    (basis) => basis === "base" ? offers.some((o) => o.comparison.stated.basis !== "total") : offers.some((o) => o.comparison.stated.basis === "total"),
+  // A band of base pay, one of total pay and one of on-target earnings are
+  // different figures: each gets its own row, so two offers' bands are never
+  // read as one kind.
+  const statedRows = (["base", "total", "on_target"] as const).filter(
+    (figure) => offers.some((o) => statedFigure(o.comparison.stated) === figure),
   );
+  const rangeLabel = { base: offersRangeBase, total: offersRangeTotal, on_target: offersRangeOnTarget };
   const estimatedRow = (o: KeptOffer, which: "base" | "total") => {
     const estimated = o.comparison.estimated;
     const why = estimatedWhy(estimated, o);
@@ -154,11 +158,11 @@ function OfferTable({ offers, now }: { offers: readonly KeptOffer[]; now: Date }
         <tr>
           <th scope="colgroup" colSpan={offers.length + 1} className="eyebrow">{offersStated()}</th>
         </tr>
-        {statedRows.map((basis) => (
-          <tr key={basis}>
-            <th scope="row">{basis === "total" ? offersRangeTotal() : offersRangeBase()}</th>
+        {statedRows.map((figure) => (
+          <tr key={figure}>
+            <th scope="row">{rangeLabel[figure]()}</th>
             {offers.map((o) => (
-              <Fragment key={o.id}>{(o.comparison.stated.basis ?? "base") === basis ? stated(o) : <Cell main="—" />}</Fragment>
+              <Fragment key={o.id}>{statedFigure(o.comparison.stated) === figure ? stated(o) : <Cell main="—" />}</Fragment>
             ))}
           </tr>
         ))}
@@ -193,6 +197,7 @@ function OfferTable({ offers, now }: { offers: readonly KeptOffer[]; now: Date }
  *  blocks do not wait on it. */
 export function OfferSection({ card, now }: { card: ApplicationCard; now: Date }) {
   const [offers, setOffers] = useState<KeptOffer[] | null>(null);
+  const [placeCountries, setPlaceCountries] = useState<string[]>([]);
   const [loadFailed, setLoadFailed] = useState(false);
   const [editing, setEditing] = useState(false);
   const [beside, setBeside] = useState("");
@@ -203,8 +208,9 @@ export function OfferSection({ card, now }: { card: ApplicationCard; now: Date }
 
   const load = useCallback(async () => {
     try {
-      const { offers: kept } = await api.offers();
+      const { offers: kept, place_countries } = await api.offers();
       setOffers(kept);
+      setPlaceCountries(place_countries);
       setLoadFailed(false);
     } catch {
       setLoadFailed(true);
@@ -368,7 +374,7 @@ export function OfferSection({ card, now }: { card: ApplicationCard; now: Date }
       )}
       {said && <p className="app-offer-said" role="alert">{said}</p>}
       {editing && (
-        <OfferDialog card={card} offer={mine} onCancel={() => setEditing(false)} onSubmit={save} />
+        <OfferDialog card={card} offer={mine} placeCountries={placeCountries} onCancel={() => setEditing(false)} onSubmit={save} />
       )}
     </div>
   );

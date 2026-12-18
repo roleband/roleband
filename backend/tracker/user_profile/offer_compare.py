@@ -10,6 +10,8 @@ read it). Each is compared on its own and says why when it cannot be:
 - a figure in another currency, or a rate by the hour or the month, is not
   converted: the comparison says so and leaves the offer unplaced;
 - a band the posting never called base or total is not read as either;
+- a band of total pay the posting calls on-target earnings holds no equity:
+  it is read against the offer's base and target bonus, not its total;
 - an estimate for a level that is a guess is not the role's level;
 - an offer missing the figure a comparison reads is said to be missing, never
   read as zero.
@@ -30,7 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.db.models import Job, PursuitOffer
 from tracker.enrich.shown_estimate import shown_estimates, shown_source
-from tracker.pay_disclosure import band_stated, disclosure_known
+from tracker.pay_disclosure import band_stated, disclosure_known, names_on_target_earnings
 from tracker.pay_period import effective_period
 from tracker.plugins.registry import reader_providers
 from tracker.schema import UNPLACED_BASIS_VALUES
@@ -84,13 +86,18 @@ class OfferFigures(_Shape):
     total: float | None
 
 
+Figure = Literal["base", "total", "on_target"]
+
+
 class Measure(_Shape):
     """One reference range beside the offer's own figure for it. `middle` is
     the estimate's median, or the middle of a stated band; `difference` is
     the offer's figure less it. Position and difference are null while the
-    offer lacks the figure."""
+    offer lacks the figure. `figure` names the offer's figure: its base, its
+    total, or, for a stated band of on-target earnings, its base and target
+    bonus, which hold no equity."""
 
-    figure: Literal["base", "total"] = Field(json_schema_extra=_CODE)
+    figure: Figure = Field(json_schema_extra=_CODE)
     low: float | None
     middle: float | None
     high: float | None
@@ -203,7 +210,10 @@ def _grant_value(
             return None, "valuation", None
         return value, None, valued
     if kept is None or tested is None:
-        return None, "price" if not terms.company else "valuation", None
+        # Without a price, shares in dollars at a named company want its
+        # valuation; any other grant wants a price per share in its currency.
+        wants_valuation = bool(terms.company) and currency == VALUATION_CURRENCY
+        return None, "valuation" if wants_valuation else "price", None
     if kept.get("unit") == "per_share":
         pps = tested
     elif kept.get("share_count"):
@@ -249,7 +259,7 @@ def offer_figures(terms: OfferTerms, currency: str, valuation: dict | None) -> O
 # --- the evidence ----------------------------------------------------------------
 
 
-def _measure(figure: Literal["base", "total"], low: float | None, middle: float | None, high: float | None,
+def _measure(figure: Figure, low: float | None, middle: float | None, high: float | None,
              offer: float | None) -> Measure:
     """`middle` is None for a stated range with one edge: the offer is placed
     only past that edge, and no middle is made up for it."""
@@ -274,6 +284,22 @@ def _measure(figure: Literal["base", "total"], low: float | None, middle: float 
                    difference=difference)
 
 
+def _names_on_target(job: Job) -> bool:
+    """Whether the posting calls its band of total pay on-target earnings, as
+    Job detail reads it (`api.comp_packages.role_package`)."""
+    bounds = [b for b in (job.disclosed_base_min, job.disclosed_base_max) if b is not None]
+    return names_on_target_earnings(job.description_text, bounds)
+
+
+def _offer_figure(offer: OfferFigures, figure: Figure) -> float | None:
+    if figure == "base":
+        return offer.base
+    if figure == "total":
+        return offer.total
+    # On-target earnings are base and commission at target: no equity.
+    return None if offer.base is None or offer.bonus is None else offer.base + offer.bonus
+
+
 def _stated(job: Job | None, offer: OfferFigures | None) -> StatedEvidence:
     empty: dict[str, Any] = {"ref": None, "basis": None, "currency": None, "period": None, "checked_at": None,
                              "measure": None}
@@ -292,8 +318,8 @@ def _stated(job: Job | None, offer: OfferFigures | None) -> StatedEvidence:
         "base" if stated_basis == "base" else "total" if stated_basis == "total" else None
     )
     middle = (low + high) / 2 if low is not None and high is not None else None
-    figure: Literal["base", "total"] = basis or "base"
-    offer_figure = None if offer is None else offer.base if figure == "base" else offer.total
+    figure: Figure = "on_target" if basis == "total" and _names_on_target(job) else basis or "base"
+    offer_figure = None if offer is None else _offer_figure(offer, figure)
     facts: dict[str, Any] = {"ref": ref, "basis": basis, "currency": currency, "period": period, "checked_at": job.structured_at}
     band = Measure(figure=figure, low=low, middle=middle, high=high, offer=None, position=None, difference=None)
     if offer is None:
@@ -335,7 +361,7 @@ def _estimated(job: Job | None, estimate: dict[str, Any] | None, source: str | N
     if job.level_basis in UNPLACED_BASIS_VALUES:
         return EstimatedEvidence(status="level_unplaced", **facts, base=None, total=None)
 
-    def measured(figure: Literal["base", "total"], prefix: str, offer_figure: float | None) -> Measure | None:
+    def measured(figure: Figure, prefix: str, offer_figure: float | None) -> Measure | None:
         if estimate.get(f"{prefix}median") is None:
             return None
         return _measure(figure, estimate.get(f"{prefix}low"), estimate.get(f"{prefix}median"),
