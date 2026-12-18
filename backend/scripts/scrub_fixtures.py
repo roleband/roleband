@@ -54,6 +54,7 @@ import re
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from urllib.parse import unquote
 
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
 from selectolax.lexbor import LexborNode as Node
@@ -86,8 +87,11 @@ def scrub_text(text: str) -> str:
 # Emails and the records that carry them
 # --------------------------------------------------------------------------- #
 
-# An `@` as a page, a URL, a JSON string or an HTML entity writes it.
-_AT = r"(?:@|%40|\\u0040|&\#0*64;|&\#x0*40;|&commat;)"
+# An `@` as a page, a URL, a JSON string at any escaping level, an HTML
+# entity or a percent-encoded entity writes it; a domain's dot as a page or a
+# URL does.
+_AT = r"(?:@|%40|\\+u0040|&\#0*64;|&\#x0*40;|&commat;|%26%23(?:0*64|x0*40)%3B)"
+_DOT = r"(?:\.|%2E)"
 _LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
 # The local part starts right after an escape (a `%XX` byte, a JSON `\u`
 # escape, `\n`) or at a character no address holds, so an escape's own hex
@@ -95,7 +99,7 @@ _LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
 _EMAIL = re.compile(
     r"(?:(?<=%[0-9A-Fa-f]{2})|(?<=\\u[0-9A-Fa-f]{4})|(?<=\\[nrtbf])|(?<![A-Za-z0-9._%+\\-]))"
     r"(?P<local>[A-Za-z0-9._+-]+)(?P<at>" + _AT + r")"
-    r"(?P<domain>" + _LABEL + r"(?:\." + _LABEL + r")*\.[A-Za-z]{2,63})(?![A-Za-z0-9-])",
+    r"(?P<domain>" + _LABEL + r"(?:" + _DOT + _LABEL + r")*" + _DOT + r"[A-Za-z]{2,63})(?![A-Za-z0-9-])",
     re.I,
 )
 _RESERVED_DOMAIN = re.compile(r"(?:[a-z0-9-]+\.)*(?:example\.(?:com|org|net)|example|invalid|test)", re.I)
@@ -109,7 +113,7 @@ def is_reserved_domain(domain: str) -> bool:
 
 
 def _scrub_email(m: re.Match[str]) -> str:
-    if is_reserved_domain(m["domain"]):
+    if is_reserved_domain(unquote(m["domain"])):
         return m[0]
     local, domain = CONTACT_EMAIL.split("@")
     return f"{local}{m['at']}{domain}"
@@ -121,9 +125,13 @@ _FLAT_OBJECT = re.compile(r"\{[^{}]*\}")
 
 
 def _field(keys: str) -> re.Pattern[str]:
-    """A string field named by `keys`, quoted alike on key and value."""
+    """A string field named by `keys`, quoted alike on key and value.
+
+    The value ends at its own quote: a quote escaped one level deeper inside
+    it is preceded by one more backslash, so it does not end the value."""
+    end = r"(?<!\\)(?P=q)"
     return re.compile(
-        _QUOTE + r"(?P<key>" + keys + r")(?P=q)(?P<sep>\s*:\s*)(?P=q)(?P<value>(?:(?!(?P=q)).)*)(?P=q)"
+        _QUOTE + r"(?P<key>" + keys + r")(?P=q)(?P<sep>\s*:\s*)(?P=q)(?P<value>(?:(?!" + end + r").)*)" + end
     )
 
 

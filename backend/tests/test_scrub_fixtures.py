@@ -45,17 +45,22 @@ def test_every_committed_listing_fixture_is_already_reduced_and_scrubbed():
 
 
 # The email check reads a fixture the way any consumer could: JSON `\u`
-# escapes, HTML entities and percent-encoding all decoded, then a plain
-# address pattern. It shares no code with the scrubber, so a scrubber that
-# misses a format fails here rather than agreeing with itself.
-_UNICODE_ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})")
+# escapes at any escaping level, HTML entities and percent-encoding decoded
+# until nothing changes, so one form nested in another is read too, then a
+# plain address pattern. It shares no code with the scrubber, so a scrubber
+# that misses a form fails here rather than agreeing with itself.
+_UNICODE_ESCAPE = re.compile(r"\\+u([0-9a-fA-F]{4})")
 _PLAIN_EMAIL = re.compile(r"[\w.+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})")
 _RESERVED = ("example.com", "example.org", "example.net", "example", "invalid", "test")
 
 
 def _decoded(text: str) -> str:
-    text = _UNICODE_ESCAPE.sub(lambda m: chr(int(m.group(1), 16)), text)
-    return unquote(html.unescape(text))
+    for _ in range(5):
+        decoded = unquote(html.unescape(_UNICODE_ESCAPE.sub(lambda m: chr(int(m.group(1), 16)), text)))
+        if decoded == text:
+            break
+        text = decoded
+    return text
 
 
 def _real_email_domains(text: str) -> set[str]:
@@ -85,7 +90,7 @@ def test_no_listing_fixture_holds_a_real_email_address():
 PLANTED = [
     '<a href="mailto:jane.roe@acme-corp.io">jane.roe@acme-corp.io</a>',
     '<a href="https://eur01.safelinks.protection.outlook.com/?url=x&amp;data=05%7C02%7Cjane.roe%40acme-corp.io%7Cabc">x</a>',
-    r'<script>self.__next_f.push([1,"{\"creator\":{\"name\":\"Jane Roe\",\"email\":\"jane.roe@acme-corp.io\"}}"])</script>',
+    r'<script>self.__next_f.push([1,"{\"creator\":{\"name\":\"Jane Roe\",\"email\":\"jane.roe\u0040acme-corp.io\"}}"])</script>',
     "<p>Write to jane.roe&#64;acme-corp.io or jane&#x40;acme-corp.io.</p>",
 ]
 
@@ -110,20 +115,31 @@ def test_an_address_planted_in_an_html_fixture_fails_the_check_until_scrubbed(tm
     )
 
 
-def test_an_address_is_replaced_in_the_form_it_was_written():
-    cases = {
-        "mailto:jobs@acme-corp.io?subject=Hi": "mailto:contact@example.com?subject=Hi",
-        "data=05%7C02%7Cjane.roe%40acme-corp.io%7Cabc": "data=05%7C02%7Ccontact%40example.com%7Cabc",
-        r">jobs@acme-corp.io<": r">contact@example.com<",
-        r"line\njobs@acme-corp.io": r"line\ncontact@example.com",
-        "jobs&#64;acme-corp.io": "contact&#64;example.com",
-        "jobs&#x40;acme-corp.io": "contact&#x40;example.com",
-        r"jobs@acme-corp.io": r"contact@example.com",
-        "Email jobs@acme-corp.io.": "Email contact@example.com.",
-    }
-    for before, after in cases.items():
-        assert scrub_text(before) == after, before
-        assert scrub_text(after) == after, "a second pass changes nothing"
+FORMS = {
+    "mailto:jobs@acme-corp.io?subject=Hi": "mailto:contact@example.com?subject=Hi",
+    "data=05%7C02%7Cjane.roe%40acme-corp.io%7Cabc": "data=05%7C02%7Ccontact%40example.com%7Cabc",
+    r"\u003ejobs@acme-corp.io\u003c": r"\u003econtact@example.com\u003c",
+    r"line\njobs@acme-corp.io": r"line\ncontact@example.com",
+    "jobs&#64;acme-corp.io": "contact&#64;example.com",
+    "jobs&#x40;acme-corp.io": "contact&#x40;example.com",
+    r"jobs\u0040acme-corp.io": r"contact\u0040example.com",
+    r"jobs\\u0040acme-corp.io": r"contact\\u0040example.com",
+    "jobs%40acme-corp%2Eio": "contact%40example.com",
+    "jobs%26%2364%3Bacme-corp.io": "contact%26%2364%3Bexample.com",
+    "Email jobs@acme-corp.io.": "Email contact@example.com.",
+}
+
+
+@pytest.mark.parametrize(("before", "after"), FORMS.items())
+def test_an_address_is_replaced_in_the_form_it_was_written(before, after):
+    assert scrub_text(before) == after
+    assert scrub_text(after) == after, "a second pass changes nothing"
+
+
+@pytest.mark.parametrize(("before", "after"), FORMS.items())
+def test_the_check_reads_every_form_the_scrubber_rewrites(before, after):
+    assert _real_email_domains(before) == {"acme-corp.io"}
+    assert _real_email_domains(after) == set()
 
 
 def test_reserved_addresses_and_lookalikes_are_left_alone():
@@ -149,6 +165,21 @@ def test_a_record_carrying_an_email_is_a_person_at_any_escaping_level():
     assert json.loads(html.unescape(scrub_text(entity))) == {
         "displayName": "Given Family", "email": "person@example.com",
     }
+
+
+def test_a_quote_inside_a_name_does_not_end_it():
+    record = {"name": 'Jane "JJ" Roe', "email": "jane@acme-corp.io"}
+    for text in (json.dumps(record), json.dumps(json.dumps(record))):
+        out = scrub_text(text)
+        decoded = json.loads(out)
+        decoded = json.loads(decoded) if isinstance(decoded, str) else decoded
+        assert decoded == {"name": "Given Family", "email": "person@example.com"}
+
+
+def test_a_record_whose_address_is_escaped_twice_is_still_a_person():
+    inner = '{"name":"Jane Roe","email":"jane\\u0040acme-corp.io"}'
+    out = scrub_text(json.dumps(inner))
+    assert json.loads(json.loads(out)) == {"name": "Given Family", "email": "person@example.com"}
 
 
 def test_an_organisation_naming_its_inbox_keeps_its_name():
