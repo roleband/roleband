@@ -30,7 +30,7 @@ from tracker.agents.operations.descriptor import (
     Shape,
     ToolTier,
 )
-from tracker.agents.operations.envelope import NextAction, OperationError
+from tracker.agents.operations.envelope import NextAction, OperationError, validation_details
 from tracker.agents.receipts import RevisionConflict
 from tracker.db.models import PickBrief
 from tracker.picks import brief as store
@@ -275,13 +275,9 @@ async def patch(session: AsyncSession, params: BriefPatchInput, *, host: str | N
     except RevisionMoved as moved:
         raise RevisionConflict(expected=moved.expected, current=moved.current) from None
     except ValidationError as error:
-        # Location and kind only: the value can be anything the caller sent.
         raise OperationError(
             "invalid_input", "A part does not match the brief's schema; brief.get with view schema answers it.",
-            details={"errors": [
-                {"location": [str(part) for part in item.get("loc", ())], "type": str(item.get("type", ""))}
-                for item in error.errors()
-            ]},
+            details=validation_details(error.errors()),
             next_actions=[NextAction(operation=BRIEF_GET.id, arguments={"view": "schema"})],
         ) from None
     except BriefError as error:

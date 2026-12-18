@@ -65,6 +65,7 @@ from tracker.agents.operations.envelope import (
     partial,
     request_id_or_new,
     success,
+    validation_details,
 )
 from tracker.agents.operations.outcomes import EXPECTED_WORKSPACE_QUERY, outcome
 from tracker.agents.operations.policy import admit, shared
@@ -469,29 +470,8 @@ async def _input(descriptor: OperationDescriptor, request: Request, lists: froze
     except ValidationError as error:
         raise OperationError(
             "invalid_input", "The input does not match the operation's schema.",
-            details=_validation_details(error),
+            details=validation_details(error.errors()),
         ) from None
-
-
-#: The context keys of a refused bound that hold the schema's own limit. Never
-#: `actual_length`: that is read off the value sent.
-_BOUNDS = ("le", "lt", "ge", "gt", "max_length", "min_length")
-
-
-def _validation_details(error: RequestValidationError | ValidationError) -> dict[str, Any]:
-    # Location, kind and the schema's limit only: the offending value can be
-    # anything the caller sent, while the limit lets a caller say why.
-    def entry(item: Any) -> dict[str, Any]:
-        out: dict[str, Any] = {
-            "location": [str(part) for part in item.get("loc", ())], "type": str(item.get("type", "")),
-        }
-        context = item.get("ctx") or {}
-        limit = next((context[key] for key in _BOUNDS if key in context), None)
-        if isinstance(limit, int | float) and not isinstance(limit, bool):
-            out["limit"] = limit
-        return out
-
-    return {"errors": [entry(item) for item in error.errors()]}
 
 
 def _parameters(descriptor: OperationDescriptor, path: str, *, body: bool = False) -> list[dict[str, Any]]:
@@ -594,7 +574,7 @@ class AgentRoute(APIRoute):
             except RequestValidationError as error:
                 refused = OperationError(
                     "invalid_input", "The input does not match the operation's schema.",
-                    details=_validation_details(error),
+                    details=validation_details(error.errors()),
                 )
             except Exception:
                 log.exception("agent operation %s failed", operation)

@@ -16,6 +16,10 @@ describe("a typed pay floor", () => {
     }
     expect(parseAmount("1.5m")).toBe(1_500_000);
     expect(parseAmount("187.5k")).toBe(187_500);
+    // A yearly base in won or yen runs to tens of millions, up to the API's bound.
+    expect(parseAmount("80,000,000")).toBe(80_000_000);
+    expect(parseAmount("100000000")).toBe(100_000_000);
+    expect(parseAmount("100m")).toBe(100_000_000);
   });
 
   it("refuses what is not an amount, or not one we can read for sure", () => {

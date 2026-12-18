@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 import secrets
+from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
@@ -114,6 +115,30 @@ class OperationError(Exception):
             details=self.details,
             next_actions=self.next_actions,
         )
+
+
+#: The context keys of a refused bound that hold the schema's own limit. Never
+#: `actual_length`: that is read off the value sent.
+_BOUNDS = ("le", "lt", "ge", "gt", "max_length", "min_length")
+
+
+def validation_details(errors: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
+    """The `details` of an `invalid_input` refusal from a schema's errors
+    (`error.errors()`): each one's location, kind and, for a bound, the
+    schema's limit, so a caller can say why. Never the value sent: it can be
+    anything the caller sent."""
+
+    def entry(item: Mapping[str, Any]) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "location": [str(part) for part in item.get("loc", ())], "type": str(item.get("type", "")),
+        }
+        context = item.get("ctx") or {}
+        limit = next((context[key] for key in _BOUNDS if key in context), None)
+        if isinstance(limit, int | float) and not isinstance(limit, bool):
+            out["limit"] = limit
+        return out
+
+    return {"errors": [entry(item) for item in errors]}
 
 
 def now() -> datetime:
