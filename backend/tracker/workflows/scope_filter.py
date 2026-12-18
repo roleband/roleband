@@ -66,12 +66,18 @@ class PicksCollectionFilter:
         ) and passes_filters(ann, self.scope, read_place=read_place)
 
 
-def listing_places(board: ScopeFilter, picks: PicksCollectionFilter | None, company: str) -> frozenset[str]:
-    """The places a listing read of `company` is asked to cover: the board's,
-    and the top picks' when its scope reads this company. The one reading of
+def picks_for(picks: PicksCollectionFilter | None, company: str) -> PicksCollectionFilter | None:
+    """The top picks' scope as it reads `company`: none for a company hidden
+    from the picks."""
+    return None if picks is None or company in picks.hidden else picks
+
+
+def listing_places(board: ScopeFilter, picks: PicksCollectionFilter | None) -> frozenset[str]:
+    """The places a listing read is asked to cover: the board's, and the top
+    picks' when their scope reads the company (`picks_for`). The one reading of
     it, for the read (`collection`) and for whoever must know what a read
     covers without making one (`posting_checks`)."""
-    if picks is None or company in picks.hidden:
+    if picks is None:
         return board.enabled_locations
     return board.enabled_locations | picks.scope.enabled_locations
 

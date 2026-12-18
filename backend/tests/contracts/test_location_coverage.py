@@ -19,7 +19,8 @@ from __future__ import annotations
 import pytest
 
 from tracker.connectors import ADAPTER_REGISTRY
-from tracker.connectors.listing import build_adapter
+from tracker.connectors.listing import build_adapter, location_manifest, planned_places
+from tracker.scope.catalog_store import scanned_places
 from tracker.taxonomy.countries import COUNTRIES
 from tracker.taxonomy.locations import (
     LOCATION_GROUPS,
@@ -36,6 +37,21 @@ _DEFAULTS = frozenset(
 
 def _adapter(name: str, **kwargs):
     return build_adapter(f"contract-{name}", name, _TOKENS.get(name), **kwargs)
+
+
+@pytest.mark.parametrize("name", sorted(ADAPTER_REGISTRY))
+@pytest.mark.parametrize("tracked", [["sweden", "uk"], ["united_states"], ["germany", "london"], [], None])
+def test_the_places_read_off_the_class_are_the_places_the_built_adapter_asks(name, tracked):
+    """The per-posting sweep routes a claim by the places a read would ask
+    about, read off the class without building it; `close_missing` is held to
+    the places the built adapter reports. The two must be one answer."""
+    built = _adapter(name) if tracked is None else _adapter(name, location_groups=tracked)
+    assert planned_places(location_manifest(name), tracked) == scanned_places(built)
+
+
+def test_a_source_this_build_does_not_know_lists_no_places():
+    assert location_manifest("no-such-adapter") is None
+    assert planned_places(location_manifest("no-such-adapter"), ["uk"]) is None
 
 
 @pytest.mark.parametrize("name", sorted(ADAPTER_REGISTRY))

@@ -14,17 +14,18 @@ so a streak that began "seven hours ago" is seeded against the real clock.
 from __future__ import annotations
 
 import ast
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
+import pytest_asyncio
 from sqlalchemy import select
 
 from tests.factories import make_job
 from tracker.config import get_settings
-from tracker.connectors import ADAPTER_REGISTRY, build_adapter
-from tracker.connectors.listing import queried_places
 from tracker.connectors.listing.greenhouse import GreenhouseAdapter
 from tracker.db.models import (
     Favorite,
@@ -48,7 +49,6 @@ from tracker.schema import (
     SettledClaim,
     SourceJobFacts,
 )
-from tracker.scope.catalog_store import scanned_places
 from tracker.settings_store import set_enabled_locations
 from tracker.workflows.posting_checks import (
     SETTLED_AGREED,
@@ -65,7 +65,12 @@ from tracker.workflows.posting_checks import (
     route_claim,
     sweep_postings,
 )
-from tracker.workflows.scope_filter import PicksCollectionFilter, listing_places, load_scope_filter
+from tracker.workflows.scope_filter import (
+    PicksCollectionFilter,
+    listing_places,
+    load_scope_filter,
+    picks_for,
+)
 
 pytestmark = pytest.mark.usefixtures("no_escape")
 
@@ -492,17 +497,28 @@ async def test_a_settled_claim_at_a_followed_company_asks_for_its_listing_and_cl
 UK, ABROAD = ["uk"], ["silicon_valley"]
 
 
-@pytest.fixture
-def per_place_board(monkeypatch):
+async def _tracking_sweden_and_the_uk(session) -> None:
+    await set_enabled_locations(session, ["sweden", "uk"])
+    await session.commit()
+
+
+@pytest_asyncio.fixture
+async def per_place_board(db_session, monkeypatch):
     """Greenhouse stood in for a source whose listing asks one place at a time,
     as Microsoft's and Apple's do, and the person tracking Sweden and the UK."""
     monkeypatch.setattr(
         GreenhouseAdapter, "location_queries", {"sweden": ["Stockholm"], "uk": ["London"], "united_states": ["US"]}
     )
+    await _tracking_sweden_and_the_uk(db_session)
 
 
-async def _tracking_sweden_and_the_uk(session) -> None:
-    await set_enabled_locations(session, ["sweden", "uk"])
+async def _followed(session, slug: str, *, bound: bool = True, adapter: str = "greenhouse") -> None:
+    """A company the person follows, its binding authoritative unless `bound`
+    is false, in which case it has no binding row at all."""
+    session.add(_company(slug, adapter=adapter, board_token=slug if adapter == "greenhouse" else None))
+    await session.flush()
+    if bound:
+        await _authoritative(session, slug)
     await session.commit()
 
 
@@ -518,13 +534,11 @@ async def _settled_claims(session, slug: str, *, places: list[list[str]], board)
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("bound", [True, False], ids=["authoritative binding", "no binding row"])
 async def test_a_settled_claim_outside_the_places_a_followed_company_is_asked_about_closes_by_the_sweep(
-    db_session, board, per_place_board
+    db_session, board, per_place_board, bound
 ):
-    db_session.add(_company("figma"))
-    await db_session.flush()
-    await _authoritative(db_session, "figma")
-    await _tracking_sweden_and_the_uk(db_session)
+    await _followed(db_session, "figma", bound=bound)
     abroad, here = await _settled_claims(db_session, "figma", places=[ABROAD, UK], board=board)
 
     counts = await sweep_postings(db_session, limit=10, now=_now())
@@ -545,24 +559,8 @@ async def test_a_settled_claim_outside_the_places_a_followed_company_is_asked_ab
 
 
 @pytest.mark.asyncio
-async def test_a_followed_company_with_no_binding_row_closes_by_the_sweep_outside_its_places(
-    db_session, board, per_place_board
-):
-    db_session.add(_company("figma"))
-    await _tracking_sweden_and_the_uk(db_session)
-    abroad, here = await _settled_claims(db_session, "figma", places=[ABROAD, UK], board=board)
-
-    counts = await sweep_postings(db_session, limit=10, now=_now())
-    assert (counts["settled_closed"], counts["escalated"]) == (1, 1)
-    assert (await _refreshed(db_session, abroad)).status == "closed"
-    assert (await _refreshed(db_session, here)).status == "open"
-
-
-@pytest.mark.asyncio
 async def test_a_source_that_lists_its_whole_board_still_asks_for_a_posting_in_any_place(db_session, board):
-    db_session.add(_company("figma"))
-    await db_session.flush()
-    await _authoritative(db_session, "figma")
+    await _followed(db_session, "figma")
     await _tracking_sweden_and_the_uk(db_session)
     (abroad,) = await _settled_claims(db_session, "figma", places=[ABROAD], board=board)
 
@@ -576,7 +574,6 @@ async def test_an_unfollowed_company_closes_inside_or_outside_the_places_it_woul
     db_session, board, per_place_board
 ):
     db_session.add(_company("opentable", enabled=False))
-    await _tracking_sweden_and_the_uk(db_session)
     jobs = await _settled_claims(db_session, "opentable", places=[ABROAD, UK], board=board)
 
     counts = await sweep_postings(db_session, limit=10, now=_now())
@@ -589,10 +586,7 @@ async def test_a_posting_outside_the_places_closes_only_on_a_settled_claim_the_p
     db_session, board, per_place_board
 ):
     """The negative control: the places rule routes a claim, it never makes one."""
-    db_session.add(_company("figma"))
-    await db_session.flush()
-    await _authoritative(db_session, "figma")
-    await _tracking_sweden_and_the_uk(db_session)
+    await _followed(db_session, "figma")
     first, soon, listed, settled = [
         _job("figma", key, posting, location_groups=ABROAD)
         for key, posting in [("a", "4001"), ("b", "4002"), ("c", "4003"), ("d", "4004")]
@@ -617,10 +611,7 @@ async def test_a_posting_outside_the_places_closes_only_on_a_settled_claim_the_p
 
 @pytest.mark.asyncio
 async def test_a_failed_ask_and_a_burst_close_nothing_outside_the_places(db_session, board, per_place_board):
-    db_session.add(_company("figma"))
-    await db_session.flush()
-    await _authoritative(db_session, "figma")
-    await _tracking_sweden_and_the_uk(db_session)
+    await _followed(db_session, "figma")
     jobs = await _settled_claims(db_session, "figma", places=[ABROAD] * 5, board=board)
 
     board.down = True
@@ -636,71 +627,77 @@ async def test_a_failed_ask_and_a_burst_close_nothing_outside_the_places(db_sess
     assert {(await _refreshed(db_session, job)).status for job in jobs} == {"open"}
 
 
+async def _route(session, job: Job, places: _Places) -> Route:
+    return await route_claim(
+        session, job, on_roster=True, bindings=_Bindings(session),
+        queried_places=places.of(job.company, "microsoft"),
+    )
+
+
 @pytest.mark.asyncio
 async def test_the_person_with_a_us_role_at_microsoft_while_tracking_sweden_and_the_uk(db_session):
     """Microsoft's listing runs one query per tracked place: its real manifest,
     the person's places, and a US posting no such listing reaches."""
-    db_session.add(_company("microsoft", adapter="microsoft", board_token=None))
-    await db_session.flush()
-    await _authoritative(db_session, "microsoft")
+    await _followed(db_session, "microsoft", adapter="microsoft")
     await _tracking_sweden_and_the_uk(db_session)
     us = _job("microsoft", "us", "5001", location_groups=["silicon_valley", "united_states"])
     stockholm = _job("microsoft", "se", "5002", location_groups=["sweden"])
     unplaced = _job("microsoft", "none", "5003", location_groups=[])
     await _tracked(db_session, us, stockholm, unplaced)
 
-    bindings, places = _Bindings(db_session), _Places(db_session)
-    assert await places.of("microsoft") == ["sweden", "uk"]
-    routes = {
-        job.id: await route_claim(db_session, job, on_roster=True, bindings=bindings, places=places)
-        for job in (us, stockholm, unplaced)
-    }
+    places = await _Places.load(db_session, ["microsoft"])
+    assert places.of("microsoft", "microsoft") == ["sweden", "uk"]
+    routes = {job.id: await _route(db_session, job, places) for job in (us, stockholm, unplaced)}
     assert routes == {us.id: Route.CLOSE, stockholm.id: Route.ESCALATE, unplaced.id: Route.CLOSE}
 
 
 @pytest.mark.asyncio
 async def test_a_change_of_places_moves_where_a_claim_goes(db_session):
-    db_session.add(_company("microsoft", adapter="microsoft", board_token=None))
-    await db_session.flush()
-    await _authoritative(db_session, "microsoft")
+    await _followed(db_session, "microsoft", adapter="microsoft")
     us = _job("microsoft", "us", "5001", location_groups=["silicon_valley", "united_states"])
     await _tracked(db_session, us)
 
-    async def route() -> Route:
-        return await route_claim(
-            db_session, us, on_roster=True, bindings=_Bindings(db_session), places=_Places(db_session)
-        )
-
     await set_enabled_locations(db_session, ["united_states"])
     await db_session.commit()
-    assert await route() is Route.ESCALATE
+    assert await _route(db_session, us, await _Places.load(db_session, ["microsoft"])) is Route.ESCALATE
     await _tracking_sweden_and_the_uk(db_session)
-    assert await route() is Route.CLOSE
-
-
-@pytest.mark.parametrize("adapter", sorted(n for n, c in ADAPTER_REGISTRY.items() if c.location_queries is not None))
-def test_what_a_claim_reads_as_the_places_a_listing_asks_is_what_the_adapter_runs(adapter):
-    """One rule, two readers: the places routing a claim and the places the read
-    reports (`scanned_places`, which `close_missing` is held to)."""
-    for tracked in (["sweden", "uk"], ["united_states"], ["germany", "london"], []):
-        built = build_adapter("probe", adapter, "token", location_groups=tracked)
-        assert queried_places(adapter, tracked) == scanned_places(built), (adapter, tracked)
-    assert queried_places(adapter, None) == scanned_places(build_adapter("probe", adapter, "token"))
-    assert queried_places("greenhouse", ["uk"]) is None, "a whole-board source asks about no place"
-    assert queried_places("no-such-adapter", ["uk"]) is None
+    assert await _route(db_session, us, await _Places.load(db_session, ["microsoft"])) is Route.CLOSE
 
 
 @pytest.mark.asyncio
-async def test_the_places_a_listing_is_asked_about_are_the_boards_and_the_picks_unless_hidden(db_session):
-    from dataclasses import replace
-
+async def test_the_top_picks_places_reach_a_company_unless_it_is_hidden_from_them(db_session):
+    await _followed(db_session, "microsoft", adapter="microsoft")
+    us = _job("microsoft", "us", "5001", location_groups=["silicon_valley", "united_states"])
+    await _tracked(db_session, us)
     board = replace(await load_scope_filter(db_session), enabled_locations=frozenset({"uk"}))
+    picks = replace(board, enabled_locations=frozenset({"united_states"}))
+
+    read_by_picks = _Places(board, PicksCollectionFilter(picks, None, frozenset()))
+    assert read_by_picks.of("microsoft", "microsoft") == ["silicon_valley", "uk", "united_states"]
+    assert await _route(db_session, us, read_by_picks) is Route.ESCALATE
+
+    hidden = _Places(board, PicksCollectionFilter(picks, None, frozenset({"microsoft"})))
+    assert hidden.of("microsoft", "microsoft") == ["uk"]
+    assert await _route(db_session, us, hidden) is Route.CLOSE
+
+
+@pytest.mark.asyncio
+async def test_a_pass_reads_no_scope_when_no_provider_lists_by_place(db_session):
+    places = await _Places.load(db_session, ["greenhouse", "lever"])
+    assert places.board is None
+    assert places.of("figma", "greenhouse") is None
+    with pytest.raises(LookupError):
+        places.of("microsoft", "microsoft")
+
+
+def test_the_places_a_listing_is_asked_about_are_the_boards_and_the_picks_that_read_it():
+    board = SimpleNamespace(enabled_locations=frozenset({"uk"}))
     picks = PicksCollectionFilter(
-        replace(board, enabled_locations=frozenset({"germany"})), None, frozenset({"hidden-co"})
+        SimpleNamespace(enabled_locations=frozenset({"germany"})), None, frozenset({"hidden-co"})
     )
-    assert listing_places(board, None, "figma") == {"uk"}
-    assert listing_places(board, picks, "figma") == {"uk", "germany"}
-    assert listing_places(board, picks, "hidden-co") == {"uk"}
+    assert listing_places(board, None) == {"uk"}
+    assert listing_places(board, picks_for(picks, "figma")) == {"uk", "germany"}
+    assert listing_places(board, picks_for(picks, "hidden-co")) == {"uk"}
 
 
 @pytest.mark.asyncio

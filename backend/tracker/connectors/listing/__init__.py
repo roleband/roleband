@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, fields
 
 from tracker.connectors.listing.accenture import AccentureAdapter
@@ -18,7 +18,7 @@ from tracker.connectors.listing.base import (
     DetailMode,
     ListingScope,
     RateLimiterPool,
-    planned_manifest_items,
+    planned_places,
 )
 from tracker.connectors.listing.deel import DeelAdapter
 from tracker.connectors.listing.eightfold import EightfoldAdapter
@@ -169,29 +169,17 @@ def adapter_location_gaps(adapter_name: str, wanted: Iterable[str]) -> list[str]
     is missing from this build is already `unattempted`, and naming
     it here would blame a coverage manifest for a build problem.
     """
-    cls = ADAPTER_REGISTRY.get(adapter_name)
-    manifest = getattr(cls, "location_queries", None) if cls is not None else None
+    manifest = location_manifest(adapter_name)
     if manifest is None:
         return []
     return sorted(uncovered_groups(manifest, wanted))
 
 
-def queried_places(adapter_name: str, location_groups: Iterable[str] | None) -> list[str] | None:
-    """The location groups a listing read of `adapter_name` asks about when
-    the person tracks `location_groups`, sorted, or None when the source lists
-    its whole board.
-
-    The class's manifest through the rule the adapter itself runs
-    (`planned_manifest_items`), so a caller that must know what a listing
-    covers without reading one gets the answer the read would give. An unknown
-    adapter lists no places, as `adapter_location_gaps` reports none.
-    """
-    cls = ADAPTER_REGISTRY.get(adapter_name)
-    manifest = getattr(cls, "location_queries", None) if cls is not None else None
-    if manifest is None:
-        return None
-    wanted = None if location_groups is None else frozenset(location_groups)
-    return sorted({group for group, _ in planned_manifest_items(manifest, wanted)})
+def location_manifest(adapter_name: str) -> Mapping[str, Sequence] | None:
+    """The place queries `adapter_name` lists by (`BaseAdapter.location_queries`),
+    or None for a source that lists its whole board or a name this build does
+    not know. Read off the class, so no adapter is built and no token is read."""
+    return getattr(ADAPTER_REGISTRY.get(adapter_name), "location_queries", None)
 
 
 def build_adapter(
@@ -253,7 +241,8 @@ __all__ = [
     "route_family_of",
     "text_from_posting",
     "build_adapter",
-    "queried_places",
+    "location_manifest",
+    "planned_places",
     "UnknownAdapterError",
     "BaseAdapter",
     "BoardProbe",

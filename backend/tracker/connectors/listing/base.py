@@ -297,7 +297,7 @@ def planned_manifest_items(
 
     One rule for the adapter's own read (`BaseAdapter.planned_location_items`)
     and for whoever has to know, without reading, which places a listing would
-    ask about (`tracker.connectors.listing.queried_places`). `wanted` None is
+    ask about (`planned_places`). `wanted` None is
     no scope supplied (CLI, smoke, tests): it falls back to the SHIPPED
     DEFAULTS, not to the whole manifest. Manifests are generated per country,
     so "everything declared" is a query per country, and a standalone run would
@@ -314,6 +314,17 @@ def planned_manifest_items(
             for w in wanted
         )
     ]
+
+
+def planned_places(manifest: Mapping[str, Sequence] | None, wanted: Collection[str] | None) -> list[str] | None:
+    """The location groups a listing with this manifest asks about for
+    `wanted`, sorted, or None when it has no manifest and lists the whole
+    board. What a read reports it asked (`scope.catalog_store.scanned_places`)
+    and what the per-posting sweep predicts the next read will ask
+    (`workflows.posting_checks`) both come from here."""
+    if manifest is None:
+        return None
+    return sorted({group for group, _ in planned_manifest_items(manifest, wanted)})
 
 
 class BaseAdapter(ABC):
@@ -1058,6 +1069,11 @@ class BaseAdapter(ABC):
         if manifest is None:
             return []
         return planned_manifest_items(manifest, self._enabled_locations)
+
+    def queried_places(self) -> list[str] | None:
+        """The location groups this read asks about, or None when it lists the
+        whole board (`planned_places`)."""
+        return planned_places(self.location_queries, self._enabled_locations)
 
     def planned_location_terms(self) -> list:
         """`planned_location_items()` flattened — the query vocabulary to iterate."""

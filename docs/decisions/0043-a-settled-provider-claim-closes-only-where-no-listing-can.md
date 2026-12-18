@@ -57,13 +57,14 @@ taking a role down.
   reopened by the sweep: its company is queued the same way, and only a listing
   may reopen.
 - **A listing that asks one place at a time speaks only for those places.**
-  Sources such as Microsoft, Apple and Amazon list one query per tracked place, so
-  their read is complete over those places and no more, and `close_missing` is
-  held to that (`resolve_closure_scope` with `queried_places`). A claim is
-  routed by the same scope, read from the same rule (`listing_places` for the
-  places the read is configured with, `queried_places` for the manifest
-  entries it runs), so a posting the listing cannot list is never asked for:
-  a read that cannot reach it would leave the claim waiting until the horizon.
+  Sources such as Microsoft, Apple and Amazon list one query per tracked place
+  they have a query for, so their read is complete over those places and no
+  more, and `close_missing` is held to that (`resolve_closure_scope` with
+  `queried_places`). A claim is routed by the same scope, read from the same
+  rules as the read (`listing_places` and `picks_for` for the places the read
+  is configured with, `planned_places` for the manifest entries it runs), so a
+  posting the listing cannot list is never asked for: a read that cannot reach
+  it would leave the claim waiting until the horizon.
 - **Where none can, the sweep closes it, under a second basis.** A posting at a
   company outside the roster, at a company whose binding has not earned closure
   authority, that the binding does not own, or that lies outside the places

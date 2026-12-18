@@ -71,7 +71,7 @@ from tracker.workflows.collection_types import (
     failed_collection,
     judge_listing,
 )
-from tracker.workflows.scope_filter import PicksCollectionFilter, listing_places
+from tracker.workflows.scope_filter import PicksCollectionFilter, listing_places, picks_for
 
 if TYPE_CHECKING:
     from tracker.company_store import ScanTarget
@@ -144,8 +144,7 @@ async def collect_source(
     """
     if lookups is None:
         lookups = SourceLookups()
-    if picks is not None and company in picks.hidden:
-        picks = None
+    picks = picks_for(picks, company)
     started = time.monotonic()
     # Watches for the host going down underneath this source. Started next to
     # `started` because it measures the same span: the two clocks agree until
@@ -342,7 +341,7 @@ async def collect_source(
             deadline=deadline,
             page_budgets=lookups.page_budgets,
             discovery=scan_mode is ScanMode.DISCOVERY,
-            location_groups=listing_places(scope, picks, company),
+            location_groups=listing_places(scope, picks),
             # The frontier: rows we already hold open. A discovery probe pages
             # until it reaches them, so how deep it reads follows how much the
             # board moved rather than a constant. Empty/absent outside discovery,

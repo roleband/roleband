@@ -87,11 +87,11 @@ def catalog_rows(tallies: CatalogTallies) -> list[dict]:
 
 def scanned_places(adapter: object | None) -> list[str] | None:
     """The location groups a source that lists only asked-for places was
-    queried for (`planned_location_items`), or None when it lists the whole
+    queried for (`BaseAdapter.queried_places`), or None when it lists the whole
     board. Duck-typed: test fakes and recipe bridges have no manifest."""
     if adapter is None or getattr(adapter, "location_queries", None) is None:
         return None
-    return sorted({group for group, _ in adapter.planned_location_items()})  # type: ignore[attr-defined]
+    return adapter.queried_places()  # type: ignore[attr-defined]
 
 
 async def persist_company_catalog(

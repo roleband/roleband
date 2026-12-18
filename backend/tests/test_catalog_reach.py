@@ -71,8 +71,8 @@ class _Manifest:
     def __init__(self, enabled: set[str]):
         self._enabled_locations = frozenset(enabled)
 
-    def planned_location_items(self):
-        return BaseAdapter.planned_location_items(self)  # type: ignore[arg-type]
+    def queried_places(self):
+        return BaseAdapter.queried_places(self)  # type: ignore[arg-type]
 
 
 class _WholeBoard:
