@@ -29,9 +29,9 @@ which `--check` asserts):
   Then email addresses, in every format, read as text: an address outside
   the reserved example domains becomes `contact@example.com`, its `@` kept in
   the form it was written (`@`, `%40`, `\\u0040`, `&#64;`, ...) so a URL, an
-  escaped string or an entity stays valid. A flat JSON object whose `email`
+  escaped string or an entity stays valid. A JSON object whose own `email`
   is an address, at any level of string escaping, is a person: its email
-  becomes `person@example.com` and its name fields `Given`, `Family` or
+  becomes `person@example.com` and its own name fields `Given`, `Family` or
   `Given Family`. An object typed as anything but a `Person` (a JSON-LD
   `Organization` naming its inbox) keeps its names.
 
@@ -54,7 +54,6 @@ import re
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from urllib.parse import unquote
 
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
 from selectolax.lexbor import LexborNode as Node
@@ -79,7 +78,7 @@ def scrub_text(text: str) -> str:
     """The pass every fixture takes: analytics ids, CSRF values, people and emails."""
     text = _GTM.sub(GTM_PLACEHOLDER, text)
     text = _CSRF.sub(lambda m: f"{m.group(1)}{ZERO_UUID}{m.group(2)}", text)
-    text = _FLAT_OBJECT.sub(_scrub_record, text)
+    text = _scrub_people(text)
     return _EMAIL.sub(_scrub_email, text)
 
 
@@ -87,19 +86,25 @@ def scrub_text(text: str) -> str:
 # Emails and the records that carry them
 # --------------------------------------------------------------------------- #
 
-# An `@` as a page, a URL, a JSON string at any escaping level, an HTML
-# entity or a percent-encoded entity writes it; a domain's dot as a page or a
-# URL does.
-_AT = r"(?:@|%40|\\+u0040|&\#0*64;|&\#x0*40;|&commat;|%26%23(?:0*64|x0*40)%3B)"
-_DOT = r"(?:\.|%2E)"
+# An `@` as a page, a URL (once or twice percent-encoded), a JSON string at
+# any escaping level, an HTML entity or a percent-encoded entity writes it; a
+# domain's dot is written the same ways.
+_AT = r"(?:@|%40|%2540|\\+u0040|&\#0*64;|&\#x0*40;|&commat;|%26%23(?:0*64|x0*40)%3B)"
+_DOT = r"(?:\.|%2E|%252E|\\+u002e|&\#0*46;|&\#x0*2e;|&period;)"
 _LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
+# A file name such as `logo@2x.png` has an address's shape; these endings are
+# files, never top-level domains.
+_FILE_ENDING = r"(?:png|jpe?g|gif|svg|webp|avif|ico|bmp|tiff?|css|js|mjs|map|json|html?|woff2?|ttf|eot|mp4|webm|pdf)"
 # The local part starts right after an escape (a `%XX` byte, a JSON `\u`
 # escape, `\n`) or at a character no address holds, so an escape's own hex
-# digits or letter are never taken for the start of a name.
+# digits or letter are never taken for the start of a name. The domain ends
+# where no further label follows, so a match never stops inside a longer name.
 _EMAIL = re.compile(
     r"(?:(?<=%[0-9A-Fa-f]{2})|(?<=\\u[0-9A-Fa-f]{4})|(?<=\\[nrtbf])|(?<![A-Za-z0-9._%+\\-]))"
     r"(?P<local>[A-Za-z0-9._+-]+)(?P<at>" + _AT + r")"
-    r"(?P<domain>" + _LABEL + r"(?:" + _DOT + _LABEL + r")*" + _DOT + r"[A-Za-z]{2,63})(?![A-Za-z0-9-])",
+    r"(?P<domain>" + _LABEL + r"(?:" + _DOT + _LABEL + r")*" + _DOT
+    + r"(?!" + _FILE_ENDING + r"(?![A-Za-z0-9-]))[A-Za-z]{2,63})"
+    r"(?![A-Za-z0-9-])(?!" + _DOT + r"[A-Za-z0-9])",
     re.I,
 )
 _RESERVED_DOMAIN = re.compile(r"(?:[a-z0-9-]+\.)*(?:example\.(?:com|org|net)|example|invalid|test)", re.I)
@@ -113,7 +118,7 @@ def is_reserved_domain(domain: str) -> bool:
 
 
 def _scrub_email(m: re.Match[str]) -> str:
-    if is_reserved_domain(unquote(m["domain"])):
+    if is_reserved_domain(re.sub(_DOT, ".", m["domain"], flags=re.I)):
         return m[0]
     local, domain = CONTACT_EMAIL.split("@")
     return f"{local}{m['at']}{domain}"
@@ -121,14 +126,13 @@ def _scrub_email(m: re.Match[str]) -> str:
 
 # A quote at any level of string escaping (`"`, `\"`, `\\\"`) or as an entity.
 _QUOTE = r'(?P<q>\\*"|&quot;|&\#0*34;)'
-_FLAT_OBJECT = re.compile(r"\{[^{}]*\}")
+# A value ends at its own quote: a quote escaped one level deeper inside it is
+# preceded by one more backslash, so it does not end the value.
+_STRING = r"(?P=q)(?:(?!(?<!\\)(?P=q)).)*(?<!\\)(?P=q)"
 
 
 def _field(keys: str) -> re.Pattern[str]:
-    """A string field named by `keys`, quoted alike on key and value.
-
-    The value ends at its own quote: a quote escaped one level deeper inside
-    it is preceded by one more backslash, so it does not end the value."""
+    """A string field named by `keys`, quoted alike on key and value."""
     end = r"(?<!\\)(?P=q)"
     return re.compile(
         _QUOTE + r"(?P<key>" + keys + r")(?P=q)(?P<sep>\s*:\s*)(?P=q)(?P<value>(?:(?!" + end + r").)*)" + end
@@ -136,29 +140,66 @@ def _field(keys: str) -> re.Pattern[str]:
 
 
 _EMAIL_FIELD = _field("email")
-_TYPE_FIELD = _field("@type")
 _NAME_FIELD = _field("name|fullName|displayName|firstName|lastName")
+# `@type` is a string or a list of strings.
+_TYPE_FIELD = re.compile(_QUOTE + r"@type(?P=q)\s*:\s*(?P<value>\[[^\]]*\]|" + _STRING + r")")
 RECORD_NAMES = {
     "name": "Given Family", "fullName": "Given Family", "displayName": "Given Family",
     "firstName": PERSON_NAMES["firstName"], "lastName": PERSON_NAMES["lastName"],
 }
 
 
-def _scrub_record(m: re.Match[str]) -> str:
-    record = m[0]
-    email = _EMAIL_FIELD.search(record)
-    if email is None or _EMAIL.search(email["value"]) is None:
-        return record
-    kind = _TYPE_FIELD.search(record)
-    if kind is not None and kind["value"] != "Person":
-        return record
+def _enclosing_object(text: str, start: int, end: int) -> tuple[int, int] | None:
+    """The bounds of the innermost `{...}` around `text[start:end]`."""
+    depth = 0
+    for i in range(start - 1, -1, -1):
+        if text[i] == "}":
+            depth += 1
+        elif text[i] == "{":
+            if depth == 0:
+                break
+            depth -= 1
+    else:
+        return None
+    depth = 0
+    for j in range(end, len(text)):
+        if text[j] == "{":
+            depth += 1
+        elif text[j] == "}":
+            if depth == 0:
+                return i, j + 1
+            depth -= 1
+    return None
 
-    def replace(field: re.Match[str], value: str) -> str:
-        q = field["q"]
-        return f"{q}{field['key']}{q}{field['sep']}{q}{value}{q}"
 
-    record = _EMAIL_FIELD.sub(lambda f: replace(f, PERSON_EMAIL), record)
-    return _NAME_FIELD.sub(lambda f: replace(f, RECORD_NAMES[f["key"]]), record)
+def _scrub_people(text: str) -> str:
+    """A JSON object whose own `email` is an address is a person.
+
+    Its email and its own name fields are replaced; a field of an object
+    nested in it is that object's, not the person's."""
+    edits: dict[tuple[int, int], str] = {}
+    for email in _EMAIL_FIELD.finditer(text):
+        if _EMAIL.search(email["value"]) is None:
+            continue
+        bounds = _enclosing_object(text, email.start(), email.end())
+        if bounds is None:
+            continue
+        start, end = bounds
+
+        def own(field: re.Match[str], start: int = start) -> bool:
+            between = text[start + 1:field.start()]
+            return between.count("{") == between.count("}")
+
+        kinds = [f["value"] for f in _TYPE_FIELD.finditer(text, start, end) if own(f)]
+        if kinds and not any(re.search(r"\bPerson\b", kind) for kind in kinds):
+            continue
+        edits[email.span("value")] = PERSON_EMAIL
+        for name in _NAME_FIELD.finditer(text, start, end):
+            if own(name):
+                edits[name.span("value")] = RECORD_NAMES[name["key"]]
+    for (a, b), value in sorted(edits.items(), reverse=True):
+        text = text[:a] + value + text[b:]
+    return text
 
 
 # --------------------------------------------------------------------------- #

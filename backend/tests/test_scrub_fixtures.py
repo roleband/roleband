@@ -52,6 +52,8 @@ def test_every_committed_listing_fixture_is_already_reduced_and_scrubbed():
 _UNICODE_ESCAPE = re.compile(r"\\+u([0-9a-fA-F]{4})")
 _PLAIN_EMAIL = re.compile(r"[\w.+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})")
 _RESERVED = ("example.com", "example.org", "example.net", "example", "invalid", "test")
+# `logo@2x.png` is a file name, not an address.
+_FILE_ENDINGS = {"png", "jpg", "jpeg", "gif", "svg", "webp", "avif", "ico", "css", "js", "json", "html", "woff2"}
 
 
 def _decoded(text: str) -> str:
@@ -68,6 +70,7 @@ def _real_email_domains(text: str) -> set[str]:
     return {
         domain.lower()
         for domain in _PLAIN_EMAIL.findall(_decoded(text))
+        if domain.rsplit(".", 1)[1].lower() not in _FILE_ENDINGS
         if not any(domain.lower() == r or domain.lower().endswith("." + r) for r in _RESERVED)
     }
 
@@ -126,6 +129,9 @@ FORMS = {
     r"jobs\\u0040acme-corp.io": r"contact\\u0040example.com",
     "jobs%40acme-corp%2Eio": "contact%40example.com",
     "jobs%26%2364%3Bacme-corp.io": "contact%26%2364%3Bexample.com",
+    "jobs%2540acme-corp.io": "contact%2540example.com",
+    r"jobs@acme-corp\u002eio": "contact@example.com",
+    "jobs@acme-corp&#46;io": "contact@example.com",
     "Email jobs@acme-corp.io.": "Email contact@example.com.",
 }
 
@@ -147,9 +153,11 @@ def test_reserved_addresses_and_lookalikes_are_left_alone():
         'placeholder="You@example.com" pat@fortinet.example a@b.invalid x@y.test',
         "ops@mail.example.org person@example.net",
         "logo@2x is not an address; npm i @scope/pkg@1.2.3; @media screen",
+        '<img srcset="logo@2x.png 2x, hero@3x.min.webp 3x" src="icon@2x.svg">',
     )
     for text in kept:
         assert scrub_text(text) == text
+        assert _real_email_domains(text) == set()
 
 
 def test_a_record_carrying_an_email_is_a_person_at_any_escaping_level():
@@ -167,13 +175,27 @@ def test_a_record_carrying_an_email_is_a_person_at_any_escaping_level():
     }
 
 
-def test_a_quote_inside_a_name_does_not_end_it():
-    record = {"name": 'Jane "JJ" Roe', "email": "jane@acme-corp.io"}
-    for text in (json.dumps(record), json.dumps(json.dumps(record))):
-        out = scrub_text(text)
-        decoded = json.loads(out)
-        decoded = json.loads(decoded) if isinstance(decoded, str) else decoded
-        assert decoded == {"name": "Given Family", "email": "person@example.com"}
+@pytest.mark.parametrize("levels", [1, 2])
+def test_a_quote_inside_a_name_does_not_end_it(levels):
+    text = {"name": 'Jane "JJ" Roe', "email": "jane@acme-corp.io"}
+    for _ in range(levels):
+        text = json.dumps(text)
+    out = scrub_text(text)
+    for _ in range(levels):
+        out = json.loads(out)
+    assert out == {"name": "Given Family", "email": "person@example.com"}
+
+
+def test_a_person_with_a_nested_object_still_loses_its_name():
+    record = (
+        '{"name":"Jane Roe","address":{"city":"Oslo"},"team":[{"name":"Platform"}],'
+        '"email":"jane@acme-corp.io","manager":{"name":"Ola Nordmann","email":"ola@acme-corp.io"}}'
+    )
+    assert json.loads(scrub_text(record)) == {
+        "name": "Given Family", "address": {"city": "Oslo"}, "team": [{"name": "Platform"}],
+        "email": "person@example.com",
+        "manager": {"name": "Given Family", "email": "person@example.com"},
+    }
 
 
 def test_a_record_whose_address_is_escaped_twice_is_still_a_person():
@@ -187,6 +209,10 @@ def test_an_organisation_naming_its_inbox_keeps_its_name():
     assert json.loads(scrub_text(org)) == {
         "@type": "Organization", "name": "Acme Corp", "email": "contact@example.com",
     }
+    listed = '{"@type":["Organization","Thing"],"name":"Acme Corp","email":"jobs@acme-corp.io"}'
+    assert json.loads(scrub_text(listed))["name"] == "Acme Corp", "a list of types names no person"
+    person = '{"@type":["Person"],"name":"Jane Roe","email":"jane@acme-corp.io"}'
+    assert json.loads(scrub_text(person))["name"] == "Given Family"
     no_address = '{"name":"Email","email":false}'
     assert scrub_text(no_address) == no_address, "a field named email is not a person without an address"
 
