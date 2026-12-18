@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { PayFloor } from "../../../api";
 import { api } from "../../../api";
 import { decimalMark, parseNumber } from "../../../copy/format";
-import { fmtMoney } from "../../../money";
+import { PAY_CURRENCIES, fmtMoney } from "../../../money";
 import { useWriteQueue } from "../../../hooks/useWriteQueue";
 import { Button, Icon, useEscapeLayer } from "../../../ui";
 import { Select } from "../../../ui/Select";
@@ -49,38 +49,6 @@ import {
    an amount is still being typed, not a mistake). Set is offered only for an
    amount it can set: dimmed until then, and the band's action once it can,
    never a second primary beside the Summary's way out. */
-
-/** Every region the app ships writes pay in one of these (locales.json). */
-const CURRENCIES = ["USD", "CAD", "GBP", "EUR", "CHF", "AUD", "SGD", "INR", "JPY", "CNY", "KRW", "MXN", "ARS", "COP"];
-
-/** The country of each currency above, by the scope catalog's country slug. */
-const COUNTRY_CURRENCY: Record<string, string> = {
-  united_states: "USD", canada: "CAD", uk: "GBP", switzerland: "CHF", australia: "AUD",
-  singapore: "SGD", india: "INR", japan: "JPY", china: "CNY", south_korea: "KRW",
-  mexico: "MXN", argentina: "ARS", colombia: "COP",
-  ...Object.fromEntries([
-    "austria", "belgium", "croatia", "cyprus", "estonia", "finland", "france", "germany", "greece",
-    "ireland", "italy", "latvia", "lithuania", "luxembourg", "malta", "netherlands", "portugal",
-    "slovakia", "slovenia", "spain",
-  ].map((country) => [country, "EUR"])),
-};
-
-/** The currency a new floor starts in: that of the first chosen place inside a
-    country the menu has a currency for, walking up from a metro or city to its
-    country. USD when none is. */
-export function currencyForPlaces(
-  places: Iterable<string>,
-  locations: readonly { slug: string; parent: string | null }[],
-): string {
-  const parentOf = new Map(locations.map((location) => [location.slug, location.parent]));
-  for (const place of places) {
-    for (let at: string | null | undefined = place, hops = 0; at && hops < 6; at = parentOf.get(at), hops += 1) {
-      const currency = COUNTRY_CURRENCY[at];
-      if (currency) return currency;
-    }
-  }
-  return "USD";
-}
 
 /** The backend's `PAY_FLOOR_MAX` (settings_store.py): above it the API
     answers 422, so the form says so before sending. */
@@ -195,7 +163,7 @@ export function PayFloorRow({
 
   // A stored currency outside the list is offered as it is, never quietly
   // swapped for USD by an Adjust that changed only the amount.
-  const options = (CURRENCIES.includes(currency) ? CURRENCIES : [currency, ...CURRENCIES])
+  const options = (PAY_CURRENCIES.includes(currency) ? PAY_CURRENCIES : [currency, ...PAY_CURRENCIES])
     .map((value) => ({ value, label: value }));
 
   return (

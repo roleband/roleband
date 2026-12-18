@@ -409,6 +409,9 @@ describe("OfferCalculator", () => {
     type(msg("insights-offer-q-stock", { vehicle: "rsu" }), "2200000");
     next();
     expect(step()).toBe("valuation");
+    // Every kept valuation is in dollars, whatever the offer's currency: the form says so.
+    expect(within(calculator()).getByText(`${msg("insights-offer-private")} ${msg("insights-offer-valuation-hint")}`)).toBeInTheDocument();
+    expect(within(calculator()).getAllByText(msg("insights-offer-valuation-currency", { unit: "per_share" }))).toHaveLength(2);
     type(msg("insights-offer-valuation-grant", { unit: "per_share" }), "50");
     type(msg("insights-offer-valuation-test", { unit: "per_share" }), "75");
     next();

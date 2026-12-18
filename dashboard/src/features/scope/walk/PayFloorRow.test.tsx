@@ -3,9 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { activate } from "../../../copy/activate";
 import locales from "../../../copy/locales.json";
-import { fmtMoney } from "../../../money";
+import { currencyForPlaces, fmtMoney } from "../../../money";
 import { msg } from "../../../test/msg";
-import { PayFloorRow, currencyForPlaces, parseAmount } from "./PayFloorRow";
+import { PayFloorRow, parseAmount } from "./PayFloorRow";
 
 afterEach(() => activate("en"));
 

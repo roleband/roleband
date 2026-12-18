@@ -101,13 +101,33 @@ def test_equity_in_a_private_company_follows_the_valuation_the_person_tests():
     # A kept valuation is in dollars: shares in euros take only a price typed with the offer.
     shares = _terms(listed=False, grant_unit="shares", grant=1_000, price=None)
     kept = {"unit": "per_share", "grant_at": 40, "test_at": 40, "share_count": None}
-    assert offer_figures(shares, "EUR", kept).equity_missing == "valuation"
+    assert offer_figures(shares, "EUR", kept).equity is None
     assert offer_figures(_terms(listed=False, grant_unit="shares", grant=1_000, price=30), "EUR", kept).equity == 7_500
     assert offer_figures(shares, "USD", kept).equity == 10_000
 
     # A price typed with the offer, and no valuation kept: the grant's price.
     typed = offer_figures(_terms(listed=False, grant_unit="shares", grant=10_000, price=40), "USD", None)
     assert (typed.equity, typed.valued) == (100_000, "priced")
+
+
+@pytest.mark.parametrize("currency", ["GBP", "EUR"])
+@pytest.mark.parametrize("kept", [{"unit": "per_share", "grant_at": 40, "test_at": 40, "share_count": None}, None],
+                         ids=["valuation-kept", "none-kept"])
+def test_shares_in_another_currency_than_dollars_need_a_price_per_share_not_a_valuation(currency, kept):
+    """A kept valuation is in dollars and never values shares in another
+    currency, so asking for one would ask for what is already kept, or for
+    what could not help."""
+    shares = _terms(listed=False, grant_unit="shares", grant=10_000, price=None, vesting=[25, 25, 25, 25])
+    figures = offer_figures(shares, currency, kept)
+    assert (figures.equity, figures.equity_missing, figures.total) == (None, "price", None)
+
+
+def test_shares_in_dollars_are_valued_by_the_kept_valuation_and_without_one_ask_for_it():
+    shares = _terms(listed=False, grant_unit="shares", grant=10_000, price=None, vesting=[25, 25, 25, 25])
+    kept = {"unit": "per_share", "grant_at": 40, "test_at": 40, "share_count": None}
+    valued = offer_figures(shares, "USD", kept)
+    assert (valued.equity, valued.valued, valued.equity_missing) == (100_000, "entered", None)
+    assert offer_figures(shares, "USD", None).equity_missing == "valuation"
 
 
 @pytest.mark.parametrize(
@@ -155,6 +175,48 @@ def test_a_band_of_total_pay_is_read_against_the_offers_total_never_its_base():
     assert compared.stated.measure.figure == "total"
     assert compared.stated.measure.offer == 320_000
     assert compared.stated.measure.position == "below"
+
+
+#: A seller's offer: base 160k and a 75% target (120k at target), and a 400k
+#: grant over four years (100k a year): base and bonus 280k, total 380k.
+SELLER = {"base": 160_000, "bonus_pct": 75, "grant": 400_000}
+
+
+def _seller_job(sentence: str):
+    text = (
+        "Enterprise Account Executive\n\nYou will own a book of enterprise accounts and close new business.\n\n"
+        f"{sentence}\n\nBenefits include health cover and a 401(k)."
+    )
+    return _job(title="Enterprise Account Executive", family="sales_business_development", description_text=text,
+                disclosed_pay_basis="total", disclosed_base_min=250_000, disclosed_base_max=300_000,
+                disclosed_snippet="$250,000 - $300,000")
+
+
+def test_a_band_the_posting_calls_on_target_earnings_is_read_against_base_and_bonus_never_equity():
+    job = _seller_job("The On Target Earnings (OTE) range for this role is $250,000 - $300,000.")
+    compared = _compare(_terms(**SELLER), job=job)
+    assert compared.offer.total == 380_000
+    assert compared.stated.status == "compared"
+    assert compared.stated.basis == "total"
+    assert (compared.stated.measure.figure, compared.stated.measure.offer) == ("on_target", 280_000)
+    assert (compared.stated.measure.position, compared.stated.measure.difference) == ("within", 5_000)
+
+    # Without the bonus there is no on-target figure to read, whatever the grant.
+    blank_bonus = _compare(_terms(**{**SELLER, "bonus_pct": None}), job=job).stated
+    assert (blank_bonus.status, blank_bonus.measure.figure) == ("offer_figure_missing", "on_target")
+
+
+def test_a_band_the_posting_calls_total_compensation_is_still_read_against_the_offers_total():
+    job = _seller_job("The total compensation range for this role is $250,000 - $300,000.")
+    stated = _compare(_terms(**SELLER), job=job).stated
+    assert (stated.measure.figure, stated.measure.offer, stated.measure.position) == ("total", 380_000, "above")
+
+
+def test_a_base_band_beside_an_on_target_name_stays_a_base_band():
+    job = _seller_job("The On Target Earnings (OTE) range for this role is $250,000 - $300,000.")
+    job.disclosed_pay_basis = "base"
+    stated = _compare(_terms(**SELLER), job=job).stated
+    assert (stated.measure.figure, stated.measure.offer, stated.measure.position) == ("base", 160_000, "below")
 
 
 @pytest.mark.parametrize(

@@ -290,8 +290,12 @@ insights-offer-valuation-test = { $unit ->
     [per_share] Precio a probar
    *[company] Valoración a probar
 }
+insights-offer-valuation-currency = { $unit ->
+    [per_share] dólares estadounidenses por acción
+   *[company] dólares estadounidenses
+}
 insights-offer-share-count = Acciones en circulación
-insights-offer-valuation-hint = Introduce la valoración de tu oferta y la que quieres probar, como la última ronda o tu propia expectativa.
+insights-offer-valuation-hint = Introduce la valoración de tu oferta y la que quieres probar, en dólares estadounidenses, como la última ronda o tu propia expectativa.
 insights-offer-valuation-none = Sin una valoración, las acciones se muestran a la valoración con la que se concedieron.
 insights-offer-move = { $listed ->
     [yes] Cambio en la cotización

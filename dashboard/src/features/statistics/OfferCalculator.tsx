@@ -100,6 +100,7 @@ import {
   insightsOfferUndo,
   insightsOfferUnfinished,
   insightsOfferUsePrice,
+  insightsOfferValuationCurrency,
   insightsOfferValuationGrant,
   insightsOfferValuationHint,
   insightsOfferValuationNone,
@@ -808,11 +809,11 @@ function ValuationAnswer({ name, valuation, setValuation, onSkipValuation, headi
       <div className="traj-offer-pair">
         <div className="traj-offer-labelled">
           <span aria-hidden="true">{insightsOfferValuationGrant({ unit })}</span>
-          <NumberField label={insightsOfferValuationGrant({ unit })} value={v.grant_at} onChange={(grant_at) => setValuation({ ...v, grant_at })} />
+          <NumberField label={insightsOfferValuationGrant({ unit })} value={v.grant_at} onChange={(grant_at) => setValuation({ ...v, grant_at })} suffix={insightsOfferValuationCurrency({ unit })} />
         </div>
         <div className="traj-offer-labelled">
           <span aria-hidden="true">{insightsOfferValuationTest({ unit })}</span>
-          <NumberField label={insightsOfferValuationTest({ unit })} value={v.test_at} onChange={(test_at) => setValuation({ ...v, test_at })} />
+          <NumberField label={insightsOfferValuationTest({ unit })} value={v.test_at} onChange={(test_at) => setValuation({ ...v, test_at })} suffix={insightsOfferValuationCurrency({ unit })} />
         </div>
         {unit === "company" && (
           <div className="traj-offer-labelled">

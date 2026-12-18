@@ -23,7 +23,7 @@ from tracker.api.usage_counter import ACTIONS, NOT_COUNTED
 from tracker.db.models import AppSetting, Notification, Pursuit, PursuitOffer
 from tracker.notifications.offer_expiry import reconcile_offer_expiry
 from tracker.notifications.pursuit_due import generate_pursuit_due_notifications
-from tracker.settings_store import set_setting_dict
+from tracker.settings_store import set_enabled_locations, set_setting_dict
 
 pytestmark = pytest.mark.asyncio
 
@@ -103,6 +103,74 @@ async def test_two_offers_read_side_by_side_and_missing_evidence_is_said(api_cli
     contoso = by_role[roles["contoso"]]["comparison"]
     assert (contoso["stated"]["status"], contoso["estimated"]["status"]) == ("not_stated", "no_estimate")
     assert by_role[roles["northwind"]]["comparison"]["stated"]["status"] == "compared"
+
+
+async def _seller(db_session, req: str, sentence: str) -> int:
+    """A sales role at Offer whose posting states a $250-300K band of total pay."""
+    text = f"Enterprise Account Executive\n\nYou will own a book of enterprise accounts.\n\n{sentence}\n"
+    job = make_job(req, company="northwind", title="Enterprise Account Executive", family="sales_business_development",
+                   description_text=text, disclosed_base_min=250_000, disclosed_base_max=300_000,
+                   disclosed_currency="USD", disclosed_pay_basis="total", disclosed_pay_period="year",
+                   disclosed_snippet="$250,000 - $300,000", structured_at=READ, level_basis="stated")
+    db_session.add(job)
+    await db_session.flush()
+    await add_pursuit(db_session, job.id, stage="offer")
+    await db_session.commit()
+    return job.id
+
+
+async def test_an_on_target_band_is_read_as_job_detail_names_it_against_base_and_bonus(api_client, db_session):
+    on_target = await _seller(db_session, "ote1", "The On Target Earnings (OTE) range for this role is $250,000 - $300,000.")
+    total = await _seller(db_session, "tc1", "The total compensation range for this role is $250,000 - $300,000.")
+    # Base 160k, a 75% target and a 400k grant over four years: 280k at target, 380k in all.
+    seller = {**TERMS, "listed": True, "vehicle": "rsu", "grant_unit": "dollars", "grant": 400_000, "strike": None,
+              "base": 160_000, "bonus_pct": 75, "vesting": None}
+
+    for job_id, named, figure, offer, position in (
+        (on_target, True, "on_target", 280_000, "within"),
+        (total, False, "total", 380_000, "above"),
+    ):
+        detail = (await api_client.get(f"/api/jobs/{job_id}")).json()
+        assert detail["comp_package"]["on_target_earnings"] is named
+        stated = (await _put(api_client, job_id, terms=seller))["offer"]["comparison"]["stated"]
+        assert stated["status"] == "compared"
+        assert (stated["measure"]["figure"], stated["measure"]["offer"], stated["measure"]["position"]) == (
+            figure, offer, position,
+        )
+
+
+async def test_a_share_grant_in_pounds_asks_for_a_price_though_a_dollar_valuation_is_kept(api_client, db_session):
+    roles = await _roles(db_session)
+    kept = await api_client.put("/api/profile/offer/valuations/northwind",
+                                json={"unit": "per_share", "grant_at": 40, "test_at": 40, "share_count": None})
+    assert kept.status_code == 200, kept.text
+    shares = {**TERMS, "vehicle": "rsu", "strike": None, "grant": 10_000}
+
+    pounds = (await _put(api_client, roles["northwind"], terms=shares, currency="GBP"))["offer"]
+    assert (pounds["comparison"]["offer"]["equity"], pounds["comparison"]["offer"]["equity_missing"]) == (None, "price")
+    dollars = (await _put(api_client, roles["northwind"], terms=shares, currency="USD",
+                          revision=pounds["revision"]))["offer"]["comparison"]["offer"]
+    assert (dollars["equity"], dollars["valued"], dollars["equity_missing"]) == (100_000, "entered", None)
+
+
+@pytest.mark.parametrize(
+    ("places", "countries"),
+    [
+        (["london", "europe"], ["uk"]),
+        (["sweden", "london"], ["uk", "sweden"]),
+        (["silicon_valley", "united_states"], ["united_states"]),
+        (["europe"], []),
+    ],
+    ids=["uk-city-and-region", "two-countries", "us-reader", "region-only"],
+)
+async def test_offers_name_the_countries_of_the_persons_places(api_client, db_session, places, countries):
+    """A new offer's currency starts from these when its posting states none:
+    each place's country once, a region that spans countries naming none."""
+    await set_enabled_locations(db_session, places)
+    await db_session.commit()
+    response = await api_client.get("/api/offers")
+    assert response.status_code == 200, response.text
+    assert response.json()["place_countries"] == countries
 
 
 async def test_the_roles_company_is_the_offers_whatever_the_form_sent(api_client, db_session):

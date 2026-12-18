@@ -1137,6 +1137,18 @@
        }
       ]
      },
+     "pay_currency": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pay Currency",
+      "x-text": "code"
+     },
      "posting_status": {
       "title": "Posting Status",
       "type": "string",
@@ -1228,6 +1240,7 @@
      "title",
      "level_band",
      "posting_status",
+     "pay_currency",
      "company_unfollowed",
      "next_action",
      "next_action_due",
@@ -2931,6 +2944,18 @@
        }
       ]
      },
+     "pay_currency": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pay Currency",
+      "x-text": "code"
+     },
      "posting_status": {
       "title": "Posting Status",
       "type": "string",
@@ -4389,7 +4414,8 @@
        "equity",
        "sign_on_year_1",
        "sign_on_year_2",
-       "total"
+       "total",
+       "on_target"
       ],
       "title": "Figure",
       "type": "string",
@@ -28258,7 +28284,7 @@
    },
    "Measure": {
     "additionalProperties": false,
-    "description": "One reference range beside the offer's own figure for it. `middle` is\nthe estimate's median, or the middle of a stated band; `difference` is\nthe offer's figure less it. Position and difference are null while the\noffer lacks the figure.",
+    "description": "One reference range beside the offer's own figure for it. `middle` is\nthe estimate's median, or the middle of a stated band; `difference` is\nthe offer's figure less it. Position and difference are null while the\noffer lacks the figure. `figure` names the offer's figure: its base, its\ntotal, or, for a stated band of on-target earnings, its base and target\nbonus, which hold no equity.",
     "properties": {
      "difference": {
       "anyOf": [
@@ -28274,7 +28300,8 @@
      "figure": {
       "enum": [
        "base",
-       "total"
+       "total",
+       "on_target"
       ],
       "title": "Figure",
       "type": "string",
@@ -30017,10 +30044,19 @@
       },
       "title": "Offers",
       "type": "array"
+     },
+     "place_countries": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Place Countries",
+      "type": "array",
+      "x-text": "code"
      }
     },
     "required": [
-     "offers"
+     "offers",
+     "place_countries"
     ],
     "title": "OffersResponse",
     "type": "object"
@@ -62667,7 +62703,7 @@
   },
   "/api/offers": {
    "get": {
-    "description": "Every offer kept, each against its role's stated and estimated pay.",
+    "description": "Every offer kept, each against its role's stated and estimated pay, and\nthe countries of the person's places, which a new offer's currency starts\nfrom.",
     "operationId": "offers_ep_api_offers_get",
     "responses": {
      "200": {

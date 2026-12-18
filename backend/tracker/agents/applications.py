@@ -37,6 +37,7 @@ from tracker.db.models import (
     PursuitStep,
 )
 from tracker.db.queries.jobs import unfollowed_among
+from tracker.pay_disclosure import band_stated
 
 #: An interview with no outcome stays the next one until this long after it
 #: began, so a round that ran this morning still asks how it went.
@@ -257,6 +258,9 @@ async def board(session: AsyncSession, *, now: datetime, job_id: int | None = No
             "title": job.title,
             "level_band": job.level_band,
             "posting_status": job.status,
+            "pay_currency": (
+                job.disclosed_currency if band_stated(job.disclosed_base_min, job.disclosed_base_max) else None
+            ),
             "company_unfollowed": job.company in unfollowed,
             "next_action": pursuit.next_action if pursuit is not None else None,
             "next_action_due": pursuit.next_action_due if pursuit is not None else None,

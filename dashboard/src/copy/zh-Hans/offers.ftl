@@ -41,7 +41,7 @@ offers-expires = 截止日期
 offers-bonus-value = { $amount }（{ $pct }%）
 
 offers-equity-missing = { $what ->
-    [price] 需要每股价格
+    [price] 需要以 { $currency } 计的每股价格
     [strike] 需要行权价
     [valuation] 需要公司估值
    *[share_count] 需要股份总数
@@ -76,6 +76,8 @@ offers-range-base = 基本工资范围
 
 offers-range-total = 总薪酬范围
 
+offers-range-on-target = 目标收入范围
+
 offers-position = { $position ->
     [below] 低于范围
     [above] 高于范围
@@ -98,6 +100,7 @@ offers-stated-basis = 招聘信息没有说明其范围是基本工资还是总�
 
 offers-stated-missing = { $figure ->
     [total] 填写录用通知的基本工资、奖金和股权后即可比较。
+    [on_target] 填写录用通知的基本工资和奖金后即可比较。
    *[base] 填写录用通知的基本工资后即可比较。
 }
 

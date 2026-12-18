@@ -49,6 +49,11 @@ class OffersResponse(Built):
     the Stock tab's own."""
 
     offers: list[OfferView]
+    #: The country of each place the person's scope includes, as the
+    #: location taxonomy names it, in taxonomy order and once each; a region
+    #: spanning countries names none. A new offer for a role whose posting
+    #: states no currency starts in the first one's currency.
+    place_countries: list[str] = Field(json_schema_extra=text("code"))
 
 
 class ApplicationOfferResponse(Built):

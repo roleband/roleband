@@ -115,6 +115,22 @@ async def test_a_card_says_when_nothing_checks_its_posting_any_more(api_client, 
     assert board[followed.id]["company_unfollowed"] is False
 
 
+async def test_a_card_names_the_currency_its_posting_states_pay_in(api_client, db_session):
+    """A new offer starts in it, so a band in euros starts an offer in euros."""
+    euros, silent = await _job(db_session, "r1"), await _job(db_session, "r2")
+    euros.disclosed_base_min, euros.disclosed_base_max, euros.disclosed_currency = 90_000, 120_000, "EUR"
+    # A currency read with no band is no stated pay.
+    silent.disclosed_currency = "GBP"
+    await db_session.commit()
+    for job in (euros, silent):
+        assert (await api_client.put(f"/api/jobs/{job.id}/favorite")).status_code == 200
+
+    board = await _board(api_client)
+
+    assert board[euros.id]["pay_currency"] == "EUR"
+    assert board[silent.id]["pay_currency"] is None
+
+
 async def test_the_star_stays_on_a_role_past_considering(api_client, db_session):
     job = await _job(db_session)
     await _move(api_client, job.id, "applied")

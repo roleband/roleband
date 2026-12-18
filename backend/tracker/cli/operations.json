@@ -204,6 +204,18 @@
          }
         ]
        },
+       "pay_currency": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Pay Currency",
+        "x-text": "code"
+       },
        "posting_status": {
         "title": "Posting Status",
         "type": "string",
@@ -14500,7 +14512,8 @@
          "equity",
          "sign_on_year_1",
          "sign_on_year_2",
-         "total"
+         "total",
+         "on_target"
         ],
         "title": "Figure",
         "type": "string",
@@ -14867,7 +14880,7 @@
      },
      "Measure": {
       "additionalProperties": false,
-      "description": "One reference range beside the offer's own figure for it. `middle` is\nthe estimate's median, or the middle of a stated band; `difference` is\nthe offer's figure less it. Position and difference are null while the\noffer lacks the figure.",
+      "description": "One reference range beside the offer's own figure for it. `middle` is\nthe estimate's median, or the middle of a stated band; `difference` is\nthe offer's figure less it. Position and difference are null while the\noffer lacks the figure. `figure` names the offer's figure: its base, its\ntotal, or, for a stated band of on-target earnings, its base and target\nbonus, which hold no equity.",
       "properties": {
        "difference": {
         "anyOf": [
@@ -14883,7 +14896,8 @@
        "figure": {
         "enum": [
          "base",
-         "total"
+         "total",
+         "on_target"
         ],
         "title": "Figure",
         "type": "string",
@@ -15864,7 +15878,8 @@
          "equity",
          "sign_on_year_1",
          "sign_on_year_2",
-         "total"
+         "total",
+         "on_target"
         ],
         "title": "Figure",
         "type": "string",
@@ -16231,7 +16246,7 @@
      },
      "Measure": {
       "additionalProperties": false,
-      "description": "One reference range beside the offer's own figure for it. `middle` is\nthe estimate's median, or the middle of a stated band; `difference` is\nthe offer's figure less it. Position and difference are null while the\noffer lacks the figure.",
+      "description": "One reference range beside the offer's own figure for it. `middle` is\nthe estimate's median, or the middle of a stated band; `difference` is\nthe offer's figure less it. Position and difference are null while the\noffer lacks the figure. `figure` names the offer's figure: its base, its\ntotal, or, for a stated band of on-target earnings, its base and target\nbonus, which hold no equity.",
       "properties": {
        "difference": {
         "anyOf": [
@@ -16247,7 +16262,8 @@
        "figure": {
         "enum": [
          "base",
-         "total"
+         "total",
+         "on_target"
         ],
         "title": "Figure",
         "type": "string",

@@ -3477,7 +3477,9 @@ export interface paths {
         };
         /**
          * Offers Ep
-         * @description Every offer kept, each against its role's stated and estimated pay.
+         * @description Every offer kept, each against its role's stated and estimated pay, and
+         *     the countries of the person's places, which a new offer's currency starts
+         *     from.
          */
         get: operations["offers_ep_api_offers_get"];
         put?: never;
@@ -5482,6 +5484,8 @@ export interface components {
             /** Next Action Due */
             next_action_due: string | null;
             next_interview: components["schemas"]["ApplicationCardInterview"] | null;
+            /** Pay Currency */
+            pay_currency: string | null;
             /** Posting Status */
             posting_status: string;
             /** Priority */
@@ -6057,6 +6061,8 @@ export interface components {
             /** Next Action Due */
             next_action_due: string | null;
             next_interview: components["schemas"]["BoardNextInterview"] | null;
+            /** Pay Currency */
+            pay_currency?: string | null;
             /** Posting Status */
             posting_status?: string;
             /** Priority */
@@ -6535,7 +6541,7 @@ export interface components {
              * Figure
              * @enum {string}
              */
-            figure: "base" | "bonus" | "equity" | "sign_on_year_1" | "sign_on_year_2" | "total";
+            figure: "base" | "bonus" | "equity" | "sign_on_year_1" | "sign_on_year_2" | "total" | "on_target";
             /** Period */
             period: string | null;
             /** Point */
@@ -13775,7 +13781,9 @@ export interface components {
          * @description One reference range beside the offer's own figure for it. `middle` is
          *     the estimate's median, or the middle of a stated band; `difference` is
          *     the offer's figure less it. Position and difference are null while the
-         *     offer lacks the figure.
+         *     offer lacks the figure. `figure` names the offer's figure: its base, its
+         *     total, or, for a stated band of on-target earnings, its base and target
+         *     bonus, which hold no equity.
          */
         Measure: {
             /** Difference */
@@ -13784,7 +13792,7 @@ export interface components {
              * Figure
              * @enum {string}
              */
-            figure: "base" | "total";
+            figure: "base" | "total" | "on_target";
             /** High */
             high: number | null;
             /** Low */
@@ -14327,6 +14335,8 @@ export interface components {
         OffersResponse: {
             /** Offers */
             offers: components["schemas"]["OfferView"][];
+            /** Place Countries */
+            place_countries: string[];
         };
         /**
          * OperationBrief

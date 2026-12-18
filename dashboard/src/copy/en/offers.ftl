@@ -47,9 +47,9 @@ offers-starts = Starts
 offers-expires = Expires
 # kind=status note="A target bonus: $amount is the money, $pct the percent of base"
 offers-bonus-value = { $amount } ({ $pct }%)
-# kind=status note="An offer's equity that cannot be valued yet, and what it needs"
+# kind=status note="An offer's equity that cannot be valued yet, and what it needs; $currency is the offer's currency, which the price per share is in"
 offers-equity-missing = { $what ->
-    [price] Needs a price per share
+    [price] Needs a price per share in { $currency }
     [strike] Needs the strike price
     [valuation] Needs the company's valuation
    *[share_count] Needs the share count
@@ -86,6 +86,8 @@ offers-estimated-by = { $source ->
 offers-range-base = Base range
 # kind=label note="A range of total compensation: the posting's range or the estimate's"
 offers-range-total = Total range
+# kind=label note="A range the posting calls on-target earnings: base salary plus commission at target, no equity"
+offers-range-on-target = On-target earnings range
 # kind=status note="Where the offer's figure falls against a range"
 offers-position = { $position ->
     [below] Below the range
@@ -109,6 +111,7 @@ offers-stated-basis = The posting doesn't say whether its range is base salary o
 # kind=sentence note="The offer lacks the figure a range, the posting's or the estimate's, is compared with"
 offers-stated-missing = { $figure ->
     [total] Add the offer's base, bonus and equity to compare it.
+    [on_target] Add the offer's base and bonus to compare it.
    *[base] Add the offer's base to compare it.
 }
 # kind=sentence

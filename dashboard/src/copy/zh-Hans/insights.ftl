@@ -270,8 +270,12 @@ insights-offer-valuation-test = { $unit ->
     [per_share] 测试股价
    *[company] 测试估值
 }
+insights-offer-valuation-currency = { $unit ->
+    [per_share] 美元/股
+   *[company] 美元
+}
 insights-offer-share-count = 流通股数
-insights-offer-valuation-hint = 请输入你录用条件中的估值，以及想测试的估值，例如最近一轮融资或你自己的预期。
+insights-offer-valuation-hint = 请以美元输入你录用条件中的估值，以及想测试的估值，例如最近一轮融资或你自己的预期。
 insights-offer-valuation-none = 没有估值时，股权按授予时的估值显示。
 insights-offer-move = { $listed ->
     [yes] 股价变动
