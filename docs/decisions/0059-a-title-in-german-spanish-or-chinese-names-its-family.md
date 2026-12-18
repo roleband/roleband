@@ -4,12 +4,11 @@
 
 A posting's family comes from its title alone, by the keywords in
 `backend/tracker/taxonomy/roles.py`, and a posting with no family never
-reaches a Board, whatever the person tracks. The keywords were English, so a
-"Softwareentwickler (m/w/d)" in Berlin or a "Jefe de Producto" in Madrid filed
-as no family and was hidden from everyone, while the same roles titled in
-English showed. Employers in Germany, Spain, Latin America, China and Taiwan
-title many roles in their own language, and the app itself ships in Spanish and
-Chinese.
+reaches a Board, whatever the person tracks. Employers in Germany, Spain,
+Latin America, China and Taiwan title many roles in their own language
+("Softwareentwickler (m/w/d)", "Jefe de Producto"), and the app itself ships
+in Spanish and Chinese. A title whose words no keyword holds is hidden from
+everyone, while the same role titled in English shows.
 
 ## Decision
 
