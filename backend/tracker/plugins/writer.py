@@ -35,6 +35,7 @@ from tracker.db.models import (
     CompSnapshot,
     ExternalCompObservation,
     JobCompEstimate,
+    JobCompEstimateStaged,
 )
 from tracker.plugins.slots import (
     COMPANY_BENEFITS,
@@ -195,16 +196,20 @@ async def remove_provider_rows(session: AsyncSession, provider: str) -> dict[str
 
     Observations and fact claims are append-only history and are never deleted;
     while the plugin is not active no reader admits them. The estimates computed
-    from its rows (`job_comp_estimate`) go with them: ours, stored
-    beside them, are never touched. Returns the deleted count per table."""
+    from its rows go with them, applied or staged by a switch still moving, both
+    counted under `job_comp_estimate`: ours, stored beside them, are never
+    touched. Returns the deleted count per table."""
     out = {}
     for kind in SPECS:
         if kind.removable:
             model: Any = kind.table
             result = await session.execute(delete(model).where(getattr(model, kind.provider_column) == provider))
             out[model.__tablename__] = int(getattr(result, "rowcount", 0) or 0)
-    result = await session.execute(delete(JobCompEstimate).where(JobCompEstimate.source == provider))
-    out[JobCompEstimate.__tablename__] = int(getattr(result, "rowcount", 0) or 0)
+    estimates = 0
+    for table in (JobCompEstimate, JobCompEstimateStaged):
+        result = await session.execute(delete(table).where(table.source == provider))
+        estimates += int(getattr(result, "rowcount", 0) or 0)
+    out[JobCompEstimate.__tablename__] = estimates
     # The pay-trend series computed from those estimates: left, it would come
     # back on the chart when the plugin is turned on again, built from data the
     # user removed. Ours (`roleband`) and the `mixed` days stay.

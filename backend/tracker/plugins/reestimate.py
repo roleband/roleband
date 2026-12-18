@@ -24,14 +24,19 @@ new benefits edition never re-estimates a job.
 `take_lock` it takes the run lock per batch and yields to a run that holds it,
 and a cursor keyed by the target fingerprint survives a stop (a different
 target restarts it). Open and closed jobs alike: lineage diffs compare
-reposts. A batch writes only each source's own row (`job_comp_estimate`);
-the copy every list, sort and filter reads (`jobs.comp_*`) does not move.
-The last batch copies the selected source's rows onto every job, flips
-`reference_state.applied_fp`, recomputes today's `comp_metrics` /
-`comp_snapshot` and writes the `reference_change`, all in one transaction.
-So every reader, a list or a detail, sees the old set or the new
-one, never half: a list read mid-switch is all the old source. While a switch
-moves, the dashboard says estimates are updating, and
+reposts. A batch writes each source's row for its jobs to the staging table
+(`job_comp_estimate_staged`), stamped with the target, and nothing a reader
+reads: neither the copy every list, sort and filter reads (`jobs.comp_*`) nor
+the per-source rows Job detail, the package, the offer comparison, the agent's
+evidence and the pay trend read (`job_comp_estimate`). The last batch moves the
+staged rows into `job_comp_estimate`, copies the selected source's rows onto
+every job, flips `reference_state.applied_fp`, recomputes today's
+`comp_metrics` / `comp_snapshot` and writes the `reference_change`, all in one
+transaction. So every reader, a list or a detail, sees the old set or the new
+one, never half: mid-switch, or after a switch that stopped part way, a list
+and a detail both show the applied set's figures. A reader of a source's
+estimate reads `job_comp_estimate` or `jobs.comp_*`, never the staged rows.
+While a switch moves, the dashboard says estimates are updating, and
 `/api/status.reference.pending_jobs` counts the jobs the batches have not
 reached yet.
 
@@ -55,7 +60,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import exists, func, or_, select, text, update
+from sqlalchemy import delete, exists, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -67,7 +72,13 @@ from tracker.comp_providers.static import StaticCompProvider
 from tracker.comp_providers.table import ReferenceTableProvider
 from tracker.config import get_settings
 from tracker.db.ids import among
-from tracker.db.models import Job, JobCompEstimate, ReferenceChange, ReferenceState
+from tracker.db.models import (
+    Job,
+    JobCompEstimate,
+    JobCompEstimateStaged,
+    ReferenceChange,
+    ReferenceState,
+)
 from tracker.db.queries.reference_pay import pay_level_rows
 from tracker.db.session import session_scope
 from tracker.enrich.builtin_pay import (
@@ -308,7 +319,7 @@ class ReestimateResult:
     #: Jobs whose shown estimate (`jobs.comp_*`) changed or was stamped in this
     #: call: only the last batch writes them.
     written: int = 0
-    #: Jobs this call estimated, each source's row written.
+    #: Jobs this call estimated, each source's row staged.
     reached: int = 0
     batches: int = 0
     #: The idle caller found a run holding the lock and stopped.
@@ -395,10 +406,10 @@ async def refresh_jobs(session: AsyncSession, job_ids: Iterable[int]) -> int:
     reference row stays locked until it commits.
 
     Under the set that applies to the job now: settled, its rows and the list's
-    copy; moving, the target's rows of the jobs the move has passed (the flip
-    copies them; the move reaches the rest); the current set past both, nothing
-    (the re-estimate that follows recomputes every job). Returns the jobs
-    estimated."""
+    copy; moving, the target's rows of the jobs the move has passed, staged
+    beside the applied ones (the flip moves them in; the move reaches the rest);
+    the current set past both, nothing (the re-estimate that follows recomputes
+    every job). Returns the jobs estimated."""
     ids = sorted(set(job_ids))
     if not ids:
         return 0
@@ -420,22 +431,57 @@ async def refresh_jobs(session: AsyncSession, job_ids: Iterable[int]) -> int:
     for job in jobs:
         by_source = await _estimates(estimates, job)
         rows.extend({"job_id": job.id, "source": source, **fields} for source, fields in by_source.items())
-    await _store(session, rows)
-    if not moving:
+    if moving:
+        await _stage(session, rows, inputs.fingerprint)
+    else:
+        await _store(session, rows)
         await _show(session, estimates.selected, inputs.fingerprint, ids=[job.id for job in jobs])
     return len(jobs)
 
 
+#: Rows per statement: a statement carries at most 32,767 bound values.
+_ROWS_PER_STATEMENT = 1_000
+#: The columns a staged row carries into `job_comp_estimate`: every one it has.
+_MOVED = tuple(column.name for column in JobCompEstimate.__table__.columns)
+
+
+async def _upsert(session: AsyncSession, model: Any, rows: list[dict[str, Any]]) -> None:
+    """Upsert each source's estimate per job into `model`, keyed by job and source."""
+    for start in range(0, len(rows), _ROWS_PER_STATEMENT):
+        chunk = rows[start:start + _ROWS_PER_STATEMENT]
+        stmt = pg_insert(model).values(chunk)
+        written = [c for c in chunk[0] if c not in ("job_id", "source")]
+        await session.execute(stmt.on_conflict_do_update(
+            index_elements=["job_id", "source"],
+            set_={**{c: stmt.excluded[c] for c in written}, "estimated_at": func.now()},
+        ))
+
+
 async def _store(session: AsyncSession, rows: list[dict[str, Any]]) -> None:
-    """Upsert each source's estimate per job (`job_comp_estimate`)."""
-    if not rows:
-        return
-    stmt = pg_insert(JobCompEstimate).values(rows)
-    columns = [*ESTIMATE_FIELDS, "sources", "ref_fp"]
+    """Each source's estimate per job under the applied set (`job_comp_estimate`)."""
+    await _upsert(session, JobCompEstimate, rows)
+
+
+async def _stage(session: AsyncSession, rows: list[dict[str, Any]], target: str) -> None:
+    """Each source's estimate per job under `target`, staged beside the applied
+    rows (`job_comp_estimate_staged`) until the flip moves it in."""
+    await _upsert(session, JobCompEstimateStaged, [{**row, "target_fp": target} for row in rows])
+
+
+async def _move_staged(session: AsyncSession, target: str) -> None:
+    """Move every row staged for `target` into `job_comp_estimate`, over the
+    applied row of its job and source, and empty the staging table. Only in the
+    transaction that flips the applied set: a reader sees all the moved rows or
+    none. A row staged for another target belongs to a switch that was
+    overtaken, which nothing applies or reads."""
+    staged = select(*[getattr(JobCompEstimateStaged, c) for c in _MOVED]).where(
+        JobCompEstimateStaged.target_fp == target)
+    stmt = pg_insert(JobCompEstimate).from_select(list(_MOVED), staged)
     await session.execute(stmt.on_conflict_do_update(
         index_elements=["job_id", "source"],
-        set_={**{c: stmt.excluded[c] for c in columns}, "estimated_at": func.now()},
+        set_={c: stmt.excluded[c] for c in _MOVED if c not in ("job_id", "source")},
     ))
+    await session.execute(delete(JobCompEstimateStaged).execution_options(synchronize_session=False))
 
 
 async def begin(session: AsyncSession, inputs: ReferenceInputs | None = None) -> bool:
@@ -581,7 +627,7 @@ async def reestimate(
             shown = by_source[estimates.selected]
             _tally(report, job.company, (job.comp_median, job.comp_base_median),
                    (shown["comp_median"], shown["comp_base_median"]))
-        await _store(session, rows)
+        await _stage(session, rows, target)
         result.reached += len(jobs)
         result.batches += 1
         last = len(jobs) < batch
@@ -589,8 +635,10 @@ async def reestimate(
             state.cursor_job_id = jobs[-1].id
         state.target_report = report
         if last:
-            # Every job takes the selected source's row in the transaction that
-            # flips the applied set: a reader sees one source or the other.
+            # Every source's rows move in, and every job takes the selected
+            # source's, in the transaction that flips the applied set: a reader
+            # sees one set or the other.
+            await _move_staged(session, target)
             result.written += await _show(session, estimates.selected, target)
             change = ReferenceChange(
                 at=datetime.now(UTC),

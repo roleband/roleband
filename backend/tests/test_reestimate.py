@@ -36,6 +36,7 @@ from tracker.db.models import (
     CompMetric,
     Job,
     JobCompEstimate,
+    JobCompEstimateStaged,
     JobLifecycleEvent,
     PluginInstall,
     ReferenceChange,
@@ -253,12 +254,15 @@ async def test_batches_resume_and_readers_keep_the_applied_set_until_the_last(db
     state = await db_session.get(ReferenceState, 1, populate_existing=True)
     assert state.target_fp == partial.target_fp and state.cursor_job_id is not None
     # Mid-switch, every pay reader still reads the applied set: no plugin rows,
-    # and no job's shown copy moved, though the first two have the plugin's row
-    # stored beside ours.
+    # and no job's shown copy moved. The first two have the plugin's row
+    # staged, where no reader reads it.
     rows = await pay_level_rows(db_session, await reader_providers(db_session))
     assert {r.tc_median for r in rows} == {300_000, 250_000}
     assert await _medians(db_session) == shown
-    assert 999_000 in {median for _, median, *_ in (await _estimates(db_session, "tpl")).values()}
+    assert await _estimates(db_session, "tpl") == {}
+    staged = (await db_session.execute(select(JobCompEstimateStaged.comp_median)
+                                       .where(JobCompEstimateStaged.source == "tpl"))).scalars().all()
+    assert 999_000 in staged and len(staged) == 2
     assert await pending_jobs(db_session) == 3
     assert not partial.applied and (partial.reached, partial.written) == (2, 0)
 
@@ -274,6 +278,101 @@ async def test_batches_resume_and_readers_keep_the_applied_set_until_the_last(db
     assert (report["jobs"], report["moved"], report["lost"]) == (5, 2, 2)
     rows = await pay_level_rows(db_session, await reader_providers(db_session))
     assert 999_000 in {r.tc_median for r in rows}
+    # Every job's plugin row moved in with them, and nothing stays staged.
+    assert len(await _estimates(db_session, "tpl")) == 5
+    assert await db_session.scalar(select(func.count()).select_from(JobCompEstimateStaged)) == 0
+
+
+@pytest.mark.asyncio
+async def test_job_detail_shows_the_applied_set_until_the_switch_lands(api_client, db_session):
+    """Job detail reads the shown source's own row, not the list's copy. A
+    switch whose first batch committed and that stopped before its last has
+    reached the job, yet its detail shows the applied set's figure, breakdown
+    and package, as the list does; once the switch lands, the new ones."""
+    await _seed(db_session)
+    await reestimate(db_session)
+    acme = (await db_session.execute(select(Job.id).where(Job.dedupe_key == "acme:0"))).scalar_one()
+
+    async def detail() -> dict:
+        response = await api_client.get(f"/api/jobs/{acme}")
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    def answered(body: dict) -> set:
+        return {answer.get("median") for answer in body["comp_sources"]}
+
+    before = await detail()
+    assert before["comp_median"] == 300_000 and 300_000 in answered(before)
+
+    await db_session.execute(update(CompanyCompLevel).where(CompanyCompLevel.company_slug == "acme")
+                             .values(tc_median=330_000))
+    await db_session.commit()
+    partial = await reestimate(db_session, batch=2, max_batches=1)
+    assert not partial.applied and partial.reached == 2
+    state = await db_session.get(ReferenceState, 1, populate_existing=True)
+    assert state.target_fp == partial.target_fp and state.cursor_job_id >= acme, "the batch reached the job"
+
+    stopped = await detail()
+    assert stopped["comp_median"] == 300_000 == (await _medians(db_session))["acme:0"]
+    assert 300_000 in answered(stopped) and 330_000 not in answered(stopped)
+    assert stopped["comp_package"] == before["comp_package"]
+    staged = await db_session.get(JobCompEstimateStaged, (acme, "roleband"), populate_existing=True)
+    assert staged.comp_median == 330_000 and staged.target_fp == partial.target_fp
+
+    rest = await reestimate(db_session, batch=2)
+    assert rest.applied and rest.target_fp == partial.target_fp
+    after = await detail()
+    assert after["comp_median"] == 330_000 == (await _medians(db_session))["acme:0"]
+    assert 330_000 in answered(after) and 300_000 not in answered(after)
+    assert after["comp_package"] != before["comp_package"]
+
+
+@pytest.mark.asyncio
+async def test_a_switch_overtaken_before_it_lands_leaves_none_of_its_rows(db_session):
+    """A plugin turned on, then off again before its switch lands: the rows
+    staged for it never reach a reader, before or after the set that replaced
+    it applies, and the staging table is empty once it does."""
+    await _seed(db_session)
+    await reestimate(db_session)
+    ours = await _estimates(db_session, "roleband")
+    await _install_plugin(db_session)
+    await reestimate(db_session, batch=2, max_batches=1)
+    staged = (await db_session.execute(select(JobCompEstimateStaged.source))).scalars().all()
+    assert sorted(staged) == ["roleband", "roleband", "tpl", "tpl"]
+
+    await db_session.execute(update(PluginInstall).values(enabled=False))
+    await db_session.commit()
+    back = await reestimate(db_session, batch=2)
+    assert back.applied
+    assert await _estimates(db_session, "tpl") == {}
+    assert await _estimates(db_session, "roleband") == ours
+    assert await db_session.scalar(select(func.count()).select_from(JobCompEstimateStaged)) == 0
+
+
+@pytest.mark.asyncio
+async def test_remove_data_takes_the_plugin_s_staged_estimates_too(db_session):
+    """Remove data mid-switch: the plugin's staged estimates go with its
+    applied ones, counted with them; ours, staged beside them, stay."""
+    from tracker.plugins.writer import remove_provider_rows
+
+    await _seed(db_session)
+    await reestimate(db_session)
+    await _install_plugin(db_session)
+    await reestimate(db_session, batch=2, max_batches=1)
+    deleted = await remove_provider_rows(db_session, "tpl")
+    await db_session.commit()
+    assert deleted[JobCompEstimate.__tablename__] == 2
+    left = (await db_session.execute(select(JobCompEstimateStaged.source))).scalars().all()
+    assert left == ["roleband", "roleband"]
+
+
+def test_a_staged_row_carries_every_column_of_an_applied_one():
+    """The flip moves a staged row in column by column: a column the applied
+    table has and the staged one lacks, or types differently, would break or
+    truncate every switch."""
+    applied = {c.name: (str(c.type), c.nullable) for c in JobCompEstimate.__table__.columns}
+    staged = {c.name: (str(c.type), c.nullable) for c in JobCompEstimateStaged.__table__.columns}
+    assert staged == {**applied, "target_fp": ("VARCHAR(64)", False)}
 
 
 @pytest.mark.asyncio

@@ -410,9 +410,10 @@ class JobCompEstimate(Base):
     computed from our data only, always) and, while a plugin is selected for
     `pay.levels`, that plugin's (`source` = its id, computed from its rows only;
     none for a company it has not read). `jobs.comp_*` is a copy of the selected
-    source's row, the one every list, sort and filter reads; a switch writes each
-    source's row batch by batch and copies the selected one onto every job at
-    once, in the transaction that applies the switch. `sources` keeps the
+    source's row, the one every list, sort and filter reads. Every row here
+    belongs to the applied reference set: a switch stages its rows beside them
+    (`JobCompEstimateStaged`) and moves them in, and copies the selected one onto
+    every job, in the one transaction that applies it. `sources` keeps the
     answers that source's providers gave, which the job detail shows.
     """
 
@@ -434,6 +435,41 @@ class JobCompEstimate(Base):
     #: The answer of every provider the source's resolver asked, in order.
     sources: Mapped[list[dict]] = mapped_column(JSONB, default=list)
     #: The fingerprint of the source's inputs this estimate was computed under.
+    ref_fp: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    estimated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class JobCompEstimateStaged(Base):
+    """One source's estimate for one job under a reference set still being
+    switched to: a `job_comp_estimate` row, held aside until the switch lands.
+
+    A re-estimate's batches write here, never over the applied rows a reader
+    reads, so a list and a detail show the same set while the switch moves. The
+    batch that applies the switch moves every row staged for its target into
+    `job_comp_estimate` and empties this table, in the same transaction.
+    A row staged for any other target is a switch that was overtaken: no reader
+    reads it, and that transaction drops it too. Carries every column of
+    `job_comp_estimate` (`tests/test_reestimate.py` checks it).
+    """
+
+    __tablename__ = "job_comp_estimate_staged"
+
+    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), primary_key=True)
+    source: Mapped[str] = mapped_column(String(64), primary_key=True)
+    #: The reference set (`reference_state.target_fp`) this row was staged for.
+    target_fp: Mapped[str] = mapped_column(String(64))
+    comp_low: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    comp_high: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    comp_median: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    comp_currency: Mapped[str] = mapped_column(String(8), default="USD")
+    comp_provenance: Mapped[str | None] = mapped_column(Text, nullable=True)
+    comp_base_low: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    comp_base_median: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    comp_base_high: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    comp_component: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    comp_provider: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    comp_as_of: Mapped[date | None] = mapped_column(Date, nullable=True)
+    sources: Mapped[list[dict]] = mapped_column(JSONB, default=list)
     ref_fp: Mapped[str | None] = mapped_column(String(64), nullable=True)
     estimated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
