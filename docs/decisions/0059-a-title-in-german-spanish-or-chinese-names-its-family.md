@@ -2,13 +2,16 @@
 
 ## Context
 
-A posting's family comes from its title alone, by the keywords in
-`backend/tracker/taxonomy/roles.py`, and a posting with no family never
-reaches a Board, whatever the person tracks. Employers in Germany, Spain,
-Latin America, China and Taiwan title many roles in their own language
-("Softwareentwickler (m/w/d)", "Jefe de Producto"), and the app itself ships
-in Spanish and Chinese. A title whose words no keyword holds is hidden from
-everyone, while the same role titled in English shows.
+A posting's family comes from its title, by the keywords in
+`backend/tracker/taxonomy/roles.py`. Its department or team decides only when
+the title names no family or only software engineering, and then by English
+domain phrases ("data engineering", "information security"). A posting with
+no family never reaches a Board, whatever the person tracks. Employers in
+Germany, Spain, Latin America, China and Taiwan title many roles in their own
+language ("Softwareentwickler (m/w/d)", "Jefe de Producto"), and the app
+itself ships in Spanish and Chinese. Such a title names no family, and a
+department in the same language names none either, so the posting is hidden
+from everyone while the same role titled in English shows.
 
 ## Decision
 
@@ -28,7 +31,7 @@ everyone, while the same role titled in English shows.
   covers every spelling of the role. A Chinese keyword matches wherever it
   stands, since Chinese writes no space between words.
 - A title in another language, or one naming another family in these, still
-  files as no family. Adding a language or a family is adding its keywords
+  names no family. Adding a language or a family is adding its keywords
   here, with a test per language.
 
 ## Consequences

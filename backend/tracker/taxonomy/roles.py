@@ -9,11 +9,11 @@ The per-company wording is learned from live data by the discovery pass
 Groups are checked in list order — first keyword match wins — so more specific /
 management roles are matched before the generic "software engineer" bucket.
 
-Keywords are English. The families most people track (engineering, product,
-technical program and project management, software engineering, data science
-and data engineering) also carry their titles in German, Spanish and Chinese,
-simplified and traditional. A title in any other language, or one naming
-another family in those, files as no family
+Keywords are English. The families most people track (engineering and product
+management, technical program and project management, software engineering,
+data science and data engineering) also carry their titles in German, Spanish
+and Chinese, simplified and traditional. A title in any other language, or one
+naming another family in those, names no family
 (docs/decisions/0059-a-title-in-german-spanish-or-chinese-names-its-family.md).
 
 One deliberate exception to list order: a title can carry both a specialization
