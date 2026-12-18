@@ -8,6 +8,7 @@ import {
   picksOnboardBack,
   picksOnboardInHost,
   picksOnboardInTerminal,
+  picksOnboardInTerminalHost,
   picksOnboardSay,
   picksOnboardTerminal,
   picksOnboardTerminalHost,
@@ -144,13 +145,14 @@ export function SayLabel({ children = picksOnboardSay() }: { children?: ReactNod
  *  field's start: the ones named, or none when the assistant is not known. */
 export function SayField({ text, hosts }: { text: string; hosts: readonly Host[] }) {
   const [first, second] = hosts;
+  if (!first) return <CopyField text={text} />;
   return (
     <CopyField
       text={text}
-      lead={hosts.length > 0
-        ? hosts.map((host) => <AssistantMark key={host} app={host} display={picksHost({ host })} size={16} />)
-        : undefined}
-      leadLabel={first && !second ? picksOnboardInHost({ host: picksHost({ host: first }) }) : picksOnboardWorksWith()}
+      lead={{
+        mark: hosts.map((host) => <AssistantMark key={host} app={host} display={picksHost({ host })} size={16} />),
+        label: second ? picksOnboardWorksWith() : picksOnboardInHost({ host: picksHost({ host: first }) }),
+      }}
     />
   );
 }
@@ -253,14 +255,22 @@ function TerminalLines({ access, sentence, onBack }: {
             onChange={setHost}
             options={HOSTS.map((value) => ({ value, label: picksHost({ host: value }) }))}
           />
-          <CopyField key={command} text={command} className="invite-command" lead={<SquareTerminal width={16} height={16} strokeWidth={2} aria-hidden="true" focusable="false" />} />
+          <CopyField
+            key={command}
+            text={command}
+            className="invite-command"
+            lead={{
+              mark: <SquareTerminal width={16} height={16} strokeWidth={2} aria-hidden="true" focusable="false" />,
+              label: picksOnboardInTerminalHost({ host: name }),
+            }}
+          />
         </li>
         <li>
           <span className="invite-terminal-label">{picksOnboardInHost({ host: name })}</span>
           <CopyField
             text={sentence}
             className="invite-command"
-            lead={<AssistantMark app={host} display={name} size={16} />}
+            lead={{ mark: <AssistantMark app={host} display={name} size={16} />, label: picksOnboardInHost({ host: name }) }}
           />
         </li>
       </ol>

@@ -38,15 +38,23 @@ export const Unbroken: Story = {
 export const ForAssistants: Story = {
   args: {
     text: "Run `roleband connect --apply`, then set up my top picks.",
-    lead: [
-      <AssistantMark key="claude-code" app="claude-code" display="Claude Code" size={16} />,
-      <AssistantMark key="codex" app="codex" display="Codex" size={16} />,
-    ],
-    leadLabel: "Works with Claude Code and Codex",
+    lead: {
+      mark: [
+        <AssistantMark key="claude-code" app="claude-code" display="Claude Code" size={16} />,
+        <AssistantMark key="codex" app="codex" display="Codex" size={16} />,
+      ],
+      label: "Works with Claude Code and Codex",
+    },
   },
 };
 
 /** A command for Terminal, led by Terminal's glyph. */
 export const ForTerminal: Story = {
-  args: { text: "roleband connect claude-code --apply", lead: <SquareTerminal width={16} height={16} strokeWidth={2} aria-hidden="true" /> },
+  args: {
+    text: "roleband connect claude-code --apply",
+    lead: {
+      mark: <SquareTerminal width={16} height={16} strokeWidth={2} aria-hidden="true" />,
+      label: "In Terminal, for Claude Code",
+    },
+  },
 };

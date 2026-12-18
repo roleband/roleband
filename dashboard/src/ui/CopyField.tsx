@@ -15,13 +15,13 @@ export const COPIED_MS = 2_000;
    says so. The text wraps rather than clip: what is to be said is read whole.
    `lead` is the mark of the app the text is pasted into, at the field's start
    behind a hairline: an assistant's mark for a sentence, Terminal's for a
-   command. The button keeps the text as its name, so `leadLabel` says the same
-   in words to a screen reader, as the button's description. */
-export function CopyField({ text, className, lead, leadLabel }: {
+   command. The button keeps the text as its name, so the lead's `label` says
+   the same in words to a screen reader, as the button's description: a mark
+   never comes without it. */
+export function CopyField({ text, className, lead }: {
   text: string;
   className?: string;
-  lead?: ReactNode;
-  leadLabel?: string;
+  lead?: { mark: ReactNode; label: string };
 }) {
   // What the last press did, and to which text: feedback for a text no longer
   // shown is not shown. Each press is a new object, so a press within the two
@@ -75,12 +75,12 @@ export function CopyField({ text, className, lead, leadLabel }: {
         type="button"
         className={`ui-copy-field${copied ? " is-copied" : ""}`}
         aria-label={sharedCopyText({ text })}
-        aria-describedby={lead && leadLabel ? leadId : undefined}
+        aria-describedby={lead ? leadId : undefined}
         onClick={copy}
       >
         {lead && (
           <span className="ui-copy-field-lead" aria-hidden="true">
-            <span className="ui-copy-field-marks">{lead}</span>
+            <span className="ui-copy-field-marks">{lead.mark}</span>
           </span>
         )}
         {/* The text stays selectable inside the button, for a refused clipboard. */}
@@ -88,7 +88,7 @@ export function CopyField({ text, className, lead, leadLabel }: {
         {copied && <span className="ui-copy-field-done" aria-hidden="true">{sharedCopied()}</span>}
         <Icon name={copied ? "check" : "copy"} size={15} />
       </button>
-      {lead && leadLabel && <span id={leadId} className="sr-only">{leadLabel}</span>}
+      {lead && <span id={leadId} className="sr-only">{lead.label}</span>}
       <span className="sr-only" role="status">{copied ? sharedCopied() : ""}</span>
       {failed && <p className="ui-copy-field-failed" role="alert">{sharedCopyFailed()}</p>}
     </div>

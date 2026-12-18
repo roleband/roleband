@@ -132,6 +132,7 @@ picks-onboard-waiting = Esperando a tu asistente
 picks-onboard-terminal = O ejecuta el comando en Terminal
 picks-onboard-footnote = Unos diez minutos, con el plan que ya tienes. Permite que tu asistente ejecute roleband sin preguntar. Tu CV y los { -role(num: "other") } que lee van al modelo de tu asistente.
 picks-onboard-in-terminal = En Terminal, para
+picks-onboard-in-terminal-host = En Terminal, para { $host }
 picks-onboard-terminal-host = Asistente
 picks-onboard-in-host = En { $host }
 picks-onboard-back = Volver a una sola frase

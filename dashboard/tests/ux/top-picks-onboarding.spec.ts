@@ -189,15 +189,20 @@ test.describe("before the setup conversation saves anything", () => {
     await expect(copyField(page, "roleband connect claude-code --apply")).toBeVisible();
     await page.getByRole("combobox", { name: msg("picks-onboard-terminal-host") }).selectOption("codex");
     await expect(copyField(page, "roleband connect codex --apply")).toBeVisible();
-    await expect(page.getByText(msg("picks-onboard-in-host", { host: msg("picks-host", { host: "codex" }) }))).toBeVisible();
+    const inCodex = msg("picks-onboard-in-host", { host: msg("picks-host", { host: "codex" }) });
+    await expect(page.locator(".invite-terminal-label", { hasText: inCodex })).toBeVisible();
     // Each field carries the app it is pasted into: Terminal's glyph on the
     // command, the chosen assistant's mark alone on the sentence.
     const command = copyField(page, "roleband connect codex --apply");
     await expect(command.locator(".ui-copy-field-lead svg.lucide-square-terminal")).toHaveCount(1);
     await expect(command.locator(".ui-copy-field-lead .ui-company-icon")).toHaveCount(0);
+    await expect(command).toHaveAccessibleDescription(
+      msg("picks-onboard-in-terminal-host", { host: msg("picks-host", { host: "codex" }) }),
+    );
     const sentence = copyField(page, msg("picks-onboard-sentence-connected"));
     await expect(sentence.locator(".ui-copy-field-lead .ui-company-icon")).toHaveCount(1);
     await expect(sentence.locator(".ui-copy-field-lead svg.lucide-square-terminal")).toHaveCount(0);
+    await expect(sentence).toHaveAccessibleDescription(inCodex);
     await page.getByRole("button", { name: msg("picks-onboard-back") }).click();
     await expect(copyField(page, SENTENCE)).toBeVisible();
   });

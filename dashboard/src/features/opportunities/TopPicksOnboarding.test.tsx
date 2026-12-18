@@ -359,7 +359,7 @@ describe("TopPicksOnboarding before the conversation saves anything", () => {
     await userEvent.click(screen.getByRole("button", { name: msg("picks-onboard-terminal") }));
     expect(queryCopyField(SENTENCE)).toBeNull();
     expect(copyField("roleband connect claude-code --apply")).toBeVisible();
-    expect(screen.getByText(msg("picks-onboard-in-host", { host: "Claude Code" }))).toBeVisible();
+    expect(screen.getByText(msg("picks-onboard-in-host", { host: "Claude Code" }), { selector: ".invite-terminal-label" })).toBeVisible();
     expect(copyField(SHORT)).toBeVisible();
     // Each field carries the app it is pasted into: Terminal for the command,
     // the chosen assistant for the sentence.
@@ -367,12 +367,21 @@ describe("TopPicksOnboarding before the conversation saves anything", () => {
     expect(marksIn(copyField("roleband connect claude-code --apply"))).toEqual([]);
     expect(marksIn(copyField(SHORT))).toEqual(["claude-code"]);
     expect(terminalIn(copyField(SHORT))).toBeNull();
+    // A screen reader hears where each goes: the marks are for the eye.
+    expect(copyField("roleband connect claude-code --apply")).toHaveAccessibleDescription(
+      msg("picks-onboard-in-terminal-host", { host: "Claude Code" }),
+    );
+    expect(copyField(SHORT)).toHaveAccessibleDescription(msg("picks-onboard-in-host", { host: "Claude Code" }));
 
     await userEvent.selectOptions(screen.getByRole("combobox", { name: msg("picks-onboard-terminal-host") }), "codex");
     expect(copyField("roleband connect codex --apply")).toBeVisible();
-    expect(screen.getByText(msg("picks-onboard-in-host", { host: "Codex" }))).toBeVisible();
+    expect(screen.getByText(msg("picks-onboard-in-host", { host: "Codex" }), { selector: ".invite-terminal-label" })).toBeVisible();
     expect(terminalIn(copyField("roleband connect codex --apply"))).not.toBeNull();
     expect(marksIn(copyField(SHORT))).toEqual(["codex"]);
+    expect(copyField("roleband connect codex --apply")).toHaveAccessibleDescription(
+      msg("picks-onboard-in-terminal-host", { host: "Codex" }),
+    );
+    expect(copyField(SHORT)).toHaveAccessibleDescription(msg("picks-onboard-in-host", { host: "Codex" }));
 
     await userEvent.click(screen.getByRole("button", { name: msg("picks-onboard-back") }));
     expect(copyField(SENTENCE)).toBeVisible();
