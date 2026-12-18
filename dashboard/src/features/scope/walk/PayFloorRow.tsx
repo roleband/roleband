@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { PayFloor } from "../../../api";
 import { api } from "../../../api";
+import { decimalMark, parseNumber } from "../../../copy/format";
 import { fmtMoney } from "../../../money";
 import { useWriteQueue } from "../../../hooks/useWriteQueue";
 import { Button, Icon, useEscapeLayer } from "../../../ui";
@@ -49,12 +50,14 @@ import {
    amount it can set: dimmed until then, and the band's action once it can,
    never a second primary beside the Summary's way out. */
 
-const CURRENCIES = ["USD", "CAD", "GBP", "EUR", "CHF", "AUD", "SGD", "INR", "JPY"];
+/** Every region the app ships writes pay in one of these (locales.json). */
+const CURRENCIES = ["USD", "CAD", "GBP", "EUR", "CHF", "AUD", "SGD", "INR", "JPY", "CNY", "KRW", "MXN", "ARS", "COP"];
 
 /** The country of each currency above, by the scope catalog's country slug. */
 const COUNTRY_CURRENCY: Record<string, string> = {
   united_states: "USD", canada: "CAD", uk: "GBP", switzerland: "CHF", australia: "AUD",
-  singapore: "SGD", india: "INR", japan: "JPY",
+  singapore: "SGD", india: "INR", japan: "JPY", china: "CNY", south_korea: "KRW",
+  mexico: "MXN", argentina: "ARS", colombia: "COP",
   ...Object.fromEntries([
     "austria", "belgium", "croatia", "cyprus", "estonia", "finland", "france", "germany", "greece",
     "ireland", "italy", "latvia", "lithuania", "luxembourg", "malta", "netherlands", "portugal",
@@ -83,19 +86,32 @@ export function currencyForPlaces(
     answers 422, so the form says so before sending. */
 const PAY_FLOOR_MAX = 100_000_000;
 
-/** A yearly amount as people write one: "250000", "250,000", "250,000.00",
-    "250k" or "1.5m" (the app itself prints "$250K"). Whole units. At most two
-    decimals, so "250.000", a thousands separator in much of Europe, is never
-    read as 250. A separator at the end is an amount still being typed: "250,"
-    is on its way to 250,000, never 250. */
+/** A yearly amount as people write one in the reader's region: "250,000" or
+    "250,000.00" in en-US, "250.000" or "250.000,00" in es-ES, "250 000",
+    "250k" or "1.5m" ("1,5m" in es-ES; the app itself prints "$250K"). Whole
+    units, read by the region's own reader (`parseNumber`). At most two
+    decimals, so an amount another region writes with a thousands separator is
+    never read as a few hundred: "250.000" is refused where "." is the decimal
+    mark, and "250,000" where "," is. Where "." is the decimal mark a comma
+    only ever groups, wherever it stands ("2,50,000"). A separator at the end
+    is an amount still being typed: "250," is on its way to 250,000, never 250. */
 export function parseAmount(raw: string): number | null {
   if (/[.,]\s*$/.test(raw)) return null;
-  const match = /^(\d+(?:\.\d{1,2})?)([km])?$/i.exec(raw.replace(/[\s,]/g, ""));
+  const match = /^(.+?)([km])?$/i.exec(raw.replace(/\s/g, ""));
   if (!match) return null;
+  const decimal = decimalMark();
+  const typed = decimal === "." ? match[1].replace(/,/g, "") : match[1];
+  const [whole, fraction = "", ...more] = typed.split(decimal);
+  if (!whole || more.length > 0 || fraction.length > 2) return null;
+  const value = parseNumber(typed);
+  if (Number.isNaN(value)) return null;
   const unit = { k: 1_000, m: 1_000_000 }[(match[2] ?? "").toLowerCase()] ?? 1;
-  const amount = Math.round(Number(match[1]) * unit);
+  const amount = Math.round(value * unit);
   return amount > 0 && amount <= PAY_FLOOR_MAX ? amount : null;
 }
+
+/** The hint's example, written as the reader's region writes numbers. */
+const EXAMPLE = 250_000;
 
 export function PayFloorRow({
   floor, status, onRetry, onChange, held = false, startCurrency = "USD",
@@ -215,7 +231,7 @@ export function PayFloorRow({
             ) : (
               <>
                 {reading === "invalid" && <Icon name="alertCircle" size={14} />}
-                {profilePayFloorRowEnterAYearlyAmountLike()}
+                {profilePayFloorRowEnterAYearlyAmountLike({ amount: EXAMPLE })}
               </>
             )}
           </p>
@@ -223,7 +239,7 @@ export function PayFloorRow({
               itself changes with every key, and its line is the field's
               description, read with the field. */}
           <span className="sr-only" aria-live="polite">
-            {reading === "invalid" ? profilePayFloorRowEnterAYearlyAmountLike() : ""}
+            {reading === "invalid" ? profilePayFloorRowEnterAYearlyAmountLike({ amount: EXAMPLE }) : ""}
           </span>
           <div className="walk-floor-actions">
             <Button

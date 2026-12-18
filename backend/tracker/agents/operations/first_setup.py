@@ -56,7 +56,7 @@ from tracker.levels import LEVELS
 from tracker.scope import first_setup as store
 from tracker.scope.first_setup import ANSWERS, DECIDING, Answer, Draft
 from tracker.scope.places import search_places, union_names
-from tracker.settings_store import get_enabled_locations, set_pay_floor
+from tracker.settings_store import PAY_FLOOR_MAX, get_enabled_locations, set_pay_floor
 from tracker.taxonomy.cities import fold
 from tracker.taxonomy.domains import DOMAIN_GROUPS
 from tracker.taxonomy.locations import canonical_location_slugs, location_names
@@ -219,7 +219,7 @@ class DraftPatchInput(Shape):
         default=None, max_length=40, description="Worlds the person will not work in.",
     )
     pay_floor_amount: int | None = Field(
-        default=None, gt=0, le=10_000_000, description="The yearly base pay a new job has to beat. With its currency.",
+        default=None, gt=0, le=PAY_FLOOR_MAX, description="The yearly base pay a new job has to beat. With its currency.",
     )
     pay_floor_currency: str | None = Field(
         default=None, pattern="^[A-Za-z]{3}$", description="The pay floor's currency, as a three-letter code.",

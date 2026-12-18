@@ -56459,7 +56459,7 @@
           "anyOf": [
            {
             "exclusiveMinimum": 0.0,
-            "maximum": 10000000.0,
+            "maximum": 100000000.0,
             "type": "integer"
            },
            {

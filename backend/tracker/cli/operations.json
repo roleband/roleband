@@ -27456,7 +27456,7 @@
       "anyOf": [
        {
         "exclusiveMinimum": 0,
-        "maximum": 10000000,
+        "maximum": 100000000,
         "type": "integer"
        },
        {
