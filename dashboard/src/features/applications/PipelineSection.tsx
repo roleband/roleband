@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { ApplicationCard, ApplicationDetail } from "../../api";
 import { recordDay } from "./recordDays";
 import { HistoryClock, type RecordLine } from "./RecordTimeline";
-import { STAGE_LABEL, type StageSlug } from "../../copy/vocabulary";
+import { STAGE_LABEL } from "../../copy/vocabulary";
 import { Button, Content, Msg } from "../../ui";
 import {
   applicationsFactDays,
@@ -22,7 +22,7 @@ import {
 } from "../../copy/gen/applications";
 import { dueText } from "./DueBadge";
 import { interviewWhen, isDated } from "./interviewWords";
-import { CLOSED_STAGES, daysInStage, dueState, isMoving, stepDue } from "./board";
+import { daysInStage, dueState, isMoving, stepDue } from "./board";
 import { PRIORITY_LABEL, PRIORITY_STORED, priorityOf } from "./priority";
 import { PriorityMark, PriorityMenu } from "./PriorityMark";
 import { stageName } from "./StageLabel";
@@ -32,7 +32,6 @@ import { firstStepWords } from "./stepWords";
 type History = Pick<ApplicationDetail, "stages_reached" | "interviews">;
 
 /** Stages an application ends in without the person taking the role. */
-const LOST: ReadonlySet<StageSlug> = new Set([...CLOSED_STAGES, "withdrawn", "declined"]);
 
 /** The history: each stage at the moment it was last entered, and every
  *  interview held so far, an all-day one by its day. How long the
@@ -44,7 +43,6 @@ function historyLines(history: History, now: Date): RecordLine[] {
     at,
     text: STAGE_LABEL[stage],
     words: STAGE_LABEL[stage],
-    tone: LOST.has(stage) ? "is-closed" : undefined,
   }));
   for (const interview of history.interviews) {
     if (!isDated(interview) || interview.outcome === "cancelled" || new Date(interview.scheduled_at) > now) continue;

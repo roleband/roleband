@@ -305,7 +305,7 @@ applications-upnext-step = Next step: { $step }
 applications-upnext-step-when = By end of day
 # kind=empty
 applications-upnext-empty = Nothing is due. Set a next step or add an interview on an application, and it shows here.
-# kind=label same-as=settings-plan-all-day note="An all-day round, under its day's heading"  hygiene: allow (a message id)
+# kind=label same-as=settings-plan-all-day note="An all-day round, under its day's heading in Up next, and in place of the time in a history's row"  hygiene: allow (a message id)
 applications-upnext-all-day = All day
 # kind=aria note="The round button that marks a next step done; $step is the step, as the person wrote it"
 applications-upnext-done-label = Mark done: { $step }
@@ -383,7 +383,7 @@ applications-crossing-dismiss = Dismiss
 applications-next-interview-none = No interview booked.
 # kind=label note="An all-day interview's day"
 applications-next-interview-all-day = { $date }, all day
-# kind=label note="A day and a clock time: a timed interview's, and when a record in a history happened, in the history's first column. Dec 18, 4:10 PM"
+# kind=label note="A day and a clock time: a timed interview's, and when a CV or letter was kept or sent, in its reader's head. Dec 18, 4:10 PM"
 applications-next-interview-at = { $date }, { $time }
 # kind=label same-as=applications-interview-when-timed note="When an interview is, then its format"
 applications-next-interview-meta = { $when } · { $format }
@@ -804,6 +804,12 @@ applications-documents-sent = Sent
 applications-documents-last-sent = Last sent
 # kind=heading note="Title of the popover the clock beside Sent or Last sent opens: each application sent with the files that went, and the drafts waiting, the newest first"
 applications-documents-history-title = Document history
+# kind=heading note="A day's name over its records in Application history and Document history. $offset is days before today; $date is the day, with its year when that is not this one"
+applications-history-day = { $offset ->
+        [0] Today
+        [1] Yesterday
+       *[other] { $date }
+    }
 # kind=status note="A line in Document history: an application sent and the files that went with it. $held is cv, letter or both; $cv is applications-cv-name and $letter is applications-documents-history-letter, each a link that opens the file"
 applications-documents-history-sent = { $held ->
         [cv] Sent { $cv }

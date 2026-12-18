@@ -558,12 +558,14 @@ test("an applied role names its stage in the bar, and its days and what is due i
   expect(mark.x - (days.x + days.width), "and beside it").toBeLessThanOrEqual(12);
   await clock.click();
   const history = page.getByRole("dialog", { name: msg("applications-posting-history-title") });
-  // The newest record leads, at its day and time; how long it has stood there is the row's, not a line.
-  const records = history.getByRole("listitem");
+  // The newest record leads, at its time under its day's name; how long it has stood there is the row's, not a line.
+  const records = history.getByRole("listitem").filter({ hasNot: page.getByRole("list") });
   await expect(records).toHaveCount(2);
   await expect(records.first()).toHaveText(/Applied$/);
-  // The fixture's Applied day may fall in another year than the clock's, which the moment then names.
-  await expect(records.first().locator("time")).toHaveText(/^\w{3} \d{1,2}, (\d{4}, )?\d{1,2}:\d{2}\s?[AP]M$/);
+  await expect(records.first().locator("time")).toHaveText(/^\d{1,2}:\d{2}\s?[AP]M$/);
+  // The fixture's Applied day may fall in another year than the clock's, which the day's name then says.
+  const named = [0, 1].map((offset) => msg("applications-history-day", { offset, date: "" })).join("|");
+  await expect(history.getByRole("list").nth(1)).toHaveAccessibleName(new RegExp(`^(${named}|\\w{3} \\d{1,2}(, \\d{4})?)$`));
   // Opened straight on the posting, before anything loads the Workspace, the records still stand in their columns.
   await expect(records.first()).toHaveCSS("display", "grid");
   await expect(records.first().locator("time")).toHaveCSS("white-space", "nowrap");
@@ -1448,8 +1450,9 @@ test("an application sent twice keeps the CV and letter of each send, and a repl
   type Doc = { id: number; kind: "cv" | "letter"; filename: string; media_type: string; size_bytes: number; attached_at: string };
   const at = (days: number) => new Date(Date.now() - days * DAY).toISOString();
   // Two years back on a two-digit day at a two-digit evening hour, in the
-  // browser's own zone: the widest moment, which leaves the words least room.
-  const longestMoment = () => {
+  // browser's own zone: its day's name carries the year, and its time is the
+  // widest a row says.
+  const anotherYear = () => {
     const day = new Date();
     day.setFullYear(day.getFullYear() - 2, 11, 18);
     day.setHours(22, 30, 0, 0);
@@ -1466,7 +1469,7 @@ test("an application sent twice keeps the CV and letter of each send, and a repl
   const submissions = [
     { id: 9, sent_at: at(8), documents: [doc(1, "cv", "Ana CV, March.pdf"), doc(2, "letter", "Letter, March.txt")] },
     // A send from an earlier year: its moment is the longest a record says.
-    { id: 4, sent_at: longestMoment(), documents: [doc(3, "cv", "Ana CV, last year.pdf"), doc(4, "letter", "Letter, last year.txt")] },
+    { id: 4, sent_at: anotherYear(), documents: [doc(3, "cv", "Ana CV, last year.pdf"), doc(4, "letter", "Letter, last year.txt")] },
   ];
   const documents = () => ({ drafts, submissions });
   const kept: unknown[] = [];
@@ -1544,29 +1547,34 @@ test("an application sent twice keeps the CV and letter of each send, and a repl
   await expect(column.locator(".app-docs-facts dt")).toHaveText(msg("applications-documents-sent"));
   await expect(column.getByRole("button", { name: msg("applications-letter-open") }), "the June send went with no letter").toHaveCount(0);
 
-  // Every send is in Document history, the newest first. It is read at the
-  // narrowest desktop window, where its words have the least room.
-  if (page.viewportSize()!.width > 1024) await page.setViewportSize({ width: 1024, height: 800 });
+  // Every send is in Document history, the newest first, in runs of one day.
+  // It is read at the narrowest window that keeps the side column beside the
+  // text, where its words have the least room.
+  if (page.viewportSize()!.width > 861) await page.setViewportSize({ width: 861, height: 800 });
   await column.getByRole("button", { name: msg("applications-documents-history-title") }).click();
   const history = page.getByRole("dialog", { name: msg("applications-documents-history-title") });
-  const records = history.getByRole("listitem");
+  const records = history.getByRole("listitem").filter({ hasNot: page.getByRole("list") });
   await expect(records).toHaveCount(3);
   const both = msg("applications-documents-history-sent", { held: "both", cv: msg("applications-cv-name"), letter: msg("applications-documents-history-letter") });
   await expect(records.nth(0)).toHaveText(new RegExp(`${msg("applications-documents-history-sent", { held: "cv", cv: msg("applications-cv-name"), letter: "" })}$`));
   await expect(records.nth(1)).toHaveText(new RegExp(`${both}$`));
   await expect(records.nth(2)).toHaveText(new RegExp(`${both}$`));
-  await expect(records.nth(2).locator("time"), "a send from another year names its year and its time").toHaveText(/^\w{3} \d{1,2}, \d{4}, \d{1,2}:\d{2}\s?[AP]M$/);
+  // Each send stands under its own day; the one from another year names its year there, and its row only the time.
+  const runs = history.getByRole("list").filter({ has: page.getByRole("listitem") }).filter({ hasNot: page.getByRole("list") });
+  await expect(runs).toHaveCount(3);
+  await expect(runs.nth(2)).toHaveAccessibleName(/^\w{3} \d{1,2}, \d{4}$/);
+  await expect(records.nth(2).locator("time")).toHaveText(/^10:30\s?PM$/);
 
-  // Each record is one row in the side column's width: no moment wraps, and
-  // the words start at one edge after the widest moment.
+  // Each record is one row in the side column's width: no time wraps, and
+  // the words of every day start at one edge after the times.
   const rows = await records.evaluateAll((items) => items.map((item) => {
     const when = item.querySelector("time")!;
     const words = item.querySelector(".app-record-text")!;
     const line = parseFloat(getComputedStyle(when).lineHeight);
     return { when: when.getBoundingClientRect().height / line, words: words.getBoundingClientRect().left, item: item.getBoundingClientRect() };
   }));
-  for (const row of rows) expect(row.when, "the moment stays on one line").toBeLessThan(1.5);
-  expect(new Set(rows.map((row) => Math.round(row.words))).size, "the words line up after the moments").toBe(1);
+  for (const row of rows) expect(row.when, "the time stays on one line").toBeLessThan(1.5);
+  expect(new Set(rows.map((row) => Math.round(row.words))).size, "the words of every day line up after the times").toBe(1);
   expect(new Set(rows.map((row) => Math.round(row.item.height))).size, "every record stands one row high").toBe(1);
   // A file's name is a control: the ellipsis that ends long words never cuts one.
   const cut = await records.evaluateAll((items) => items.flatMap((item) => {

@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, api, type ApplicationDocument, type ApplicationDocuments, type ApplicationSubmission } from "../../api";
+import { time } from "../../copy/format";
+import { historyDays, localMoment } from "../../test/historyDays";
 import { msg } from "../../test/msg";
 import { ToastProvider } from "../../ui";
 import { recordDay, recordMoment } from "./recordDays";
@@ -225,29 +227,40 @@ describe("what was sent", () => {
     expect(factRow().label).toBe(msg("applications-documents-sent"));
   });
 
-  it("opens every send and the draft waiting from the clock, the newest first, each one row at its day and time", async () => {
+  it("opens every send and the draft waiting from the clock, the newest first, in runs of one day, each record at its time", async () => {
     vi.mocked(api.documentFile).mockResolvedValue(new Blob(["Dear Wallet"], { type: "text/plain" }));
+    const when = { draft: localMoment(NOW, 0, 8, 30), letterDraft: localMoment(NOW, 0, 10), cvOnly: localMoment(NOW, 1, 16, 10), both: localMoment(NOW, 11, 9) };
     const first = cvDoc({ id: 3, filename: "Ana Ruiz CV, first.pdf" });
     const second = cvDoc({ id: 7, filename: "Ana Ruiz CV, second.pdf" });
-    const next = cvDoc({ id: 11, filename: "Ana Ruiz CV, third.pdf", attached_at: "2026-11-21T08:30:00Z" });
+    const next = cvDoc({ id: 11, filename: "Ana Ruiz CV, third.pdf", attached_at: when.draft });
+    const nextLetter = { ...letter, id: 15, filename: "Ana Ruiz letter, next.txt", attached_at: when.letterDraft };
     const documents = {
-      drafts: [next],
-      submissions: [submission(12, "2026-11-20T16:10:00Z", second), submission(9, "2026-11-10T09:00:00Z", first, letter)],
+      drafts: [next, nextLetter],
+      submissions: [submission(12, when.cvOnly, second), submission(9, when.both, first, letter)],
     };
     renderSection({ documents, preparing: false, applied: true });
     expect(factRow().label).toBe(msg("applications-documents-last-sent"));
     await userEvent.click(historyClock());
     const history = await screen.findByRole("dialog", { name: msg("applications-documents-history-title") });
-    const lines = within(history).getAllByRole("listitem");
-    const at = (when: string) => recordMoment(when, NOW);
-    expect(lines.map((line) => line.textContent)).toEqual([
-      `${at(next.attached_at)}${msg("applications-documents-history-ready", { file: msg("applications-cv-name") })}`,
-      `${at("2026-11-20T16:10:00Z")}${msg("applications-documents-history-sent", { held: "cv", cv: msg("applications-cv-name"), letter: "" })}`,
-      `${at("2026-11-10T09:00:00Z")}${msg("applications-documents-history-sent", { held: "both", cv: msg("applications-cv-name"), letter: msg("applications-documents-history-letter") })}`,
+    // Today and Yesterday by name, an older day by its date; each record its time and its words.
+    expect(historyDays(history)).toEqual([
+      {
+        day: msg("applications-history-day", { offset: 0, date: "" }),
+        records: [
+          `${time(when.letterDraft)}${msg("applications-documents-history-ready", { file: msg("applications-documents-history-letter") })}`,
+          `${time(when.draft)}${msg("applications-documents-history-ready", { file: msg("applications-cv-name") })}`,
+        ],
+      },
+      { day: msg("applications-history-day", { offset: 1, date: "" }), records: [`${time(when.cvOnly)}${msg("applications-documents-history-sent", { held: "cv", cv: msg("applications-cv-name"), letter: "" })}`] },
+      {
+        day: recordDay(when.both, NOW),
+        records: [`${time(when.both)}${msg("applications-documents-history-sent", { held: "both", cv: msg("applications-cv-name"), letter: msg("applications-documents-history-letter") })}`],
+      },
     ]);
-    expect(at("2026-11-20T16:10:00Z"), "a moment carries its clock time, not the day alone").not.toBe(recordDay("2026-11-20T16:10:00Z", NOW));
+    const lines = within(history).getAllByRole("listitem").filter((item) => !within(item).queryByRole("list"));
+    const at = (moment: string) => recordMoment(moment, NOW);
     // Each file's name opens the copy that went; the history steps aside for it.
-    const oldest = lines[2];
+    const oldest = lines[3];
     expect(within(oldest).getByRole("button", { name: msg("applications-cv-name") })).toHaveAttribute("title", first.filename);
     await userEvent.click(within(oldest).getByRole("button", { name: msg("applications-documents-history-letter") }));
     const dialog = reader(letter)!;
@@ -255,7 +268,7 @@ describe("what was sent", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: msg("applications-documents-history-title") })).toBeNull());
     expect(api.documentFile).toHaveBeenCalledWith(101, letter.id, expect.any(AbortSignal));
     expect(within(dialog).getByText(msg("applications-documents-sent"))).toBeInTheDocument();
-    expect(within(dialog).getByText(at("2026-11-10T09:00:00Z"))).toBeInTheDocument();
+    expect(within(dialog).getByText(at(when.both))).toBeInTheDocument();
     // A copy that went is read only: no Mark as sent, no Replace, no bin.
     expect(within(dialog).queryByRole("button", { name: MARKS })).toBeNull();
     expect(within(dialog).queryByRole("button", { name: msg("applications-document-replace") })).toBeNull();

@@ -1638,11 +1638,13 @@ the way, offered at the end of the read and by the Workspace's step.
   when the pages are the copies that went, Last sent when they are drafts that
   followed. Its clock opens Document history, the same popover as Application
   history (`RecordTimeline`): each send with the files that went together, and
-  each draft waiting, newest first. Both histories put the newest record first
-  and say every record's day and time (the year only when it is not this one,
-  an all-day interview as its day and "all day"), each on one row: the moments
-  share a column that never wraps, and words wider than the row end in an
-  ellipsis. A file's name in the history opens it. Pressed, a
+  each draft waiting, newest first. Both histories put the newest record first,
+  in runs of one day under the day's name, small and muted: Today, Yesterday,
+  then its date (the year only when it is not this one). Each record below is
+  one row, its time then its words (an all-day interview says All day in place
+  of a time), with no dot or rail: the times of every day share one column that
+  never wraps, so a record's age never narrows another's words, and words wider
+  than the row end in an ellipsis. A file's name in the history opens it. Pressed, a
   page opens its file in a dialog (a PDF in the browser's own viewer, text as
   text) with Download; a draft adds Replace and a bin that asks first, and
   once the role is applied to Mark as sent, named for the drafts it records
@@ -1909,7 +1911,7 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | Axe in both themes | `a11y.spec.ts` |
 | Pay split bar: hatch strength, gaps, forced colours; the split label's help mark | `pay-split-bar.spec.ts` |
 | Visible primaries counted | `job-detail.spec.ts`, `profile.spec.ts` |
-| The posting's side column stays in view with no scroll of its own and keeps its first rows, folds More like this, and follows the description in one column; the pay panel's small copy grows with the scroll; a section's heading sticks; the bar carries the role; a posting opened from a list has no way to step to another row; the posting ends on two numbered next steps, Tailor your CV then Apply, which save the role first and leave once it is applied; Tailor CV hands over one sentence in the copy control, offers to connect an assistant when none is set up, and offers both when the engine cannot say; the Tailor your CV step opens the hand-off at the step, and the CV under Pipeline, beside the cover letter's page, is added, opened, downloaded and discarded after a question; an application sent twice keeps each send's CV and letter, a replaced draft leaves what went alone, and every send is in Document history, newest first, each record one row, and a file that went opens read only; the bar's actions end on the text's right edge on a wide window; the next posting turns in place, in one cover, with no loading line | `job-detail.spec.ts` |
+| The posting's side column stays in view with no scroll of its own and keeps its first rows, folds More like this, and follows the description in one column; the pay panel's small copy grows with the scroll; a section's heading sticks; the bar carries the role; a posting opened from a list has no way to step to another row; the posting ends on two numbered next steps, Tailor your CV then Apply, which save the role first and leave once it is applied; Tailor CV hands over one sentence in the copy control, offers to connect an assistant when none is set up, and offers both when the engine cannot say; the Tailor your CV step opens the hand-off at the step, and the CV under Pipeline, beside the cover letter's page, is added, opened, downloaded and discarded after a question; an application sent twice keeps each send's CV and letter, a replaced draft leaves what went alone, and every send is in Document history, newest first, each under its day and one row at its time, its file names whole at the narrowest side column, and a file that went opens read only; the bar's actions end on the text's right edge on a wide window; the next posting turns in place, in one cover, with no loading line | `job-detail.spec.ts` |
 | On a short, a column-tall and a long text, from the Radar and the Pipeline, with motion on and under reduced motion, the side column folds More like this with the scroll once it is held, after every row has been seen whole, holds at its stop line, shows the pay copy whole whenever it shows, and a short page reaches the end of the pay hand-over | `job-detail-scroll.spec.ts` |
 | A posting steps by its box's width alone: frame, columns and type together, the text across its column, the bar, menus and pop-ups at their size, nothing zoomed | `job-detail-steps.spec.ts` |
 | A posting that opened with no text reads it once and says so under a running line, offers the posting when the site is slow and Try again when the read failed, and asks nothing when nothing can read it; text that came in leaves its held headings' ground on the page's own pixels | `job-detail.spec.ts`, `features/job-detail/postingText.test.tsx` |
