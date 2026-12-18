@@ -92,33 +92,40 @@ describe("filter grammar — the Board register", () => {
     expect(state).not.toMatch(/font-size/);
   });
 
-  /* The situational drawer holds groups, so it may not look like one: a
-     facet head is a bare row with its chevron leading, the drawer is a framed
-     tray whose frame encloses what it opens. Its text keeps the group head's
-     voice, and its state is ink, as every head's is. */
-  it("the drawer is a framed tray in the group head's voice, never a facet head", () => {
-    expect(rule(rail, ".filter-drawer")).toMatch(/border:\s*1px solid var\(--app-border\)/);
-    expect(rule(rail, ".filter-drawer-body")).toMatch(/border-top:\s*1px solid/);
-    expect(rule(rail, ".filter-drawer-chevron")).toMatch(/margin-left:\s*auto/);
-    const head = rule(rail, ".filter-group h3.filter-drawer-head");
-    expect(head).toMatch(BODY);
-    expect(head).toMatch(/text-transform:\s*none/);
-    expect(head).toMatch(/color:\s*var\(--app-text-muted\)/);
-    expect(head).not.toMatch(WHISPER);
-    const door = rule(rail, ".filter-drawer-door");
-    expect(door).toMatch(/min-height:\s*32px/);
-    expect(door).not.toMatch(/font-weight/);
-    // Flush with the frame, so the focus ring is drawn inside it.
-    expect(rule(rail, ".filter-drawer-door:focus-visible"))
-      .toMatch(/outline-offset:\s*calc\(-1 \* var\(--app-ring-offset\)\)/);
-    // Open is the door's own aria-expanded, never a state class.
-    expect(rail).toMatch(/\.filter-drawer:has\(> \.filter-drawer-head > \.filter-drawer-door\[aria-expanded="true"\]\)/);
-    expect(rail).not.toMatch(/\.filter-drawer\.is-open/);
+  /* The register is a column of bare rows. The controls inside it wear their
+     own frames (Segmented, the search row, the pay fields), so a frame, fill
+     or shadow on a group or on the drawer is a box around boxes, and the one
+     framed thing in a column that has none. The drawer is set apart by
+     position, last under a hairline, and opens with a facet's own head. */
+  it("the register draws no boxes: only the narrow popover and the search field frame or fill", () => {
+    const rules = Array.from(rail.matchAll(/([^{}]+)\{([^{}]*)\}/g), (m) => ({
+      selector: m[1].trim().replace(/\s+/g, " "),
+      body: m[2],
+    }));
+    // A rule paints when it draws an edge other than a top hairline, a shadow,
+    // or a fill; `border: 0` and `background: transparent` take paint away.
+    const paints = (body: string) =>
+      /(^|[\s;])border(-left|-right|-bottom)?(-width|-style)?\s*:\s*(?!\s|0\b|none\b)/.test(body) ||
+      /(^|[\s;])box-shadow\s*:/.test(body) ||
+      /(^|[\s;])background(-color)?\s*:\s*(?!\s|transparent\b)/.test(body);
+    const framed = rules.filter(({ body }) => paints(body)).map((r) => r.selector);
+    // The popover is the register's narrow home, the search row is a control,
+    // and a check row's hover is the row's own state.
+    expect(framed).toEqual([".filter-pop", ".check-row:hover", ".filter-search-row"]);
+    // The one line the drawer draws is the hairline above it.
+    expect(rule(rail, ".filter-drawer")).toMatch(/border-top:\s*1px solid var\(--app-border\)/);
+  });
+
+  it("the drawer opens with a facet's own head: chevron leading, no glyph, no second recipe", () => {
     const source = readFileSync(join(here, "..", "ui", "FilterRail.tsx"), "utf8");
     const drawer = source.slice(source.indexOf("export function FilterDrawer"));
-    expect(drawer).not.toMatch(/filter-title"/);
-    expect(drawer).not.toMatch(/is-open/);
-    expect(drawer).toMatch(/<Icon name="sliders"/);
+    expect(drawer).toMatch(/<h3 className="filter-head">/);
+    expect(drawer).toMatch(/className="filter-title"/);
+    // Its only icon is the facet's chevron.
+    const icons = drawer.match(/<Icon [^>]*>/g) ?? [];
+    expect(icons).toHaveLength(1);
+    expect(icons[0]).toMatch(/name=\{expanded \? "chevronUp" : "chevronDown"\}/);
+    expect(rail).not.toMatch(/\.filter-drawer-(head|door|chevron|name)/);
   });
 });
 
