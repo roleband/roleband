@@ -328,6 +328,39 @@ async def test_job_detail_shows_the_applied_set_until_the_switch_lands(api_clien
 
 
 @pytest.mark.asyncio
+async def test_a_switch_landing_during_a_detail_read_shows_in_the_next_one(api_client, db_session, monkeypatch):
+    """Job detail reads which set applies, then the shown source's row. A
+    switch that lands between those two reads would pair the applied set's
+    source with the next set's figures; the detail reads one snapshot, so that
+    request shows the set it started under and the next request the new one."""
+    from tracker.api.routers import jobs as jobs_router
+
+    await _seed(db_session)
+    await reestimate(db_session)
+    acme = (await db_session.execute(select(Job.id).where(Job.dedupe_key == "acme:0"))).scalar_one()
+    await db_session.execute(update(CompanyCompLevel).where(CompanyCompLevel.company_slug == "acme")
+                             .values(tc_median=330_000))
+    await db_session.commit()
+
+    read = jobs_router.reader_providers
+    landed = []
+
+    async def landing_after_the_read(session):
+        providers = await read(session)
+        if not landed:
+            landed.append(await reestimate(db_session))
+        return providers
+
+    monkeypatch.setattr(jobs_router, "reader_providers", landing_after_the_read)
+    during = (await api_client.get(f"/api/jobs/{acme}")).json()
+    assert landed and landed[0].applied, "the switch landed inside the request"
+    answered = {answer.get("median") for answer in during["comp_sources"]}
+    assert during["comp_median"] == 300_000 and 300_000 in answered and 330_000 not in answered
+    after = (await api_client.get(f"/api/jobs/{acme}")).json()
+    assert after["comp_median"] == 330_000
+
+
+@pytest.mark.asyncio
 async def test_a_switch_overtaken_before_it_lands_leaves_none_of_its_rows(db_session):
     """A plugin turned on, then off again before its switch lands: the rows
     staged for it never reach a reader, before or after the set that replaced

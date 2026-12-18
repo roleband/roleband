@@ -14,6 +14,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, BeforeValidator, Field
 from sqlalchemy import delete, select
+from sqlalchemy import text as sql_text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -472,6 +473,10 @@ async def _job_requirements(session: AsyncSession, job: Job) -> dict:
 
 @router.get("/api/jobs/{job_id}", response_model=JobDetailResponse)
 async def get_job(job_id: int, session: SessionDep) -> dict:
+    # One snapshot for the whole read: a re-estimate that lands while this
+    # request runs cannot pair the applied set read below with the next set's
+    # rows. The read writes nothing.
+    await session.execute(sql_text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
     job = await session.get(Job, job_id)
     if job is None:
         raise api_error(404, ErrorCode.JOB_NOT_FOUND, "job not found")
