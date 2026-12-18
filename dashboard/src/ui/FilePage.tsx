@@ -19,6 +19,8 @@ const STROKES: readonly (readonly [kind: "name" | "contact" | "head" | "text", w
 export interface FilePageProps {
   /** What a press does, for the screen reader: "Open the CV". */
   label: string;
+  /** The words of the mark, shown on hover and said after the label: "Ready to send". */
+  note?: string;
   onOpen: () => void;
   /** The state marked in the page's corner: ready to use, or sent. */
   mark?: "ready" | "sent";
@@ -29,10 +31,10 @@ export interface FilePageProps {
 
 /** A file as a page. The page is one button, which opens the file; the
  *  corner's button is its sibling, so neither press holds the other. */
-export function FilePage({ label, onOpen, mark, corner }: FilePageProps) {
+export function FilePage({ label, note, onOpen, mark, corner }: FilePageProps) {
   return (
     <div className="ui-file-page">
-      <button type="button" className="ui-file-sheet" aria-label={label} onClick={onOpen}>
+      <button type="button" className="ui-file-sheet" aria-label={label} title={note} onClick={onOpen}>
         <span className="ui-file-strokes" aria-hidden="true">
           {STROKES.map(([kind, width], index) => (
             <i key={index} data-kind={kind} style={{ width: `${width}%` }} />

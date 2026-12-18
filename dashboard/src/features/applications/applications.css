@@ -1894,8 +1894,9 @@
 }
 
 /* The CV and cover letter kept with the role: the two pages side by side,
-   each named under it with its state and day; then Add a new version, and
-   the applications sent before as lines. */
+   each named under it, its state on its mark; then a Pipeline-style row that
+   says when the copies last went, with the clock that opens every send; then
+   New version. */
 .app-docs {
   display: flex;
   flex-direction: column;
@@ -1925,42 +1926,49 @@
   margin: 0;
 }
 
-.app-docs-earlier {
-  display: flex;
-  flex-direction: column;
-  gap: var(--app-space-1);
+/* The row spans the column, so its value starts where Pipeline's do above. */
+.app-docs-facts {
+  align-self: stretch;
+}
+
+/* A history whose records are one row each: the moments share the first
+   column, sized to the widest, so the words line up after them; a moment
+   never wraps, and words wider than the row end in an ellipsis. Each item is
+   a subgrid row, so the dot and the line keep the timeline's own drawing. */
+.app-records {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: var(--app-space-3);
+}
+
+.app-records .tl-item {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  column-gap: var(--app-space-3);
+}
+
+.app-records .tl-when {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.app-record-text {
   min-width: 0;
-}
-
-.app-docs-earlier-title {
-  margin: 0;
-  color: var(--app-text-muted);
-  font-size: var(--app-type-meta);
-}
-
-.app-docs-earlier ul {
-  display: flex;
-  flex-direction: column;
-  gap: var(--app-space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.app-docs-earlier li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--app-space-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .app-cv-state {
   font-weight: var(--app-weight-name);
 }
 
+/* The moment in the reader's head, kept whole on its line like a history's. */
 .app-cv-when {
   color: var(--app-text-muted);
   font-size: var(--app-type-meta);
+  white-space: nowrap;
 }
 
 /* The CV open to read: one row of its state and the file's tools over the

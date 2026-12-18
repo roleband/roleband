@@ -28,11 +28,14 @@ import {
   applicationsCvOpen,
   applicationsCvReadFailed,
   applicationsCvReady,
-  applicationsCvSent,
-  applicationsCvSentWith,
   applicationsDocumentReplace,
-  applicationsDocumentsEarlier,
+  applicationsDocumentsHistoryLetter,
+  applicationsDocumentsHistoryReady,
+  applicationsDocumentsHistorySent,
+  applicationsDocumentsHistoryTitle,
+  applicationsDocumentsLastSent,
   applicationsDocumentsNewVersion,
+  applicationsDocumentsSent,
   applicationsDocumentsTitle,
   applicationsInterviewCancel,
   applicationsLetterAdd,
@@ -48,9 +51,10 @@ import {
   applicationsLetterReadFailed,
 } from "../../copy/gen/applications";
 import { errorDocumentNotFound } from "../../copy/gen/errors";
-import { Button, Dialog, FileDrop, FilePage, Icon, ResourceLoadState, useEscapeLayer, useToast } from "../../ui";
+import { Button, Dialog, FileDrop, FilePage, Icon, Msg, ResourceLoadState, useEscapeLayer, useToast } from "../../ui";
 import { errorText } from "../../api/errorText";
-import { recordDay } from "./recordDays";
+import { recordDay, recordMoment } from "./recordDays";
+import { HistoryClock, type RecordLine } from "./RecordTimeline";
 
 /** The kinds of file a CV or letter comes as, as the file chooser offers them. */
 const DOCUMENT_ACCEPT = ".pdf,.docx,.doc,.odt,.rtf,.txt,.md";
@@ -100,12 +104,50 @@ const WORDS: Record<DocumentKind, {
   },
 };
 
-/** What a document's state reads as under its page and in the reader's head:
- *  ready to send since the day it was kept, or sent with an application. */
-function documentState(doc: ApplicationDocument, sentAt: string | null, now: Date): { state: string; when: string; at: string } {
+/** What a document's state reads as on its page's mark and in the reader's
+ *  head: ready to send since the moment it was kept, or sent at the moment of
+ *  its application. */
+function documentState(doc: ApplicationDocument, sentAt: string | null, now: Date): { state: string; when: string } {
   return sentAt
-    ? { state: applicationsCvSent({ day: recordDay(sentAt, now) }), when: applicationsCvSentWith(), at: sentAt }
-    : { state: applicationsCvReady(), when: recordDay(doc.attached_at, now), at: doc.attached_at };
+    ? { state: applicationsDocumentsSent(), when: recordMoment(sentAt, now) }
+    : { state: applicationsCvReady(), when: recordMoment(doc.attached_at, now) };
+}
+
+/** The role's documents as a history: each application sent, with the copies
+ *  that went together, and each draft waiting to go, from the moment it was
+ *  kept. A copy's name opens it. */
+function documentLines(documents: ApplicationDocuments, open: (doc: ApplicationDocument) => void): RecordLine[] {
+  const link = (doc: ApplicationDocument, words: string) => (
+    <Button variant="link" size="sm" title={doc.filename} onClick={() => open(doc)}>{words}</Button>
+  );
+  const drafts = documents.drafts.map((doc): RecordLine => {
+    const name = WORDS[doc.kind].name();
+    return {
+      key: `draft-${doc.id}`,
+      at: doc.attached_at,
+      text: <Msg of={applicationsDocumentsHistoryReady} elems={{ file: link(doc, name) }} />,
+      words: applicationsDocumentsHistoryReady({ file: name }),
+    };
+  });
+  const sends = documents.submissions.map((submission): RecordLine => {
+    const cv = submission.documents.find((d) => d.kind === "cv");
+    const letter = submission.documents.find((d) => d.kind === "letter");
+    const held: Held = cv && letter ? "both" : letter ? "letter" : "cv";
+    const names = { cv: applicationsCvName(), letter: applicationsDocumentsHistoryLetter() };
+    return {
+      key: `sent-${submission.id}`,
+      at: submission.sent_at,
+      text: (
+        <Msg
+          of={applicationsDocumentsHistorySent}
+          args={{ held }}
+          elems={{ cv: cv ? link(cv, names.cv) : null, letter: letter ? link(letter, names.letter) : null }}
+        />
+      ),
+      words: applicationsDocumentsHistorySent({ held, ...names }),
+    };
+  });
+  return [...drafts, ...sends];
 }
 
 /** Hands the file to the browser to save, under the name the person gave it. */
@@ -311,11 +353,14 @@ function shownIn(documents: ApplicationDocuments, reading: { id: number; kind: D
  * hold the drafts to send next: an empty one takes a file the person made,
  * dropped on it or chosen. Once the role's application is sent, by the
  * person's move that applies or Mark as sent, the pages show the copies that
- * went, marked sent, and Add a new version brings the empty pages back. Each
- * earlier application is a line with its day and the files that went. A page
- * opens its file to read; pointed at, it offers Download in its corner.
+ * went, and New version brings the empty pages back. Under each page is its
+ * name alone: its mark says whether it waits or went. Once anything was
+ * sent, a row says when, as Sent for the copies on the pages or Last sent
+ * for drafts that followed them, and its clock opens every send and draft,
+ * the newest first. A page opens its file to read; pointed at, it offers
+ * Download in its corner.
  */
-export function DocumentsSection({ jobId, documents, preparing, applied, now, onKeep, onSend, onTakeBack, onDiscard }: {
+export function DocumentsSection({ jobId, documents, preparing, applied, now, column, onKeep, onSend, onTakeBack, onDiscard }: {
   jobId: number;
   documents: ApplicationDocuments;
   /** The role is being prepared for an application: the empty pages take files. */
@@ -324,6 +369,8 @@ export function DocumentsSection({ jobId, documents, preparing, applied, now, on
    *  reader marks the drafts sent. */
   applied: boolean;
   now: Date;
+  /** The side column the history opens across. */
+  column: HTMLElement | null;
   /** Keeps a file as the role's draft of its kind, in place of `replaces`. */
   onKeep: (kind: DocumentKind, file: File, replaces: ApplicationDocument | null) => Promise<boolean>;
   onSend: () => Promise<boolean>;
@@ -419,25 +466,20 @@ export function DocumentsSection({ jobId, documents, preparing, applied, now, on
       });
     }
   };
-  const page = (doc: ApplicationDocument, sentAt: string | null) => {
-    const { state, when, at } = documentState(doc, sentAt, now);
-    return (
-      <div className="app-docs-slot" data-kind={doc.kind} key={doc.id}>
-        <FilePage
-          label={WORDS[doc.kind].open()}
-          onOpen={() => open(doc)}
-          mark={sentAt ? "sent" : "ready"}
-          corner={{ label: WORDS[doc.kind].downloadLabel(), onPress: () => void download(doc) }}
-        />
-        <p className="app-cv-text">
-          <span className="app-cv-state">{WORDS[doc.kind].name()}</span>
-          <span className="app-cv-when">{state}</span>
-          <time className="app-cv-when" dateTime={at} title={formatDate(at, "full")}>{when}</time>
-        </p>
-      </div>
-    );
-  };
-  const earlier = showDrafts ? submissions : submissions.slice(1);
+  const page = (doc: ApplicationDocument, sentAt: string | null) => (
+    <div className="app-docs-slot" data-kind={doc.kind} key={doc.id}>
+      <FilePage
+        label={WORDS[doc.kind].open()}
+        note={documentState(doc, sentAt, now).state}
+        onOpen={() => open(doc)}
+        mark={sentAt ? "sent" : "ready"}
+        corner={{ label: WORDS[doc.kind].downloadLabel(), onPress: () => void download(doc) }}
+      />
+      <p className="app-cv-text">
+        <span className="app-cv-state">{WORDS[doc.kind].name()}</span>
+      </p>
+    </div>
+  );
 
   return (
     <>
@@ -466,6 +508,23 @@ export function DocumentsSection({ jobId, documents, preparing, applied, now, on
             })
             : latest!.documents.map((doc) => page(doc, latest!.sent_at))}
         </div>
+        {latest && (
+          <dl className="kv app-docs-facts">
+            <dt>{showDrafts ? applicationsDocumentsLastSent() : applicationsDocumentsSent()}</dt>
+            <dd className="jd-listed">
+              <time dateTime={latest.sent_at} title={formatDate(latest.sent_at, "full")}>{recordDay(latest.sent_at, now)}</time>
+              <HistoryClock
+                title={applicationsDocumentsHistoryTitle()}
+                column={column}
+                now={now}
+                lines={(close) => documentLines(documents, (doc) => {
+                  close();
+                  open(doc);
+                })}
+              />
+            </dd>
+          </dl>
+        )}
         {!showDrafts && (preparing || applied) && (
           <Button
             variant="ghost"
@@ -478,25 +537,6 @@ export function DocumentsSection({ jobId, documents, preparing, applied, now, on
             <Icon name="plus" size={16} />
             {applicationsDocumentsNewVersion()}
           </Button>
-        )}
-        {earlier.length > 0 && (
-          <div className="app-docs-earlier">
-            <p className="app-docs-earlier-title">{applicationsDocumentsEarlier()}</p>
-            <ul>
-              {earlier.map((submission) => (
-                <li key={submission.id}>
-                  <time className="app-cv-when" dateTime={submission.sent_at} title={formatDate(submission.sent_at, "full")}>
-                    {recordDay(submission.sent_at, now)}
-                  </time>
-                  {submission.documents.map((doc) => (
-                    <Button key={doc.id} variant="link" size="sm" title={doc.filename} onClick={() => open(doc)}>
-                      {WORDS[doc.kind].name()}
-                    </Button>
-                  ))}
-                </li>
-              ))}
-            </ul>
-          </div>
         )}
       </div>
       {opened && (

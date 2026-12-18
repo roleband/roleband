@@ -4,13 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, api, type ApplicationDocument, type ApplicationDocuments, type ApplicationSubmission } from "../../api";
 import { msg } from "../../test/msg";
 import { ToastProvider } from "../../ui";
-import { recordDay } from "./recordDays";
+import { recordDay, recordMoment } from "./recordDays";
 import { DocumentsSection } from "./DocumentsSection";
 
 /* The CV and cover letter kept with a role, under Pipeline in the side
  * column: two pages for the drafts while the role is prepared for or applied
- * to, the copies that went with the latest application once it is sent, and
- * a line for each one sent before. A page opens its file to read. */
+ * to, the copies that went with the latest application once it is sent, a
+ * row that says when the last send went, and behind its clock every send and
+ * draft, the newest first. A page opens its file to read. */
 
 vi.mock("../../api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api")>()),
@@ -62,6 +63,7 @@ function renderSection(props: { documents?: ApplicationDocuments; preparing?: bo
         preparing={props.preparing ?? true}
         applied={props.applied ?? false}
         now={NOW}
+        column={null}
         onKeep={onKeep}
         onSend={onSend}
         onTakeBack={onTakeBack}
@@ -146,11 +148,16 @@ describe("the drafts", () => {
     expect(onKeep).toHaveBeenCalledWith("letter", file, null);
   });
 
-  it("marks each kept draft ready to send with the day it was added, beside the other's empty page", () => {
+  it("names a kept draft under its page and says it is ready to send on its mark, beside the other's empty page", () => {
     const cv = cvDoc();
     renderSection({ documents: drafted(cv) });
-    expect(screen.getByText(msg("applications-cv-ready"))).toBeInTheDocument();
-    expect(screen.getByText(recordDay(cv.attached_at, NOW))).toBeInTheDocument();
+    expect(cvPage()).toHaveAttribute("title", msg("applications-cv-ready"));
+    expect(cvPage()).toHaveAccessibleDescription(msg("applications-cv-ready"));
+    expect(cvPage().closest(".app-docs-slot")).toHaveTextContent(new RegExp(`^${msg("applications-cv-name")}$`));
+    // Nothing was sent: no row says when, and no clock opens a history.
+    expect(screen.queryByText(msg("applications-documents-sent"))).toBeNull();
+    expect(screen.queryByText(msg("applications-documents-last-sent"))).toBeNull();
+    expect(screen.queryByRole("button", { name: msg("applications-documents-history-title") })).toBeNull();
     expect(emptyCv()).toBeNull();
     expect(emptyLetter()).not.toBeNull();
   });
@@ -178,58 +185,81 @@ describe("what was sent", () => {
   const cv = cvDoc();
   const letter = letterDoc();
   const went = "2026-11-20T09:00:00Z";
+  /** The row under the pages: its label and its value. */
+  const factRow = () => {
+    const term = screen.getByRole("term");
+    return { label: term.textContent, value: term.nextElementSibling as HTMLElement };
+  };
+  const historyClock = () => screen.getByRole("button", { name: msg("applications-documents-history-title") });
 
-  it("shows the copies that went with the latest application, marked sent, with no empty page", () => {
+  it("shows the copies that went with the latest application, each named alone and marked sent, and one row says when", () => {
     renderSection({ documents: { drafts: [], submissions: [submission(9, went, cv, letter)] }, preparing: false, applied: true });
-    const sentDay = msg("applications-cv-sent", { day: recordDay(went, NOW) });
-    expect(screen.getAllByText(sentDay)).toHaveLength(2);
-    expect(cvPage()).toBeInTheDocument();
-    expect(letterPage()).toBeInTheDocument();
+    expect(cvPage()).toHaveAttribute("title", msg("applications-documents-sent"));
+    expect(letterPage()).toHaveAttribute("title", msg("applications-documents-sent"));
+    expect(cvPage().closest(".app-docs-slot")).toHaveTextContent(new RegExp(`^${msg("applications-cv-name")}$`));
+    expect(letterPage().closest(".app-docs-slot")).toHaveTextContent(new RegExp(`^${msg("applications-letter-name")}$`));
+    const { label, value } = factRow();
+    expect(label).toBe(msg("applications-documents-sent"));
+    expect(value).toHaveTextContent(recordDay(went, NOW));
+    expect(within(value).getByRole("button", { name: msg("applications-documents-history-title") })).toBeInTheDocument();
     expect(emptyCv()).toBeNull();
-    expect(screen.queryByText(msg("applications-cv-ready"))).toBeNull();
-    expect(screen.queryByText(msg("applications-documents-earlier"))).toBeNull();
+    expect(screen.queryByTitle(msg("applications-cv-ready"))).toBeNull();
   });
 
-  it("brings the empty pages back on Add a new version, with the keyboard on the CV's", async () => {
+  it("brings the empty pages back on New version, with the keyboard on the CV's, and the row then says Last sent", async () => {
     renderSection({ documents: { drafts: [], submissions: [submission(9, went, cv)] }, preparing: false, applied: true });
     await userEvent.click(screen.getByRole("button", { name: msg("applications-documents-new-version") }));
     expect(emptyCv()).not.toBeNull();
     expect(emptyLetter()).not.toBeNull();
     await waitFor(() => expect(emptyCv()).toHaveFocus());
-    // What went stays in view, under Sent before.
-    expect(screen.getByText(msg("applications-documents-earlier"))).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: msg("applications-cv-name") })).toHaveAttribute("title", cv.filename);
+    // The pages are the next send's now: the row says when the last one went.
+    const { label, value } = factRow();
+    expect(label).toBe(msg("applications-documents-last-sent"));
+    expect(value).toHaveTextContent(recordDay(went, NOW));
   });
 
-  it("offers no new version for a role ended after applying", () => {
+  it("offers no new version for a role ended after applying, and still says when it went", () => {
     renderSection({ documents: { drafts: [], submissions: [submission(9, went, cv)] }, preparing: false, applied: false });
     expect(cvPage()).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: msg("applications-documents-new-version") })).toBeNull();
+    expect(factRow().label).toBe(msg("applications-documents-sent"));
   });
 
-  it("lists each application sent before the latest with its day, and opens the copy that went", async () => {
-    vi.mocked(api.documentFile).mockResolvedValue(PDF);
+  it("opens every send and the draft waiting from the clock, the newest first, each one row at its day and time", async () => {
+    vi.mocked(api.documentFile).mockResolvedValue(new Blob(["Dear Wallet"], { type: "text/plain" }));
     const first = cvDoc({ id: 3, filename: "Ana Ruiz CV, first.pdf" });
     const second = cvDoc({ id: 7, filename: "Ana Ruiz CV, second.pdf" });
+    const next = cvDoc({ id: 11, filename: "Ana Ruiz CV, third.pdf", attached_at: "2026-11-21T08:30:00Z" });
     const documents = {
-      drafts: [],
-      submissions: [submission(12, "2026-11-20T09:00:00Z", second), submission(9, "2026-11-10T09:00:00Z", first, letter)],
+      drafts: [next],
+      submissions: [submission(12, "2026-11-20T16:10:00Z", second), submission(9, "2026-11-10T09:00:00Z", first, letter)],
     };
     renderSection({ documents, preparing: false, applied: true });
-    const earlier = screen.getByText(msg("applications-documents-earlier")).parentElement!;
-    const line = within(earlier).getByRole("listitem");
-    expect(line).toHaveTextContent(recordDay("2026-11-10T09:00:00Z", NOW));
-    await userEvent.click(within(line).getByRole("button", { name: msg("applications-cv-name") }));
-
-    const dialog = reader(first)!;
-    expect(api.documentFile).toHaveBeenCalledWith(101, first.id, expect.any(AbortSignal));
-    expect(within(dialog).getByText(msg("applications-cv-sent", { day: recordDay("2026-11-10T09:00:00Z", NOW) }))).toBeInTheDocument();
+    expect(factRow().label).toBe(msg("applications-documents-last-sent"));
+    await userEvent.click(historyClock());
+    const history = await screen.findByRole("dialog", { name: msg("applications-documents-history-title") });
+    const lines = within(history).getAllByRole("listitem");
+    const at = (when: string) => recordMoment(when, NOW);
+    expect(lines.map((line) => line.textContent)).toEqual([
+      `${at(next.attached_at)}${msg("applications-documents-history-ready", { file: msg("applications-cv-name") })}`,
+      `${at("2026-11-20T16:10:00Z")}${msg("applications-documents-history-sent", { held: "cv", cv: msg("applications-cv-name"), letter: "" })}`,
+      `${at("2026-11-10T09:00:00Z")}${msg("applications-documents-history-sent", { held: "both", cv: msg("applications-cv-name"), letter: msg("applications-documents-history-letter") })}`,
+    ]);
+    expect(at("2026-11-20T16:10:00Z"), "a moment carries its clock time, not the day alone").not.toBe(recordDay("2026-11-20T16:10:00Z", NOW));
+    // Each file's name opens the copy that went; the history steps aside for it.
+    const oldest = lines[2];
+    expect(within(oldest).getByRole("button", { name: msg("applications-cv-name") })).toHaveAttribute("title", first.filename);
+    await userEvent.click(within(oldest).getByRole("button", { name: msg("applications-documents-history-letter") }));
+    const dialog = reader(letter)!;
+    expect(dialog).not.toBeNull();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: msg("applications-documents-history-title") })).toBeNull());
+    expect(api.documentFile).toHaveBeenCalledWith(101, letter.id, expect.any(AbortSignal));
+    expect(within(dialog).getByText(msg("applications-documents-sent"))).toBeInTheDocument();
+    expect(within(dialog).getByText(at("2026-11-10T09:00:00Z"))).toBeInTheDocument();
     // A copy that went is read only: no Mark as sent, no Replace, no bin.
     expect(within(dialog).queryByRole("button", { name: MARKS })).toBeNull();
     expect(within(dialog).queryByRole("button", { name: msg("applications-document-replace") })).toBeNull();
-    expect(within(dialog).queryByRole("button", { name: msg("applications-cv-discard-label") })).toBeNull();
-    await userEvent.click(within(dialog).getByRole("button", { name: msg("applications-cv-download") }));
-    expect(saved).toEqual([{ name: first.filename, href: "blob:the-file" }]);
+    expect(within(dialog).queryByRole("button", { name: msg("applications-letter-discard-label") })).toBeNull();
   });
 });
 
@@ -394,7 +424,8 @@ describe("the reader", () => {
     // The role read again: both went, and Undo holds the keyboard in Mark as sent's place.
     const went = submission(9, "2026-11-21T11:59:00Z", cv, letter);
     show({ drafts: [], submissions: [went] });
-    expect(within(reader(cv)!).getByText(msg("applications-cv-sent", { day: recordDay(went.sent_at, NOW) }))).toBeInTheDocument();
+    expect(within(reader(cv)!).getByText(msg("applications-documents-sent"))).toBeInTheDocument();
+    expect(within(reader(cv)!).getByText(recordMoment(went.sent_at, NOW))).toBeInTheDocument();
     expect(mark).toHaveTextContent(msg("applications-cv-mark-sent-undo"));
     expect(mark).toHaveFocus();
     expect(within(reader(cv)!).queryByRole("button", { name: msg("applications-cv-discard-label") })).toBeNull();
@@ -485,7 +516,7 @@ describe("the keyboard, and files let go elsewhere", () => {
     const tree = (shown: ApplicationDocuments) => (
       <ToastProvider>
         <DocumentsSection
-          jobId={101} documents={shown} preparing applied={false} now={NOW}
+          jobId={101} documents={shown} preparing applied={false} now={NOW} column={null}
           onKeep={onKeep} onSend={vi.fn(async () => true)} onTakeBack={vi.fn(async () => true)} onDiscard={onDiscard}
         />
       </ToastProvider>
@@ -561,7 +592,7 @@ describe("the keyboard, and files let go elsewhere", () => {
     elsewhere.focus();
     // A CV kept from another window later does not take the keyboard.
     show(drafted(cvDoc()));
-    await screen.findByText(msg("applications-cv-ready"));
+    await screen.findByTitle(msg("applications-cv-ready"));
     expect(elsewhere).toHaveFocus();
     elsewhere.remove();
   });

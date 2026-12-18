@@ -383,7 +383,7 @@ applications-crossing-dismiss = Dismiss
 applications-next-interview-none = No interview booked.
 # kind=label note="An all-day interview's day"
 applications-next-interview-all-day = { $date }, all day
-# kind=label note="A timed interview's day and time"
+# kind=label note="A day and a clock time: a timed interview's, and when a record in a history happened, in the history's first column. Dec 18, 4:10 PM"
 applications-next-interview-at = { $date }, { $time }
 # kind=label same-as=applications-interview-when-timed note="When an interview is, then its format"
 applications-next-interview-meta = { $when } · { $format }
@@ -555,13 +555,6 @@ applications-posting-due-day = { $offset ->
 applications-posting-history-title = Application history
 # kind=label note="A line in the application's history: an interview, by its round; $label is the round the person named"
 applications-posting-history-interview = { $label } interview
-# kind=label note="Date column of the history's last line, the application as it stands now"
-applications-posting-history-today = Today
-# kind=label note="The history's last line: the stage the application is in and how long it has been there"
-applications-posting-history-now = { $days ->
-        [one] { $stage } for 1 day
-       *[other] { $stage } for { $days } days
-    }
 
 ## The role page: its tabs, title and side column
 ## The workspace: the stage's fixed sections and the free notes page
@@ -747,12 +740,8 @@ applications-cv-open = Open the CV
 applications-cv-download = Download
 # kind=aria note="The round button on the CV page's corner, shown on hover: saves the file to the computer"
 applications-cv-download-label = Download the CV
-# kind=status note="Beside the CV page: the CV is the one to send with the application"
+# kind=status note="On a CV or letter page's mark, on hover, and in its reader's head: the file is the one to send with the next application"
 applications-cv-ready = Ready to send
-# kind=status note="Beside the CV page once the role moved to Applied; $day is the day, short"
-applications-cv-sent = Sent { $day }
-# kind=status note="Under Sent: the CV went with the application"
-applications-cv-sent-with = With your application
 # kind=button note="In a CV or letter reader's head once the role is applied to: the person says the role's drafts went with one application. It names what it records: $held is cv (only a CV draft is held), letter (only a letter) or both (a CV and a letter, which go together)"
 applications-documents-mark-sent = { $held ->
         [cv] Mark CV sent
@@ -809,8 +798,22 @@ applications-letter-discard-failed = Couldn't discard the cover letter. Try agai
 applications-document-replace = Replace
 # kind=button note="Under the copies sent with the latest application, once the role is applied to: brings back the empty pages, for a CV or letter to send next with a later application"
 applications-documents-new-version = New version
-# kind=label note="Over the list of applications sent before the latest one, each with its day and the files that went"
-applications-documents-earlier = Sent before
+# kind=label note="The row under the CV and letter pages when they are the copies sent with the latest application, before its day; also in a sent copy's reader head and on its page's mark"
+applications-documents-sent = Sent
+# kind=label note="The row under the CV and letter pages when they are drafts made after an application was sent, before that send's day"
+applications-documents-last-sent = Last sent
+# kind=heading note="Title of the popover the clock beside Sent or Last sent opens: each application sent with the files that went, and the drafts waiting, the newest first"
+applications-documents-history-title = Document history
+# kind=status note="A line in Document history: an application sent and the files that went with it. $held is cv, letter or both; $cv is applications-cv-name and $letter is applications-documents-history-letter, each a link that opens the file"
+applications-documents-history-sent = { $held ->
+        [cv] Sent { $cv }
+        [letter] Sent { $letter }
+       *[both] Sent { $cv } and { $letter }
+    }
+# kind=label note="The cover letter as named inside a Document history line, a link that opens it"
+applications-documents-history-letter = cover letter
+# kind=status note="A line in Document history: a CV or letter kept and not sent yet; $file is applications-cv-name or applications-letter-name, a link that opens it"
+applications-documents-history-ready = { $file } ready to send
 # kind=error note="A toast when marking the CV and letter sent failed"
 applications-documents-sent-failed = Couldn't mark them as sent. Try again.
 

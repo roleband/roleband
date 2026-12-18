@@ -1,17 +1,16 @@
 import { useState } from "react";
 import type { ApplicationCard, ApplicationDetail } from "../../api";
 import { recordDay } from "./recordDays";
+import { HistoryClock, type RecordLine } from "./RecordTimeline";
 import { STAGE_LABEL, type StageSlug } from "../../copy/vocabulary";
-import { Button, Content, Icon, Msg, Popover } from "../../ui";
+import { Button, Content, Msg } from "../../ui";
 import {
   applicationsFactDays,
   applicationsFactDaysValue,
   applicationsPostingDue,
   applicationsPostingEnded,
   applicationsPostingHistoryInterview,
-  applicationsPostingHistoryNow,
   applicationsPostingHistoryTitle,
-  applicationsPostingHistoryToday,
   applicationsPostingInterview,
   applicationsPostingNextStep,
   applicationsPostingRow,
@@ -23,7 +22,7 @@ import {
 } from "../../copy/gen/applications";
 import { dueText } from "./DueBadge";
 import { interviewWhen, isDated } from "./interviewWords";
-import { CLOSED_STAGES, daysInStage, daysToSay, dueState, isMoving, stepDue } from "./board";
+import { CLOSED_STAGES, daysInStage, dueState, isMoving, stepDue } from "./board";
 import { PRIORITY_LABEL, PRIORITY_STORED, priorityOf } from "./priority";
 import { PriorityMark, PriorityMenu } from "./PriorityMark";
 import { stageName } from "./StageLabel";
@@ -35,93 +34,29 @@ type History = Pick<ApplicationDetail, "stages_reached" | "interviews">;
 /** Stages an application ends in without the person taking the role. */
 const LOST: ReadonlySet<StageSlug> = new Set([...CLOSED_STAGES, "withdrawn", "declined"]);
 
-interface Line {
-  at: string;
-  when: string;
-  text: React.ReactNode;
-  tone?: string;
-}
-
-/** The history, oldest first: each stage on the day it was last entered, and
- *  every interview held so far. A moving application ends on today's line,
- *  how long it has stood in its stage; an ended one ends on its ending. */
-function historyLines(card: ApplicationCard, history: History, now: Date): Line[] {
-  const lines: Line[] = history.stages_reached.map(({ stage, at }) => ({
+/** The history: each stage at the moment it was last entered, and every
+ *  interview held so far, an all-day one by its day. How long the
+ *  application has stood in its stage is the row beside the clock, so the
+ *  history holds only what happened. */
+function historyLines(history: History, now: Date): RecordLine[] {
+  const lines: RecordLine[] = history.stages_reached.map(({ stage, at }) => ({
+    key: `stage-${stage}`,
     at,
-    when: recordDay(at, now),
     text: STAGE_LABEL[stage],
+    words: STAGE_LABEL[stage],
     tone: LOST.has(stage) ? "is-closed" : undefined,
   }));
   for (const interview of history.interviews) {
     if (!isDated(interview) || interview.outcome === "cancelled" || new Date(interview.scheduled_at) > now) continue;
     lines.push({
+      key: `interview-${interview.id}`,
       at: interview.scheduled_at,
-      when: recordDay(interview.scheduled_at, now),
+      allDay: interview.all_day,
       text: <Msg of={applicationsPostingHistoryInterview} elems={{ label: <Content text={interview.label} /> }} />,
-    });
-  }
-  lines.sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
-  const days = daysToSay(card, now);
-  if (isMoving(card) && days != null) {
-    lines.push({
-      at: now.toISOString(),
-      when: applicationsPostingHistoryToday(),
-      text: applicationsPostingHistoryNow({ stage: STAGE_LABEL[card.stage], days }),
+      words: applicationsPostingHistoryInterview({ label: interview.label }),
     });
   }
   return lines;
-}
-
-/** The timeline itself, a component so it is built only while the popover
- *  draws it. */
-function HistoryTimeline({ card, history, now, title }: {
-  card: ApplicationCard;
-  history: History;
-  now: Date;
-  title: string;
-}) {
-  return (
-    <ol className="timeline jd-history" aria-label={title}>
-      {historyLines(card, history, now).map((line, i) => (
-        <li className={`tl-item${line.tone ? ` ${line.tone}` : ""}`} key={i}>
-          <span className="tl-dot" />
-          <span className="tl-when">{line.when}</span>
-          <span>{line.text}</span>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-function HistoryButton({ card, history, now, column }: {
-  card: ApplicationCard;
-  history: History;
-  now: Date;
-  column: HTMLElement | null;
-}) {
-  const [open, setOpen] = useState(false);
-  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
-  const title = applicationsPostingHistoryTitle();
-  return (
-    <>
-      <Button
-        ref={setAnchor}
-        variant="icon"
-        size="sm"
-        aria-label={title}
-        title={title}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen((was) => !was)}
-      >
-        <Icon name="clock" size={14} />
-      </Button>
-      <Popover isOpen={open} onClose={() => setOpen(false)} anchor={anchor} within={column} label={title} className="app-overlay jd-history-popover">
-        <div className="jd-history-title">{title}</div>
-        <HistoryTimeline card={card} history={history} now={now} title={title} />
-      </Popover>
-    </>
-  );
 }
 
 /** The priority, set in place from its menu. */
@@ -190,7 +125,9 @@ export function PipelineSection({ card, history, now, column, workspace = false,
   const first = firstStepWords(card);
   const step = moving && !workspace && first ? first : null;
   const due = step ? stepDue(card) : null;
-  const historyButton = <HistoryButton card={card} history={history} now={now} column={column} />;
+  const historyButton = (
+    <HistoryClock title={applicationsPostingHistoryTitle()} column={column} now={now} lines={() => historyLines(history, now)} />
+  );
 
   return (
     <>
