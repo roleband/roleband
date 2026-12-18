@@ -15,12 +15,17 @@ export interface RecordLine {
   tone?: string;
 }
 
-/** The newest first; records at one moment keep the order they came in. */
-function newestFirst(lines: readonly RecordLine[]): RecordLine[] {
-  return lines
-    .map((line, index) => ({ line, index, time: new Date(line.at).getTime() }))
-    .sort((a, b) => b.time - a.time || a.index - b.index)
-    .map(({ line }) => line);
+/** A history's order: the newest first; records at one moment keep the
+ *  order they came in, and records with no moment follow every dated one, in
+ *  that order too. */
+export function newestFirst<T>(records: readonly T[], at: (record: T) => string | null): T[] {
+  return records
+    .map((record, index) => {
+      const moment = at(record);
+      return { record, index, time: moment == null ? -Infinity : new Date(moment).getTime() };
+    })
+    .sort((a, b) => (b.time === a.time ? a.index - b.index : b.time - a.time))
+    .map(({ record }) => record);
 }
 
 /**
@@ -32,7 +37,7 @@ function newestFirst(lines: readonly RecordLine[]): RecordLine[] {
 function RecordTimeline({ lines, label, now }: { lines: readonly RecordLine[]; label: string; now: Date }) {
   return (
     <ol className="timeline jd-history app-records" aria-label={label}>
-      {newestFirst(lines).map((line) => (
+      {newestFirst(lines, (line) => line.at).map((line) => (
         <li className={`tl-item${line.tone ? ` ${line.tone}` : ""}`} key={line.key}>
           <span className="tl-dot" />
           <time className="tl-when" dateTime={line.at}>{recordMoment(line.at, now, line.allDay)}</time>

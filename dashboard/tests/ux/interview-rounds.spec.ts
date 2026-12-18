@@ -6,7 +6,7 @@ import { expect, mockApi, mockGet, test, viewChoices, type Page } from "./fixtur
 
 /* A role's interview rounds are a sequence: each keeps its place whatever its
  * date, a round whose day is not known yet stands in its place and says so,
- * and each round to come is prepared for on its own (docs/decisions/0051).
+ * and the next round to come is prepared for on its own (docs/decisions/0051).
  * The API is a small store, so a re-read after a write shows the write. */
 
 const CARD: ApplicationCard = applicationCardFixture({
@@ -64,7 +64,7 @@ const tick = (page: Page, label: string, item: string) =>
     .getByRole("list", { name: msg("applications-round-prep", { label }) })
     .getByRole("button", { name: msg("applications-round-prep-tick", { item }) });
 
-test("three rounds, the middle with no day yet: each keeps its place, its own preparation, and its place when it gets a day", async ({ page, isMobile }) => {
+test("three rounds, the middle with no day yet: each keeps its place, the first prepares, and the middle keeps its place when it gets a day", async ({ page, isMobile }) => {
   test.skip(isMobile, "phones are not supported");
   await page.clock.setFixedTime(new Date(2026, 10, 4, 10, 0));
   // The final round was booked first and falls before the screen: it is still third.
@@ -82,13 +82,15 @@ test("three rounds, the middle with no day yet: each keeps its place, its own pr
   await expect(calendar("Screen")).toHaveCount(1);
   await expect(calendar("Technical"), "a round with no day has nothing for a calendar").toHaveCount(0);
 
-  // Prepared for the technical round only: the final's checklist stays as it was.
+  // The next round in the sequence is prepared for; the later ones are a line each.
   const item = msg("applications-prep-skill", { skill: "Python" });
-  await tick(page, "Technical", item).click();
-  await expect.poll(() => writes).toEqual([{ id: 32, body: { prepared: ["skill:python"] } }]);
+  const checklist = (label: string) => roundRow(page, label).getByRole("list", { name: msg("applications-round-prep", { label }) });
+  await expect(checklist("Technical")).toHaveCount(0);
+  await expect(checklist("Final")).toHaveCount(0);
+  await tick(page, "Screen", item).click();
+  await expect.poll(() => writes).toEqual([{ id: 31, body: { prepared: ["skill:python"] } }]);
   await page.reload();
-  await expect(tick(page, "Technical", item)).toHaveAttribute("aria-pressed", "true");
-  await expect(tick(page, "Final", item)).toHaveAttribute("aria-pressed", "false");
+  await expect(tick(page, "Screen", item)).toHaveAttribute("aria-pressed", "true");
 
   // The technical round gets its day, after the final's: it stays second.
   await roundRow(page, "Technical").getByRole("button", { name: msg("applications-interview-edit-label", { label: "Technical" }) }).click();
@@ -105,7 +107,6 @@ test("three rounds, the middle with no day yet: each keeps its place, its own pr
   await expect(names(page)).toHaveText(["Screen", "Technical", "Final"]);
   await expect(roundRow(page, "Technical").locator(".app-ws-round-when")).not.toHaveText(msg("applications-round-no-date"));
   await expect(calendar("Technical")).toHaveCount(1);
-  await expect(tick(page, "Technical", item), "the round keeps what it was prepared with").toHaveAttribute("aria-pressed", "true");
 });
 
 test("a role whose only round to come has no day shows that round on its card, with no day yet", async ({ page, isMobile }) => {

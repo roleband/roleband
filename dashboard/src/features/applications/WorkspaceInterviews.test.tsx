@@ -8,12 +8,14 @@ import type { PrepItem } from "./roundPrep";
 import { interviewWhen } from "./interviewWords";
 import { Interviews } from "./WorkspaceInterviews";
 
-/* A role's rounds in the Workspace: in the order they were added, whatever
- * their days; a round with no day yet says so in its place and has nothing
- * for a calendar; each round to come ticks its own preparation. */
+/* A role's rounds in the Workspace show what is to come: the next round in
+ * the sequence leads with its preparation, each later one is a line, and a
+ * round behind the person asks how it went until they say. Rounds with an
+ * outcome fold under one line and open as their history, the newest first. */
 
 const DAY = 86_400_000;
-const NOW = new Date("2026-11-21T12:00:00Z");
+// Local times, so a round's clock time reads the same in any test zone.
+const NOW = new Date(2026, 10, 21, 12, 0);
 const role = { job_id: 202, company: "stripe", title: "Principal Engineering Manager, Payments" };
 
 const round = (id: number, position: number, label: string, at: Date | null, over: Partial<ApplicationInterview> = {}): ApplicationInterview => ({
@@ -28,38 +30,82 @@ const PREP: PrepItem[] = [
   { key: "company", text: "Read up on Stripe", to: "/company/stripe" },
 ];
 
+/** A loop part way through: two rounds passed, one cancelled, the reschedule
+ *  next, then a system design round and a partner conversation with no day. */
+const SCREEN = round(1, 1, "Recruiter screen", new Date(2026, 10, 6, 17, 0), { outcome: "passed", notes: "Comp range shared; they move fast." });
+const MANAGER = round(2, 2, "Hiring manager", new Date(2026, 10, 13, 19, 0), { outcome: "passed", notes: "Talked about the migration project." });
+const CODING = round(3, 3, "Coding interview", new Date(2026, 10, 16, 16, 0), { outcome: "cancelled", notes: "Interviewer sick, to be rescheduled." });
+const RESCHEDULED = round(4, 4, "Coding interview (rescheduled)", new Date(2026, 10, 24, 17, 0), {
+  format: "video", link: "https://meet.example.com/abc-defg-hij",
+});
+const DESIGN = round(5, 5, "System design", new Date(2026, 10, 28, 15, 0), { format: "video" });
+const PARTNER = round(6, 6, "Partner conversation", null);
+const LOOP = [SCREEN, MANAGER, CODING, RESCHEDULED, DESIGN, PARTNER];
+
 function show(interviews: ApplicationInterview[], prep: PrepItem[] = PREP) {
   const onPrepared = vi.fn();
   const onEdit = vi.fn();
-  render(
+  const onOutcome = vi.fn();
+  const view = (rounds: ApplicationInterview[]) => (
     <MemoryRouter>
-      <Interviews interviews={interviews} role={role} now={NOW} prep={prep}
-                  onAdd={vi.fn()} onEdit={onEdit} onOutcome={vi.fn()} onPrepared={onPrepared} />
-    </MemoryRouter>,
+      <Interviews interviews={rounds} role={role} now={NOW} prep={prep}
+                  onAdd={vi.fn()} onEdit={onEdit} onOutcome={onOutcome} onPrepared={onPrepared} />
+    </MemoryRouter>
   );
-  return { onPrepared, onEdit };
+  const { rerender } = render(view(interviews));
+  return { onPrepared, onEdit, onOutcome, rerender: (rounds: ApplicationInterview[]) => rerender(view(rounds)) };
 }
 
+/** The rounds above the fold, by name, in the order shown. */
+const shownRounds = () =>
+  [...document.querySelectorAll<HTMLElement>("ol.app-ws-rounds > li")].map((li) => li.querySelector(".app-ws-round-name")!.textContent);
 const roundRow = (label: string) => screen.getByText(label).closest<HTMLElement>(".app-ws-round")!;
 const checklist = (label: string) => within(roundRow(label)).queryByRole("list", { name: msg("applications-round-prep", { label }) });
 const tick = (label: string, item: string) =>
   within(checklist(label)!).getByRole("button", { name: msg("applications-round-prep-tick", { item }) });
+const fold = (count: number) => screen.queryByRole("button", { name: msg("applications-ws-interviews-past", { count }) });
+/** The opened history's rows, in the order shown. */
+const pastRows = () => [...document.querySelectorAll<HTMLElement>("ol.app-ws-past > li")];
+const pastNames = () => pastRows().map((li) => li.querySelector(".app-ws-past-name")!.textContent);
+const momentOf = (label: string) =>
+  pastRows().find((li) => li.querySelector(".app-ws-past-name")!.textContent === label)!.querySelector(".app-ws-past-when")!.textContent!;
 
-describe("a role's rounds", () => {
-  it("stand in the order they were added, the middle one with no day yet, whatever the others' days", () => {
-    // The final round is booked before the screen: it stays third.
+describe("what is to come", () => {
+  it("leads with the next round and its preparation; each later round is one line with its day and no checklist", () => {
+    show(LOOP);
+
+    expect(shownRounds()).toEqual(["Coding interview (rescheduled)", "System design", "Partner conversation"]);
+    const next = roundRow("Coding interview (rescheduled)");
+    expect(checklist("Coding interview (rescheduled)")).not.toBeNull();
+    expect(within(next).getByRole("button", { name: msg("applications-ws-round-prepare") })).toBeInTheDocument();
+    expect(within(next).getByRole("link", { name: msg("applications-next-interview-join-label", { label: "Coding interview (rescheduled)" }) }))
+      .toHaveAttribute("href", "https://meet.example.com/abc-defg-hij");
+    expect(within(next).getByRole("button", { name: msg("applications-interview-calendar-label", { label: "Coding interview (rescheduled)" }) }))
+      .toBeInTheDocument();
+    expect(next.querySelector(".app-ws-round-when")!.textContent).toBe(
+      msg("applications-next-interview-meta", { when: interviewWhen(RESCHEDULED, NOW), format: msg("applications-interview-format-video") }),
+    );
+
+    for (const later of ["System design", "Partner conversation"]) {
+      expect(checklist(later), `${later} shows no preparation`).toBeNull();
+      expect(within(roundRow(later)).queryByRole("button", { name: msg("applications-ws-round-prepare") })).toBeNull();
+    }
+    expect(roundRow("System design").querySelector(".app-ws-round-when")!.textContent).toBe(
+      msg("applications-next-interview-meta", { when: interviewWhen(DESIGN, NOW), format: msg("applications-interview-format-video") }),
+    );
+    expect(within(roundRow("Partner conversation")).getByText(msg("applications-round-no-date"))).toBeInTheDocument();
+  });
+
+  it("follows the sequence the person built, not the dates: a round added later but booked sooner stays behind", () => {
     show([
       round(3, 3, "Final", new Date(NOW.getTime() + DAY)),
       round(1, 1, "Screen", new Date(NOW.getTime() + 4 * DAY)),
       round(2, 2, "Technical", null),
     ]);
 
-    const listed = [...document.querySelectorAll<HTMLElement>("ol.app-ws-rounds > li")];
-    expect(listed.map((li) => li.querySelector(".app-ws-round-name")!.textContent)).toEqual(["Screen", "Technical", "Final"]);
-    expect(listed.map((li) => li.querySelector(".app-ws-round-place")!.textContent)).toEqual([
-      msg("applications-round-place", { place: 1 }), msg("applications-round-place", { place: 2 }), msg("applications-round-place", { place: 3 }),
-    ]);
-    expect(within(roundRow("Technical")).getByText(msg("applications-round-no-date"))).toBeInTheDocument();
+    expect(shownRounds()).toEqual(["Screen", "Technical", "Final"]);
+    expect(checklist("Screen")).not.toBeNull();
+    expect(checklist("Final")).toBeNull();
   });
 
   it("offers no calendar file for a round with no day yet, and asks it nothing about how it went", () => {
@@ -71,21 +117,142 @@ describe("a role's rounds", () => {
     expect(calendar("Technical")).toBeNull();
     expect(within(roundRow("Technical")).queryByRole("button", { name: msg("applications-ws-ask-outcome") })).toBeNull();
   });
+
+  it("names no round by its place in the sequence", () => {
+    show(LOOP);
+    expect(document.body.textContent).not.toMatch(/Round \d/);
+  });
+});
+
+describe("a round that is over", () => {
+  it("asks how it went above the fold until the person says, then folds away with the others", async () => {
+    const asking = { ...CODING, outcome: null };
+    const { onOutcome, rerender } = show([SCREEN, MANAGER, asking, RESCHEDULED]);
+
+    expect(shownRounds()).toEqual(["Coding interview", "Coding interview (rescheduled)"]);
+    const ask = within(roundRow("Coding interview")).getByRole("button", { name: msg("applications-ws-ask-outcome") });
+    expect(checklist("Coding interview"), "a round behind the person is not prepared for again").toBeNull();
+    expect(fold(2)).toBeInTheDocument();
+
+    await userEvent.click(ask);
+    const outcomes = await screen.findByRole("dialog", { name: msg("applications-upnext-outcome-label", { label: "Coding interview" }) });
+    await userEvent.click(within(outcomes).getByRole("button", { name: msg("applications-interview-outcome-cancelled") }));
+    expect(onOutcome).toHaveBeenCalledWith(asking, "cancelled");
+
+    rerender([SCREEN, MANAGER, CODING, RESCHEDULED]);
+    expect(shownRounds()).toEqual(["Coding interview (rescheduled)"]);
+    expect(screen.queryByRole("button", { name: msg("applications-ws-ask-outcome") })).toBeNull();
+    expect(fold(2)).toBeNull();
+    expect(fold(3)).toBeInTheDocument();
+  });
+
+  it("with an outcome, is not in the block until the fold opens, and the fold closes again", async () => {
+    show(LOOP);
+
+    for (const name of ["Recruiter screen", "Hiring manager", "Coding interview"]) {
+      expect(screen.queryByText(name), `${name} is folded away`).toBeNull();
+    }
+    expect(screen.queryByText("Talked about the migration project.")).toBeNull();
+    const line = fold(3)!;
+    expect(line).toHaveAttribute("aria-expanded", "false");
+
+    await userEvent.click(line);
+    expect(line).toHaveAttribute("aria-expanded", "true");
+    expect(pastNames()).toEqual(["Coding interview", "Hiring manager", "Recruiter screen"]);
+    expect(screen.getByText("Talked about the migration project.")).toBeInTheDocument();
+
+    await userEvent.click(line);
+    expect(screen.queryByText("Hiring manager")).toBeNull();
+  });
+
+  it("opens newest first, whatever order the rounds were added in; two at one moment keep the sequence", async () => {
+    const sameHour = round(7, 7, "Team lunch", new Date(2026, 10, 13, 19, 0), { outcome: "passed" });
+    // Added after the screen but held before it.
+    const early = round(8, 8, "Intro call", new Date(2026, 10, 2, 9, 30), { outcome: "passed" });
+    show([early, SCREEN, sameHour, MANAGER, CODING].map((one, index) => ({ ...one, position: index + 1 })));
+
+    await userEvent.click(fold(5)!);
+    expect(pastNames()).toEqual(["Coding interview", "Team lunch", "Hiring manager", "Recruiter screen", "Intro call"]);
+  });
+
+  it("says each round's day and clock time, an all-day round's day and all day, and the year of a round from another year", async () => {
+    const onsite = round(7, 7, "Onsite loop", new Date(2026, 10, 18), { outcome: "passed", all_day: true });
+    const lastYear = round(8, 8, "Hiring-manager-conversation-with-avery-long-unspaced-title", new Date(2025, 10, 28, 10, 0), { outcome: "not_passed" });
+    show([lastYear, SCREEN, MANAGER, CODING, onsite]);
+
+    await userEvent.click(fold(5)!);
+    const allDay = msg("applications-next-interview-all-day", { date: "" });
+    expect(momentOf("Hiring manager")).toMatch(/\b13\b.*7:00/);
+    expect(momentOf("Coding interview")).toMatch(/\b16\b.*4:00/);
+    expect(momentOf("Recruiter screen")).toMatch(/\b6\b.*5:00/);
+    for (const timed of ["Hiring manager", "Coding interview", "Recruiter screen"]) {
+      expect(momentOf(timed)).not.toContain(allDay);
+      expect(momentOf(timed), "this year's days carry no year").not.toContain("2026");
+    }
+    expect(momentOf("Onsite loop")).toMatch(/\b18\b/);
+    expect(momentOf("Onsite loop")).toContain(allDay);
+    expect(momentOf("Onsite loop")).not.toMatch(/\d:\d\d/);
+    expect(momentOf("Hiring-manager-conversation-with-avery-long-unspaced-title")).toMatch(/2025.*10:00/);
+  });
+
+  it("shows its outcome as a mark that says it to assistive technology, with no outcome word on the page", async () => {
+    const failed = round(7, 7, "Panel", new Date(2026, 10, 19, 11, 0), { outcome: "not_passed" });
+    show([SCREEN, MANAGER, CODING, failed, RESCHEDULED]);
+
+    await userEvent.click(fold(4)!);
+    const marks = (outcome: string) => screen.getAllByRole("img", { name: outcome });
+    const passed = msg("applications-interview-outcome-passed");
+    const notPassed = msg("applications-interview-outcome-not-passed");
+    const cancelled = msg("applications-interview-outcome-cancelled");
+    expect(marks(passed)).toHaveLength(2);
+    expect(marks(notPassed)).toHaveLength(1);
+    expect(marks(cancelled)).toHaveLength(1);
+    // Each mark heads its own round's row.
+    const row = (label: string) => pastRows().find((li) => li.textContent!.includes(label))!;
+    expect(within(row("Panel")).getByRole("img")).toHaveAccessibleName(notPassed);
+    expect(within(row("Coding interview")).getByRole("img")).toHaveAttribute("title", cancelled);
+    for (const word of [passed, notPassed, cancelled]) {
+      expect(screen.queryByText(word), `"${word}" is not written out`).toBeNull();
+    }
+  });
+
+  it("opens its edit from its row in the fold", async () => {
+    const { onEdit } = show(LOOP);
+
+    await userEvent.click(fold(3)!);
+    await userEvent.click(screen.getByRole("button", { name: msg("applications-interview-edit-label", { label: "Hiring manager" }) }));
+    expect(onEdit).toHaveBeenCalledWith(MANAGER);
+  });
+
+  it("is not folded at all on a first round with nothing behind it", () => {
+    show([round(1, 1, "Recruiter screen", new Date(2026, 10, 23, 17, 0))]);
+
+    expect(shownRounds()).toEqual(["Recruiter screen"]);
+    expect(document.querySelector(".app-ws-done")).toBeNull();
+    expect(screen.getByRole("button", { name: msg("applications-interview-add") })).toBeInTheDocument();
+  });
+
+  it("leaves only the add line and the fold when nothing is to come", () => {
+    show([SCREEN, MANAGER, CODING, { ...RESCHEDULED, outcome: "passed" }]);
+
+    expect(document.querySelector("ol.app-ws-rounds")).toBeNull();
+    expect(screen.getByRole("button", { name: msg("applications-interview-add") })).toBeInTheDocument();
+    expect(fold(4)).toBeInTheDocument();
+  });
 });
 
 describe("a round's preparation", () => {
-  it("is a checklist on each round to come, ticked for that round alone", () => {
+  it("is the next round's checklist, ticked for that round", () => {
     show([
       round(1, 1, "Screen", new Date(NOW.getTime() - 2 * DAY), { outcome: "passed", prepared: ["pay"] }),
       round(2, 2, "Technical", null, { prepared: ["skill:python"] }),
       round(3, 3, "Final", new Date(NOW.getTime() + 5 * DAY)),
     ]);
 
-    expect(checklist("Screen"), "a round behind the person is not prepared for again").toBeNull();
     expect(tick("Technical", "Your work with Python")).toHaveAttribute("aria-pressed", "true");
     expect(tick("Technical", "Comp band: $180K–$240K")).toHaveAttribute("aria-pressed", "false");
-    expect(tick("Final", "Your work with Python")).toHaveAttribute("aria-pressed", "false");
-    expect(within(checklist("Final")!).getByRole("link", { name: "Read up on Stripe" })).toHaveAttribute("href", "/company/stripe");
+    expect(within(checklist("Technical")!).getByRole("link", { name: "Read up on Stripe" })).toHaveAttribute("href", "/company/stripe");
+    expect(checklist("Final")).toBeNull();
   });
 
   it("adds a ticked item to what the round holds and takes an unticked one away, keeping the rest", async () => {

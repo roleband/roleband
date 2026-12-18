@@ -235,7 +235,7 @@ applications-interview-delete-failed = No se pudo eliminar la entrevista. Intén
 
 applications-interview-delete-confirm = ¿Eliminar esta entrevista?
 applications-round-no-date = Aún sin día
-applications-round-place = Ronda { $place }
+applications-ws-interviews-past = Anteriores: { $count }
 applications-round-prep = Preparación de { $label }
 applications-round-prep-tick = Preparado: { $item }
 applications-prep-skill = Tu trabajo con { $skill }
