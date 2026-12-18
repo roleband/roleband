@@ -517,10 +517,6 @@ applications-posting-history-title = 求职进展历史
 
 applications-posting-history-interview = { $label }面试
 
-applications-posting-history-today = 今天
-
-applications-posting-history-now = { $stage }，{ $days } 天
-
 
 
 
@@ -627,8 +623,6 @@ applications-cv-open = 打开简历
 applications-cv-download = 下载
 applications-cv-download-label = 下载简历
 applications-cv-ready = 可以发送
-applications-cv-sent = { $day }已发送
-applications-cv-sent-with = 已随申请发出
 applications-documents-mark-sent = { $held ->
         [cv] 标记简历已发送
         [letter] 标记求职信已发送
@@ -659,7 +653,16 @@ applications-letter-add-failed = 无法添加求职信。请重试。
 applications-letter-discard-failed = 无法丢弃求职信。请重试。
 applications-document-replace = 替换
 applications-documents-new-version = 新版本
-applications-documents-earlier = 之前发送的
+applications-documents-sent = 已发送
+applications-documents-last-sent = 上次发送
+applications-documents-history-title = 材料历史
+applications-documents-history-sent = { $held ->
+        [cv] 已发送{ $cv }
+        [letter] 已发送{ $letter }
+       *[both] 已发送{ $cv }和{ $letter }
+    }
+applications-documents-history-letter = 求职信
+applications-documents-history-ready = 待发送：{ $file }
 applications-documents-sent-failed = 无法将它们标记为已发送。请重试。
 
 applications-week-loading = 正在加载本周…

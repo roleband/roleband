@@ -211,6 +211,7 @@ export function usePostingPipeline(
             preparing={PREPARING.has(card.stage)}
             applied={APPLIED.has(card.stage)}
             now={now}
+            column={column}
             onKeep={actions.keepDocument}
             onSend={actions.sendDrafts}
             onTakeBack={actions.takeBack}

@@ -10,6 +10,7 @@ import { applicationCardFixture, applicationDetailFixture, jobDetailFixture } fr
 import { msg } from "../../test/msg";
 import { interviewWhen } from "./interviewWords";
 import { recordDay } from "./recordDays";
+import { time } from "../../copy/format";
 import type { RoleTab } from "./roleLink";
 import { usePostingPipeline } from "./usePostingPipeline";
 
@@ -313,7 +314,7 @@ describe("a posting on the board", () => {
     expect(row(msg("applications-posting-next-step"))).toHaveTextContent("Email the recruiter");
   });
 
-  it("opens the application's history from its days: each stage, the interviews held, then today", async () => {
+  it("opens the application's history from its days: each stage and each interview held, the newest first, each at its day and time", async () => {
     detail = applicationDetailFixture({
       application: applicationCardFixture({ pursuit_id: 10, stage: "applied", stage_since: daysAgo(12) }),
       stages_reached: [{ stage: "saved", at: daysAgo(15) }, { stage: "applied", at: daysAgo(12) }],
@@ -321,6 +322,7 @@ describe("a posting on the board", () => {
         { id: 3, position: 3, calendar_uid: "interview-3@roleband", label: "Hiring manager", scheduled_at: tomorrowNoon(), all_day: false, format: null, link: null, outcome: null, notes: null, prepared: [], created_at: daysAgo(1), updated_at: daysAgo(1) },
         { id: 2, position: 2, calendar_uid: "interview-2@roleband", label: "Team lunch", scheduled_at: daysAgo(6), all_day: false, format: null, link: null, outcome: "cancelled", notes: null, prepared: [], created_at: daysAgo(8), updated_at: daysAgo(6) },
         { id: 1, position: 1, calendar_uid: "interview-1@roleband", label: "Recruiter screen", scheduled_at: daysAgo(5), all_day: false, format: "phone", link: null, outcome: "passed", notes: null, prepared: [], created_at: daysAgo(10), updated_at: daysAgo(5) },
+        { id: 4, position: 4, calendar_uid: "interview-4@roleband", label: "Take-home", scheduled_at: daysAgo(3), all_day: true, format: null, link: null, outcome: null, notes: null, prepared: [], created_at: daysAgo(4), updated_at: daysAgo(3) },
       ],
     });
     renderPosting(posting({ is_favorite: true, pursuit: pursuit("applied") }));
@@ -331,14 +333,20 @@ describe("a posting on the board", () => {
     expect(clock).toHaveAttribute("title", msg("applications-posting-history-title"));
     await userEvent.click(clock);
     const history = await screen.findByRole("dialog", { name: msg("applications-posting-history-title") });
-    const lines = within(history).getAllByRole("listitem").map((line) => line.textContent);
-    expect(lines).toHaveLength(4);
-    expect(lines[0]).toMatch(/Considering$/);
-    expect(lines[1]).toMatch(/Applied$/);
-    expect(lines[2], "a held interview, by its round").toMatch(/Recruiter screen interview$/);
-    expect(lines[3]).toBe(`${msg("applications-posting-history-today")}${msg("applications-posting-history-now", { stage: "Applied", days: 12 })}`);
-    expect(lines.join(" "), "an interview still to come is the Interview row's, and a cancelled one never happened")
-      .not.toMatch(/Hiring manager|Team lunch/);
+    const lines = within(history).getAllByRole("listitem");
+    const moment = (at: string) => msg("applications-next-interview-at", { date: recordDay(at, NOW), time: time(at) });
+    expect(lines.map((line) => line.textContent)).toEqual([
+      `${msg("applications-next-interview-all-day", { date: recordDay(daysAgo(3), NOW) })}Take-home interview`,
+      `${moment(daysAgo(5))}Recruiter screen interview`,
+      `${moment(daysAgo(12))}Applied`,
+      `${moment(daysAgo(15))}Considering`,
+    ]);
+    // Each moment is a machine-readable time, the record's own instant.
+    expect(lines[1].querySelector("time")).toHaveAttribute("datetime", daysAgo(5));
+    expect(within(history).queryByText(/Hiring manager|Team lunch/), "an interview still to come is the Interview row's, and a cancelled one never happened")
+      .toBeNull();
+    // How long it has stood in its stage is the row beside the clock, not a line of the history.
+    expect(within(history).queryByText(msg("applications-fact-days-value", { days: 12 }), { exact: false })).toBeNull();
   });
 
   it("asks for the interview before a move into Interviewing, and moves nothing on Cancel", async () => {
@@ -459,9 +467,10 @@ describe("a posting on the board", () => {
     await userEvent.click(within(when).getByRole("button", { name: msg("applications-posting-history-title") }));
     const history = await screen.findByRole("dialog", { name: msg("applications-posting-history-title") });
     const lines = within(history).getAllByRole("listitem");
-    expect(lines.map((line) => line.textContent), "the ending is the last line: no today line").toHaveLength(2);
-    expect(lines[1]).toHaveTextContent(/Rejected$/);
-    expect(lines[1]).toHaveClass("is-closed");
+    expect(lines.map((line) => line.textContent), "the ending leads, the newest record: no today line").toHaveLength(2);
+    expect(lines[0]).toHaveTextContent(/Rejected$/);
+    expect(lines[0]).toHaveClass("is-closed");
+    expect(lines[1]).toHaveTextContent(/Applied$/);
     expect(screen.getByText("View posting")).toBeInTheDocument();
   });
 
@@ -618,7 +627,9 @@ describe("the role's CV and cover letter", () => {
   const none = { drafts: [], submissions: [] };
   const emptyPage = () => within(column()).queryByRole("button", { name: msg("applications-cv-empty") });
   const choose = async (file: File) => userEvent.upload(column().querySelector<HTMLInputElement>('input[type="file"]')!, file);
-  const sentLine = () => within(column()).queryByText(msg("applications-cv-sent", { day: recordDay(sent.submissions[0].sent_at, NOW) }));
+  // A sent copy's page says so on its mark, and the row under the pages says when it went.
+  const sentLine = () => within(column()).queryByTitle(msg("applications-documents-sent"))
+    && within(column()).queryByText(recordDay(sent.submissions[0].sent_at, NOW));
 
   beforeEach(() => {
     vi.mocked(api.keepDocument).mockImplementation(async () => {
@@ -637,7 +648,7 @@ describe("the role's CV and cover letter", () => {
     await waitFor(() => expect(api.keepDocument).toHaveBeenCalledWith(101, {
       kind: "cv", filename: "cv.pdf", content_base64: btoa("my CV"), replaces: null,
     }));
-    expect(await within(column()).findByText(msg("applications-cv-ready"))).toBeInTheDocument();
+    expect(await within(column()).findByTitle(msg("applications-cv-ready"))).toBeInTheDocument();
     expect(emptyPage()).toBeNull();
   });
 
@@ -674,18 +685,18 @@ describe("the role's CV and cover letter", () => {
       return { documents: drafted };
     });
     renderPosting(posting({ is_favorite: true, pursuit: pursuit("applied") }), "workspace");
-    expect(await within(column()).findByText(msg("applications-cv-ready"))).toBeInTheDocument();
+    expect(await within(column()).findByTitle(msg("applications-cv-ready"))).toBeInTheDocument();
 
     await userEvent.click(within(column()).getByRole("button", { name: msg("applications-cv-open") }));
     const reader = await screen.findByRole("dialog", { name: kept.filename });
     await userEvent.click(within(reader).getByRole("button", { name: msg("applications-documents-mark-sent", { held: "cv" }) }));
     expect(api.sendDrafts).toHaveBeenCalledWith(101);
     await waitFor(() => expect(sentLine()).not.toBeNull());
-    expect(within(column()).queryByText(msg("applications-cv-ready"))).toBeNull();
+    expect(within(column()).queryByTitle(msg("applications-cv-ready"))).toBeNull();
 
     await userEvent.click(within(reader).getByRole("button", { name: msg("applications-cv-mark-sent-undo") }));
     expect(api.takeBack).toHaveBeenLastCalledWith(101, 9);
-    expect(await within(column()).findByText(msg("applications-cv-ready"))).toBeInTheDocument();
+    expect(await within(column()).findByTitle(msg("applications-cv-ready"))).toBeInTheDocument();
   });
 
   it("says a mark that failed, and the CV still reads ready to send", async () => {
@@ -697,7 +708,7 @@ describe("the role's CV and cover letter", () => {
     const reader = await screen.findByRole("dialog", { name: kept.filename });
     await userEvent.click(within(reader).getByRole("button", { name: msg("applications-documents-mark-sent", { held: "cv" }) }));
     expect(await screen.findByText(msg("applications-documents-sent-failed"))).toBeInTheDocument();
-    expect(within(column()).getByText(msg("applications-cv-ready"))).toBeInTheDocument();
+    expect(within(column()).getByTitle(msg("applications-cv-ready"))).toBeInTheDocument();
     expect(within(reader).getByRole("button", { name: msg("applications-documents-mark-sent", { held: "cv" }) })).toBeInTheDocument();
   });
 
@@ -733,7 +744,7 @@ describe("the role's CV and cover letter", () => {
     const reads = vi.mocked(api.application).mock.calls.length;
 
     await choose(new File(["my CV"], "cv.pdf", { type: "application/pdf" }));
-    expect(await within(column()).findByText(msg("applications-cv-ready"))).toBeInTheDocument();
+    expect(await within(column()).findByTitle(msg("applications-cv-ready"))).toBeInTheDocument();
     expect(emptyPage()).toBeNull();
 
     await userEvent.click(within(column()).getByRole("button", { name: msg("applications-cv-open") }));
@@ -741,7 +752,7 @@ describe("the role's CV and cover letter", () => {
     await userEvent.click(within(reader).getByRole("button", { name: msg("applications-documents-mark-sent", { held: "cv" }) }));
     await waitFor(() => expect(sentLine()).not.toBeNull());
     await userEvent.click(within(reader).getByRole("button", { name: msg("applications-cv-mark-sent-undo") }));
-    expect(await within(column()).findByText(msg("applications-cv-ready"))).toBeInTheDocument();
+    expect(await within(column()).findByTitle(msg("applications-cv-ready"))).toBeInTheDocument();
 
     await userEvent.click(within(reader).getByRole("button", { name: msg("applications-cv-discard-label") }));
     await userEvent.click(screen.getByRole("button", { name: msg("applications-cv-discard") }));
@@ -767,7 +778,7 @@ describe("the role's CV and cover letter", () => {
     await choose(new File(["my CV"], "cv.pdf", { type: "application/pdf" }));
     expect(await screen.findByText(msg("error-document-held"))).toBeInTheDocument();
     expect(emptyPage()).not.toBeNull();
-    expect(within(column()).queryByText(msg("applications-cv-ready"))).toBeNull();
+    expect(within(column()).queryByTitle(msg("applications-cv-ready"))).toBeNull();
   });
 });
 

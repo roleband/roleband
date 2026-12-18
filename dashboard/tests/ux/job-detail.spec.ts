@@ -558,9 +558,16 @@ test("an applied role names its stage in the bar, and its days and what is due i
   expect(mark.x - (days.x + days.width), "and beside it").toBeLessThanOrEqual(12);
   await clock.click();
   const history = page.getByRole("dialog", { name: msg("applications-posting-history-title") });
-  await expect(history.getByRole("listitem").last()).toHaveText(
-    `${msg("applications-posting-history-today")}${msg("applications-posting-history-now", { stage: "Applied", days: 12 })}`,
-  );
+  // The newest record leads, at its day and time; how long it has stood there is the row's, not a line.
+  const records = history.getByRole("listitem");
+  await expect(records).toHaveCount(2);
+  await expect(records.first()).toHaveText(/Applied$/);
+  // The fixture's Applied day may fall in another year than the clock's, which the moment then names.
+  await expect(records.first().locator("time")).toHaveText(/^\w{3} \d{1,2}, (\d{4}, )?\d{1,2}:\d{2}\s?[AP]M$/);
+  // Opened straight on the posting, before anything loads the Workspace, the records still stand in their columns.
+  await expect(records.first()).toHaveCSS("display", "grid");
+  await expect(records.first().locator("time")).toHaveCSS("white-space", "nowrap");
+  await expect(history.getByText(twelveDays)).toHaveCount(0);
   await expectOnTop(history.getByText(msg("applications-posting-history-title")), "the application history");
 });
 
@@ -1257,7 +1264,7 @@ test("the Tailor your CV step opens the hand-off at the step, and the CV under P
 
   // A CV chosen from the empty page is kept, ready to send, and ticks the step.
   await column.locator('[data-kind="cv"] input[type="file"]').setInputFiles({ name: NAME, mimeType: "application/pdf", buffer: Buffer.from(PDF) });
-  await expect(column.getByText(msg("applications-cv-ready"))).toBeVisible();
+  await expect(column.getByTitle(msg("applications-cv-ready"))).toBeVisible();
   expect(sent).toEqual([{ kind: "cv", filename: NAME, content_base64: Buffer.from(PDF).toString("base64"), replaces: null }]);
   await expect(add).toHaveCount(0);
   await expect(step, "keeping a CV ticks the step").toHaveCount(0);
@@ -1347,7 +1354,7 @@ test("a CV added after applying reads ready to send until the person marks it se
   const add = column.getByRole("button", { name: msg("applications-cv-empty") });
   await expect(add, "the empty page still takes a CV after applying").toContainText(msg("applications-cv-empty"));
   await column.locator('[data-kind="cv"] input[type="file"]').setInputFiles({ name: NAME, mimeType: "application/pdf", buffer: Buffer.from(PDF) });
-  await expect(column.getByText(msg("applications-cv-ready")), "kept after applying, it is not said to have gone").toBeVisible();
+  await expect(column.getByTitle(msg("applications-cv-ready")), "kept after applying, it is not said to have gone").toBeVisible();
   expect(marks).toEqual([]);
 
   await column.getByRole("button", { name: msg("applications-cv-open") }).click();
@@ -1366,8 +1373,8 @@ test("a CV added after applying reads ready to send until the person marks it se
   }
 
   await mark.click();
-  await expect(reader.getByText(msg("applications-cv-sent-with"))).toBeVisible();
-  await expect(column.getByText(msg("applications-cv-sent-with"))).toBeVisible();
+  await expect(reader.getByText(msg("applications-documents-sent"), { exact: true })).toBeVisible();
+  await expect(column.locator(".app-docs-facts dt")).toHaveText(msg("applications-documents-sent"));
   const undo = reader.getByRole("button", { name: msg("applications-cv-mark-sent-undo") });
   await expect(undo).toBeFocused();
   await page.keyboard.press("Enter");
@@ -1435,11 +1442,19 @@ test("marking the CV sent and taking it back each show in Activity, by the file'
 /* An application sent twice keeps both versions. The pages show the CV and
    letter of the latest send, marked sent; New version brings back the empty
    pages, a draft is replaced from its reader, and Mark as sent freezes the new
-   CV while the first send's CV and letter stay under Sent before, each opening
-   the file that went. */
+   CV, while every send stays in Document history, the newest first, each
+   record on one row and each file's name opening the file that went. */
 test("an application sent twice keeps the CV and letter of each send, and a replaced draft never touches what went", async ({ page }) => {
   type Doc = { id: number; kind: "cv" | "letter"; filename: string; media_type: string; size_bytes: number; attached_at: string };
   const at = (days: number) => new Date(Date.now() - days * DAY).toISOString();
+  // Two years back on a two-digit day at a two-digit evening hour, in the
+  // browser's own zone: the widest moment, which leaves the words least room.
+  const longestMoment = () => {
+    const day = new Date();
+    day.setFullYear(day.getFullYear() - 2, 11, 18);
+    day.setHours(22, 30, 0, 0);
+    return day.toISOString();
+  };
   const doc = (id: number, kind: Doc["kind"], filename: string): Doc => ({
     id, kind, filename, media_type: kind === "cv" ? "application/pdf" : "text/plain", size_bytes: 64, attached_at: at(9),
   });
@@ -1448,7 +1463,11 @@ test("an application sent twice keeps the CV and letter of each send, and a repl
     2: "Dear Apple, the first letter.",
   };
   let drafts: Doc[] = [];
-  const submissions = [{ id: 9, sent_at: at(8), documents: [doc(1, "cv", "Ana CV, March.pdf"), doc(2, "letter", "Letter, March.txt")] }];
+  const submissions = [
+    { id: 9, sent_at: at(8), documents: [doc(1, "cv", "Ana CV, March.pdf"), doc(2, "letter", "Letter, March.txt")] },
+    // A send from an earlier year: its moment is the longest a record says.
+    { id: 4, sent_at: longestMoment(), documents: [doc(3, "cv", "Ana CV, last year.pdf"), doc(4, "letter", "Letter, last year.txt")] },
+  ];
   const documents = () => ({ drafts, submissions });
   const kept: unknown[] = [];
   let nextId = 7;
@@ -1486,7 +1505,7 @@ test("an application sent twice keeps the CV and letter of each send, and a repl
   // The first send's CV and letter are the pages, marked sent, with no empty page.
   const sentMarks = column.locator(".ui-file-mark[data-mark='sent']");
   await expect(sentMarks).toHaveCount(2);
-  await expect(column.getByText(msg("applications-cv-sent-with"))).toHaveCount(2);
+  await expect(column.locator(".app-docs-facts dt")).toHaveText(msg("applications-documents-sent"));
   await expect(column.getByRole("button", { name: msg("applications-cv-empty") })).toHaveCount(0);
 
   // New version brings the empty pages back, the keyboard on the CV's.
@@ -1500,7 +1519,8 @@ test("an application sent twice keeps the CV and letter of each send, and a repl
   await (await chooser).setFiles({
     name: "Ana CV, May.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n% May CV\n%%EOF\n"),
   });
-  await expect(column.getByText(msg("applications-cv-ready"))).toBeVisible();
+  await expect(column.getByTitle(msg("applications-cv-ready"))).toBeVisible();
+  await expect(column.locator(".app-docs-facts dt"), "the pages are the next send's").toHaveText(msg("applications-documents-last-sent"));
 
   // The draft is replaced from its reader; what went the first time is untouched.
   await column.getByRole("button", { name: msg("applications-cv-open") }).click();
@@ -1521,21 +1541,54 @@ test("an application sent twice keeps the CV and letter of each send, and a repl
   await page.keyboard.press("Escape");
   await expect(juneReader).toHaveCount(0);
   await expect(sentMarks).toHaveCount(1);
-  await expect(column.getByText(msg("applications-cv-sent-with"))).toBeVisible();
+  await expect(column.locator(".app-docs-facts dt")).toHaveText(msg("applications-documents-sent"));
   await expect(column.getByRole("button", { name: msg("applications-letter-open") }), "the June send went with no letter").toHaveCount(0);
 
-  // The first send's CV and letter stay under Sent before, each opening what went.
-  const earlier = column.locator(".app-docs-earlier");
-  await expect(earlier).toContainText(msg("applications-documents-earlier"));
-  await expect(earlier.getByRole("listitem")).toHaveCount(1);
-  await earlier.getByRole("button", { name: msg("applications-letter-name") }).click();
+  // Every send is in Document history, the newest first. It is read at the
+  // narrowest desktop window, where its words have the least room.
+  if (page.viewportSize()!.width > 1024) await page.setViewportSize({ width: 1024, height: 800 });
+  await column.getByRole("button", { name: msg("applications-documents-history-title") }).click();
+  const history = page.getByRole("dialog", { name: msg("applications-documents-history-title") });
+  const records = history.getByRole("listitem");
+  await expect(records).toHaveCount(3);
+  const both = msg("applications-documents-history-sent", { held: "both", cv: msg("applications-cv-name"), letter: msg("applications-documents-history-letter") });
+  await expect(records.nth(0)).toHaveText(new RegExp(`${msg("applications-documents-history-sent", { held: "cv", cv: msg("applications-cv-name"), letter: "" })}$`));
+  await expect(records.nth(1)).toHaveText(new RegExp(`${both}$`));
+  await expect(records.nth(2)).toHaveText(new RegExp(`${both}$`));
+  await expect(records.nth(2).locator("time"), "a send from another year names its year and its time").toHaveText(/^\w{3} \d{1,2}, \d{4}, \d{1,2}:\d{2}\s?[AP]M$/);
+
+  // Each record is one row in the side column's width: no moment wraps, and
+  // the words start at one edge after the widest moment.
+  const rows = await records.evaluateAll((items) => items.map((item) => {
+    const when = item.querySelector("time")!;
+    const words = item.querySelector(".app-record-text")!;
+    const line = parseFloat(getComputedStyle(when).lineHeight);
+    return { when: when.getBoundingClientRect().height / line, words: words.getBoundingClientRect().left, item: item.getBoundingClientRect() };
+  }));
+  for (const row of rows) expect(row.when, "the moment stays on one line").toBeLessThan(1.5);
+  expect(new Set(rows.map((row) => Math.round(row.words))).size, "the words line up after the moments").toBe(1);
+  expect(new Set(rows.map((row) => Math.round(row.item.height))).size, "every record stands one row high").toBe(1);
+  // A file's name is a control: the ellipsis that ends long words never cuts one.
+  const cut = await records.evaluateAll((items) => items.flatMap((item) => {
+    const words = item.querySelector(".app-record-text")!.getBoundingClientRect();
+    return [...item.querySelectorAll(".app-record-text button")]
+      .map((link) => link.getBoundingClientRect())
+      .filter((link) => link.right > words.right + 0.5)
+      .map((link) => Math.round(link.right - words.right));
+  }));
+  expect(cut, "every file's name shows whole in its row").toEqual([]);
+
+  // Each file's name opens the copy that went, and the history steps aside for it.
+  await records.nth(1).getByRole("button", { name: msg("applications-documents-history-letter") }).click();
+  await expect(history).toHaveCount(0);
   const letterReader = page.getByRole("dialog", { name: "Letter, March.txt" });
   await expect(letterReader.getByText("Dear Apple, the first letter.")).toBeVisible();
-  await expect(letterReader.getByText(msg("applications-cv-sent-with"))).toBeVisible();
+  await expect(letterReader.getByText(msg("applications-documents-sent"), { exact: true })).toBeVisible();
   await expect(letterReader.getByRole("button", { name: msg("applications-letter-discard-label") }), "a copy that went has no bin").toHaveCount(0);
   await expect(letterReader.getByRole("button", { name: msg("applications-document-replace") })).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await earlier.getByRole("button", { name: msg("applications-cv-name") }).click();
+  await column.getByRole("button", { name: msg("applications-documents-history-title") }).click();
+  await records.nth(1).getByRole("button", { name: msg("applications-cv-name") }).click();
   await expect(page.getByRole("dialog", { name: "Ana CV, March.pdf" })).toBeVisible();
 });
 

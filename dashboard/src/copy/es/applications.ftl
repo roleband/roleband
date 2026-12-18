@@ -545,14 +545,6 @@ applications-posting-history-title = Historial de seguimiento
 
 applications-posting-history-interview = Entrevista: { $label }
 
-applications-posting-history-today = Hoy
-
-applications-posting-history-now = { $days ->
-    [one] { $stage }, 1 día
-    [many] { $stage }, { $days } de días
-   *[other] { $stage }, { $days } días
-}
-
 
 
 
@@ -664,8 +656,6 @@ applications-cv-open = Abrir el CV
 applications-cv-download = Descargar
 applications-cv-download-label = Descargar el CV
 applications-cv-ready = Listo para enviar
-applications-cv-sent = Enviado { $day }
-applications-cv-sent-with = Con tu candidatura
 applications-documents-mark-sent = { $held ->
         [cv] Marcar CV enviado
         [letter] Marcar carta enviada
@@ -696,7 +686,16 @@ applications-letter-add-failed = No se pudo añadir la carta de presentación. I
 applications-letter-discard-failed = No se pudo descartar la carta de presentación. Inténtalo de nuevo.
 applications-document-replace = Sustituir
 applications-documents-new-version = Versión nueva
-applications-documents-earlier = Enviado antes
+applications-documents-sent = Enviado
+applications-documents-last-sent = Último envío
+applications-documents-history-title = Historial de documentos
+applications-documents-history-sent = { $held ->
+        [cv] Enviado: { $cv }
+        [letter] Enviada: { $letter }
+       *[both] Enviados: { $cv } y { $letter }
+    }
+applications-documents-history-letter = carta
+applications-documents-history-ready = Por enviar: { $file }
 applications-documents-sent-failed = No se pudieron marcar como enviados. Inténtalo de nuevo.
 
 applications-week-loading = Cargando esta semana…
