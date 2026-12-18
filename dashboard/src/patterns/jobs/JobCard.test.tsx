@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { jobFixture } from "../../test/fixtures";
 import { JobCard } from "./JobCard";
+import { JobList } from "./JobList";
 import { isStanding } from "./JobBadges";
 import { msg } from "../../test/msg";
 
@@ -91,6 +92,21 @@ describe("JobCard", () => {
     expect(row.querySelector(".jr-comp .comp")).toHaveTextContent("$400K");
     expect(row.querySelector(".jr-comp .jr-age")).toHaveTextContent("1 day");
     expect(row.querySelector(".jr-meta-row")).toBeNull();
+  });
+
+  it("is inert in a list whose answer is stale, and live again once it is not", () => {
+    const card = (stale: boolean) => (
+      <JobList stale={stale}>
+        <JobCard job={jobFixture} onOpen={vi.fn()} onToggleFav={vi.fn()} compareOn={false} onToggleCompare={vi.fn()} />
+      </JobList>
+    );
+    const { rerender, container } = render(card(true));
+    const row = container.querySelector<HTMLElement>(".job-row")!;
+    expect(row).toHaveAttribute("inert");
+    rerender(card(false));
+    // The same row, not a new one: it keeps its place and its focus.
+    expect(container.querySelector(".job-row")).toBe(row);
+    expect(row).not.toHaveAttribute("inert");
   });
 
   it("says a role is new through its row state and its age, not a chip on the facts", () => {

@@ -14,7 +14,7 @@ import {
   zoomOf,
   type Bezier,
   type Box,
-} from "./motionPlay";
+} from "../../ui/motionPlay";
 
 /* A card that changes place on the Board is seen going there: a dropped card
  * glides from where it was let go into the place its column gives it, a card

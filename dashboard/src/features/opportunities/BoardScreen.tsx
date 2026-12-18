@@ -33,6 +33,7 @@ import { CompareBeacon } from "../../patterns/jobs/CompareBeacon";
 import { DismissBeacon } from "../../patterns/jobs/DismissBeacon";
 import { JobCard } from "../../patterns/jobs/JobCard";
 import { JobList } from "../../patterns/jobs/JobList";
+import { useListGlide } from "../../patterns/jobs/useListGlide";
 import { RowSkeleton } from "../../ui/RowSkeleton";
 import { BoardFilters } from "./BoardFilters";
 import { BoardToolbar } from "./BoardToolbar";
@@ -50,7 +51,7 @@ export function BoardScreen(props: CompanyLens) {
   const { viewedIds, compareIds, compareFull, compareCap } = useJobWorkspace();
   const { openJob, toggleCompare } = useJobActions();
   const {
-    filters, facets, facetsError, retryFacets, list, listError, listRefreshError, retryList, retryListRefresh, baseline, bestFitUnranked,
+    filters, facets, facetsError, retryFacets, list, listStale, listError, listRefreshError, retryList, retryListRefresh, baseline, bestFitUnranked,
     mode, onModeChange,
     total, isDirect, relatedTotal, expanded, pageableTotal,
     update, updateFilters, onSort, toggleFav, dismiss,
@@ -68,6 +69,7 @@ export function BoardScreen(props: CompanyLens) {
   const hostRef = useRef<HTMLDivElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
   useMeasuredCssSize({ rootRef, elementRef: toolbarRef, property: "--board-toolbar-h" });
+  useListGlide(hostRef, rootRef, list, listStale);
 
   // One row renderer for BOTH sections: the exact and related lists must never
   // drift apart on row features (the render-layer twin of patchJob/removeJob).
@@ -144,7 +146,10 @@ export function BoardScreen(props: CompanyLens) {
      one scroll (board-shell.css). One definition rendered in
      either home so the two layouts can never drift apart on list features. */
   const content = (
-    <div className="board-content job-margin-host" ref={hostRef}>
+    // While a changed filter reads, the last answer stays drawn and quietens
+    // (board-shell.css), then glides into the new one (useListGlide).
+    <div className="board-content job-margin-host" ref={hostRef}
+      data-stale={listStale || undefined} aria-busy={listStale || undefined}>
       {/* A list in hand stays on screen through a later failure, which is
           said above it with Try again; only a first read that failed is said
           in its place. */}
@@ -162,7 +167,9 @@ export function BoardScreen(props: CompanyLens) {
           label: radarBoardFreshShow(),
           apply: showFresh,
         } : undefined}
-        skeleton={<JobList><RowSkeleton rows={9} /></JobList>}
+        // The real list's head, sort buttons and all, so the rows that replace
+        // the skeleton start where its rows did.
+        skeleton={<JobList sortControl={{ sort: filters.sort, order: filters.order, onSort }}><RowSkeleton rows={9} /></JobList>}
       >
       {() => total === 0 && relatedTotal === 0 ? (
         // Empty only when BOTH sections are: `total` counts the exact section
@@ -199,7 +206,7 @@ export function BoardScreen(props: CompanyLens) {
           {isDirect && list!.items.length > 0 && (
             <h2 className="search-section-head">{radarExactHead({ count: list!.items.length })}</h2>
           )}
-          <JobList sortControl={{ sort: filters.sort, order: filters.order, onSort }}>
+          <JobList sortControl={{ sort: filters.sort, order: filters.order, onSort }} stale={listStale}>
             {withSeams(list!.items, "items")}
           </JobList>
           {/* Related expansion is an explicit, countable button — never
@@ -214,7 +221,7 @@ export function BoardScreen(props: CompanyLens) {
           {expanded && (
             <>
               <h2 className="search-section-head">{radarOtherHead({ count: relatedTotal })}</h2>
-              <JobList>{withSeams(list!.related_items ?? [], "related_items")}</JobList>
+              <JobList stale={listStale}>{withSeams(list!.related_items ?? [], "related_items")}</JobList>
             </>
           )}
           <Pager total={pageableTotal} pageSize={filters.limit} offset={filters.offset}

@@ -6,6 +6,7 @@ import {
 } from "../../copy/gen/jobs";
 import { sharedBaseSalaryFull } from "../../copy/gen/shared";
 import { useRef } from "react";
+import { ListStale } from "./listStale";
 import type { JobSort, SortOrder } from "../../api";
 import { Abbr } from "../../ui/Abbr";
 import "./job-row.css";
@@ -68,12 +69,15 @@ export function JobList({
   children,
   sortControl,
   columns = true,
+  stale = false,
 }: {
   children: React.ReactNode;
   sortControl?: SortControl;
   /** The head that names the columns. A page of several short lists under
    *  their own headings leaves it off. */
   columns?: boolean;
+  /** The rows answer inputs that have since changed (`ListStale`). */
+  stale?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const labels: Record<string, string> = {
@@ -117,7 +121,7 @@ export function JobList({
         ))}
         <span />
       </div>}
-      {children}
+      <ListStale value={stale}>{children}</ListStale>
     </div>
   );
 }

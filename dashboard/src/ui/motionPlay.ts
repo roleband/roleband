@@ -1,5 +1,5 @@
 import { animate } from "motion/mini";
-import { prefersReducedMotion } from "../../hooks/reducedMotion";
+import { prefersReducedMotion } from "../hooks/reducedMotion";
 
 /* The Pipeline's motion: things measured by hand, played by motion's
  * `animate`, which runs each one as a Web Animation.

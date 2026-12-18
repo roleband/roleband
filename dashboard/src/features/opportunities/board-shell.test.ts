@@ -37,8 +37,11 @@ const surfacesSheet = readFileSync(join(here, "..", "..", "design", "surfaces.cs
 const surfaces = surfacesSheet.replace(/\/\*[\s\S]*?\*\//g, "");
 
 /** The block for a top-level selector, i.e. its first `{ ... }`. */
+/** The body of the rule whose whole selector is `selector`: one that only ends
+ *  in it (`.board-content .job-list` for `.job-list`) is another rule. */
 function rule(source: string, selector: string): string {
-  const at = source.indexOf(`${selector} {`);
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const at = source.search(new RegExp(`(^|[\\n}])\\s*${escaped} \\{`));
   expect(at, `${selector} not found in the sheet`).toBeGreaterThan(-1);
   const open = source.indexOf("{", at);
   return source.slice(open + 1, source.indexOf("}", open));
