@@ -1,4 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
+// Terminal's glyph is imported here, not added to ui/Icon: Icon ships in the
+// app's startup bundle, and this glyph shows only on the setup screens.
+import { SquareTerminal } from "lucide-react";
 import { aiAccessDialogTuningTheRadar, aiAssistantsCardAllowAssistantAppsToConnect } from "../../copy/gen/ai";
 import {
   picksHost,
@@ -33,11 +36,11 @@ export function isHost(app: string | null | undefined): app is Host {
   return HOSTS.some((host) => host === app);
 }
 
-/** The assistant whose own files say it is connected, in the order Settings
- *  lists them. The files are all it reads: a host stays installed while
+/** The assistants whose own files say they are connected, in the order
+ *  Settings lists them. The files are all it reads: a host stays installed while
  *  assistant apps may not connect, so this is no answer to whether one can. */
-function connectedHost(access: AgentAccessState | null): Host | null {
-  return HOSTS.find((host) => access?.apps.some((app: App) => app.app === host && app.connection === "connected")) ?? null;
+function connectedHosts(access: AgentAccessState | null): Host[] {
+  return HOSTS.filter((host) => access?.apps.some((app: App) => app.app === host && app.connection === "connected"));
 }
 
 /** A setup conversation saves through changes in the "Tuning the radar"
@@ -128,22 +131,27 @@ export function useAccessSwitch(access: AgentAccessState | null): AccessKind | n
   return kind;
 }
 
-/** The label over the sentence, with the marks of the assistants it works in. */
-export function SayLabel({ children = picksOnboardSay(), host }: { children?: ReactNode; host?: Host | null }) {
+/** The label over the sentence. */
+export function SayLabel({ children = picksOnboardSay() }: { children?: ReactNode }) {
   return (
     <div className="invite-say">
       <span className="eyebrow">{children}</span>
-      {host ? (
-        <span className="invite-marks" aria-hidden="true">
-          <AssistantMark app={host} display={picksHost({ host })} size={16} />
-        </span>
-      ) : host === undefined && (
-        <span className="invite-marks" role="img" aria-label={picksOnboardWorksWith()}>
-          <span aria-hidden="true"><AssistantMark app="claude-code" display={picksHost({ host: "claude-code" })} size={16} /></span>
-          <span aria-hidden="true"><AssistantMark app="codex" display={picksHost({ host: "codex" })} size={16} /></span>
-        </span>
-      )}
     </div>
+  );
+}
+
+/** The sentence to say, with the marks of the assistants it is said in at the
+ *  field's start: the ones named, or none when the assistant is not known. */
+export function SayField({ text, hosts }: { text: string; hosts: readonly Host[] }) {
+  const [first, second] = hosts;
+  return (
+    <CopyField
+      text={text}
+      lead={hosts.length > 0
+        ? hosts.map((host) => <AssistantMark key={host} app={host} display={picksHost({ host })} size={16} />)
+        : undefined}
+      leadLabel={first && !second ? picksOnboardInHost({ host: picksHost({ host: first }) }) : picksOnboardWorksWith()}
+    />
   );
 }
 
@@ -159,19 +167,20 @@ export function Invitation({ access, kind, onAccess, sentence, connected: short,
   connected: string;
   accessLine: string;
 }) {
-  const connected = connectedHost(access);
+  const connected = connectedHosts(access);
   const [terminal, setTerminal] = useState(false);
-  // An assistant that is connected needs only the sentence's second half.
-  const said = connected ? short : sentence;
+  // An assistant that is connected needs only the sentence's second half,
+  // said in one of the assistants that are.
+  const said = connected.length > 0 ? short : sentence;
   return (
     <>
       <AccessLine access={access} kind={kind} onAccess={onAccess} line={accessLine} />
-      {terminal && !connected ? (
+      {terminal && connected.length === 0 ? (
         <TerminalLines access={access} sentence={short} onBack={() => setTerminal(false)} />
       ) : (
         <>
           <SayLabel />
-          <CopyField key={said} text={said} />
+          <SayField key={said} text={said} hosts={connected.length > 0 ? connected : HOSTS} />
         </>
       )}
       <div className="invite-foot">
@@ -179,7 +188,7 @@ export function Invitation({ access, kind, onAccess, sentence, connected: short,
           <i aria-hidden="true" />
           {picksOnboardWaiting()}
         </p>
-        {!connected && !terminal && (
+        {connected.length === 0 && !terminal && (
           <Button variant="link" onClick={() => setTerminal(true)}>{picksOnboardTerminal()}</Button>
         )}
       </div>
@@ -244,11 +253,15 @@ function TerminalLines({ access, sentence, onBack }: {
             onChange={setHost}
             options={HOSTS.map((value) => ({ value, label: picksHost({ host: value }) }))}
           />
-          <CopyField key={command} text={command} className="invite-command" />
+          <CopyField key={command} text={command} className="invite-command" lead={<SquareTerminal width={16} height={16} strokeWidth={2} aria-hidden="true" focusable="false" />} />
         </li>
         <li>
           <span className="invite-terminal-label">{picksOnboardInHost({ host: name })}</span>
-          <CopyField text={sentence} className="invite-command" />
+          <CopyField
+            text={sentence}
+            className="invite-command"
+            lead={<AssistantMark app={host} display={name} size={16} />}
+          />
         </li>
       </ol>
       <p className="invite-back">

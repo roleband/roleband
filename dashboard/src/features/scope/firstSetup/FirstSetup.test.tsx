@@ -394,6 +394,9 @@ describe("setup in the assistant", () => {
       `1${msg("picks-onboard-step-say")}2${msg("profile-setup-assistant-step-scan")}`,
     );
     expect(copyField(msg("profile-setup-assistant-sentence"))).toBeVisible();
+    // Both assistants' marks lead the sentence inside its field.
+    expect(copyField(msg("profile-setup-assistant-sentence"))!.querySelectorAll(".ui-copy-field-lead .ui-company-icon")).toHaveLength(2);
+    expect(copyField(msg("profile-setup-assistant-sentence"))).toHaveAccessibleDescription(msg("picks-onboard-works-with"));
     expect(screen.getByText(msg("picks-onboard-waiting"))).toHaveAttribute("role", "status");
     expect(screen.getByRole("button", { name: msg("picks-onboard-terminal") })).toBeVisible();
     expect(screen.getByText(msg("profile-setup-assistant-footnote"))).toBeVisible();
@@ -546,7 +549,13 @@ describe("setup in the assistant", () => {
     await settle();
     expect(status()).toHaveTextContent(msg("picks-onboard-quiet"));
     expect(screen.getByText(msg("picks-onboard-carry-on", { host: "claude-code" }))).toBeVisible();
-    expect(copyField(msg("profile-setup-assistant-sentence-connected"))).toBeVisible();
+    const field = copyField(msg("profile-setup-assistant-sentence-connected"))!;
+    expect(field).toBeVisible();
+    // The assistant it carries on in leads the sentence, inside the field.
+    const marks = field.querySelectorAll(".ui-copy-field-lead .ui-company-icon");
+    expect(marks).toHaveLength(1);
+    expect(marks[0].querySelector("path")).not.toHaveAttribute("fill-rule", "evenodd");
+    expect(field).toHaveAccessibleDescription(msg("picks-onboard-in-host", { host: "Claude Code" }));
     expect(document.querySelector(".invite-arrow")).not.toHaveClass("is-moving");
     expect(document.querySelector(".onboard-progress")).toHaveClass("is-quiet");
   });
