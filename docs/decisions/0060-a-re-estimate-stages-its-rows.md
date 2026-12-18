@@ -33,8 +33,10 @@ The rule is in [pay.md](../pay.md#re-estimating).
 - Every reader shows the applied set's figures, breakdown included, until the
   switch lands, and then the new set's, at the same moment as the list.
 - The transaction that lands a switch writes every job's rows, not only the
-  copy on `jobs`. A killed landing rolls back to the staged rows and is redone
-  by the next call, which finds no job past the cursor.
+  copy on `jobs`: a copy of rows the earlier batches computed and committed.
+  The final batch stages its own jobs in that transaction, so a killed landing
+  rolls back to the cursor before it. The next call estimates the final
+  batch's jobs again and lands the switch; every earlier batch stays staged.
 - A switch overtaken by a newer target restarts from the first job; the rows
   staged for it are dropped when the newer one lands.
 - `tests/test_reestimate.py` reads Job detail over the API after a switch that
@@ -50,3 +52,7 @@ The rule is in [pay.md](../pay.md#re-estimating).
 - **Keep the old figures on the same row, in extra columns.** Every reader that
   reads the row would have to know which columns apply, and a source the switch
   adds would show a row with no figures before it lands.
+- **Move the staged rows in chunks, a commit each.** A reader between two
+  commits would see half a switch, the defect this record removes. The work a
+  killed process could lose is the estimates, and the batches already commit
+  those one at a time; the landing only copies them.
