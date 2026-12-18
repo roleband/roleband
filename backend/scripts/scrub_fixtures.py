@@ -92,6 +92,11 @@ def scrub_text(text: str) -> str:
 _AT = r"(?:@|%40|%2540|\\+u0040|&\#0*64;|&\#x0*40;|&commat;|%26%23(?:0*64|x0*40)%3B)"
 _DOT = r"(?:\.|%2E|%252E|\\+u002e|&\#0*46;|&\#x0*2e;|&period;)"
 _LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
+# A local part's punctuation (`.`, `+`, `-`, `_`) is escaped the same ways.
+_LOCAL = (
+    r"(?:[A-Za-z0-9._+-]|%2[BDE]|%5F|\\+u00(?:2[bde]|5f)|&\#0*(?:43|45|46|95);|&\#x0*(?:2[bde]|5f);"
+    r"|&(?:period|plus|lowbar|hyphen);)+"
+)
 # A file name such as `logo@2x.png` has an address's shape; these endings are
 # files, never top-level domains.
 _FILE_ENDING = r"(?:png|jpe?g|gif|svg|webp|avif|ico|bmp|tiff?|css|js|mjs|map|json|html?|woff2?|ttf|eot|mp4|webm|pdf)"
@@ -101,7 +106,7 @@ _FILE_ENDING = r"(?:png|jpe?g|gif|svg|webp|avif|ico|bmp|tiff?|css|js|mjs|map|jso
 # where no further label follows, so a match never stops inside a longer name.
 _EMAIL = re.compile(
     r"(?:(?<=%[0-9A-Fa-f]{2})|(?<=\\u[0-9A-Fa-f]{4})|(?<=\\[nrtbf])|(?<![A-Za-z0-9._%+\\-]))"
-    r"(?P<local>[A-Za-z0-9._+-]+)(?P<at>" + _AT + r")"
+    r"(?P<local>" + _LOCAL + r")(?P<at>" + _AT + r")"
     r"(?P<domain>" + _LABEL + r"(?:" + _DOT + _LABEL + r")*" + _DOT
     + r"(?!" + _FILE_ENDING + r"(?![A-Za-z0-9-]))[A-Za-z]{2,63})"
     r"(?![A-Za-z0-9-])(?!" + _DOT + r"[A-Za-z0-9])",

@@ -132,6 +132,9 @@ FORMS = {
     "jobs%2540acme-corp.io": "contact%2540example.com",
     r"jobs@acme-corp\u002eio": "contact@example.com",
     "jobs@acme-corp&#46;io": "contact@example.com",
+    "data=%7Cjohn%2Edoe%2Bjobs%40acme-corp.io%7C": "data=%7Ccontact%40example.com%7C",
+    "john&#46;doe@acme-corp.io": "contact@example.com",
+    r"john\u002edoe@acme-corp.io": "contact@example.com",
     "Email jobs@acme-corp.io.": "Email contact@example.com.",
 }
 
