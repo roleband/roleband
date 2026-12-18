@@ -35,7 +35,8 @@ The selection rules themselves are in
 
 - A designer or recruiter at a company whose dataset prices their family sees
   that family's base and no total; a family with no row gets the seed's total,
-  labelled borrowed. An engineer's estimate is the seed's, unlabelled.
+  labelled borrowed in the estimate's `detail` and provenance, which the API
+  and agents read. An engineer's estimate is the seed's, unlabelled.
 - Fewer roles show an estimated total: a base-only estimate builds one base
   segment in the package and no bonus or equity.
 - The rule holds for every provider of a source, including a stored row read
