@@ -1,20 +1,21 @@
-"""Repair the stored facts a tracked-posting check reads, for Amazon and Jibe.
+"""Repair the stored facts a tracked-posting check reads.
 
 The sweep (`workflows/posting_checks`) selects a posting by what the listing
 recorded about it: its provider, the provider's own id for it, and the board it
-came from. Two adapters recorded something else until now, so their stored rows
-name no posting the sweep can ask about:
+came from. A row whose facts name none of that is never asked about:
 
-- Amazon recorded no facts at all, so no posting of its is ever selected.
-- Jibe recorded the ATS client code behind the careers site
+- Jibe rows recorded the ATS client code behind the careers site
   (`workingatbooking`) as the board. A board is compared against the company's
-  `board_token`, which is the careers host, so no Jibe posting matched either.
+  `board_token`, which is the careers host, so no such posting matched.
+- Amazon, Microsoft and Apple rows can carry no facts at all.
 
-A posting at a company the person still follows would be repaired by that
-company's next listing read, because a run's own facts win outright
-(`schema.merge_source_facts`). A tracked posting at a company they stopped
-following is read by nothing else at all, which is the gap the sweep exists to
-close, so those rows are repaired here instead.
+A listing read writes a row's facts, because a run's own facts win outright
+(`schema.merge_source_facts`), but only for the rows it serves in scope. A
+tracked posting that no listing read serves any more is never written again: at
+a company the person stopped following, in a place the listing is no longer
+asked for (Microsoft and Apple list one query per place the person tracks), or
+outside the person's scope, where a read is held and not written. That is the
+posting the sweep exists for, so those rows are repaired here instead.
 
 **Each row's facts come from that row, never from the company's configuration.**
 The stored `url` is the address the listing served, so it names the host the
@@ -23,16 +24,19 @@ since moved to another careers host therefore keeps its old postings recorded
 against the old host, which is what makes the sweep leave them for a listing
 read rather than asking the new host for an id it never issued. Deriving the
 board from `board_token` instead would erase exactly that distinction and read
-as a posting taken down.
+as a posting taken down. Eightfold is left out for that reason: its board is
+the API host and domain, which a posting's own address does not name (a
+tenant's postings link to another host of the employer's).
 
-Amazon's id is asserted only where the row's own two names for the posting
-agree: the id in the stored URL's path and `req_id`. A row keyed by the
-listing's other id (a UUID, which the site has no route for) names a different
-one, and gets no facts rather than a guess.
+An id is asserted only where the row's own two names for the posting agree:
+the id in the stored URL's path and `req_id`. A row keyed by something else (a
+listing's other id, which the site has no route for) names a different one,
+and gets no facts rather than a guess.
 
 Each batch commits, so a run that dies keeps what it saved, and a rerun selects
 only the rows still unrepaired. It runs where `backfill_arrivals` runs, at the
-engine's own preparation before any reader starts.
+engine's own preparation before any reader starts. A repair writes only facts,
+never a posting's status.
 """
 
 from __future__ import annotations
@@ -59,6 +63,19 @@ BATCH = 500
 #: route takes. The locale is whatever the listing's own link carried.
 _AMAZON_HOST = "www.amazon.jobs"
 _AMAZON_PATH = re.compile(r"^/[a-z-]+/jobs/(?P<id>[^/]+)(?:/.*)?$")
+
+#: Microsoft's careers host and its posting page, whose last segment is the
+#: position id `position_details` takes; the facts' board is the PCSX domain,
+#: the same for every posting.
+_MICROSOFT_HOST = "apply.careers.microsoft.com"
+_MICROSOFT_PATH = re.compile(r"^/careers/job/(?P<id>[^/]+)/?$")
+_MICROSOFT_TENANT = "microsoft.com"
+
+#: Apple's one board, and its posting page, which carries the `positionId` the
+#: detail route takes. A row's `req_id` is the per-location requisition, which
+#: names the position as one of its hyphenated parts (`200679653-2114`).
+_APPLE_HOST = "jobs.apple.com"
+_APPLE_PATH = re.compile(r"^/[a-z-]+/details/(?P<id>[^/]+)(?:/.*)?$")
 
 
 def _host_of(url: str | None) -> str | None:
@@ -87,6 +104,57 @@ def amazon_posting_id(job: Job) -> str | None:
     return job.req_id
 
 
+def microsoft_posting_id(job: Job) -> str | None:
+    """The position id Microsoft's detail route takes for this row, where the
+    row's URL and its `req_id` name the same position, else None."""
+    parts = urlsplit(job.url or "")
+    if parts.hostname != _MICROSOFT_HOST:
+        return None
+    found = _MICROSOFT_PATH.match(parts.path)
+    if found is None or found.group("id") != (job.req_id or ""):
+        return None
+    return job.req_id
+
+
+def apple_posting_id(job: Job) -> str | None:
+    """The `positionId` Apple's detail route takes for this row, where the
+    row's `req_id` names that position too, else None."""
+    parts = urlsplit(job.url or "")
+    if parts.hostname != _APPLE_HOST:
+        return None
+    found = _APPLE_PATH.match(parts.path)
+    if found is None:
+        return None
+    position = found.group("id")
+    return position if position in (job.req_id or "").split("-") else None
+
+
+def _missing_facts(job: Job) -> SourceJobFacts | None:
+    """The facts a row with none should carry, read off its own fields, or
+    None where they do not name a posting. Each mirrors what that provider's
+    listing read records (`connectors/listing/<provider>._facts`): the
+    identity the sweep reads, and a pay group nothing has asked for."""
+    host = urlsplit(job.url or "").hostname
+    if host == _AMAZON_HOST:
+        provider, tenant, posting_id = "amazon", _AMAZON_HOST, amazon_posting_id(job)
+    elif host == _MICROSOFT_HOST:
+        provider, tenant, posting_id = "microsoft", _MICROSOFT_TENANT, microsoft_posting_id(job)
+    elif host == _APPLE_HOST:
+        provider, tenant, posting_id = "apple", _APPLE_HOST, apple_posting_id(job)
+    else:
+        return None
+    if posting_id is None:
+        return None
+    return SourceJobFacts(
+        provider=provider,
+        access_surface=AccessSurface.UNDOCUMENTED_ENDPOINT,
+        tenant_identity=tenant,
+        posting_id=posting_id,
+        compensation=CompensationFacts(state=RetrievalState.NOT_REQUESTED),
+        observed_at=datetime.now(UTC),
+    )
+
+
 def repaired_facts(job: Job) -> dict | None:
     """The facts this row should carry, or None to leave it exactly as it is.
 
@@ -104,17 +172,8 @@ def repaired_facts(job: Job) -> dict | None:
         # One field of a statement the listing made; every other fact on the
         # row is that statement and is kept as it stands.
         return {**stored, "tenant_identity": host}
-    posting_id = amazon_posting_id(job)
-    if posting_id is None:
-        return None
-    return SourceJobFacts(
-        provider="amazon",
-        access_surface=AccessSurface.UNDOCUMENTED_ENDPOINT,
-        tenant_identity=_AMAZON_HOST,
-        posting_id=posting_id,
-        compensation=CompensationFacts(state=RetrievalState.NOT_REQUESTED),
-        observed_at=datetime.now(UTC),
-    ).as_dict()
+    facts = _missing_facts(job)
+    return None if facts is None else facts.as_dict()
 
 
 async def unrepaired_ids(session: AsyncSession) -> list[int]:
@@ -134,12 +193,18 @@ async def unrepaired_ids(session: AsyncSession) -> list[int]:
                         # A Jibe row recorded against something that is not a
                         # careers host: the client code it used to store.
                         (provider == "jibe") & (board.is_(None) | board.notlike("%.%")),
-                        # An Amazon posting, which recorded no facts at all.
-                        # Read as the absence of a provider rather than as a
-                        # null column: a row stored with no facts holds the
-                        # JSON value `null`, which `IS NULL` does not match.
+                        # A posting of a provider whose rows can carry no
+                        # facts at all. Read as the absence of a provider
+                        # rather than as a null column: a row stored with no
+                        # facts can hold the JSON value `null`, which `IS NULL`
+                        # does not match.
                         provider.is_(None)
-                        & Job.url.startswith(f"https://{_AMAZON_HOST}/", autoescape=True),
+                        & or_(
+                            *(
+                                Job.url.startswith(f"https://{host}/", autoescape=True)
+                                for host in (_AMAZON_HOST, _MICROSOFT_HOST, _APPLE_HOST)
+                            )
+                        ),
                     )
                 )
                 .order_by(Job.id)
