@@ -1304,8 +1304,10 @@ descriptions are fetched, so only kept postings cost a detail request.
   or the posting is shown to nobody (`backend/tests/contracts/test_place_classification.py`,
   `python -m scripts.check_location_coverage`). Fixtures carry the shape the
   board really sends.
-- **Pay** is in [pay.md](pay.md); who may write a posting's level, description,
-  places or pay is in [field-authority.md](field-authority.md).
+- **Pay** is in [pay.md](pay.md); an estimate for a role's own family leads one
+  borrowed from another ([0058](decisions/0058-the-jobs-own-family-leads-a-borrowed-estimate.md)).
+  Who may write a posting's level, description, places or pay is in
+  [field-authority.md](field-authority.md).
 
 ## Intelligence
 
