@@ -202,6 +202,8 @@ picks-onboard-terminal = Or run the command in Terminal
 picks-onboard-footnote = About ten minutes, on the plan you already have. It lets your assistant run roleband without asking. Your CV and the { -role(num: "other") } it reads go to your assistant's model.
 # kind=status note="Before a choice of assistant, then the command to run in Terminal for it"
 picks-onboard-in-terminal = In Terminal, for
+# kind=aria note="Describes the Terminal command's copy field: where it is run, for which assistant; $host is its name"
+picks-onboard-in-terminal-host = In Terminal, for { $host }
 # kind=aria note="Names the choice of assistant the Terminal command is for"
 picks-onboard-terminal-host = Assistant
 # kind=label note="Before the sentence to say in the assistant; $host is its name"

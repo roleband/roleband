@@ -30,6 +30,12 @@ const copyField = (text: string) => screen.getByRole("button", { name: msg("shar
 const queryCopyField = (text: string) => screen.queryByRole("button", { name: msg("shared-copy-text", { text }) });
 const allowSwitch = () => screen.getByRole("checkbox", { name: msg("ai-assistants-card-allow-assistant-apps-to-connect") });
 const tuningSwitch = () => screen.getByRole("checkbox", { name: msg("ai-access-dialog-tuning-the-radar") });
+/** The assistants whose marks lead a field, in order: the Codex app's mark is
+ *  the even-odd one, its prompt cut out of the cloud. */
+const marksIn = (field: HTMLElement) =>
+  [...field.querySelectorAll(".ui-copy-field-lead .ui-company-icon")].map((mark) =>
+    mark.querySelector("path")?.getAttribute("fill-rule") === "evenodd" ? "codex" : "claude-code");
+const terminalIn = (field: HTMLElement) => field.querySelector(".ui-copy-field-lead svg.lucide-square-terminal");
 
 /** Access on, and each named app in the state given. */
 function access(apps: Partial<Record<"claude-code" | "codex" | "other", Partial<AgentAccessState["apps"][number]>>> = {}, enabled = true): AgentAccessState {
@@ -79,23 +85,28 @@ describe("TopPicksOnboarding before the conversation saves anything", () => {
     expect(items[1]).not.toHaveAttribute("aria-current");
   });
 
-  it("names the apps it works with by their own marks, drawn alike, never a stand-in letter", async () => {
+  it("names the apps it works with by their own marks inside the sentence's field, drawn alike, never a stand-in letter", async () => {
     renderOnboarding();
     await settle();
-    const marks = screen.getByRole("img", { name: msg("picks-onboard-works-with") });
-    expect(marks.querySelector("[data-letter]")).toBeNull();
+    const field = copyField(SENTENCE);
+    // The marks are inside the field the person copies, before the sentence,
+    // and the label over it carries none.
+    expect(field).toHaveAccessibleDescription(msg("picks-onboard-works-with"));
+    const lead = field.querySelector<HTMLElement>(".ui-copy-field-lead")!;
+    expect(lead).toHaveAttribute("aria-hidden", "true");
+    expect(lead.compareDocumentPosition(field.querySelector("code")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText(msg("picks-onboard-say")).parentElement!.querySelector(".ui-company-icon")).toBeNull();
+    expect(marksIn(field)).toEqual(["claude-code", "codex"]);
+    expect(terminalIn(field)).toBeNull();
+    expect(lead.querySelector("[data-letter]")).toBeNull();
     // Claude's and the Codex app's: one-colour marks of one size, no picture
     // with colours of its own beside a mark that greys.
-    const drawn = [...marks.querySelectorAll<HTMLElement>(".ui-company-icon")];
-    expect(drawn).toHaveLength(2);
-    expect(marks.querySelector("img")).toBeNull();
+    const drawn = [...lead.querySelectorAll<HTMLElement>(".ui-company-icon")];
+    expect(lead.querySelector("img")).toBeNull();
     expect(drawn.map((mark) => mark.querySelector("svg path")?.getAttribute("fill"))).toEqual(["currentColor", "currentColor"]);
     expect(drawn.map((mark) => mark.style.width)).toEqual(["16px", "16px"]);
-    expect(drawn[1].querySelector("path")).toHaveAttribute("fill-rule", "evenodd");
     // Each takes its own brand colour under the pointer.
     expect(drawn[0].style.getPropertyValue("--brand-l")).not.toBe(drawn[1].style.getPropertyValue("--brand-l"));
-    // The marks are drawn for the eye; the group's name says it once.
-    for (const mark of drawn) expect(mark).toHaveAttribute("aria-hidden", "true");
   });
 
   it("never promises that nothing comes until new roles arrive", async () => {
@@ -136,11 +147,22 @@ describe("TopPicksOnboarding before the conversation saves anything", () => {
     renderOnboarding();
     await settle();
     expect(copyField(SHORT)).toBeVisible();
+    // Said in the assistant that is connected, so its mark alone leads it.
+    expect(marksIn(copyField(SHORT))).toEqual(["claude-code"]);
+    expect(copyField(SHORT)).toHaveAccessibleDescription(msg("picks-onboard-in-host", { host: "Claude Code" }));
     expect(queryCopyField(SENTENCE)).toBeNull();
     expect(screen.queryByRole("button", { name: msg("picks-onboard-terminal") })).toBeNull();
     // Setup has still said nothing, so the foot waits: a host's files say it
     // is installed, never that it is at work here.
     expect(screen.getByText(msg("picks-onboard-waiting"))).toHaveAttribute("role", "status");
+  });
+
+  it("leads the short sentence with every assistant that is connected, since it works in either", async () => {
+    agentAccess.mockResolvedValue(access({ "claude-code": { connection: "connected" }, codex: { connection: "connected" } }));
+    renderOnboarding();
+    await settle();
+    expect(marksIn(copyField(SHORT))).toEqual(["claude-code", "codex"]);
+    expect(copyField(SHORT)).toHaveAccessibleDescription(msg("picks-onboard-works-with"));
   });
 
   it("takes the sentence from a host's files while assistant apps may not connect, and claims no connection", async () => {
@@ -337,12 +359,29 @@ describe("TopPicksOnboarding before the conversation saves anything", () => {
     await userEvent.click(screen.getByRole("button", { name: msg("picks-onboard-terminal") }));
     expect(queryCopyField(SENTENCE)).toBeNull();
     expect(copyField("roleband connect claude-code --apply")).toBeVisible();
-    expect(screen.getByText(msg("picks-onboard-in-host", { host: "Claude Code" }))).toBeVisible();
+    expect(screen.getByText(msg("picks-onboard-in-host", { host: "Claude Code" }), { selector: ".invite-terminal-label" })).toBeVisible();
     expect(copyField(SHORT)).toBeVisible();
+    // Each field carries the app it is pasted into: Terminal for the command,
+    // the chosen assistant for the sentence.
+    expect(terminalIn(copyField("roleband connect claude-code --apply"))).not.toBeNull();
+    expect(marksIn(copyField("roleband connect claude-code --apply"))).toEqual([]);
+    expect(marksIn(copyField(SHORT))).toEqual(["claude-code"]);
+    expect(terminalIn(copyField(SHORT))).toBeNull();
+    // A screen reader hears where each goes: the marks are for the eye.
+    expect(copyField("roleband connect claude-code --apply")).toHaveAccessibleDescription(
+      msg("picks-onboard-in-terminal-host", { host: "Claude Code" }),
+    );
+    expect(copyField(SHORT)).toHaveAccessibleDescription(msg("picks-onboard-in-host", { host: "Claude Code" }));
 
     await userEvent.selectOptions(screen.getByRole("combobox", { name: msg("picks-onboard-terminal-host") }), "codex");
     expect(copyField("roleband connect codex --apply")).toBeVisible();
-    expect(screen.getByText(msg("picks-onboard-in-host", { host: "Codex" }))).toBeVisible();
+    expect(screen.getByText(msg("picks-onboard-in-host", { host: "Codex" }), { selector: ".invite-terminal-label" })).toBeVisible();
+    expect(terminalIn(copyField("roleband connect codex --apply"))).not.toBeNull();
+    expect(marksIn(copyField(SHORT))).toEqual(["codex"]);
+    expect(copyField("roleband connect codex --apply")).toHaveAccessibleDescription(
+      msg("picks-onboard-in-terminal-host", { host: "Codex" }),
+    );
+    expect(copyField(SHORT)).toHaveAccessibleDescription(msg("picks-onboard-in-host", { host: "Codex" }));
 
     await userEvent.click(screen.getByRole("button", { name: msg("picks-onboard-back") }));
     expect(copyField(SENTENCE)).toBeVisible();
@@ -439,9 +478,10 @@ describe("TopPicksOnboarding while setup goes on in the assistant", () => {
     expect(status()).toHaveTextContent(msg("picks-onboard-quiet"));
     expect(screen.getByText(msg("picks-onboard-carry-on", { host: "codex" }))).toBeVisible();
     expect(copyField(SHORT)).toBeVisible();
-    expect(screen.queryByRole("img", { name: msg("picks-onboard-works-with") })).toBeNull();
+    expect(marksIn(copyField(SHORT))).toEqual(["codex"]);
+    expect(copyField(SHORT)).toHaveAccessibleDescription(msg("picks-onboard-in-host", { host: "Codex" }));
     const label = screen.getByText(msg("picks-onboard-carry-on", { host: "codex" })).parentElement!;
-    expect(label.querySelectorAll(".ui-company-icon")).toHaveLength(1);
+    expect(label.querySelector(".ui-company-icon")).toBeNull();
     expect(screen.getByText(msg("picks-onboard-footnote"))).toBeVisible();
   });
 

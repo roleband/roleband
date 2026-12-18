@@ -57,13 +57,14 @@ async function installOnboarding(page: Page, held: { picks: PicksState; access: 
   return held;
 }
 
-test("the assistants it works with show as a matched pair: one size, grey at rest, each in its own colour under the pointer", async ({ page }, testInfo) => {
+test("the assistants it works with lead the sentence inside its field: a matched pair, grey at rest, each in its own colour under the pointer", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === "mobile", "the colour comes under a pointer");
   await installOnboarding(page, { picks: picksStateFixture(), access: { ...agentAccessFixture, enabled: true } });
   await page.goto("/top-picks");
-  const pair = page.getByRole("img", { name: msg("picks-onboard-works-with") });
-  await expect(pair).toBeVisible();
-  const marks = pair.locator(".ui-company-icon");
+  const field = page.getByRole("button", { name: msg("shared-copy-text", { text: msg("picks-onboard-sentence") }) });
+  await expect(field).toBeVisible();
+  await expect(field).toHaveAccessibleDescription(msg("picks-onboard-works-with"));
+  const marks = field.locator(".ui-copy-field-lead .ui-company-icon");
   await expect(marks, "Claude's and Codex's, drawn alike").toHaveCount(2);
   // Claude's mark loads once near the screen; until then a lettered stand-in holds its place.
   await expect(marks.locator("svg"), "both drawn as marks").toHaveCount(2);
@@ -83,16 +84,31 @@ test("the assistants it works with show as a matched pair: one size, grey at res
   expect(rest[0].color, "both rest in the ink of their line").toBe(rest[1].color);
   expect(rest.map((m) => m.opacity)).toEqual(["0.55", "0.55"]);
 
-  const lit: string[] = [];
-  for (const i of [0, 1]) {
-    await marks.nth(i).hover();
-    await expect.poll(async () => (await looks())[i].opacity, "under the pointer it comes to full strength").toBe("1");
-    const now = await looks();
-    expect(now[i].color, "in its own colour").not.toBe(rest[i].color);
-    expect(now[1 - i], "and the other stays at rest").toEqual(rest[1 - i]);
-    lit.push(now[i].color);
-  }
-  expect(lit[0], "two brands, two colours").not.toBe(lit[1]);
+  // Before the sentence, centred on its first line, behind a hairline.
+  const place = await field.evaluate((el) => {
+    const code = el.querySelector("code")!;
+    const text = code.getBoundingClientRect();
+    const line = parseFloat(getComputedStyle(code).lineHeight);
+    const mark = el.querySelector(".ui-copy-field-lead .ui-company-icon")!.getBoundingClientRect();
+    const lead = el.querySelector(".ui-copy-field-lead")!;
+    return {
+      before: mark.right <= text.left,
+      offset: Math.abs((mark.top + mark.bottom) / 2 - (text.top + line / 2)),
+      hairline: getComputedStyle(lead).borderRightWidth,
+    };
+  });
+  expect(place.before, "the marks come before the sentence").toBe(true);
+  expect(place.offset, "centred on the sentence's first line").toBeLessThan(1.5);
+  expect(place.hairline).toBe("1px");
+  // The label over the field carries no marks of its own.
+  await expect(page.locator(".invite-say .ui-company-icon")).toHaveCount(0);
+
+  // The field is one button: under the pointer both marks take their own colours.
+  await field.hover();
+  await expect.poll(async () => (await looks()).map((m) => m.opacity), "under the pointer they come to full strength").toEqual(["1", "1"]);
+  const lit = await looks();
+  for (const i of [0, 1]) expect(lit[i].color, "in its own colour").not.toBe(rest[i].color);
+  expect(lit[0].color, "two brands, two colours").not.toBe(lit[1].color);
 });
 
 test.describe("before the setup conversation saves anything", () => {
@@ -173,7 +189,20 @@ test.describe("before the setup conversation saves anything", () => {
     await expect(copyField(page, "roleband connect claude-code --apply")).toBeVisible();
     await page.getByRole("combobox", { name: msg("picks-onboard-terminal-host") }).selectOption("codex");
     await expect(copyField(page, "roleband connect codex --apply")).toBeVisible();
-    await expect(page.getByText(msg("picks-onboard-in-host", { host: msg("picks-host", { host: "codex" }) }))).toBeVisible();
+    const inCodex = msg("picks-onboard-in-host", { host: msg("picks-host", { host: "codex" }) });
+    await expect(page.locator(".invite-terminal-label", { hasText: inCodex })).toBeVisible();
+    // Each field carries the app it is pasted into: Terminal's glyph on the
+    // command, the chosen assistant's mark alone on the sentence.
+    const command = copyField(page, "roleband connect codex --apply");
+    await expect(command.locator(".ui-copy-field-lead svg.lucide-square-terminal")).toHaveCount(1);
+    await expect(command.locator(".ui-copy-field-lead .ui-company-icon")).toHaveCount(0);
+    await expect(command).toHaveAccessibleDescription(
+      msg("picks-onboard-in-terminal-host", { host: msg("picks-host", { host: "codex" }) }),
+    );
+    const sentence = copyField(page, msg("picks-onboard-sentence-connected"));
+    await expect(sentence.locator(".ui-copy-field-lead .ui-company-icon")).toHaveCount(1);
+    await expect(sentence.locator(".ui-copy-field-lead svg.lucide-square-terminal")).toHaveCount(0);
+    await expect(sentence).toHaveAccessibleDescription(inCodex);
     await page.getByRole("button", { name: msg("picks-onboard-back") }).click();
     await expect(copyField(page, SENTENCE)).toBeVisible();
   });

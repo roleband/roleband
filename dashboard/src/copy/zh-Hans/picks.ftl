@@ -116,6 +116,7 @@ picks-onboard-waiting = 正在等待你的助手
 picks-onboard-terminal = 或在终端中运行命令
 picks-onboard-footnote = 大约十分钟，使用你现有的套餐。它让你的助手无需询问即可运行 roleband。你的简历和它阅读的{ -role }会发送给你助手所用的模型。
 picks-onboard-in-terminal = 在终端中，针对
+picks-onboard-in-terminal-host = 在终端中，针对 { $host }
 picks-onboard-terminal-host = 助手
 picks-onboard-in-host = 在 { $host } 中
 picks-onboard-back = 返回一句话

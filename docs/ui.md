@@ -1420,7 +1420,10 @@ stay the app's.
   button named by it. A press copies exactly that text and says Copied for two
   seconds. When the browser refuses the clipboard, the text is selected and a
   line says to copy it by hand; it never says Copied. It rings inside its edge,
-  as a field does.
+  as a field does. The mark of the app the text is pasted into leads the text
+  inside the field, behind a hairline: the assistants' marks on a sentence for
+  an assistant (only the ones it is said in, when that is known), Terminal's
+  glyph on a command. A mark never sits on a label above the field.
 - The screen asks nothing of its own. It mirrors what was saved elsewhere, read
   again while it is on screen, and never promises when something will arrive.
 - When setup happens in the person's assistant, the action and the picture's

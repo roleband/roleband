@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { sharedCopied, sharedCopyFailed, sharedCopyText } from "../copy/gen/shared";
 import { Icon } from "./Icon";
 import "./CopyField.css";
@@ -12,8 +12,17 @@ export const COPIED_MS = 2_000;
    press the field wears the action's edge, a tick and "Copied"; a press within
    them starts the two seconds again. When the browser refuses the clipboard,
    the text is selected so the person can copy it, and a line under the field
-   says so. The text wraps rather than clip: what is to be said is read whole. */
-export function CopyField({ text, className }: { text: string; className?: string }) {
+   says so. The text wraps rather than clip: what is to be said is read whole.
+   `lead` is the mark of the app the text is pasted into, at the field's start
+   behind a hairline: an assistant's mark for a sentence, Terminal's for a
+   command. The button keeps the text as its name, so the lead's `label` says
+   the same in words to a screen reader, as the button's description: a mark
+   never comes without it. */
+export function CopyField({ text, className, lead }: {
+  text: string;
+  className?: string;
+  lead?: { mark: ReactNode; label: string };
+}) {
   // What the last press did, and to which text: feedback for a text no longer
   // shown is not shown. Each press is a new object, so a press within the two
   // seconds starts them again.
@@ -22,6 +31,7 @@ export function CopyField({ text, className }: { text: string; className?: strin
   const copied = shown?.copied === true;
   const failed = shown?.copied === false;
   const textRef = useRef<HTMLElement>(null);
+  const leadId = useId();
   const latest = useRef(text);
   useEffect(() => {
     latest.current = text;
@@ -65,13 +75,20 @@ export function CopyField({ text, className }: { text: string; className?: strin
         type="button"
         className={`ui-copy-field${copied ? " is-copied" : ""}`}
         aria-label={sharedCopyText({ text })}
+        aria-describedby={lead ? leadId : undefined}
         onClick={copy}
       >
+        {lead && (
+          <span className="ui-copy-field-lead" aria-hidden="true">
+            <span className="ui-copy-field-marks">{lead.mark}</span>
+          </span>
+        )}
         {/* The text stays selectable inside the button, for a refused clipboard. */}
         <code className="ui-copy-field-text" data-selection="content" ref={textRef}>{text}</code>
         {copied && <span className="ui-copy-field-done" aria-hidden="true">{sharedCopied()}</span>}
         <Icon name={copied ? "check" : "copy"} size={15} />
       </button>
+      {lead && <span id={leadId} className="sr-only">{lead.label}</span>}
       <span className="sr-only" role="status">{copied ? sharedCopied() : ""}</span>
       {failed && <p className="ui-copy-field-failed" role="alert">{sharedCopyFailed()}</p>}
     </div>

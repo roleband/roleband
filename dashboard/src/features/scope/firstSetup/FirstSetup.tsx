@@ -53,6 +53,7 @@ import {
   Glow,
   Invitation,
   PictureArrow,
+  SayField,
   SayLabel,
   allowSetup,
   isHost,
@@ -66,7 +67,7 @@ import {
   SETUP_PATH,
   forgetSetupProbe,
 } from "../../../routing/setupMode";
-import { AssistantMark, Button, CopyField, Icon, Msg } from "../../../ui";
+import { AssistantMark, Button, Icon, Msg } from "../../../ui";
 import { commonTryAgain } from "../../../copy/gen/common";
 import { keepSetupStash, readSetupStash } from "../setupStash";
 import { useSetupZoom } from "../setupZoom";
@@ -450,8 +451,8 @@ export function AssistantSetup() {
         <AccessLine access={access} kind={kind} onAccess={saved} line={profileSetupAssistantAccess()} />
         {quiet && (
           <>
-            <SayLabel host={own}>{picksOnboardCarryOn({ host: caller ?? "other" })}</SayLabel>
-            <CopyField text={profileSetupAssistantSentenceConnected()} />
+            <SayLabel>{picksOnboardCarryOn({ host: caller ?? "other" })}</SayLabel>
+            <SayField text={profileSetupAssistantSentenceConnected()} hosts={own ? [own] : []} />
           </>
         )}
       </Onboarding>

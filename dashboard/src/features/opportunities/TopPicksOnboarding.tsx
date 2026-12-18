@@ -36,13 +36,14 @@ import {
   Glow,
   Invitation,
   PictureArrow,
+  SayField,
   SayLabel,
   isHost,
   useAccessSwitch,
   DOTS,
 } from "../../patterns/assistantInvite/AssistantInvite";
 import { Onboarding } from "../../patterns/onboarding/Onboarding";
-import { AssistantMark, CopyField, Msg } from "../../ui";
+import { AssistantMark, Msg } from "../../ui";
 import { latestCaller, setupView, type SetupView } from "./setupProgress";
 import "./top-picks-onboarding.css";
 
@@ -135,8 +136,8 @@ export function TopPicksOnboarding({ picks, onPicksChange }: {
         <AccessLine access={access} kind={kind} onAccess={saved} line={picksOnboardAccess()} />
         {quiet && (
           <>
-            <SayLabel host={own}>{picksOnboardCarryOn({ host: caller ?? "other" })}</SayLabel>
-            <CopyField text={picksOnboardSentenceConnected()} />
+            <SayLabel>{picksOnboardCarryOn({ host: caller ?? "other" })}</SayLabel>
+            <SayField text={picksOnboardSentenceConnected()} hosts={own ? [own] : []} />
           </>
         )}
       </Onboarding>

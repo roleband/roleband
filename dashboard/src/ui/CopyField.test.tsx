@@ -32,6 +32,27 @@ describe("CopyField", () => {
     expect(screen.queryByText(msg("shared-copied"))).toBeNull();
   });
 
+  it("leads with the mark of the app the text goes into, inside the one button, named still by its text", async () => {
+    render(<CopyField text={SENTENCE} lead={{ mark: <i data-testid="mark">C</i>, label: "In Codex" }} />);
+    const mark = screen.getByTestId("mark");
+    expect(field()).toContainElement(mark);
+    // The mark is for the eye; the description says it in words.
+    expect(mark.closest(".ui-copy-field-lead")).toHaveAttribute("aria-hidden", "true");
+    expect(field()).toHaveAccessibleDescription("In Codex");
+    // It comes before the text, and a press copies the text alone.
+    const text = field().querySelector("code")!;
+    expect(mark.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(text).toHaveTextContent(SENTENCE);
+    await press();
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(SENTENCE);
+  });
+
+  it("without a mark, nothing comes before the text and nothing describes the field", () => {
+    const { container } = render(<CopyField text={SENTENCE} />);
+    expect(container.querySelector(".ui-copy-field-lead")).toBeNull();
+    expect(field()).not.toHaveAttribute("aria-describedby");
+  });
+
   it("copies exactly its text on a press and says so for two seconds, then rests", async () => {
     render(<CopyField text={SENTENCE} />);
     await press();

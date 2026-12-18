@@ -43,6 +43,42 @@
   outline-offset: calc(-1 * var(--app-ring-offset));
 }
 
+/* The mark of the app the text goes into, held on the first line while the
+   text wraps, set off from it by a hairline that runs the field's height. A
+   line of the text is 1.5em tall: the marks and the copy glyph each take a
+   box of that height and centre in it. */
+.ui-copy-field:has(.ui-copy-field-lead) {
+  align-items: flex-start;
+}
+
+.ui-copy-field-lead {
+  flex: none;
+  align-self: stretch;
+  padding-right: var(--app-space-3);
+  border-right: 1px solid var(--app-border);
+}
+
+.ui-copy-field-marks {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+  block-size: 1.5em;
+}
+
+.ui-copy-field-marks > svg {
+  flex: none;
+  color: var(--app-text-muted);
+}
+
+.ui-copy-field:hover .ui-copy-field-marks > svg {
+  color: var(--app-text);
+}
+
+/* An SVG box taller than its drawing centres the drawing in it. */
+.ui-copy-field:has(.ui-copy-field-lead) > svg {
+  block-size: 1.5em;
+}
+
 .ui-copy-field-text {
   flex: 1;
   min-width: 0;
