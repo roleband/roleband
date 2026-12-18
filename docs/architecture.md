@@ -1299,7 +1299,10 @@ descriptions are fetched, so only kept postings cost a detail request.
   `company_comp_level`. Tickers come from the atlas's `company_identity.csv`; a
   price feed answers prices, never identity.
 - **Roles.** The taxonomy is `backend/tracker/taxonomy/roles.py`; which roles are
-  tracked lives in the settings store. No dashboard-only role filters.
+  tracked lives in the settings store. No dashboard-only role filters. Titles
+  are read in English and, for the families most people track, in German,
+  Spanish and Chinese
+  ([0059](decisions/0059-a-title-in-german-spanish-or-chinese-names-its-family.md)).
 - **Locations fail closed.** A stated place must classify into a location group,
   or the posting is shown to nobody (`backend/tests/contracts/test_place_classification.py`,
   `python -m scripts.check_location_coverage`). Fixtures carry the shape the

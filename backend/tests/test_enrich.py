@@ -9,9 +9,10 @@ from tracker.config import default_enabled_location_groups
 from tracker.enrich.classify import classify_family, location_groups_for, match_location_groups
 from tracker.enrich.enricher import ScopeFilter, annotate, passes_filters
 from tracker.enrich.level_mapper import map_level
-from tracker.levels import default_enabled_bands
+from tracker.levels import all_band_slugs, default_enabled_bands
 from tracker.schema import LevelBand, LevelConfidence, RawJob, RoleTrack
 from tracker.taxonomy.domains import all_slugs as all_domain_slugs
+from tracker.taxonomy.roles import all_slugs as all_role_slugs
 from tracker.taxonomy.roles import default_enabled_slugs
 from tracker.taxonomy.tracks import default_enabled_tracks
 
@@ -303,6 +304,147 @@ def test_role_classification():
 ])
 def test_a_family_keyword_names_a_word_not_part_of_one(title, family):
     assert classify_family(_job("acme", title, [])) == family
+
+
+def _family(title: str, place: str = "Stockholm, Sweden") -> str | None:
+    """The family collection files a posting under (`annotate`)."""
+    return annotate(_job("acme", title, [place])).family
+
+
+def _every_board_admits(title: str, place: str) -> bool:
+    """Whether a Board tracking every role, track, level and the posting's own
+    places keeps it."""
+    ann = annotate(_job("acme", title, [place]))
+    scope = scope_filter(bands=all_band_slugs(), roles=all_role_slugs(), tracks=(t.value for t in RoleTrack),
+                         locations=ann.location_groups, domains=(), include_unstated_level=True)
+    return passes_filters(ann, scope)
+
+
+@pytest.mark.parametrize("title", [
+    "Customer Trust and Experience Agent (Fully Remote - Sweden)",
+    "Swedish Speaking Customer Support Agent",
+    "Office Coordinator - Sweden",
+    "Technology Architect — Accenture Sweden",
+])
+def test_swe_is_a_word_so_sweden_names_no_software_role(title):
+    assert _family(title) != "software_engineering"
+
+
+def test_a_country_in_the_title_does_not_move_its_family():
+    assert _family("Customer Trust and Experience Agent (Fully Remote - Sweden)") == _family(
+        "Customer Trust and Experience Agent (Fully Remote)")
+
+
+@pytest.mark.parametrize("title", [
+    "Senior Software Engineer (SWE)",
+    "SWE II, Payments",
+    "Staff SWE, ML Compiler Performance Engineer Co-Design",
+    "New Grad SWE",
+])
+def test_swe_as_its_own_word_is_software_engineering(title):
+    assert _family(title) == "software_engineering"
+
+
+@pytest.mark.parametrize(("title", "family"), [
+    # A security operations centre: SOC in a title that names that work.
+    ("SecOps Modernization & Agentic SOC Sr Manager", "security_engineering"),
+    ("SOC Analyst I", "security_engineering"),
+    ("Cyber Manager - AI SOC", "security_engineering"),
+    ("Cyber Operate SOC L1 Analyst - Consultant", "security_engineering"),
+    ("Consultant SIEM, SOC & MDR (w/m/d)", "security_engineering"),
+    ("SOC Manager", "security_engineering"),
+    # A system on a chip, written the same way, stays hardware.
+    ("SoC Design Engineer", "hardware_engineering"),
+    ("Staff SOC Silicon Design Engineer", "hardware_engineering"),
+    ("SoC Lead Engineer – LEC & Low Power Signoff", "hardware_engineering"),
+    ("Senior Manager, Soc Power Modeling", "hardware_engineering"),
+    # "soc" is a whole word: Social is not one.
+    ("Social Media Analyst", "marketing_communications"),
+])
+def test_soc_is_a_security_operations_centre_only_in_a_title_naming_its_work(title, family):
+    assert _family(title, "New York, NY") == family
+
+
+@pytest.mark.parametrize(("title", "family"), [
+    ("Tech Support Senior Analyst", "it_support"),
+    ("Tech Support Analyst - Chicago", "it_support"),
+    # The controls: the long spelling, and "tech" inside another word.
+    ("Technical Support Senior Analyst", "it_support"),
+    ("Technical Support Engineer", "it_support"),
+    ("Fintech Support Specialist", None),
+])
+def test_tech_support_is_technical_support_written_short(title, family):
+    assert _family(title, "San Francisco, CA") == family
+
+
+@pytest.mark.parametrize(("title", "family"), [
+    # German.
+    ("Softwareentwickler (m/w/d)", "software_engineering"),
+    ("Senior Software-Entwickler:in Backend", "software_engineering"),
+    ("Leiter:in Softwareentwicklung", "engineering_management"),
+    ("Produktmanager (m/w/d)", "product_management"),
+    ("Technischer Projektleiter (m/w/d)", "technical_program_management"),
+    ("Projektleiter*in Digitalisierung", "program_management"),
+    ("Datenanalyst (m/w/d)", "data_science"),
+    ("Dateningenieur (m/w/d)", "data_engineering"),
+    # Spanish, with and without the accents and gender endings titles use.
+    ("Jefe de Producto", "product_management"),
+    ("Jefe/a de Producto", "product_management"),
+    ("Ingeniero(a) de Software", "software_engineering"),
+    ("Gerente de Ingeniería", "engineering_management"),
+    ("Gerente de Ingenieria", "engineering_management"),
+    ("Jefe de Proyecto", "program_management"),
+    ("Científico de Datos", "data_science"),
+    ("Ingeniera de Datos", "data_engineering"),
+    # Chinese, simplified and traditional, with no space between words.
+    ("高级软件工程师", "software_engineering"),
+    ("Java后端开发工程师", "software_engineering"),
+    ("研发总监", "engineering_management"),
+    ("產品經理", "product_management"),
+    ("技术项目经理", "technical_program_management"),
+    ("專案經理", "program_management"),
+    ("数据分析师", "data_science"),
+    ("數據工程師", "data_engineering"),
+])
+def test_a_title_in_german_spanish_or_chinese_files_in_its_family(title, family):
+    assert _family(title) == family
+
+
+@pytest.mark.parametrize("title", [
+    # A business developer, a production head and a product (not software)
+    # developer: the words a software or product keyword must not take.
+    "Desarrollador de Negocios",
+    "Produktionsleiter (m/w/d)",
+    "Produktentwickler Mechanik (m/w/d)",
+])
+def test_a_false_friend_is_not_filed_as_software_or_product(title):
+    assert _family(title) not in ("software_engineering", "product_management")
+
+
+@pytest.mark.parametrize(("title", "family"), [
+    # The English controls: a role after the comma keeps its family over the
+    # engineering role before it, and a team there does not.
+    ("Software Engineer, Product Manager", "product_management"),
+    ("Data Engineer, Project Manager", "program_management"),
+    ("Software Engineer, Supply Chain & Logistics", "software_engineering"),
+    # The same roles written in Spanish, German and Chinese.
+    ("Software Engineer, Jefe de Producto", "product_management"),
+    ("Data Engineer, Projektleiter (m/w/d)", "program_management"),
+    ("Software Engineer, 产品经理", "product_management"),
+])
+def test_a_second_role_in_any_language_keeps_its_family(title, family):
+    assert _family(title) == family
+
+
+@pytest.mark.parametrize(("title", "place"), [
+    ("Softwareentwickler (m/w/d)", "Berlin, Germany"),
+    ("Jefe de Producto", "Madrid, Spain"),
+    # The controls: the same roles titled in English.
+    ("Software Developer (m/w/d)", "Berlin, Germany"),
+    ("Product Manager", "Madrid, Spain"),
+])
+def test_a_non_english_title_reaches_a_board_that_tracks_every_role(title, place):
+    assert _every_board_admits(title, place)
 
 
 def test_applied_science_is_a_title_phrase_not_only_a_department():

@@ -9,6 +9,13 @@ The per-company wording is learned from live data by the discovery pass
 Groups are checked in list order — first keyword match wins — so more specific /
 management roles are matched before the generic "software engineer" bucket.
 
+Keywords are English. The families most people track (engineering and product
+management, technical program and project management, software engineering,
+data science and data engineering) also carry their titles in German, Spanish
+and Chinese, simplified and traditional. A title in any other language, or one
+naming another family in those, names no family
+(docs/decisions/0059-a-title-in-german-spanish-or-chinese-names-its-family.md).
+
 One deliberate exception to list order: a title can carry both a specialization
 and the generic "<X> Engineering Manager" pattern, and the management keyword
 would always win on position alone. A group flagged
@@ -40,6 +47,7 @@ from __future__ import annotations
 
 import functools
 import re
+import unicodedata
 from dataclasses import dataclass, field
 
 from tracker.taxonomy.title_parse import names_a_role, segments
@@ -49,7 +57,9 @@ from tracker.taxonomy.title_parse import names_a_role, segments
 class RoleGroup:
     slug: str
     display: str
-    # Substrings (lowercased) that indicate this group. First group to match wins.
+    # Lowercased phrases that indicate this group, each matched from the start
+    # of a word in the title (`_title_keyword`); the title's accents and a
+    # gender ending ("Leiter:in", "Jefe/a") do not count. First group to match wins.
     keywords: tuple[str, ...]
     # Department/team phrases used only to refine generic/unclassified titles.
     department_keywords: tuple[str, ...] = field(default_factory=tuple)
@@ -73,26 +83,47 @@ ROLE_GROUPS: tuple[RoleGroup, ...] = (
          "senior engineering manager", "tech lead manager",
          # Google's "Software Engineer Manager II": the same role spelled
          # another way, so the same family.
-         "engineer manager"),
+         "engineer manager",
+         # German, Spanish, Chinese.
+         "leiter softwareentwicklung", "leitung softwareentwicklung", "teamleiter softwareentwicklung",
+         "teamleitung softwareentwicklung", "entwicklungsleiter",
+         "gerente de ingeniería", "director de ingeniería", "directora de ingeniería",
+         "jefe de ingeniería", "jefa de ingeniería", "gerente de desarrollo de software",
+         "研发经理", "研發經理", "研发总监", "研發總監", "技术总监", "技術總監"),
         default_enabled=True,
     ),
     RoleGroup(
         "product_management",
         "Product Management",
         ("product manager", "product management", "group product manager", "director of product",
-         "head of product", "chief product", "director, product", "vp of product", "product lead"),
+         "head of product", "chief product", "director, product", "vp of product", "product lead",
+         # German, Spanish, Chinese.
+         "produktmanager", "produktmanagement",
+         "jefe de producto", "jefa de producto", "gerente de producto", "responsable de producto",
+         "director de producto", "directora de producto",
+         "产品经理", "產品經理", "产品总监", "產品總監", "产品负责人", "產品負責人"),
         default_enabled=True,
     ),
     RoleGroup(
         "technical_program_management",
         "Technical Program Management (TPM)",
-        ("technical program manager", "technical project manager", "tpm"),
+        ("technical program manager", "technical project manager", "tpm",
+         # German, Chinese.
+         "technischer projektleiter", "technische projektleitung", "technischer projektmanager",
+         "技术项目经理", "技術項目經理", "技術專案經理"),
         default_enabled=True,
     ),
     RoleGroup(
         "program_management",
         "Program / Project Management",
-        ("program manager", "project manager", "program lead"),
+        ("program manager", "project manager", "program lead",
+         # German, Spanish, Chinese.
+         "projektmanager", "projekt manager", "projekt-manager", "projektleiter", "projektleitung",
+         "programmmanager",
+         "gerente de proyecto", "jefe de proyecto", "jefa de proyecto", "director de proyecto",
+         "directora de proyecto", "responsable de proyecto", "gestor de proyecto", "líder de proyecto",
+         "gerente de programa",
+         "项目经理", "項目經理", "專案經理"),
         default_enabled=True,
     ),
     RoleGroup(
@@ -118,13 +149,21 @@ ROLE_GROUPS: tuple[RoleGroup, ...] = (
         "Data Science & Analytics",
         ("data scientist", "data science", "data analyst", "analytics", "quantitative",
          "business intelligence", "decision scientist",
-         "economist", "analytical lead", "insights analyst", "engineering analyst"),
+         "economist", "analytical lead", "insights analyst", "engineering analyst",
+         # German, Spanish, Chinese.
+         "datenanalyst", "datenwissenschaftler",
+         "científico de datos", "científica de datos", "analista de datos", "ciencia de datos",
+         "数据分析", "數據分析", "資料分析", "数据科学", "數據科學", "資料科學"),
         department_keywords=("data science", "decision science", "business intelligence", "analytics"),
     ),
     RoleGroup(
         "data_engineering",
         "Data Engineering",
-        ("data engineer", "analytics engineer", "data platform", "data infrastructure"),
+        ("data engineer", "analytics engineer", "data platform", "data infrastructure",
+         # German, Spanish, Chinese.
+         "dateningenieur",
+         "ingeniero de datos", "ingeniera de datos", "ingeniería de datos",
+         "数据工程师", "數據工程師", "資料工程師"),
         department_keywords=("data engineering", "data platform", "data infrastructure"),
     ),
     RoleGroup(
@@ -135,7 +174,11 @@ ROLE_GROUPS: tuple[RoleGroup, ...] = (
          "product security", "security architect",
          # Consulting and response practices (Mandiant).
          "security consultant", "security consulting", "incident response", "red team",
-         "threat defense", "cyber defense", "cybersecurity", "security analyst"),
+         "threat defense", "cyber defense", "cybersecurity", "security analyst",
+         # A security operations centre, ahead of hardware's "soc " (a system
+         # on a chip). "soc" names one only beside a security operations word:
+         # see `_title_keyword`.
+         "secops", "soc"),
         department_keywords=("application security", "information security", "product security",
                              "cybersecurity", "security engineering"),
     ),
@@ -172,11 +215,19 @@ ROLE_GROUPS: tuple[RoleGroup, ...] = (
     RoleGroup(
         "software_engineering",
         "Software Engineering",
-        ("software engineer", "software engineering", " swe", "backend engineer", "frontend engineer",
+        ("software engineer", "software engineering", "swe", "backend engineer", "frontend engineer",
          "full stack", "full-stack", "ios engineer", "android engineer", "web engineer",
          "software developer", "distributed systems", "engineer,", "engineer -", "engineer ",
          # How senior engineers are titled without the word "engineer".
-         "tech lead", "technical lead", "technical leader", "staff engineer", "engineer/"),
+         "tech lead", "technical lead", "technical leader", "staff engineer", "engineer/",
+         # German, Spanish, Chinese. No bare "developer" in any language: it
+         # names a business developer as often ("Desarrollador de Negocios").
+         "softwareentwickl", "software-entwickl", "software entwickl", "softwareingenieur",
+         "software-ingenieur",
+         "ingeniero de software", "ingeniera de software", "ingeniería de software",
+         "desarrollador de software", "desarrolladora de software", "desarrollo de software",
+         "软件工程师", "軟件工程師", "軟體工程師", "软件开发", "軟件開發", "軟體開發",
+         "后端开发", "後端開發", "前端开发", "前端開發", "全栈", "全端"),
     ),
     RoleGroup(
         "design_ux",
@@ -212,8 +263,8 @@ ROLE_GROUPS: tuple[RoleGroup, ...] = (
     RoleGroup(
         "it_support",
         "IT / Support Engineering",
-        ("it engineer", "help desk", "support engineer", "technical support", "system administrator",
-         "it support", "desktop support"),
+        ("it engineer", "help desk", "support engineer", "technical support", "tech support",
+         "system administrator", "it support", "desktop support"),
     ),
     RoleGroup(
         "sales_business_development",
@@ -355,12 +406,12 @@ def classify_role(text: str) -> str | None:
         carriers = [i for i, part in enumerate(parts) if _first_family(part) == family]
         devex = ("developer experience",)
         if carriers and carriers[0] > 0 and not any(
-            _first_family(_without(parts[i], devex)) == family or names_a_role(_without(parts[i], devex))
+            _first_family(_without(parts[i], devex)) == family or _names_role(_without(parts[i], devex))
             for i in carriers
         ):
             for part in parts[: carriers[0]]:
                 own = _first_family(part)
-                if own is not None and names_a_role(part):
+                if own is not None and _names_role(part):
                     return own
     if family is None or family in ENGINEERING_FAMILIES:
         return family
@@ -371,7 +422,7 @@ def classify_role(text: str) -> str | None:
         return family
     for part in parts[: carriers[0]]:
         own = _names_engineering(part)
-        if own is not None and names_a_role(part):
+        if own is not None and _names_role(part):
             return own
         # A recruiter serving Business Development still recruits. A second
         # named role keeps list precedence through the carrier guard above.
@@ -403,7 +454,32 @@ def _names_business_role(part: str) -> bool:
     "Operations Analyst"): a dual title, which keeps its business family. A
     part whose only role word is engineer or developer is a team ("Compliance
     Engineering", "Developer & End-user Experience Platform")."""
-    return names_a_role(part) and not any(w in part.lower() for w in ("engineer", "developer"))
+    return _names_role(part) and not _ENGINEERING_WORD.search(_hay(part))
+
+
+def _names_role(part: str) -> bool:
+    """Whether a part of a title names a role, in English (`names_a_role`) or
+    in a language titles are read in beside it: "Jefe de Producto" and
+    "产品经理" name one, "Desarrollo de Software" names a team."""
+    return names_a_role(part) or bool(_TRANSLATED_ROLE_NOUN.search(_hay(part)))
+
+
+#: The role nouns of German, Spanish and Chinese titles, matched in the folded
+#: title. German writes one at the end of a compound ("Projektleiter",
+#: "Softwareentwickler"); a Spanish one is its own word, and from a word start
+#: "lider" is not the end of "slider" or "collider".
+_TRANSLATED_ROLE_NOUN = re.compile(
+    r"leiter|leitung|entwickler|ingenieur|wissenschaftler"
+    r"|(?<![a-z0-9])(?:gerente|jef[ea]|responsable|lider|gestor|ingenier[oa]|desarrollador"
+    r"|cientific[oa]|analista)"
+    r"|经理|經理|总监|總監|负责人|負責人|工程师|工程師|分析师|分析師|科学家|科學家"
+)
+
+#: The engineering words among the role nouns, in each language titles are
+#: read in: a part whose only role word is one of them names a team.
+_ENGINEERING_WORD = re.compile(
+    r"engineer|developer|ingenieur|entwickler|ingenier[oa]|desarrollador|工程师|工程師"
+)
 
 
 def _names_engineering(part: str) -> str | None:
@@ -413,20 +489,46 @@ def _names_engineering(part: str) -> str | None:
         return None
     if own != "software_engineering":
         return own
-    hay = f" {part.lower()} "
+    hay = _hay(part)
     specific = [kw for kw in _BY_SLUG[own].keywords if kw not in _BARE_ENGINEER]
-    return own if any(kw in hay for kw in (*specific, *_ENGINEERING_TITLES)) else None
+    named = any(_title_keyword(hay, kw, own) for kw in (*specific, *_ENGINEERING_TITLES))
+    return own if named else None
+
+
+def _hay(text: str) -> str:
+    """`text` as keywords are matched against it: lowercased, accents taken
+    off, a gender ending dropped, and padded, so a keyword can end the title
+    (unpadded, "Measurement Engineer" would never match "engineer ")."""
+    return f" {_GENDER_ENDING.sub('', _fold(text))} "
+
+
+def _fold(text: str) -> str:
+    """Lowercased, with accents taken off: a title spells "Ingeniería" with
+    or without one. Every other character stays, so a Chinese title keeps
+    its characters."""
+    decomposed = unicodedata.normalize("NFKD", text.lower())
+    return "".join(c for c in decomposed if not unicodedata.combining(c))
+
+
+#: A gender ending a German or Spanish title writes after the word:
+#: "Leiter:in", "Entwickler*in", "Jefe/a", "Ingeniero(a)". Dropped, the title
+#: reads as its keyword is written.
+_GENDER_ENDING = re.compile(r"(?<=[a-z])(?:[:*_/]in|\(in\)|/a|\(a\))(?![a-z0-9])")
+
+#: The order `_first_family` asks the groups in. The SWE group intentionally
+#: contains broad `engineer` fallbacks, so every specialized family comes
+#: first: Sales Engineer, Support Engineer, and Documentation Engineer do not
+#: disappear into Software Engineering.
+_MATCH_ORDER: tuple[RoleGroup, ...] = (
+    *(g for g in ROLE_GROUPS if g.slug != "software_engineering"),
+    _BY_SLUG["software_engineering"],
+)
 
 
 def _first_family(text: str) -> str | None:
     """The first group whose keyword the text carries, as module order says."""
-    # Padded, so a keyword can end the title: unpadded, "Measurement Engineer"
-    # would never match "engineer " and would fall out of every family.
-    hay = f" {text.lower()} "
-    # The SWE group intentionally contains broad `engineer` fallbacks. Evaluate
-    # every specialized family first so Sales Engineer, Support Engineer, and
-    # Documentation Engineer do not disappear into Software Engineering.
-    for group in (g for g in ROLE_GROUPS if g.slug != "software_engineering"):
+    hay = _hay(text)
+    for group in _MATCH_ORDER:
         if any(_title_keyword(hay, kw, group.slug) for kw in group.keywords):
             # Engineering Management sits first in the list, so its keyword wins
             # any title that is *also* a specialization. Give the specialization
@@ -434,9 +536,6 @@ def _first_family(text: str) -> str | None:
             if group.slug == "engineering_management":
                 return _management_qualifier(hay) or group.slug
             return group.slug
-    software = _BY_SLUG["software_engineering"]
-    if any(kw in hay for kw in software.keywords):
-        return software.slug
     return None
 
 
@@ -444,7 +543,9 @@ def _title_keyword(hay: str, keyword: str, family: str) -> bool:
     """Whether `keyword` names this family in the padded title `hay`.
 
     A keyword starts a word: "ux " is not the end of "linux " or "redux ". It
-    may still run on ("recruit" in "recruiter"), which the keyword lists rely on.
+    may still run on ("recruit" in "recruiter"), which the keyword lists rely on,
+    except a keyword in `_WHOLE_WORDS`. A keyword in Chinese, which writes no
+    space between words, matches wherever it stands.
 
     Product leadership names a product role, never production or security.
     The exact Product Manager head still wins over a Security team qualifier;
@@ -453,18 +554,94 @@ def _title_keyword(hay: str, keyword: str, family: str) -> bool:
     "controller" is finance only as a finance title ("Financial Controller",
     "Assistant Controller", "Controller"): a memory, flight or battery
     controller is the device an engineer builds.
+
+    "SOC" is a security operations centre only in a title that names that
+    work ("SOC Analyst", "Cyber Manager - AI SOC"); in any other it is the
+    system on a chip hardware files ("SoC Design Engineer").
     """
+    found = _keyword_pattern(keyword, family).search(hay)
+    if family == "security_engineering" and keyword == "soc":
+        return bool(found and _SECURITY_OPERATIONS.search(hay))
+    return bool(found)
+
+
+@functools.cache
+def _keyword_pattern(keyword: str, family: str) -> re.Pattern[str]:
+    """What `keyword` matches in a padded title as this family's keyword."""
     if family == "product_management" and keyword.endswith("product"):
-        return bool(re.search(re.escape(keyword) + r"s?\b(?!\s+security\b)", hay))
+        return re.compile(re.escape(keyword) + r"s?\b(?!\s+security\b)")
     if family == "finance_accounting" and keyword == "controller":
-        return bool(_FINANCE_CONTROLLER.search(hay))
-    return bool(_word_start(keyword).search(hay))
+        return _FINANCE_CONTROLLER
+    return _word_start(keyword)
+
+
+def keyword_spans(text: str, family: str) -> list[tuple[int, int]]:
+    """The spans of `text` that name `family` by its own keywords, matched as a
+    title's are (`_title_keyword`): from a word start, with accents and a gender
+    ending not counting. A span covers the whole word its keyword starts and the
+    gender ending after it, so "Softwareentwickler/in" is one span. A search
+    takes these words out of a query once the family filters on them."""
+    hay, starts, ends = _hay_mapped(text)
+    spans: list[tuple[int, int]] = []
+    for keyword in _BY_SLUG[family].keywords:
+        if not _title_keyword(hay, keyword, family):
+            continue
+        for match in _keyword_pattern(keyword, family).finditer(hay):
+            stop = match.end()
+            if _ASCII_WORD.fullmatch(hay[stop - 1]):
+                while stop < len(hay) and _ASCII_WORD.fullmatch(hay[stop]):
+                    stop += 1
+            read = [i for i in range(match.start(), stop) if starts[i] >= 0]
+            if read:
+                spans.append((starts[read[0]], ends[read[-1]]))
+    return spans
+
+
+_ASCII_WORD = re.compile(r"[a-z0-9]")
+
+
+def _hay_mapped(text: str) -> tuple[str, list[int], list[int]]:
+    """`_hay(text)`, and for each of its characters where in `text` the
+    characters it reads start and end. A dropped gender ending belongs to the
+    character before it; the padding reads nothing (-1)."""
+    chars: list[str] = []
+    starts: list[int] = []
+    ends: list[int] = []
+    for i, char in enumerate(text):
+        for folded in _fold(char):
+            chars.append(folded)
+            starts.append(i)
+            ends.append(i + 1)
+    folded_text = "".join(chars)
+    dropped: set[int] = set()
+    for match in _GENDER_ENDING.finditer(folded_text):
+        ends[match.start() - 1] = ends[match.end() - 1]
+        dropped.update(range(match.start(), match.end()))
+    kept = [i for i in range(len(chars)) if i not in dropped]
+    hay = " " + "".join(chars[i] for i in kept) + " "
+    return hay, [-1, *(starts[i] for i in kept), -1], [-1, *(ends[i] for i in kept), -1]
+
+
+#: Keywords that are a whole word, never the start of a longer one: "swe" starts
+#: "Sweden" and "Swedish", and "soc" starts "Social" and "Society".
+_WHOLE_WORDS = frozenset({"swe", "soc"})
+
+#: The words of security operations that make a "SOC" in the same title a
+#: security operations centre: its analysts, its tiers and the tools it runs.
+#: A "SOC Manager" runs one; a "SoC Lead Engineer" leads a chip's design, and
+#: an "L2" may be the chip's cache, so "lead" and a bare level are not here.
+_SECURITY_OPERATIONS = re.compile(
+    r"(?<![a-z0-9])(?:cyber|security|secops|siem|soar|mdr|threat|incident|analysts?"
+    r"|tier [1-3]|soc manager)(?![a-z0-9])"
+)
 
 
 @functools.cache
 def _word_start(keyword: str) -> re.Pattern[str]:
-    edge = r"(?<![a-z0-9])" if keyword[:1].isalnum() else ""
-    return re.compile(edge + re.escape(keyword))
+    keyword = _fold(keyword)
+    edge = r"(?<![a-z0-9])" if keyword[:1].isascii() and keyword[:1].isalnum() else ""
+    end = r"(?![a-z0-9])" if keyword in _WHOLE_WORDS else ""
+    return re.compile(edge + re.escape(keyword) + end)
 
 
 #: The words that make "controller" a finance title when they precede it, or
