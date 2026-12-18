@@ -139,7 +139,7 @@ Built in `plugins/reestimate.SourceInputs.resolver`, in this order:
 | Order | Provider | Reads | Range |
 |---|---|---|---|
 | 1 | `comp_providers/table.ReferenceTableProvider` | Stored per-level rows from RoleBand's own sources, keyed by company, the job's family and band; a family with no row reads `REFERENCE_FAMILY` | median ±15% |
-| 2 | `comp_providers/static.StaticCompProvider` | The seed on the rung the band reads (`levels/pay.seed_range`, `seed_median_usd` in `levels/atlas/rungs.csv`) | median ±20% |
+| 2 | `comp_providers/static.StaticCompProvider` | The seed on the rung the band reads (`levels/pay.seed_range`, `seed_median_usd` in `levels/atlas/rungs.csv`), the `REFERENCE_FAMILY` figure; any other family reads it borrowed | median ±20% |
 | 3 | `enrich/builtin_pay.BuiltinPayProvider` | Our dataset's per-level base | base ±15%, no total |
 
 The built-in provider is on by default; `ROLEBAND_BUILTIN_PAY=false` turns it
@@ -176,11 +176,19 @@ fingerprint of `BUILD_SOURCES`.
 
 A stored rung answers the components it states (`comp_providers/table.py`):
 a total and a base, or a base alone, which is a base estimate with the total
-unknown. Components are never added up into a total. Within one source the
-widest answer leads (`enrich/comp.CompResolver`): a base-only answer stands
-only when nothing else in that source answers the total, so a plugin that
-publishes base pay alone moves the base estimate, and ours keeps the seed's
-total beside a stored base.
+unknown. Components are never added up into a total.
+
+Within one source an answer for the job's own family leads any borrowed one,
+then the widest answer leads (`enrich/comp.CompResolver`,
+[0058](decisions/0058-the-jobs-own-family-leads-a-borrowed-estimate.md)). A
+stored row read from `REFERENCE_FAMILY` for another family and the seed for a
+job of any family but that one are borrowed, and say so (`detail.borrowed`,
+the family read in the provenance). So a designer whose company our dataset
+prices for design reads that base, not the reference family's total, and a
+family with no row of its own reads the seed labelled borrowed. Among answers
+of the same standing a base-only answer stands only when nothing else answers
+the total, so a plugin that publishes base pay alone moves the base estimate,
+and ours keeps the seed's total beside a stored base of the reference family.
 
 ### A plugin's estimate
 
@@ -634,7 +642,8 @@ Staff and Principal: blueprint checks `offer_policy` and `pay_reference` in
   equity's spread from the base band.
 - Never add a pay multiplier for a family (for example `ml_ai_research`). A
   family with no row of its own borrows and is labelled `cross_family`; a
-  borrowed split is never called measured.
+  borrowed split is never called measured, and a borrowed estimate never
+  leads one for the job's own family.
 - At a company whose `bonus_rule` is `none`, a measured bonus is a one-time
   sign-on, not annual pay.
 - A posted band can rule a rung out, never locate one: posted bands are wider

@@ -75,6 +75,12 @@ class CompEstimate:
             return "base"
         return None
 
+    @property
+    def borrowed(self) -> bool:
+        """Another family's figure, read for a job whose family has none of its
+        own (`cross_family`): the provider says so in `detail`."""
+        return bool(self.detail.get("borrowed"))
+
 
 class CompProvider(ABC):
     name: str = "base"

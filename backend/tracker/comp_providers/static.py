@@ -2,6 +2,12 @@
 
 Always available, never fails, no network. The backstop when the stored rows
 cannot resolve a company/band.
+
+A seed sits on the rung the company row or its engineering ladder gives the
+band (`levels.ladder.rung_for_band` with no family), so it is the reference
+family's figure. A job of any other family reads it borrowed (`cross_family`),
+and says so, as a borrowed stored row does; the resolver then prefers any
+answer for the job's own family.
 """
 
 from __future__ import annotations
@@ -15,6 +21,7 @@ from tracker.comp_providers.base import (
     company_name,
 )
 from tracker.levels.pay import level_label, seed_range
+from tracker.taxonomy.comp_families import REFERENCE_FAMILY
 
 
 class StaticCompProvider(CompProvider):
@@ -28,12 +35,14 @@ class StaticCompProvider(CompProvider):
             return None
         low, median, high = rng
         label = level_label(ctx.company, ctx.band)
+        borrowed = ctx.family != REFERENCE_FAMILY
+        kind = f"built-in estimate, borrowed from {REFERENCE_FAMILY}" if borrowed else "built-in estimate"
         return CompEstimate(
             median=median,
             low=low,
             high=high,
             currency="USD",
-            source=f"{company_name(ctx.company)} {label} (built-in estimate)",
-            detail={"provider": self.name, "level": label},
+            source=f"{company_name(ctx.company)} {label} ({kind})",
+            detail={"provider": self.name, "level": label, "family": REFERENCE_FAMILY, "borrowed": borrowed},
             provider=BUILTIN,
         )
