@@ -71,7 +71,7 @@ from tracker.workflows.collection_types import (
     failed_collection,
     judge_listing,
 )
-from tracker.workflows.scope_filter import PicksCollectionFilter
+from tracker.workflows.scope_filter import PicksCollectionFilter, listing_places
 
 if TYPE_CHECKING:
     from tracker.company_store import ScanTarget
@@ -342,7 +342,7 @@ async def collect_source(
             deadline=deadline,
             page_budgets=lookups.page_budgets,
             discovery=scan_mode is ScanMode.DISCOVERY,
-            location_groups=scope.enabled_locations | picks.scope.enabled_locations if picks else scope.enabled_locations,
+            location_groups=listing_places(scope, picks, company),
             # The frontier: rows we already hold open. A discovery probe pages
             # until it reaches them, so how deep it reads follows how much the
             # board moved rather than a constant. Empty/absent outside discovery,

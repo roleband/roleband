@@ -16,7 +16,7 @@ that company's listing next, and `close_missing` behind `scan_may_close`, the
 one authority over a listing's postings, closes it. Only where no complete
 listing reaches the posting (a company the person does not follow, a board
 whose binding has not earned authority to close, a posting the binding does
-not own) does the sweep close it itself, on the provider's own word
+not own, a posting outside the places a per-place listing asks about) does the sweep close it itself, on the provider's own word
 (`ClosureBasis.PROVIDER_STATED_NOT_LISTED`, `repo.close_provider_stated`).
 Either way the person is told as a scan's closing tells them.
 
@@ -74,6 +74,7 @@ from tracker.connectors import (
     RateLimiterPool,
     build_adapter,
 )
+from tracker.connectors.listing import queried_places
 from tracker.db.binding import get_active_binding, resolve_closure_scope
 from tracker.db.models import Job, PostingCheck, TrackedCompany
 from tracker.db.queries.binding_attention import (
@@ -97,6 +98,13 @@ from tracker.schema import (
 )
 from tracker.source_policy import collection_access, scanned_automatically
 from tracker.workflows.scheduler import queue_manual_reconciliation
+from tracker.workflows.scope_filter import (
+    PicksCollectionFilter,
+    ScopeFilter,
+    listing_places,
+    load_picks_collection_filter,
+    load_scope_filter,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -536,27 +544,60 @@ class _Bindings:
         return self._memo[company]
 
 
-async def route_claim(session: AsyncSession, job: Job, *, on_roster: bool, bindings: _Bindings) -> Route:
+class _Places:
+    """The places a listing read of each company asks about, read once for the
+    pass: the scope the read is configured with (`listing_places`) through the
+    manifest rule the adapter runs (`queried_places`), so a claim is routed by
+    what `close_missing` will be held to."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+        self._scope: tuple[ScopeFilter, PicksCollectionFilter | None] | None = None
+        self._memo: dict[str, list[str] | None] = {}
+
+    async def of(self, company: str) -> list[str] | None:
+        """The location groups the company's listing is asked about, or None
+        when it lists the whole board."""
+        if company not in self._memo:
+            adapter = await self._session.scalar(select(TrackedCompany.adapter).where(TrackedCompany.slug == company))
+            places = None
+            if adapter is not None:
+                if self._scope is None:
+                    board = await load_scope_filter(self._session)
+                    self._scope = (board, await load_picks_collection_filter(self._session, board))
+                places = queried_places(adapter, listing_places(*self._scope, company))
+            self._memo[company] = places
+        return self._memo[company]
+
+
+async def route_claim(
+    session: AsyncSession, job: Job, *, on_roster: bool, bindings: _Bindings, places: _Places
+) -> Route:
     """Where a settled claim about `job` goes.
 
     A listing speaks for a posting only through a stable binding that has
-    earned closure authority and owns the posting (`resolve_closure_scope`,
-    the scope `close_missing` is held to). A company outside the roster is read
-    by nothing. Everything else, a binding withheld from closing or a posting
-    another binding owns, is a posting no complete listing reaches.
+    earned closure authority and owns the posting, and only where it reaches
+    it (`resolve_closure_scope` with the places the listing is asked about, the
+    scope `close_missing` is held to). A company outside the roster is read by
+    nothing. Everything else, a binding withheld from closing, a posting
+    another binding owns or one outside the places a per-place listing asks
+    about, is a posting no complete listing reaches.
     """
     if not on_roster:
         return Route.CLOSE
     binding = await bindings.of(job.company)
-    if binding is None:
-        # No binding row: the listing closes company-wide.
-        return Route.ESCALATE
-    if binding.status != "stable":
-        return Route.HOLD
-    if not binding.may_close:
-        return Route.CLOSE
+    if binding is not None:
+        if binding.status != "stable":
+            return Route.HOLD
+        if not binding.may_close:
+            return Route.CLOSE
+    # No binding row: the listing closes company-wide, within the places it asks about.
     scope = await resolve_closure_scope(
-        session, job.company, open_jobs=[job], listing_is_authoritative=True
+        session,
+        job.company,
+        open_jobs=[job],
+        listing_is_authoritative=True,
+        queried_places=await places.of(job.company),
     )
     return Route.ESCALATE if scope.may_close and job.id in scope.closable_job_ids else Route.CLOSE
 
@@ -605,6 +646,7 @@ class _Conclusion:
         #: company -> the postings whose settled claim wants its listing read.
         self.wanting: dict[str, list[int]] = defaultdict(list)
         self.bindings = _Bindings(session)
+        self.places = _Places(session)
         self._may_ask: dict[str, bool] = {}
         self._tracked: set[int] | None = None
         self._names: dict[str, str] | None = None
@@ -653,7 +695,9 @@ class _Conclusion:
             streak=row.gone_streak, first_gone_at=first, last_gone_at=answer.observed_at, settings=self.settings
         ):
             return
-        route = await route_claim(self.session, job, on_roster=item.on_roster, bindings=self.bindings)
+        route = await route_claim(
+            self.session, job, on_roster=item.on_roster, bindings=self.bindings, places=self.places
+        )
         if route is Route.ESCALATE:
             await self.want_listing(job)
         elif route is Route.HOLD or (job.last_seen is not None and job.last_seen > first):

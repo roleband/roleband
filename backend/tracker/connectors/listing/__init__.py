@@ -18,6 +18,7 @@ from tracker.connectors.listing.base import (
     DetailMode,
     ListingScope,
     RateLimiterPool,
+    planned_manifest_items,
 )
 from tracker.connectors.listing.deel import DeelAdapter
 from tracker.connectors.listing.eightfold import EightfoldAdapter
@@ -175,6 +176,24 @@ def adapter_location_gaps(adapter_name: str, wanted: Iterable[str]) -> list[str]
     return sorted(uncovered_groups(manifest, wanted))
 
 
+def queried_places(adapter_name: str, location_groups: Iterable[str] | None) -> list[str] | None:
+    """The location groups a listing read of `adapter_name` asks about when
+    the person tracks `location_groups`, sorted, or None when the source lists
+    its whole board.
+
+    The class's manifest through the rule the adapter itself runs
+    (`planned_manifest_items`), so a caller that must know what a listing
+    covers without reading one gets the answer the read would give. An unknown
+    adapter lists no places, as `adapter_location_gaps` reports none.
+    """
+    cls = ADAPTER_REGISTRY.get(adapter_name)
+    manifest = getattr(cls, "location_queries", None) if cls is not None else None
+    if manifest is None:
+        return None
+    wanted = None if location_groups is None else frozenset(location_groups)
+    return sorted({group for group, _ in planned_manifest_items(manifest, wanted)})
+
+
 def build_adapter(
     company_slug: str,
     adapter_name: str,
@@ -234,6 +253,7 @@ __all__ = [
     "route_family_of",
     "text_from_posting",
     "build_adapter",
+    "queried_places",
     "UnknownAdapterError",
     "BaseAdapter",
     "BoardProbe",
