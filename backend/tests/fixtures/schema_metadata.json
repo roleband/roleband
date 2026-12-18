@@ -1,7 +1,7 @@
 {
  "_why": "The schema as the models declare it, frozen so a change to a column, index, constraint or default cannot land without showing up in a reviewer's diff. `alembic check` already answers 'do the models and the migrations agree?', but only against a live cluster and only in a CI log; this fixture answers 'did the models change at all?' with no database, in the pull request itself. The two claims are independent: a model edit WITH a matching migration keeps `check` green and still belongs in review, which is what this catches. Regenerate deliberately, in the same change as the migration: `.venv/bin/python -m scripts.freeze_schema_metadata`.",
  "embedding_dim": 768,
- "table_count": 92,
+ "table_count": 93,
  "classes": {
   "AgentActivity": "agent_activity",
   "AgentCredential": "agent_credentials",
@@ -34,6 +34,7 @@
   "Favorite": "favorites",
   "Job": "jobs",
   "JobCompEstimate": "job_comp_estimate",
+  "JobCompEstimateStaged": "job_comp_estimate_staged",
   "JobFeedback": "job_feedback",
   "JobLifecycleEvent": "job_lifecycle_events",
   "JobLineage": "job_lineage",
@@ -925,6 +926,39 @@
    "indexes": [
     "CREATE INDEX ix_job_comp_estimate_source ON job_comp_estimate (source)"
    ],
+   "python_defaults": {
+    "comp_currency": "'USD'",
+    "sources": "list()"
+   },
+   "python_onupdate": {},
+   "comment": null,
+   "column_comments": {}
+  },
+  "job_comp_estimate_staged": {
+   "create": [
+    "CREATE TABLE job_comp_estimate_staged (",
+    "    job_id INTEGER NOT NULL,",
+    "    source VARCHAR(64) NOT NULL,",
+    "    target_fp VARCHAR(64) NOT NULL,",
+    "    comp_low BIGINT,",
+    "    comp_high BIGINT,",
+    "    comp_median BIGINT,",
+    "    comp_currency VARCHAR(8) NOT NULL,",
+    "    comp_provenance TEXT,",
+    "    comp_base_low BIGINT,",
+    "    comp_base_median BIGINT,",
+    "    comp_base_high BIGINT,",
+    "    comp_component VARCHAR(8),",
+    "    comp_provider VARCHAR(32),",
+    "    comp_as_of DATE,",
+    "    sources JSONB NOT NULL,",
+    "    ref_fp VARCHAR(64),",
+    "    estimated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,",
+    "    PRIMARY KEY (job_id, source),",
+    "    FOREIGN KEY(job_id) REFERENCES jobs (id) ON DELETE CASCADE",
+    ")"
+   ],
+   "indexes": [],
    "python_defaults": {
     "comp_currency": "'USD'",
     "sources": "list()"

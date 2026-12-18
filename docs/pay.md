@@ -211,13 +211,28 @@ you make the estimate read a new file, add it to `ESTIMATE_SOURCES`
 imports into `tracker.levels` and `tracker.comp_providers` so a module it reads
 cannot be left out).
 
+**Until a switch lands, every reader shows the applied set.** A batch writes
+each source's row for its jobs to `job_comp_estimate_staged`, stamped with the
+target, and nothing a reader reads. The batch that lands the switch moves the
+staged rows into `job_comp_estimate`, copies the shown source's onto
+`jobs.comp_*` and flips `reference_state.applied_fp`, in one transaction. So
+mid-switch, or after a switch that stopped part way, a job's list row, its
+detail with the per-provider breakdown and the package, an offer's comparison,
+the agent's evidence and the pay trend all show the applied set's figures, and
+then all show the new set's. A reader of a source's estimate reads
+`job_comp_estimate` or `jobs.comp_*`, never the staged rows
+([0060](decisions/0060-a-re-estimate-stages-its-rows.md)). A switch that stops
+keeps its staged rows and resumes from its cursor; one overtaken by a newer
+target starts again, and its staged rows are dropped when the newer one lands.
+
 The hash never covers a job's own fields (company, band and its basis, family,
 place, title).
 Code that moves them outside a scan calls `reestimate.refresh_jobs(ids)`: the
 levels backfill, the role reclassify (pass and script) and a held row's fresh
 read do. It re-estimates those jobs under the set that applies: settled, their
-rows and the list's copy; mid-switch, the jobs the move has already passed (the
-move reaches the rest); if the set itself moved, nothing, since the re-estimate
+rows and the list's copy; mid-switch, the jobs the move has already passed,
+staged with its rows (the move reaches the rest); if the set itself moved,
+nothing, since the re-estimate
 that follows recomputes every job. A new writer of those fields must call it too.
 
 ### Which rung a band reads

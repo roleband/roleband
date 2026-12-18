@@ -837,3 +837,46 @@ def test_an_offer_from_no_one_role_stays_the_stock_tabs_through_an_upgrade_and_b
 
     assert run_alembic(env, "upgrade", _OFFERS_REVISION).returncode == 0
     assert run_psql(dsn, bin_dir, unattached.format(terms=json.dumps(_KEPT_TERMS))) == "t|t|elsewhere"
+
+
+_STAGED_REVISION = "333df79e2d8b"
+
+
+def test_staged_estimates_land_beside_a_switch_under_way_and_going_back_restarts_it(baseline_database):
+    """A switch under way when the staging table arrives keeps its cursor and
+    report: the rows its batches already wrote are applied ones. Going back,
+    the earlier code would resume from the cursor and find no rows for the jobs
+    the batches staged, so the switch starts again from the first job, its
+    report with it; the applied rows and the applied set stay as they were."""
+    env, dsn, bin_dir = baseline_database
+    assert run_alembic(env, "upgrade", f"{_STAGED_REVISION}-1").returncode == 0
+    _seed(dsn, bin_dir)
+    report = json.dumps({"jobs": 1, "moved": 1, "same": 0, "gained": 0, "lost": 0, "companies": {"probeco": 1}})
+    run_psql(dsn, bin_dir, f"""
+        insert into reference_state (id, applied_fp, target_fp, target_report, cursor_job_id)
+          select 1, 'applied', 'target', '{report}'::jsonb, max(id) from jobs;
+        insert into job_comp_estimate (job_id, source, comp_median, comp_currency, sources, ref_fp)
+          select id, 'roleband', 300000, 'USD', '[]'::jsonb, 'old' from jobs;
+    """)
+    state = "select applied_fp, target_fp, cursor_job_id = (select max(id) from jobs), target_report ->> 'jobs' " \
+            "from reference_state"
+    assert run_psql(dsn, bin_dir, state) == "applied|target|t|1"
+
+    result = run_alembic(env, "upgrade", "head")
+    assert result.returncode == 0, (result.stderr + result.stdout)[-2000:]
+    assert run_psql(dsn, bin_dir, state) == "applied|target|t|1"
+    run_psql(dsn, bin_dir, """
+        insert into job_comp_estimate_staged (job_id, source, target_fp, comp_median, comp_currency, sources, ref_fp)
+          select id, 'roleband', 'target', 330000, 'USD', '[]'::jsonb, 'new' from jobs;
+    """)
+    check = run_alembic(env, "check")
+    assert check.returncode == 0, (check.stderr + check.stdout)[-2000:]
+
+    # Named, not "-1": a later head would be the one step down.
+    result = run_alembic(env, "downgrade", f"{_STAGED_REVISION}-1")
+    assert result.returncode == 0, (result.stderr + result.stdout)[-2000:]
+    assert run_psql(dsn, bin_dir, "select applied_fp, target_fp, cursor_job_id, target_report ->> 'jobs' "
+                                  "from reference_state") == "applied|target|0|0"
+    assert run_psql(dsn, bin_dir, "select to_regclass('job_comp_estimate_staged') is null") == "t"
+    assert run_psql(dsn, bin_dir, "select comp_median, ref_fp from job_comp_estimate") == "300000|old"
+    assert run_alembic(env, "upgrade", "head").returncode == 0

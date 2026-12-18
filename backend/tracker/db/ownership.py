@@ -156,6 +156,15 @@ TABLE_OWNERS: dict[str, TableOwnership] = {
         writers=("tracker/db/repo.py", "tracker/plugins/reestimate.py", "tracker/plugins/writer.py"),
         readers=("tracker/api/routers/jobs.py",),
     ),
+    # A switch's rows, held aside until it applies: the batch that flips the
+    # applied set moves them into `job_comp_estimate` and empties the table.
+    # Only the re-estimate reads them.
+    "job_comp_estimate_staged": TableOwnership(
+        claim="post_pass:reference",
+        lifecycle="derived",
+        writers=("tracker/plugins/reestimate.py", "tracker/plugins/writer.py"),
+        readers=("tracker/plugins/reestimate.py",),
+    ),
     "job_observations": TableOwnership(
         claim="core",
         lifecycle="append_only",

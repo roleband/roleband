@@ -596,7 +596,7 @@ async def test_a_switch_mid_way_shows_one_source_in_the_list_and_the_detail(api_
     (await db_session.get(PluginInstall, "tpl")).enabled = True
     await db_session.commit()
     partial = await reestimate(db_session, batch=1, max_batches=1)
-    # The first job's plugin estimate is stored, yet nothing a reader shows moved.
+    # The first job's plugin estimate is staged, yet nothing a reader shows moved.
     assert await _acme_figures(api_client) == ours
     assert _detail_figures((await api_client.get(f"/api/jobs/{first}")).json()) == ours_detail
     assert not partial.applied and partial.reached == 1 and partial.written == 0
