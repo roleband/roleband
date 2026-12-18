@@ -833,8 +833,27 @@ test("the Interviews block folds the rounds that are over and opens them newest 
 
   const fold = block.getByRole("button", { name: msg("applications-ws-interviews-past", { count: 5 }) });
   await expect(fold).toHaveAttribute("aria-expanded", "false");
+  // Frame by frame while it opens: the least opacity among the history's rows on show.
+  await block.evaluate((section) => {
+    const seen = { rows: [] as number[], on: true };
+    (window as unknown as { pastSeen: typeof seen }).pastSeen = seen;
+    const tick = () => {
+      const rows = [...section.querySelectorAll(".app-ws-past > li")].map((row) => Number(getComputedStyle(row).opacity));
+      if (rows.length > 0) seen.rows.push(Math.min(...rows));
+      if (seen.on) requestAnimationFrame(tick);
+    };
+    tick();
+  });
   await fold.click();
   const rows = block.locator(".app-ws-past > li");
+  await expect.poll(() => page.evaluate(() => document.querySelector(".app-ws-past")?.getAnimations({ subtree: true }).length ?? -1)).toBe(0);
+  const opened = await page.evaluate(() => {
+    const seen = (window as unknown as { pastSeen: { rows: number[]; on: boolean } }).pastSeen;
+    seen.on = false;
+    return seen.rows;
+  });
+  expect(opened.some((opacity) => opacity > 0 && opacity < 0.9), "the history's rows fade in as the fold opens").toBe(true);
+  expect(opened.at(-1), "and rest fully drawn").toBe(1);
   await expect(rows.locator(".app-ws-past-name")).toHaveText(["Onsite loop", "Coding interview", "Hiring manager", "Recruiter screen", LONG]);
   const moments = rows.locator(".app-ws-past-when");
   await expect(moments.nth(0)).toContainText(msg("applications-next-interview-all-day", { date: "" }));

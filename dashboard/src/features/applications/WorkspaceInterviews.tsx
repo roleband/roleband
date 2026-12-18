@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import type { ApplicationCard, ApplicationInterview, ApplicationProposal } from "../../api";
 import { Button, Content, ExternalLink, Icon, RouterLink, type IconName } from "../../ui";
 import {
@@ -61,12 +61,13 @@ export function Interviews({ interviews, proposals = [], role, now, prep, onAdd,
   const ghosts = useRef<HTMLDivElement>(null);
   // The finished rounds open and fold as the done steps do (rowMotion.ts):
   // the rounds, the add line, the fold's line and every block around this one
-  // in the page's column make room or close up.
+  // in the page's column make room or close up, and the history's rows come
+  // in as they do.
   const motion = useRowMotion({
     scope: () => box.current,
     layer: () => ghosts.current,
     movable: (scope) => [
-      ...scope.querySelectorAll<HTMLElement>(".app-ws-rounds > li, .app-ws-addline, .app-ws-done-toggle"),
+      ...scope.querySelectorAll<HTMLElement>(".app-ws-rounds > li, .app-ws-addline, .app-ws-done-toggle, .app-ws-past > li"),
       ...columnAround(scope),
     ],
   });
@@ -74,6 +75,8 @@ export function Interviews({ interviews, proposals = [], role, now, prep, onAdd,
   const finished = rounds.filter((one) => one.outcome);
   const asking = rounds.filter((one) => !one.outcome && interviewPast(one, now));
   const [next, ...later] = rounds.filter((one) => !one.outcome && !interviewPast(one, now));
+  const past = useRef<HTMLDivElement>(null);
+  useRoundsLeaving(rounds, () => past.current?.querySelector<HTMLElement>(":scope > .app-ws-done-toggle"));
   const edit = (interview: ApplicationInterview) => (
     <Button
       variant="icon"
@@ -156,7 +159,7 @@ export function Interviews({ interviews, proposals = [], role, now, prep, onAdd,
       )}
       <div className="app-ws-rounds-foot">
         <AddInterview onAdd={onAdd} />
-        <FoldedRows count={finished.length} words={applicationsWsInterviewsPast({ count: finished.length })} motion={motion}>
+        <FoldedRows count={finished.length} words={applicationsWsInterviewsPast({ count: finished.length })} motion={motion} box={past}>
           {(listId) => <PastRounds id={listId} rounds={finished} now={now} edit={edit} />}
         </FoldedRows>
       </div>
@@ -164,6 +167,37 @@ export function Interviews({ interviews, proposals = [], role, now, prep, onAdd,
     </div>
   );
 }
+
+/** A round that gets its outcome leaves the rows above for the fold, and the
+ *  control that gave it, its question or its edit, goes with it: the focus
+ *  would fall to the top of the page. Then the fold's line takes it, once the
+ *  focus is let go: a dialog still open keeps it until it closes. Focus the
+ *  person has since moved elsewhere stays where it is, and a line that has
+ *  not taken it within a moment is let go. */
+function useRoundsLeaving(rounds: readonly ApplicationInterview[], line: () => HTMLElement | null | undefined) {
+  const open = useRef<ReadonlySet<number> | null>(null);
+  const until = useRef<number | null>(null);
+  // Every render, on purpose: the dialog that closes after the round has
+  // moved draws this block again, and the focus is let go only then.
+  useEffect(() => {
+    const was = open.current;
+    open.current = new Set(rounds.filter((one) => !one.outcome).map((one) => one.id));
+    if (was && rounds.some((one) => one.outcome && was.has(one.id))) until.current = performance.now() + PATIENCE_MS;
+    if (until.current == null) return;
+    if (performance.now() > until.current) {
+      until.current = null;
+      return;
+    }
+    const active = document.activeElement;
+    if (active && active !== document.body && active.isConnected) return;
+    const target = line();
+    if (!target) return;
+    until.current = null;
+    target.focus();
+  });
+}
+
+const PATIENCE_MS = 1500;
 
 /** How a finished round went, as its mark. */
 const OUTCOME_MARK: Record<Outcome, IconName> = {

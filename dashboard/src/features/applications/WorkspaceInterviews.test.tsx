@@ -144,6 +144,35 @@ describe("a round that is over", () => {
     expect(screen.queryByRole("button", { name: msg("applications-ws-ask-outcome") })).toBeNull();
     expect(fold(2)).toBeNull();
     expect(fold(3)).toBeInTheDocument();
+    expect(fold(3), "the question left with its round, so the keyboard carries on from the fold").toHaveFocus();
+  });
+
+  it("hands the focus to the fold when a round saved with its outcome from its edit leaves, once its dialog lets go", () => {
+    const asking = { ...CODING, outcome: null };
+    const { rerender } = show([SCREEN, MANAGER, asking, RESCHEDULED]);
+    // The edit's dialog holds the focus while the saved round moves.
+    const dialog = document.body.appendChild(document.createElement("input"));
+    dialog.focus();
+    rerender([SCREEN, MANAGER, CODING, RESCHEDULED]);
+    expect(dialog, "an open dialog keeps the focus").toHaveFocus();
+    dialog.remove();
+    rerender([SCREEN, MANAGER, CODING, RESCHEDULED]);
+    expect(fold(3)).toHaveFocus();
+  });
+
+  it("leaves the focus where the person has moved it when a round folds away", () => {
+    const asking = { ...CODING, outcome: null };
+    const { rerender } = show([SCREEN, MANAGER, asking, RESCHEDULED]);
+    const add = screen.getByRole("button", { name: msg("applications-interview-add") });
+    add.focus();
+    rerender([SCREEN, MANAGER, CODING, RESCHEDULED]);
+    expect(add).toHaveFocus();
+  });
+
+  it("takes no focus when nothing left the rows above", () => {
+    const { rerender } = show([SCREEN, MANAGER, CODING, RESCHEDULED]);
+    rerender([SCREEN, MANAGER, CODING, RESCHEDULED, DESIGN]);
+    expect(fold(3)).not.toHaveFocus();
   });
 
   it("with an outcome, is not in the block until the fold opens, and the fold closes again", async () => {
