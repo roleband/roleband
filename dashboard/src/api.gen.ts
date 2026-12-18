@@ -6061,6 +6061,8 @@ export interface components {
             /** Next Action Due */
             next_action_due: string | null;
             next_interview: components["schemas"]["BoardNextInterview"] | null;
+            /** Pay Currency */
+            pay_currency?: string | null;
             /** Posting Status */
             posting_status?: string;
             /** Priority */
