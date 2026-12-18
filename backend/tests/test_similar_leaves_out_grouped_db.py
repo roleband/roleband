@@ -103,17 +103,20 @@ async def test_the_same_role_and_its_grouped_postings_take_no_slot(db_session, c
 
 async def test_the_cache_keeps_the_grouped_postings(db_session):
     """Leaving them out is a read rule: the stored neighbours stay plain, so the
-    relisting is still the nearest one the table holds."""
-    origin, relisted, *_ = await _workspace(db_session)
+    role's other two listings are still the nearest ones the table holds. They
+    are equally near, so either may rank first."""
+    origin, relisted, elsewhere, *_ = await _workspace(db_session)
     await refresh_similarity(db_session, full=True)
     await db_session.commit()
-    stored = await db_session.scalar(
-        select(JobSimilarity.neighbor_job_id)
-        .where(JobSimilarity.job_id == origin.id, JobSimilarity.scope == "within")
-        .order_by(JobSimilarity.rank)
-        .limit(1)
-    )
-    assert stored == relisted.id
+    stored = (
+        await db_session.scalars(
+            select(JobSimilarity.neighbor_job_id)
+            .where(JobSimilarity.job_id == origin.id, JobSimilarity.scope == "within")
+            .order_by(JobSimilarity.rank)
+            .limit(2)
+        )
+    ).all()
+    assert set(stored) == {relisted.id, elsewhere.id}
 
 
 async def test_a_listing_the_person_calls_a_different_role_comes_back_without_a_refresh(db_session):

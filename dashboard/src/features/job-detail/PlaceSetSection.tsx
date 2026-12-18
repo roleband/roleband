@@ -50,9 +50,14 @@ import {
 export function PlaceSetSection({
   jobId,
   onOpen,
+  onReviewed,
 }: {
   jobId: number;
   onOpen: (id: number, companySlug?: string | null) => void;
+  /** After a recorded verdict: the set decides what else the page may list
+   *  (More like this leaves out the set's other postings), so those reads
+   *  run again. */
+  onReviewed?: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const { toast } = useToast();
@@ -66,6 +71,7 @@ export function PlaceSetSection({
       try {
         const next = await api.reviewPlaceSet(jobId, decision);
         mutate(() => next);
+        onReviewed?.();
         if (decision === "different") {
           toast({
             key: "place-set-verdict",
@@ -83,7 +89,7 @@ export function PlaceSetSection({
         setBusy(false);
       }
     },
-    [busy, jobId, mutate, toast],
+    [busy, jobId, mutate, onReviewed, toast],
   );
 
   if (failed) {

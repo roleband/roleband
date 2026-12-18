@@ -134,11 +134,15 @@ describe("PlaceSetSection", () => {
   it("splits the posting out on Different roles, and Undo brings the places back", async () => {
     placeSet.mockResolvedValue(inSet());
     reviewPlaceSet.mockResolvedValueOnce(split).mockResolvedValueOnce(inSet());
+    const onReviewed = vi.fn();
     const user = userEvent.setup();
-    render(<PlaceSetSection jobId={11} onOpen={vi.fn()} />, { wrapper: Wrap });
+    render(<PlaceSetSection jobId={11} onOpen={vi.fn()} onReviewed={onReviewed} />, { wrapper: Wrap });
+    await screen.findByRole("button", { name: "Different roles" });
+    expect(onReviewed).not.toHaveBeenCalled();
 
-    await user.click(await screen.findByRole("button", { name: "Different roles" }));
+    await user.click(screen.getByRole("button", { name: "Different roles" }));
     expect(reviewPlaceSet).toHaveBeenCalledWith(11, "different");
+    expect(onReviewed).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("region", { name: "Also listed in" })).not.toBeInTheDocument();
     expect(await screen.findByText("Marked as a different role")).toBeInTheDocument();
 
@@ -148,6 +152,7 @@ describe("PlaceSetSection", () => {
     await user.click(toastUndo);
     expect(reviewPlaceSet).toHaveBeenLastCalledWith(11, "pending");
     expect(await screen.findByRole("region", { name: "Also listed in" })).toBeInTheDocument();
+    expect(onReviewed).toHaveBeenCalledTimes(2);
   });
 
   it("keeps a way back for a posting split out earlier", async () => {
@@ -221,7 +226,8 @@ describe("PlaceSetSection", () => {
   it("states a failed verdict and keeps the places", async () => {
     placeSet.mockResolvedValue(inSet());
     reviewPlaceSet.mockRejectedValue(new Error("409 this posting is not listed with other places"));
-    render(<PlaceSetSection jobId={11} onOpen={vi.fn()} />, { wrapper: Wrap });
+    const onReviewed = vi.fn();
+    render(<PlaceSetSection jobId={11} onOpen={vi.fn()} onReviewed={onReviewed} />, { wrapper: Wrap });
     await userEvent.click(await screen.findByRole("button", { name: "Different roles" }));
     expect(
       await screen.findByText(
@@ -229,6 +235,7 @@ describe("PlaceSetSection", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Also listed in" })).toBeInTheDocument();
+    expect(onReviewed).not.toHaveBeenCalled();
   });
 
   it("says what a sibling states differently: its pay band, and no pay where it states none", async () => {
