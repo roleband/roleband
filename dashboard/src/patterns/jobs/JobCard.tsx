@@ -39,7 +39,8 @@ import {
   jobsWhyWorldTitle,
 } from "../../copy/gen/jobs";
 import { sharedBaseUnknown, sharedCountPosting, sharedHide } from "../../copy/gen/shared";
-import { useId, type ReactNode } from "react";
+import { useContext, useId, type ReactNode } from "react";
+import { ListStale } from "./listStale";
 import { Badge, Content, Icon } from "../../ui";
 import { Button } from "../../ui/Button";
 import { Job } from "../../api";
@@ -152,6 +153,7 @@ export function JobCard({
   const unconfirmed = !notStated && !notMapped && job.level_confidence === "unconfirmed";
   const where = primaryLocation(job.locations);
 
+  const stale = useContext(ListStale);
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.target !== e.currentTarget) return;
     // s and c are bare letters; held with a modifier they are the browser's
@@ -177,6 +179,7 @@ export function JobCard({
       onKeyDown={onKeyDown}
       aria-keyshortcuts="Enter s c"
       tabIndex={0}
+      inert={stale || undefined}
     >
       <span className="job-signal" aria-hidden="true" />
       <div className="jr-role">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { planTravel } from "./boardTravel";
-import type { Box } from "./motionPlay";
+import type { Box } from "../../ui/motionPlay";
 
 const box = (left: number, top: number): Box => ({ left, top, width: 260, height: 90 });
 const frame: Box = { left: 0, top: 120, width: 1200, height: 700 };

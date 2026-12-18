@@ -240,17 +240,30 @@ export function useBoardController({
     () => boardRequestFilters(filters, { newSignalsOnly, repostsOnly }),
     [filters, newSignalsOnly, repostsOnly],
   );
+  // A changed filter keeps the rows on screen, marked stale, until its own
+  // answer comes: the list never blinks through a loading state.
   const {
     data: list,
     error: listError,
     refreshError: listRefreshError,
+    stale: listStale,
     mutate: mutateList,
     retry: retryList,
     refresh: refreshList,
   } = useAsyncResource<JobListData>(
     (signal) => api.jobs(request, signal),
     [request],
+    { bridge: true },
   );
+  // The list that answers the current request. Rows still drawn from the last
+  // one are no answer to anything asked of this one: no offer compares
+  // against them and no baseline counts them.
+  const answered = listStale ? null : list;
+  // Read by the row acts below. A stale row's act would land on a list that
+  // is about to be replaced, whose answer may predate it, so it does nothing:
+  // a key on a focused row as much as a click, which the stylesheet blocks.
+  const staleNow = useRef(listStale);
+  staleNow.current = listStale;
   // Estimates moved together, or a role was saved somewhere: re-read the page
   // in place, so the reader keeps their rows and their scroll.
   const { referenceVersion, runVersion } = useSyncEpoch();
@@ -259,7 +272,7 @@ export function useBoardController({
 
   // An offer answers for both the query and the rows on screen. The route
   // params can change before the effects copy them into the request filters.
-  const target = useMemo(() => ({ request, list, mode, companyKey }), [request, list, mode, companyKey]);
+  const target = useMemo(() => ({ request, list: answered, mode, companyKey }), [request, answered, mode, companyKey]);
   const asked = useRef(target);
   asked.current = target;
   type Offer = { target: typeof target } & ({ list: JobListData; more: number } | { error: Error });
@@ -311,10 +324,10 @@ export function useBoardController({
   }, [readFresh]);
   useRefetchOn(topPicks ? arrivals : 0, readArrival);
   useEffect(() => {
-    if (!list || !arrivedEarly.current) return;
+    if (!answered || !arrivedEarly.current) return;
     arrivedEarly.current = false;
     void readFresh();
-  }, [list, readFresh]);
+  }, [answered, readFresh]);
   /* The first scan's re-read (FirstScanReread): an empty board takes the new
      list at once, since no row can move under the reader; a list on screen
      is offered it, as at a scan's end. */
@@ -338,7 +351,7 @@ export function useBoardController({
   const [baselineVersion, setBaselineVersion] = useState(0);
   const invalidateBaseline = useCallback(() => setBaselineVersion((version) => version + 1), []);
   const baseline = useBoardBaseline({
-    filters, lenses: { newSignalsOnly, repostsOnly }, list,
+    filters, lenses: { newSignalsOnly, repostsOnly }, list: answered,
     version: String(baselineVersion),
   });
 
@@ -369,6 +382,7 @@ export function useBoardController({
 
   const toggleFav = useCallback(
     (job: Job) => {
+      if (staleNow.current) return;
       const next = !job.is_favorite;
       // One writer per role across every surface: writes go in
       // click order, and only the newest one's failure repaints the star.
@@ -432,6 +446,7 @@ export function useBoardController({
    *  person chose for why, when the screen asked. */
   const dismiss = useCallback(
     (job: Job, reason?: string | null) => {
+      if (staleNow.current) return;
       if (job.is_dismissed) {
         // Hidden: the same button restores.
         mutateList((prev) => (prev ? removeJob(prev, job.id) : prev));
@@ -481,6 +496,7 @@ export function useBoardController({
 
   const excludeVocabulary = useCallback(
     ({ company, kind, value }: ExclusionOffer) => {
+      if (staleNow.current) return;
       api
         .createScopeRule({ company, kind, value })
         .then((saved) => {
@@ -520,7 +536,12 @@ export function useBoardController({
   // nothing to page.
   const isDirect = list?.query_kind === "exact_title" || list?.query_kind === "identifier";
   const relatedTotal = list?.related_total ?? 0;
-  const expanded = isDirect && Boolean(filters.include_related) && relatedTotal > 0;
+  // Whether the list drawn was read with its related section open. A filter
+  // edit closes the section in `filters` at once, but the rows still drawn are
+  // the last answer's, related section and all, until the new one comes.
+  const drawnWithRelated = useRef(Boolean(filters.include_related));
+  if (!listStale) drawnWithRelated.current = Boolean(filters.include_related);
+  const expanded = isDirect && drawnWithRelated.current && relatedTotal > 0;
   const pageableTotal = isDirect ? (expanded ? relatedTotal : 0) : total;
   // Best fit with nothing to rank by yet (no saved role, no aim): the server
   // falls back to the default order and leaves `ranked_by` off, so the sort
@@ -528,7 +549,7 @@ export function useBoardController({
   const bestFitUnranked = filters.sort === "relevance" && !filters.q && list != null && list.ranked_by !== "intent";
 
   return {
-    filters, facets, list, listError, retryList, baseline, mode, onModeChange,
+    filters, facets, list, listStale, listError, retryList, baseline, mode, onModeChange,
     listRefreshError: offerError ?? listRefreshError,
     retryListRefresh: offerError ? requestFresh : refreshList,
     facetsError: facetsResource.error,

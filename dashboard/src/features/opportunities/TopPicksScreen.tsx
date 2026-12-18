@@ -58,6 +58,7 @@ import { CompareBeacon } from "../../patterns/jobs/CompareBeacon";
 import { DismissBeacon } from "../../patterns/jobs/DismissBeacon";
 import { JobCard } from "../../patterns/jobs/JobCard";
 import { JobList } from "../../patterns/jobs/JobList";
+import { useListGlide } from "../../patterns/jobs/useListGlide";
 import { useSearchParam } from "../../routing/useSearchParam";
 import { useSearchParamList } from "../../routing/useSearchParamList";
 import { AsyncBoundary, Button, Content, EmptyState, Msg, RAIL_QUERY, RouterLink, useToast } from "../../ui";
@@ -139,7 +140,7 @@ function TopPicksList({ picks, rootRef, onPicksChange }: {
     [onShowParamChange],
   );
   const {
-    filters, facets, facetsError, retryFacets, list, listError, listRefreshError, retryList, retryListRefresh, baseline,
+    filters, facets, facetsError, retryFacets, list, listStale, listError, listRefreshError, retryList, retryListRefresh, baseline,
     total, isDirect, relatedTotal, expanded, pageableTotal,
     update, updateFilters, onSort, toggleFav, dismiss, dismissal, undoDismiss, fresh, showFresh,
   } = useBoardController({ companyParam, onCompanyParamChange, mode, onModeChange }, surface);
@@ -164,6 +165,7 @@ function TopPicksList({ picks, rootRef, onPicksChange }: {
   const toolbarRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   useMeasuredCssSize({ rootRef, elementRef: toolbarRef, property: "--board-toolbar-h" });
+  useListGlide(hostRef, rootRef, list, listStale);
 
   const renderRow = useCallback(
     (job: Job) => (
@@ -246,7 +248,10 @@ function TopPicksList({ picks, rootRef, onPicksChange }: {
   );
 
   const content = (
-    <div className="board-content job-margin-host" ref={hostRef}>
+    // A changed filter keeps the last picks drawn and quiet, then glides, as
+    // on the Radar.
+    <div className="board-content job-margin-host" ref={hostRef}
+      data-stale={listStale || undefined} aria-busy={listStale || undefined}>
       <AsyncBoundary
         resource={{
           data: list, error: list ? null : listError, loading: !list && !listError,
@@ -261,14 +266,14 @@ function TopPicksList({ picks, rootRef, onPicksChange }: {
           label: radarBoardFreshShow(),
           apply: takeFresh,
         } : undefined}
-        skeleton={<JobList><RowSkeleton rows={4} /></JobList>}
+        skeleton={<JobList sortControl={{ sort: filters.sort, order: filters.order, onSort }}><RowSkeleton rows={4} /></JobList>}
       >
         {() => total === 0 && relatedTotal === 0 ? empty : (
           <>
             {isDirect && list!.items.length > 0 && (
               <h2 className="search-section-head">{radarExactHead({ count: list!.items.length })}</h2>
             )}
-            <JobList sortControl={{ sort: filters.sort, order: filters.order, onSort }}>
+            <JobList sortControl={{ sort: filters.sort, order: filters.order, onSort }} stale={listStale}>
               {withSeams(list!.items, "items")}
             </JobList>
             {isDirect && relatedTotal > 0 && !expanded && (
@@ -281,7 +286,7 @@ function TopPicksList({ picks, rootRef, onPicksChange }: {
             {expanded && (
               <>
                 <h2 className="search-section-head">{radarOtherHead({ count: relatedTotal })}</h2>
-                <JobList>{withSeams(list!.related_items ?? [], "related_items")}</JobList>
+                <JobList stale={listStale}>{withSeams(list!.related_items ?? [], "related_items")}</JobList>
               </>
             )}
             <Pager total={pageableTotal} pageSize={filters.limit} offset={filters.offset}
