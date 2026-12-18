@@ -40,7 +40,7 @@ TITLES = {
 }
 #: Planted so a figure read from the wrong row shows in the answer.
 DESIGN_BASE = 123_456
-BORROWED_LABEL = f"(built-in estimate, borrowed from {REFERENCE_FAMILY})"
+BORROWED_LABEL = f"(built-in estimate, {REFERENCE_FAMILY})"
 
 
 @cache

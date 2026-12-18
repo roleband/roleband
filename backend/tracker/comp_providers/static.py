@@ -36,7 +36,8 @@ class StaticCompProvider(CompProvider):
         low, median, high = rng
         label = level_label(ctx.company, ctx.band)
         borrowed = ctx.family != REFERENCE_FAMILY
-        kind = f"built-in estimate, borrowed from {REFERENCE_FAMILY}" if borrowed else "built-in estimate"
+        # A borrowed answer names the family it read, as a stored row's does.
+        kind = f"built-in estimate, {REFERENCE_FAMILY}" if borrowed else "built-in estimate"
         return CompEstimate(
             median=median,
             low=low,
