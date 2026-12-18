@@ -260,6 +260,11 @@ describe("what was sent", () => {
     expect(within(dialog).queryByRole("button", { name: MARKS })).toBeNull();
     expect(within(dialog).queryByRole("button", { name: msg("applications-document-replace") })).toBeNull();
     expect(within(dialog).queryByRole("button", { name: msg("applications-letter-discard-label") })).toBeNull();
+    // Its Download still saves the copy that went, under the name it was sent with.
+    const download = within(dialog).getByRole("button", { name: msg("applications-cv-download") });
+    await waitFor(() => expect(download).toBeEnabled());
+    await userEvent.click(download);
+    expect(saved).toEqual([{ name: letter.filename, href: "blob:the-file" }]);
   });
 });
 
