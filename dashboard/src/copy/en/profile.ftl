@@ -220,8 +220,8 @@ profile-pay-floor-row-retry = Try again
 profile-pay-floor-row-compared-where-pay-is-stated = Compared with the posted base salary, where a posting has one.
 # kind=sentence
 profile-pay-floor-row-no-roles-are-hidden = No roles are hidden.
-# kind=error wording=as-is
-profile-pay-floor-row-enter-a-yearly-amount-like = Enter a yearly amount, like 250,000 or 250k.
+# kind=error next=none note="The message is itself the instruction. $amount is 250000, written as the reader's region writes numbers: 250,000 or 250.000"
+profile-pay-floor-row-enter-a-yearly-amount-like = Enter a yearly amount, like { $amount } or 250k.
 # kind=sentence
 profile-pay-floor-row-could-not-save-the-pay = Couldn't save the minimum base. Try again.
 # kind=aria

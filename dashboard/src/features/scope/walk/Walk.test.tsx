@@ -1157,7 +1157,7 @@ it("adds an optional pay floor on the Summary without touching the Walk's answer
   await user.click(screen.getByRole("button", { name: "Add a minimum base" }));
   const amount = screen.getByLabelText(msg("profile-pay-floor-row-lowest-yearly-base-pay"));
   const set = screen.getByRole("button", { name: msg("profile-pay-floor-row-save-floor", { choice: "no" }) });
-  const howTo = msg("profile-pay-floor-row-enter-a-yearly-amount-like");
+  const howTo = msg("profile-pay-floor-row-enter-a-yearly-amount-like", { amount: 250_000 });
   const yearly = (amount: string) => msg("profile-pay-floor-row-set-your-pay-floor", { choice: "yes", amount });
   // Empty, it says what to write, and there is nothing to save yet.
   expect(amount).toHaveAccessibleDescription(howTo);

@@ -28,6 +28,12 @@ export function parseNumber(text: string): number {
 }
 
 
+/** The region's decimal mark: "." in en-US, "," in es-ES. */
+export function decimalMark(): string {
+  return intl(Intl.NumberFormat, regionTag()).formatToParts(1.5).find(p => p.type === "decimal")?.value ?? ".";
+}
+
+
 /** A number as a text field's value: the region's digits and decimal mark and
  *  no grouping, so `parseNumber` reads it back and a person edits it as they
  *  would type it. Not display text, so the pseudo-locale leaves it unmarked. */
