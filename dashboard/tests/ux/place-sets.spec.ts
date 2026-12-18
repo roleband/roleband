@@ -65,15 +65,26 @@ test("Job detail names the other places and opens each one's posting", async ({ 
 
 test("Different roles splits the posting out, and Undo brings it back", async ({ page }) => {
   const sent: string[] = [];
+  let apart = false;
   await mockApi(page, "POST", "/api/jobs/101/place-set/review", async (route) => {
     const decision = route.request().postDataJSON().decision as string;
     sent.push(decision);
-    await route.fulfill({ json: decision === "different" ? split : inSet });
+    apart = decision === "different";
+    await route.fulfill({ json: apart ? split : inSet });
+  });
+  // More like this leaves out the set's other postings, as the server does:
+  // split out, Bristol is just the nearest role at the same company.
+  await mockGet(page, "/api/jobs/101/similar**", (route) => {
+    const within = new URL(route.request().url()).searchParams.get("scope") === "within";
+    route.fulfill({ json: { scope: within ? "within" : "cross", items: within && apart ? [{ ...bristol, score: 1 }] : [] } });
   });
   await page.goto("/job/101");
   const panel = detail(page);
+  await expect(panel.getByRole("region", { name: "Also listed in" })).toBeVisible();
+  await expect(panel.locator(".similar-row")).toHaveCount(0);
   await panel.getByRole("button", { name: "Different roles" }).click();
 
+  await expect(panel.locator(".similar-row")).toHaveCount(1);
   await expect(panel.getByRole("region", { name: "Also listed in" })).toHaveCount(0);
   await expect(panel.getByText(/You marked this posting as a different role/)).toBeVisible();
   const toast = page.getByRole("status").filter({ hasText: "Marked as a different role" });
@@ -81,6 +92,7 @@ test("Different roles splits the posting out, and Undo brings it back", async ({
 
   await toast.getByRole("button", { name: "Undo" }).click();
   await expect(panel.getByRole("region", { name: "Also listed in" })).toBeVisible();
+  await expect(panel.locator(".similar-row")).toHaveCount(0);
   expect(sent).toEqual(["different", "pending"]);
 });
 

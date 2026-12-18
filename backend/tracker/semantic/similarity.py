@@ -12,7 +12,8 @@ matches").
 
 One contract for both paths, applied before the
 limit: a neighbour is open, in scope, embedded, and not at a company the reader
-hid (`_ELIGIBLE`). A cached row is valid only while its stored score is still the
+hid (`_ELIGIBLE`), and it is not a posting the source's own page already shows
+as the same role or a related one (`_APART`). A cached row is valid only while its stored score is still the
 cosine of the two CURRENT vectors, so re-embedding either side retires it without
 a stamp on the row. The cache answers only when it holds `limit` valid eligible
 rows; otherwise the live query does, so a vacancy (a neighbour that closed, left
@@ -37,6 +38,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.db.models import Job, JobSimilarity
 from tracker.db.session import session_scope
+from tracker.lineage.twins import TWIN_EFFECTIVE_SQL
 from tracker.settings_store import get_similarity_marks, record_similarity_refresh
 
 logger = logging.getLogger(__name__)
@@ -50,6 +52,26 @@ _ELIGIBLE = """
     AND n.in_scope IS true
     AND n.embedding IS NOT NULL
     AND NOT (n.company = ANY(CAST(:hidden AS text[])))
+"""
+
+#: A neighbour the source's page does not already show in one of its decks: a
+#: member of its repost lineage, a direct twin, or another posting of its place
+#: set. Applied when a list is read, never when the cache is written: the cache
+#: keeps the plain nearest neighbours, so a twin the person rejects or a place
+#: set they split takes its slot back at once, without a refresh.
+_APART = f"""
+    (j.lineage_id IS NULL OR n.lineage_id IS DISTINCT FROM j.lineage_id)
+    AND NOT EXISTS (
+        SELECT 1 FROM job_twin_link
+        WHERE job_a_id = LEAST(j.id, n.id) AND job_b_id = GREATEST(j.id, n.id)
+          AND {TWIN_EFFECTIVE_SQL}
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM job_place_set_member pj
+        JOIN job_place_set_member pn ON pn.set_id = pj.set_id
+        WHERE pj.job_id = j.id AND pn.job_id = n.id
+          AND pj.status = 'auto' AND pn.status = 'auto'
+    )
 """
 
 #: How far a cached score may sit from the current cosine and still be the
@@ -69,9 +91,14 @@ async def _live_neighbors(
     scopes: list[str],
     limit: int,
     hidden: Sequence[str] = (),
+    *,
+    apart: bool = True,
 ) -> list[tuple[int, float]]:
-    """Run the ANN query directly for the given scopes and merge by score."""
+    """Run the ANN query directly for the given scopes and merge by score.
+    `apart` leaves out what the source's page already shows (`_APART`); the
+    cache is written without it."""
     merged: list[tuple[int, float]] = []
+    grouped = f"AND {_APART}" if apart else ""
     for scope in scopes:
         op = _SCOPE_OP[scope]
         rows = (
@@ -83,6 +110,7 @@ async def _live_neighbors(
                     WHERE j.id = :job_id
                       AND j.embedding IS NOT NULL
                       AND {_ELIGIBLE}
+                      {grouped}
                       AND n.company {op} j.company
                     ORDER BY n.embedding <=> j.embedding
                     LIMIT :k
@@ -114,6 +142,7 @@ async def _cached_neighbors(
                   AND s.scope = ANY(CAST(:scopes AS text[]))
                   AND j.embedding IS NOT NULL
                   AND {_ELIGIBLE}
+                  AND {_APART}
                 ORDER BY s.score DESC
                 LIMIT :k
                 """
@@ -132,7 +161,7 @@ async def _recompute(session: AsyncSession, ids: Iterable[int], k: int) -> int:
     for job_id in ids:
         await session.execute(delete(JobSimilarity).where(JobSimilarity.job_id == job_id))
         for scope in ("within", "cross"):
-            neighbors = await _live_neighbors(session, job_id, [scope], k)
+            neighbors = await _live_neighbors(session, job_id, [scope], k, apart=False)
             for rank, (nid, score) in enumerate(neighbors):
                 session.add(
                     JobSimilarity(job_id=job_id, neighbor_job_id=nid, scope=scope, rank=rank, score=score)

@@ -646,7 +646,12 @@ export function JobDetail({
                 {/* The deck shows direct twins only, and the row counts them: a role
                     with none asks for nothing. */}
                 {job.twin_count > 0 && <TwinDeck jobId={job.id} onOpen={onOpen} onCompare={onCompare} />}
-                <PlaceSetSection jobId={job.id} onOpen={onOpen} />
+                {/* A place set is one company's: only Same company can change. */}
+                <PlaceSetSection
+                  jobId={job.id}
+                  onOpen={onOpen}
+                  onReviewed={() => void similarWithin.refresh({ preserveData: true })}
+                />
               </>
             )}
 
