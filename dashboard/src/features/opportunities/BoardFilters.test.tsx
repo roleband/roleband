@@ -59,10 +59,17 @@ describe("the board filter register", () => {
 
     const door = screen.getByRole("button", { name: "More filters" });
     expect(door).toHaveAttribute("aria-expanded", "false");
-    // The door is a facet head like Company's, never a framed button of its own.
-    const company = screen.getByRole("button", { name: msg("radar-field-company") });
-    expect(door.className).toBe(company.className);
-    expect(door.closest("h3")!.className).toBe(company.closest("h3")!.className);
+    // The door opens a set of filters, not one: it leads with the Filters glyph
+    // and ends with its chevron, where Company's head leads with its chevron.
+    const glyphs = (button: HTMLElement) =>
+      Array.from(button.querySelectorAll("svg"), (svg) => svg.getAttribute("class") ?? "");
+    const doorGlyphs = glyphs(door);
+    expect(doorGlyphs).toHaveLength(2);
+    expect(doorGlyphs[0]).toMatch(/lucide-sliders-horizontal/);
+    expect(doorGlyphs[1]).toMatch(/lucide-chevron-down/);
+    const companyGlyphs = glyphs(screen.getByRole("button", { name: msg("radar-field-company") }));
+    expect(companyGlyphs).toHaveLength(1);
+    expect(companyGlyphs[0]).toMatch(/lucide-chevron-down/);
     for (const name of ["Filter by world", "Filter by workplace", "Filter by career track",
       "Filter by discipline", msg("radar-filter-listed-within")]) {
       expect(screen.queryByRole("group", { name })).toBeNull();

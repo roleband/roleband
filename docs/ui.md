@@ -488,8 +488,9 @@ checks that every mono weight a rule asks for is a face the app loads.
 - One surface per zone. Zones inside a card separate by hairline, never by
   nesting another bordered card.
 - A filter register draws no boxes. Its groups and its More filters door are
-  bare rows with a facet's head, set apart by position and a hairline; a frame
-  belongs to a control inside (a Segmented, a field), never to a group of them
+  bare rows. The door is set apart by position, a hairline above it, the
+  Filters glyph it leads with and its chevron at the far edge. A frame belongs
+  to a control inside (a Segmented, a field), never to a group of them
   (`design/filter-grammar.test.ts`).
 
 ### The page wash

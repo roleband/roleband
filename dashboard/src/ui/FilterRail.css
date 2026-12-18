@@ -161,17 +161,58 @@
 }
 
 /* The situational drawer: one door over the groups a reader opens to answer a
-   specific question, then closes. It wears the facet head's own recipe, so the
-   column keeps one disclosure grammar; what separates it is POSITION (last,
-   under a hairline), not a second treatment. The register draws no boxes: a
-   frame, a fill or a glyph on the door would make it the one framed thing in
-   a column of bare rows, and every control inside it (Segmented, the pay
-   fields) already wears a frame of its own. Its body does not indent: the door
-   is the head, and indentation is for hierarchy. */
+   specific question, then closes. The register draws no boxes: a frame, a
+   fill or a shadow on the door or around what it opens would make it the one
+   framed thing in a column of bare rows, and every control inside it
+   (Segmented, the pay fields) already wears a frame of its own. What sets it
+   apart is its place, last under a hairline, the Filters glyph it leads with,
+   and its chevron at the far edge. Its body does not indent: the door is the
+   head, and indentation is for hierarchy. */
 .filter-drawer {
   margin-top: var(--app-space-5);
   padding-top: var(--app-space-3);
   border-top: 1px solid var(--app-border);
+}
+
+/* The door's text keeps the group head's voice: body, sentence case, muted. */
+.filter-group h3.filter-drawer-head {
+  margin: 0 0 var(--app-space-1);
+  color: var(--app-text-muted);
+  font-family: var(--app-font-sans);
+  font-size: var(--app-type-body);
+  font-weight: var(--app-weight-body);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* A bare row on the facet heads' 32px grid and their inset, so its glyph
+   stands where a facet's chevron does. */
+.filter-drawer-door {
+  width: 100%;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-1);
+  padding: 0 var(--app-space-1);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--app-duration-fast);
+}
+
+/* State is ink, never weight, as on every head. */
+.filter-drawer-door:hover,
+.filter-drawer-door:focus-visible,
+.filter-drawer-door[aria-expanded="true"] {
+  color: var(--app-text);
+}
+
+.filter-drawer-chevron {
+  display: inline-flex;
+  margin-left: auto;
 }
 
 .filter-drawer-body {
