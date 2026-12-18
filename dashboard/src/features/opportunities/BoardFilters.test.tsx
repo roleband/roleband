@@ -59,6 +59,10 @@ describe("the board filter register", () => {
 
     const door = screen.getByRole("button", { name: "More filters" });
     expect(door).toHaveAttribute("aria-expanded", "false");
+    // The door is a facet head like Company's, never a framed button of its own.
+    const company = screen.getByRole("button", { name: msg("radar-field-company") });
+    expect(door.className).toBe(company.className);
+    expect(door.closest("h3")!.className).toBe(company.closest("h3")!.className);
     for (const name of ["Filter by world", "Filter by workplace", "Filter by career track",
       "Filter by discipline", msg("radar-filter-listed-within")]) {
       expect(screen.queryByRole("group", { name })).toBeNull();

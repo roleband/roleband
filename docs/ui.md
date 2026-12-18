@@ -487,6 +487,10 @@ checks that every mono weight a rule asks for is a face the app loads.
   (`design/card-inset.test.ts`).
 - One surface per zone. Zones inside a card separate by hairline, never by
   nesting another bordered card.
+- A filter register draws no boxes. Its groups and its More filters door are
+  bare rows with a facet's head, set apart by position and a hairline; a frame
+  belongs to a control inside (a Segmented, a field), never to a group of them
+  (`design/filter-grammar.test.ts`).
 
 ### The page wash
 
@@ -1886,7 +1890,7 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | Overlays pass `app-overlay`; primitives paint their own chrome | `design/settings-doorway.test.ts` |
 | Every class selector is rendered somewhere | `design/dead-rules.test.ts` |
 | A selector lives in one sheet; keyframes defined once and reachable | `design/one-definition.test.ts` |
-| Filter register type grammar | `design/filter-grammar.test.ts` |
+| Filter register type grammar, and no boxes in it | `design/filter-grammar.test.ts` |
 | Every tab wears `PageHeader`; the Pipeline's is off screen, and Top picks' only in its onboarding; the Radar and Top picks start their title, toolbar and list on one line | `patterns/page-header.test.ts`, `page-header.spec.ts`, `top-picks.spec.ts` |
 | The Pipeline's star opens Considering and is chosen with the view on screen; elsewhere its views drop out of it on a resting pointer and push the rail down | `shell/NavRail.test.tsx`, `pipeline-rail.spec.ts` |
 | Insights' Pipeline tab lists every stage, one no application reached at zero, and an empty pipeline leads to the Radar; This week lists what moved, waited and is due, each row opening its role over the view | `FunnelPanel.test.tsx`, `WeekReview.test.tsx`, `pipeline-review.spec.ts` |
