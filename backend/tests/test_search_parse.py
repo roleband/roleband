@@ -80,6 +80,10 @@ def test_remainder_keeps_unstructured_skill_terms():
         # The negative control: a software engineer is still one.
         ("software engineer remote", "software_engineering"),
         ("senior engineer, payments", "software_engineering"),
+        # A title in German, Spanish or Chinese names its family too.
+        ("softwareentwickler in berlin", "software_engineering"),
+        ("jefe de producto, madrid", "product_management"),
+        ("产品经理", "product_management"),
     ],
 )
 def test_a_query_names_the_family_its_postings_are_filed_under(query, family):
