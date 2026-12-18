@@ -540,9 +540,11 @@ request can leave a spec green; the guard's throw is what fails by name.
 - **Scrub before commit.** Every new capture goes through
   `.venv/bin/python -m scripts.scrub_fixtures` (from `backend/`). It reduces a
   page to what its parser reads and replaces analytics ids, CSRF tokens and
-  people's names, emails and ids with placeholders. `--check` exits 1 if
-  anything would change, and `backend/tests/test_scrub_fixtures.py` fails on an
-  unscrubbed fixture.
+  people's names, emails and ids with placeholders. Every email address outside
+  the reserved example domains (`example.com`, `example.org`, `example.net`, `*.example`,
+  `*.invalid`, `*.test`) becomes one, in any format a fixture holds. `--check`
+  exits 1 if anything would change, and `backend/tests/test_scrub_fixtures.py`
+  fails on an unscrubbed fixture or on any address outside those domains.
 - **Real shapes.** Take a fixture's shape from a capture or the source's own
   documented example; a hand-written shape only proves the shape you invented.
 
