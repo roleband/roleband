@@ -707,13 +707,7 @@ class _Conclusion:
             streak=row.gone_streak, first_gone_at=first, last_gone_at=answer.observed_at, settings=self.settings
         ):
             return
-        route = await route_claim(
-            self.session,
-            job,
-            on_roster=item.on_roster,
-            bindings=self.bindings,
-            queried_places=self.places.of(job.company, item.provider),
-        )
+        route = await self.route(job, item)
         if route is Route.ESCALATE:
             await self.want_listing(job)
         elif route is Route.HOLD or (job.last_seen is not None and job.last_seen > first):
@@ -735,6 +729,29 @@ class _Conclusion:
                 await self.notify(event.id)
                 _settle(row, SETTLED_CLOSED, self.now)
                 self.counts["settled_closed"] += 1
+
+    async def route(self, job: Job, item: DuePosting) -> Route:
+        """`route_claim` on the pass's scope, and, before a closing at a source
+        that lists by place, on the scope as it is now: the pass read it before
+        locking anything, and a place the person added since could put the
+        posting back in its listing's reach. That listing then decides."""
+        route = await route_claim(
+            self.session,
+            job,
+            on_roster=item.on_roster,
+            bindings=self.bindings,
+            queried_places=self.places.of(job.company, item.provider),
+        )
+        if route is not Route.CLOSE or location_manifest(item.provider) is None:
+            return route
+        self.places = await _Places.load(self.session, [item.provider])
+        return await route_claim(
+            self.session,
+            job,
+            on_roster=item.on_roster,
+            bindings=self.bindings,
+            queried_places=self.places.of(job.company, item.provider),
+        )
 
     async def _closed(self, job: Job, row: PostingCheck, entry: Answered, *, gone: bool) -> None:
         if row.settled_as == SETTLED_CLOSED and job.closure_basis == ClosureBasis.PROVIDER_STATED_NOT_LISTED.value:

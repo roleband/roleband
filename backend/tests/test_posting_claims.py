@@ -627,6 +627,50 @@ async def test_a_failed_ask_and_a_burst_close_nothing_outside_the_places(db_sess
     assert {(await _refreshed(db_session, job)).status for job in jobs} == {"open"}
 
 
+@pytest.mark.asyncio
+async def test_a_place_the_person_adds_during_a_pass_sends_the_claim_to_the_listing(
+    db_session, board, per_place_board, monkeypatch
+):
+    """The pass reads the scope before it locks a posting; a closing is decided
+    on the scope as it is when the posting is locked."""
+    await _followed(db_session, "figma")
+    (abroad,) = await _settled_claims(db_session, "figma", places=[ABROAD], board=board)
+    await set_enabled_locations(db_session, ["sweden", "uk", "united_states"])
+    await db_session.commit()
+    real_load, reads = _Places.load, []
+
+    async def read_before_the_save(session, providers):
+        """The first read is the pass's, taken before the save above landed."""
+        places = await real_load(session, providers)
+        reads.append(places)
+        if len(reads) > 1:
+            return places
+        return replace(places, board=replace(places.board, enabled_locations=frozenset({"sweden", "uk"})))
+
+    monkeypatch.setattr(_Places, "load", read_before_the_save)
+
+    counts = await sweep_postings(db_session, limit=10, now=_now())
+    assert len(reads) == 2, "the closing read the scope again"
+    assert (counts["settled_closed"], counts["escalated"]) == (0, 1)
+    assert (await _refreshed(db_session, abroad)).status == "open"
+
+
+@pytest.mark.asyncio
+async def test_a_pass_with_no_closing_reads_the_scope_once(db_session, board, per_place_board, monkeypatch):
+    await _followed(db_session, "figma")
+    await _settled_claims(db_session, "figma", places=[UK, UK], board=board)
+    real_load, reads = _Places.load, []
+
+    async def counting(session, providers):
+        reads.append(providers)
+        return await real_load(session, providers)
+
+    monkeypatch.setattr(_Places, "load", counting)
+    counts = await sweep_postings(db_session, limit=10, now=_now())
+    assert counts["escalated"] == 1
+    assert len(reads) == 1
+
+
 async def _route(session, job: Job, places: _Places) -> Route:
     return await route_claim(
         session, job, on_roster=True, bindings=_Bindings(session),
