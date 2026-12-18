@@ -116,16 +116,31 @@ describe("filter grammar — the Board register", () => {
     expect(rule(rail, ".filter-drawer")).toMatch(/border-top:\s*1px solid var\(--app-border\)/);
   });
 
-  it("the drawer opens with a facet's own head: chevron leading, no glyph, no second recipe", () => {
+  /* The drawer opens a set of filters, not one, and says so with two marks a
+     facet head does not wear: the Filters glyph leads, and the chevron sits at
+     the far edge. Its text keeps the group head's voice, and its state is ink. */
+  it("the drawer leads with the Filters glyph, keeps its chevron at the far edge, in the head's voice", () => {
     const source = readFileSync(join(here, "..", "ui", "FilterRail.tsx"), "utf8");
     const drawer = source.slice(source.indexOf("export function FilterDrawer"));
-    expect(drawer).toMatch(/<h3 className="filter-head">/);
-    expect(drawer).toMatch(/className="filter-title"/);
-    // Its only icon is the facet's chevron.
     const icons = drawer.match(/<Icon [^>]*>/g) ?? [];
-    expect(icons).toHaveLength(1);
-    expect(icons[0]).toMatch(/name=\{expanded \? "chevronUp" : "chevronDown"\}/);
-    expect(rail).not.toMatch(/\.filter-drawer-(head|door|chevron|name)/);
+    expect(icons).toHaveLength(2);
+    expect(icons[0]).toMatch(/name="sliders"/);
+    expect(icons[1]).toMatch(/name=\{expanded \? "chevronUp" : "chevronDown"\}/);
+    expect(drawer).toMatch(/<span className="filter-drawer-chevron"><Icon name=\{expanded/);
+    expect(rule(rail, ".filter-drawer-chevron")).toMatch(/margin-left:\s*auto/);
+    // Never the facet's own disclosure: that one leads with its chevron.
+    expect(drawer).not.toMatch(/className="filter-title"/);
+    const head = rule(rail, ".filter-group h3.filter-drawer-head");
+    expect(head).toMatch(BODY);
+    expect(head).toMatch(/text-transform:\s*none/);
+    expect(head).toMatch(/color:\s*var\(--app-text-muted\)/);
+    expect(head).not.toMatch(WHISPER);
+    const door = rule(rail, ".filter-drawer-door");
+    expect(door).toMatch(/min-height:\s*32px/);
+    expect(door).not.toMatch(/font-weight/);
+    // On the facet heads' inset, so the glyph stands where their chevrons do.
+    expect(door).toMatch(/padding:\s*0 var\(--app-space-1\)/);
+    expect(rule(rail, ".filter-group h3.filter-head")).toMatch(/padding:\s*0 var\(--app-space-1\)/);
   });
 });
 

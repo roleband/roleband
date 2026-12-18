@@ -282,10 +282,11 @@ export function FacetGroup({
   );
 }
 
-/* A door over a set of GROUPS. Same head as a facet (chevron, name, live
- * count, the 32px row), so a register has one disclosure grammar and not two;
- * what it opens is other groups rather than checkbox rows, and its place, last
- * under a hairline, is what sets it apart.
+/* A door over a set of GROUPS. Its text speaks in a facet head's voice (body,
+ * sentence case, muted, ink for state), and two marks say it opens a set of
+ * filters rather than one: it leads with the app's Filters glyph, and its
+ * chevron sits at the far edge where a facet's leads. Its place, last under a
+ * hairline, sets it apart too. It draws no frame: the register draws no boxes.
  *
  * It refuses to hide STATE for the same reason a facet does: if anything
  * inside is on, it opens itself. A count on a closed door tells the reader
@@ -304,17 +305,18 @@ export function FilterDrawer({ id, title, count, children }: {
   const expanded = opened || count > 0;
   return (
     <div className="filter-group filter-drawer">
-      <h3 className="filter-head">
+      <h3 className="filter-drawer-head">
         <button
           type="button"
-          className="filter-title"
+          className="filter-drawer-door"
           onClick={() => setOpened(!opened)}
           aria-expanded={expanded}
           aria-label={count > 0 ? `${title} · ${count}` : undefined}
         >
-          <Icon name={expanded ? "chevronUp" : "chevronDown"} size={14} />
-          {title}
+          <Icon name="sliders" size={14} />
+          <span>{title}</span>
           {count > 0 && <span className="filter-title-count">· {count}</span>}
+          <span className="filter-drawer-chevron"><Icon name={expanded ? "chevronUp" : "chevronDown"} size={14} /></span>
         </button>
       </h3>
       {expanded && <div className="filter-drawer-body">{children}</div>}
