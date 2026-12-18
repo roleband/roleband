@@ -1,0 +1,28 @@
+/* A history's records: the moments share one column as wide as the widest, so
+   the words line up after them and a time never wraps; long words end in an
+   ellipsis. Loaded with the timeline itself, which can open on a posting
+   before the Pipeline's own sheet has loaded. */
+.app-records {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: var(--app-space-3);
+}
+
+.app-records .tl-item {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  column-gap: var(--app-space-3);
+}
+
+.app-records .tl-when {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.app-record-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

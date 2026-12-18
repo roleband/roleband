@@ -694,8 +694,8 @@ applications-documents-history-sent = { $held ->
         [letter] Enviada: { $letter }
        *[both] Enviados: { $cv } y { $letter }
     }
-applications-documents-history-letter = carta de presentación
-applications-documents-history-ready = { $file }, por enviar
+applications-documents-history-letter = carta
+applications-documents-history-ready = Por enviar: { $file }
 applications-documents-sent-failed = No se pudieron marcar como enviados. Inténtalo de nuevo.
 
 applications-week-loading = Cargando esta semana…

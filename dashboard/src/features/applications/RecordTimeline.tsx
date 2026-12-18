@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Button, Icon, Popover } from "../../ui";
 import { recordMoment } from "./recordDays";
+import "./RecordTimeline.css";
 
 /** One record in a history: when it happened and what happened. */
 export interface RecordLine {

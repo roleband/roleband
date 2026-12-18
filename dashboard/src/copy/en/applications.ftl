@@ -810,10 +810,10 @@ applications-documents-history-sent = { $held ->
         [letter] Sent { $letter }
        *[both] Sent { $cv } and { $letter }
     }
-# kind=label note="The cover letter as named inside a Document history line, a link that opens it"
-applications-documents-history-letter = cover letter
-# kind=status note="A line in Document history: a CV or letter kept and not sent yet; $file is applications-cv-name or applications-letter-name, a link that opens it"
-applications-documents-history-ready = { $file } ready to send
+# kind=label note="The cover letter as named inside a Document history line, a link that opens it. Short, so a line fits one row of the side column with its file names whole"
+applications-documents-history-letter = letter
+# kind=status note="A line in Document history: a CV or letter kept and not sent yet; $file is applications-cv-name or applications-documents-history-letter, a link that opens it. Short, so the line fits one row with the file name whole"
+applications-documents-history-ready = Ready to send: { $file }
 # kind=error note="A toast when marking the CV and letter sent failed"
 applications-documents-sent-failed = Couldn't mark them as sent. Try again.
 

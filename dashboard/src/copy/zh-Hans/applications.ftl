@@ -662,7 +662,7 @@ applications-documents-history-sent = { $held ->
        *[both] 已发送{ $cv }和{ $letter }
     }
 applications-documents-history-letter = 求职信
-applications-documents-history-ready = { $file }待发送
+applications-documents-history-ready = 待发送：{ $file }
 applications-documents-sent-failed = 无法将它们标记为已发送。请重试。
 
 applications-week-loading = 正在加载本周…

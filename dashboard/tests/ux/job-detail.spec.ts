@@ -562,7 +562,11 @@ test("an applied role names its stage in the bar, and its days and what is due i
   const records = history.getByRole("listitem");
   await expect(records).toHaveCount(2);
   await expect(records.first()).toHaveText(/Applied$/);
-  await expect(records.first().locator("time")).toHaveText(/^\w{3} \d{1,2}, \d{1,2}:\d{2}\s?[AP]M$/);
+  // The fixture's Applied day may fall in another year than the clock's, which the moment then names.
+  await expect(records.first().locator("time")).toHaveText(/^\w{3} \d{1,2}, (\d{4}, )?\d{1,2}:\d{2}\s?[AP]M$/);
+  // Opened straight on the posting, before anything loads the Workspace, the records still stand in their columns.
+  await expect(records.first()).toHaveCSS("display", "grid");
+  await expect(records.first().locator("time")).toHaveCSS("white-space", "nowrap");
   await expect(history.getByText(twelveDays)).toHaveCount(0);
   await expectOnTop(history.getByText(msg("applications-posting-history-title")), "the application history");
 });
@@ -1443,6 +1447,14 @@ test("marking the CV sent and taking it back each show in Activity, by the file'
 test("an application sent twice keeps the CV and letter of each send, and a replaced draft never touches what went", async ({ page }) => {
   type Doc = { id: number; kind: "cv" | "letter"; filename: string; media_type: string; size_bytes: number; attached_at: string };
   const at = (days: number) => new Date(Date.now() - days * DAY).toISOString();
+  // Two years back on a two-digit day at a two-digit evening hour, in the
+  // browser's own zone: the widest moment, which leaves the words least room.
+  const longestMoment = () => {
+    const day = new Date();
+    day.setFullYear(day.getFullYear() - 2, 11, 18);
+    day.setHours(22, 30, 0, 0);
+    return day.toISOString();
+  };
   const doc = (id: number, kind: Doc["kind"], filename: string): Doc => ({
     id, kind, filename, media_type: kind === "cv" ? "application/pdf" : "text/plain", size_bytes: 64, attached_at: at(9),
   });
@@ -1454,7 +1466,7 @@ test("an application sent twice keeps the CV and letter of each send, and a repl
   const submissions = [
     { id: 9, sent_at: at(8), documents: [doc(1, "cv", "Ana CV, March.pdf"), doc(2, "letter", "Letter, March.txt")] },
     // A send from an earlier year: its moment is the longest a record says.
-    { id: 4, sent_at: at(420), documents: [doc(3, "cv", "Ana CV, last year.pdf"), doc(4, "letter", "Letter, last year.txt")] },
+    { id: 4, sent_at: longestMoment(), documents: [doc(3, "cv", "Ana CV, last year.pdf"), doc(4, "letter", "Letter, last year.txt")] },
   ];
   const documents = () => ({ drafts, submissions });
   const kept: unknown[] = [];
@@ -1532,7 +1544,9 @@ test("an application sent twice keeps the CV and letter of each send, and a repl
   await expect(column.locator(".app-docs-facts dt")).toHaveText(msg("applications-documents-sent"));
   await expect(column.getByRole("button", { name: msg("applications-letter-open") }), "the June send went with no letter").toHaveCount(0);
 
-  // Every send is in Document history, the newest first.
+  // Every send is in Document history, the newest first. It is read at the
+  // narrowest desktop window, where its words have the least room.
+  if (page.viewportSize()!.width > 1024) await page.setViewportSize({ width: 1024, height: 800 });
   await column.getByRole("button", { name: msg("applications-documents-history-title") }).click();
   const history = page.getByRole("dialog", { name: msg("applications-documents-history-title") });
   const records = history.getByRole("listitem");
@@ -1554,6 +1568,15 @@ test("an application sent twice keeps the CV and letter of each send, and a repl
   for (const row of rows) expect(row.when, "the moment stays on one line").toBeLessThan(1.5);
   expect(new Set(rows.map((row) => Math.round(row.words))).size, "the words line up after the moments").toBe(1);
   expect(new Set(rows.map((row) => Math.round(row.item.height))).size, "every record stands one row high").toBe(1);
+  // A file's name is a control: the ellipsis that ends long words never cuts one.
+  const cut = await records.evaluateAll((items) => items.flatMap((item) => {
+    const words = item.querySelector(".app-record-text")!.getBoundingClientRect();
+    return [...item.querySelectorAll(".app-record-text button")]
+      .map((link) => link.getBoundingClientRect())
+      .filter((link) => link.right > words.right + 0.5)
+      .map((link) => Math.round(link.right - words.right));
+  }));
+  expect(cut, "every file's name shows whole in its row").toEqual([]);
 
   // Each file's name opens the copy that went, and the history steps aside for it.
   await records.nth(1).getByRole("button", { name: msg("applications-documents-history-letter") }).click();

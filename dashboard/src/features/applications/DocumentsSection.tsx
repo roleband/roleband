@@ -120,8 +120,9 @@ function documentLines(documents: ApplicationDocuments, open: (doc: ApplicationD
   const link = (doc: ApplicationDocument, words: string) => (
     <Button variant="link" size="sm" title={doc.filename} onClick={() => open(doc)}>{words}</Button>
   );
+  const names = { cv: applicationsCvName(), letter: applicationsDocumentsHistoryLetter() };
   const drafts = documents.drafts.map((doc): RecordLine => {
-    const name = WORDS[doc.kind].name();
+    const name = names[doc.kind];
     return {
       key: `draft-${doc.id}`,
       at: doc.attached_at,
@@ -133,7 +134,6 @@ function documentLines(documents: ApplicationDocuments, open: (doc: ApplicationD
     const cv = submission.documents.find((d) => d.kind === "cv");
     const letter = submission.documents.find((d) => d.kind === "letter");
     const held: Held = cv && letter ? "both" : letter ? "letter" : "cv";
-    const names = { cv: applicationsCvName(), letter: applicationsDocumentsHistoryLetter() };
     return {
       key: `sent-${submission.id}`,
       at: submission.sent_at,
