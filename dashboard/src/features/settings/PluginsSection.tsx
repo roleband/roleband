@@ -40,6 +40,8 @@ import "./PluginsSection.css";
    each says what it does in its own words. Plugins are a preview: while the
    API says they are not available (`ROLEBAND_PLUGINS` off), a Coming soon row
    stands where the list and its search would be, and More plugins stays as it is.
+   A build that runs no plugins (the Microsoft Store copy: the API's `offered`)
+   shows no plugins card at all, not even the install command.
 
    Each plugin is one kit row (`ui/Card` `CardRow`, as
    Privacy's and Data retention's): its switch (on = its data is used) left of
@@ -211,6 +213,8 @@ export function PluginsSection() {
   );
   const poll = useCallback(() => { void refresh({ preserveData: true }); }, [refresh]);
   useVisibleInterval(poll, POLL_MS, { enabled: moving, leading: false });
+
+  if (plugins.data && !plugins.data.offered) return null;
 
   const available = plugins.data?.available ?? false;
   const installed = available ? plugins.data?.plugins ?? [] : [];

@@ -15879,6 +15879,8 @@ export interface components {
             available: boolean;
             /** Capabilities */
             capabilities: components["schemas"]["CapabilityView"][];
+            /** Offered */
+            offered: boolean;
             /** Plugins */
             plugins: components["schemas"]["PluginView"][];
             reference: components["schemas"]["ReferenceView"];

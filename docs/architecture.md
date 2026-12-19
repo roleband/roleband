@@ -399,7 +399,8 @@ defaults, and packaged settings load no `.env`. `Contents/Resources` holds
 `engine` (code, Alembic files, constraints and `release.json`, whose version
 running processes read instead of git), `dashboard` (the built site and its
 CSP), the changelog and `plugin-wheels` (the SDK and robots-matcher wheels that
-plugin environments install, so nothing writes into the app). The app runs from
+plugin environments install, so nothing writes into the app; the Microsoft Store copy runs no
+plugins and carries none, [decision 0049](decisions/0049-the-store-copy-is-its-own-app.md)). The app runs from
 a read-only tree; the build supplies this layout and validates the version and
 wheels.
 

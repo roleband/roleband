@@ -86,6 +86,16 @@ RELEASE = PACKAGED and release_channel(REPO_ROOT)
 STORE = PACKAGED and build_channel(REPO_ROOT) == "store"
 
 
+#: Why no plugin runs in a build that does not run them.
+NO_PLUGINS = "the Microsoft Store copy runs no plugins"
+
+
+def runs_plugins() -> bool:
+    """Whether this build runs plugin code: every build but the Microsoft Store's, which neither ships the plugin
+    wheels nor starts a plugin it finds installed (decision 0049)."""
+    return not STORE
+
+
 def reaches_installed_data(path: Path) -> bool:
     """Whether `path` is installed app data this process must leave alone: any of it, except the state a release
     engine was started on, which is its own."""

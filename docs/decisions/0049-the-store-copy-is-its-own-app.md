@@ -44,6 +44,12 @@ that keeps a package's data out of its own folders, `unvirtualizedResources`, as
   ([decision 0010](0010-windows-update-journal.md)): the new version's preparation still takes a
   pre-migration checkpoint before it migrates ([decision 0008](0008-windows-pre-migration-checkpoints.md)),
   and there is no Undo. The way past a Store version that cannot open its data is a newer one.
+- **No plugins.** The Store copy runs no plugin code. Its package carries no `plugin-wheels`
+  (`Package.ps1` and `Tools/store.py check` refuse one that does), the engine starts no plugin
+  job even if one is installed in its folder (`paths.runs_plugins`), and Settings shows no
+  plugins card: `GET /api/plugins` answers `offered: false`. No installed app can install a
+  plugin, which only `scripts.plugin` in a checkout does, so this costs a Store user nothing
+  today and leaves the submission no code that runs outside what Partner Center reviewed.
 - **Both installed.** Each release and Store build records the other channel's package and
   publisher in `build.json` when they are known, and its Settings says when Windows has the
   other installed for this account, that each copy keeps its own history, and that the
@@ -81,4 +87,7 @@ a version no release has. Submitting a 0.x version to see whether the Store acce
 desktop package would stake the first submission on a rule Microsoft states without exception. One
 default port for both copies would make the one that starts second find its port taken at every
 sign-in when both start with Windows, and open Settings each time, and the copies would share a
-browser's saved view choices while keeping separate histories.
+browser's saved view choices while keeping separate histories. Keeping plugins in the Store copy
+and explaining them in the submission's notes would put certification on a reviewer accepting that
+code a developer adds from a checkout is not code the app downloads, for a feature no Store user
+can reach.

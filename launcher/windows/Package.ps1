@@ -23,6 +23,7 @@ if ((Test-Path -LiteralPath $buildPath) -and !(Test-Path -LiteralPath $trialPath
         }
     } else {
         if (Test-Path -LiteralPath (Join-Path $bundlePath 'Resources/release-identity.json')) { throw 'A Store bundle carries no update identity: the Store updates it.' }
+        if (Test-Path -LiteralPath (Join-Path $bundlePath 'Resources/plugin-wheels')) { throw 'A Store bundle carries no plugin wheels: the Store copy runs no plugins.' }
         $storeIdentity = Join-Path $bundlePath 'Resources/store-identity.json'
         $store = if (Test-Path -LiteralPath $storeIdentity) { Get-Content -Raw -LiteralPath $storeIdentity | ConvertFrom-Json } else { $null }
         if ($null -eq $store -or @('package_name', 'publisher', 'publisher_display_name', 'display_name' | Where-Object { [string]::IsNullOrWhiteSpace($store.$_) }).Count) {

@@ -166,6 +166,10 @@ def assemble(destination, cache, trial_id=None, channel="trial", rehearsal=False
         run(python, "-I", "-m", "pip", "--isolated", "wheel", "--no-build-isolation", "--no-deps",
             "--wheel-dir", wheels, ROOT / source)
     run(python, "-I", "-m", "pip", "--isolated", "install", "--no-index", "--no-deps", *sorted(wheels.glob("*.whl")))
+    # The engine imports both from the runtime; the wheels themselves only build a plugin's own environment, and the
+    # Store copy runs no plugins (decision 0049).
+    if channel == "store":
+        shutil.rmtree(wheels)
     run(python, "-I", "-m", "pip", "--isolated", "check")
     engine = resources / "engine"
     engine.mkdir()

@@ -652,6 +652,16 @@ it("with plugins not available yet a Coming soon sign stands for the list, and M
     /^cd backend && \.venv\/bin\/python -m scripts\.plugin install <plugin-folder>$/);
 });
 
+it("in a build that runs no plugins there is no plugins card: no list, Coming soon sign or install command", async () => {
+  vi.mocked(api.plugins).mockResolvedValue(pluginsFixture({ offered: false, available: false, plugins: [] }));
+  renderSection();
+  await waitFor(() => expect(api.plugins).toHaveBeenCalled());
+  await waitFor(() => expect(screen.queryByText(msg("settings-plugins-section-title"))).toBeNull());
+  expect(screen.queryByTestId("plugins-coming-soon")).toBeNull();
+  expect(screen.queryByText(msg("settings-plugins-section-more"))).toBeNull();
+  expect(screen.queryByText(/scripts\.plugin install/)).toBeNull();
+});
+
 it("with plugins available there is no Coming soon sign", async () => {
   renderSection();
   await row();

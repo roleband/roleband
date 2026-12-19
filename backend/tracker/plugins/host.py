@@ -54,7 +54,7 @@ from tracker.db.models import PluginInstall, TrackedCompany
 from tracker.platform.clock import SourceClock
 from tracker.platform.http import RetryDeadlineExceeded, RetryPolicy, request_with_retry
 from tracker.platform.locks import AlreadyRunning, run_lock
-from tracker.platform.paths import venv_python
+from tracker.platform.paths import NO_PLUGINS, runs_plugins, venv_python
 from tracker.platform.ratelimit import RateLimiter, RateLimiterPool
 from tracker.platform.safe_fetch import BlockedDestination, public_client
 from tracker.plugin_manifest import accept
@@ -493,6 +493,8 @@ async def run_job(
 ) -> HostResult:
     """Run `job_name` of `plugin_id` to its end and record it. Raises
     `NotRunnable` before anything starts when the plugin may not run."""
+    if not runs_plugins():
+        raise NotRunnable(f"plugin {plugin_id!r} may not run: {NO_PLUGINS}")
     install = await db.get(PluginInstall, plugin_id)
     if install is None:
         raise NotRunnable(f"no plugin {plugin_id!r} is installed")

@@ -30,6 +30,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.db.models import PluginInstall, PluginRun, ReferenceState
+from tracker.platform.paths import NO_PLUGINS, runs_plugins
 from tracker.plugins import install as installer
 from tracker.plugins import runtime, status, store, writer
 from tracker.plugins.install import approval_text, forget_code
@@ -292,6 +293,8 @@ async def start(
     else the first. Work the user starts skips the mains gate, never the
     maintenance-wake gate (`wait_reason`), and releases a pause."""
     row = await _install(session, plugin_id)
+    if not runs_plugins():
+        raise Refused(NOT_RUNNABLE, f"plugin {plugin_id!r} may not run: {NO_PLUGINS}", plugin=plugin_id)
     record = InstallRecord.of(row)
     if record.state != "enabled":
         raise Refused(NOT_RUNNABLE, f"plugin {plugin_id!r} is {record.state}", plugin=plugin_id,

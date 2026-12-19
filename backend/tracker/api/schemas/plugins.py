@@ -203,8 +203,11 @@ class CapabilityView(Built):
 class PluginsResponse(Built):
     """`GET /api/plugins`."""
 
-    #: Plugins are shown (`ROLEBAND_PLUGINS`). Off, `plugins` is empty and
-    #: Settings says they are coming.
+    #: This build runs plugins at all: false in the Microsoft Store copy, where
+    #: Settings has no plugin list (decision 0049).
+    offered: bool
+    #: Plugins are shown (`ROLEBAND_PLUGINS`, in a build that offers them). Off,
+    #: `plugins` is empty and Settings says they are coming.
     available: bool
     plugins: list[PluginView]
     reference: ReferenceView

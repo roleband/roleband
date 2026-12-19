@@ -35282,6 +35282,10 @@
       "title": "Capabilities",
       "type": "array"
      },
+     "offered": {
+      "title": "Offered",
+      "type": "boolean"
+     },
      "plugins": {
       "items": {
        "$ref": "#/components/schemas/PluginView"
@@ -35294,6 +35298,7 @@
      }
     },
     "required": [
+     "offered",
      "available",
      "plugins",
      "reference",

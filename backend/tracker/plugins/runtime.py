@@ -47,7 +47,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.db import job_store
 from tracker.db.models import JobRun, PluginRun
-from tracker.platform.paths import DATA_DIR, PACKAGED, REPO_ROOT, venv_python
+from tracker.platform.paths import DATA_DIR, PACKAGED, REPO_ROOT, runs_plugins, venv_python
 from tracker.plugins import store
 from tracker.plugins.registry import InstallRecord, install_records
 from tracker.plugins.schedule import CONTINUE_AFTER, INTERVALS, RETRY_AFTER, RunRecord, next_start
@@ -234,7 +234,7 @@ async def _due_now(session: AsyncSession, now: datetime | None) -> list[DueJob]:
         await reconcile_dead_runs(session)
         await session.commit()
     installs = await install_records(session)
-    if not any(rec.runnable for rec in installs):
+    if not runs_plugins() or not any(rec.runnable for rec in installs):
         return []
     return due_jobs(installs, await run_records(session), now or datetime.now(UTC))
 

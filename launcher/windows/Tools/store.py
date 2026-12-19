@@ -88,6 +88,7 @@ def check(package: Path, identity: dict) -> list[str]:
         return ["The identity is the local test identity, which Partner Center never names"]
     with zipfile.ZipFile(package) as archive:
         manifest = ElementTree.fromstring(archive.read("AppxManifest.xml"))
+        entries = archive.namelist()
     stated = manifest.find(f"{FOUNDATION}Identity")
     properties = manifest.find(f"{FOUNDATION}Properties")
     problems = []
@@ -114,6 +115,8 @@ def check(package: Path, identity: dict) -> list[str]:
         problems.append("The package declares unvirtualizedResources, which the Store copy does not use")
     if "runFullTrust" not in capabilities:
         problems.append("The package does not declare runFullTrust, which the app and its engine need")
+    if any(entry.lower().startswith("resources/plugin-wheels/") for entry in entries):
+        problems.append("The package carries plugin wheels, which the Store copy does not run (decision 0049)")
     applications = manifest.find(f"{FOUNDATION}Applications")
     names = {visual.get("DisplayName") for visual in applications.iter(f"{UAP}VisualElements")}
     if identity["display_name"] not in names:

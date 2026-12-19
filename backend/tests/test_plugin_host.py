@@ -266,6 +266,19 @@ async def test_a_plugin_that_is_not_approved_and_enabled_never_starts(db_session
     assert web.requests == []
 
 
+async def test_the_microsoft_store_copy_starts_no_plugin_however_it_was_installed(db_session, tmp_path, monkeypatch):
+    from tracker.platform import paths
+
+    await seed_plugin_companies(db_session)
+    row = await _installed(db_session, tmp_path)
+    monkeypatch.setattr(paths, "STORE", True)
+    web = Web()
+    with pytest.raises(NotRunnable, match="the Microsoft Store copy runs no plugins"):
+        await _run(db_session, row, web)
+    assert web.requests == []
+    assert (await db_session.execute(select(PluginRun))).scalars().all() == [], "nothing is recorded: nothing started"
+
+
 async def test_a_manifest_the_core_no_longer_accepts_ends_an_error_run_saying_why(db_session, tmp_path):
     """An SDK bump or a tightened core rule can refuse a manifest that was
     accepted at install. The run is recorded, `error`, with the reason: without
