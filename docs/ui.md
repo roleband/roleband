@@ -1771,15 +1771,18 @@ the rounds coming before then. Each row opens its role over the view, as the
 other views do, so Back names This week. The view has no filters, so it keeps
 no filter memory.
 
-Every day word and day count on the Pipeline counts the reader's calendar
-days, not elapsed hours (`daysSince` and `dayOffset` in
+Every day word and day count on the Pipeline that says how long ago something
+happened or when something is due counts the reader's calendar days, not
+elapsed hours (`daysSince` and `dayOffset` in
 `features/applications/board.ts`): just after midnight, a role moved late the
 evening before was moved yesterday and has been one day in its stage, on its
 card, on its page and in Considering's Saved column, and a clock change does
-not add or lose a day. When a card goes quiet counts the same days. An Applied
-card says when the person applied until a step is late or due within two
-days; then it names that step and its day, as every other column's card does,
-in place of the day applied.
+not add or lose a day. When a card goes quiet counts the same days. An offer's
+expiry is the one count of time left to an instant, so it counts the whole
+days to that instant (`deadlineLeft` in `offerView.ts`). An Applied card says
+when the person applied until a step is late or due within two days; then it
+names that step, as every other column's card does, in place of the day
+applied, with how late it is, or its day when it is due soon.
 
 Every Insights figure counts a role listed in several places once
 (`db/queries/jobs.insights_role_conds`), a place filter takes it when any of
