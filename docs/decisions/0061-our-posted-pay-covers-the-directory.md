@@ -28,8 +28,9 @@ their levels are mapped.
   (`level_pay.posted_title_grades`). A range never places a level.
 - Filings, ladders, facts and collected aggregates stay with named companies.
 - A directory slug names one board for good: a rebuild keeps each board's
-  earlier slug and never gives a slug, a retired board's included, to another
-  board (`company_directory.json`'s `retired` list). Pay keyed by slug across
+  earlier slug, unless a recommended or already collected company now uses it,
+  and never gives a slug, a retired board's included, to another directory board
+  (`company_directory.json`'s `retired` list). Pay keyed by slug across
   releases then always belongs to the employer that posted it.
 
 ## Consequences
