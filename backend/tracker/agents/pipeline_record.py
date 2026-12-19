@@ -234,23 +234,28 @@ async def read_funnel(session: AsyncSession) -> dict:
 async def week(session: AsyncSession, *, start: datetime, end: datetime, now: datetime) -> dict:
     """One week of the pipeline: what moved inside [start, end), what is
     being worked on and did not move, and what is due before a week past
-    `end`, overdue steps first."""
+    `end`, overdue steps first. Moves read newest first; one role's moves
+    stamped with one instant (a single write can make two) keep their
+    record order reversed, so the later move still leads."""
     found = await records(session)
     moved = [
-        {
-            "job_id": record.job_id,
-            "company": record.company,
-            "title": record.title,
-            "from_stage": stay.from_stage,
-            "to_stage": stay.stage,
-            "at": stay.start,
-            "actor": stay.actor,
-        }
+        (
+            (stay.start, record.job_id, place),
+            {
+                "job_id": record.job_id,
+                "company": record.company,
+                "title": record.title,
+                "from_stage": stay.from_stage,
+                "to_stage": stay.stage,
+                "at": stay.start,
+                "actor": stay.actor,
+            },
+        )
         for record in found
-        for stay in record.stays
+        for place, stay in enumerate(record.stays)
         if _within(stay.start, start, end)
     ]
-    moved.sort(key=lambda m: (m["at"], m["job_id"]), reverse=True)
+    moved.sort(key=lambda m: m[0], reverse=True)
     still = [
         {
             "job_id": record.job_id,
@@ -267,7 +272,7 @@ async def week(session: AsyncSession, *, start: datetime, end: datetime, now: da
     return {
         "start": start,
         "end": end,
-        "moved": moved,
+        "moved": [move for _, move in moved],
         "entered": [{"stage": stage, "count": n} for stage, n in counts.items() if n],
         "still": still,
         "due": await _due(session, {r.job_id: r for r in found}, until=end + DUE_AHEAD, now=now),

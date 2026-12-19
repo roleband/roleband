@@ -6,6 +6,7 @@ import { positionPath } from "../../routing/paths";
 import { api, type ApplicationCard, type Job, type JobList } from "../../api";
 import { ToastProvider } from "../../ui/Toast";
 import { applicationCardFixture, jobFixture } from "../../test/fixtures";
+import { daysAgo } from "../../copy/format";
 import { msg } from "../../test/msg";
 import { ApplicationsScreen } from "./ApplicationsScreen";
 
@@ -170,6 +171,29 @@ describe("the List's rows", () => {
     const cell = cellOf(unscanned, "posting")!;
     expect(within(cell).getByText(msg("jobs-unfollowed-badge"))).toBeInTheDocument();
     expect(cell, "its age says nothing while nothing checks it").not.toHaveTextContent(/\d+ days/);
+  });
+
+  it("counts Saved in calendar days: a role saved late yesterday reads yesterday just after midnight", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 19, 1, 42));
+    try {
+      const lateYesterday = applicationCardFixture({
+        job_id: 1, title: considering.title, company: "openai",
+        stage_since: new Date(2026, 11, 18, 20, 44).toISOString(), last_activity_at: new Date(2026, 11, 18, 20, 44).toISOString(),
+      });
+      const thisMorning = applicationCardFixture({
+        job_id: 4, title: waiting.title, company: "stripe",
+        stage_since: new Date(2026, 11, 19, 0, 5).toISOString(), last_activity_at: new Date(2026, 11, 19, 0, 5).toISOString(),
+      });
+      vi.mocked(api.applications).mockImplementation(async () => ({ applications: [lateYesterday, thisMorning] }));
+      render(at());
+      await loaded();
+
+      expect(cellOf(lateYesterday, "saved")).toHaveTextContent(daysAgo(1));
+      expect(cellOf(thisMorning, "saved")).toHaveTextContent(daysAgo(0));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("has no stage column: every row is in Considering", async () => {

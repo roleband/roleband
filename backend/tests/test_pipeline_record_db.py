@@ -330,6 +330,32 @@ async def test_the_week_leaves_out_what_moved_before_it(api_client, db_session):
     assert week["moved"][0]["actor"] == "user"
 
 
+async def test_the_week_lists_moves_newest_first_and_one_roles_moves_of_one_day_in_order(api_client, db_session):
+    morning = NOW - 2 * DAY
+    busy = await _history(
+        api_client, db_session, "busy",
+        [("applied", morning), ("interviewing", morning + timedelta(hours=3)), ("applied", morning + timedelta(hours=7))],
+        starred_at=NOW - 10 * DAY,
+    )
+    other = await _history(api_client, db_session, "other", [("applied", NOW - DAY)], starred_at=NOW - 10 * DAY)
+    # Two moves stamped with one instant: the later one still leads.
+    at_once = NOW - 3 * DAY
+    twice = await _history(
+        api_client, db_session, "twice", [("researching", at_once), ("applied", at_once)], starred_at=NOW - 10 * DAY
+    )
+
+    week = await _week(api_client, NOW - 6 * DAY, NOW + DAY)
+
+    assert [(m["job_id"], m["from_stage"], m["to_stage"]) for m in week["moved"]] == [
+        (other, "saved", "applied"),
+        (busy, "interviewing", "applied"),
+        (busy, "applied", "interviewing"),
+        (busy, "saved", "applied"),
+        (twice, "researching", "applied"),
+        (twice, "saved", "researching"),
+    ]
+
+
 async def test_a_move_an_assistant_made_says_so(api_client, db_session):
     job_id = await _history(api_client, db_session, "a", [("applied", NOW - 10 * DAY)], starred_at=NOW - 11 * DAY)
     await store.upsert_pursuit(db_session, job_id, store.PursuitUpdate(stage="interviewing"), actor="agent")

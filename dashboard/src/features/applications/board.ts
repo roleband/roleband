@@ -120,10 +120,18 @@ export function dueOf(card: ApplicationCard): Due | null {
 }
 
 /** The reader's calendar day a date falls on, relative to today: 0 today,
- *  1 tomorrow, -1 yesterday. */
+ *  1 tomorrow, -1 yesterday. Counted from the local dates themselves, so a
+ *  day of 23 or 25 hours at a clock change is still one day. */
 export function dayOffset(date: Date, now: Date): number {
-  const start = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  return Math.round((start(date) - start(now)) / DAY);
+  const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  return (day(date) - day(now)) / DAY;
+}
+
+/** Calendar days from the day an instant fell on to today, in the reader's
+ *  time zone: 0 on the same day, 1 for any time yesterday. Never below 0, so
+ *  a clock a little behind the server's never reads as a day to come. */
+export function daysSince(at: string | Date, now: Date): number {
+  return Math.max(0, -dayOffset(new Date(at), now));
 }
 
 /** An interview is never overdue: once it has started it is today's, and its
@@ -140,26 +148,18 @@ export function daysOverdue(due: Due, now: Date): number {
   return Math.max(1, -dayOffset(due.on, now));
 }
 
-/** Whole days since the card reached its stage; null when no date says. */
+/** Calendar days since the card reached its stage, 0 on the day of the
+ *  move; null when no date says. */
 export function daysInStage(card: ApplicationCard, now: Date): number | null {
-  if (!card.stage_since) return null;
-  return Math.max(0, Math.floor((now.getTime() - new Date(card.stage_since).getTime()) / DAY));
+  return card.stage_since ? daysSince(card.stage_since, now) : null;
 }
 
-/** Days in stage worth saying: none on the day of the move, which the person
- *  has just made, so a count starts at 1. Ordering and staleness read
- *  `daysInStage`, which counts the day of the move as 0. */
-export function daysToSay(card: ApplicationCard, now: Date): number | null {
-  const days = daysInStage(card, now);
-  return days != null && days >= 1 ? days : null;
-}
-
-/** Days since anything happened to the card: a move, a comment, an interview
- *  or an edit. */
+/** Calendar days since anything happened to the card: a move, a comment, an
+ *  interview or an edit. The same count the List's Activity column says, so
+ *  a card goes quiet on the day that column reaches the stage's limit. */
 function daysQuiet(card: ApplicationCard, now: Date): number | null {
   const last = card.last_activity_at ?? card.stage_since;
-  if (!last) return null;
-  return Math.floor((now.getTime() - new Date(last).getTime()) / DAY);
+  return last ? daysSince(last, now) : null;
 }
 
 export function isStale(card: ApplicationCard, now: Date): boolean {

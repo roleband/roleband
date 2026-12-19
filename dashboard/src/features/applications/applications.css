@@ -3326,6 +3326,7 @@
 }
 
 .app-week-when {
+  flex-shrink: 0;
   color: var(--app-text-muted);
   font-size: var(--app-type-meta);
   font-variant-numeric: tabular-nums;

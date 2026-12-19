@@ -665,6 +665,84 @@ test("a role's posting moves its stage from the keyboard: M opens the menu, a nu
   await expect.poll(() => stageWrites).toEqual([{ jobId: 202, stage: "offer" }]);
 });
 
+/* Time on the Pipeline is the reader's calendar: just after midnight, a role
+   applied to late last evening was applied to yesterday, on its card and on
+   its page. An Applied card with a late step names the step, so the lateness
+   has a subject, in place of the day applied. */
+test("an Applied card names its late step, and a move late yesterday reads as yesterday's just after midnight", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones are not supported");
+  await page.clock.setFixedTime(new Date(2026, 11, 19, 1, 42));
+  const lastEvening = new Date(2026, 11, 18, 20, 44).toISOString();
+  const late = applicationCardFixture({
+    job_id: 611, pursuit_id: 61, stage: "applied", company: "anthropic", title: "Product Manager, Claude Code",
+    stage_since: lastEvening, last_activity_at: lastEvening,
+    steps: [stepFixture({ id: 6111, text: "Follow up with the recruiter if no reply", due: new Date(2026, 11, 16, 9).toISOString() })],
+  });
+  const calm = applicationCardFixture({
+    job_id: 612, pursuit_id: 62, stage: "applied", company: "stripe", title: "Principal Engineering Manager",
+    stage_since: lastEvening, last_activity_at: lastEvening,
+  });
+  await installPipeline(page, [late, calm]);
+  await page.goto("/pipeline/board");
+
+  const facts = (card: ApplicationCard) => page.locator(`.app-tile[data-job-id="${card.job_id}"] .app-tile-facts > *`);
+  await expect(facts(late)).toHaveText(["Follow up with the recruiter if no reply", msg("applications-card-overdue", { days: 3 })]);
+  await expect(facts(calm)).toHaveText([msg("applications-card-applied", { ago: "yesterday" })]);
+
+  await page.goto("/company/stripe/job/612?tab=workspace");
+  const days = posting(page).locator("dl.jd-pipeline-facts dt", { hasText: new RegExp(`^${msg("applications-fact-days")}$`) })
+    .locator("xpath=following-sibling::dd[1]");
+  await expect(days).toHaveText(msg("applications-fact-days-value", { days: 1 }));
+});
+
+/* This week says when each move was made, its day and its clock time, so
+   moves of one role on one day read in the order they were made, newest
+   first. The moment stays on one line however long the role's name. */
+test("This week gives each move its day and time, newest first, on one line", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones are not supported");
+  await page.clock.setFixedTime(new Date(2026, 11, 19, 10, 0));
+  const card = applicationCardFixture({
+    job_id: 621, pursuit_id: 62, stage: "applied", company: "stripe",
+    title: `Principal Engineering Manager, ${"Payments ".repeat(12)}Platform`,
+  });
+  await installPipeline(page, [card]);
+  const role = { job_id: card.job_id, company: card.company, title: card.title };
+  const afternoon = new Date(2026, 11, 18, 16, 40).toISOString();
+  const morning = new Date(2026, 11, 18, 9, 5).toISOString();
+  await mockGet(page, "/api/applications/week**", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    return route.fulfill({ json: {
+      start: params.get("start"), end: params.get("end"),
+      moved: [
+        { ...role, from_stage: "interviewing", to_stage: "applied", at: afternoon, actor: "user" },
+        { ...role, from_stage: "applied", to_stage: "interviewing", at: morning, actor: "user" },
+      ],
+      entered: [{ stage: "applied", count: 1 }, { stage: "interviewing", count: 1 }],
+      still: [],
+      due: [],
+    } });
+  });
+
+  await page.goto("/pipeline/week");
+  const moved = page.getByRole("region", { name: msg("applications-week-moved") });
+  const rows = moved.locator(".app-week-item");
+  await expect(rows.locator(".app-week-name")).toHaveText([
+    msg("applications-week-move", { from: msg("taxonomy-stage-interviewing"), to: msg("taxonomy-stage-applied") }),
+    msg("applications-week-move", { from: msg("taxonomy-stage-applied"), to: msg("taxonomy-stage-interviewing") }),
+  ]);
+  const whens = rows.locator("time.app-week-when");
+  await expect(whens).toHaveText([/Dec 18.*4:40/, /Dec 18.*9:05/]);
+  await expect(whens.first()).toHaveAttribute("datetime", afternoon);
+  for (const when of await whens.all()) {
+    const lines = await when.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
+    });
+    expect(lines, "a moment never wraps").toBe(1);
+  }
+});
+
 /* The one thing a person must not be left to guess: the employer has stopped
    listing the role. It is a fact about the posting, so it stands on the role's
    page wherever the role is in the pipeline, and no move and no click can

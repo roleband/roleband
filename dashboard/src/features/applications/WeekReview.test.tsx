@@ -5,6 +5,7 @@ import { api, type ApplicationBoard, type ApplicationCard, type ApplicationWeek 
 import { useJobWorkspace } from "../../context/JobWorkspace";
 import type { AsyncResource } from "../../hooks/useAsyncResource";
 import { applicationCardFixture } from "../../test/fixtures";
+import { date as formatDate, time } from "../../copy/format";
 import { msg } from "../../test/msg";
 import { WeekReview, weekOf } from "./WeekReview";
 
@@ -101,6 +102,38 @@ describe("WeekReview", () => {
     // the posting at Considering.
     expect(within(rows[0]).getByRole("link")).toHaveAttribute("href", expect.stringContaining("tab=workspace"));
     expect(within(rows[1]).getByRole("link")).toHaveAttribute("href", expect.stringContaining("tab=posting"));
+  });
+
+  it("says each move's day and clock time in the order sent, newest first, so two moves of one role on one day read in order", async () => {
+    const morning = new Date(2026, 11, 11, 9, 5).toISOString();
+    const afternoon = new Date(2026, 11, 11, 16, 40).toISOString();
+    vi.mocked(api.week).mockResolvedValue(week({
+      moved: [
+        { job_id: 2, company: "stripe", title: "Principal PM", from_stage: "applied", to_stage: "interviewing",
+          at: afternoon, actor: "user" },
+        { job_id: 2, company: "stripe", title: "Principal PM", from_stage: "saved", to_stage: "applied",
+          at: morning, actor: "user" },
+        { job_id: 3, company: "linear", title: "Product Lead", from_stage: null, to_stage: "saved",
+          at: morning, actor: null },
+      ],
+    }));
+
+    show([stripe, linear]);
+
+    const moved = await section(msg("applications-week-moved"));
+    await moved.findByText(msg("applications-week-move", { from: msg("taxonomy-stage-saved"), to: msg("taxonomy-stage-applied") }));
+    const whens = [...moved.getAllByRole("listitem")]
+      .filter((li) => li.classList.contains("app-week-item"))
+      .map((li) => li.querySelector("time")!);
+    expect(whens.map((t) => t.textContent)).toEqual([
+      msg("applications-next-interview-at", { date: formatDate(afternoon, "day"), time: time(afternoon) }),
+      msg("applications-next-interview-at", { date: formatDate(morning, "day"), time: time(morning) }),
+      msg("applications-next-interview-at", { date: formatDate(morning, "day"), time: time(morning) }),
+    ]);
+    expect(whens.map((t) => t.getAttribute("datetime"))).toEqual([afternoon, morning, morning]);
+    // Two roles moved at one moment keep the order the server sent.
+    expect(whens.map((t) => t.closest("li")!.dataset.jobId)).toEqual(["2", "2", "3"]);
+    expect(whens[0].textContent, "the time tells the two moves of Dec 11 apart").not.toBe(whens[1].textContent);
   });
 
   it("says how long the work that did not move has waited, and what is due, overdue first as sent", async () => {
