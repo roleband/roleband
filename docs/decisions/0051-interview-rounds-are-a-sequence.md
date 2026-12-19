@@ -28,8 +28,8 @@ meets both dated and undated rounds.
   UID of its calendar file. A round from before this change keeps the UID its
   file was already saved under; a new one gets a random one, so two
   installations never share a UID in one calendar.
-- A round to come shows a preparation checklist built in the dashboard from the
-  role's page: the posting's most important skills, its comp band at the
+- The next round to come in the sequence shows a preparation checklist built
+  in the dashboard from the role's page: the posting's most important skills, its comp band at the
   posting's level and place, and its company's page. A round stores only the
   keys ticked (`prepared`: `skill:<slug>`, `pay`, `company`). A new round
   starts from every key the rounds before it ticked; its notes start from the

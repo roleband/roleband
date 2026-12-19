@@ -1,5 +1,6 @@
+import { useEffect, useRef, type ReactNode } from "react";
 import type { ApplicationCard, ApplicationInterview, ApplicationProposal } from "../../api";
-import { Button, Content, ExternalLink, Icon, RouterLink } from "../../ui";
+import { Button, Content, ExternalLink, Icon, RouterLink, type IconName } from "../../ui";
 import {
   applicationsInterviewAdd,
   applicationsInterviewEditLabel,
@@ -16,24 +17,32 @@ import {
   applicationsProposalFromCalendar,
   applicationsProposalFromMail,
   applicationsProposals,
-  applicationsRoundPlace,
+  applicationsRoundNoDate,
   applicationsRoundPrep,
   applicationsRoundPrepTick,
+  applicationsWsInterviewsPast,
   applicationsWsRoundPrepare,
 } from "../../copy/gen/applications";
 import { AddToCalendar } from "./AddToCalendar";
+import { FoldedRows } from "./FoldedRows";
 import { OutcomeAsk, type Outcome } from "./OutcomeAsk";
 import { FORMAT_LABEL, OUTCOME_LABEL, interviewPast, interviewWhen } from "./interviewWords";
+import { newestFirst } from "./RecordTimeline";
+import { recordMoment } from "./recordDays";
+import { columnAround, useRowMotion } from "./rowMotion";
 import { roundChecklist, type PrepItem } from "./roundPrep";
 
 
-/** Every round in its place in the sequence, the first first, whatever its
- *  date: one behind the reader asks how it went until the person says; one to
- *  come offers a file for the person's calendar and its call link, once it has
- *  a date, and its preparation: the checklist built from the role, ticked for
- *  this round alone, and its notes, or with nothing written yet, the way to
- *  start them. Over the rounds, the changes to them that wait for the
- *  person's answer. */
+/** The rounds, what is to come first. A round behind the reader that has no
+ *  outcome yet asks how it went, above the rest, until the person says. The
+ *  next round to come in the sequence leads, with its day, time and format,
+ *  its call link, a file for the person's calendar once it has a date, and
+ *  its preparation: the checklist built from the role, ticked for this round
+ *  alone, and its notes, or with nothing written yet, the way to start them.
+ *  Each later round is one line, its name and its day. A round with an
+ *  outcome is finished: the finished ones fold under one line that says how
+ *  many, and open as their history, the newest first. Over the rounds, the
+ *  changes to them that wait for the person's answer. */
 export function Interviews({ interviews, proposals = [], role, now, prep, onAdd, onEdit, onOutcome, onPrepared, onProposal }: {
   interviews: readonly ApplicationInterview[];
   /** Proposed changes to the rounds, the oldest first. */
@@ -48,70 +57,191 @@ export function Interviews({ interviews, proposals = [], role, now, prep, onAdd,
   onPrepared: (interview: ApplicationInterview, prepared: string[]) => void;
   onProposal?: (proposal: ApplicationProposal, answer: "accept" | "dismiss") => void;
 }) {
+  const box = useRef<HTMLDivElement>(null);
+  const ghosts = useRef<HTMLDivElement>(null);
+  // The finished rounds open and fold as the done steps do (rowMotion.ts):
+  // the rounds, the add line, the fold's line and every block around this one
+  // in the page's column make room or close up, and the history's rows come
+  // in as they do.
+  const motion = useRowMotion({
+    scope: () => box.current,
+    layer: () => ghosts.current,
+    movable: (scope) => [
+      ...scope.querySelectorAll<HTMLElement>(".app-ws-rounds > li, .app-ws-addline, .app-ws-done-toggle, .app-ws-past > li"),
+      ...columnAround(scope),
+    ],
+  });
   const rounds = [...interviews].sort((a, b) => a.position - b.position);
-  const asked = proposals.length > 0 && onProposal
-    ? <Proposals proposals={proposals} rounds={rounds} now={now} onProposal={onProposal} />
-    : null;
-  // With no round yet the block is its one line: the way to add one.
-  if (interviews.length === 0) return <>{asked}<AddInterview onAdd={onAdd} /></>;
+  const finished = rounds.filter((one) => one.outcome);
+  const asking = rounds.filter((one) => !one.outcome && interviewPast(one, now));
+  const [next, ...later] = rounds.filter((one) => !one.outcome && !interviewPast(one, now));
+  const past = useRef<HTMLDivElement>(null);
+  useRoundsLeaving(rounds, () => past.current?.querySelector<HTMLElement>(":scope > .app-ws-done-toggle"));
+  const edit = (interview: ApplicationInterview) => (
+    <Button
+      variant="icon"
+      size="sm"
+      className="app-row-tool"
+      aria-label={applicationsInterviewEditLabel({ label: interview.label })}
+      onClick={() => onEdit(interview)}
+    >
+      <Icon name="edit" size={14} />
+    </Button>
+  );
+  const when = (interview: ApplicationInterview) => interview.format
+    ? applicationsNextInterviewMeta({ when: interviewWhen(interview, now), format: FORMAT_LABEL[interview.format]() })
+    : interviewWhen(interview, now);
 
   return (
-    <>
-    {asked}
-    <ol className="app-ws-rounds">
-      {rounds.map((interview) => {
-          const upcoming = !interviewPast(interview, now);
-          const preparing = upcoming && !interview.outcome;
-          const when = interview.format
-            ? applicationsNextInterviewMeta({ when: interviewWhen(interview, now), format: FORMAT_LABEL[interview.format]() })
-            : interviewWhen(interview, now);
-          return (
+    <div className="app-ws-interviews" ref={box}>
+      {proposals.length > 0 && onProposal && <Proposals proposals={proposals} rounds={rounds} now={now} onProposal={onProposal} />}
+      {(asking.length > 0 || next) && (
+        <ol className="app-ws-rounds">
+          {asking.map((interview) => (
+            <li key={interview.id} className="app-ws-round" data-round-id={interview.id} data-asking="">
+              <div className="app-ws-round-head">
+                <span className="app-ws-round-name"><Content text={interview.label} /></span>
+                {edit(interview)}
+                <OutcomeAsk interview={interview} onOutcome={(outcome) => onOutcome(interview, outcome)} />
+              </div>
+              <div className="app-ws-round-line">
+                <span className="app-ws-round-when">{when(interview)}</span>
+              </div>
+              {interview.notes && <p className="app-ws-round-notes"><Content text={interview.notes} /></p>}
+            </li>
+          ))}
+          {next && (
             <li
-              key={interview.id}
+              key={next.id}
               className="app-ws-round"
-              data-round-id={interview.id}
-              data-past={upcoming ? undefined : true}
-              data-undated={interview.scheduled_at == null || undefined}
+              data-round-id={next.id}
+              data-next=""
+              data-undated={next.scheduled_at == null || undefined}
             >
               <div className="app-ws-round-head">
-                <span className="app-ws-round-place" aria-hidden="true">{applicationsRoundPlace({ place: interview.position })}</span>
-                <span className="app-ws-round-name"><Content text={interview.label} /></span>
-                <span className="app-ws-round-when">{when}</span>
-                <Button
-                  variant="icon"
-                  size="sm"
-                  className="app-row-tool"
-                  aria-label={applicationsInterviewEditLabel({ label: interview.label })}
-                  onClick={() => onEdit(interview)}
-                >
-                  <Icon name="edit" size={14} />
-                </Button>
-                {upcoming && <AddToCalendar interview={interview} role={role} />}
-                <span className="app-tile-spacer" />
-                {upcoming && interview.link && (
-                  <ExternalLink href={interview.link} label={applicationsNextInterviewJoinLabel({ label: interview.label })}>
+                <span className="app-ws-round-name"><Content text={next.label} /></span>
+                {edit(next)}
+                <AddToCalendar interview={next} role={role} />
+              </div>
+              <div className="app-ws-round-line">
+                <span className="app-ws-round-when">{when(next)}</span>
+                {next.link && (
+                  <ExternalLink href={next.link} label={applicationsNextInterviewJoinLabel({ label: next.label })}>
                     {applicationsNextInterviewJoin()}
                   </ExternalLink>
                 )}
-                {!upcoming && !interview.outcome && <OutcomeAsk interview={interview} onOutcome={(outcome) => onOutcome(interview, outcome)} />}
-                {interview.outcome && <span className="app-ws-round-outcome">{OUTCOME_LABEL[interview.outcome]()}</span>}
               </div>
-              {preparing && prep.length > 0 && (
-                <Checklist interview={interview} items={prep} onPrepared={onPrepared} />
-              )}
-              {interview.notes ? (
-                <p className="app-ws-round-notes"><Content text={interview.notes} /></p>
-              ) : upcoming && (
-                <Button variant="link" className="ui-btn-quiet app-ws-round-prepare" onClick={() => onEdit(interview, "notes")}>
+              {prep.length > 0 && <Checklist interview={next} items={prep} onPrepared={onPrepared} />}
+              {next.notes ? (
+                <p className="app-ws-round-notes"><Content text={next.notes} /></p>
+              ) : (
+                <Button variant="link" className="ui-btn-quiet app-ws-round-prepare" onClick={() => onEdit(next, "notes")}>
                   {applicationsWsRoundPrepare()}
                 </Button>
               )}
             </li>
-          );
-        })}
+          )}
+          {later.map((interview) => (
+            <li
+              key={interview.id}
+              className="app-ws-round"
+              data-round-id={interview.id}
+              data-later=""
+              data-undated={interview.scheduled_at == null || undefined}
+            >
+              <span className="app-ws-round-name"><Content text={interview.label} /></span>
+              {edit(interview)}
+              <AddToCalendar interview={interview} role={role} />
+              <span className="app-ws-round-when">{when(interview)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      <div className="app-ws-rounds-foot">
+        <AddInterview onAdd={onAdd} />
+        <FoldedRows count={finished.length} words={applicationsWsInterviewsPast({ count: finished.length })} motion={motion} box={past}>
+          {(listId) => <PastRounds id={listId} rounds={finished} now={now} edit={edit} />}
+        </FoldedRows>
+      </div>
+      <div ref={ghosts} className="app-row-ghosts" aria-hidden="true" />
+    </div>
+  );
+}
+
+/** A round that gets its outcome leaves the rows above for the fold, and the
+ *  control that gave it, its question or its edit, goes with it: the focus
+ *  would fall to the top of the page. Then the fold's line takes it, once the
+ *  focus is let go: a dialog still open keeps it until it closes. Focus the
+ *  person has since moved elsewhere stays where it is, and a line that has
+ *  not taken it within a moment is let go. */
+function useRoundsLeaving(rounds: readonly ApplicationInterview[], line: () => HTMLElement | null | undefined) {
+  const open = useRef<ReadonlySet<number> | null>(null);
+  const until = useRef<number | null>(null);
+  // Every render, on purpose: the dialog that closes after the round has
+  // moved draws this block again, and the focus is let go only then.
+  useEffect(() => {
+    const was = open.current;
+    open.current = new Set(rounds.filter((one) => !one.outcome).map((one) => one.id));
+    if (was && rounds.some((one) => one.outcome && was.has(one.id))) until.current = performance.now() + PATIENCE_MS;
+    if (until.current == null) return;
+    if (performance.now() > until.current) {
+      until.current = null;
+      return;
+    }
+    const active = document.activeElement;
+    if (active && active !== document.body && active.isConnected) return;
+    const target = line();
+    if (!target) return;
+    until.current = null;
+    target.focus();
+  });
+}
+
+const PATIENCE_MS = 1500;
+
+/** How a finished round went, as its mark. */
+const OUTCOME_MARK: Record<Outcome, IconName> = {
+  passed: "checkCircle",
+  not_passed: "xCircle",
+  cancelled: "minusCircle",
+};
+
+/** The finished rounds as their history: the newest first, each headed by
+ *  its outcome's mark, a hairline joining the marks, then its day and time,
+ *  its name and its notes. The moments share one column as wide as the
+ *  widest and never wrap; the name and notes wrap in theirs. A round that
+ *  never got a date follows the dated ones and says so in the moments'
+ *  column. */
+function PastRounds({ id, rounds, now, edit }: {
+  id: string;
+  rounds: readonly ApplicationInterview[];
+  now: Date;
+  edit: (interview: ApplicationInterview) => ReactNode;
+}) {
+  return (
+    <ol id={id} className="app-ws-past">
+      {newestFirst(rounds, (round) => round.scheduled_at).map((round) => {
+        const outcome = round.outcome!;
+        const said = OUTCOME_LABEL[outcome]();
+        return (
+          <li key={round.id} className="app-ws-past-round" data-round-id={round.id} data-outcome={outcome}>
+            <span className="app-ws-past-mark" role="img" aria-label={said} title={said}>
+              <Icon name={OUTCOME_MARK[outcome]} size={16} />
+            </span>
+            {round.scheduled_at ? (
+              <time className="app-ws-past-when" dateTime={round.scheduled_at}>{recordMoment(round.scheduled_at, now, round.all_day)}</time>
+            ) : (
+              <span className="app-ws-past-when">{applicationsRoundNoDate()}</span>
+            )}
+            <span className="app-ws-past-head">
+              <span className="app-ws-past-name"><Content text={round.label} /></span>
+              {edit(round)}
+            </span>
+            {round.notes && <p className="app-ws-past-notes"><Content text={round.notes} /></p>}
+          </li>
+        );
+      })}
     </ol>
-    <AddInterview onAdd={onAdd} />
-    </>
   );
 }
 

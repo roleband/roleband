@@ -1169,8 +1169,8 @@ close up by transform: nothing animates a height or a margin.
   that column is held in the window at its foot, what is above the steps comes
   down instead: the block that holds them travels as one, its hairline with
   it, and each copy stays where its row was.
-- Folded lists in the Workspace (`rowMotion.ts`): the done steps and a run of
-  changes in the Activity feed open as a ticked step's fold played backwards:
+- Folded lists in the Workspace (`rowMotion.ts`): the done steps, the
+  interview rounds that are over and a run of changes in the Activity feed open as a ticked step's fold played backwards:
   what stands around them in the page's column moves to its new place at once,
   as far as a tick's does, their rows fade in as it ends, and the arrow turns. Folded again, the list plays out as a
   copy that fades where it was drawn while the rest closes up. A second press
@@ -1624,6 +1624,23 @@ the way, offered at the end of the read and by the Workspace's step.
   *Saves the role to your pipeline* shows while it is unsaved; a role already
   saved takes no second write. A role already applied ends on nothing, and the
   bar's Apply leaves with the steps.
+- **A role's Interviews block shows what is to come** (`WorkspaceInterviews.tsx`).
+  Changes to the rounds proposed from mail or the calendar wait over them. A
+  round behind the person with no outcome asks *How did it go?* (`OutcomeAsk`)
+  above the rest until it is answered. The next round to come in the sequence
+  leads: its name, then its day, time and format at full text strength with the
+  call link at that line's end, its tools (edit, calendar file) at the row's end
+  on hover and focus, and its preparation: the checklist and its notes, or the
+  way to start them. Each later round is one line, its name and its day; only
+  the next round shows preparation. A round is named, never numbered. Under Add
+  interview, the rounds with an outcome fold under one line that counts them
+  (*3 past*), the same control as the done steps' (`FoldedRows`), closed at
+  first and absent while nothing is past. Opened, they are a history, newest
+  first: each row is its outcome's mark in the ticks' column (a circled check,
+  cross or dash, whose title and accessible name say the outcome; no outcome
+  word is written), a hairline joining the marks, then the round's day and time
+  (`recordMoment`), its name and its notes under the name. The moments share one
+  column as wide as the widest and never wrap; the name and notes wrap.
 - **A role's CV and cover letter sit under Pipeline in the Workspace's side
   column** (`DocumentsSection`), each drawn as a page (`FilePage`), the CV's
   first, side by side, with only its name under it: the page's mark says
@@ -1922,7 +1939,7 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | Onboarding: the copy control; Top picks' onboarding follows the setup conversation and gives way to the list | `ui/CopyField.test.tsx`, `features/opportunities/setupProgress.test.ts`, `features/opportunities/TopPicksOnboarding.test.tsx`, `top-picks-onboarding.spec.ts` |
 | First-run setup magnification: the factor, window units, placed pop-ups, the planet's pointer | `features/scope/setupZoom.test.ts`, `features/scope/welcome/globeDrag.test.ts`, `setup-magnification.spec.ts`, `setup-magnification-webkit.spec.ts`, `setup-magnification-unhinted.spec.ts` |
 | The board during and after the first scan | `board-first-scan.spec.ts` |
-| A role's interview rounds stand in the order added, whatever their days: a round with no day yet says so in its place, has no calendar file and is on no day of Up next, and its card names it; a round to come ticks its own preparation from the role's skills, comp band and company, and its notes start from the round before it; a new day keeps a round where it was | `features/applications/WorkspaceInterviews.test.tsx`, `features/applications/roundPrep.test.ts`, `interview-rounds.spec.ts` |
+| A role's interview rounds stand in the order added, whatever their days: a round with no day yet says so in its place, has no calendar file and is on no day of Up next, and its card names it; the next round to come leads and ticks its own preparation from the role's skills, comp band and company, its notes starting from the round before it, while each later round is one line with its day; a new day keeps a round where it was; a round behind the person asks how it went above the fold until answered; the rounds with an outcome fold under one line that counts them, absent with none, and open newest first, each with its outcome as a mark named for assistive technology, its day and time (an all-day round as its day and "all day", another year's with its year) and its name wrapping inside the column; no round is numbered | `features/applications/WorkspaceInterviews.test.tsx`, `features/applications/Workspace.test.tsx`, `features/applications/roundPrep.test.ts`, `interview-rounds.spec.ts`, `applications.spec.ts` |
 | A proposed change to a role's rounds (a new round, a new date, a cancellation), from a recruiter's mail the person's assistant read or an invite in their calendar, stands over the rounds with where it came from and why; only Accept or Not now acts on it, and either takes it off the page; History names a round a proposal or the calendar changed, and where the change came from | `features/applications/WorkspaceInterviews.test.tsx`, `features/applications/usePostingWorkspace.test.tsx`, `features/applications/ActivityFeed.test.tsx`, `features/applications/pageRules.test.ts`, `round-proposals.spec.ts` |
 | A moved card, a finished step or a folded list moves by transform, opacity and box-shadow only, from where it was drawn to where it rests under any zoom, leaves nothing moved, and never makes a second tick wait; a second press of a fold lands at once; under reduced motion it is a cut to the same end and the same focus | `ui/motionPlay.test.ts`, `boardTravel.test.ts`, `rowMotion.test.ts`, `applications.spec.ts` |
 | A changed filter on the Radar keeps its rows and their head where they stand until its answer comes, with no loading rows; its rows are inert while it reads; rows that stay slide, rows that leave fade as copies in their own shape, even into an empty answer, and never count as rows, new ones rise in turn; a scroll between the reads moves nothing; under reduced motion it is a cut; the first read's loading rows wear the list's real head | `hooks/useAsyncResource.test.tsx`, `features/opportunities/useBoardController.test.tsx`, `patterns/jobs/useListGlide.test.ts`, `board-filters.spec.ts` |

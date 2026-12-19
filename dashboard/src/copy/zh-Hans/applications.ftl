@@ -227,7 +227,7 @@ applications-interview-delete-failed = 无法删除面试。请重试。
 
 applications-interview-delete-confirm = 删除这场面试？
 applications-round-no-date = 日期待定
-applications-round-place = 第 { $place } 轮
+applications-ws-interviews-past = 已结束（{ $count }）
 applications-round-prep = { $label }的准备
 applications-round-prep-tick = 已准备：{ $item }
 applications-prep-skill = 你的 { $skill } 经验

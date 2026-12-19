@@ -17,15 +17,24 @@ export interface RecordLine {
   words?: string;
 }
 
+/** A history's order: the newest first; records at one moment keep the
+ *  order they came in, and records with no moment follow every dated one, in
+ *  that order too. */
+export function newestFirst<T>(records: readonly T[], at: (record: T) => string | null): T[] {
+  return records
+    .map((record, index) => {
+      const moment = at(record);
+      return { record, index, time: moment == null ? -Infinity : new Date(moment).getTime() };
+    })
+    .sort((a, b) => (b.time === a.time ? a.index - b.index : b.time - a.time))
+    .map(({ record }) => record);
+}
+
 /** The records in runs of one local day, the newest first; records at one
  *  moment keep the order they came in. */
 function byDay(lines: readonly RecordLine[]): { key: number; at: string; lines: RecordLine[] }[] {
-  const sorted = lines
-    .map((line, index) => ({ line, index, time: new Date(line.at).getTime() }))
-    .sort((a, b) => b.time - a.time || a.index - b.index)
-    .map(({ line }) => line);
   const days: { key: number; at: string; lines: RecordLine[] }[] = [];
-  for (const line of sorted) {
+  for (const line of newestFirst(lines, (record) => record.at)) {
     const at = new Date(line.at);
     const key = new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime();
     const last = days[days.length - 1];

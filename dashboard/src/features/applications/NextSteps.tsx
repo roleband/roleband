@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { FormEvent, useEffect, useId, useRef, useState } from "react";
 import type { ApplicationStep } from "../../api";
 import { date as formatDate } from "../../copy/format";
 import { recordDay } from "./recordDays";
@@ -21,7 +21,8 @@ import { DueField } from "./DueField";
 import { useFocusAfter } from "./focusAfter";
 import { GrowField } from "./GrowField";
 import { dayKey, dueFromDay } from "./monthGrid";
-import { columnAround, playCount, useRowMotion, type RowMotion } from "./rowMotion";
+import { FoldedRows } from "./FoldedRows";
+import { columnAround, useRowMotion, type RowMotion } from "./rowMotion";
 import { stepWords } from "./stepWords";
 
 function StepForm({ id, text: initialText, day: initialDay, now, placeholder, label, focusFirst, onSave, onSaved, onCancel, onRemove }: {
@@ -244,24 +245,8 @@ function DoneSteps({ done, now, onReopen, onRemove, outside, motion, openRow }: 
   /** Where the keyboard goes once no done step is left. */
   outside: () => HTMLElement | null;
 }) {
-  const [open, setOpen] = useState(false);
-  const listId = useId();
   const box = useRef<HTMLDivElement>(null);
-  // Opening or folding draws only this list, not the steps around it, so the
-  // fold plays from here.
-  useLayoutEffect(() => {
-    motion.settle();
-  }, [motion, open]);
   const focusAfter = useFocusAfter();
-  // The count says one more or one fewer by rising into its place or
-  // dropping into it.
-  const count = useRef<HTMLSpanElement>(null);
-  const counted = useRef(done.length);
-  useLayoutEffect(() => {
-    const was = counted.current;
-    counted.current = done.length;
-    if (was !== done.length && count.current) playCount(count.current, done.length > was);
-  }, [done.length]);
   /** Where the keyboard goes when a step leaves this list: the done step after
    *  it, else the one before, else out of the list. */
   const nextFocus = (step: ApplicationStep) => {
@@ -270,28 +255,9 @@ function DoneSteps({ done, now, onReopen, onRemove, outside, motion, openRow }: 
     return () =>
       (neighbour && box.current?.querySelector<HTMLElement>(`[data-step-id="${neighbour.id}"] .ui-btn-tick`)) || outside();
   };
-  if (done.length === 0) return null;
   return (
-    <div className="app-ws-done" ref={box}>
-      <Button
-        variant="link"
-        className="ui-btn-quiet app-ws-done-toggle"
-        aria-expanded={open}
-        aria-controls={open ? listId : undefined}
-        onClick={() => {
-          // The done steps open as the mirror of a step folding into them.
-          motion.fold(
-            !open,
-            box.current?.querySelector<HTMLElement>(":scope > .app-ws-step-list") ?? null,
-            () => box.current?.querySelector(".app-ws-done-toggle > svg") ?? null,
-          );
-          setOpen((was) => !was);
-        }}
-      >
-        <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />
-        <span ref={count} className="app-ws-done-count">{applicationsWsNextDoneFold({ count: done.length })}</span>
-      </Button>
-      {open && (
+    <FoldedRows count={done.length} words={applicationsWsNextDoneFold({ count: done.length })} motion={motion} box={box}>
+      {(listId) => (
         <ul id={listId} className="app-ws-step-list">
           {done.map((step) => (
             <li key={step.id} data-step-id={step.id}>
@@ -315,7 +281,7 @@ function DoneSteps({ done, now, onReopen, onRemove, outside, motion, openRow }: 
           ))}
         </ul>
       )}
-    </div>
+    </FoldedRows>
   );
 }
 

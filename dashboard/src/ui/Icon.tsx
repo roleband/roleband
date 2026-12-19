@@ -40,6 +40,7 @@ import {
   CircleAlert,
   CircleCheck,
   CircleHelp,
+  CircleMinus,
   CircleX,
   CalendarClock,
   CalendarDays,
@@ -145,6 +146,8 @@ const ICONS = {
   help: CircleHelp,
   info: Info,
   minus: Minus,
+  // A round that did not take place: its outcome in a role's past interviews.
+  minusCircle: CircleMinus,
   // A role's actions behind one button: a card's menu.
   more: Ellipsis,
   message: MessageSquare,

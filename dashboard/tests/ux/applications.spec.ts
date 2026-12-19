@@ -791,6 +791,107 @@ test("the interview notes stand clear of the box's top and bottom edge, and the 
   expect(line.height, "the link keeps the control's height").toBeCloseTo(line.controlMd, 1);
 });
 
+/* The Interviews block shows what is to come: the next round leads with its
+   preparation, a later one is a line. The rounds with an outcome fold under
+   one line and open as their history, the newest first, each with its mark,
+   its day and time, its name and notes: the moments share one column as
+   wide as the widest, and a long unspaced name or link wraps inside the
+   side column. */
+test("the Interviews block folds the rounds that are over and opens them newest first, each with its day and time, wrapped inside the column", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones are not supported");
+  await page.clock.setFixedTime(new Date(2026, 11, 18, 12, 0));
+  const card = applicationCardFixture({ job_id: 505, pursuit_id: 50, stage: "interviewing", title: "Group Product Manager", company: "stripe" });
+  await installPipeline(page, [card]);
+  const LONG = "Hiring-manager-conversation-with-avery-long-unspaced-title-that-cannot-break-anywhere-naturally";
+  const round = (id: number, label: string, at: Date, over: Record<string, unknown> = {}) => ({
+    id, position: id, calendar_uid: `interview-${id}@roleband`, label, scheduled_at: at.toISOString(), all_day: false,
+    format: "video" as const, link: null, outcome: null, notes: null, prepared: [],
+    created_at: "2026-11-01T09:00:00Z", updated_at: "2026-11-01T09:00:00Z", ...over,
+  });
+  await mockGet(page, "/api/applications/505", (route) => route.fulfill({
+    json: applicationDetailFixture({ application: card, interviews: [
+      round(1, LONG, new Date(2025, 10, 28, 10, 0), {
+        outcome: "not_passed", notes: "https://example.com/a/very/long/link/that/has/no/spaces/and/keeps/going/until/it/must/wrap",
+      }),
+      round(2, "Recruiter screen", new Date(2026, 11, 6, 17, 0), { outcome: "passed", notes: "Comp range shared; they move fast." }),
+      round(3, "Hiring manager", new Date(2026, 11, 13, 19, 0), { outcome: "passed", notes: "Talked about the migration project." }),
+      round(4, "Coding interview", new Date(2026, 11, 16, 16, 0), { outcome: "cancelled" }),
+      round(5, "Onsite loop", new Date(2026, 11, 17), { outcome: "passed", all_day: true }),
+      round(6, "Coding interview (rescheduled)", new Date(2026, 11, 22, 17, 0), { link: "https://meet.example.com/abc-defg-hij" }),
+      round(7, "System design", new Date(2026, 11, 28, 15, 0)),
+    ] }),
+  }));
+
+  await page.goto("/company/stripe/job/505?tab=workspace");
+  const block = posting(page).locator('[data-section="interviews"]');
+  await expect(block.locator(".app-ws-rounds .app-ws-round-name")).toHaveText(["Coding interview (rescheduled)", "System design"]);
+  const prep = (label: string) => block.getByRole("list", { name: msg("applications-round-prep", { label }) });
+  await expect(prep("Coding interview (rescheduled)")).toHaveCount(1);
+  await expect(prep("System design"), "only the next round shows preparation").toHaveCount(0);
+  await expect(block.getByText("Hiring manager", { exact: true }), "a finished round is folded away").toHaveCount(0);
+  await expect(block).not.toContainText(/Round \d/);
+
+  const fold = block.getByRole("button", { name: msg("applications-ws-interviews-past", { count: 5 }) });
+  await expect(fold).toHaveAttribute("aria-expanded", "false");
+  // Frame by frame while it opens: the least opacity among the history's rows on show.
+  await block.evaluate((section) => {
+    const seen = { rows: [] as number[], on: true };
+    (window as unknown as { pastSeen: typeof seen }).pastSeen = seen;
+    const tick = () => {
+      const rows = [...section.querySelectorAll(".app-ws-past > li")].map((row) => Number(getComputedStyle(row).opacity));
+      if (rows.length > 0) seen.rows.push(Math.min(...rows));
+      if (seen.on) requestAnimationFrame(tick);
+    };
+    tick();
+  });
+  await fold.click();
+  const rows = block.locator(".app-ws-past > li");
+  await expect.poll(() => page.evaluate(() => document.querySelector(".app-ws-past")?.getAnimations({ subtree: true }).length ?? -1)).toBe(0);
+  const opened = await page.evaluate(() => {
+    const seen = (window as unknown as { pastSeen: { rows: number[]; on: boolean } }).pastSeen;
+    seen.on = false;
+    return seen.rows;
+  });
+  expect(opened.some((opacity) => opacity > 0 && opacity < 0.9), "the history's rows fade in as the fold opens").toBe(true);
+  expect(opened.at(-1), "and rest fully drawn").toBe(1);
+  await expect(rows.locator(".app-ws-past-name")).toHaveText(["Onsite loop", "Coding interview", "Hiring manager", "Recruiter screen", LONG]);
+  const moments = rows.locator(".app-ws-past-when");
+  await expect(moments.nth(0)).toContainText(msg("applications-next-interview-all-day", { date: "" }));
+  await expect(moments.nth(2)).toHaveText(/13.*7:00/);
+  await expect(moments.nth(4), "a round from another year says its year").toHaveText(/2025.*10:00/);
+
+  // The outcome is a mark that says it to assistive technology, never a word on the page.
+  await expect(block.getByRole("img", { name: msg("applications-interview-outcome-passed") })).toHaveCount(3);
+  await expect(block.getByRole("img", { name: msg("applications-interview-outcome-not-passed") })).toHaveCount(1);
+  await expect(block.getByRole("img", { name: msg("applications-interview-outcome-cancelled") })).toHaveCount(1);
+  await expect(block.getByText(msg("applications-interview-outcome-passed"), { exact: true })).toHaveCount(0);
+
+  const layout = await block.evaluate((section) => {
+    const edge = section.getBoundingClientRect();
+    const past = [...section.querySelectorAll<HTMLElement>(".app-ws-past *")];
+    const when = [...section.querySelectorAll<HTMLElement>(".app-ws-past-when")].map((one) => one.getBoundingClientRect());
+    const line = parseFloat(getComputedStyle(section.querySelector(".app-ws-past-when")!).lineHeight);
+    return {
+      outside: past.filter((one) => one.getBoundingClientRect().right > edge.right + 0.5).map((one) => one.className),
+      overflowing: past.filter((one) => one.scrollWidth > one.clientWidth + 1 && getComputedStyle(one).display !== "inline").map((one) => one.className),
+      lefts: [...new Set(when.map((one) => Math.round(one.left)))],
+      widths: [...new Set(when.map((one) => Math.round(one.width)))],
+      tallest: Math.max(...when.map((one) => one.height)),
+      line,
+      nameLines: section.querySelector(".app-ws-past-round:last-child .app-ws-past-name")!.getBoundingClientRect().height / line,
+    };
+  });
+  expect(layout.outside, "nothing in the history paints past the column").toEqual([]);
+  expect(layout.overflowing, "nothing in the history overflows its box").toEqual([]);
+  expect(layout.lefts, "the moments share one column").toHaveLength(1);
+  expect(layout.widths, "the column is as wide as the widest moment").toHaveLength(1);
+  expect(layout.tallest, "a moment never wraps").toBeLessThan(layout.line * 1.5);
+  expect(layout.nameLines, "the long name wraps rather than being cut").toBeGreaterThan(1.5);
+
+  await fold.click();
+  await expect(rows).toHaveCount(0);
+});
+
 test("the Workspace's next steps are typed in place, listed soonest first, each done with its own tick, and Undo puts one back", async ({ page }) => {
   // A fixed clock: the month the day is picked from opens on the test's own.
   await page.clock.setFixedTime(new Date(2026, 10, 4, 10, 0));

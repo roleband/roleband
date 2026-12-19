@@ -998,22 +998,27 @@ describe("the interviews block", () => {
     expect(ask("Phone screen")).not.toBeNull();
     expect(ask("Last week")).not.toBeNull();
   });
-  it("offers a round to come with nothing written the outline to prepare under, opening its notes; never a past round or one with notes", async () => {
+  it("offers the next round with nothing written the outline to prepare under, opening its notes; never a later round, a past round or one with notes", async () => {
     const tomorrow = new Date(NOW.getTime() + DAY);
     detail = { ...detail, interviews: [
       interview(7, "Hiring manager", tomorrow, false),
-      { ...interview(8, "Panel", new Date(NOW.getTime() + 2 * DAY), false), notes: "Ask about on-call" },
+      interview(8, "Panel", new Date(NOW.getTime() + 2 * DAY), false),
       interview(9, "Recruiter call", new Date(NOW.getTime() - 2 * DAY), false),
     ] };
-    renderWorkspace({ stage: "interviewing" });
+    const first = renderWorkspace({ stage: "interviewing" });
     const prepare = (label: string) => within(screen.getByText(label).closest("li")!)
       .queryByRole("button", { name: msg("applications-ws-round-prepare") });
 
-    expect(prepare("Panel"), "its notes stand in the outline's place").toBeNull();
-    expect(within(screen.getByText("Panel").closest("li")!).getByText("Ask about on-call")).toBeInTheDocument();
+    expect(prepare("Panel"), "a later round is one line").toBeNull();
     expect(prepare("Recruiter call"), "a past round asks how it went instead").toBeNull();
     await userEvent.click(prepare("Hiring manager")!);
     expect(handlers.onEditInterview).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }), "notes");
+    first.unmount();
+
+    detail = { ...detail, interviews: [{ ...interview(7, "Hiring manager", tomorrow, false), notes: "Ask about on-call" }] };
+    renderWorkspace({ stage: "interviewing" });
+    expect(prepare("Hiring manager"), "its notes stand in the outline's place").toBeNull();
+    expect(within(screen.getByText("Hiring manager").closest("li")!).getByText("Ask about on-call")).toBeInTheDocument();
   });
 
   it("offers each round to come as a file for the person's calendar, and no past round", async () => {
@@ -1143,8 +1148,11 @@ describe("a block's add line", () => {
       created_at: "2026-11-01T09:00:00Z", updated_at: "2026-11-01T09:00:00Z",
     }] };
     renderWorkspace({ stage: "interviewing" });
-    const body = block(msg("applications-facts-interviews")).querySelector(".app-ws-body")!;
-    expect(body.lastElementChild, "after the rounds").toBe(add());
+    const body = block(msg("applications-facts-interviews")).querySelector<HTMLElement>(".app-ws-body")!;
+    const rounds = body.querySelector("ol.app-ws-rounds")!;
+    expect(rounds.compareDocumentPosition(add()) & Node.DOCUMENT_POSITION_FOLLOWING, "after the rounds").toBeTruthy();
+    const buttons = within(body).getAllByRole("button");
+    expect(buttons[buttons.length - 1], "the last line of a block with nothing past").toBe(add());
   });
 });
 
