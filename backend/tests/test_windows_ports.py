@@ -434,7 +434,13 @@ def test_a_first_use_searches_from_the_port_the_host_names_and_a_saved_port_outr
     named = free_port()
     assert named != PREFERRED
     assert asyncio.run(serve(named)) == named, "the copy's own port, not the policy's GitHub default"
-    assert asyncio.run(serve(free_port())) == named, "a saved selection keeps the person's address"
+    held = pair()
+    try:
+        busy = held[0].getsockname()[1]
+        assert asyncio.run(serve(busy)) == named, "a saved selection keeps the person's address, whatever holds the copy's port"
+    finally:
+        for item in held:
+            item.close()
 
 
 def test_adoption_survives_a_failed_record_write_and_commits_on_the_next_acceptance(tmp_path, monkeypatch):
