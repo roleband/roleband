@@ -46,9 +46,9 @@ both views:
   ending to another keeps the stage; an application that reopens is open
   again, and stops where it left last if it ends again. This is the board's
   `ended_at_stage`.
-- **A week:** a stay counts in the week it began. The week's count of
-  applications that entered a stage is the funnel's `reached` over the same
-  span, computed by the same function.
+- **A week:** a stay counts in the week it began. The week's moves are the
+  stays that began in it, so the applications whose moves went into a stage
+  are the funnel's `reached` over the same span.
 - **Actors:** a move an assistant made counts as one the person made; the week
   says who made it.
 

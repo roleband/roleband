@@ -115,7 +115,7 @@ export async function installBoardRoutes(page: Page) {
   await mockGet(page, "/api/applications/week**", (route) => {
     const params = new URL(route.request().url()).searchParams;
     return route.fulfill({ json: {
-      start: params.get("start"), end: params.get("end"), moved: [], entered: [], still: [], due: [],
+      start: params.get("start"), end: params.get("end"), moved: [], still: [], due: [],
     } });
   });
   // Insights' Pipeline tab counts the same empty pipeline.

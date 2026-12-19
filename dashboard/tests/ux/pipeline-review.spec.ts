@@ -87,10 +87,9 @@ test("This week lists what moved, what waited and what is due, and a row opens i
     return route.fulfill({ json: {
       start: params.get("start"), end: params.get("end"),
       moved: [{ ...role, from_stage: "saved", to_stage: "applied", at: new Date(now - 2 * day).toISOString(), actor: "agent" }],
-      entered: [{ stage: "applied", count: 1 }],
       still: [],
       due: [{ kind: "step", ...role, at: new Date(now - day).toISOString(), step_id: 9, text: "Email the recruiter",
-        step_kind: null, overdue: true }],
+        step_kind: null }],
     } });
   });
 
@@ -135,10 +134,9 @@ test("This week's counts are its stage filters: a count narrows the week, says s
         { ...stripe, from_stage: "saved", to_stage: "applied", at: new Date(now - 2 * day).toISOString(), actor: "user" },
         { ...openai, from_stage: "saved", to_stage: "applied", at: new Date(now - 3 * day).toISOString(), actor: "user" },
       ],
-      entered: [{ stage: "applied", count: 2 }, { stage: "interviewing", count: 1 }],
       still: [],
       due: [{ kind: "step", ...stripe, at: new Date(now - day).toISOString(), step_id: 9, text: "Email the recruiter",
-        step_kind: null, overdue: true }],
+        step_kind: null }],
     } });
   });
 

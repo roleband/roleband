@@ -273,15 +273,13 @@ async def test_the_week_and_the_funnel_count_the_same_moves(api_client, db_sessi
     funnel = await _funnel(api_client)
     week = await _week(api_client, start, end)
 
-    entered = {e["stage"]: e["count"] for e in week["entered"]}
     reached = {stage: s["reached"] for stage, s in funnel.items() if s["reached"]}
-    assert entered == reached == {
-        "saved": 3, "researching": 1, "networking": 1, "applied": 2, "interviewing": 1, "rejected": 1,
-    }
     by_stage: dict[str, set[int]] = {}
     for move in week["moved"]:
         by_stage.setdefault(move["to_stage"], set()).add(move["job_id"])
-    assert {stage: len(jobs) for stage, jobs in by_stage.items()} == entered
+    assert {stage: len(jobs) for stage, jobs in by_stage.items()} == reached == {
+        "saved": 3, "researching": 1, "networking": 1, "applied": 2, "interviewing": 1, "rejected": 1,
+    }
     assert len(week["moved"]) == 11
 
 
@@ -326,7 +324,6 @@ async def test_the_week_leaves_out_what_moved_before_it(api_client, db_session):
     assert [(m["job_id"], m["from_stage"], m["to_stage"]) for m in week["moved"]] == [
         (job_id, "applied", "interviewing"),
     ]
-    assert week["entered"] == [{"stage": "interviewing", "count": 1}]
     assert week["moved"][0]["actor"] == "user"
 
 
@@ -413,10 +410,10 @@ async def test_what_is_due_is_open_and_dated_before_a_week_past_the_end(api_clie
 
     due = (await _week(api_client, NOW - 6 * DAY, end))["due"]
 
-    assert [(d["kind"], d["text"], d.get("overdue")) for d in due] == [
-        ("step", "Send the portfolio", True),
-        ("step", "Thank-you note", False),
-        ("interview", "Panel", None),
+    assert [(d["kind"], d["text"]) for d in due] == [
+        ("step", "Send the portfolio"),
+        ("step", "Thank-you note"),
+        ("interview", "Panel"),
     ]
     assert [d.get("step_id") for d in due[:2]] == [late, soon]
     assert {d["company"] for d in due} == {"acme"}

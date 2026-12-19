@@ -2317,13 +2317,6 @@
       "title": "End",
       "type": "string"
      },
-     "entered": {
-      "items": {
-       "$ref": "#/components/schemas/WeekEntered"
-      },
-      "title": "Entered",
-      "type": "array"
-     },
      "moved": {
       "items": {
        "$ref": "#/components/schemas/WeekMove"
@@ -2348,7 +2341,6 @@
      "start",
      "end",
      "moved",
-     "entered",
      "still",
      "due"
     ],
@@ -49543,10 +49535,6 @@
       "title": "Kind",
       "type": "string"
      },
-     "overdue": {
-      "title": "Overdue",
-      "type": "boolean"
-     },
      "step_id": {
       "title": "Step Id",
       "type": "integer"
@@ -49581,42 +49569,9 @@
      "at",
      "step_id",
      "text",
-     "step_kind",
-     "overdue"
+     "step_kind"
     ],
     "title": "WeekDueStep",
-    "type": "object"
-   },
-   "WeekEntered": {
-    "additionalProperties": false,
-    "properties": {
-     "count": {
-      "title": "Count",
-      "type": "integer"
-     },
-     "stage": {
-      "enum": [
-       "saved",
-       "researching",
-       "networking",
-       "applied",
-       "interviewing",
-       "offer",
-       "accepted",
-       "declined",
-       "withdrawn",
-       "rejected",
-       "role_closed"
-      ],
-      "title": "Stage",
-      "type": "string"
-     }
-    },
-    "required": [
-     "stage",
-     "count"
-    ],
-    "title": "WeekEntered",
     "type": "object"
    },
    "WeekMove": {

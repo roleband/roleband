@@ -66,10 +66,9 @@ const SCREENS: { path: string; install: (page: Page) => Promise<void> }[] = [
       return route.fulfill({ json: {
         start: params.get("start"), end: params.get("end"),
         moved: [{ ...role, from_stage: "saved", to_stage: "applied", at, actor: "agent" }],
-        entered: [{ stage: "applied", count: 1 }],
         still: [{ ...role, stage: "applied", since: "2026-11-01T09:00:00Z" }],
         due: [
-          { kind: "step", ...role, at, step_id: 9, text: "Email the recruiter", step_kind: null, overdue: true },
+          { kind: "step", ...role, at, step_id: 9, text: "Email the recruiter", step_kind: null },
           { kind: "interview", ...role, at, interview_id: 3, text: "Panel", all_day: true },
         ],
       } });
