@@ -536,7 +536,7 @@ screen happens to show them.
 | A move to another screen in a button's or a text link's look | `RouterLink` (see [Controls](#controls)) |
 | Floating surface | `Overlay` and its shells `Popover`, `Dialog` (with `DialogHead`, `DialogBody`, `DialogFoot` on the [window standard](#windows)), `Sheet` |
 | Escape handling outside an overlay | `useEscapeLayer` (`ui/escapeLayer.ts`) |
-| Status label or count | `Badge` (tone, variant, size); a job row's read-only label is `shape="tag"` |
+| Status label or count | `Badge` (tone, variant, size); a job row's read-only label is `shape="tag"`. A badge is as wide as its content and its padding, the same on both sides, wherever it is placed, and its content is centred both ways; the workbench's Primitives/Badge shows the padding (Anatomy) and the layouts (Any layout) |
 | A count on a navigation item (a tab, a rail entry) | `CountBadge`; its `className` places it and sets nothing else |
 | Fetch states | `AsyncBoundary`, `ResourceLoadState` (shows only after 200 ms, so a short load never flashes), `Spinner`, `ProgressBar` (with no value, a running line for a wait nothing can measure) |
 | Empty result | `EmptyState` (`narrowedBy` explains which filters emptied it) |
@@ -1770,7 +1770,9 @@ the other, and a cover works on the selection of the screen under it
 Duplicates (`features/review/`) is a place of its own because it is a queue
 with a backlog. The backlog is there most days, so the side bar lists it only
 for the person who turns it on, with no count. A sticky toolbar switches between Queue, Paired automatically and
-Decided, which lists every verdict newest first. Each case shows
+Decided, which lists every verdict newest first, each row's decision first and,
+when the person's assistant made it, the mark that says so under it in the same
+column, so every row keeps the same columns. Each case shows
 a field ledger where identical fields collapse (`ComparisonLedger.tsx`), two
 description columns with unique passages marked (`DescriptionComparison.tsx`),
 and a fixed decision console (`DecisionConsole.tsx`) answering `d`, `t` and
@@ -1845,6 +1847,11 @@ days to that instant (`deadlineLeft` in `offerView.ts`). An Applied card says
 when the person applied until a step is late or due within two days; then it
 names that step, as every other column's card does, in place of the day
 applied, with how late it is, or its day when it is due soon.
+
+A Board card whose posting closed says so with its Posting closed badge and
+is otherwise drawn as every other card, in every column, Rejected or closed
+among them: the same edge at rest, under the pointer, in focus, carried and
+landed.
 
 Every Insights figure counts a role listed in several places once
 (`db/queries/jobs.insights_role_conds`), a place filter takes it when any of
@@ -2019,6 +2026,9 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | The board during and after the first scan | `board-first-scan.spec.ts` |
 | A role's interview rounds stand in the order added, whatever their days: a round with no day yet says so in its place, has no calendar file and is on no day of Up next, and its card names it; the next round to come leads and ticks its own preparation from the role's skills, comp band and company, its notes starting from the round before it, while each later round is one line with its day; a new day keeps a round where it was; a round behind the person asks how it went above the fold until answered; the rounds with an outcome fold under one line that counts them, absent with none, and open newest first, each with its outcome as a mark named for assistive technology, its day and time (an all-day round as its day and "all day", another year's with its year) and its name wrapping inside the column; no round is numbered | `features/applications/WorkspaceInterviews.test.tsx`, `features/applications/Workspace.test.tsx`, `features/applications/roundPrep.test.ts`, `interview-rounds.spec.ts`, `applications.spec.ts` |
 | A proposed change to a role's rounds (a new round, a new date, a cancellation), from a recruiter's mail the person's assistant read or an invite in their calendar, stands over the rounds with where it came from and why; only Accept or Not now acts on it, and either takes it off the page; History names a round a proposal or the calendar changed, and where the change came from | `features/applications/WorkspaceInterviews.test.tsx`, `features/applications/usePostingWorkspace.test.tsx`, `features/applications/ActivityFeed.test.tsx`, `features/applications/pageRules.test.ts`, `round-proposals.spec.ts` |
+| A Board card whose posting closed wears the same border and outline as an open card in its column, in both themes, and keeps its Posting closed badge, as wide on an ended card as on a moving one | `applications.spec.ts` |
+| Duplicates' Decided rows keep the same columns whoever decided; the assistant's mark stands under the decision, at 1440 and 960 wide | `review.spec.ts` |
+| A badge is as wide as its content and padding, the same on both sides, on every screen and in a column, a grid or a row that stretches; one a caller widens keeps its content centred | `badge-tones.spec.ts` |
 | A moved card, a finished step or a folded list moves by transform, opacity and box-shadow only, from where it was drawn to where it rests under any zoom, leaves nothing moved, and never makes a second tick wait; a second press of a fold lands at once; under reduced motion it is a cut to the same end and the same focus | `ui/motionPlay.test.ts`, `boardTravel.test.ts`, `rowMotion.test.ts`, `applications.spec.ts` |
 | A changed filter on the Radar keeps its rows and their head where they stand until its answer comes, with no loading rows; its rows are inert while it reads; rows that stay slide, rows that leave fade as copies in their own shape, even into an empty answer, and never count as rows, new ones rise in turn; a scroll between the reads moves nothing; under reduced motion it is a cut; the first read's loading rows wear the list's real head | `hooks/useAsyncResource.test.tsx`, `features/opportunities/useBoardController.test.tsx`, `patterns/jobs/useListGlide.test.ts`, `board-filters.spec.ts` |
 | Settings › AI shows loading while Top picks settings are read and offers Try again if the read fails. A successful read before setup leaves the card hidden. Once set up, the card shows the switch, status and daily limit from 1 to the most the engine takes, and asks before Remove. Long text, rings and contrast are checked at 1440 and 2000 | `features/intelligence/TopPicksCard.test.tsx`, `top-picks-settings.spec.ts` |
