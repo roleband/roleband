@@ -92,9 +92,8 @@ export const Folded: Story = { render: () => <Register foldAfter={3} /> };
 /** A facet long enough to need its own search. */
 export const Searchable: Story = { render: () => <Register searchable /> };
 
-/** A drawer holds filters a screen does not lead with; a non-zero count
- *  forces it open, because a filter nobody can see is a filter nobody can
- *  turn off. */
+/** A drawer holds filters a screen does not lead with. It rests closed and
+ *  wears the count of what is on inside on its head. */
 export const Drawer: Story = {
   render: () => (
     <FilterRegister scope="workbench-drawer">

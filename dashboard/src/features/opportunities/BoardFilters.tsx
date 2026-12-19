@@ -302,7 +302,7 @@ export function BoardFilters({
           mostly unknown come last saying so: a facet that answers
           "unclassified" half the time has to admit it, or the reader learns
           that facets do not work. */}
-      <FilterDrawer title={radarFilterMore()} count={countSituationalFilters(filters)}>
+      <FilterDrawer id="more-filters" title={radarFilterMore()} count={countSituationalFilters(filters)}>
         {/* Which POPULATION, first and directly above Listed within: the two
             decide which roles are in the list at all, where every filter
             below them narrows the roles by what they are. Open roles is the

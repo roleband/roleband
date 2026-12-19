@@ -11,9 +11,8 @@ import { msg } from "../../src/test/msg";
 /** Open the situational drawer, whatever state it is in.
  *
  *  A plain click is a TOGGLE, and with filter memory the door may already be
- *  open on arrival, because this reader opened it before or because something
- *  inside it is narrowing the list. A test that clicks it blind shuts it and
- *  then hunts for a group that is not rendered. */
+ *  open on arrival, because this reader opened it before. A test that clicks
+ *  it blind shuts it and then hunts for a group that is not rendered. */
 async function openMoreFilters(scope: Page | Locator) {
   const door = scope.getByRole("button", { name: /^More filters/ });
   if ((await door.getAttribute("aria-expanded")) !== "true") await door.click();
@@ -377,8 +376,8 @@ test("Listed within reaches the API, is worn as state on the drawer, and clears 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Filters · 1" })).toBeVisible();
 
-  // Clearing happens where the state lives, and the drawer has opened itself,
-  // because a count on a closed door hides what is narrowing the list.
+  // Clearing happens where the state lives, behind the door the reader left
+  // open: the panel's reopening keeps it as it was.
   await page.getByRole("button", { name: "Filters · 1" }).click();
   await expect(page.getByRole("button", { name: "More filters · 1" })).toHaveAttribute(
     "aria-expanded",
@@ -413,7 +412,7 @@ test("Salary disclosed says what it keeps, reaches the API, is worn as state, an
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Filters · 1" })).toBeVisible();
 
-  // The drawer opens itself to show what is narrowing the list.
+  // The door the reader opened is still open when the panel comes back.
   await page.getByRole("button", { name: "Filters · 1" }).click();
   await expect(page.getByRole("button", { name: "More filters · 1" })).toHaveAttribute("aria-expanded", "true");
   await page.getByRole("checkbox", { name: "Salary disclosed" }).uncheck();
@@ -682,11 +681,17 @@ test("Reset all clears the filters and leaves you where you are", async ({ page 
   await page.setViewportSize({ width: 1600, height: 800 });
   await page.goto("/?company=amazon&show=closed");
   await expect.poll(() => lists.at(-1)?.get("status")).toBe("closed");
-  // A departure from the open board opens the drawer that holds it.
-  await expect(page.getByRole("button", { name: /^More filters · / })).toHaveAttribute(
-    "aria-expanded",
-    "true",
-  );
+  // A departure from the open board counts on the door, which rests closed
+  // until the reader opens it, and toggles on each click of its head.
+  const door = page.getByRole("button", { name: new RegExp(`^${msg("radar-filter-more")} · `) });
+  await expect(door).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("group", { name: msg("radar-filter-showing") })).toHaveCount(0);
+  await door.click();
+  await expect(door).toHaveAttribute("aria-expanded", "true");
+  await door.click();
+  await expect(door).toHaveAttribute("aria-expanded", "false");
+  await door.press("Enter");
+  await expect(door).toHaveAttribute("aria-expanded", "true");
 
   await page.getByRole("button", { name: "Reset all" }).click();
   await expect.poll(() => lists.at(-1)?.getAll("company")).toEqual([]);
