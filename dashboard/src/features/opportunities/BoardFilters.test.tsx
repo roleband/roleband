@@ -34,6 +34,9 @@ const renderFilters = (overrides: Partial<Parameters<typeof BoardFilters>[0]> = 
 const openGroup = (user: ReturnType<typeof userEvent.setup>, name: string) =>
   user.click(screen.getByRole("button", { name }));
 
+/** The More filters door's accessible name, with its count when one is on. */
+const moreFilters = (count: number) => `${msg("radar-filter-more")} · ${count}`;
+
 /** A facets fixture with `extra` synthetic companies beyond the two real ones. */
 const manyCompanies = (extra: number): Facets => {
   const companies = { ...facetsFixture.companies } as Facets["companies"];
@@ -136,7 +139,7 @@ describe("the board filter register", () => {
     // toolbar's own count and Reset all. What is behind it waits for a click.
     const user = userEvent.setup();
     renderFilters({ filters: { ...DEFAULT_FILTERS, posted_within_days: 7, domain: ["ai_ml"] } });
-    const door = screen.getByRole("button", { name: "More filters · 2" });
+    const door = screen.getByRole("button", { name: moreFilters(2) });
     expect(door).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("group", { name: msg("radar-filter-listed-within") })).toBeNull();
 
@@ -152,7 +155,7 @@ describe("the board filter register", () => {
   it("opens and closes the door from the keyboard, Enter and Space alike", async () => {
     const user = userEvent.setup();
     renderFilters({ filters: { ...DEFAULT_FILTERS, discloses_pay: true } });
-    const door = screen.getByRole("button", { name: "More filters · 1" });
+    const door = screen.getByRole("button", { name: moreFilters(1) });
     door.focus();
     await user.keyboard("{Enter}");
     expect(door).toHaveAttribute("aria-expanded", "true");
@@ -165,7 +168,7 @@ describe("the board filter register", () => {
   it("opens the facets inside the door closed, each toggled by its own head", async () => {
     const user = userEvent.setup();
     renderFilters({ filters: { ...DEFAULT_FILTERS, domain: ["ai_ml"] } });
-    await user.click(screen.getByRole("button", { name: "More filters · 1" }));
+    await user.click(screen.getByRole("button", { name: moreFilters(1) }));
     for (const name of [msg("radar-field-discipline"), msg("radar-field-career-track"), msg("radar-field-workplace")]) {
       expect(screen.getByRole("button", { name })).toHaveAttribute("aria-expanded", "false");
     }
@@ -185,7 +188,7 @@ describe("the board filter register", () => {
     vi.useFakeTimers();
     try {
       const { update } = renderFilters({ filters: { ...DEFAULT_FILTERS, base_max: 900000 } });
-      fireEvent.click(screen.getByRole("button", { name: "More filters · 1" }));
+      fireEvent.click(screen.getByRole("button", { name: moreFilters(1) }));
       const floor = screen.getByLabelText(msg("radar-filter-pay-min-aria"));
       for (const typed of ["2", "25", "250", "2500", "25000", "250000"]) {
         fireEvent.change(floor, { target: { value: typed } });
@@ -201,7 +204,7 @@ describe("the board filter register", () => {
 
   it("titles the pay pair Base, the column it bounds, and spells it out on hover", () => {
     renderFilters({ filters: { ...DEFAULT_FILTERS, base_max: 900000 } });
-    fireEvent.click(screen.getByRole("button", { name: "More filters · 1" }));
+    fireEvent.click(screen.getByRole("button", { name: moreFilters(1) }));
     expect(screen.getByText("Base from").closest("abbr")!.querySelector(".ui-abbr-tip")).toHaveTextContent(/^Base salary from$/);
     expect(screen.getByText("Base up to").closest("abbr")!.querySelector(".ui-abbr-tip")).toHaveTextContent(/^Base salary up to$/);
     expect(screen.queryByText(/Est\. TC/)).toBeNull();
@@ -209,7 +212,7 @@ describe("the board filter register", () => {
 
   it("asks for a typed pay ceiling at once on Enter, and clears it when emptied", () => {
     const { update } = renderFilters({ filters: { ...DEFAULT_FILTERS, base_max: 900000 } });
-    fireEvent.click(screen.getByRole("button", { name: "More filters · 1" }));
+    fireEvent.click(screen.getByRole("button", { name: moreFilters(1) }));
     const ceiling = screen.getByLabelText(msg("radar-filter-pay-max-aria"));
     fireEvent.change(ceiling, { target: { value: "300000" } });
     fireEvent.keyDown(ceiling, { key: "Enter" });
@@ -306,10 +309,10 @@ describe("the board filter register", () => {
   it("names the population on the door's count and shows it once the door is opened", async () => {
     const user = userEvent.setup();
     renderFilters({ filters: { ...DEFAULT_FILTERS, ...{ status: "closed", dismissed_only: false } } });
-    const door = screen.getByRole("button", { name: "More filters · 1" });
+    const door = screen.getByRole("button", { name: moreFilters(1) });
     expect(door).toHaveAttribute("aria-expanded", "false");
     await user.click(door);
-    expect(within(screen.getByRole("group", { name: "Showing" })).getByRole("button", { name: "Closed" }))
+    expect(within(screen.getByRole("group", { name: msg("radar-filter-showing") })).getByRole("button", { name: "Closed" }))
       .toHaveAttribute("aria-pressed", "true");
   });
 
@@ -468,7 +471,7 @@ describe("the board filter register", () => {
     const { update } = renderFilters({
       filters: { ...DEFAULT_FILTERS, family: ["product_management"] },
     });
-    await openGroup(user, "More filters · 1");
+    await openGroup(user, moreFilters(1));
     // The register's non-negotiable, asserted on a facet that still RESTS
     // collapsed: the chosen row is visible and checked with the facet left
     // shut, and the unchosen types are not.

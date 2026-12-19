@@ -683,9 +683,9 @@ test("Reset all clears the filters and leaves you where you are", async ({ page 
   await expect.poll(() => lists.at(-1)?.get("status")).toBe("closed");
   // A departure from the open board counts on the door, which rests closed
   // until the reader opens it, and toggles on each click of its head.
-  const door = page.getByRole("button", { name: /^More filters · / });
+  const door = page.getByRole("button", { name: new RegExp(`^${msg("radar-filter-more")} · `) });
   await expect(door).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByRole("group", { name: "Showing" })).toHaveCount(0);
+  await expect(page.getByRole("group", { name: msg("radar-filter-showing") })).toHaveCount(0);
   await door.click();
   await expect(door).toHaveAttribute("aria-expanded", "true");
   await door.click();
