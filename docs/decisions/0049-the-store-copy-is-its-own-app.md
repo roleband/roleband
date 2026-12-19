@@ -23,8 +23,10 @@ that keeps a package's data out of its own folders, `unvirtualizedResources`, as
   --store-test`) uses a fixed test identity instead, which `Tools/store.py check` refuses for
   submission.
 - **One version.** A Store package's version is the release version with a fourth part of 0,
-  like the GitHub package's. No channel numbers its packages on its own: if the Store refuses a
-  version, every platform moves to a version it accepts, in the same release.
+  like the GitHub package's. No channel numbers its packages on its own. Microsoft's package
+  requirements say a Store version's first part cannot be 0, so every platform moves to 1.0.0
+  in one release before the first Store submission, and `Tools/store.py check` refuses a package
+  whose version starts with 0.
 - **Its own data.** The Store copy keeps its history in its package's own folder
   (`ApplicationData.LocalFolder\data`), which Windows keeps across Store updates and deletes when
   the Store copy is uninstalled. Its manifest declares neither `unvirtualizedResources` nor a
@@ -73,4 +75,5 @@ journals. Keeping `unvirtualizedResources` in the Store build keeps history past
 but uses a capability Microsoft describes for games, which certification may refuse. Data
 outside `AppData` needs no capability but puts a RoleBand folder in the person's home folder.
 Numbering Store packages differently from the release (the major version plus one) would show
-a version no release has.
+a version no release has. Submitting a 0.x version to see whether the Store accepts it for a
+desktop package would stake the first submission on a rule Microsoft states without exception.

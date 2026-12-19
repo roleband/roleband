@@ -286,6 +286,7 @@ takes Partner Center's identity and declares neither that folder nor
 `unvirtualizedResources`. Every package's version is the release's with a fourth part of 0.
 `Tools/store.py check` reads a Store package's own manifest before it is uploaded and
 refuses one Partner Center would not match to the committed identity, the test identity,
+a version that starts with 0, which the Store does not accept ([decision 0049](decisions/0049-the-store-copy-is-its-own-app.md)),
 or one that keeps the GitHub copy's folder or capability.
 
 `launcher/windows/Tools/identity.py generate` makes that identity once: RoleBand's

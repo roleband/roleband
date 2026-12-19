@@ -172,7 +172,7 @@ shared feed with a spare key, and a trial identity for that feed or another pack
 and never gives a trial the release identity. A Store build trusts no update identity, names the
 GitHub copy, and is refused while `store-identity.json` is not filled in, filled in part way, or
 names the GitHub copy's or the trial's package or publisher; `store.py check` refuses the test
-identity, a revision other than 0, the GitHub copy's kept folder or `unvirtualizedResources`, and
+identity, a revision other than 0, a version before 1.0.0, the GitHub copy's kept folder or `unvirtualizedResources`, and
 passes the manifest `Package.ps1` writes for a Store bundle, which the Windows SDK also validates. `runtime-lock.txt` must agree, name for
 name and version for version, with `backend/requirements.txt` and
 `backend/constraints/windows-x86_64.txt`, and hash every wheel; the lock resolves only on
