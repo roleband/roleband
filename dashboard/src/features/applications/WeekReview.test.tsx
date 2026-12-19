@@ -233,7 +233,8 @@ describe("WeekReview", () => {
   describe("filters", () => {
     const at = (day: number, hour = 9) => new Date(2026, 11, day, hour).toISOString();
     // Stripe went to Applied twice this week (back from Researching and on
-    // again), OpenAI on to Interviewing; Linear waited; three things are due.
+    // again), so Applied counts 2: the view counts the moves, not the roles.
+    // OpenAI went on to Interviewing; Linear waited; three things are due.
     const busy = () => week({
       moved: [
         { job_id: 2, company: "stripe", title: "Principal PM", from_stage: "researching", to_stage: "applied",
@@ -245,7 +246,6 @@ describe("WeekReview", () => {
         { job_id: 2, company: "stripe", title: "Principal PM", from_stage: "saved", to_stage: "applied",
           at: at(10), actor: "user" },
       ],
-      // The server counts roles: Stripe once at Applied. The view counts the rows.
       still: [{ job_id: 3, company: "linear", title: "Product Lead", stage: "saved", since: at(1) }],
       due: [
         { kind: "step", job_id: 2, company: "stripe", title: "Principal PM", at: at(11), step_id: 7,
