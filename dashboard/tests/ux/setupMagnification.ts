@@ -228,7 +228,7 @@ async function walkSetup(page: Page, at: (screen: Screen) => Promise<void>, { pl
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "Where do you want to work?" })).toBeVisible();
   await page.getByLabel("Where are you based?").fill("silicon");
-  await page.getByRole("button", { name: "Add Bay Area" }).click();
+  await page.getByRole("option", { name: "Add Bay Area" }).click();
   await settle("where");
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "Which disciplines?" })).toBeVisible();
@@ -312,6 +312,41 @@ export function magnificationTests({ browser, magnifies }: Engine) {
   }
 
   if (!magnifies) return;
+
+  /* The place search opens its matches in a layer placed from the field's
+     measured box, which the zoom magnifies: it must land under the field and
+     as wide as it, as at the design's size. */
+  test("the place search's matches open under their field, as wide as it, magnified", async ({ page }) => {
+    await installSetup(page);
+    await page.setViewportSize({ width: 2160, height: 1350 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/welcome");
+    await page.getByRole("button", { name: "Tune the radar" }).click();
+    await page.getByRole("button", { name: "No thanks" }).click();
+    await byHand(page);
+    await page.getByLabel("Hands-on, as the expert").check();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.locator(".stage-cell").filter({ hasText: "Staff" }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByRole("heading", { name: "Where do you want to work?" })).toBeVisible();
+    const zoom = await settledZoom(page);
+    expect(zoom).toBeCloseTo(1.3, 3);
+
+    const search = page.getByLabel("Where are you based?");
+    await search.fill("silicon");
+    const matches = page.getByRole("listbox", { name: "Places" });
+    await expect(matches.getByRole("option", { name: "Add Bay Area" })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.getAnimations().every((one) => one.playState === "finished"))).toBe(true);
+    const field = (await search.locator("xpath=..").boundingBox())!;
+    const layer = (await page.locator(".ui-picklist-layer").boundingBox())!;
+    expect(Math.abs(layer.x - field.x), "the layer starts at the field's left edge").toBeLessThan(1);
+    expect(Math.abs(layer.width - field.width), "the layer is as wide as the field").toBeLessThan(1);
+    const gap = layer.y - (field.y + field.height);
+    expect(gap, "the layer opens just under the field").toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThan(8 * zoom);
+    await matches.getByRole("option", { name: "Add Bay Area" }).click();
+    await expect(page.getByRole("list", { name: "Your bases" })).toContainText("Bay Area");
+  });
 
   test("the factor takes six tenths of the window's room, bound by its width, its height and the cap", async ({ page }) => {
     await installSetup(page);

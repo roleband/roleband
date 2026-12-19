@@ -250,6 +250,16 @@ async def test_the_place_search_answers_with_its_contract(api_client, seeded):
     assert (await api_client.get("/api/scope/places", params={"q": ""})).status_code == 422
 
 
+@pytest.mark.asyncio
+async def test_the_place_search_answers_thirty_places_and_no_more(api_client, seeded):
+    # The Location step asks for 30, so a place far down a common prefix
+    # ("san") is reached by scrolling the list.
+    thirty = await api_client.get("/api/scope/places", params={"q": "san", "limit": 30})
+    assert thirty.status_code == 200
+    assert len(thirty.json()["places"]) == 30
+    assert (await api_client.get("/api/scope/places", params={"q": "san", "limit": 31})).status_code == 422
+
+
 #: A save naming the persona's levels and aim (the one save path).
 PERSONA_SAVE = {
     "enabled_role_groups": CURRENT_PERSONA["disciplines"], "enabled_seniority_bands": [],
