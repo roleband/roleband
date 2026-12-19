@@ -514,6 +514,7 @@ def reserved_slugs() -> set[str]:
 def build_directory(
     rows: list[dict], results: list[dict], reserved: set[str],
     companies: Mapping[str, DiscoveryCompany] = COMPANY_DISCOVERY,
+    previous: Mapping[tuple[str, str, str], str] | None = None,
 ) -> tuple[list[dict], Counter[str]]:
     """Directory rows for probed candidates, most-captured first, and why the rest left.
 
@@ -524,8 +525,15 @@ def build_directory(
     a company we recommend — that is a curator's decision (`classify`'s
     `matched`), never a second row beside the recommended one. A reviewed
     exclusion (`EXCLUDED_BOARDS`) never takes a row or a slug.
+
+    A board keeps the slug an earlier build gave it, and a slug an earlier build
+    gave one board is never another's (`previous`, board to slug, retired
+    boards included): followed companies and our posted pay are keyed by slug
+    across releases, so a slug that moved would hand one employer's postings
+    and pay to another.
     """
-    taken = set(reserved)
+    before = dict(previous or {})
+    taken = set(reserved) | set(before.values())
     kept: list[dict] = []
     held: Counter[str] = Counter()
     pairs = sorted(zip(rows, results, strict=True),
@@ -542,11 +550,13 @@ def build_directory(
         if any(identity_matches(display, _names(c)) for c in companies.values()):
             held["a recommended company"] += 1
             continue
-        base = slugify(display) or slugify(row["token"]) or row["adapter"]
-        slug, n = base, 1
-        while slug in taken:
-            slug = f"{base}-{row['adapter']}" + (f"-{n}" if n > 1 else "")
-            n += 1
+        slug = before.get(_key(row["adapter"], row["token"], row["region"]))
+        if slug is None or slug in reserved:
+            base = slugify(display) or slugify(row["token"]) or row["adapter"]
+            slug, n = base, 1
+            while slug in taken:
+                slug = f"{base}-{row['adapter']}" + (f"-{n}" if n > 1 else "")
+                n += 1
         taken.add(slug)
         kept.append({"slug": slug, "display": display,
                      "named_by": "board" if declared else "address",
@@ -573,11 +583,35 @@ async def probe_directory(rows: list[dict], delay: float) -> list[dict]:
     return results
 
 
-def write_directory(path: Path, companies: list[dict], snapshots: list[str]) -> None:
+def previous_slugs(path: Path) -> dict[tuple[str, str, str], str]:
+    """Every board an earlier build gave a slug, by board: its companies and the
+    boards it retired. Empty when there is no earlier build."""
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    return {_key(r["adapter"], r["board_token"], r.get("board_region")): r["slug"]
+            for r in [*raw["companies"], *raw.get("retired", [])]}
+
+
+def retired_boards(previous: Mapping[tuple[str, str, str], str], companies: list[dict]) -> list[dict]:
+    """The boards an earlier build gave a slug that this one keeps no row for,
+    so the next build still holds their slugs apart."""
+    kept = {_key(c["adapter"], c["board_token"], c["board_region"]) for c in companies}
+    return [{"adapter": a, "board_region": r or None, "board_token": t, "slug": slug}
+            for (a, t, r), slug in sorted(previous.items(), key=lambda item: item[1])
+            if (a, t, r) not in kept]
+
+
+def write_directory(path: Path, companies: list[dict], snapshots: list[str],
+                    retired: list[dict] | None = None) -> None:
     """One company per line, so a monthly rebuild reviews as a readable diff."""
-    lines = ",\n".join("  " + json.dumps(c, ensure_ascii=False, sort_keys=True) for c in companies)
+    def rows(items: list[dict]) -> str:
+        return ",\n".join("  " + json.dumps(c, ensure_ascii=False, sort_keys=True) for c in items)
+
     head = json.dumps({"built": datetime.now(UTC).date().isoformat(), "snapshots": snapshots})
-    path.write_text(head[:-1] + ',\n "companies": [\n' + lines + "\n ]}\n")
+    path.write_text(head[:-1] + ',\n "companies": [\n' + rows(companies) + '\n ],\n "retired": [\n'
+                    + rows(retired or []) + "\n ]}\n", encoding="utf-8")
 
 
 def _render(report: dict) -> None:
@@ -672,8 +706,10 @@ def _directory(args: argparse.Namespace) -> int:
             unique.append(row)
     print(f"probing {len(unique)} boards", file=sys.stderr)
     results = asyncio.run(probe_directory(unique, args.delay))
-    companies, held = build_directory(unique, results, reserved_slugs())
-    write_directory(Path(args.directory), companies, report.get("snapshots", []))
+    previous = previous_slugs(Path(args.directory))
+    companies, held = build_directory(unique, results, reserved_slugs(), previous=previous)
+    write_directory(Path(args.directory), companies, report.get("snapshots", []),
+                    retired_boards(previous, companies))
     print(f"wrote {len(companies)} companies to {args.directory}; held back: {dict(held)}")
     return 3 if report.get("lost") or held.get("unknown") else 0
 

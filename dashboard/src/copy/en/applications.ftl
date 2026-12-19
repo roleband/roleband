@@ -845,10 +845,18 @@ applications-week-move = { $from } to { $to }
 applications-week-joined = Saved to { $to }
 # kind=status note="Beside a move an assistant made rather than the person"
 applications-week-by-assistant = By your assistant
-# kind=aria note="The row of counts above the moves: how many roles entered each stage this week"
-applications-week-entered-label = Entered this week
-# kind=status note="One count in that row. $stage is a stage name"
+# kind=aria note="The row of counts under the week's span: how many moves went into each stage this week. Each count is a button that filters the week to those moves"
+applications-week-entered-label = Moved into, this week
+# kind=button note="One count in that row. $stage is a stage name. Pressed, the week shows only the moves into that stage"
 applications-week-entered = { $stage } { $count }
+# kind=heading note="A group of the Filters menu on This week: the stages the week's moves went into"
+applications-week-filter-moved = Moved into
+# kind=heading note="A group of the Filters menu on This week: the kinds of work due"
+applications-week-filter-due = Due
+# kind=label note="A kind of work due, in the Filters menu: next steps whose day has not passed"
+applications-week-due-steps = Next steps
+# kind=label note="A kind of work due, in the Filters menu: interviews"
+applications-week-due-interviews = Interviews
 # kind=heading
 applications-week-still = What did not move
 # kind=empty

@@ -18,7 +18,7 @@ import { SRC, buttonRepaints, classesOnButtons, compareNames, components, styles
  * `JobLinkRow`) asks `buttonClasses()` for that look; spelling it out by hand
  * takes the paint without the component that owns its states, so it is a name
  * of its own. The modifier classes (`ui-btn-strong`, `ui-btn-quiet`,
- * `ui-btn-bar`, `ui-btn-tile`, `ui-btn-tick`, `ui-btn-square`) are separate
+ * `ui-btn-bar`, `ui-btn-bare`, `ui-btn-tile`, `ui-btn-tick`, `ui-btn-square`) are separate
  * recipes with their own sheets in `ui/` and are not the vocabulary.
  *
  * Four kinds of name are in scope, and each is frozen in

@@ -671,6 +671,9 @@ Modifier classes on top of a variant:
   ground, and takes the ghost's own frame only under the pointer, on keyboard
   focus and while what it opens is open. Its weight never changes with the
   state.
+- `ui-btn-bare` on a bar-rank ghost: no fill at rest either, for a row of
+  figures that are each a shortcut (the counts under This week's span), so the
+  row reads as its figures, not as boxes.
 - `ui-btn-tick` on an icon: a small ring the person ticks to finish something.
   The button keeps the icon rank's size for the pointer and draws the ring
   inside it.
@@ -1851,18 +1854,34 @@ judges nothing: no target, no rate called good or bad. The counting rules are
 
 The Pipeline's This week view (`features/applications/WeekReview.tsx`,
 `GET /api/applications/week`) is the weekly review, from the same record: the
-six days before today and today. What moved lists every move of the week,
-newest first, under one count per stage of the roles that entered it (the
-funnel's Reached over those days), and says which moves an assistant made.
+six days before today and today. Under the week's span, one count per stage
+says how many of the week's moves went into it; a count is the moves, not the
+roles (the funnel's Reached counts roles), so it is the rows it shows. What
+moved lists every move of the week, newest first, and says which moves an
+assistant made.
 Each move says its day and clock time (`recordMoment`, the year only when it
 is not this one) in a column that never wraps, so moves of one role on one day
 read in the order they were made.
 What did not move lists the roles past Considering, not ended, whose stage
 did not change in the week, longest waiting first. What is due lists the open
-dated steps due by a week from tomorrow, overdue ones first as Overdue, and
-the rounds coming before then. Each row opens its role over the view, as the
-other views do, so Back names This week. The view has no filters, so it keeps
-no filter memory.
+dated steps due by a week from tomorrow, overdue ones first as Overdue (a step
+whose calendar day has passed, by the rule the Board's Overdue filter reads,
+`dueState`), and the rounds coming before then. Each row opens its role over the view, as the
+other views do, so Back names This week.
+
+It filters as the Pipeline's other views do, in the same row and the same
+address (`?q=`, `?only=`, `?show=highlight`, `features/applications/weekFilters.ts`),
+found again on arrival as theirs are:
+the search, Highlight instead and Reset all while filtering, the Filters menu,
+and a chip for each filter that is on under the row's hairline. The menu has
+two groups, Moved into (the stages the week's moves went into) and Due
+(Overdue, Next steps, Interviews), each listing only what the week holds, and
+a kind that is on stays listed with none. Each count under the span is a
+shortcut to its stage's filter, pressed while it is on. A move is of the stage
+it went into and a due row of its kind; the kinds that are on add up, as a
+notification's categories do, and a role that did not move is of none. Shown
+only, a section with no rows left goes, and the stage word of each move left
+is lit; highlighted, every section and row stays and the rest fade.
 
 Every day word and day count on the Pipeline that says how long ago something
 happened or when something is due counts the reader's calendar days, not
@@ -2030,7 +2049,7 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | Filter register type grammar, and no boxes in it | `design/filter-grammar.test.ts` |
 | Every tab wears `PageHeader`; the Pipeline's is off screen, and Top picks' only in its onboarding; the Radar and Top picks start their title, toolbar and list on one line | `patterns/page-header.test.ts`, `page-header.spec.ts`, `top-picks.spec.ts` |
 | The Pipeline's star opens Considering and is chosen with the view on screen; elsewhere its views drop out of it on a resting pointer and push the rail down | `shell/NavRail.test.tsx`, `pipeline-rail.spec.ts` |
-| Insights' Pipeline tab lists every stage, one no application reached at zero, and an empty pipeline leads to the Radar; This week lists what moved, waited and is due, each row opening its role over the view, and each move says its day and time, newest first; day words count calendar days; an Applied card names its late or close step | `FunnelPanel.test.tsx`, `WeekReview.test.tsx`, `board.test.ts`, `ApplicationTile.test.tsx`, `PipelineSection.test.tsx`, `pipeline-review.spec.ts`, `applications.spec.ts` |
+| Insights' Pipeline tab lists every stage, one no application reached at zero, and an empty pipeline leads to the Radar; This week lists what moved, waited and is due, each row opening its role over the view, and each move says its day and time, newest first; its counts are moves, each a shortcut to its stage's filter, and its filters keep the Pipeline's row and address, the kinds that are on adding up; day words count calendar days; an Applied card names its late or close step | `FunnelPanel.test.tsx`, `WeekReview.test.tsx`, `weekFilters.test.ts`, `PipelineToolbar.test.tsx`, `board.test.ts`, `ApplicationTile.test.tsx`, `PipelineSection.test.tsx`, `pipeline-review.spec.ts`, `applications.spec.ts` |
 | Rail boundary named once | `patterns/rail-shell.test.ts` |
 | Sticky offsets derived, container queries kept | `features/companies/register.test.ts`, `features/opportunities/board-shell.test.ts` |
 | Register screens match the rest | `material-parity.spec.ts` |

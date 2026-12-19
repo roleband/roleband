@@ -1318,7 +1318,9 @@ descriptions are fetched, so only kept postings cost a detail request.
   `python -m scripts.check_location_coverage`). Fixtures carry the shape the
   board really sends.
 - **Pay** is in [pay.md](pay.md); an estimate for a role's own family leads one
-  borrowed from another ([0058](decisions/0058-the-jobs-own-family-leads-a-borrowed-estimate.md)).
+  borrowed from another ([0058](decisions/0058-the-jobs-own-family-leads-a-borrowed-estimate.md)),
+  and our posted ranges cover directory companies as well as named ones
+  ([0061](decisions/0061-our-posted-pay-covers-the-directory.md)).
   Who may write a posting's level, description, places or pay is in
   [field-authority.md](field-authority.md).
 

@@ -98,7 +98,7 @@ test("This week lists what moved, what waited and what is due, and a row opens i
 
   await expect(page.getByRole("tab", { name: msg("shell-tab-pipeline-week") })).toHaveAttribute("aria-selected", "true");
   const moved = page.getByRole("region", { name: msg("applications-week-moved") });
-  await expect(moved.getByRole("list", { name: msg("applications-week-entered-label") })).toHaveText(
+  await expect(page.getByRole("list", { name: msg("applications-week-entered-label") })).toHaveText(
     msg("applications-week-entered", { stage: msg("taxonomy-stage-applied"), count: 1 }),
   );
   await expect(moved.locator(".app-week-name")).toHaveText(
@@ -116,3 +116,58 @@ test("This week lists what moved, what waited and what is due, and a row opens i
   await expect(page.getByRole("button", { name: msg("role-job-detail-back-to", { view: msg("shell-tab-pipeline-week") }) }))
     .toBeVisible();
 });
+
+test("This week's counts are its stage filters: a count narrows the week, says so in a chip, and the chip puts it back", async ({ page }) => {
+  const cards = [
+    applicationCardFixture({ job_id: 1, pursuit_id: 10, stage: "applied", company: "stripe", title: "Principal PM" }),
+    applicationCardFixture({ job_id: 2, pursuit_id: 20, stage: "interviewing", company: "openai", title: "Staff PM" }),
+  ];
+  await mockGet(page, "/api/applications", (route) => route.fulfill({ json: { applications: cards } }));
+  const now = Date.now();
+  const day = 86_400_000;
+  const [stripe, openai] = cards.map(({ job_id, company, title }) => ({ job_id, company, title }));
+  await mockGet(page, "/api/applications/week**", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    return route.fulfill({ json: {
+      start: params.get("start"), end: params.get("end"),
+      moved: [
+        { ...openai, from_stage: "applied", to_stage: "interviewing", at: new Date(now - day).toISOString(), actor: "user" },
+        { ...stripe, from_stage: "saved", to_stage: "applied", at: new Date(now - 2 * day).toISOString(), actor: "user" },
+        { ...openai, from_stage: "saved", to_stage: "applied", at: new Date(now - 3 * day).toISOString(), actor: "user" },
+      ],
+      entered: [{ stage: "applied", count: 2 }, { stage: "interviewing", count: 1 }],
+      still: [],
+      due: [{ kind: "step", ...stripe, at: new Date(now - day).toISOString(), step_id: 9, text: "Email the recruiter",
+        step_kind: null, overdue: true }],
+    } });
+  });
+
+  await page.goto("/pipeline/week");
+  const applied = page.getByRole("button", {
+    name: msg("applications-week-entered", { stage: msg("taxonomy-stage-applied"), count: 2 }),
+  });
+  await expect(applied).toHaveAttribute("aria-pressed", "false");
+  const moved = page.getByRole("region", { name: msg("applications-week-moved") });
+  const due = page.getByRole("region", { name: msg("applications-week-due") });
+  await expect(moved.locator(".app-week-item")).toHaveCount(3);
+
+  await applied.click();
+
+  await expect(page).toHaveURL(/\/pipeline\/week\?only=applied$/);
+  await expect(applied).toHaveAttribute("aria-pressed", "true");
+  await expect(moved.locator(".app-week-item")).toHaveCount(2);
+  await expect(moved.locator(".app-week-lit")).toHaveText([msg("taxonomy-stage-applied"), msg("taxonomy-stage-applied")]);
+  await expect(due).toHaveCount(0);
+  await expect(page.getByRole("button", { name: msg("shared-filters-count", { count: 1 }) })).toBeVisible();
+  const chip = page.getByRole("button", { name: msg("applications-filter-remove", { filter: msg("taxonomy-stage-applied") }) });
+
+  // The chip stands under the row's hairline, as the Board's do: a filter
+  // never moves the row.
+  await chip.click();
+
+  await expect(page).toHaveURL(/\/pipeline\/week$/);
+  await expect(applied).toHaveAttribute("aria-pressed", "false");
+  await expect(moved.locator(".app-week-item")).toHaveCount(3);
+  await expect(due.getByRole("listitem")).toContainText("Email the recruiter");
+});
+
