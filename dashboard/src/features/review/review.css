@@ -707,8 +707,14 @@
   background: var(--app-surface-hover);
 }
 
-.review-history-summary .review-history-decision {
-  justify-self: start;
+/* The first column holds the decision and, when the person's assistant made
+   it, the mark that says so under it: one cell, so every row keeps the same
+   columns. */
+.review-history-marks {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--app-space-1);
 }
 
 .review-history-titles {
@@ -829,7 +835,7 @@
   }
 
   .review-history-summary {
-    grid-template-columns: 92px minmax(0, 1fr) 18px minmax(0, 1fr) 66px 18px;
+    grid-template-columns: 100px minmax(0, 1fr) 18px minmax(0, 1fr) 66px 18px;
     gap: var(--app-space-2);
   }
 }

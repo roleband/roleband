@@ -19,7 +19,7 @@ import { columnName, readHiddenColumns, writeHiddenColumns } from "./columnView"
 import { VIEW_FILTERS, isFiltering, matches, quickCounts } from "./filters";
 import { beside, useFocusAfter } from "./focusAfter";
 import { NoMatches, PipelineEmpty } from "./PipelineEmpty";
-import { PipelineToolbar } from "./PipelineToolbar";
+import { PipelineToolbar, quickFilterMenu } from "./PipelineToolbar";
 import { StageRing } from "./StageRing";
 import type { useBoardController } from "./useBoardController";
 import { useCardDrag } from "./useCardDrag";
@@ -185,7 +185,7 @@ export function BoardView({ board, now }: {
       <PipelineToolbar
         filter={filter}
         onFilter={setFilter}
-        quickCounts={counts}
+        {...quickFilterMenu(counts)}
         columns={{
           all: COLUMNS.map((column) => ({ id: column.id, name: columnName(column.id), count: columnTotal(column) })),
           hidden,

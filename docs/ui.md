@@ -536,7 +536,7 @@ screen happens to show them.
 | A move to another screen in a button's or a text link's look | `RouterLink` (see [Controls](#controls)) |
 | Floating surface | `Overlay` and its shells `Popover`, `Dialog` (with `DialogHead`, `DialogBody`, `DialogFoot` on the [window standard](#windows)), `Sheet` |
 | Escape handling outside an overlay | `useEscapeLayer` (`ui/escapeLayer.ts`) |
-| Status label or count | `Badge` (tone, variant, size); a job row's read-only label is `shape="tag"` |
+| Status label or count | `Badge` (tone, variant, size); a job row's read-only label is `shape="tag"`. A badge is as wide as its content and its padding, the same on both sides, wherever it is placed, and its content is centred both ways; the workbench's Primitives/Badge shows the padding (Anatomy) and the layouts (Any layout) |
 | A count on a navigation item (a tab, a rail entry) | `CountBadge`; its `className` places it and sets nothing else |
 | Fetch states | `AsyncBoundary`, `ResourceLoadState` (shows only after 200 ms, so a short load never flashes), `Spinner`, `ProgressBar` (with no value, a running line for a wait nothing can measure) |
 | Empty result | `EmptyState` (`narrowedBy` explains which filters emptied it) |
@@ -665,6 +665,15 @@ Modifier classes on top of a variant:
   control: on a floating bar's own glass (the bar over words selected in the
   notes), or at the end of a list's row (the question a past interview asks).
   No edge at rest, muted ink; on or open, the chosen paint.
+- `ui-btn-inplace` on a ghost: a value changed in place among facts that are
+  read, such as a role's Stage and Priority in its Pipeline block. It reads as
+  the words around it, in the text's ink and the body weight, with no edge or
+  ground, and takes the ghost's own frame only under the pointer, on keyboard
+  focus and while what it opens is open. Its weight never changes with the
+  state.
+- `ui-btn-bare` on a bar-rank ghost: no fill at rest either, for a row of
+  figures that are each a shortcut (the counts under This week's span), so the
+  row reads as its figures, not as boxes.
 - `ui-btn-tick` on an icon: a small ring the person ticks to finish something.
   The button keeps the icon rank's size for the pointer and draws the ring
   inside it.
@@ -777,6 +786,39 @@ Every on, selected or current look is one of two, each from one token set.
 
 `design/state-grammar.test.ts` and `tests/ux/state-grammar.spec.ts` enforce
 this.
+
+### Menus
+
+- **The inset is the corners' difference.** `.ui-menu-body` pads the glass by
+  `--app-space-2`, so with the glass's 1px edge every row stands 11px inside
+  it: the glass's corner (`--app-radius-xl`, 18) less the row's
+  (`--app-radius-sm`, 7). The row's corner then runs parallel to the glass's,
+  and the first and the last row sit as far from the edge, top and bottom.
+  Two groups part by the same 11px: room, a hairline, room (5 + 1 + 5). A menu
+  of one row has no padding: the row is the glass's height and takes its
+  inner corner.
+- **A group draws a heading only when its rows cannot say what it is.**
+  `MenuGroup label` draws a heading and names the group; `MenuGroup name`
+  names it for a screen reader alone. Columns and Filters keep their
+  headings; the stage menu draws none.
+- **A key goes after the name**, through `MenuItem`'s `detail`, so every name
+  starts on one edge and the tick keeps its place after the key. In a menu
+  that ticks a row, every key keeps the tick's room, so the keys stand in one
+  column. On a row with a `shortcut` the key is left out of the row's name,
+  since `aria-keyshortcuts` already says it.
+- **A key in a menu row is a plain faint character**: mono, `--app-type-label`,
+  the body weight, `--app-text-faint`, with no box, edge or ground, always
+  shown. The row is already the thing pressed, so the key is a reminder. A
+  `Kbd` anywhere else keeps its box (the search field's slash, the command
+  palette, the shortcuts sheet, quick capture, the notes).
+- **The stage menu** (`features/applications/StageMenu.tsx`) has one shape
+  wherever it opens (a Board card, a List row, the role page's star and its
+  Stage row): the captures where offered (Add a next step, Add a comment), a
+  rule, the five stages, a rule, the endings together (Withdrawn, Rejected,
+  Role closed, and Accepted and Declined from an offer, each only where it can
+  happen), a rule, then Remove from pipeline or Hide where offered. No heading
+  and no date; the stages' and the endings' groups are named for a screen
+  reader. The current stage is ticked.
 
 ### Toasts and the way back
 
@@ -1156,9 +1198,10 @@ Until then the others keep their own `width` and markup.
 - Duplicate review answers `d`, `t` and `n` with a verdict.
 - While the side bar is being arranged (from the Features page), the up and
   down arrows move the focused entry, across its two groups too.
-- On an application's page, `m` opens the stage menu and `i` adds an interview;
-  while a stage menu is open, here or on a Board card, `1` to `5` move to the
-  stage it numbers.
+- On an application's page, `m` opens the stage menu at the bar's star and `i`
+  adds an interview; while a stage menu is open, here or on a Board card, `1`
+  to `5` move to the stage it numbers. One stage menu is open at a time: `m`
+  moves one opened from the Stage row to the star.
 - A Board card's and a List row's menu lead with Add a next step and Add a
   comment; while it is open, `n` and `c` choose them. Each opens a composer
   attached to the role (`features/applications/CardComposer.tsx`): the field,
@@ -1704,6 +1747,16 @@ the way, offered at the end of the read and by the Workspace's step.
   word is written), a hairline joining the marks, then the round's day and time
   (`recordMoment`), its name and its notes under the name. The moments share one
   column as wide as the widest and never wrap; the name and notes wrap.
+- **The Pipeline block reads; two of its values are changed in place.** Its
+  rows are a label and plain words. The Stage value and the Priority value
+  are `ui-btn-inplace` buttons: at rest they read as the other values, in the
+  text's ink and weight, starting on the values' edge, with no frame, icon or
+  caret; under the pointer, on keyboard focus and while their menu is open
+  they take the ghost's frame. Stage opens the stage menu under it, the one
+  the bar's star opens, so a move from the row is the star's move (Interviewing
+  asks for its date first), an ended role's row included; Priority opens the
+  priority menu. A long stage name wraps inside the column, its frame growing
+  with the lines.
 - **A role's CV and cover letter sit under Pipeline in the Workspace's side
   column** (`DocumentsSection`), each drawn as a page (`FilePage`), the CV's
   first, side by side, with only its name under it: the page's mark says
@@ -1787,7 +1840,9 @@ the other, and a cover works on the selection of the screen under it
 Duplicates (`features/review/`) is a place of its own because it is a queue
 with a backlog. The backlog is there most days, so the side bar lists it only
 for the person who turns it on, with no count. A sticky toolbar switches between Queue, Paired automatically and
-Decided, which lists every verdict newest first. Each case shows
+Decided, which lists every verdict newest first, each row's decision first and,
+when the person's assistant made it, the mark that says so under it in the same
+column, so every row keeps the same columns. Each case shows
 a field ledger where identical fields collapse (`ComparisonLedger.tsx`), two
 description columns with unique passages marked (`DescriptionComparison.tsx`),
 and a fixed decision console (`DecisionConsole.tsx`) answering `d`, `t` and
@@ -1821,18 +1876,34 @@ judges nothing: no target, no rate called good or bad. The counting rules are
 
 The Pipeline's This week view (`features/applications/WeekReview.tsx`,
 `GET /api/applications/week`) is the weekly review, from the same record: the
-six days before today and today. What moved lists every move of the week,
-newest first, under one count per stage of the roles that entered it (the
-funnel's Reached over those days), and says which moves an assistant made.
+six days before today and today. Under the week's span, one count per stage
+says how many of the week's moves went into it; a count is the moves, not the
+roles (the funnel's Reached counts roles), so it is the rows it shows. What
+moved lists every move of the week, newest first, and says which moves an
+assistant made.
 Each move says its day and clock time (`recordMoment`, the year only when it
 is not this one) in a column that never wraps, so moves of one role on one day
 read in the order they were made.
 What did not move lists the roles past Considering, not ended, whose stage
 did not change in the week, longest waiting first. What is due lists the open
-dated steps due by a week from tomorrow, overdue ones first as Overdue, and
-the rounds coming before then. Each row opens its role over the view, as the
-other views do, so Back names This week. The view has no filters, so it keeps
-no filter memory.
+dated steps due by a week from tomorrow, overdue ones first as Overdue (a step
+whose calendar day has passed, by the rule the Board's Overdue filter reads,
+`dueState`), and the rounds coming before then. Each row opens its role over the view, as the
+other views do, so Back names This week.
+
+It filters as the Pipeline's other views do, in the same row and the same
+address (`?q=`, `?only=`, `?show=highlight`, `features/applications/weekFilters.ts`),
+found again on arrival as theirs are:
+the search, Highlight instead and Reset all while filtering, the Filters menu,
+and a chip for each filter that is on under the row's hairline. The menu has
+two groups, Moved into (the stages the week's moves went into) and Due
+(Overdue, Next steps, Interviews), each listing only what the week holds, and
+a kind that is on stays listed with none. Each count under the span is a
+shortcut to its stage's filter, pressed while it is on. A move is of the stage
+it went into and a due row of its kind; the kinds that are on add up, as a
+notification's categories do, and a role that did not move is of none. Shown
+only, a section with no rows left goes, and the stage word of each move left
+is lit; highlighted, every section and row stays and the rest fade.
 
 Every day word and day count on the Pipeline that says how long ago something
 happened or when something is due counts the reader's calendar days, not
@@ -1846,6 +1917,11 @@ days to that instant (`deadlineLeft` in `offerView.ts`). An Applied card says
 when the person applied until a step is late or due within two days; then it
 names that step, as every other column's card does, in place of the day
 applied, with how late it is, or its day when it is due soon.
+
+A Board card whose posting closed says so with its Posting closed badge and
+is otherwise drawn as every other card, in every column, Rejected or closed
+among them: the same edge at rest, under the pointer, in focus, carried and
+landed.
 
 Every Insights figure counts a role listed in several places once
 (`db/queries/jobs.insights_role_conds`), a place filter takes it when any of
@@ -2000,7 +2076,7 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | Filter register type grammar, and no boxes in it | `design/filter-grammar.test.ts` |
 | Every tab wears `PageHeader`; the Pipeline's is off screen, and Top picks' only in its onboarding; the Radar and Top picks start their title, toolbar and list on one line | `patterns/page-header.test.ts`, `page-header.spec.ts`, `top-picks.spec.ts` |
 | The Pipeline's star opens Considering and is chosen with the view on screen; elsewhere its views drop out of it on a resting pointer and push the rail down | `shell/NavRail.test.tsx`, `pipeline-rail.spec.ts` |
-| Insights' Pipeline tab lists every stage, one no application reached at zero, and an empty pipeline leads to the Radar; This week lists what moved, waited and is due, each row opening its role over the view, and each move says its day and time, newest first; day words count calendar days; an Applied card names its late or close step | `FunnelPanel.test.tsx`, `WeekReview.test.tsx`, `board.test.ts`, `ApplicationTile.test.tsx`, `PipelineSection.test.tsx`, `pipeline-review.spec.ts`, `applications.spec.ts` |
+| Insights' Pipeline tab lists every stage, one no application reached at zero, and an empty pipeline leads to the Radar; This week lists what moved, waited and is due, each row opening its role over the view, and each move says its day and time, newest first; its counts are moves, each a shortcut to its stage's filter, and its filters keep the Pipeline's row and address, the kinds that are on adding up; day words count calendar days; an Applied card names its late or close step | `FunnelPanel.test.tsx`, `WeekReview.test.tsx`, `weekFilters.test.ts`, `PipelineToolbar.test.tsx`, `board.test.ts`, `ApplicationTile.test.tsx`, `PipelineSection.test.tsx`, `pipeline-review.spec.ts`, `applications.spec.ts` |
 | Rail boundary named once | `patterns/rail-shell.test.ts` |
 | Sticky offsets derived, container queries kept | `features/companies/register.test.ts`, `features/opportunities/board-shell.test.ts` |
 | Register screens match the rest | `material-parity.spec.ts` |
@@ -2010,6 +2086,7 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | The posting's side column stays in view with no scroll of its own and keeps its first rows, folds More like this, and follows the description in one column; the pay panel's small copy grows with the scroll; a section's heading sticks; the bar carries the role; a posting opened from a list has no way to step to another row; the posting ends on two numbered next steps, Tailor your CV then Apply, which save the role first and leave once it is applied; Tailor CV hands over one sentence in the copy control, offers to connect an assistant when none is set up, and offers both when the engine cannot say; the Tailor your CV step opens the hand-off at the step, and the CV under Pipeline, beside the cover letter's page, is added, opened, downloaded and discarded after a question; an application sent twice keeps each send's CV and letter, a replaced draft leaves what went alone, and every send is in Document history, newest first, each under its day and one row at its time, its file names whole at the narrowest side column, and a file that went opens read only; the bar's actions end on the text's right edge on a wide window; the next posting turns in place, in one cover, with no loading line | `job-detail.spec.ts` |
 | On a short, a column-tall and a long text, from the Radar and the Pipeline, with motion on and under reduced motion, the side column folds More like this with the scroll once it is held, after every row has been seen whole, holds at its stop line, shows the pay copy whole whenever it shows, and a short page reaches the end of the pay hand-over | `job-detail-scroll.spec.ts` |
 | A posting steps by its box's width alone: frame, columns and type together, the text across its column, the bar, menus and pop-ups at their size, nothing zoomed | `job-detail-steps.spec.ts` |
+| The Pipeline block's Stage and Priority read as plain words at rest and frame themselves under the pointer, on focus and while open; the Stage row opens the star's stage menu and moves as it does; a long stage name wraps inside the column; the stage menu has one shape wherever it opens: no heading, no date, group names for a screen reader, names on one edge, keys after them as plain characters, rows standing inside the glass by the corners' difference | `ui/Menu.test.tsx`, `features/applications/StageMenu.test.tsx`, `features/applications/usePostingPipeline.test.tsx`, `applications.spec.ts` |
 | A posting that opened with no text reads it once and says so under a running line, offers the posting when the site is slow and Try again when the read failed, and asks nothing when nothing can read it; text that came in leaves its held headings' ground on the page's own pixels | `job-detail.spec.ts`, `features/job-detail/postingText.test.tsx` |
 | First-run setup | `routing/setupMode.test.tsx`, `features/scope/walk/Walk.test.tsx`, `features/companies/SetupCompanies.test.tsx`, `welcome.spec.ts` |
 | First setup's two ways in and the assistant screen | `features/scope/firstSetup/setupView.test.ts`, `features/scope/firstSetup/FirstSetup.test.tsx`, `first-setup.spec.ts` |
@@ -2020,6 +2097,9 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | The board during and after the first scan | `board-first-scan.spec.ts` |
 | A role's interview rounds stand in the order added, whatever their days: a round with no day yet says so in its place, has no calendar file and is on no day of Up next, and its card names it; the next round to come leads and ticks its own preparation from the role's skills, comp band and company, its notes starting from the round before it, while each later round is one line with its day; a new day keeps a round where it was; a round behind the person asks how it went above the fold until answered; the rounds with an outcome fold under one line that counts them, absent with none, and open newest first, each with its outcome as a mark named for assistive technology, its day and time (an all-day round as its day and "all day", another year's with its year) and its name wrapping inside the column; no round is numbered | `features/applications/WorkspaceInterviews.test.tsx`, `features/applications/Workspace.test.tsx`, `features/applications/roundPrep.test.ts`, `interview-rounds.spec.ts`, `applications.spec.ts` |
 | A proposed change to a role's rounds (a new round, a new date, a cancellation), from a recruiter's mail the person's assistant read or an invite in their calendar, stands over the rounds with where it came from and why; only Accept or Not now acts on it, and either takes it off the page; History names a round a proposal or the calendar changed, and where the change came from | `features/applications/WorkspaceInterviews.test.tsx`, `features/applications/usePostingWorkspace.test.tsx`, `features/applications/ActivityFeed.test.tsx`, `features/applications/pageRules.test.ts`, `round-proposals.spec.ts` |
+| A Board card whose posting closed wears the same border and outline as an open card in its column, in both themes, and keeps its Posting closed badge, as wide on an ended card as on a moving one | `applications.spec.ts` |
+| Duplicates' Decided rows keep the same columns whoever decided; the assistant's mark stands under the decision, at 1440 and 960 wide | `review.spec.ts` |
+| A badge is as wide as its content and padding, the same on both sides, on every screen and in a column, a grid or a row that stretches; one a caller widens keeps its content centred | `badge-tones.spec.ts` |
 | A moved card, a finished step or a folded list moves by transform, opacity and box-shadow only, from where it was drawn to where it rests under any zoom, leaves nothing moved, and never makes a second tick wait; a second press of a fold lands at once; under reduced motion it is a cut to the same end and the same focus | `ui/motionPlay.test.ts`, `boardTravel.test.ts`, `rowMotion.test.ts`, `applications.spec.ts` |
 | A changed filter on the Radar keeps its rows and their head where they stand until its answer comes, with no loading rows; its rows are inert while it reads; rows that stay slide, rows that leave fade as copies in their own shape, even into an empty answer, and never count as rows, new ones rise in turn; a scroll between the reads moves nothing; under reduced motion it is a cut; the first read's loading rows wear the list's real head | `hooks/useAsyncResource.test.tsx`, `features/opportunities/useBoardController.test.tsx`, `patterns/jobs/useListGlide.test.ts`, `board-filters.spec.ts` |
 | Settings › AI shows loading while Top picks settings are read and offers Try again if the read fails. A successful read before setup leaves the card hidden. Once set up, the card shows the switch, status and daily limit from 1 to the most the engine takes, and asks before Remove. Long text, rings and contrast are checked at 1440 and 2000 | `features/intelligence/TopPicksCard.test.tsx`, `top-picks-settings.spec.ts` |

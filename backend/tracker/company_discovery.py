@@ -15,7 +15,7 @@ from functools import cache
 from typing import Any
 
 from tracker.company_catalog import CATALOG, FAMILY_CONNECTORS
-from tracker.company_directory import DIRECTORY_SOURCES
+from tracker.company_directory import DIRECTORY_SOURCES, directory
 from tracker.config import COMPANIES
 from tracker.source_review import (
     SourceReview,
@@ -544,10 +544,18 @@ def build_company_discovery(
 
 
 def named_companies() -> frozenset[str]:
-    """The companies the app names and ships atlas data for: the built-ins,
-    the catalog and the discovery list. The directory is not named; it reads
-    the generic ladder."""
+    """The companies the app names and ships ladders, filings and facts for: the
+    built-ins, the catalog and the discovery list. The directory is not named;
+    it reads the generic ladder."""
     return frozenset(COMPANIES) | frozenset(CATALOG) | frozenset(COMPANY_DISCOVERY)
+
+
+def posted_pay_companies() -> frozenset[str]:
+    """The companies whose stated ranges our dataset keeps: every named company
+    and every directory company. A directory company has no ladder of its own,
+    so its range prices a level only where the title states one the generic
+    ladder reads (`level_pay.posted_title_grades`)."""
+    return named_companies() | frozenset(directory())
 
 
 @cache

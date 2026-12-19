@@ -32,7 +32,7 @@ import { VIEW_FILTERS, isFiltering, matches, quickCounts } from "./filters";
 import { dayKey } from "./monthGrid";
 import { OutcomeAsk } from "./OutcomeAsk";
 import { PipelineRowContext } from "./pipelineRow";
-import { PipelineToolbar } from "./PipelineToolbar";
+import { PipelineToolbar, quickFilterMenu } from "./PipelineToolbar";
 import { useRowMotion } from "./rowMotion";
 import { UpNextMonth } from "./UpNextMonth";
 import { useViewFilter } from "./useViewFilter";
@@ -246,7 +246,7 @@ export function UpNext({ resource, now, actions }: {
 
   return (
     <>
-      <PipelineToolbar toolbarRef={toolbar} filter={filter} onFilter={setFilter} quickCounts={counts} />
+      <PipelineToolbar toolbarRef={toolbar} filter={filter} onFilter={setFilter} {...quickFilterMenu(counts)} />
       <AsyncBoundary
         resource={resource}
         failed={applicationsBoardLoadFailed()}

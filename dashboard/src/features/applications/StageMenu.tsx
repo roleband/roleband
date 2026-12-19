@@ -1,12 +1,10 @@
 import { useEffect, type ReactNode } from "react";
 import { STAGE_LABEL, type StageSlug } from "../../copy/vocabulary";
-import { recordDay } from "./recordDays";
 import { Kbd, Menu, MenuGroup, MenuItem } from "../../ui";
 import {
-  applicationsColumnClosed,
-  applicationsColumnDecided,
   applicationsMenuAddComment,
   applicationsMenuAddStep,
+  applicationsMenuEndings,
   applicationsMenuMoveTo,
 } from "../../copy/gen/applications";
 import { CLOSED_STAGES, DECIDED_STAGES, MOVING_STAGES, boardStage, reachableEndings } from "./board";
@@ -21,8 +19,8 @@ export interface StageMenuProps {
   isOpen: boolean;
   onClose: () => void;
   onMove: (stage: StageSlug) => void;
-  /** When the application reached each stage. A stage it skipped has no date. */
-  reached?: ReadonlyMap<StageSlug, string>;
+  /** Which edge of its anchor the menu lines up with. Default "end". */
+  align?: "start" | "end";
   /** A last group below the stages, such as leaving the pipeline. */
   children?: ReactNode;
   /** Writes on the role from where it is in sight: given, the menu leads with
@@ -37,11 +35,14 @@ const CAPTURE_KEYS = { n: "step", c: "comment" } as const;
 /** Every stage an application can move to from where it is, the one path
  *  that needs no pointer, shared by a list row, a board card and the
  *  application page. The moving stages are always offered and answer to the
- *  number keys 1 to 5 while the menu is open; an ending only where it can
- *  happen (`reachableEndings`), and a group with none is left out. The
- *  current stage carries a tick, and choosing it changes nothing. A card or a
- *  row also offers its captures above the stages, on `n` and `c`. */
-export function StageMenu({ current, endedAt = null, label, anchor, isOpen, onClose, onMove, reached, children, onCapture }: StageMenuProps) {
+ *  number keys 1 to 5 while the menu is open; the endings follow them in one
+ *  group, each only where it can happen (`reachableEndings`), and the group
+ *  is left out when none can. The groups draw no heading, since the names
+ *  say what they are; a screen reader still hears each group's name. Every
+ *  key follows its name, so the names share one edge. The current stage
+ *  carries a tick, and choosing it changes nothing. A card or a row also
+ *  offers its captures above the stages, on `n` and `c`. */
+export function StageMenu({ current, endedAt = null, label, anchor, isOpen, onClose, onMove, align, children, onCapture }: StageMenuProps) {
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -65,38 +66,34 @@ export function StageMenu({ current, endedAt = null, label, anchor, isOpen, onCl
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isOpen, onMove, onCapture]);
 
-  const endings = reachableEndings(current, endedAt);
-  const group = (heading: string, stages: readonly StageSlug[], keyed: boolean) => stages.length > 0 && (
-    <MenuGroup label={heading}>
-      {stages.map((stage, index) => {
-        const on = reached?.get(stage);
-        return (
-          <MenuItem
-            key={stage}
-            current={stage === boardStage(current)}
-            shortcut={keyed ? String(index + 1) : undefined}
-            lead={keyed ? <Kbd>{index + 1}</Kbd> : undefined}
-            detail={on ? recordDay(on, new Date()) : undefined}
-            onSelect={() => onMove(stage)}
-          >
-            {STAGE_LABEL[stage]}
-          </MenuItem>
-        );
-      })}
+  const reachable = reachableEndings(current, endedAt);
+  const endings = [...DECIDED_STAGES, ...CLOSED_STAGES].filter((stage) => reachable.has(stage));
+  const group = (name: string, stages: readonly StageSlug[], keyed: boolean) => stages.length > 0 && (
+    <MenuGroup name={name}>
+      {stages.map((stage, index) => (
+        <MenuItem
+          key={stage}
+          current={stage === boardStage(current)}
+          shortcut={keyed ? String(index + 1) : undefined}
+          detail={keyed ? <Kbd>{index + 1}</Kbd> : undefined}
+          onSelect={() => onMove(stage)}
+        >
+          {STAGE_LABEL[stage]}
+        </MenuItem>
+      ))}
     </MenuGroup>
   );
 
   return (
-    <Menu isOpen={isOpen} onClose={onClose} anchor={anchor} label={label}>
+    <Menu isOpen={isOpen} onClose={onClose} anchor={anchor} label={label} align={align}>
       {onCapture && (
         <MenuGroup>
-          <MenuItem shortcut="n" lead={<Kbd>N</Kbd>} onSelect={() => onCapture("step")}>{applicationsMenuAddStep()}</MenuItem>
-          <MenuItem shortcut="c" lead={<Kbd>C</Kbd>} onSelect={() => onCapture("comment")}>{applicationsMenuAddComment()}</MenuItem>
+          <MenuItem shortcut="n" detail={<Kbd>N</Kbd>} onSelect={() => onCapture("step")}>{applicationsMenuAddStep()}</MenuItem>
+          <MenuItem shortcut="c" detail={<Kbd>C</Kbd>} onSelect={() => onCapture("comment")}>{applicationsMenuAddComment()}</MenuItem>
         </MenuGroup>
       )}
       {group(applicationsMenuMoveTo(), MOVING_STAGES, true)}
-      {group(applicationsColumnDecided(), DECIDED_STAGES.filter((stage) => endings.has(stage)), false)}
-      {group(applicationsColumnClosed(), CLOSED_STAGES.filter((stage) => endings.has(stage)), false)}
+      {group(applicationsMenuEndings(), endings, false)}
       {children && <MenuGroup>{children}</MenuGroup>}
     </Menu>
   );

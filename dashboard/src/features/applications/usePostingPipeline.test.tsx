@@ -259,13 +259,13 @@ describe("a posting on the board", () => {
     expect(due.textContent).toBe(tomorrow);
     expect(due, "a date still to come is plain").not.toHaveClass("jd-pipeline-late");
     expect(column().querySelector(".ui-badge"), "no pill in the section").toBeNull();
-    // The stage is read here and changed in the bar: the rows hold two
-    // controls, the priority and the history, and lead nowhere else: the
-    // Workspace is a tab of this same screen.
+    // The rows hold three controls, the stage, the priority and the history,
+    // and lead nowhere else: the Workspace is a tab of this same screen.
     expect(row(msg("applications-posting-stage"))!.textContent).toBe(msg("taxonomy-stage-applied"));
     expect(within(column()).queryAllByRole("link"), "no way out to another page").toEqual([]);
     expect(within(column()).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent))
       .toEqual([
+        msg("applications-posting-stage-pick", { stage: msg("taxonomy-stage-applied") }),
         msg("applications-card-priority", { level: msg("applications-priority-none") }),
         msg("applications-posting-history-title"),
       ]);
@@ -437,6 +437,28 @@ describe("a posting on the board", () => {
     expect(await within(bar()).findByRole("button", { name: stageNamed("Considering") })).toBeInTheDocument();
   });
 
+  it("hands focus to the bar's star when Remove takes the Stage row away with the role", async () => {
+    detail = applicationDetailFixture({
+      application: applicationCardFixture({ pursuit_id: null, stage: "saved", stage_since: daysAgo(1) }),
+    });
+    renderPosting(posting({ is_favorite: true }));
+    await userEvent.click(within(await findRow(msg("applications-posting-stage"))).getByRole("button"));
+    await userEvent.click(within(await menuOf()).getByRole("button", { name: msg("applications-menu-remove") }));
+    const star = await within(bar()).findByRole("button", { name: msg("jobs-save"), pressed: false });
+    await waitFor(() => expect(star, "the keyboard carries on from the star, not from a row that left").toHaveFocus());
+  });
+
+  it("keeps focus on the star after Remove from the star's own menu", async () => {
+    detail = applicationDetailFixture({
+      application: applicationCardFixture({ pursuit_id: null, stage: "saved", stage_since: daysAgo(1) }),
+    });
+    renderPosting(posting({ is_favorite: true }));
+    await userEvent.click(await within(bar()).findByRole("button", { name: stageNamed("Considering") }));
+    await userEvent.click(within(await menuOf()).getByRole("button", { name: msg("applications-menu-remove") }));
+    const star = await within(bar()).findByRole("button", { name: msg("jobs-save"), pressed: false });
+    await waitFor(() => expect(star).toHaveFocus());
+  });
+
   it("has no Remove past Considering: there the way out is Withdrawn", async () => {
     detail = applicationDetailFixture({
       application: applicationCardFixture({ pursuit_id: 10, stage: "applied", stage_since: daysAgo(5) }),
@@ -473,6 +495,75 @@ describe("a posting on the board", () => {
       { day: recordDay("2026-10-20T09:00:00Z", NOW), records: [`${time("2026-10-20T09:00:00Z")}Applied`] },
     ]);
     expect(screen.getByText("View posting")).toBeInTheDocument();
+  });
+
+  it("moves the stage from its row: the value opens the bar's stage menu under it, and a choice moves the role", async () => {
+    detail = applicationDetailFixture({
+      application: applicationCardFixture({ pursuit_id: 10, stage: "saved", stage_since: daysAgo(4) }),
+      stages_reached: [{ stage: "saved", at: daysAgo(4) }],
+    });
+    renderPosting(posting({ is_favorite: true, pursuit: pursuit("saved") }));
+    const value = within(await findRow(msg("applications-posting-stage")))
+      .getByRole("button", { name: msg("applications-posting-stage-pick", { stage: msg("taxonomy-stage-saved") }) });
+    expect(value, "the row's words are the control's").toHaveTextContent(msg("taxonomy-stage-saved"));
+    expect(value).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(value);
+    const menu = await menuOf();
+    expect(value, "open from the row").toHaveAttribute("aria-expanded", "true");
+    expect(within(bar()).getByRole("button", { name: stageNamed("Considering") }), "not from the star").toHaveAttribute("aria-expanded", "false");
+    expect(within(menu).getByRole("button", { name: msg("applications-menu-remove") }), "the star's menu, whole").toBeInTheDocument();
+    expect(within(menu).getByRole("button", { name: msg("taxonomy-stage-saved") }).textContent,
+      "a stage reached says no date: its name and its key alone").toBe(`${msg("taxonomy-stage-saved")}1`);
+
+    await userEvent.click(within(menu).getByRole("button", { name: msg("taxonomy-stage-researching") }));
+    await waitFor(() => expect(api.setPursuit).toHaveBeenCalledWith(101, { stage: "researching" }));
+    expect(await within(bar()).findByRole("button", { name: stageNamed("Researching") }), "the bar follows the move").toBeInTheDocument();
+    await waitFor(() => expect(row(msg("applications-posting-stage"))?.textContent).toBe(msg("taxonomy-stage-researching")));
+    expect(screen.queryByRole("dialog", { name: msg("applications-stage-menu-label", { title: TITLE }) }), "the menu shuts on the move").toBeNull();
+  });
+
+  it("asks for the interview before a move into Interviewing from the Stage row, as from the star", async () => {
+    detail = applicationDetailFixture({
+      application: applicationCardFixture({ pursuit_id: 10, stage: "applied", stage_since: daysAgo(2) }),
+    });
+    renderPosting(posting({ is_favorite: true, pursuit: pursuit("applied") }));
+    await userEvent.click(within(await findRow(msg("applications-posting-stage"))).getByRole("button"));
+    await userEvent.click(within(await menuOf()).getByRole("button", { name: msg("taxonomy-stage-interviewing") }));
+    const form = await screen.findByRole("dialog", { name: msg("applications-interview-title") });
+    expect(api.setPursuit, "no move without the interview's date").not.toHaveBeenCalled();
+    await userEvent.click(within(form).getByRole("button", { name: msg("applications-interview-cancel") }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: msg("applications-interview-title") })).toBeNull());
+    expect(api.setPursuit).not.toHaveBeenCalled();
+    expect(row(msg("applications-posting-stage"))!.textContent).toBe(msg("taxonomy-stage-applied"));
+  });
+
+  it("moves an ended role on from its Stage row, which names how it ended", async () => {
+    vi.mocked(api.setPursuit).mockImplementation(() => new Promise(() => {}));
+    detail = applicationDetailFixture({
+      application: applicationCardFixture({ pursuit_id: 10, stage: "rejected", ended_at_stage: "applied", stage_since: daysAgo(4) }),
+    });
+    renderPosting(posting({ is_favorite: true, pursuit: pursuit("rejected") }));
+    const ended = msg("applications-card-ended", { ending: "Rejected", stage: "Applied" });
+    const value = within(await findRow(msg("applications-posting-stage")))
+      .getByRole("button", { name: msg("applications-posting-stage-pick", { stage: ended }) });
+    await userEvent.click(value);
+    await userEvent.click(within(await menuOf()).getByRole("button", { name: msg("taxonomy-stage-applied") }));
+    expect(api.setPursuit).toHaveBeenCalledWith(101, { stage: "applied" });
+    await waitFor(() => expect(row(msg("applications-posting-stage"))!.textContent).toBe(msg("taxonomy-stage-applied")));
+  });
+
+  it("keeps one stage menu open: M moves it from the Stage row to the star", async () => {
+    detail = applicationDetailFixture({
+      application: applicationCardFixture({ pursuit_id: 10, stage: "applied", stage_since: daysAgo(2) }),
+    });
+    renderPosting(posting({ is_favorite: true, pursuit: pursuit("applied") }));
+    const value = within(await findRow(msg("applications-posting-stage"))).getByRole("button");
+    await userEvent.click(value);
+    await menuOf();
+    await userEvent.keyboard("m");
+    await waitFor(() => expect(within(bar()).getByRole("button", { name: stageNamed("Applied") })).toHaveAttribute("aria-expanded", "true"));
+    expect(value).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getAllByRole("dialog", { name: msg("applications-stage-menu-label", { title: TITLE }) })).toHaveLength(1);
   });
 
   it("sets the priority from its row, painting it before the server answers", async () => {

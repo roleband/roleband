@@ -2742,6 +2742,67 @@ test("the Board's lanes are open: a card is the only box, it comes forward under
   await expect.poll(() => seen(menu), "open, it stays").toBe("1");
 });
 
+for (const theme of ["light", "dark"] as const) {
+  test(`a card whose posting closed is drawn as an open card in its column, at rest, under the pointer and in focus, and says so with its badge (${theme})`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "mobile", "Where nothing hovers there is no pointer state to compare.");
+    const pair = (id: number, stage: ApplicationCard["stage"], ended: ApplicationCard["ended_at_stage"]) => [
+      applicationCardFixture({ job_id: id, pursuit_id: id, stage, ended_at_stage: ended, title: `Open role ${id}`, company: "stripe" }),
+      applicationCardFixture({
+        job_id: id + 1, pursuit_id: id + 1, stage, ended_at_stage: ended, title: `Closed role ${id + 1}`, company: "apple",
+        posting_status: "closed",
+      }),
+    ];
+    await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
+    await installPipeline(page, [...pair(400, "offer", null), ...pair(500, "rejected", "offer")]);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/pipeline/board");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+
+    /** What draws a card's frame, once any fade has landed. */
+    const frame = (tile: Locator) => tile.evaluate(async (el) => {
+      await Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => {})));
+      const style = getComputedStyle(el);
+      return {
+        border: ["top", "right", "bottom", "left"].map((side) =>
+          ["width", "style", "color"].map((part) => style.getPropertyValue(`border-${side}-${part}`)).join(" ")),
+        outline: `${style.outlineWidth} ${style.outlineStyle} ${style.outlineColor}`,
+        shadow: style.boxShadow,
+      };
+    });
+    const closedBadge = msg("applications-card-posting-closed");
+    const badgeWidths: number[] = [];
+    for (const [name, open, closed] of [
+      [msg("taxonomy-stage-offer"), "Open role 400", "Closed role 401"],
+      [msg("applications-column-closed"), "Open role 500", "Closed role 501"],
+    ]) {
+      const lane = column(page, name);
+      const tileOf = (title: string) => lane.locator(".app-tile").filter({ hasText: title });
+      await expect(tileOf(closed).getByText(closedBadge), `${name}: the closed card says so`).toBeVisible();
+      await expect(tileOf(open).getByText(closedBadge), `${name}: the open card does not`).toHaveCount(0);
+      badgeWidths.push((await tileOf(closed).getByText(closedBadge).boundingBox())!.width);
+
+      await page.mouse.move(0, 0);
+      const rest = await frame(tileOf(open));
+      expect(await frame(tileOf(closed)), `${name}: the same frame at rest`).toEqual(rest);
+
+      await tileOf(open).hover();
+      const forward = await frame(tileOf(open));
+      expect(forward.border, `${name}: the open card's edge firms under the pointer`).not.toEqual(rest.border);
+      await tileOf(closed).hover();
+      expect(await frame(tileOf(closed)), `${name}: the same frame under the pointer`).toEqual(forward);
+      await page.mouse.move(0, 0);
+
+      await tileOf(open).getByRole("link").focus();
+      const focused = await frame(tileOf(open));
+      await tileOf(closed).getByRole("link").focus();
+      expect(await frame(tileOf(closed)), `${name}: the same frame with its title in focus`).toEqual(focused);
+    }
+    // An ended card's badge stands on its own line, a moving card's in its
+    // lead line: the same badge, the same width.
+    expect(badgeWidths[1], "the badge is as wide on an ended card as on a moving one").toBeCloseTo(badgeWidths[0], 0);
+  });
+}
+
 test("the pointer on a column's head marks the whole column, so the person sees which column its menu changes; on a card or in the lane under the cards it marks nothing", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === "mobile", "Where nothing hovers the menus always show and no pointer marks a column.");
   await installPipeline(page);
@@ -3627,5 +3688,208 @@ test("the interview form names its chip groups in its own field-label type, and 
       await group.evaluate((element) => getComputedStyle(element).userSelect),
       `${name} names a row of chips, so a copy leaves it out`,
     ).toBe("none");
+  }
+});
+
+/* The stage menu is one shape wherever it opens: no heading over a group, no
+   date on a row, every name on one left edge with its key after it as a plain
+   faint character, and the rows standing inside the glass by the difference
+   of their corners, so the first row and the last sit as far from the edge. */
+async function stageMenuShape(dialog: Locator) {
+  return dialog.locator(".ui-popover-inner").evaluate(async (glass) => {
+    await Promise.all(glass.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => {})));
+    const box = glass.getBoundingClientRect();
+    const rows = [...glass.querySelectorAll<HTMLElement>(".ui-menu-item")];
+    const ink = (element: Element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect();
+    };
+    const first = rows[0].getBoundingClientRect();
+    const last = rows[rows.length - 1].getBoundingClientRect();
+    const keys = [...glass.querySelectorAll<HTMLElement>(".ui-menu-item .kbd")];
+    return {
+      headings: [...glass.querySelectorAll(".ui-menu-heading")].length,
+      groups: [...glass.querySelectorAll("[role=group]")].map((group) => group.getAttribute("aria-label")),
+      undated: rows.every((row) => [...row.querySelectorAll(".ui-menu-detail")].every((detail) => detail.querySelector(".kbd"))),
+      nameEdges: [...new Set(rows.map((row) => Math.round(ink(row.querySelector(".ui-menu-label")!).left - box.left)))],
+      keysAfterNames: keys.every((key) => {
+        const row = key.closest(".ui-menu-item")!;
+        return key.getBoundingClientRect().left > ink(row.querySelector(".ui-menu-label")!).right;
+      }),
+      keyColumn: [...new Set(keys.map((key) => Math.round(key.getBoundingClientRect().right)))].length,
+      keys: keys.map((key) => {
+        const css = getComputedStyle(key);
+        return `${css.borderTopWidth} ${css.backgroundColor} ${css.fontWeight}`;
+      }),
+      inset: [first.top - box.top, box.bottom - last.bottom, first.left - box.left, box.right - first.right].map(Math.round),
+      corners: [parseFloat(getComputedStyle(glass).borderTopLeftRadius), parseFloat(getComputedStyle(rows[0]).borderTopLeftRadius)],
+    };
+  });
+}
+
+test("the stage menu is one shape at the board card, the List row, the role's star and its Stage row", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones are not supported");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await installPipeline(page, backlog);
+  await installPostings(page);
+  const stageMenu = (title: string) => page.getByRole("dialog", { name: msg("applications-stage-menu-label", { title }) });
+  const places: Array<[string, () => Promise<Locator>, string[]]> = [
+    ["the board card", async () => {
+      await page.goto("/pipeline/board");
+      await menuButton(page, "Staff Product Manager, API").click();
+      return menu(page, "Staff Product Manager, API");
+    }, ["", msg("applications-menu-move-to"), msg("applications-menu-endings"), ""]],
+    ["the List row", async () => {
+      await page.goto("/pipeline/list");
+      await menuButton(page, "Group Product Manager").click();
+      return menu(page, "Group Product Manager");
+    }, ["", msg("applications-menu-move-to"), msg("applications-menu-endings"), ""]],
+    ["the role's star", async () => {
+      await page.goto("/company/notion/job/505");
+      await posting(page).locator(".cover-bar")
+        .getByRole("button", { name: msg("applications-stage-star", { stage: msg("taxonomy-stage-applied") }), exact: true }).click();
+      return stageMenu("Director of Product");
+    }, [msg("applications-menu-move-to"), msg("applications-menu-endings")]],
+    ["the role's Stage row", async () => {
+      await page.goto("/company/notion/job/505");
+      await posting(page).getByRole("button", { name: msg("applications-posting-stage-pick", { stage: msg("taxonomy-stage-applied") }), exact: true }).click();
+      return stageMenu("Director of Product");
+    }, [msg("applications-menu-move-to"), msg("applications-menu-endings")]],
+  ];
+  for (const [where, open, groups] of places) {
+    const dialog = await open();
+    await expect(dialog, where).toBeVisible();
+    const shape = await stageMenuShape(dialog);
+    expect(shape.headings, `${where}: no heading is drawn`).toBe(0);
+    expect(shape.groups.map((name) => name ?? ""), `${where}: the stages and the endings keep their names for a screen reader`).toEqual(groups);
+    expect(shape.undated, `${where}: no row says a date`).toBe(true);
+    // The glass's edge and padding, then the row's edge and inset: 1 + 10 + 1 + 10.
+    expect(shape.nameEdges, `${where}: every name starts on one edge, inside the row's inset`).toEqual([22]);
+    expect(shape.keysAfterNames, `${where}: each key follows its name`).toBe(true);
+    expect(shape.keyColumn, `${where}: the keys stand in one column`).toBe(1);
+    expect(new Set(shape.keys), `${where}: a key is a plain character, no edge and no ground, at the body weight`)
+      .toEqual(new Set(["0px rgba(0, 0, 0, 0) 400"]));
+    expect(shape.inset, `${where}: the first row and the last stand as far from the glass, top, bottom and side`).toEqual([11, 11, 11, 11]);
+    expect(shape.corners[0] - shape.inset[0], `${where}: a row's corner runs parallel to the glass's`).toBe(shape.corners[1]);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  }
+});
+
+/* The Pipeline block is supporting information: its Stage and Priority read
+   as the rows' words, in the text's ink and weight, starting where the other
+   values start, and take the ghost button's frame only under the pointer, on
+   keyboard focus and while their menu is open. */
+test("the Stage and Priority values read as plain words at rest, and frame themselves on hover, focus and while open", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones are not supported");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await installPipeline(page);
+  await page.goto("/company/stripe/job/202");
+  const facts = posting(page).locator(".jd-pipeline-facts");
+  const stage = facts.getByRole("button", { name: msg("applications-posting-stage-pick", { stage: msg("taxonomy-stage-applied") }), exact: true });
+  const priority = facts.getByRole("button", { name: new RegExp(`^${msg("applications-fact-priority")}`) });
+  const plain = facts.locator("dt").filter({ hasText: msg("applications-fact-days") }).locator("xpath=following-sibling::dd[1]/span").first();
+  await expect(stage).toBeVisible();
+
+  const look = (target: Locator) => target.evaluate((element) => {
+    const css = getComputedStyle(element);
+    const alpha = (colour: string) => (colour === "transparent" ? 0 : Number(colour.match(/rgba?\([^)]*?,\s*[^,]+,\s*[^,)]+(?:,\s*([\d.]+))?\)/)?.[1] ?? 1));
+    const text = [...element.childNodes].find((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) ?? element;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    return {
+      edge: alpha(css.borderTopColor), ground: alpha(css.backgroundColor), ink: css.color, weight: css.fontWeight,
+      start: Math.round(range.getBoundingClientRect().left),
+    };
+  });
+  const words = await look(plain);
+  // The priority's bars lead its word, so its mark is what starts on the edge.
+  const priorityMark = await priority.evaluate((element) => {
+    const mark = element.querySelector("svg")!.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents([...element.childNodes].find((node) => node.nodeType === Node.TEXT_NODE)!);
+    return Math.round(range.getBoundingClientRect().left - mark.left);
+  });
+  for (const [name, value] of [["Stage", stage], ["Priority", priority]] as const) {
+    const rest = await look(value);
+    expect(rest.edge, `${name} at rest draws no edge`).toBe(0);
+    expect(rest.ground, `${name} at rest has no ground`).toBe(0);
+    expect(rest.ink, `${name} reads in the rows' ink`).toBe(words.ink);
+    expect(rest.weight, `${name} reads at the rows' weight`).toBe(words.weight);
+    expect(rest.start - (name === "Priority" ? priorityMark : 0), `${name}'s word starts where the other values start`).toBe(words.start);
+
+    await value.hover();
+    await expect.poll(async () => (await look(value)).edge, `${name} under the pointer takes the frame`).toBeGreaterThan(0);
+    expect((await look(value)).weight, "the weight never changes with the state").toBe(words.weight);
+    await page.mouse.move(5, 5);
+    await expect.poll(async () => (await look(value)).edge, `${name} gives the frame back`).toBe(0);
+
+    await value.focus();
+    expect(await value.evaluate((element) => element.matches(":focus-visible")), "a focus from the keyboard").toBe(true);
+    await expect.poll(async () => (await look(value)).edge, `${name} on keyboard focus takes the frame`).toBeGreaterThan(0);
+
+    await page.keyboard.press("Enter");
+    await expect(value).toHaveAttribute("aria-expanded", "true");
+    await page.mouse.move(5, 5);
+    await expect.poll(async () => (await look(value)).edge, `${name} keeps the frame while its menu is open`).toBeGreaterThan(0);
+    await page.keyboard.press("Escape");
+    await expect(value).toHaveAttribute("aria-expanded", "false");
+    await value.evaluate((element) => (element as HTMLElement).blur());
+    await expect.poll(async () => (await look(value)).edge, `${name} rests plain again`).toBe(0);
+  }
+});
+
+test("a move from the Stage row is the star's move: Interviewing asks for its date first, and another stage moves at once", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones are not supported");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { stageWrites } = await installPipeline(page);
+  await page.goto("/company/stripe/job/202");
+  const value = (name: string) => posting(page).getByRole("button", { name: msg("applications-posting-stage-pick", { stage: name }), exact: true });
+  const stageMenu = page.getByRole("dialog", { name: msg("applications-stage-menu-label", { title: "Principal Engineering Manager" }) });
+
+  await value(msg("taxonomy-stage-applied")).click();
+  await stageMenu.getByRole("button", { name: msg("taxonomy-stage-interviewing"), exact: true }).click();
+  const ask = page.getByRole("dialog", { name: msg("applications-interview-title") });
+  await expect(ask).toBeVisible();
+  expect(stageWrites, "no move before the date").toEqual([]);
+  await ask.getByRole("button", { name: msg("applications-interview-cancel") }).click();
+  await expect(ask).toHaveCount(0);
+
+  await value(msg("taxonomy-stage-applied")).click();
+  await stageMenu.getByRole("button", { name: msg("taxonomy-stage-offer"), exact: true }).click();
+  await expect(value(msg("taxonomy-stage-offer"))).toBeVisible();
+  await expect.poll(() => stageWrites).toEqual([{ jobId: 202, stage: "offer" }]);
+  // An ended role keeps the control: its row names how it ended.
+  await page.goto("/company/apple/job/303");
+  const ended = msg("applications-card-ended", { ending: msg("taxonomy-stage-rejected"), stage: msg("taxonomy-stage-interviewing") });
+  await value(ended).click();
+  await expect(page.getByRole("dialog", { name: msg("applications-stage-menu-label", { title: "Head of Platform" }) })
+    .getByRole("button", { name: msg("taxonomy-stage-rejected"), exact: true })).toHaveAttribute("aria-current", "true");
+});
+
+test("a long stage name wraps inside the side column and never runs past it", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones are not supported");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await installPipeline(page);
+  await page.goto("/company/apple/job/303");
+  const facts = posting(page).locator(".jd-pipeline-facts");
+  const value = facts.getByRole("button", { name: new RegExp(`^${msg("applications-posting-stage")}`) });
+  await expect(value).toBeVisible();
+  for (const words of [
+    "Rechazada en la fase de entrevistas con el equipo de contratación y la dirección",
+    "Rechazadaenlafasedeentrevistasconelequipodecontrataciónyladirección",
+  ]) {
+    const fit = await value.evaluate((element, text) => {
+      element.textContent = text;
+      const dd = element.closest("dd")!.getBoundingClientRect();
+      const column = element.closest(".jd-pipeline-facts")!.getBoundingClientRect();
+      const box = element.getBoundingClientRect();
+      return { right: box.right - dd.right, past: box.right - column.right, height: box.height, scroll: element.scrollWidth - element.clientWidth };
+    }, words);
+    expect(fit.right, `${words}: the frame ends at the value's edge`).toBeLessThanOrEqual(0.5);
+    expect(fit.past, "nothing runs past the column").toBeLessThanOrEqual(0.5);
+    expect(fit.scroll, "the words stay inside the frame").toBeLessThanOrEqual(0);
+    expect(fit.height, "it wraps to more lines").toBeGreaterThan(40);
   }
 });
