@@ -69,3 +69,15 @@ scan-sync-scope-popover-joined = { $count ->
     [one] { $count } { -company(num: "one") } is next in the running scan.
    *[other] { $count } { -company(num: "other") } are next in the running scan.
 }
+
+## features/sync/ScanStatePopover.tsx
+# kind=aria note="Names the panel the top bar's scan state opens"
+scan-state-panel = Scan status
+# kind=aria note="Names the list of careers sites holding scans back, one row per site"
+scan-state-held-sites = Careers sites holding scans
+# kind=status note="A careers site that asked to slow down; $time is when scans of it resume"
+scan-state-resumes = Resumes at { $time }
+# kind=status note="A careers site that asked to slow down, with no known end"
+scan-state-resumes-later = Resumes on its own
+# kind=status note="A careers site switched off for scanning"
+scan-state-off = Switched off

@@ -10,6 +10,8 @@ import { ApiError } from "../../api/transport";
 import { clockText, listMinutes } from "../../ui/TimeField";
 import { ScheduleSection } from "./ScheduleSection";
 import { readyByForStart, startForReadyBy } from "./usePlanDrag";
+import { minuteOf } from "./charts/dial";
+import { formatMinute } from "./charts/schedule";
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** A company's own mark on the dial, by its name: movable, or locked for `reason`. */
@@ -246,13 +248,11 @@ describe("ScheduleSection", () => {
     }
   });
 
-  it("surfaces policy denial as an exception and keeps the ledger one click away", async () => {
+  it("keeps a policy-denied company to its own row in the ledger, one click away", async () => {
     render(<ScheduleSection />);
 
-    const strip = await screen.findByText(/needs attention/i);
-    expect(strip.parentElement).toHaveTextContent(
-      /Meta: its site doesn't allow scheduled scans/,
-    );
+    await screen.findByRole("img", { name: /scan clock/i });
+    expect(screen.queryByText(/needs attention|doesn't allow scheduled scans/i)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: msg("settings-schedule-section-every-company-s-scans") }));
     const sheet = await screen.findByRole("dialog", { name: msg("settings-schedule-section-every-company-s-scans") });
@@ -262,25 +262,95 @@ describe("ScheduleSection", () => {
   });
 
   /* A followed company with no schedule row yet is new: the scheduler's next
-     run gives it one. Listing it under "needs attention" would make every
-     fresh install open on a wall of problems. */
+     run gives it one, so it is counted calmly, never listed as a problem. */
   const newCompany = (company: string, binding_id: number): SyncSchedule["bindings"][number] => ({
     ...fixture.bindings[0], binding_id, company, scheduled: false,
     next_discovery_at: null, next_reconcile_at: null, eligible_discovery_at: null, eligible_reconcile_at: null,
     status: "unscheduled",
   });
 
-  it("counts new companies calmly and keeps the attention note for real problems", async () => {
+  it("counts new companies calmly and lists no company its careers site holds", async () => {
     vi.mocked(api.schedule).mockResolvedValue({
       ...fixture,
       bindings: [...fixture.bindings, newCompany("stripe", 3), newCompany("figma", 4)],
     });
     render(<ScheduleSection />);
 
-    const strip = await screen.findByText(msg("settings-schedule-section-need-attention", { count: 1 }));
-    expect(strip.parentElement).toHaveTextContent(/Meta: its site doesn't allow scheduled scans/);
-    expect(strip.parentElement).not.toHaveTextContent(/Stripe|Figma/);
-    expect(screen.getByText(msg("settings-schedule-section-setting-scan-times", { count: 2 }))).toHaveAttribute("role", "status");
+    expect(await screen.findByText(msg("settings-schedule-section-setting-scan-times", { count: 2 }))).toHaveAttribute("role", "status");
+    expect(screen.queryByText(/needs? attention/i)).toBeNull();
+    expect(screen.getByRole("complementary", { name: /upcoming scans/i })).not.toHaveTextContent(/Meta|doesn't allow/);
+  });
+
+  /* A careers site holds every company behind it alike: the top bar names the
+     site once, with a count. The schedule never lists the companies. */
+  const behind = (provider: string, count: number, status: "policy_denied" | "paused" | "cooldown", cooldown_until: string | null = null) =>
+    Array.from({ length: count }, (_, i): SyncSchedule["bindings"][number] => ({
+      ...fixture.bindings[1], binding_id: 1000 + i, company: `${provider}-company-${i}`, provider,
+      provider_state: status === "cooldown" ? "backoff" : status, status, cooldown_until,
+      eligible_discovery_at: null, eligible_reconcile_at: null,
+    }));
+  const centre = () => document.querySelector(".schedule-clock-center");
+
+  it("names no company behind a careers site that holds two thousand of them", async () => {
+    vi.mocked(api.schedule).mockResolvedValue({
+      ...fixture, bindings: [fixture.bindings[0], ...behind("greenhouse", 2000, "policy_denied")],
+    });
+    render(<ScheduleSection />);
+
+    expect(await screen.findByText(msg("settings-schedule-section-timers-roster-reconcile-only", {
+      companies: 2001, scheduled: 1, reconcileOnly: 2000,
+    }))).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/Greenhouse company/i);
+    expect(screen.queryByText(/needs? attention/i)).toBeNull();
+    // OpenAI's own site still scans, so nothing on the dial is held.
+    expect(centre()).not.toHaveTextContent(msg("settings-schedule-chronograph-held", { state: "off" }));
+    expect(document.querySelector(".schedule-upcoming-list.held")).toBeNull();
+  });
+
+  it("says scans are off at the dial's centre when every careers site is switched off, with the plan on or off", async () => {
+    const bindings = [...behind("greenhouse", 3, "policy_denied"), ...behind("lever", 2, "paused")];
+    for (const schedule of [{ ...fixture, bindings }, { ...planned({ pinned: 0 }), bindings }]) {
+      vi.mocked(api.schedule).mockResolvedValue(schedule);
+      const { unmount } = render(<ScheduleSection />);
+      await screen.findByRole("img", { name: /scan clock/i });
+      await waitFor(() => expect(centre()).toHaveTextContent(msg("settings-schedule-chronograph-held", { state: "off" })));
+      expect(centre()).toHaveTextContent(msg("settings-schedule-chronograph-held-status", { state: "off" }));
+      expect(centre()).not.toHaveTextContent(msg("settings-schedule-chronograph-due-now"));
+      expect(document.querySelector(".schedule-upcoming-list.held")).not.toBeNull();
+      expect(document.body).not.toHaveTextContent(/company-\d/);
+      unmount();
+    }
+  });
+
+  it("says scans are held until the first careers site lets go, when every site is slowing down", async () => {
+    vi.mocked(api.schedule).mockResolvedValue({
+      ...fixture,
+      bindings: [
+        ...behind("greenhouse", 2, "cooldown", "2026-07-28T15:20:00Z"),
+        ...behind("ashby", 1, "cooldown", "2026-07-28T15:05:00Z"),
+        ...behind("meta", 1, "policy_denied"),
+        // Read only when the person asks: automatic work never waits on it.
+        { ...fixture.bindings[0], binding_id: 9, company: "notion", waits_for_user: "on_request" as const },
+      ],
+    });
+    render(<ScheduleSection />);
+
+    await waitFor(() => expect(centre()).toHaveTextContent(msg("settings-schedule-chronograph-held", { state: "held" })));
+    expect(centre()).toHaveTextContent(msg("settings-schedule-chronograph-next-scan", {
+      time: formatMinute(minuteOf("2026-07-28T15:05:00Z")),
+    }));
+  });
+
+  it("holds nothing while one company can still scan", async () => {
+    vi.mocked(api.schedule).mockResolvedValue({
+      ...fixture,
+      bindings: [...behind("greenhouse", 3, "cooldown", "2026-07-28T15:20:00Z"), newCompany("stripe", 3)],
+    });
+    render(<ScheduleSection />);
+
+    await screen.findByText(msg("settings-schedule-section-setting-scan-times", { count: 1 }));
+    expect(centre()?.textContent ?? "").not.toContain(msg("settings-schedule-chronograph-held", { state: "held" }));
+    expect(document.querySelector(".schedule-upcoming-list.held")).toBeNull();
   });
 
   it("a fresh install whose companies are all new raises no attention, with the plan on or off", async () => {
@@ -290,7 +360,6 @@ describe("ScheduleSection", () => {
       const { unmount } = render(<ScheduleSection />);
       expect(await screen.findByText(msg("settings-schedule-section-setting-scan-times", { count: 3 }))).toBeInTheDocument();
       expect(screen.queryByText(/needs? attention/i)).toBeNull();
-      expect(document.querySelector(".schedule-exceptions")).toBeNull();
       unmount();
     }
   });
@@ -507,10 +576,10 @@ describe("ScheduleSection", () => {
     expect(discovery[discovery.length - 1][0]).toBe(pass("reconcile"));
   });
 
-  it("sums up the timers under the dial, adding what needs attention and what has no discovery pass", async () => {
+  it("sums up the timers under the dial, adding what has no discovery pass and nothing about held sites", async () => {
     render(<ScheduleSection />);
-    expect(await screen.findByText(msg("settings-schedule-section-timers-roster-excepted-reconcile-only", {
-      companies: 2, scheduled: 1, excepted: 1, reconcileOnly: 1,
+    expect(await screen.findByText(msg("settings-schedule-section-timers-roster-reconcile-only", {
+      companies: 2, scheduled: 1, reconcileOnly: 1,
     }))).toBeInTheDocument();
   });
 
@@ -721,10 +790,10 @@ describe("ScheduleSection under the schedule plan", () => {
       .toHaveAttribute("aria-expanded", "false");
   });
 
-  it("sums up the plan under the dial with the companies at a time you set and the ones that need attention", async () => {
+  it("sums up the plan under the dial with the companies at a time you set", async () => {
     render(<ScheduleSection />);
-    expect(await screen.findByText(msg("settings-schedule-section-plan-roster-pinned-excepted", {
-      companies: 3, roster: 1112, pinned: 1, excepted: 1,
+    expect(await screen.findByText(msg("settings-schedule-section-plan-roster-pinned", {
+      companies: 3, roster: 1112, pinned: 1,
     }))).toBeInTheDocument();
     expect(screen.queryByText(/Every day|days? a week/)).not.toBeInTheDocument();
   });

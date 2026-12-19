@@ -22,6 +22,7 @@
   "reason-maintenance": "El escaneo está en pausa por mantenimiento.",
   "reason-queued": "La actualización está en espera y aún no ha empezado.",
   "reason-provider": "Algunos sitios de empleo pidieron reducir el ritmo. El escaneo continúa por sí solo.",
+  "reason-provider-off": "Some careers sites are switched off for scanning. They stay off until they are switched back on.",
   "reason-other": "Abre Radar para ver qué está en espera.",
   "upgrade": "Actualiza tu carpeta de código con git pull e inténtalo de nuevo.",
   "missing": "Ejecuta deploy/install.sh una vez en tu carpeta de código e inténtalo de nuevo.",

@@ -43,8 +43,11 @@ test("Schedule draws the plan's runs on one clock and lists them beside it", asy
   await expect(pinned.getByText("Anthropic", { exact: true })).toBeVisible();
   // No timer burst under the plan: the planned full scan is the cycle.
   await expect(region.locator('[data-testid="reconciliation-window"]')).toHaveCount(0);
-  await expect(region.getByText(/Meta: its site doesn't allow scheduled scans/))
-    .toBeVisible();
+  // One company whose site refuses scheduled scans is said in its own row of
+  // the full list below, never as a page-level warning, and the dial keeps
+  // its time because every other company still scans.
+  await expect(region.getByText(/doesn't allow scheduled scans/)).toHaveCount(0);
+  await expect(region.getByText(/^Scans (off|held)$/)).toHaveCount(0);
 
   // The learned sentence is one part of a longer paragraph.
   await expect(panel.getByText(msg("settings-plan-learned-weekdays-weekends", {

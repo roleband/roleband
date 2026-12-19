@@ -351,6 +351,16 @@ settings-schedule-chronograph-waiting-status = { $waiting ->
     [day_off] no scans today
    *[mains] on battery
 }
+# kind=label note="The eyebrow at the dial's centre while every careers site the companies use holds scans: slowing down (held) or switched off (off)"
+settings-schedule-chronograph-held = { $state ->
+    [off] Scans off
+   *[held] Scans held
+}
+# kind=label note="Large at the dial's centre while every careers site holds scans"
+settings-schedule-chronograph-held-status = { $state ->
+    [off] off
+   *[held] held
+}
 # kind=label wording=as-is
 settings-schedule-chronograph-the-next-scan-runs-once = the next scan runs once it is plugged in
 # kind=label wording=as-is
@@ -444,11 +454,6 @@ settings-schedule-section-paused-until = Paused until
 settings-schedule-section-resume = Resume
 # kind=sentence note="The note under the plan's settings; learned = the sentence about when the computer is usually on"
 settings-schedule-section-after-two-hours-or-more = { $learned } After a long break, a full scan catches up.
-# kind=label wording=as-is
-settings-schedule-section-need-attention = { $count ->
-    [one] { $count } needs attention
-   *[other] { $count } need attention
-}
 # kind=heading wording=as-is
 settings-schedule-section-scan-clock = Scan clock
 # kind=label wording=as-is
@@ -488,18 +493,10 @@ settings-schedule-section-one-binding-per-provider-in = one scan per site at a t
 settings-schedule-section-plan-roster = Companies: { $companies } · In every full scan: { $roster }
 # kind=status note="The line under the dial with the plan on; pinned = how many companies keep a time you set"
 settings-schedule-section-plan-roster-pinned = Companies: { $companies } · In every full scan: { $roster } · At a time you set: { $pinned }
-# kind=status note="The line under the dial with the plan on; excepted = how many companies need attention"
-settings-schedule-section-plan-roster-excepted = Companies: { $companies } · In every full scan: { $roster } · Need attention: { $excepted }
-# kind=status note="The line under the dial with the plan on, with companies at a time you set and companies that need attention"
-settings-schedule-section-plan-roster-pinned-excepted = Companies: { $companies } · In every full scan: { $roster } · At a time you set: { $pinned } · Need attention: { $excepted }
 # kind=status note="The line under the dial with the per-company timers; companies = every company, scheduled = how many have a deadline"
 settings-schedule-section-timers-roster = Companies: { $companies } · Scheduled: { $scheduled }
-# kind=status note="The line under the dial with the per-company timers; excepted = how many companies need attention"
-settings-schedule-section-timers-roster-excepted = Companies: { $companies } · Scheduled: { $scheduled } · Need attention: { $excepted }
 # kind=status note="The line under the dial with the per-company timers; reconcileOnly = how many companies have no discovery pass"
 settings-schedule-section-timers-roster-reconcile-only = Companies: { $companies } · Scheduled: { $scheduled } · Full scan only: { $reconcileOnly }
-# kind=status note="The line under the dial with the per-company timers, with companies that need attention and companies with no discovery pass"
-settings-schedule-section-timers-roster-excepted-reconcile-only = Companies: { $companies } · Scheduled: { $scheduled } · Need attention: { $excepted } · Full scan only: { $reconcileOnly }
 # kind=label note="The sheet that lists every company's scans: the link under the dial that opens it, the sheet's name and its heading"
 settings-schedule-section-every-company-s-scans = Every company's scans
 # kind=sentence note="The tip at the top of the Every company's scans sheet"
@@ -549,17 +546,11 @@ settings-schedule-section-unscheduled = Unscheduled
 settings-schedule-section-manual-priority = Scan now queued
 # kind=label wording=as-is
 settings-schedule-section-paused = Paused
-# kind=status
-settings-schedule-section-provider-policy-denies-scheduled-collection = its site doesn't allow scheduled scans
-# kind=status
-settings-schedule-section-provider-scheduling-is-paused = scans of its site are paused
 # kind=status note="Followed companies the scheduler has not given scan times yet; its next run does"
 settings-schedule-section-setting-scan-times = { $count ->
     [one] Setting scan times for { $count } new company.
    *[other] Setting scan times for { $count } new companies.
 }
-# kind=label
-settings-schedule-section-cooling-down-until = waiting until { $cooldown_until }
 # kind=aria wording=as-is
 settings-schedule-section-how-scanning-works-2 = How scanning works
 # kind=label wording=as-is

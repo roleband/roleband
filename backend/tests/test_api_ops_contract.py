@@ -192,6 +192,7 @@ async def test_status_before_anything_exists(api_client, spawned):
             "enabled": True, "seeded": False, "required": 0, "ever_read": 0, "fresh": 0, "overdue": [], "unread": [],
             "excluded": [],
             "last_complete_at": None, "oldest_scan_at": None, "next_due_at": None,
+            "held": [], "held_all": False,
             "providers": [],
         },
         "bindings_attention": {
@@ -266,6 +267,8 @@ async def test_status_with_a_fresh_roster_takes_freshness_from_the_scheduler(api
         "excluded": [{"company": "umbrella", "provider": "lever", "reason": "paused"}],
         "last_complete_at": _iso(oldest_reconcile), "oldest_scan_at": _iso(oldest_reconcile),
         "next_due_at": _iso(NOW + timedelta(hours=4)),
+        "held": [{"provider": "lever", "reason": "paused", "until": None, "companies": 1}],
+        "held_all": False,
         "providers": [{"provider": "lever", "state": "paused", "cooldown_until": None, "last_outcome": None}],
     }, "a ready provider without a cooldown is not listed; dormant is disabled and absent"
     targeted = await db_session.get(ScrapeRun, seeded.targeted_run)
@@ -351,6 +354,35 @@ async def test_status_with_overdue_bindings_names_why_and_what_is_queued(api_cli
          "last_outcome": "blocked"},
         {"provider": "lever", "state": "paused", "cooldown_until": None, "last_outcome": None},
     ]
+    assert (scheduler["held"], scheduler["held_all"]) == (blocked, False), (
+        "a held source is one row with its count, and globex's ready source still scans"
+    )
+
+
+@pytest.mark.asyncio
+async def test_status_says_every_source_is_held_only_when_no_company_can_scan(api_client, db_session, spawned):
+    """The mixed roster with acme's and globex's source cooling down too: every company
+    automatic work reads waits on a held source. Held sources stay one row
+    each, however many companies wait on them."""
+    await seed_ops_contract(db_session, roster="mixed")
+    pressure = await db_session.get(ProviderPressureState, "greenhouse")
+    if pressure is None:
+        pressure = ProviderPressureState(
+            pressure_key="greenhouse", state="ready", last_started_at=None, last_finished_at=None,
+            consecutive_pressure_events=0, last_outcome=None, evidence={},
+        )
+        db_session.add(pressure)
+    pressure.state, pressure.cooldown_until = "backoff", NOW + timedelta(minutes=20)
+    await db_session.commit()
+
+    scheduler = (await _get(api_client, "/api/status"))["scheduler"]
+    assert scheduler["held_all"] is True
+    assert scheduler["held"] == [
+        {"provider": "ashby", "reason": "backoff", "until": _iso(NOW + timedelta(hours=3)), "companies": 1},
+        {"provider": "greenhouse", "reason": "backoff", "until": _iso(NOW + timedelta(minutes=20)), "companies": 2},
+        {"provider": "lever", "reason": "paused", "until": None, "companies": 1},
+    ]
+    assert all(set(row) == _fields(contract.HeldSource) for row in scheduler["held"])
 
 
 @pytest.mark.asyncio

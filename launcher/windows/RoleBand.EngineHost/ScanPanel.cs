@@ -100,7 +100,8 @@ public static class ScanPanel
         "busy_external" => "reason-busy",
         "maintenance" => "reason-maintenance",
         "update_queued" => "reason-queued",
-        "provider_paused" or "provider_backoff" or "provider_policy_denied" => "reason-provider",
+        "provider_backoff" => "reason-provider",
+        "provider_paused" or "provider_policy_denied" => "reason-provider-off",
         _ => "reason-other",
     };
 

@@ -1,12 +1,13 @@
 import { msg } from "../test/msg";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FreshnessBadge } from "./FreshnessBadge";
 import { AppProviders } from "../context/AppProviders";
 import { api, type SystemStatus } from "../api";
 import { launcherFixture, statusFixture } from "../test/fixtures";
-import { formatWhen } from "../format";
+import { companyName, formatWhen } from "../format";
+import { timestamp } from "../copy/format";
 
 function status(overrides: Partial<SystemStatus>): SystemStatus {
   return {
@@ -256,6 +257,89 @@ describe("FreshnessBadge", () => {
       age: msg("format-age-minutes", { count: 15 }),
     })));
     expect(badge).not.toHaveClass("stale");
+  });
+
+  /* Every careers site the companies use holds scans: the badge says what
+     that does to scans, and its panel names each site once, with a count. */
+  const greenhouse = { provider: "greenhouse", reason: "policy_denied" as const, until: null, companies: 2392 };
+  const ashby = { provider: "ashby", reason: "policy_denied" as const, until: null, companies: 1983 };
+  const openPanel = async (state: string) => {
+    const badge = await screen.findByRole("status", { name: msg("shell-freshness-aria", { state }) });
+    fireEvent.click(within(badge).getByRole("button"));
+    return { badge, panel: await screen.findByRole("dialog", { name: msg("scan-state-panel") }) };
+  };
+
+  it("says scans are off when every careers site is switched off, and lists each site once with its count", async () => {
+    vi.spyOn(api, "status").mockResolvedValue(status({
+      launcher: launcherFixture({ hold: { kind: "waiting", reason: "provider_policy_denied" } }),
+      scheduler: { ...statusFixture.scheduler, held: [ashby, greenhouse], held_all: true },
+    }));
+    renderBadge();
+    const { badge, panel } = await openPanel(msg("shell-freshness-off"));
+
+    expect(badge).toHaveClass("stale");
+    expect(badge).not.toHaveTextContent(msg("launcher-needs-attention"));
+    expect(within(panel).getByRole("heading")).toHaveTextContent(msg("shell-freshness-off"));
+    expect(panel).toHaveTextContent(msg("launcher-reason-provider-off"));
+    expect(panel).not.toHaveTextContent(msg("launcher-reason-provider"));
+    const rows = within(within(panel).getByRole("list", { name: msg("scan-state-held-sites") })).getAllByRole("listitem");
+    // The site holding the most companies first.
+    expect(rows.map((row) => row.textContent)).toEqual([
+      `Greenhouse${msg("scan-state-off")}${msg("shared-count-company", { count: 2392 })}`,
+      `Ashby${msg("scan-state-off")}${msg("shared-count-company", { count: 1983 })}`,
+    ]);
+  });
+
+  it("says scans are held when every careers site is slowing down, and when each resumes", async () => {
+    const until = "2026-07-12T09:20:00Z";
+    vi.spyOn(api, "status").mockResolvedValue(status({
+      launcher: launcherFixture({ hold: { kind: "waiting", reason: "provider_backoff" } }),
+      scheduler: {
+        ...statusFixture.scheduler,
+        held: [{ provider: "smartrecruiters_api", reason: "backoff", until, companies: 12 }],
+        held_all: true,
+      },
+    }));
+    renderBadge();
+    const { badge, panel } = await openPanel(msg("shell-freshness-held"));
+
+    expect(badge).toHaveClass("unknown");
+    expect(panel).toHaveTextContent(msg("launcher-reason-provider"));
+    const time = timestamp(new Date(until), { hour: "2-digit", minute: "2-digit", hour12: false });
+    expect(within(panel).getByRole("listitem")).toHaveTextContent(
+      `Smartrecruiters api${msg("scan-state-resumes", { time })}${msg("shared-count-company", { count: 12 })}`,
+    );
+  });
+
+  it("keeps the scan's own words while some sites still scan, and lists the held ones in the panel", async () => {
+    vi.spyOn(api, "status").mockResolvedValue(status({
+      last_success_age_hours: 2,
+      scheduler: { ...statusFixture.scheduler, held: [greenhouse], held_all: false },
+    }));
+    renderBadge();
+    const checked = msg("shell-freshness-checked", { age: msg("format-age-hours", { count: 2 }) });
+    const badge = await screen.findByRole("status", { name: /Last scan/ });
+    await waitFor(() => expect(badge).toHaveTextContent(checked));
+    expect(badge).not.toHaveTextContent(msg("shell-freshness-off"));
+    fireEvent.click(within(badge).getByRole("button"));
+    const panel = await screen.findByRole("dialog", { name: msg("scan-state-panel") });
+    expect(within(panel).getAllByRole("listitem")).toHaveLength(1);
+  });
+
+  it("names five companies waiting for a full scan and counts the rest", async () => {
+    const unread = Array.from({ length: 2000 }, (_, i) => ({
+      company: `waiting-${String(i).padStart(4, "0")}`, reason: "never_read" as const, last_read_at: null,
+    }));
+    vi.spyOn(api, "status").mockResolvedValue(status({
+      stale: true, scheduler: { ...statusFixture.scheduler, unread },
+    }));
+    renderBadge();
+    const badge = await screen.findByRole("status", { name: /Last scan/ });
+    await waitFor(() => expect(badge.getAttribute("title")).toContain(msg("shell-freshness-more", { count: 1995 })));
+    const title = badge.getAttribute("title") ?? "";
+    expect(title).toContain(companyName("waiting-0004"));
+    expect(title).not.toContain(companyName("waiting-0005"));
+    expect(title.length).toBeLessThan(400);
   });
 
   it("claims no scan while the first status is still loading", async () => {

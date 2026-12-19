@@ -46,5 +46,7 @@ launcher-reason-maintenance = Scanning is paused for maintenance.
 launcher-reason-queued = The update is queued and has not started yet.
 # kind=sentence
 launcher-reason-provider = Some careers sites asked to slow down. Scanning continues on its own.
+# kind=sentence note="Why scans wait: careers sites switched off for scanning, which nothing switches back on by itself"
+launcher-reason-provider-off = Some careers sites are switched off for scanning. They stay off until they are switched back on.
 # kind=sentence
 launcher-reason-other = Open Radar to see what is waiting.

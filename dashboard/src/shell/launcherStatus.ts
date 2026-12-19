@@ -19,7 +19,8 @@ export function launcherHoldText(hold: Hold, install: SystemStatus["install"] | 
     case "busy_external": return copy.launcherReasonBusy();
     case "maintenance": return copy.launcherReasonMaintenance();
     case "update_queued": return copy.launcherReasonQueued();
-    case "provider_paused": case "provider_backoff": case "provider_policy_denied": return copy.launcherReasonProvider();
+    case "provider_backoff": return copy.launcherReasonProvider();
+    case "provider_paused": case "provider_policy_denied": return copy.launcherReasonProviderOff();
     default: return copy.launcherReasonOther();
   }
 }

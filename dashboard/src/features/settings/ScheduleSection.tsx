@@ -15,6 +15,7 @@ import { durationText, hasUsualStart, learnedSentence } from "./charts/plan";
 import {
   eventFilterFor,
   formatMinute,
+  heldScans,
   reconciliationWindow,
   scheduleChartSummary,
   scheduleClusters,
@@ -41,7 +42,6 @@ import {
   settingsScheduleSectionCompanies,
   settingsScheduleSectionCompaniesKeepATimeYou,
   settingsScheduleSectionCoolingDown,
-  settingsScheduleSectionCoolingDownUntil,
   settingsScheduleSectionCouldnTSaveThatChange,
   settingsScheduleSectionDays,
   settingsScheduleSectionDiscovery,
@@ -69,7 +69,6 @@ import {
   settingsScheduleSectionMarksComingDueTogetherDispatch,
   settingsScheduleSectionMax,
   settingsScheduleSectionUpcomingMore,
-  settingsScheduleSectionNeedAttention,
   settingsScheduleSectionNextScans,
   settingsScheduleSectionNextScans2,
   settingsScheduleSectionNoTimeSet,
@@ -92,18 +91,14 @@ import {
   settingsScheduleSectionPaused,
   settingsScheduleSectionPausedUntil,
   settingsScheduleSectionPlanRoster,
-  settingsScheduleSectionPlanRosterExcepted,
   settingsScheduleSectionPlanRosterPinned,
-  settingsScheduleSectionPlanRosterPinnedExcepted,
   settingsScheduleSectionPlanSettings,
   settingsScheduleSectionPlannedScans,
   settingsScheduleSectionPolicyDenied,
   settingsScheduleSectionPower,
   settingsScheduleSectionPowerNote,
   settingsScheduleSectionProbesACompanySBoard,
-  settingsScheduleSectionProviderPolicyDeniesScheduledCollection,
   settingsScheduleSectionProviderPressure,
-  settingsScheduleSectionProviderSchedulingIsPaused,
   settingsScheduleSectionProviderState,
   settingsScheduleSectionQuickScanAt,
   settingsScheduleSectionReadsEveryCompanySWhole,
@@ -122,8 +117,6 @@ import {
   settingsScheduleSectionTheCycle,
   settingsScheduleSectionThenWhileItIsOn,
   settingsScheduleSectionTimersRoster,
-  settingsScheduleSectionTimersRosterExcepted,
-  settingsScheduleSectionTimersRosterExceptedReconcileOnly,
   settingsScheduleSectionTimersRosterReconcileOnly,
   settingsScheduleSectionTimesYouSet,
   settingsScheduleSectionTimesYouSet2,
@@ -184,25 +177,16 @@ const planScanText = (binding: ScheduleBinding): string | null => {
 };
 
 /** The line under the dial with the plan on: every company, how many each
-    full scan reads, then the companies at a time you set and the ones that
-    need attention, each only when there are some. */
-const planRosterText = (companies: number, roster: number, pinned: number, excepted: number) => {
-  if (pinned > 0 && excepted > 0) {
-    return settingsScheduleSectionPlanRosterPinnedExcepted({ companies, roster, pinned, excepted });
-  }
+    full scan reads, then the companies at a time you set, when there are some.
+    A careers site holding scans is the top bar's to tell, once per site. */
+const planRosterText = (companies: number, roster: number, pinned: number) => {
   if (pinned > 0) return settingsScheduleSectionPlanRosterPinned({ companies, roster, pinned });
-  if (excepted > 0) return settingsScheduleSectionPlanRosterExcepted({ companies, roster, excepted });
   return settingsScheduleSectionPlanRoster({ companies, roster });
 };
 
 /** The same line under the per-company timers: every company, how many are
-    scheduled, then the ones that need attention and the ones with no
-    discovery pass, each only when there are some. */
-const timersRosterText = (companies: number, scheduled: number, excepted: number, reconcileOnly: number) => {
-  if (excepted > 0 && reconcileOnly > 0) {
-    return settingsScheduleSectionTimersRosterExceptedReconcileOnly({ companies, scheduled, excepted, reconcileOnly });
-  }
-  if (excepted > 0) return settingsScheduleSectionTimersRosterExcepted({ companies, scheduled, excepted });
+    scheduled, then the ones with no discovery pass, when there are some. */
+const timersRosterText = (companies: number, scheduled: number, reconcileOnly: number) => {
   if (reconcileOnly > 0) return settingsScheduleSectionTimersRosterReconcileOnly({ companies, scheduled, reconcileOnly });
   return settingsScheduleSectionTimersRoster({ companies, scheduled });
 };
@@ -256,15 +240,6 @@ const statusLabel = (binding: ScheduleBinding) => {
   if (binding.status === "manual") return settingsScheduleSectionManualPriority();
   if (binding.status === "paused") return settingsScheduleSectionPaused();
   return settingsChronographInspectorScheduled();
-};
-
-const exceptionText = (binding: ScheduleBinding) => {
-  if (binding.status === "policy_denied") return settingsScheduleSectionProviderPolicyDeniesScheduledCollection();
-  if (binding.status === "paused") return settingsScheduleSectionProviderSchedulingIsPaused();
-  if (binding.status === "cooldown" && binding.cooldown_until) {
-    return settingsScheduleSectionCoolingDownUntil({ cooldown_until: String(formatTime(binding.cooldown_until)) });
-  }
-  return null;
 };
 
 // Everything explanatory lives here rather than in the dial the user opens
@@ -572,9 +547,7 @@ function ScheduleStudio({
     .filter((cadence): cadence is number => cadence !== null)
     .sort((a, b) => a - b)[0] ?? null;
   const reconcileOnly = schedule.bindings.filter((binding) => !binding.discovery_enabled).length;
-  const exceptions = schedule.bindings
-    .map((binding) => ({ binding, text: exceptionText(binding) }))
-    .filter((entry): entry is { binding: ScheduleBinding; text: string } => entry.text !== null);
+  const held = useMemo(() => heldScans(schedule), [schedule]);
   // A company with no schedule row yet is new, not broken: the scheduler's next
   // run gives it one, so it is counted calmly rather than listed as a problem.
   const waiting = schedule.bindings.filter((binding) => binding.status === "unscheduled").length;
@@ -663,16 +636,6 @@ function ScheduleStudio({
   const waitingNote = waiting > 0 ? (
     <p className="schedule-waiting" role="status">{settingsScheduleSectionSettingScanTimes({ count: waiting })}</p>
   ) : null;
-  const exceptionNote = exceptions.length > 0 ? (
-    <div className="schedule-exceptions" role="note">
-      <b>{settingsScheduleSectionNeedAttention({ count: exceptions.length })}</b>
-      <span>
-        {exceptions.map(({ binding, text }, i) => <span key={binding.company}>
-          {i > 0 && " · "}<Content text={companyName(binding.company)} />{": "}{text}
-        </span>)}
-      </span>
-    </div>
-  ) : null;
 
   const localTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   const localDate = date(schedule.generated_at, "weekday");
@@ -697,6 +660,7 @@ function ScheduleStudio({
             clusters={clusters}
             window={cycle}
             summary={summary}
+            held={held}
             busy={busy}
             onMove={onMove}
             onPlan={onPlan}
@@ -705,12 +669,11 @@ function ScheduleStudio({
           {plan ? (
             <aside className="schedule-clock-queue schedule-plan-panel" aria-label={settingsScheduleSectionWhenRolebandScans()}>
               {waitingNote}
-              {exceptionNote}
               <PlanSettings plan={plan} busy={busy} onPlan={onPlan} />
               <div className="schedule-clock-queue-head">
                 <span className="section-title eyebrow eyebrow-muted">{settingsScheduleSectionNextScans()}</span>
               </div>
-              <div className="schedule-upcoming-list" role="list" aria-label={settingsScheduleSectionNextScans2()}>
+              <div className={`schedule-upcoming-list${held ? " held" : ""}`} role="list" aria-label={settingsScheduleSectionNextScans2()}>
                 {plan.upcoming.slice(0, PLAN_RUN_LIMIT).map((run, index) => (
                   <div
                     key={`plan-run-${index}`}
@@ -782,11 +745,10 @@ function ScheduleStudio({
           ) : (
             <aside className="schedule-clock-queue" aria-label={settingsScheduleSectionUpcomingScans()}>
               {waitingNote}
-              {exceptionNote}
               <div className="schedule-clock-queue-head">
                 <h3 className="section-title eyebrow eyebrow-muted">{settingsScheduleSectionUpcoming()}</h3>
               </div>
-              <div className="schedule-upcoming-list">
+              <div className={`schedule-upcoming-list${held ? " held" : ""}`}>
                 {agenda.slice(0, AGENDA_LIMIT).map((entry, index) => upcomingRow(entry, index))}
                 {agenda.length > AGENDA_LIMIT && (
                   <>
@@ -838,8 +800,8 @@ function ScheduleStudio({
       <div className="schedule-foot-line">
         <span>
           {plan
-            ? planRosterText(schedule.bindings.length, plan.roster, plan.pinned, exceptions.length)
-            : timersRosterText(schedule.bindings.length, active.length, exceptions.length, reconcileOnly)}
+            ? planRosterText(schedule.bindings.length, plan.roster, plan.pinned)
+            : timersRosterText(schedule.bindings.length, active.length, reconcileOnly)}
         </span>
         <Button variant="link" onClick={() => setDeadlinesOpen(true)}>
           {settingsScheduleSectionEveryCompanySScans()}

@@ -122,7 +122,8 @@ public struct Presentation: Codable, Equatable, Sendable {
         case "busy_external": return "reason-busy"
         case "maintenance": return "reason-maintenance"
         case "update_queued": return "reason-queued"
-        case "provider_paused", "provider_backoff", "provider_policy_denied": return "reason-provider"
+        case "provider_backoff": return "reason-provider"
+        case "provider_paused", "provider_policy_denied": return "reason-provider-off"
         default: return "reason-other"
         }
     }

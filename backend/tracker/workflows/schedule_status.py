@@ -370,9 +370,10 @@ def manual_block_reason(
     cooldown_until: datetime | None,
     now: datetime,
 ) -> dict | None:
-    """Why this manually-requested binding cannot start yet, or None if it can.
+    """Why this binding cannot start yet, or None if it can.
 
-    Only provider-level gates count. A binding whose own `next_reconcile_at` is
+    Only provider-level gates count, so the same answer holds for a manual
+    request and for the binding's scheduled work. A binding whose own `next_reconcile_at` is
     in the future is NOT blocked: a manual request is what overrides its
     cadence, so reporting cadence as a block would call every queued binding
     blocked.
@@ -391,7 +392,7 @@ def manual_block_reason(
 
 
 def blocks_by_provider(blocked: list[dict]) -> list[dict]:
-    """One row per provider holding queued work back, with how many companies
+    """One row per provider holding work back, with how many companies
     wait on it. The gate is the provider's (`manual_block_reason` reads nothing
     of the company), so every company behind one provider shares its reason
     and end, and a queue of every company is a handful of rows."""
@@ -445,6 +446,8 @@ async def scheduler_status(
             "next_due_at": None,
             "manual_queued": [],
             "manual_blocked": [],
+            "held": [],
+            "held_all": False,
             "providers": [],
         }
     bindings = await stable_bindings(session, targets)
@@ -468,6 +471,10 @@ async def scheduler_status(
     next_due: list[datetime] = []
     manual_queued: list[str] = []
     manual_blocked: list[dict] = []
+    # Every binding automatic work would read, and those of them a provider
+    # holds back: a held source is reported once, with how many it holds.
+    automatic = 0
+    held: list[dict] = []
     read: list[datetime] = []
 
     def note_read(binding: SourceBinding, state: SyncScheduleState | None) -> None:
@@ -518,6 +525,7 @@ async def scheduler_status(
                 }
             )
             continue
+        automatic += 1
         if state is None:
             overdue.append({"company": binding.company_slug, "reason": "not_scheduled"})
             note_read(binding, None)
@@ -527,19 +535,21 @@ async def scheduler_status(
             state.provider_key, provider, settings=settings
         )
         cooldown_until = provider.cooldown_until if provider is not None else None
+        blocked = manual_block_reason(
+            binding.company_slug,
+            provider_key=state.provider_key,
+            provider_state=provider_state,
+            cooldown_until=cooldown_until,
+            now=now,
+        )
+        if blocked is not None:
+            held.append(blocked)
         if state.manual_requested_at is not None:
             manual_queued.append(binding.company_slug)
             # Queued is not the same as moving. A provider in backoff or paused
             # holds every binding behind it, and without naming that here the
             # request is indistinguishable from one about to run: a cooldown
             # would read as an active sync.
-            blocked = manual_block_reason(
-                binding.company_slug,
-                provider_key=state.provider_key,
-                provider_state=provider_state,
-                cooldown_until=cooldown_until,
-                now=now,
-            )
             if blocked is not None:
                 manual_blocked.append(blocked)
         if provider_state in BLOCKED_PROVIDER_STATES:
@@ -605,6 +615,11 @@ async def scheduler_status(
         "next_due_at": min(next_due) if next_due else None,
         "manual_queued": sorted(manual_queued),
         "manual_blocked": blocks_by_provider(manual_blocked),
+        # The providers holding automatic work back, one row each with how many
+        # companies wait on it, and whether they hold every company automatic
+        # work would read: then nothing scans until one lets go.
+        "held": blocks_by_provider(held),
+        "held_all": automatic > 0 and len(held) == automatic,
         # Every provider a scheduled binding depends on, reported by its
         # EFFECTIVE state and kept to the ones that are not simply ready: the
         # question this list answers is "why is work not moving". Built from the
