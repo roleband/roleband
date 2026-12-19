@@ -341,17 +341,17 @@ describe("ScheduleSection", () => {
     expect(centre()).toHaveTextContent(msg("settings-schedule-chronograph-held-until", { time }));
     expect(centre()).not.toHaveTextContent(msg("settings-schedule-chronograph-next-scan", { time }));
     // The centre is hidden from a screen reader; the dial's own account says it.
-    expect(document.querySelector("figcaption")?.textContent)
-      .toContain(msg("settings-schedule-chronograph-held-summary-until", { time, summary: "" }).trim());
+    expect(screen.getByRole("img", { name: /scan clock/i }))
+      .toHaveAccessibleDescription(expect.stringContaining(msg("settings-schedule-chronograph-held-summary-until", { time, summary: "" }).trim()));
   });
 
   it("tells a screen reader that scans are off, in the dial's own account", async () => {
     vi.mocked(api.schedule).mockResolvedValue({ ...fixture, bindings: behind("greenhouse", 3, "policy_denied") });
     render(<ScheduleSection />);
 
-    await screen.findByRole("img", { name: /scan clock/i });
-    await waitFor(() => expect(document.querySelector("figcaption")?.textContent)
-      .toContain(msg("settings-schedule-chronograph-held-summary", { state: "off", summary: "" }).trim()));
+    const dial = await screen.findByRole("img", { name: /scan clock/i });
+    await waitFor(() => expect(dial)
+      .toHaveAccessibleDescription(expect.stringContaining(msg("settings-schedule-chronograph-held-summary", { state: "off", summary: "" }).trim())));
   });
 
   it("shows a scan already running before saying every site holds scans", async () => {

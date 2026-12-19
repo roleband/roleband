@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
 import type { ScheduleBinding } from "../../api";
 import { companyName } from "../../format";
 import { dragSurface } from "../../ui";
@@ -116,6 +116,7 @@ export function ChronographDial({
   drag,
   onOpen,
 }: Props) {
+  const captionId = useId();
   // The window is drawn only when it says something the marks cannot. A
   // one-binding cycle IS its mark: same instant, same connector, and one
   // scheduler tick long, so an arc for it would have to invent a duration.
@@ -187,9 +188,12 @@ export function ChronographDial({
         ref={drag.stageRef}
         {...dragSurface}
       >
+        {/* The image role makes the figure's children presentational, so its
+            caption reaches a screen reader only as the description it names. */}
         <figure
           role="img"
           aria-label={settingsChronographDialScanClock()}
+          aria-describedby={captionId}
           className="schedule-dial-figure"
         >
           <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="schedule-dial" aria-hidden="true">
@@ -333,7 +337,7 @@ export function ChronographDial({
             ))}
 
           </svg>
-          <figcaption className="schedule-visually-hidden">{summary}</figcaption>
+          <figcaption id={captionId} className="schedule-visually-hidden">{summary}</figcaption>
         </figure>
 
         {hub && (
