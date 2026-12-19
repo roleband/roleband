@@ -303,19 +303,12 @@
 /* The card under the pointer comes forward: its edge firms and it lifts off
    the page. It neither moves nor grows, so its edge never slips out from
    under the pointer, and nothing around it dims. Under a drag only the
-   carried card rides above the rest. A card with a closed posting keeps its
-   warning edge. */
+   carried card rides above the rest. A card with a closed posting is drawn
+   as every other card: its badge says so. */
 :where(.app-board:not([data-dragging])) .app-tile:hover {
+  border-color: var(--app-border-strong);
   background-color: var(--app-surface-lift);
   box-shadow: var(--app-shadow-lift);
-}
-
-:where(.app-board:not([data-dragging])) .app-tile:hover:not([data-posting-closed]) {
-  border-color: var(--app-border-strong);
-}
-
-.app-tile[data-posting-closed] {
-  border-color: var(--app-danger);
 }
 
 .app-tile-head {
@@ -3163,7 +3156,7 @@
    wide as a match's edge, on a layer that fades: a ring at an offset stands
    apart from a card's border or a row's dividers and reads as a second edge.
    The layer leaves what lies under it alone (a hover's lift or ground, a
-   travel's shadow, a closed posting's warning edge). A return by the
+   travel's shadow). A return by the
    keyboard is not marked: the focus ring of the link it lands on says as
    much (patterns/Cover). */
 .app-tile:has(a[data-returned])::after,

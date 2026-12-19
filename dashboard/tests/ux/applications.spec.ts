@@ -2742,6 +2742,62 @@ test("the Board's lanes are open: a card is the only box, it comes forward under
   await expect.poll(() => seen(menu), "open, it stays").toBe("1");
 });
 
+for (const theme of ["light", "dark"] as const) {
+  test(`a card whose posting closed is drawn as an open card in its column, at rest, under the pointer and in focus, and says so with its badge (${theme})`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "mobile", "Where nothing hovers there is no pointer state to compare.");
+    const pair = (id: number, stage: ApplicationCard["stage"], ended: ApplicationCard["ended_at_stage"]) => [
+      applicationCardFixture({ job_id: id, pursuit_id: id, stage, ended_at_stage: ended, title: `Open role ${id}`, company: "stripe" }),
+      applicationCardFixture({
+        job_id: id + 1, pursuit_id: id + 1, stage, ended_at_stage: ended, title: `Closed role ${id + 1}`, company: "apple",
+        posting_status: "closed",
+      }),
+    ];
+    await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
+    await installPipeline(page, [...pair(400, "offer", null), ...pair(500, "rejected", "offer")]);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/pipeline/board");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+
+    /** What draws a card's frame, once any fade has landed. */
+    const frame = (tile: Locator) => tile.evaluate(async (el) => {
+      await Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => {})));
+      const style = getComputedStyle(el);
+      return {
+        border: ["top", "right", "bottom", "left"].map((side) =>
+          ["width", "style", "color"].map((part) => style.getPropertyValue(`border-${side}-${part}`)).join(" ")),
+        outline: `${style.outlineWidth} ${style.outlineStyle} ${style.outlineColor}`,
+        shadow: style.boxShadow,
+      };
+    });
+    const closedBadge = msg("applications-card-posting-closed");
+    for (const [name, open, closed] of [
+      [msg("taxonomy-stage-offer"), "Open role 400", "Closed role 401"],
+      [msg("applications-column-closed"), "Open role 500", "Closed role 501"],
+    ]) {
+      const lane = column(page, name);
+      const tileOf = (title: string) => lane.locator(".app-tile").filter({ hasText: title });
+      await expect(tileOf(closed).getByText(closedBadge), `${name}: the closed card says so`).toBeVisible();
+      await expect(tileOf(open).getByText(closedBadge), `${name}: the open card does not`).toHaveCount(0);
+
+      await page.mouse.move(0, 0);
+      const rest = await frame(tileOf(open));
+      expect(await frame(tileOf(closed)), `${name}: the same frame at rest`).toEqual(rest);
+
+      await tileOf(open).hover();
+      const forward = await frame(tileOf(open));
+      expect(forward.border, `${name}: the open card's edge firms under the pointer`).not.toEqual(rest.border);
+      await tileOf(closed).hover();
+      expect(await frame(tileOf(closed)), `${name}: the same frame under the pointer`).toEqual(forward);
+      await page.mouse.move(0, 0);
+
+      await tileOf(open).getByRole("link").focus();
+      const focused = await frame(tileOf(open));
+      await tileOf(closed).getByRole("link").focus();
+      expect(await frame(tileOf(closed)), `${name}: the same frame with its title in focus`).toEqual(focused);
+    }
+  });
+}
+
 test("the pointer on a column's head marks the whole column, so the person sees which column its menu changes; on a card or in the lane under the cards it marks nothing", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === "mobile", "Where nothing hovers the menus always show and no pointer marks a column.");
   await installPipeline(page);
