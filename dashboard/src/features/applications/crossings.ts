@@ -10,7 +10,7 @@
 
 import type { ApplicationDetail, JobDetail } from "../../api";
 import { setViewChoice, viewChoice } from "../../hooks/viewChoices";
-import { DAY } from "./board";
+import { daysSince } from "./board";
 
 export type CrossingKind = "reopened" | "pay";
 
@@ -18,7 +18,7 @@ export interface Crossing {
   kind: CrossingKind;
   /** When the posting changed. */
   at: string;
-  /** Whole days between applying and the change. */
+  /** Calendar days from the day of applying to the day of the change. */
   days: number;
 }
 
@@ -40,7 +40,7 @@ export function latestCrossing(
       : entry.event_type === "changed" && "disclosed_base" in entry.detail ? "pay" : null;
     if (!kind) continue;
     if (!latest || at >= new Date(latest.at).getTime()) {
-      latest = { kind, at: entry.at, days: Math.floor((at - from) / DAY) };
+      latest = { kind, at: entry.at, days: daysSince(applied.at, new Date(entry.at)) };
     }
   }
   return latest;

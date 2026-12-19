@@ -38,10 +38,13 @@ import { endingName } from "./StageLabel";
 import type { CardDragHandlers } from "./useCardDrag";
 import { firstStepWords } from "./stepWords";
 
-/** The card's lead line: the one fact its column asks about. Applied says
- *  when, then a step that is late or close, or that the role has gone
- *  quiet; Interviewing names the round awaiting its outcome, else the next
- *  one; every other moving stage names the next step. Nothing set is
+/** The card's lead: the one fact its column asks about, its subject then
+ *  one line under it. Applied names its next step and its day while that
+ *  step is late or close, as every other column does; otherwise it says
+ *  when the person applied, and that the role has gone quiet once it has.
+ *  The step takes the place of the day applied, so the card never grows a
+ *  third line. Interviewing names the round awaiting its outcome, else the
+ *  next one; every other moving stage names the next step. Nothing set is
  *  nothing said. */
 function leadOf(card: ApplicationCard, now: Date): ReactNode[] {
   const due = stepDue(card);
@@ -50,15 +53,11 @@ function leadOf(card: ApplicationCard, now: Date): ReactNode[] {
     ? <span key="late" className="app-tile-late">{dueText(due, now)}</span>
     : null;
   const stage = boardStage(card.stage);
-  if (stage === "applied") {
+  if (stage === "applied" && !(state && state !== "set" && firstStepWords(card))) {
     const days = daysInStage(card, now);
-    const after = late
-      ?? (due && state === "soon"
-        ? <span key="due">{dueText(due, now)}</span>
-        : isStale(card, now) ? <span key="quiet">{applicationsCardGoneQuiet()}</span> : null);
     return [
       days != null && <span key="main" className="app-tile-lead-main">{applicationsCardApplied({ ago: daysAgo(days) })}</span>,
-      after,
+      isStale(card, now) && <span key="quiet">{applicationsCardGoneQuiet()}</span>,
     ];
   }
   if (stage === "interviewing") {

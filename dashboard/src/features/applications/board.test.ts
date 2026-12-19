@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { STAGES } from "../../copy/vocabulary";
 import { applicationCardFixture as card, stepFixture } from "../../test/fixtures";
-import { COLUMNS, byStage, daysInStage, daysOverdue, daysToSay, dueOf, dueState, isStale, movedCard, needsNextStep, owesNothing, sortColumn, withStep, withoutStep } from "./board";
+import { COLUMNS, byStage, dayOffset, daysInStage, daysOverdue, daysSince, dueOf, dueState, isStale, movedCard, needsNextStep, owesNothing, sortColumn, withStep, withoutStep } from "./board";
 
 /* The board's rules as the spec states them: ten stages in seven columns,
  * one due field that is the sooner of two dates, three due states, a stale
@@ -189,6 +189,13 @@ describe("a column's order", () => {
 });
 
 describe("a quiet card", () => {
+  it("goes quiet on the calendar day its threshold is reached, as the List's Activity column counts it", () => {
+    const now = new Date(2026, 11, 17, 0, 20);
+    // Late on Dec 3: fourteen calendar days back, under fourteen times 24 hours.
+    expect(isStale(card({ stage: "applied", last_activity_at: new Date(2026, 11, 3, 23).toISOString() }), now)).toBe(true);
+    expect(isStale(card({ stage: "applied", last_activity_at: new Date(2026, 11, 4, 0, 10).toISOString() }), now)).toBe(false);
+  });
+
   it("goes stale after its stage's own threshold, and not a day before", () => {
     expect(isStale(card({ stage: "applied", last_activity_at: days(-14) }), NOW)).toBe(true);
     expect(isStale(card({ stage: "applied", last_activity_at: days(-13) }), NOW)).toBe(false);
@@ -224,20 +231,45 @@ describe("a move's paint", () => {
   });
 });
 
-describe("days in stage, as the stage button and the card say them", () => {
-  it("says nothing on the day of the move, which still counts as day 0 for ordering", () => {
-    const moved = card({ stage: "applied", stage_since: hours(-2) });
-    expect(daysToSay(moved, NOW)).toBeNull();
-    expect(daysInStage(moved, NOW)).toBe(0);
+/** The days in 2026 on which the reader's clock changes: 23 or 25 hours
+ *  long. None in a zone with no clock change, where the plain cases are the
+ *  whole test. */
+const clockChanges = Array.from({ length: 365 }, (_, i) => new Date(2026, 0, 1 + i))
+  .filter((day) => new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1).getTime() - day.getTime() !== 86_400_000);
+
+describe("days in stage, as the card and the Pipeline block say them", () => {
+  it("counts the day of the move as 0, from its first minute to its last", () => {
+    const evening = new Date(2026, 11, 18, 23, 50);
+    expect(daysInStage(card({ stage: "applied", stage_since: new Date(2026, 11, 18, 0, 5).toISOString() }), evening)).toBe(0);
   });
 
-  it("counts whole days from the day after the move", () => {
-    expect(daysToSay(card({ stage: "applied", stage_since: days(-1) }), NOW)).toBe(1);
-    expect(daysToSay(card({ stage: "applied", stage_since: hours(-47) }), NOW)).toBe(1);
-    expect(daysToSay(card({ stage: "applied", stage_since: days(-12) }), NOW)).toBe(12);
+  it("counts calendar days in the reader's zone: late yesterday is one day, whatever the hours", () => {
+    const justAfterMidnight = new Date(2026, 11, 19, 1, 42);
+    const lateYesterday = new Date(2026, 11, 18, 20, 44).toISOString();
+    expect(daysInStage(card({ stage: "applied", stage_since: lateYesterday }), justAfterMidnight)).toBe(1);
+    // Just before midnight two days back is two days, though barely 24 hours ago.
+    expect(daysInStage(card({ stage: "applied", stage_since: new Date(2026, 11, 17, 23, 59).toISOString() }), new Date(2026, 11, 19, 0, 1)))
+      .toBe(2);
+    expect(daysInStage(card({ stage: "applied", stage_since: new Date(2026, 11, 7, 9).toISOString() }), justAfterMidnight)).toBe(12);
+  });
+
+  it("counts one day across a night the clock changes, and whole days across a week holding one", () => {
+    for (const change of clockChanges) {
+      const y = change.getFullYear();
+      const m = change.getMonth();
+      const d = change.getDate();
+      const since = new Date(y, m, d, 0, 10).toISOString();
+      expect(daysInStage(card({ stage: "applied", stage_since: since }), new Date(y, m, d + 1, 0, 5)), change.toDateString()).toBe(1);
+      expect(daysInStage(card({ stage: "applied", stage_since: since }), new Date(y, m, d + 7, 0, 5)), change.toDateString()).toBe(7);
+      expect(dayOffset(new Date(y, m, d - 3, 23, 30), new Date(y, m, d + 3, 0, 30))).toBe(-6);
+    }
+  });
+
+  it("never counts below 0 for a move a little ahead of the reader's clock", () => {
+    expect(daysSince(hours(1), NOW)).toBe(0);
   });
 
   it("says nothing when no date says when the stage began", () => {
-    expect(daysToSay(card({ stage: "applied", stage_since: null }), NOW)).toBeNull();
+    expect(daysInStage(card({ stage: "applied", stage_since: null }), NOW)).toBeNull();
   });
 });

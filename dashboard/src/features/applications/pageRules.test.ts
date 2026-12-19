@@ -215,6 +215,14 @@ describe("a crossing", () => {
     expect(latestCrossing(pay, reached)).toMatchObject({ kind: "pay", days: 8 });
   });
 
+  it("counts calendar days from the day of applying: a repost the next morning is a day after, not the same day", () => {
+    const evening = [{ stage: "applied" as const, at: new Date(2026, 10, 2, 20, 30).toISOString() }];
+    const nextMorning = new Date(2026, 10, 3, 9).toISOString();
+    const laterThatNight = new Date(2026, 10, 2, 23, 50).toISOString();
+    expect(latestCrossing([{ event_type: "reopened", detail: {}, at: nextMorning }], evening)).toMatchObject({ days: 1 });
+    expect(latestCrossing([{ event_type: "reopened", detail: {}, at: laterThatNight }], evening)).toMatchObject({ days: 0 });
+  });
+
   it("does not exist before the person applied", () => {
     expect(latestCrossing([{ event_type: "reopened", detail: {}, at: days(-1) }], [])).toBeNull();
   });

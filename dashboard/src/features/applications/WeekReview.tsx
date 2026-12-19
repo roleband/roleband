@@ -29,15 +29,17 @@ import { AsyncBoundary, CompanyIcon, Content } from "../../ui";
 import { ResourceLoadState } from "../../ui/ResourceLoadState";
 import { PipelineEmpty } from "./PipelineEmpty";
 import { useRoleLink } from "./roleLink";
+import { daysSince } from "./board";
+import { recordMoment } from "./recordDays";
 import { stepWords } from "./stepWords";
 
 /* This week: the weekly review. What moved in the last seven days, what is
  * being worked on and did not move, and what is due in the next seven, read
  * from the record Insights' funnel counts (decision 0054), so a week's moves
  * into a stage are the funnel's Reached over the same days. It reports the
- * person's own record and judges nothing. */
-
-const DAY = 86_400_000;
+ * person's own record and judges nothing. The moves keep the server's order,
+ * newest first, and each says its day and clock time, as every history does,
+ * so moves of one role on one day read in the order they were made. */
 
 /** The reviewed week, as local days: six days back and today. */
 export function weekOf(now: Date): { start: Date; end: Date } {
@@ -114,7 +116,7 @@ function Week({ week, stages, now }: { week: ApplicationWeek; stages: ReadonlyMa
                   </span>
                   <RoleName role={m} stageNow={stageOf(m.job_id)} />
                 </div>
-                <span className="app-week-when">{formatDate(m.at, "weekday")}</span>
+                <time className="app-week-when" dateTime={m.at}>{recordMoment(m.at, now)}</time>
               </li>
             ))}
           </ul>
@@ -133,7 +135,7 @@ function Week({ week, stages, now }: { week: ApplicationWeek; stages: ReadonlyMa
                   <span className="app-week-name">
                     {applicationsWeekStillSince({
                       stage: stage(s.stage),
-                      days: Math.max(0, Math.floor((now.getTime() - new Date(s.since).getTime()) / DAY)),
+                      days: daysSince(s.since, now),
                     })}
                   </span>
                   <RoleName role={s} stageNow={s.stage} />

@@ -1761,12 +1761,28 @@ The Pipeline's This week view (`features/applications/WeekReview.tsx`,
 six days before today and today. What moved lists every move of the week,
 newest first, under one count per stage of the roles that entered it (the
 funnel's Reached over those days), and says which moves an assistant made.
+Each move says its day and clock time (`recordMoment`, the year only when it
+is not this one) in a column that never wraps, so moves of one role on one day
+read in the order they were made.
 What did not move lists the roles past Considering, not ended, whose stage
 did not change in the week, longest waiting first. What is due lists the open
 dated steps due by a week from tomorrow, overdue ones first as Overdue, and
 the rounds coming before then. Each row opens its role over the view, as the
 other views do, so Back names This week. The view has no filters, so it keeps
 no filter memory.
+
+Every day word and day count on the Pipeline that says how long ago something
+happened or when something is due counts the reader's calendar days, not
+elapsed hours (`daysSince` and `dayOffset` in
+`features/applications/board.ts`): just after midnight, a role moved late the
+evening before was moved yesterday and has been one day in its stage, on its
+card, on its page and in Considering's Saved column, and a clock change does
+not add or lose a day. When a card goes quiet counts the same days. An offer's
+expiry is the one count of time left to an instant, so it counts the whole
+days to that instant (`deadlineLeft` in `offerView.ts`). An Applied card says
+when the person applied until a step is late or due within two days; then it
+names that step, as every other column's card does, in place of the day
+applied, with how late it is, or its day when it is due soon.
 
 Every Insights figure counts a role listed in several places once
 (`db/queries/jobs.insights_role_conds`), a place filter takes it when any of
@@ -1921,7 +1937,7 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | Filter register type grammar, and no boxes in it | `design/filter-grammar.test.ts` |
 | Every tab wears `PageHeader`; the Pipeline's is off screen, and Top picks' only in its onboarding; the Radar and Top picks start their title, toolbar and list on one line | `patterns/page-header.test.ts`, `page-header.spec.ts`, `top-picks.spec.ts` |
 | The Pipeline's star opens Considering and is chosen with the view on screen; elsewhere its views drop out of it on a resting pointer and push the rail down | `shell/NavRail.test.tsx`, `pipeline-rail.spec.ts` |
-| Insights' Pipeline tab lists every stage, one no application reached at zero, and an empty pipeline leads to the Radar; This week lists what moved, waited and is due, each row opening its role over the view | `FunnelPanel.test.tsx`, `WeekReview.test.tsx`, `pipeline-review.spec.ts` |
+| Insights' Pipeline tab lists every stage, one no application reached at zero, and an empty pipeline leads to the Radar; This week lists what moved, waited and is due, each row opening its role over the view, and each move says its day and time, newest first; day words count calendar days; an Applied card names its late or close step | `FunnelPanel.test.tsx`, `WeekReview.test.tsx`, `board.test.ts`, `ApplicationTile.test.tsx`, `PipelineSection.test.tsx`, `pipeline-review.spec.ts`, `applications.spec.ts` |
 | Rail boundary named once | `patterns/rail-shell.test.ts` |
 | Sticky offsets derived, container queries kept | `features/companies/register.test.ts`, `features/opportunities/board-shell.test.ts` |
 | Register screens match the rest | `material-parity.spec.ts` |

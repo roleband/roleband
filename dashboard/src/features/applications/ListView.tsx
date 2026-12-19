@@ -47,7 +47,7 @@ import { PRIORITY_LABEL, priorityOf } from "./priority";
 import { PriorityMark } from "./PriorityMark";
 import { NoMatches, PipelineEmpty } from "./PipelineEmpty";
 import { useRoleLink } from "./roleLink";
-import { dueOf } from "./board";
+import { daysInStage, daysSince, dueOf } from "./board";
 import { DueBadge } from "./DueBadge";
 import { VIEW_FILTERS, isFiltering, matches, quickCounts } from "./filters";
 import {
@@ -156,12 +156,8 @@ function Row({ row, now, columns, actions, match }: {
   const band = placedBand(job);
   const mark = cardNoticeKind(card);
   // In Considering the stage began when the role was saved.
-  const savedFor = card.stage_since
-    ? Math.max(0, Math.floor((now.getTime() - new Date(card.stage_since).getTime()) / 86_400_000))
-    : null;
-  const quietFor = card.last_activity_at
-    ? Math.floor((now.getTime() - new Date(card.last_activity_at).getTime()) / 86_400_000)
-    : null;
+  const savedFor = daysInStage(card, now);
+  const quietFor = card.last_activity_at ? daysSince(card.last_activity_at, now) : null;
 
   const cells: Record<ListColumn, () => ReactNode> = {
     role: () => (
