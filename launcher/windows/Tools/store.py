@@ -101,6 +101,10 @@ def check(package: Path, identity: dict) -> list[str]:
     version = stated.get("Version", "").split(".")
     if len(version) != 4 or version[3] != "0":
         problems.append(f"Version {stated.get('Version')} must end in .0: the Store keeps the fourth part")
+    # Microsoft's package requirements: a Store version's first part cannot be 0 (decision 0049).
+    if version[0].isdigit() and int(version[0]) == 0:
+        problems.append(f"Version {stated.get('Version')} starts with 0, which the Store does not accept: "
+                        "release 1.0.0 or later first")
     if stated.get("ProcessorArchitecture") != "x64":
         problems.append("The package is not the x64 build")
     if properties.find(f"{VIRTUALIZATION}FileSystemWriteVirtualization") is not None:

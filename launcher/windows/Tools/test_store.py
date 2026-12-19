@@ -107,7 +107,7 @@ def package(directory: Path, manifest: str) -> Path:
     return path
 
 
-def store_manifest(identity=PARTNER_CENTER, version="0.4.1.0") -> str:
+def store_manifest(identity=PARTNER_CENTER, version="1.0.0.0") -> str:
     """A Store package's manifest, rewritten from the template here; `test_command_package` runs `check` on the one
     Package.ps1 itself writes."""
     text = (WINDOWS / "AppxManifest.xml").read_text(encoding="utf-8")
@@ -148,8 +148,18 @@ class PackageCheckTests(unittest.TestCase):
                           "PublisherDisplayName is Someone, not RoleBand Fixture from Partner Center"], problems)
 
     def test_a_revision_other_than_zero_is_refused(self):
-        problems = check(package(self.root, store_manifest(version="0.4.1.3")), PARTNER_CENTER)
-        self.assertEqual(["Version 0.4.1.3 must end in .0: the Store keeps the fourth part"], problems)
+        problems = check(package(self.root, store_manifest(version="1.0.0.3")), PARTNER_CENTER)
+        self.assertEqual(["Version 1.0.0.3 must end in .0: the Store keeps the fourth part"], problems)
+
+    def test_a_version_before_1_0_0_is_refused(self):
+        for version in ("0.4.1.0", "0.0.1.0", "00.9.0.0"):
+            with self.subTest(version=version):
+                self.assertEqual([f"Version {version} starts with 0, which the Store does not accept: "
+                                  "release 1.0.0 or later first"],
+                                 check(package(self.root, store_manifest(version=version)), PARTNER_CENTER))
+        for version in ("1.0.0.0", "10.2.3.0"):
+            with self.subTest(version=version):
+                self.assertEqual([], check(package(self.root, store_manifest(version=version)), PARTNER_CENTER))
 
     def test_the_github_copy_s_kept_folder_and_capability_are_refused(self):
         kept = (WINDOWS / "AppxManifest.xml").read_text(encoding="utf-8")

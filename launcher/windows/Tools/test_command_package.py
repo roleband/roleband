@@ -53,7 +53,7 @@ class CommandManifestTests(unittest.TestCase):
                 "package_name": "RoleBand.RoleBand", "publisher": "CN=RoleBand Manifest Fixture",
             }), encoding="utf-8")
         else:
-            marker = {"format": 1, "channel": "store", "version": "0.4.1", "store_test": False, "dirty_paths": []}
+            marker = {"format": 1, "channel": "store", "version": "1.0.0", "store_test": False, "dirty_paths": []}
             name = "build.json"
             (resources / "store-identity.json").write_text(json.dumps(PARTNER_CENTER), encoding="utf-8")
         (resources / name).write_text(json.dumps(marker), encoding="utf-8")
@@ -100,7 +100,7 @@ class CommandManifestTests(unittest.TestCase):
         namespace = self.NAMESPACE
         store = self.manifest("store")
         identity = store.find("m:Identity", namespace)
-        self.assertEqual((PARTNER_CENTER["package_name"], PARTNER_CENTER["publisher"], "0.4.1.0", "x64"),
+        self.assertEqual((PARTNER_CENTER["package_name"], PARTNER_CENTER["publisher"], "1.0.0.0", "x64"),
                          (identity.get("Name"), identity.get("Publisher"), identity.get("Version"),
                           identity.get("ProcessorArchitecture")))
         self.assertEqual((PARTNER_CENTER["display_name"], PARTNER_CENTER["publisher_display_name"]),
@@ -120,7 +120,7 @@ class CommandManifestTests(unittest.TestCase):
 
     def test_a_store_bundle_without_partner_center_s_identity_is_refused(self):
         resources = self.bundle / "Resources"
-        (resources / "build.json").write_text(json.dumps({"format": 1, "channel": "store", "version": "0.4.1",
+        (resources / "build.json").write_text(json.dumps({"format": 1, "channel": "store", "version": "1.0.0",
                                                           "dirty_paths": []}), encoding="utf-8")
         for identity, reason in ((None, "needs the identity Partner Center names"),
                                  ({**PARTNER_CENTER, "publisher": None}, "needs the identity Partner Center names"),
