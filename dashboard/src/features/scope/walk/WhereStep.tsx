@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button } from "../../../ui/Button";
 import { CardRow } from "../../../ui/Card";
+import { Icon } from "../../../ui/Icon";
+import { PickLayer, PickList, pickListField } from "../../../ui/PickList";
 import { SearchField } from "../../../ui/SearchField";
 import { Segmented } from "../../../ui/Segmented";
 import { api, type PlaceResult, type ScopeLocation, type UnionResult } from "../../../api";
@@ -16,11 +18,9 @@ import { unscannedPlaces } from "./walkProgress";
 import {
   profileProgressRailCountNow,
   profileScopeSectionRemove,
-  profileWhereStepAdd,
-  profileWhereStepAdd2,
+  profileWhereStepAdded,
   profileWhereStepAddAnotherPlace,
   profileWhereStepAddAnotherPlace2,
-  profileWhereStepAddBack,
   profileWhereStepAllMemberCountries,
   profileWhereStepAndMore,
   profileWhereStepAnyCountryAnyCity,
@@ -51,11 +51,18 @@ import { placeName } from "../../../copy/vocab";
 const CHOOSER_FILTER_AT = 12;
 /** How long typing pauses before the place search is asked. */
 const PLACE_SEARCH_DELAY_MS = 150;
+/** How many places the search is asked for: more than the layer shows, so
+    a place further down is reached by scrolling rather than lost. */
+const PLACE_RESULTS = 30;
 
 type Found = { query: string; places: PlaceResult[]; unions: UnionResult[] };
 /** A search row: the place, where it is in words, and the other name it was
     found by ("Bangalore" for Bengaluru). */
 type Row = { node: ScopeLocation; context: string; alias: string | null };
+/** A row of the list as it is drawn: its key, its two sides, its name for a
+    screen reader, why it cannot be chosen (if it cannot), and what choosing
+    it does. */
+type Offer = { key: string; name: ReactNode; detail: string; added: boolean; choose: () => void };
 
 /* Step 3: where, as a base and a reach. The user names a place and says how
    far they would go; each base is one register row — the place, the reach it
@@ -89,6 +96,14 @@ export function WhereStep() {
   const { catalog, selectedLocations, selectedExcepted, replacePlaces, learnPlaces, refreshing, refreshInventory } = useScopeDraft();
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<Found | null>(null);
+  // The highlight follows a row's key, not its place, so results that arrive
+  // late keep it on the row the arrows reached; none is the first row.
+  const [cursor, setCursor] = useState<string | null>(null);
+  // Escape or a press outside put the layer away; typing brings it back.
+  const [shut, setShut] = useState(false);
+  const [field, setField] = useState<HTMLElement | null>(null);
+  const fieldRef = useCallback((input: HTMLInputElement | null) => setField(input?.parentElement ?? null), []);
+  const listId = useId();
   const [choosing, setChoosing] = useState<string | null>(null);
   const [inside, setInside] = useState("");
   const chooserRef = useRef<HTMLElement>(null);
@@ -108,7 +123,7 @@ export function WhereStep() {
     if (needle.length < 2) return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      api.searchPlaces(needle, 10, controller.signal)
+      api.searchPlaces(needle, PLACE_RESULTS, controller.signal)
         .then((result) => setFound({ query: needle, places: result.places, unions: result.unions }))
         .catch(() => {});
     }, PLACE_SEARCH_DELAY_MS);
@@ -154,7 +169,7 @@ export function WhereStep() {
     ...listed,
     ...remoteRows.map((row) => row.node).filter((node) => !catalogTree.bySlug.has(node.slug)),
   ];
-  const localRows: Row[] = findPlaces(listed, query).map((node) => ({ node, context: "", alias: null }));
+  const localRows: Row[] = findPlaces(listed, query, PLACE_RESULTS).map((node) => ({ node, context: "", alias: null }));
   const rows: Row[] = remote
     ? [...remoteRows, ...localRows.filter((row) => !remoteRows.some((r) => r.node.slug === row.node.slug))]
     : localRows;
@@ -228,85 +243,91 @@ export function WhereStep() {
     </Button>
   );
 
-  const placeRow = ({ node: place, context, alias }: Row) => {
+  /* After a pick the field clears and keeps the focus for the next place. */
+  const picked = () => {
+    setQuery("");
+    setCursor(null);
+  };
+
+  const placeOffer = ({ node: place, context, alias }: Row): Offer => {
     // Under anywhere every place is covered, and picking one means "this
     // instead": it replaces anywhere rather than narrowing one region of it.
     const covering = anywhere ? null : coveredBy(locations, selectedLocations, place.slug);
     const where = context || lineage(place.slug);
-    // Namesakes ("Portland") are told apart by where they are.
-    const name = place.kind === "city" && where ? `${placeName(place)}, ${where}` : placeName(place);
-    const detail = covering
-      ? [
-        place.kind === "city" ? where.split(",")[0] : "",
-        profileWhereStepInChooseToNarrowTo({ choice: (covering.slug === place.slug) ? "yes" : "no", display: (covering.slug === place.slug) ? "" : String(placeProse(placeName(covering))) }),
-      ].filter(Boolean).join(" · ")
-      : [alias ? `“${alias}”` : "", where].filter(Boolean).join(" · ");
-    const added = covering?.slug === place.slug;
     // A place excepted inside a base comes back by being named again.
     if (selectedExcepted.has(place.slug)) {
-      return (
-        <li key={place.slug}>
-          <Button
-            variant="ghost"
-            className="walk-place"
-            aria-label={profileWhereStepAddBack({ name: String(name) })}
-            onClick={() => {
-              replacePlaces([...selectedLocations], [...selectedExcepted].filter((slug) => slug !== place.slug));
-              setQuery("");
-            }}
-          >
-            <span className="walk-place-name">{placeName(place)}</span>
-            <span className="walk-place-lineage">{[where, profileWhereStepExceptedAddItBack()].filter(Boolean).join(" · ")}</span>
-          </Button>
-        </li>
-      );
+      return {
+        key: place.slug,
+        name: placeName(place),
+        detail: [where, profileWhereStepExceptedAddItBack()].filter(Boolean).join(" · "),
+        added: false,
+        choose: () => {
+          replacePlaces([...selectedLocations], [...selectedExcepted].filter((slug) => slug !== place.slug));
+          picked();
+        },
+      };
     }
-    return (
-      <li key={place.slug}>
-        <Button
-          variant="ghost"
-          className="walk-place"
-          disabled={added}
-          aria-label={profileWhereStepAdd({ choice: (covering && !added) ? "yes" : "no", display: (covering && !added) ? String(placeProse(placeName(covering))) : "", name: (covering && !added) ? String(placeProse(name)) : "", name2: (covering && !added) ? "" : String(name) })}
-          onClick={() => {
-            if (!catalogTree.bySlug.has(place.slug)) learnPlaces([place]);
-            // A place a base already covers narrows that base to it: the
-            // person picked it, so it becomes the answer.
-            replaceLocations(anywhere ? withBase(locations, new Set(), place.slug)
-              : covering ? withReach(locations, selectedLocations, covering.slug, place.slug)
-              : withBase(locations, selectedLocations, place.slug));
-            setQuery("");
-          }}
-        >
-          <span className="walk-place-name">{placeName(place)} <NewMark on={Boolean(place.new)} /></span>
-          <span className="walk-place-lineage">{detail}</span>
-        </Button>
-      </li>
-    );
+    const added = covering?.slug === place.slug;
+    const narrows = covering != null && !added;
+    const detail = narrows
+      ? [
+        place.kind === "city" ? where.split(",")[0] : "",
+        profileWhereStepInChooseToNarrowTo({ display: String(placeProse(placeName(covering))) }),
+      ].filter(Boolean).join(" · ")
+      : [alias ? `“${alias}”` : "", where].filter(Boolean).join(" · ");
+    return {
+      key: place.slug,
+      name: <>{placeName(place)} <NewMark on={Boolean(place.new)} /></>,
+      detail,
+      added,
+      choose: () => {
+        if (!catalogTree.bySlug.has(place.slug)) learnPlaces([place]);
+        // A place a base already covers narrows that base to it: the
+        // person picked it, so it becomes the answer.
+        replaceLocations(anywhere ? withBase(locations, new Set(), place.slug)
+          : covering ? withReach(locations, selectedLocations, covering.slug, place.slug)
+          : withBase(locations, selectedLocations, place.slug));
+        picked();
+      },
+    };
   };
 
-  const unionRow = (union: UnionResult) => {
+  const unionOffer = (union: UnionResult): Offer => {
     const members = union.members.filter((slug) => catalogTree.bySlug.has(slug));
     const covered = !anywhere && members.every((slug) => coveredBy(locations, selectedLocations, slug));
-    return (
-      <li key={union.slug}>
-        <Button
-          variant="ghost"
-          className="walk-place"
-          disabled={covered}
-          aria-label={profileWhereStepAdd2({ display: String(union.display) })}
-          onClick={() => {
-            let next = anywhere ? new Set<string>() : new Set(selectedLocations);
-            for (const slug of members) next = new Set(withBase(locations, next, slug));
-            replaceLocations([...next]);
-            setQuery("");
-          }}
-        >
-          <span className="walk-place-name">{union.display}</span>
-          <span className="walk-place-lineage">{profileWhereStepAllMemberCountries({ choice: (covered) ? "yes" : "no", length: (covered) ? "" : members.length })}</span>
-        </Button>
-      </li>
-    );
+    return {
+      // A union is keyed apart from the places, whose slugs it may share.
+      key: `union:${union.slug}`,
+      name: union.display,
+      detail: profileWhereStepAllMemberCountries({ length: members.length }),
+      added: covered,
+      choose: () => {
+        let next = anywhere ? new Set<string>() : new Set(selectedLocations);
+        for (const slug of members) next = new Set(withBase(locations, next, slug));
+        replaceLocations([...next]);
+        picked();
+      },
+    };
+  };
+
+  // Countries and regions, then a union, then any town.
+  const offers: Offer[] = [
+    ...rows.filter((row) => row.node.kind !== "city").map(placeOffer),
+    ...unions.map(unionOffer),
+    ...rows.filter((row) => row.node.kind === "city").map(placeOffer),
+  ];
+  const at = Math.max(0, offers.findIndex((offer) => offer.key === cursor));
+  const searching = query.trim() !== "";
+  const pickList = {
+    id: listId,
+    items: offers,
+    keyOf: (offer: Offer) => offer.key,
+    active: at,
+    onActive: (index: number) => setCursor(offers[index]?.key ?? null),
+    onPick: (offer: Offer) => offer.choose(),
+    reasonOf: (offer: Offer) => offer.added ? <><Icon name="check" size={12} />{profileWhereStepAdded()}</> : null,
+    open: searching && !shut,
+    onOpen: () => setShut(false),
   };
 
   return (
@@ -315,23 +336,35 @@ export function WhereStep() {
         <div className="walk-add-row">
           <div className="walk-add-base">
             <SearchField
+              ref={fieldRef}
               size={bases.length === 0 ? "lg" : "md"}
               label={profileWhereStepAddAnotherPlace({ choice: (bases.length === 0) ? "v1" : (anywhere) ? "v2" : "v3" })}
               placeholder={profileWhereStepAddAnotherPlace2({ choice: (bases.length === 0) ? "v1" : (anywhere) ? "v2" : "v3" })}
               value={query}
-              onChange={setQuery}
+              onChange={(next) => {
+                setQuery(next);
+                setCursor(null);
+                setShut(false);
+              }}
+              autoComplete="off"
+              {...pickListField(pickList)}
             />
-            {query.trim() && (
-              <ul className="walk-places" aria-label={profileWhereStepPlaces()}>
-                {rows.filter((row) => row.node.kind !== "city").map(placeRow)}
-                {/* A union after the countries and regions, before any town. */}
-                {unions.map(unionRow)}
-                {rows.filter((row) => row.node.kind === "city").map(placeRow)}
-                {rows.length === 0 && unions.length === 0 && (
-                  <li className="walk-empty"><Msg of={profileWhereStepNothingCalledTryACity} elems={{ query: query.trim() }} /></li>
-                )}
-              </ul>
-            )}
+            <PickLayer open={searching && !shut} onClose={() => setShut(true)} field={field} label={profileWhereStepPlaces()}>
+              {offers.length === 0 ? (
+                <p className="ui-picklist-none" role="status">
+                  <Msg of={profileWhereStepNothingCalledTryACity} elems={{ query: query.trim() }} />
+                </p>
+              ) : (
+                <PickList {...pickList} label={profileWhereStepPlaces()}>
+                  {(offer) => (
+                    <>
+                      <span className="walk-place-name">{offer.name}</span>
+                      {!offer.added && <>{" "}<span className="walk-place-lineage">{offer.detail}</span></>}
+                    </>
+                  )}
+                </PickList>
+              )}
+            </PickLayer>
           </div>
           {!anywhere && goAnywhere}
         </div>

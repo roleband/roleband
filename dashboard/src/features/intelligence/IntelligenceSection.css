@@ -1321,8 +1321,7 @@
 }
 
 
-.intel-scope-places,
-.intel-scope-found {
+.intel-scope-places {
   display: flex;
   flex-wrap: wrap;
   gap: var(--app-space-2);
@@ -1339,6 +1338,16 @@
   border: 1px solid var(--app-border-control);
   border-radius: var(--app-radius-sm);
   font-size: var(--app-type-body);
+}
+
+/* A place the search offers, in the layer under the field: one line, a long
+   name ending in an ellipsis inside its row. */
+.intel-scope-found-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--app-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .intel-scope-counts {

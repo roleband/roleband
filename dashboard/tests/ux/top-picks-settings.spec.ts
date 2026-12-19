@@ -292,10 +292,10 @@ for (const theme of ["light", "dark"] as const) {
     const dialog = await openEditor(page);
     // Every family of one kind on show, and a place search with its results.
     await dialog.getByRole("button", { name: msg("ai-top-picks-scope-kind-more", { kind: msg("vocab-track-management") }) }).click();
-    await dialog.getByRole("searchbox", { name: msg("ai-top-picks-scope-place-search") }).fill("United");
-    await expect(dialog.getByRole("button", { name: "United States" })).toBeVisible();
-    await expect.poll(() => dialog.evaluate((el) => el.getAnimations({ subtree: true }).every((one) => one.playState === "finished"))).toBe(true);
-    const inDialog = (await new AxeBuilder({ page }).include("[role='dialog']").analyze()).violations
+    await dialog.getByRole("combobox", { name: msg("ai-top-picks-scope-place-search") }).fill("United");
+    await expect(page.getByRole("option", { name: "United States" })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.getAnimations().every((one) => one.playState === "finished"))).toBe(true);
+    const inDialog = (await new AxeBuilder({ page }).include("[role='dialog']").include(".ui-picklist-layer").analyze()).violations
       .filter((v) => v.impact === "serious" || v.impact === "critical")
       .map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join("; ")}`);
     expect(inDialog).toEqual([]);
@@ -380,8 +380,8 @@ test("a scope wider than the Radar is counted before Save, saved with one write,
   await expect(save).toBeDisabled();
 
   await dialog.getByRole("checkbox", { name: msg("taxonomy-band-senior") }).check();
-  await dialog.getByRole("searchbox", { name: msg("ai-top-picks-scope-place-search") }).fill(msg("taxonomy-place-new-york").slice(0, 3));
-  await dialog.getByRole("button", { name: msg("taxonomy-place-new-york") }).click();
+  await dialog.getByRole("combobox", { name: msg("ai-top-picks-scope-place-search") }).fill(msg("taxonomy-place-new-york").slice(0, 3));
+  await page.getByRole("option", { name: msg("taxonomy-place-new-york") }).click();
   await expect(dialog.getByText(msg("ai-top-picks-scope-counts", { count: 7, change: 3, direction: "more" }))).toBeVisible();
   expect(changes.every((change) => change.dry_run)).toBe(true);
   expect(changes.at(-1)).toEqual({ if_revision: 1, dry_run: true, add_levels: ["senior"], add_places: ["new_york"] });
@@ -415,6 +415,56 @@ test("a filter left empty blocks Save with its reason, and nothing is sent", asy
   await dialog.getByRole("button", { name: msg("ai-aim-line-cancel") }).click();
   await expect(dialog).toHaveCount(0);
   await expect(picksCard(page).getByRole("group", { name: msg("ai-top-picks-card-scope") })).toContainText(msg("taxonomy-place-silicon-valley"));
+});
+
+test("the place search opens its matches over the window, which keeps its size and place, and Escape closes only them", async ({ page, isMobile }) => {
+  test.skip(isMobile, "Settings is a desktop screen");
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await openScope(page);
+  const dialog = await openEditor(page);
+  const search = dialog.getByRole("combobox", { name: msg("ai-top-picks-scope-place-search") });
+  await expect(search).toHaveAttribute("placeholder", msg("ai-top-picks-scope-place-search"));
+  // One frame, the field's own: the input inside it draws none.
+  expect(await search.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe("0px");
+  await search.scrollIntoViewIfNeeded();
+  const settled = () => page.evaluate(() => document.getAnimations().every((one) => one.playState === "finished"));
+  await expect.poll(settled).toBe(true);
+  const before = (await dialog.boundingBox())!;
+  const same = async () => {
+    const now = (await dialog.boundingBox())!;
+    expect(Math.abs(now.y - before.y)).toBeLessThan(1);
+    expect(Math.abs(now.height - before.height)).toBeLessThan(1);
+  };
+
+  await search.click();
+  await search.pressSequentially("Unit");
+  const matches = page.getByRole("listbox", { name: msg("ai-top-picks-card-scope-places") });
+  await expect(matches.getByRole("option")).toHaveCount(2);
+  await expect.poll(settled).toBe(true);
+  await same();
+  // The layer opens under the field (the search's own frame), as wide as it.
+  const field = (await search.locator("xpath=..").boundingBox())!;
+  const layer = (await page.locator(".ui-picklist-layer").boundingBox())!;
+  expect(layer.y).toBeGreaterThanOrEqual(field.y + field.height - 1);
+  expect(Math.abs(layer.x - field.x), "the layer starts at the field's left edge").toBeLessThan(1);
+  expect(Math.abs(layer.width - field.width), "the layer is as wide as the field").toBeLessThan(1);
+
+  await search.fill("Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogochzzzzzzzz");
+  await expect(page.getByText(msg("ai-top-picks-scope-place-none"))).toBeVisible();
+  await same();
+
+  await search.fill("Unit");
+  await expect(matches).toBeVisible();
+  await search.press("Escape");
+  await expect(matches).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("Unit");
+  await search.press("ArrowDown");
+  await search.press("Enter");
+  await expect(dialog.getByRole("button", { name: msg("ai-top-picks-scope-place-remove", { place: "United Kingdom" }) })).toBeVisible();
+  await expect(search).toHaveValue("");
+  await expect(search).toBeFocused();
 });
 
 test("the scope dialog fits a 1440 window with every kind open, and scrolls inside itself", async ({ page, isMobile }) => {

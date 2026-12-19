@@ -1,5 +1,6 @@
 import { useLayoutEffect } from "react";
 import "./setupZoom.css";
+import { ZOOM_CHANGE } from "../../ui/Popover";
 
 /* First-run setup, magnified on a large window (docs/ui.md, "First-run setup
    magnification"). The whole page is drawn larger by one factor, CSS `zoom` on
@@ -109,7 +110,7 @@ function pageZoom(): number {
 /** Fired on the window when setup's zoom changes. A late font can change it
     with no resize, and a canvas that sizes its backing store by the zoom
     listens for it. */
-export const SETUP_ZOOM_CHANGE = "setupzoomchange";
+export const SETUP_ZOOM_CHANGE = ZOOM_CHANGE;
 
 /** Magnifies first-run setup while `active`, following the window's size. */
 export function useSetupZoom(active: boolean): void {

@@ -82,9 +82,19 @@ const renderPanel = (entry: string | { pathname: string; state: unknown } = "/st
 
 const calculator = () => screen.getByTestId("traj-offer");
 /** The first question, once the company list has loaded into it. */
+/** A company's row: its name, then its ticker when it has one. */
+const named = (company: string) => new RegExp(`^${company}( [A-Z]+)?$`);
 const ready = async (company = "Amazon") => {
   await screen.findByTestId("traj-offer-question");
-  await screen.findByRole("option", { name: company });
+  await screen.findAllByRole("option", { name: named(company) });
+};
+const another = `${msg("insights-offer-another-company")} ${msg("insights-offer-not-listed")}`;
+const search = () => within(calculator()).getByRole("combobox", { name: msg("insights-offer-company-search") });
+const companies = () => within(calculator()).getByRole("listbox", { name: msg("insights-offer-companies") });
+/** Finds a company by its name and chooses it from the one row left. */
+const choose = (company: string) => {
+  fireEvent.change(search(), { target: { value: company } });
+  fireEvent.click(within(companies()).getByRole("option", { name: named(company) }));
 };
 const question = () => screen.getByTestId("traj-offer-question");
 const step = () => question().getAttribute("data-step");
@@ -139,12 +149,10 @@ describe("OfferCalculator", () => {
     expect(within(calculator()).getByText(msg("insights-offer-kept"))).toBeInTheDocument();
     expect(step()).toBe("company");
 
-    // Next with nothing picked says what the question needs and stays.
-    next();
-    expect(within(calculator()).getByRole("alert")).toHaveTextContent(msg("insights-offer-need", { what: "company" }));
-    expect(step()).toBe("company");
+    // Next waits for a company.
+    expect(within(calculator()).getByRole("button", { name: msg("insights-offer-next") })).toBeDisabled();
 
-    press("Amazon");
+    choose("Amazon");
     next();
     expect(step()).toBe("base");
     type(msg("insights-offer-q-base"), "200000");
@@ -195,7 +203,7 @@ describe("OfferCalculator", () => {
   it("assumes an even schedule where the company states none, and says so on its chip", async () => {
     renderPanel();
     await ready();
-    fireEvent.change(within(calculator()).getByRole("combobox", { name: msg("insights-offer-all-companies") }), { target: { value: "anthropic" } });
+    choose("Anthropic");
     next();
     type(msg("insights-offer-q-base"), "150000");
     next();
@@ -221,7 +229,7 @@ describe("OfferCalculator", () => {
   it("asks only base, stock and sign-on where each person picks their own cash and stock split", async () => {
     renderPanel();
     await ready();
-    fireEvent.change(within(calculator()).getByRole("combobox", { name: msg("insights-offer-all-companies") }), { target: { value: "netflix" } });
+    choose("Netflix");
     next();
     type(msg("insights-offer-q-base"), "300000");
     next();
@@ -402,7 +410,7 @@ describe("OfferCalculator", () => {
     const privateTable = () => screen.getByTestId("traj-private");
     expect(within(privateTable()).queryByText(msg("insights-offer-at-your-valuation"))).toBeNull();
 
-    press("OpenAI");
+    choose("OpenAI");
     next();
     type(msg("insights-offer-q-base"), "100000");
     next();
@@ -436,7 +444,7 @@ describe("OfferCalculator", () => {
     });
     renderPanel();
     await ready("Microsoft");
-    fireEvent.change(within(calculator()).getByRole("combobox", { name: msg("insights-offer-all-companies") }), { target: { value: "microsoft" } });
+    choose("Microsoft");
     next();
     type(msg("insights-offer-q-base"), "200000");
     next();
@@ -505,7 +513,7 @@ describe("OfferCalculator", () => {
     vi.mocked(api.saveValuation).mockRejectedValueOnce(new Error("offline"));
     renderPanel();
     await ready();
-    press("OpenAI");
+    choose("OpenAI");
     next();
     type(msg("insights-offer-q-base"), "100000");
     next();
@@ -540,11 +548,98 @@ describe("OfferCalculator", () => {
     await waitFor(() => expect(start()).toBeEnabled());
   });
 
+  it("lists the companies with roles on the Radar first, then every company A to Z, with Another company under them", async () => {
+    renderPanel();
+    await ready();
+
+    const radar = within(companies()).getByRole("group", { name: msg("insights-offer-on-radar") });
+    const all = within(companies()).getByRole("group", { name: msg("insights-offer-all-companies") });
+    // Each row is named by what it shows: the company, and its ticker when listed.
+    const rowNames = (group: HTMLElement) => within(group).getAllByRole("option").map((option) => option.textContent);
+    expect(rowNames(radar)).toEqual(["Amazon AMZN", "OpenAI"]);
+    expect(rowNames(all)).toEqual(["Amazon AMZN", "Anthropic", "Microsoft MSFT", "Netflix NFLX", "OpenAI"]);
+    expect(within(all).getByRole("option", { name: "Amazon AMZN" })).not.toHaveAttribute("aria-label");
+    const pinned = within(companies()).getByRole("option", { name: another });
+    expect(radar.contains(pinned) || all.contains(pinned)).toBe(false);
+    // A ticker stands beside a listed company only.
+  });
+
+  it("reaches Another company with the arrows past a long list, and after a search that finds nothing", async () => {
+    const many = Array.from({ length: 60 }, (_, i) => terms({ company: `company_${String(i).padStart(2, "0")}` }));
+    vi.mocked(api.offerTerms).mockResolvedValue({ ...TERMS, companies: [...TERMS.companies, ...many] });
+    renderPanel();
+    await ready();
+    const options = within(companies()).getAllByRole("option");
+    expect(options).toHaveLength(2 + 65 + 1);
+
+    for (let i = 0; i < options.length + 5; i += 1) fireEvent.keyDown(search(), { key: "ArrowDown" });
+    const pinned = within(companies()).getByRole("option", { name: another });
+    expect(search()).toHaveAttribute("aria-activedescendant", pinned.id);
+
+    fireEvent.change(search(), { target: { value: "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz" } });
+    expect(within(companies()).getByText(msg("insights-offer-company-none"))).toBeInTheDocument();
+    expect(within(companies()).getAllByRole("option")).toEqual([
+      within(companies()).getByRole("option", { name: another }),
+    ]);
+    fireEvent.keyDown(search(), { key: "Enter" });
+
+    // Chosen, it is one answer, listed or private, and Next asks no more of it.
+    expect(within(question()).getByText(msg("insights-offer-another-company"))).toBeInTheDocument();
+    expect(within(question()).getByRole("button", { name: msg("insights-offer-listed", { listed: "yes" }) })).toHaveFocus();
+    expect(within(calculator()).getByRole("button", { name: msg("insights-offer-next") })).toBeEnabled();
+    expect(screen.queryByRole("combobox")).toBeNull();
+  });
+
+  it("shows the chosen company as one object, and Change goes back to the list on it with Next held", async () => {
+    renderPanel();
+    await ready();
+    choose("Microsoft");
+
+    const object = within(question()).getByText("Microsoft").parentElement as HTMLElement;
+    expect(object).toHaveTextContent("MSFT");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    const nextButton = within(calculator()).getByRole("button", { name: msg("insights-offer-next") });
+    expect(nextButton).toBeEnabled();
+    expect(nextButton).toHaveFocus();
+
+    fireEvent.click(within(object).getByRole("button", { name: msg("insights-offer-company-change") }));
+
+    expect(search()).toHaveValue("");
+    await waitFor(() => expect(search()).toHaveFocus());
+    expect(search()).toHaveAttribute("aria-activedescendant", within(within(companies())
+      .getByRole("group", { name: msg("insights-offer-all-companies") })).getByRole("option", { name: named("Microsoft") }).id);
+    expect(nextButton).toBeDisabled();
+  });
+
+  it("opens an answered company on the chosen object, not the list", async () => {
+    kept = { offer: { ...AMAZON_DONE, saved_at: SAVED_AT }, valuations: {} };
+    renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: msg("insights-offer-chip-edit", { answer: "Amazon" }) }));
+
+    expect(step()).toBe("company");
+    expect(within(question()).getByText("Amazon").parentElement).toHaveTextContent("AMZN");
+    expect(within(question()).getByRole("button", { name: msg("insights-offer-company-change") })).toBeInTheDocument();
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(within(calculator()).getByRole("button", { name: msg("insights-offer-done") })).toBeEnabled();
+  });
+
+  it("keeps an answered company's name while the companies' terms are still being read", async () => {
+    vi.mocked(api.offerTerms).mockReturnValue(new Promise(() => {}));
+    kept = { offer: { ...AMAZON_DONE, saved_at: SAVED_AT }, valuations: {} };
+    renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: msg("insights-offer-continue") }));
+    for (let i = 0; i < 8 && step() !== "company"; i++) press(msg("insights-offer-back"));
+
+    expect(step()).toBe("company");
+    expect(within(question()).getByText("Amazon")).toBeInTheDocument();
+    expect(within(question()).queryByText(msg("insights-offer-another-company"))).toBeNull();
+  });
+
   it("says when an answer was not kept, and leaves it on screen", async () => {
     vi.mocked(api.saveOffer).mockRejectedValue(new Error("offline"));
     renderPanel();
     await ready();
-    press("Amazon");
+    choose("Amazon");
     next();
     expect(await within(calculator()).findByText(msg("insights-offer-save-failed"))).toBeInTheDocument();
     expect(step()).toBe("base");

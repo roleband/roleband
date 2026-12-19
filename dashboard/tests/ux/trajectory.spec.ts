@@ -260,7 +260,14 @@ test("an offer is asked one question at a time, kept on this computer, and read 
   const next = () => question.getByRole("button", { name: msg("insights-offer-next") }).click();
   await expect(offer.getByRole("heading", { name: msg("insights-offer-start-title") })).toBeVisible();
 
-  await offer.getByRole("combobox", { name: msg("insights-offer-all-companies") }).selectOption("amazon");
+  // Next waits for a company; one is found by its name and chosen with Enter.
+  await expect(question.getByRole("button", { name: msg("insights-offer-next") })).toBeDisabled();
+  const search = question.getByRole("combobox", { name: msg("insights-offer-company-search") });
+  await search.click();
+  await search.fill("amaz");
+  await expect(question.getByRole("option", { name: "Amazon" })).toHaveAttribute("aria-selected", "true");
+  await search.press("Enter");
+  await expect(question.getByRole("button", { name: msg("insights-offer-company-change") })).toBeVisible();
   await next();
   await question.getByLabel(msg("insights-offer-q-base"), { exact: true }).fill("213579");
   await next();
@@ -306,6 +313,39 @@ test("an offer is asked one question at a time, kept on this computer, and read 
   await again.getByRole("button", { name: msg("insights-offer-clear") }).click();
   await expect(again.getByRole("heading", { name: msg("insights-offer-start-title") })).toBeVisible();
   await expect.poll(() => kept.offer).toBeNull();
+});
+
+/* The company list keeps a reading measure on a wide card: a ticker stays
+   beside its name, and the company once chosen takes the list's width, so the
+   step does not jump between the two. */
+test("the company list keeps its measure at 1440, and the chosen company takes the same width", async ({ page }) => {
+  await keepOffer(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/statistics/trajectory");
+  const question = page.getByTestId("traj-offer").getByTestId("traj-offer-question");
+  const search = question.getByRole("combobox", { name: msg("insights-offer-company-search") });
+  await search.fill("amaz");
+  const amazon = question.getByRole("option", { name: "Amazon" });
+  await expect(amazon).toContainText("AMZN");
+
+  const list = (await question.getByRole("listbox", { name: msg("insights-offer-companies") }).boundingBox())!;
+  const field = (await search.locator("xpath=..").boundingBox())!;
+  const row = (await amazon.boundingBox())!;
+  const name = (await amazon.getByText("Amazon", { exact: true }).boundingBox())!;
+  const ticker = (await amazon.getByText("AMZN", { exact: true }).boundingBox())!;
+  const card = (await question.boundingBox())!;
+  expect(list.width, "the list keeps a reading measure").toBeLessThanOrEqual(480);
+  expect(Math.abs(field.width - list.width), "the field and the list share it").toBeLessThan(1);
+  expect(Math.abs(list.x - card.x), "the list starts at the step's left edge").toBeLessThan(1);
+  expect(ticker.x + ticker.width).toBeLessThanOrEqual(row.x + row.width + 0.5);
+  expect(ticker.x - (name.x + name.width), "the ticker stays near its name").toBeLessThan(list.width / 2);
+
+  await search.press("Enter");
+  const chosen = question.locator(".traj-offer-company");
+  await expect(chosen.getByRole("button", { name: msg("insights-offer-company-change") })).toBeVisible();
+  const object = (await chosen.boundingBox())!;
+  expect(Math.abs(object.width - list.width), "the chosen company takes the list's width").toBeLessThan(1);
+  expect(Math.abs(object.x - list.x)).toBeLessThan(1);
 });
 
 for (const width of [1280, 360]) test(`a company row starts the offer, and each view fits the screen (${width}px)`, async ({ page }) => {

@@ -410,6 +410,83 @@
   font-size: var(--app-type-meta);
 }
 
+/* The company question: the search with its list standing under it, as
+   quick capture's does. The rows scroll in a box of one height, so the card
+   keeps its size while the person types, and Another company stays in sight
+   under them. The list and the company once chosen share one measure, the
+   capture composer's, so a ticker stays beside its name and the step keeps
+   its width between the two. */
+.traj-offer-pick,
+.traj-offer-company {
+  box-sizing: border-box;
+  width: 380px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.traj-offer-pick {
+  display: grid;
+  gap: var(--app-space-2);
+}
+
+.traj-offer-pick .ui-picklist {
+  height: 300px;
+}
+
+.traj-offer-company-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--app-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.traj-offer-ticker {
+  flex: none;
+  color: var(--app-text-faint);
+  font-size: var(--app-type-meta);
+}
+
+/* The company once chosen: one object, its name over its ticker, with Change
+   beside it, on the surface a field stands on. */
+.traj-offer-company {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "mark name change"
+    "mark ticker change";
+  align-items: center;
+  column-gap: var(--app-space-3);
+  padding: var(--app-space-2) var(--app-space-3);
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-md);
+  background: var(--app-surface);
+}
+
+.traj-offer-company > :first-child {
+  grid-area: mark;
+}
+
+/* A company not on the list has no mark: its name takes the line. */
+.traj-offer-company.is-another {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "name change";
+}
+
+.traj-offer-company > .traj-offer-company-name {
+  grid-area: name;
+  font-weight: var(--app-weight-name);
+}
+
+.traj-offer-company > .traj-offer-ticker {
+  grid-area: ticker;
+}
+
+.traj-offer-company > .traj-offer-company-change {
+  grid-area: change;
+}
+
 .traj-offer-row,
 .traj-offer-pair,
 .traj-offer-actions {

@@ -328,7 +328,7 @@ test("a fresh user walks the three answers, lands on the Summary, sharpens from 
 
   await expect(page.getByRole("heading", { name: "Where do you want to work?" })).toBeVisible();
   await page.getByLabel("Where are you based?").fill("silicon");
-  await page.getByRole("button", { name: "Add Bay Area" }).click();
+  await page.getByRole("option", { name: /^Bay Area\b/ }).click();
   const reach = page.getByRole("group", { name: "How far from the Bay Area" });
   await expect(reach.getByRole("button", { name: "Bay Area" })).toHaveAttribute("aria-pressed", "true");
   await reach.getByRole("button", { name: "United States" }).click();
@@ -432,7 +432,7 @@ test("where: a region is whole by default, and a country inside it can be except
   // is snug to the closed answer, so the chooser may push Continue down, never
   // up, and never out of a desktop screen.
   await expect(bases.getByText("Bay Area only")).toHaveCount(0);
-  await expect(page.getByRole("searchbox", { name: "Add another place" })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Add another place" })).toHaveCount(0);
   if (!isMobile) {
     expect((await page.getByRole("button", { name: "Continue" }).boundingBox())!.y).toBeGreaterThanOrEqual(before!.y);
     await expect(page.getByRole("button", { name: "Continue" })).toBeInViewport();
@@ -478,7 +478,7 @@ test("where: the search, Go worldwide and every base stay inside the step's card
   });
   expect(outside).toEqual([]);
   for (const control of [
-    page.getByRole("searchbox", { name: "Add another place" }),
+    page.getByRole("combobox", { name: "Add another place" }),
     page.getByRole("button", { name: "Go worldwide" }),
     ...(await bases.getByRole("button", { name: /^Remove / }).all()),
   ]) {
@@ -489,6 +489,61 @@ test("where: the search, Go worldwide and every base stay inside the step's card
     expect(box.x + box.width).toBeLessThanOrEqual(edge.x + edge.width);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("where: the matches open over the step, so the bases keep their place while the person types", async ({ page }) => {
+  const asked: string[] = [];
+  await page.unroute("/api/scope/places?**");
+  await page.route("/api/scope/places?**", (route) => {
+    const url = new URL(route.request().url());
+    asked.push(url.searchParams.get("limit") ?? "");
+    const q = (url.searchParams.get("q") ?? "").toLowerCase();
+    const places = q === "san"
+      ? Array.from({ length: 12 }, (_, i) => ({
+        slug: `city_${i}`, display: `San Place ${i + 1}`, kind: "city", parent: "spain", context: "Somewhere, Spain", matched_by: null,
+      }))
+      : [];
+    return route.fulfill({ json: { places, unions: [] } });
+  });
+  await page.goto("/profile/direction");
+  await stripButton(page, "Location").click();
+  const bases = page.getByRole("list", { name: "Your bases" });
+  await expect(bases).toBeVisible();
+  const before = (await bases.boundingBox())!;
+  const still = async () => {
+    const now = (await bases.boundingBox())!;
+    expect(Math.abs(now.y - before.y)).toBeLessThan(1);
+    expect(Math.abs(now.x - before.x)).toBeLessThan(1);
+  };
+
+  const search = page.getByRole("combobox", { name: "Add another place" });
+  await search.click();
+  await search.pressSequentially("san");
+  const list = page.getByRole("listbox", { name: "Places" });
+  await expect(list.getByRole("option")).toHaveCount(12);
+  // Every match the search answers can be reached: it asks for thirty.
+  expect(asked.at(-1)).toBe("30");
+  await still();
+
+  // Six whole rows, then the list scrolls inside the layer.
+  const rows = page.locator(".ui-picklist-layer .ui-picklist-rows");
+  const box = (await rows.boundingBox())!;
+  const whole = await list.getByRole("option").evaluateAll((options, frame) => options.filter((option) => {
+    const r = option.getBoundingClientRect();
+    return r.top >= frame.y - 0.5 && r.bottom <= frame.y + frame.height + 0.5;
+  }).length, box);
+  expect(whole).toBe(6);
+  for (let i = 0; i < 11; i += 1) await search.press("ArrowDown");
+  await expect(list.getByRole("option", { name: /San Place 12\b/ })).toHaveAttribute("aria-selected", "true");
+  await expect(list.getByRole("option", { selected: true })).toBeInViewport({ ratio: 1 });
+  await still();
+
+  await search.fill("Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogochzzzzzzzz");
+  await expect(page.locator(".ui-picklist-layer .ui-picklist-none")).toBeVisible();
+  await still();
+  await search.press("Escape");
+  await expect(page.locator(".ui-picklist-layer")).toHaveCount(0);
+  await expect(search).toBeFocused();
 });
 
 test("where: any city in the world is found by name, or by the name people still use, and saved as itself", async ({ page }) => {
@@ -527,12 +582,12 @@ test("where: any city in the world is found by name, or by the name people still
   await page.goto("/profile/direction");
   await stripButton(page, "Location").click();
 
-  const search = page.getByRole("searchbox", { name: "Add another place" });
+  const search = page.getByRole("combobox", { name: "Add another place" });
   await search.fill("Bangalore");
   // The city goes by its name today; the old one says why it was found.
-  await expect(page.getByRole("list", { name: "Places" })).toContainText("“Bangalore” · Karnataka, India");
+  await expect(page.getByRole("listbox", { name: "Places" })).toContainText("“Bangalore” · Karnataka, India");
   await search.fill("stockholm");
-  await page.getByRole("button", { name: "Add Stockholm, Sweden" }).click();
+  await page.getByRole("option", { name: /^Stockholm\b/ }).click();
 
   const bases = page.getByRole("list", { name: "Your bases" });
   await expect(bases.getByText("Stockholm only")).toBeVisible();
@@ -974,7 +1029,7 @@ test("Back and Continue stay put across the three answers that decide", async ({
   }
   // What lets two bases fit that frame: the whole world is a button on the
   // search's row, not a row of its own under it.
-  const search = (await page.getByRole("searchbox", { name: "Add another place" }).boundingBox())!;
+  const search = (await page.getByRole("combobox", { name: "Add another place" }).boundingBox())!;
   const worldwide = (await page.getByRole("button", { name: "Go worldwide" }).boundingBox())!;
   expect(Math.abs(worldwide.y + worldwide.height / 2 - (search.y + search.height / 2))).toBeLessThan(2);
   expect(worldwide.x).toBeGreaterThan(search.x + search.width);
@@ -1234,8 +1289,8 @@ test("categories added since the last save are marked New on every opt-in axis",
 
   // A new place arrives off, so it is found where places are added.
   await stripButton(page, "Location").click();
-  await page.getByRole("searchbox", { name: "Add another place" }).fill("cana");
-  const canada = page.getByRole("list", { name: "Places" }).getByRole("button", { name: /Canada/ });
+  await page.getByRole("combobox", { name: "Add another place" }).fill("cana");
+  const canada = page.getByRole("listbox", { name: "Places" }).getByRole("option", { name: /Canada/ });
   await expect(canada.getByText("New", { exact: true })).toBeVisible();
   await canada.screenshot({ path: testInfo.outputPath("new-location.png") });
 

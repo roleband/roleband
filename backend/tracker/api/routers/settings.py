@@ -310,7 +310,7 @@ async def put_intent_statement_ep(payload: IntentStatementPayload, session: Sess
 @router.get("/api/scope/places", response_model=PlaceSearchResponse)
 async def search_places_ep(
     q: str = Query(min_length=1, max_length=80),
-    limit: int = Query(10, ge=1, le=25),
+    limit: int = Query(10, ge=1, le=30),
 ) -> dict:
     """Every standard place a person may type: countries by their CLDR names,
     regions by their UN M49 names too, unions, and cities.

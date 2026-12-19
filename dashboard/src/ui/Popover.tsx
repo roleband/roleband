@@ -1,7 +1,7 @@
 import { CSSProperties, ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useInRouterContext, useScreenKey } from "../routing/screen";
 import { Overlay } from "./Overlay";
-import { placeLeft, placeTop } from "./place";
+import { placeLeft, placeTop, type Side } from "./place";
 import "./Popover.css";
 
 // Anchor-positioned, non-modal overlay shell: glass panel below (or above) its
@@ -11,6 +11,10 @@ import "./Popover.css";
 
 const GAP = 6;
 const MARGIN = 8;
+
+const unzoomed = (box: DOMRect, zoom: number): Side => ({
+  top: box.top / zoom, bottom: box.bottom / zoom, left: box.left / zoom, right: box.right / zoom,
+});
 
 /* A popover belongs to the SCREEN it was opened on — the toast's rule,
  * for the same reason. Leaving closes it, and a cover counts as
@@ -51,6 +55,11 @@ export interface PopoverProps {
   closeOnScrim?: boolean;
 }
 
+/** Fired on the window when the root element's zoom changes without a
+    resize (first setup's magnification, settled by a late font): an open
+    panel is placed again. */
+export const ZOOM_CHANGE = "setupzoomchange";
+
 export function Popover({
   isOpen,
   onClose,
@@ -74,23 +83,36 @@ export function Popover({
   useLayoutEffect(() => {
     if (!isOpen || !anchor) return;
     const compute = () => {
-      const rect = anchor.getBoundingClientRect();
+      // Under first setup's magnification (CSS `zoom` on the root element) a
+      // measured box and the window come in screen pixels, while the panel is
+      // placed and sized in the page's own: every measure is divided back.
+      const zoom = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+      const rect = unzoomed(anchor.getBoundingClientRect(), zoom);
       const options = { gap: GAP, margin: MARGIN, align };
-      const top = placeTop(rect, inner?.offsetHeight ?? 0, window.innerHeight, options);
+      const top = placeTop(rect, inner?.offsetHeight ?? 0, window.innerHeight / zoom, options);
       if (within) {
-        const column = within.getBoundingClientRect();
-        setPos({ top, left: column.left, width: column.width });
+        const column = unzoomed(within.getBoundingClientRect(), zoom);
+        setPos({ top, left: column.left, width: column.right - column.left });
         return;
       }
-      setPos({ top, left: placeLeft(rect, inner?.offsetWidth ?? 0, window.innerWidth, options) });
+      setPos({ top, left: placeLeft(rect, inner?.offsetWidth ?? 0, window.innerWidth / zoom, options) });
     };
     compute();
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(compute);
     if (inner) ro?.observe(inner);
+    // The page, or a window's body, scrolled under the panel: it follows its
+    // anchor. A scroll inside the panel moves nothing it is placed by.
+    const scrolled = (event: Event) => {
+      if (!(event.target instanceof Node && inner?.contains(event.target))) compute();
+    };
     window.addEventListener("resize", compute);
+    window.addEventListener(ZOOM_CHANGE, compute);
+    window.addEventListener("scroll", scrolled, true);
     return () => {
       ro?.disconnect();
       window.removeEventListener("resize", compute);
+      window.removeEventListener(ZOOM_CHANGE, compute);
+      window.removeEventListener("scroll", scrolled, true);
     };
   }, [isOpen, anchor, align, within, inner]);
 
