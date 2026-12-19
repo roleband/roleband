@@ -1,4 +1,4 @@
-import { expect, test, viewChoices } from "./fixtures";
+import { expect, mockGet, test, viewChoices } from "./fixtures";
 import { msg } from "../../src/test/msg";
 import {
   duplicateProposalFixture,
@@ -237,7 +237,9 @@ for (const width of [1440, 960]) {
   test(`a decision your assistant made keeps the row's columns, its two marks stacked in the first (${width} wide)`, async ({ page, isMobile }) => {
     test.skip(isMobile, "the summary's columns are a desktop layout");
     await page.setViewportSize({ width, height: 900 });
-    await page.route(/\/api\/lineage\/review\?.*status=reviewed/, (route) => route.fulfill({ json: {
+    await mockGet(page, "/api/lineage/review?**", (route) => new URL(route.request().url()).searchParams.get("status") !== "reviewed"
+      ? route.fallback()
+      : route.fulfill({ json: {
       total: 2, limit: 20, offset: 0, items: [
         {
           link: duplicateProposalFixture({ id: 6, job_id: 100, prior_job_id: 99, relation: "duplicate", method: "title+embedding", status: "rejected", score: 0.972, gap_days: 0, decision: "different", reviewed_at: "2026-07-15T15:00:00Z" }),
@@ -254,7 +256,7 @@ for (const width of [1440, 960]) {
       ],
     } }));
     await page.goto("/review?view=history");
-    const history = page.getByRole("region", { name: "Decided" });
+    const history = page.getByRole("region", { name: msg("duplicates-review-history-decided-2") });
     const rows = history.locator(".review-history-summary");
     await expect(rows).toHaveCount(2);
     /** Where each part of a row's summary stands. */

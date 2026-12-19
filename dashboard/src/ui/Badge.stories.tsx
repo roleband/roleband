@@ -71,7 +71,7 @@ function Measured({ children, ...props }: Parameters<typeof Badge>[0]) {
     if (!badge) return;
     const style = getComputedStyle(badge);
     setPadding(`top ${style.paddingTop} · right ${style.paddingRight} · bottom ${style.paddingBottom} · left ${style.paddingLeft}`);
-  }, []);
+  }, [props.size, props.shape]);
   return (
     <span ref={ref} style={{ display: "grid", gridTemplateColumns: "14ch max-content", alignItems: "center", gap: "var(--app-space-3)" }}>
       <code style={{ fontSize: "var(--app-type-meta)", color: "var(--app-text-muted)" }}>
@@ -94,8 +94,8 @@ export const Anatomy: Story = {
   args: { children: "Posting closed", tone: "danger", variant: "tint" },
   render: (args) => (
     <div style={{ display: "grid", gap: "var(--app-space-3)" }}>
-      <Measured {...args} size="md" />
-      <Measured {...args} size="sm" />
+      <Measured {...args} shape="pill" size="md" />
+      <Measured {...args} shape="pill" size="sm" />
       <Measured {...args} shape="tag" />
     </div>
   ),
