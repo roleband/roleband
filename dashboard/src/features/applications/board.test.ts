@@ -238,8 +238,9 @@ const clockChanges = Array.from({ length: 365 }, (_, i) => new Date(2026, 0, 1 +
   .filter((day) => new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1).getTime() - day.getTime() !== 86_400_000);
 
 describe("days in stage, as the card and the Pipeline block say them", () => {
-  it("counts the day of the move as 0", () => {
-    expect(daysInStage(card({ stage: "applied", stage_since: hours(-2) }), NOW)).toBe(0);
+  it("counts the day of the move as 0, from its first minute to its last", () => {
+    const evening = new Date(2026, 11, 18, 23, 50);
+    expect(daysInStage(card({ stage: "applied", stage_since: new Date(2026, 11, 18, 0, 5).toISOString() }), evening)).toBe(0);
   });
 
   it("counts calendar days in the reader's zone: late yesterday is one day, whatever the hours", () => {
