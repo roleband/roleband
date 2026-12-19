@@ -1,62 +1,80 @@
-import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { matchPath, useLocation } from "react-router-dom";
 import { api, DEFAULT_FILTERS } from "../../api";
 import {
-  applicationsCaptureCancel,
   applicationsCaptureBoardEmpty,
+  applicationsCaptureCancel,
   applicationsCaptureChange,
   applicationsCaptureComment,
   applicationsCaptureCommentAdd,
-  applicationsCaptureCommentAdded,
   applicationsCaptureCommentTitle,
-  applicationsCaptureDue,
   applicationsCaptureFailed,
   applicationsCaptureFind,
   applicationsCaptureFindFailed,
   applicationsCaptureFindHint,
-  applicationsCaptureFor,
-  applicationsCaptureRoleFailed,
+  applicationsCaptureHintChoose,
   applicationsCaptureLoading,
   applicationsCaptureMatches,
   applicationsCaptureNoMatches,
+  applicationsCaptureRoleFailed,
+  applicationsCaptureRoleMeta,
   applicationsCaptureSave,
   applicationsCaptureSaveTitle,
   applicationsCaptureSaved,
   applicationsCaptureSavedAlready,
   applicationsCaptureStep,
   applicationsCaptureStepAdd,
-  applicationsCaptureStepAdded,
   applicationsCaptureStepTitle,
+  applicationsCommentPlaceholder,
+  applicationsSearchPlaceholder,
+  applicationsWsNextAdd,
 } from "../../copy/gen/applications";
+import { shellPaletteHintNavigate } from "../../copy/gen/shell";
+import { STAGE_LABEL } from "../../copy/vocabulary";
 import { useSaveCommand } from "../../context/useSaveCommand";
 import { companyName } from "../../format";
-import { useAsyncResource } from "../../hooks/useAsyncResource";
+import { type AsyncResource, useAsyncResource } from "../../hooks/useAsyncResource";
 import { POSITION_ROUTE } from "../../routing/paths";
-import { Button, Content, Dialog, Msg, SEARCH_DEBOUNCE_MS, useToast } from "../../ui";
+import {
+  Button,
+  CompanyIcon,
+  Content,
+  Dialog,
+  DialogBody,
+  DialogFoot,
+  DialogHead,
+  Kbd,
+  Msg,
+  PickList,
+  pickListField,
+  SEARCH_DEBOUNCE_MS,
+  SearchField,
+  useToast,
+} from "../../ui";
 import { ResourceLoadState } from "../../ui/ResourceLoadState";
 import "../../design/materials/register-material.css";
-import { dueFromDay } from "./monthGrid";
-import { useRoleWrite } from "./useRoleWrite";
+import { COMMENT_MAX, DueChips, SAVE_KEYS_ARIA, SaveKeys, STEP_MAX, useSaveOnKeys, useWordsWrite } from "./CaptureParts";
+import { GrowField } from "./GrowField";
+import { stageName } from "./StageLabel";
 import "./quickCapture.css";
 
 /** What the command palette can capture without leaving the screen. */
 export type CaptureKind = "step" | "comment" | "save";
 
-/** A role the capture can be for: the posting's id, its name, and whether it
- *  is already saved. */
+/** A role the capture can be for: the posting's id, its name, whether it is
+ *  saved, and where it stands in the pipeline (null for a Radar role). */
 interface Role {
   job_id: number;
   title: string;
   company: string;
   starred: boolean;
+  stage: string | null;
 }
 
-const SHOWN = 8;
+/** How many unsaved Radar roles a search for a role to save offers. */
+const RADAR_SHOWN = 20;
 /** Radar rows read per page while filling the matches with unsaved roles. */
 const RADAR_PAGE = 50;
-/** The server's longest step and comment (`StepWrite`, `CommentWrite`). */
-const STEP_MAX = 2_000;
-const COMMENT_MAX = 20_000;
 
 /** The role the page shows, when the palette was opened over one: a
  *  posting's address is the same whether it is a page or opened over a list. */
@@ -66,16 +84,40 @@ function roleUnder(pathname: string): number | null {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
+/** When the role was last touched, for the order of the list: the newest on
+ *  top, a role never touched last. */
+const touched = (at: string | null) => (at ? Date.parse(at) : -Infinity);
+
 function matches(role: Role, query: string): boolean {
   const q = query.trim().toLowerCase();
   return !q || `${role.title} ${companyName(role.company)}`.toLowerCase().includes(q);
 }
 
+/** A role as the window names it: its mark, its title on a line of its own,
+ *  and its company and stage under it. */
+function RoleFace({ role }: { role: Role }) {
+  const company = companyName(role.company);
+  return (
+    <>
+      <CompanyIcon slug={role.company} display={company} size={28} />
+      <span className="capture-face">
+        <span className="capture-face-title"><Content text={role.title} /></span>
+        <span className="capture-face-meta">
+          {role.stage
+            ? <Msg of={applicationsCaptureRoleMeta} args={{ stage: role.stage }} elems={{ company: <Content text={company} /> }} />
+            : <Content text={company} />}
+        </span>
+      </span>
+    </>
+  );
+}
+
 /**
  * Adds a next step or a comment to a role, or saves a role, from wherever the
- * command palette was opened. Over a role's posting it is for that role;
- * anywhere else the person picks one: a step or a comment goes on a role in
- * the pipeline, and a role to save is found among the Radar's.
+ * command palette was opened. A window on the standard (docs/ui.md,
+ * "Windows") in two steps: which role, then the words. Over a role's posting
+ * it opens on the words, for that role. Saving a role ends on the first step:
+ * a role found on the Radar is saved as it is chosen.
  *
  * Every write goes through the role's save command, as the Workspace's own
  * do, so a board, a posting or an application page on screen behind the
@@ -90,34 +132,58 @@ export function QuickCapture({ kind, onClose }: { kind: CaptureKind; onClose: ()
       under == null
         ? Promise.resolve(null)
         : api.job(under, signal).then((job) => ({
-          job_id: job.id, title: job.title, company: job.company, starred: job.is_favorite,
+          job_id: job.id,
+          title: job.title,
+          company: job.company,
+          starred: job.is_favorite,
+          stage: job.pipeline_stage ? STAGE_LABEL[job.pipeline_stage] : null,
         })),
     [under],
   );
   const [picked, setPicked] = useState<Role | null>(null);
   const [choosing, setChoosing] = useState(false);
+  /** The role Change left, so the list opens with it highlighted. */
+  const [left, setLeft] = useState<number | null>(null);
   const role = picked ?? (choosing ? null : opened.data);
+  const [query, setQuery] = useState("");
   const [text, setText] = useState("");
   const [day, setDay] = useState("");
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
-  // Once the role is known, the words are what is left to give.
   const words = useRef<HTMLTextAreaElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  useSaveOnKeys(form);
   const roleId = role?.job_id;
+  // Once the role is known, the words are what is left to give; words kept
+  // from before a Change are taken up where they end.
   useEffect(() => {
-    if (roleId != null) words.current?.focus();
+    const field = words.current;
+    if (roleId == null || !field) return;
+    field.focus();
+    field.setSelectionRange(field.value.length, field.value.length);
   }, [roleId]);
-  const { writeRole } = useRoleWrite();
+  // The pipeline is read once for the window, when the list is first asked
+  // for, so going back to it with Change shows it at once. Over a posting it
+  // is not read until then.
+  const [listed, setListed] = useState(under == null);
+  const board = useAsyncResource<Role[] | null>(
+    (signal) =>
+      kind === "save" || !listed
+        ? Promise.resolve(null)
+        : api.applications(signal).then((found) => [...found.applications]
+          .sort((a, b) => touched(b.last_activity_at) - touched(a.last_activity_at))
+          .map((card) => ({
+            job_id: card.job_id, title: card.title, company: card.company, starred: card.starred, stage: stageName(card),
+          }))),
+    [kind, listed],
+  );
+  const writeWords = useWordsWrite();
   const saveRole = useSaveCommand();
   const { toast } = useToast();
-  const textId = useId();
-  const dueId = useId();
 
   const title = kind === "step"
     ? applicationsCaptureStepTitle()
     : kind === "comment" ? applicationsCaptureCommentTitle() : applicationsCaptureSaveTitle();
-  const savedAlready = kind === "save" && role?.starred === true;
-  const ready = role != null && !savedAlready && (kind === "save" || text.trim() !== "") && !saving;
   // A write on its way is the draft's only copy until it lands, so the dialog
   // stays until then: closing it would let a later capture open, and this
   // write's landing would close that one.
@@ -125,32 +191,20 @@ export function QuickCapture({ kind, onClose }: { kind: CaptureKind; onClose: ()
     if (!saving) onClose();
   };
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!ready || role == null) return;
+  const save = async (target: Role) => {
+    if (saving) return;
     setSaving(true);
     setFailed(false);
-    const name = { title: <Content text={role.title} /> };
     try {
       if (kind === "save") {
         const { outcome } = await saveRole({
-          jobId: role.job_id, was: false, next: true, show: () => undefined,
-          send: () => api.setFavorite(role.job_id, true),
+          jobId: target.job_id, was: false, next: true, show: () => undefined,
+          send: () => api.setFavorite(target.job_id, true),
         });
         if (outcome !== "saved") throw new Error("The save did not land.");
-        toast({ key: "capture", text: <Msg of={applicationsCaptureSaved} elems={name} /> });
+        toast({ key: "capture", text: <Msg of={applicationsCaptureSaved} elems={{ title: <Content text={target.title} /> }} /> });
       } else {
-        const words = text.trim();
-        await writeRole(
-          role,
-          kind === "step"
-            ? () => api.addStep(role.job_id, { text: words, due: day ? dueFromDay(day) : null })
-            : () => api.addComment(role.job_id, words),
-        );
-        toast({
-          key: "capture",
-          text: <Msg of={kind === "step" ? applicationsCaptureStepAdded : applicationsCaptureCommentAdded} elems={name} />,
-        });
+        await writeWords(target, kind, text.trim(), day);
       }
       onClose();
     } catch {
@@ -159,118 +213,177 @@ export function QuickCapture({ kind, onClose }: { kind: CaptureKind; onClose: ()
     }
   };
 
-  return (
-    <Dialog isOpen onClose={dismiss} label={title} width={520} className="app-overlay capture">
-      <form className="ledger-form capture-form" onSubmit={(event) => void submit(event)} noValidate>
-        <h2 className="capture-title">{title}</h2>
-        {role ? (
-          <p className="capture-role">
-            <span>
-              <Msg
-                of={applicationsCaptureFor}
-                elems={{ title: <Content text={role.title} />, company: <Content text={companyName(role.company)} /> }}
-              />
-            </span>
-            <Button
-              variant="link"
-              disabled={saving}
-              onClick={() => {
-                setPicked(null);
-                setChoosing(true);
-                setFailed(false);
-              }}
-            >
-              {applicationsCaptureChange()}
-            </Button>
-          </p>
-        ) : under != null && opened.loading && !choosing ? (
-          <ResourceLoadState error={null} loading={applicationsCaptureLoading()} />
-        ) : under != null && opened.error && !choosing ? (
-          // The posting under the dialog could not be read: say so, rather
-          // than offer a search as if there were no role here.
-          <div className="capture-role-failed">
+  const savedAlready = kind === "save" && role?.starred === true;
+  const ready = role != null && !savedAlready && (kind === "save" || text.trim() !== "") && !saving;
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (ready && role) void save(role);
+  };
+  const choose = () => {
+    setLeft(role?.job_id ?? null);
+    setListed(true);
+    setPicked(null);
+    setChoosing(true);
+    setFailed(false);
+  };
+  const cancel = <Button variant="ghost" onClick={dismiss} disabled={saving}>{applicationsCaptureCancel()}</Button>;
+  const failure = failed && <p className="ledger-form-error" role="alert">{applicationsCaptureFailed()}</p>;
+
+  const frame = (body: ReactNode) => (
+    <Dialog isOpen onClose={dismiss} label={title} size="medium" className="app-overlay capture">
+      {body}
+    </Dialog>
+  );
+
+  if (role == null && under != null && !choosing && (opened.loading || opened.error)) {
+    // The posting under the dialog is read first; one that cannot be read is
+    // said so, rather than a search offered as if there were no role here.
+    return frame(
+      <>
+        <DialogHead><h2>{title}</h2></DialogHead>
+        <DialogBody className="capture-body">
+          {opened.error ? (
             <ResourceLoadState error={opened.error} failed={applicationsCaptureRoleFailed()} onRetry={opened.retry} />
-            <Button variant="link" onClick={() => setChoosing(true)}>{applicationsCaptureChange()}</Button>
-          </div>
-        ) : (
-          <RolePicker
-            kind={kind}
-            onPick={(next) => {
-              setPicked(next);
-              setChoosing(false);
-              setFailed(false);
-            }}
-          />
-        )}
-        {savedAlready && <p className="capture-note" role="status">{applicationsCaptureSavedAlready()}</p>}
-        {kind !== "save" && (
-          <div>
-            <label htmlFor={textId}>{kind === "step" ? applicationsCaptureStep() : applicationsCaptureComment()}</label>
-            <textarea
-              id={textId}
-              rows={kind === "step" ? 2 : 4}
-              maxLength={kind === "step" ? STEP_MAX : COMMENT_MAX}
-              value={text}
-              onChange={(event) => {
-                setText(event.target.value);
-                setFailed(false);
-              }}
-              disabled={saving}
-              ref={words}
-            />
-          </div>
-        )}
-        {kind === "step" && (
-          <div>
-            <label htmlFor={dueId}>{applicationsCaptureDue()}</label>
-            <input
-              id={dueId}
-              type="date"
-              value={day}
-              onChange={(event) => {
-                setDay(event.target.value);
-                setFailed(false);
-              }}
-              disabled={saving}
-            />
-          </div>
-        )}
-        {failed && <p className="ledger-form-error" role="alert">{applicationsCaptureFailed()}</p>}
-        <div className="ledger-form-actions">
-          <Button variant="ghost" onClick={dismiss} disabled={saving}>{applicationsCaptureCancel()}</Button>
-          <Button type="submit" variant="primary" disabled={!ready}>
-            {kind === "step"
-              ? applicationsCaptureStepAdd()
-              : kind === "comment" ? applicationsCaptureCommentAdd() : applicationsCaptureSave()}
+          ) : (
+            <ResourceLoadState error={null} loading={applicationsCaptureLoading()} />
+          )}
+        </DialogBody>
+        <DialogFoot>
+          {opened.error && <Button variant="link" className="is-leading" onClick={choose}>{applicationsCaptureChange()}</Button>}
+          {cancel}
+        </DialogFoot>
+      </>,
+    );
+  }
+
+  if (role == null) {
+    return frame(
+      <RoleStep
+        kind={kind}
+        board={board}
+        chosen={left}
+        title={title}
+        query={query}
+        onQuery={(next) => {
+          setQuery(next);
+          setFailed(false);
+        }}
+        saving={saving}
+        failure={failure}
+        cancel={cancel}
+        onPick={(next) => {
+          if (kind === "save") {
+            void save(next);
+            return;
+          }
+          setPicked(next);
+          setChoosing(false);
+          setFailed(false);
+        }}
+      />,
+    );
+  }
+
+  return frame(
+    <form className="ledger-form capture-form" onSubmit={submit} ref={form} noValidate>
+      <DialogHead>
+        <h2>{title}</h2>
+        <div className="capture-role">
+          <RoleFace role={role} />
+          <Button variant="link" className="capture-change" disabled={saving} onClick={choose}>
+            {applicationsCaptureChange()}
           </Button>
         </div>
-      </form>
-    </Dialog>
+      </DialogHead>
+      {(kind !== "save" || savedAlready || failed) && (
+        <DialogBody className="capture-body">
+          {kind !== "save" && (
+            <GrowField
+              aria-label={kind === "step" ? applicationsCaptureStep() : applicationsCaptureComment()}
+              placeholder={kind === "step" ? applicationsWsNextAdd() : applicationsCommentPlaceholder()}
+              className="capture-words"
+              data-kind={kind}
+              rows={kind === "step" ? 2 : 4}
+              lines={kind === "comment"}
+              maxLength={kind === "step" ? STEP_MAX : COMMENT_MAX}
+              value={text}
+              onChange={(next) => {
+                setText(next);
+                setFailed(false);
+              }}
+              disabled={saving}
+              fieldRef={words}
+            />
+          )}
+          {kind === "step" && (
+            <DueChips
+              day={day}
+              onDay={(next) => {
+                setDay(next);
+                setFailed(false);
+              }}
+              disabled={saving}
+            />
+          )}
+          {savedAlready && <p className="capture-note" role="status">{applicationsCaptureSavedAlready()}</p>}
+          {failure}
+        </DialogBody>
+      )}
+      <DialogFoot>
+        {cancel}
+        <Button
+          type="submit"
+          variant="primary"
+          disabled={!ready}
+          aria-keyshortcuts={kind === "save" ? undefined : SAVE_KEYS_ARIA}
+        >
+          {kind === "step"
+            ? applicationsCaptureStepAdd()
+            : kind === "comment" ? applicationsCaptureCommentAdd() : applicationsCaptureSave()}
+          {kind !== "save" && <SaveKeys />}
+        </Button>
+      </DialogFoot>
+    </form>,
   );
 }
 
 /** The Radar's open roles matching `q` that are not saved yet, the first
- *  SHOWN of them. Saved roles are left out after the read, so pages are read
- *  until SHOWN are found or the matches run out. */
+ *  RADAR_SHOWN of them. Saved roles are left out after the read, so pages
+ *  are read until enough are found or the matches run out. */
 async function unsavedMatches(q: string, signal: AbortSignal): Promise<Role[]> {
   const found: Role[] = [];
-  for (let offset = 0; found.length < SHOWN; offset += RADAR_PAGE) {
+  for (let offset = 0; found.length < RADAR_SHOWN; offset += RADAR_PAGE) {
     const page = await api.jobs({ ...DEFAULT_FILTERS, q, limit: RADAR_PAGE, offset }, signal);
     for (const job of page.items) {
-      if (!job.is_favorite) found.push({ job_id: job.id, title: job.title, company: job.company, starred: false });
+      if (!job.is_favorite) found.push({ job_id: job.id, title: job.title, company: job.company, starred: false, stage: null });
     }
     if (page.items.length < RADAR_PAGE || offset + RADAR_PAGE >= page.total) break;
   }
-  return found.slice(0, SHOWN);
+  return found.slice(0, RADAR_SHOWN);
 }
 
-/** Finds the role to capture for. A step or a comment is for a role in the
- *  pipeline, so it searches the board; a role to save is one of the Radar's
- *  open roles that is not saved yet, found by the Radar's own search. */
-function RolePicker({ kind, onPick }: { kind: CaptureKind; onPick: (role: Role) => void }) {
-  const [query, setQuery] = useState("");
-  const [asked, setAsked] = useState("");
-  const findId = useId();
+/** The first step: which role. A step or a comment is for a role in the
+ *  pipeline, every one of them listed, the one touched last on top; a role
+ *  to save is one of the Radar's open roles that is not saved yet, found by
+ *  the Radar's own search. */
+function RoleStep({ kind, board, chosen, title, query, onQuery, saving, failure, cancel, onPick }: {
+  kind: CaptureKind;
+  /** The pipeline's roles, the one touched last first; null to save a role. */
+  board: AsyncResource<Role[] | null>;
+  /** The role Change left, highlighted until the person moves or types. */
+  chosen: number | null;
+  title: string;
+  query: string;
+  onQuery: (query: string) => void;
+  saving: boolean;
+  failure: ReactNode;
+  cancel: ReactNode;
+  onPick: (role: Role) => void;
+}) {
+  const [asked, setAsked] = useState(query.trim());
+  // The highlight follows a role, not a row number, so the role Change left
+  // keeps it once the list arrives; none (or a role not listed) is the first.
+  const [cursor, setCursor] = useState<number | null>(chosen);
   const listId = useId();
   const field = useRef<HTMLInputElement>(null);
 
@@ -280,15 +393,6 @@ function RolePicker({ kind, onPick }: { kind: CaptureKind; onPick: (role: Role) 
     return () => window.clearTimeout(timer);
   }, [query]);
 
-  const board = useAsyncResource<Role[] | null>(
-    (signal) =>
-      kind === "save"
-        ? Promise.resolve(null)
-        : api.applications(signal).then((found) => found.applications.map((card) => ({
-          job_id: card.job_id, title: card.title, company: card.company, starred: card.starred,
-        }))),
-    [kind],
-  );
   const radar = useAsyncResource<Role[] | null>(
     (signal) =>
       kind !== "save" || !asked
@@ -297,49 +401,73 @@ function RolePicker({ kind, onPick }: { kind: CaptureKind; onPick: (role: Role) 
     [kind, asked],
   );
 
-  const found = kind === "save" ? radar.data : board.data?.filter((role) => matches(role, query)).slice(0, SHOWN);
+  const found = kind === "save" ? radar.data : board.data?.filter((role) => matches(role, query)) ?? null;
   const loading = kind === "save" ? radar.loading : board.loading;
-  const failed = kind === "save" ? radar.error : board.error;
+  const readFailed = kind === "save" ? radar.error : board.error;
   const waiting = kind === "save" && !asked;
+  const items = found ?? [];
+  // Choosing a Radar role saves it at once, so a result is chosen only once
+  // it answers what is typed now: the previous text's results stay on screen
+  // through the debounce and the read, and Enter or a click there does nothing.
+  const current = kind !== "save" || (asked === query.trim() && !radar.loading);
+  const at = Math.max(0, items.findIndex((role) => role.job_id === cursor));
+  const list = {
+    id: listId,
+    items,
+    keyOf: (role: Role) => role.job_id,
+    active: at,
+    onActive: (index: number) => setCursor(items[index]?.job_id ?? null),
+    onPick: (role: Role) => {
+      if (!saving && current) onPick(role);
+    },
+  };
 
   return (
-    <div className="capture-picker">
-      <label htmlFor={findId}>{applicationsCaptureFind()}</label>
-      <input
-        ref={field}
-        id={findId}
-        type="search"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        aria-controls={listId}
-        autoComplete="off"
-      />
-      {failed ? (
-        <ResourceLoadState
-          error={failed}
-          failed={applicationsCaptureFindFailed()}
-          onRetry={kind === "save" ? radar.retry : board.retry}
+    <>
+      <DialogHead>
+        <h2>{title}</h2>
+        <SearchField
+          ref={field}
+          label={applicationsCaptureFind()}
+          placeholder={applicationsSearchPlaceholder()}
+          value={query}
+          onChange={(next) => {
+            onQuery(next);
+            setCursor(null);
+          }}
+          autoComplete="off"
+          {...pickListField(list)}
         />
-      ) : waiting ? (
-        <p className="capture-note">{applicationsCaptureFindHint()}</p>
-      ) : loading && !found ? (
-        <ResourceLoadState error={null} loading={applicationsCaptureLoading()} />
-      ) : found && found.length === 0 ? (
-        <p className="capture-note" role="status">
-          {kind !== "save" && board.data?.length === 0 ? applicationsCaptureBoardEmpty() : applicationsCaptureNoMatches()}
-        </p>
-      ) : (
-        <ul id={listId} className="capture-matches" aria-label={applicationsCaptureMatches()}>
-          {found?.map((role) => (
-            <li key={role.job_id}>
-              <Button variant="ghost" className="capture-match" onClick={() => onPick(role)}>
-                <span className="capture-match-title"><Content text={role.title} /></span>
-                <span className="capture-match-company"><Content text={companyName(role.company)} /></span>
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+      </DialogHead>
+      <DialogBody className="capture-body capture-pick">
+        {readFailed ? (
+          <ResourceLoadState
+            error={readFailed}
+            failed={applicationsCaptureFindFailed()}
+            onRetry={kind === "save" ? radar.retry : board.retry}
+          />
+        ) : waiting ? (
+          <p className="capture-note">{applicationsCaptureFindHint()}</p>
+        ) : loading && !found ? (
+          <ResourceLoadState error={null} loading={applicationsCaptureLoading()} />
+        ) : found && found.length === 0 ? (
+          <p className="capture-note" role="status">
+            {kind !== "save" && board.data?.length === 0 ? applicationsCaptureBoardEmpty() : applicationsCaptureNoMatches()}
+          </p>
+        ) : (
+          <PickList {...list} label={applicationsCaptureMatches()}>
+            {(role) => <RoleFace role={role} />}
+          </PickList>
+        )}
+        {failure}
+      </DialogBody>
+      <DialogFoot>
+        <span className="capture-keys is-leading" aria-hidden="true">
+          <span><Kbd>↑</Kbd><Kbd>↓</Kbd> {shellPaletteHintNavigate()}</span>
+          <span><Kbd>↵</Kbd> {applicationsCaptureHintChoose()}</span>
+        </span>
+        {cancel}
+      </DialogFoot>
+    </>
   );
 }

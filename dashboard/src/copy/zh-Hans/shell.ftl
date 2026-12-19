@@ -151,6 +151,7 @@ shell-palette-placeholder = 搜索职位或跳转到任意位置…
 shell-palette-query-aria = 命令查询
 shell-palette-list-aria = 命令
 shell-palette-empty = 没有匹配的命令
+shell-palette-capture = 快速记录
 shell-palette-capture-step = 添加下一步
 shell-palette-capture-comment = 添加评论
 shell-palette-capture-save = 保存职位

@@ -31,6 +31,9 @@ shortcuts-keyboard-shortcuts-change-stage = 打开阶段菜单
 shortcuts-keyboard-shortcuts-pick-stage = 选择对应阶段
 
 shortcuts-keyboard-shortcuts-add-interview = 添加面试
+shortcuts-keyboard-shortcuts-role-menu = 在卡片或行的菜单里
+shortcuts-keyboard-shortcuts-menu-add-step = 添加下一步
+shortcuts-keyboard-shortcuts-menu-add-comment = 添加评论
 shortcuts-keyboard-shortcuts-notes = 在职位笔记中
 shortcuts-keyboard-shortcuts-link-words = 为选中的文字添加链接
 shortcuts-keyboard-shortcuts-to-the-bar = 转到格式工具栏

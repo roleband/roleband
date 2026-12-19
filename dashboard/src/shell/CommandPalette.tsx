@@ -1,6 +1,7 @@
 import {
   shellPaletteActions,
   shellPaletteAria,
+  shellPaletteCapture,
   shellPaletteCaptureComment,
   shellPaletteCaptureSave,
   shellPaletteCaptureStep,
@@ -22,6 +23,7 @@ import {
 } from "../copy/gen/shell";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { wordStarts } from "../copy/format";
 import { NAV_TABS } from "../navigation";
 import { listScreenOf, pageUnder } from "../routing/paths";
 import { useJobActions, useJobWorkspace } from "../context/JobWorkspace";
@@ -46,11 +48,11 @@ interface Command {
  * Where the selected command sits in the list as it stands NOW.
  *
  * The selection identifies a command, never a position: `items` is re-derived
- * on every render, and `items[0]` is the free-text role search whenever the
- * query is non-empty. With an index, a keystroke whose state commit lands
- * after an ArrowDown re-numbers the list under the selection, so Enter runs
- * the search command and navigates to "/" instead of the row the user can see
- * highlighted.
+ * on every render, and the free-text role search moves in it as the query
+ * names commands or stops naming them. With an index, a keystroke whose state
+ * commit lands after an ArrowDown re-numbers the list under the selection, so
+ * Enter runs the search command and navigates to "/" instead of the row the
+ * user can see highlighted.
  *
  * A selection the newest query filtered out falls back to the top result, which
  * keeps the invariant that matters: what Enter runs is what is highlighted.
@@ -58,6 +60,16 @@ interface Command {
 function selectedIndex(items: Command[], id: string | null): number {
   const at = items.findIndex((c) => c.id === id);
   return at === -1 && items.length > 0 ? 0 : at;
+}
+
+/** Whether what was typed names the command: it starts the name or one of
+ *  its words ("comm" names Add a comment, "pace" names Insights: Pace,
+ *  "评论" names 添加评论). Such a command comes before the role search, so
+ *  Enter runs what was asked for; a match inside a word ("ace") follows the
+ *  search. */
+function namesCommand(label: string, q: string): boolean {
+  const name = /* not copy */ label.toLowerCase();
+  return name.startsWith(q) || wordStarts(name).some((at) => name.startsWith(q, at));
 }
 
 export function CommandPalette({
@@ -110,6 +122,14 @@ export function CommandPalette({
   };
 
   const commands = useMemo<Command[]>(() => {
+    // The palette's one group of things to do with a role leads the list.
+    const capture: Command[] = onCapture
+      ? [
+          { id: "capture-step", section: shellPaletteCapture(), label: shellPaletteCaptureStep(), icon: "plus", run: () => onCapture("step") },
+          { id: "capture-comment", section: shellPaletteCapture(), label: shellPaletteCaptureComment(), icon: "message", run: () => onCapture("comment") },
+          { id: "capture-save", section: shellPaletteCapture(), label: shellPaletteCaptureSave(), icon: "star", run: () => onCapture("save") },
+        ]
+      : [];
     const nav: Command[] = NAV_TABS.flatMap((t) => {
       const top: Command = {
         id: `nav:${t.path}`,
@@ -148,13 +168,6 @@ export function CommandPalette({
         run: onShowShortcuts,
       });
     }
-    if (onCapture) {
-      actions.push(
-        { id: "capture-step", section: shellPaletteActions(), label: shellPaletteCaptureStep(), icon: "plus", run: () => onCapture("step") },
-        { id: "capture-comment", section: shellPaletteActions(), label: shellPaletteCaptureComment(), icon: "message", run: () => onCapture("comment") },
-        { id: "capture-save", section: shellPaletteActions(), label: shellPaletteCaptureSave(), icon: "star", run: () => onCapture("save") },
-      );
-    }
     // Compare is a cover, not a place, so it is not in NAV_TABS: from two
     // roles the palette offers the comparison itself.
     if (compareIds.size >= 2) {
@@ -175,19 +188,19 @@ export function CommandPalette({
         run: clearCompare,
       });
     }
-    return [...nav, ...actions];
+    return [...capture, ...nav, ...actions];
   }, [navigate, theme, onToggleTheme, onShowShortcuts, onCapture, compareIds, clearCompare, openCompare]);
 
   const q = query.trim().toLowerCase();
   const matches = q ? commands.filter((c) => c.label.toLowerCase().includes(q)) : commands;
-  // Free text always offers a role search as the first result.
+  // Free text always offers a role search: first, unless what was typed
+  // names a command, which then comes before it.
   const searchItem: Command | null = q
     ? {
         id: "search",
         section: shellPaletteActions(),
         label: shellPaletteSearch({ query: query.trim() }),
         icon: "search",
-        hint: "↵",
         // The search of the screen the reader is on: the Pipeline's lives in
         // its address (`?q=`) on each tab, so it stays on the tab the reader
         // is on; Radar's is
@@ -214,7 +227,10 @@ export function CommandPalette({
         },
       }
     : null;
-  const items = searchItem ? [searchItem, ...matches] : matches;
+  const named = matches.filter((c) => namesCommand(c.label, q));
+  const items = searchItem
+    ? [...named, searchItem, ...matches.filter((c) => !named.includes(c))]
+    : matches;
   const sel = selectedIndex(items, selId);
 
   useEffect(() => {

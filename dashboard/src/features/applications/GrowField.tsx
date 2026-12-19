@@ -9,12 +9,16 @@ function fitHeight(element: HTMLTextAreaElement) {
 
 /** A text field that grows with its text and saves on Enter, as a one-line
  *  field would; Shift and Enter starts a new line. Enter submits the form
- *  around it, so the form's own submit is the one place that saves. */
-export function GrowField({ value, onChange, fieldRef, onKeyDown, ...rest }: Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "value" | "onChange"> & {
+ *  around it, so the form's own submit is the one place that saves. A field
+ *  of several lines (`lines`) keeps Enter for a new line and saves on Cmd or
+ *  Ctrl and Enter. */
+export function GrowField({ value, onChange, fieldRef, onKeyDown, lines = false, ...rest }: Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "value" | "onChange"> & {
   value: string;
   onChange: (text: string) => void;
   /** Where the caller reads the field, to focus it. */
   fieldRef?: RefObject<HTMLTextAreaElement | null>;
+  /** Enter starts a new line; only Cmd or Ctrl and Enter saves. */
+  lines?: boolean;
 }) {
   const own = useRef<HTMLTextAreaElement>(null);
   const field = fieldRef ?? own;
@@ -38,7 +42,8 @@ export function GrowField({ value, onChange, fieldRef, onKeyDown, ...rest }: Omi
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     onKeyDown?.(event);
     if (event.defaultPrevented) return;
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+    const saves = lines ? event.metaKey || event.ctrlKey : !event.shiftKey;
+    if (event.key === "Enter" && saves && !event.nativeEvent.isComposing) {
       event.preventDefault();
       event.currentTarget.form?.requestSubmit();
     }

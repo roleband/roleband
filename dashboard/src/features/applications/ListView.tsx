@@ -69,6 +69,8 @@ import {
 } from "./listRows";
 import { PipelineToolbar } from "./PipelineToolbar";
 import { cardNoticeKind } from "./postingNotice";
+import { CardComposer } from "./CardComposer";
+import type { WordsKind } from "./CaptureParts";
 import { StageMenu } from "./StageMenu";
 import type { useBoardController } from "./useBoardController";
 import { usePostings } from "./usePostings";
@@ -144,6 +146,7 @@ function Row({ row, now, columns, actions, match }: {
   const cover = usePayCoverage();
   const [menuButton, setMenuButton] = useState<HTMLButtonElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [composing, setComposing] = useState<WordsKind | null>(null);
   const role = useRoleLink();
   const company = companyName(card.company);
   const unread = job != null && job.viewed_at == null && !viewedIds.has(card.job_id);
@@ -258,6 +261,13 @@ function Row({ row, now, columns, actions, match }: {
               setMenuOpen(false);
               actions.onMove(card, next);
             }}
+            onCapture={(kind) => {
+              // The menu's button opened all this, and the composer gives the
+              // keyboard back to it: it is the composer's opener, not the menu.
+              menuButton?.focus();
+              setMenuOpen(false);
+              setComposing(kind);
+            }}
           >
             <MenuItem
               onSelect={() => {
@@ -268,6 +278,7 @@ function Row({ row, now, columns, actions, match }: {
               {sharedHide()}
             </MenuItem>
           </StageMenu>
+          <CardComposer card={card} kind={composing} anchor={menuButton} align="end" onClose={() => setComposing(null)} />
         </span>
       </td>
       <td className="app-list-margin" aria-hidden="true" />

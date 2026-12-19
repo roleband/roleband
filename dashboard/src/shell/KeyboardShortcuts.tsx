@@ -20,7 +20,10 @@ import {
   shortcutsKeyboardShortcutsOnARoleInA,
   shortcutsKeyboardShortcutsOpenTheCommandPalette,
   shortcutsKeyboardShortcutsOpenTheRole,
+  shortcutsKeyboardShortcutsMenuAddComment,
+  shortcutsKeyboardShortcutsMenuAddStep,
   shortcutsKeyboardShortcutsPickStage,
+  shortcutsKeyboardShortcutsRoleMenu,
   shortcutsKeyboardShortcutsPipeline,
   shortcutsKeyboardShortcutsPossibleDuplicates,
   shortcutsKeyboardShortcutsPreviousRole,
@@ -39,7 +42,7 @@ import {
  * The shell loads this lazily on first open, so the list costs the startup
  * chunk nothing. The keys themselves are answered where they act — App (the
  * palette, `/`, `?`), JobList (`j`/`k`), JobCard (Enter, `s`, `c`),
- * ReviewScreen (D/T/N), the notes page (⌘ K over selected words, Alt F10, features/applications/NotesEditor.tsx), the pipeline's part of a posting (`m`, `i`, features/applications/usePostingPipeline.tsx) StageMenu (1 to 5) and the side bar's arrange mode (the arrows, shell/useRailArrange.tsx), so a key added there belongs here in the same change.
+ * ReviewScreen (D/T/N), the notes page (⌘ K over selected words, Alt F10, features/applications/NotesEditor.tsx), the pipeline's part of a posting (`m`, `i`, features/applications/usePostingPipeline.tsx) StageMenu (1 to 5, and `n` and `c` on a Board card or a List row) and the side bar's arrange mode (the arrows, shell/useRailArrange.tsx), so a key added there belongs here in the same change.
  */
 
 interface Shortcut {
@@ -73,6 +76,13 @@ const GROUPS: Array<{ title: string; shortcuts: Shortcut[] }> = [
       { keys: ["m"], get does() { return shortcutsKeyboardShortcutsChangeStage(); } },
       { keys: ["1–5"], get does() { return shortcutsKeyboardShortcutsPickStage(); } },
       { keys: ["i"], get does() { return shortcutsKeyboardShortcutsAddInterview(); } },
+    ],
+  },
+  {
+    get title() { return shortcutsKeyboardShortcutsRoleMenu(); },
+    shortcuts: [
+      { keys: ["n"], get does() { return shortcutsKeyboardShortcutsMenuAddStep(); } },
+      { keys: ["c"], get does() { return shortcutsKeyboardShortcutsMenuAddComment(); } },
     ],
   },
   {

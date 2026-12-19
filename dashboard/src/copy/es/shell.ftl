@@ -159,6 +159,7 @@ shell-palette-placeholder = Busca puestos o ve a cualquier sitio…
 shell-palette-query-aria = Consulta de comandos
 shell-palette-list-aria = Comandos
 shell-palette-empty = Ningún comando coincide
+shell-palette-capture = Capturar
 shell-palette-capture-step = Añadir un siguiente paso
 shell-palette-capture-comment = Añadir un comentario
 shell-palette-capture-save = Guardar un puesto

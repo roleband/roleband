@@ -1,7 +1,9 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Dialog } from "./Dialog";
+import { Dialog, DialogBody, DialogFoot, DialogHead } from "./Dialog";
 import { Button } from "./Button";
+import { PickList, pickListField } from "./PickList";
+import { SearchField } from "./SearchField";
 
 /* A question put over the screen. It traps focus and locks the page behind
  * it, so the thing to try here is Tab and Escape, not only the look. */
@@ -71,3 +73,103 @@ function OpenOnArrival() {
 }
 
 export const Open: Story = { render: () => <OpenOnArrival /> };
+
+const ROLES = [
+  "Staff Product Manager, Payments",
+  "Director, Engineering, AI Search",
+  "Agentic AI Software Engineering Manager, POps Engineering AI Foundation and Platform Reliability",
+  "Head of Partnerships, Northern Europe",
+  "Principal Designer",
+  "Group Product Manager, Agent Platform and Open Source",
+  "Engineering Manager, Guest and Host",
+  "Product Lead",
+  "Senior Data Scientist, Marketplace",
+  "Lead Product Manager",
+];
+
+/** A window on the standard: medium width, a head, a body that alone
+ *  scrolls, a pinned foot. Choosing a row is the second step in the same
+ *  frame: its width and its top edge hold. */
+function StandardSteps() {
+  const [open, setOpen] = useState(true);
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const items = ROLES.filter((role) => role.toLowerCase().includes(query.toLowerCase()));
+  const list = { id: "story-roles", items, keyOf: (role: string) => role, active: Math.min(active, Math.max(items.length - 1, 0)), onActive: setActive, onPick: setChosen };
+  return (
+    <Dialog isOpen={open} onClose={() => setOpen(false)} label="Add a comment" size="medium">
+      <DialogHead>
+        <h2>Add a comment</h2>
+        {chosen
+          ? <p style={{ margin: 0 }}>{chosen} <Button variant="link" onClick={() => setChosen(null)}>Change</Button></p>
+          : <SearchField label="Find a role" placeholder="Search company or title…" value={query} onChange={(next) => { setQuery(next); setActive(0); }} {...pickListField(list)} />}
+      </DialogHead>
+      <DialogBody>
+        {chosen
+          ? <textarea aria-label="Comment" rows={4} style={{ width: "100%" }} />
+          : <PickList {...list} label="Matching roles">{(role) => <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{role}</span>}</PickList>}
+      </DialogBody>
+      <DialogFoot>
+        <Button onClick={() => setOpen(false)}>Cancel</Button>
+        {chosen && <Button variant="primary" onClick={() => setOpen(false)}>Add comment</Button>}
+      </DialogFoot>
+    </Dialog>
+  );
+}
+
+export const Standard: Story = { render: () => <StandardSteps /> };
+
+/** One window on the standard, open on arrival, at the width asked for. Its
+ *  body says the width so the three can be compared side by side. */
+function Sized({ size, width }: { size: "small" | "medium" | "large"; width: number }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <Dialog isOpen={open} onClose={() => setOpen(false)} label={`A ${size} window`} size={size}>
+      <DialogHead>
+        <h2>A {size} window</h2>
+      </DialogHead>
+      <DialogBody>
+        <p style={{ margin: 0 }}>{width} wide: {size === "small" ? "one short question or a confirmation" : size === "medium" ? "a field and a choice, the size quick capture uses" : "a form with several groups side by side"}.</p>
+      </DialogBody>
+      <DialogFoot>
+        <Button onClick={() => setOpen(false)}>Cancel</Button>
+        <Button variant="primary" onClick={() => setOpen(false)}>Done</Button>
+      </DialogFoot>
+    </Dialog>
+  );
+}
+
+/** 440 wide. */
+export const Small: Story = { render: () => <Sized size="small" width={440} /> };
+
+/** 600 wide. */
+export const Medium: Story = { render: () => <Sized size="medium" width={600} /> };
+
+/** 720 wide. */
+export const Large: Story = { render: () => <Sized size="large" width={720} /> };
+
+/** A body far taller than the window: the head and the foot stay where they
+ *  are and only the body scrolls, so Cancel and the primary are always in
+ *  reach. */
+function TallBodyWindow() {
+  const [open, setOpen] = useState(true);
+  return (
+    <Dialog isOpen={open} onClose={() => setOpen(false)} label="A long body" size="medium">
+      <DialogHead>
+        <h2>A long body</h2>
+      </DialogHead>
+      <DialogBody>
+        {Array.from({ length: 40 }, (_, i) => (
+          <p key={i} style={{ margin: 0 }}>Paragraph {i + 1}: scroll the body; the foot below does not move.</p>
+        ))}
+      </DialogBody>
+      <DialogFoot>
+        <Button onClick={() => setOpen(false)}>Cancel</Button>
+        <Button variant="primary" onClick={() => setOpen(false)}>Done</Button>
+      </DialogFoot>
+    </Dialog>
+  );
+}
+
+export const TallBody: Story = { render: () => <TallBodyWindow /> };

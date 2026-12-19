@@ -85,8 +85,7 @@ test("cmd-k opens the palette and arrow+enter navigates to a route", async ({ pa
   await expect(page.getByLabel("Command query")).toBeFocused();
 
   await page.keyboard.type("insights");
-  // First result is the role search; arrow down to the Statistics destination.
-  await page.keyboard.press("ArrowDown");
+  // A command the text names comes before the role search.
   await expect(palette.getByRole("option", { name: "Insights", exact: true })).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Enter");
 
@@ -113,28 +112,141 @@ test("a next step is captured from another tab, and the tab stays", async ({ pag
   await page.keyboard.press("ControlOrMeta+k");
   const palette = page.getByRole("dialog", { name: msg("shell-palette-aria") });
   await page.keyboard.type(msg("shell-palette-capture-step"));
-  await page.keyboard.press("ArrowDown");
   await expect(palette.getByRole("option", { name: msg("shell-palette-capture-step"), exact: true })).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Enter");
   await expect(palette).toBeHidden();
 
   const capture = page.getByRole("dialog", { name: msg("applications-capture-step-title") });
-  const match = capture.getByRole("list", { name: msg("applications-capture-matches") }).getByRole("button", { name: /Staff PM, API/ });
+  await expect(capture.getByRole("combobox", { name: msg("applications-capture-find") })).toBeFocused();
+  const match = capture.getByRole("listbox", { name: msg("applications-capture-matches") }).getByRole("option", { name: /Staff PM, API/ });
   await expectOnTop(match, "the matching role");
   await pointAndClick(page, match);
-  await expect(capture.getByText(msg("applications-capture-for", { title: "Staff PM, API", company: "OpenAI" }))).toBeVisible();
-  await capture.getByLabel(msg("applications-capture-step")).fill("Email the recruiter");
-  await capture.getByLabel(msg("applications-capture-due")).fill("2026-12-18");
-  const add = capture.getByRole("button", { name: msg("applications-capture-step-add") });
+  // The role stands as the object the words go on, with a way to change it.
+  await expect(capture.getByRole("button", { name: msg("applications-capture-change") })).toBeVisible();
+  const words = capture.getByLabel(msg("applications-capture-step"));
+  await expect(words).toBeFocused();
+  await words.fill("Email the recruiter");
+  const tomorrow = capture.getByRole("button", { name: msg("applications-capture-due-tomorrow") });
+  await pointAndClick(page, tomorrow);
+  await expect(tomorrow).toHaveAttribute("aria-pressed", "true");
+  const add = capture.getByRole("button", { name: new RegExp(msg("applications-capture-step-add")) });
   await expectOnTop(add, "Add step");
   await pointAndClick(page, add);
 
   await expect(capture).toBeHidden();
   await expect(page.getByText(msg("applications-capture-step-added", { title: "Staff PM, API" }))).toBeVisible();
-  // Due by the end of the day picked, in the reader's own zone.
-  const endOfDay = await page.evaluate(() => new Date(2026, 11, 18, 23, 59).toISOString());
+  // Due by the end of tomorrow, in the reader's own zone.
+  const endOfDay = await page.evaluate(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 23, 59).toISOString();
+  });
   expect(sent).toEqual([{ text: "Email the recruiter", due: endOfDay }]);
   await expect(page).toHaveURL(/\/statistics\/velocity$/);
+});
+
+/** Twelve roles on the pipeline, the newest touched first, and among them one
+ *  whose title is a single unbroken word far wider than the window. */
+const LONG_TITLE = "Principal".repeat(24);
+const manyRoles = Array.from({ length: 12 }, (_, i) => applicationCardFixture({
+  job_id: 500 + i,
+  pursuit_id: 50 + i,
+  stage: i % 2 ? "applied" : "researching",
+  title: i === 1 ? LONG_TITLE : `Role ${i + 1}`,
+  company: "openai",
+  last_activity_at: new Date(Date.UTC(2026, 10, 30 - i, 9)).toISOString(),
+}));
+
+/** The frame's top edge and width, as drawn. */
+const frameOf = (dialog: Locator) => dialog.evaluate((el) => {
+  const box = el.getBoundingClientRect();
+  return { top: Math.round(box.top * 10) / 10, width: Math.round(box.width * 10) / 10 };
+});
+
+/* The window as a person meets it from the palette: a command's name typed
+   and Enter runs that command, not a role search. Its list holds every role,
+   each on two lines that stay inside it, the ninth as reachable by the keys as
+   the first; the step that follows keeps the frame's width and top edge. */
+test("quick capture lists every role inside its frame, and its second step keeps the frame", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones are not supported");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockGet(page, "/api/applications", (route) => route.fulfill({ json: { applications: manyRoles } }));
+  const searches: string[] = [];
+  await mockGet(page, "/api/jobs?**", (route) => {
+    const q = new URL(route.request().url()).searchParams.get("q");
+    if (q) searches.push(q);
+    return route.fulfill({ json: jobListFixture });
+  });
+  await openRadar(page);
+
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("comm");
+  await page.keyboard.press("Enter");
+  const capture = page.getByRole("dialog", { name: msg("applications-capture-comment-title") });
+  await expect(capture).toBeVisible();
+  // The typed words named a command: no role search ran and the Radar's own
+  // search is as it was.
+  await expect(page.getByPlaceholder(msg("radar-search-placeholder"))).toHaveValue("");
+  expect(searches).toEqual([]);
+
+  const list = capture.getByRole("listbox", { name: msg("applications-capture-matches") });
+  const options = list.getByRole("option");
+  await expect(options).toHaveCount(12);
+  // The newest touched leads.
+  await expect(options.first()).toContainText("Role 1");
+  // Nothing scrolls sideways, and the long row is clipped inside the list
+  // with its company and stage still on show.
+  const sideways = await list.evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(sideways).toBeLessThanOrEqual(0);
+  const long = options.nth(1);
+  const [listBox, rowBox] = [await list.boundingBox(), await long.boundingBox()];
+  expect(rowBox!.x).toBeGreaterThanOrEqual(listBox!.x - 0.5);
+  expect(rowBox!.x + rowBox!.width).toBeLessThanOrEqual(listBox!.x + listBox!.width + 0.5);
+  await expect(long).toContainText(msg("applications-capture-role-meta", { company: "OpenAI", stage: msg("taxonomy-stage-applied") }));
+  const meta = long.locator(".capture-face-meta");
+  const metaBox = await meta.boundingBox();
+  expect(metaBox!.x + metaBox!.width).toBeLessThanOrEqual(listBox!.x + listBox!.width + 0.5);
+
+  // The ninth role, past where a capped list would stop, by the keys alone.
+  for (let i = 0; i < 8; i++) await page.keyboard.press("ArrowDown");
+  const ninth = options.nth(8);
+  await expect(ninth).toHaveAttribute("aria-selected", "true");
+  await expect(ninth).toBeInViewport();
+
+  const before = await frameOf(capture);
+  await page.keyboard.press("Enter");
+  const words = capture.getByLabel(msg("applications-capture-comment"));
+  await expect(words).toBeFocused();
+  await expect(capture).toContainText("Role 9");
+  expect(await frameOf(capture)).toEqual(before);
+
+  // Long unbroken words wrap inside the field rather than widening it.
+  await words.fill("x".repeat(400));
+  const overflow = await words.evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+  expect(await frameOf(capture)).toEqual(before);
+
+  // Beside Change, the long title takes two lines before it ends, inside the frame.
+  await capture.getByRole("button", { name: msg("applications-capture-change") }).click();
+  await options.nth(1).click();
+  const title = capture.locator(".capture-role .capture-face-title");
+  const lines = await title.evaluate((el) => {
+    // Heights at the same width with the clamp set by hand: one line, and none.
+    const at = (clamp: string) => {
+      el.style.cssText = `-webkit-line-clamp:${clamp};line-clamp:${clamp}`;
+      const height = el.getBoundingClientRect().height;
+      el.style.cssText = "";
+      return height;
+    };
+    const [shown, one, whole] = [el.getBoundingClientRect().height, at("1"), at("none")];
+    return { lines: shown / one, clipped: whole > shown + 1 };
+  });
+  // Two lines: twice the height of one, and the rest cut.
+  expect(lines.lines).toBeGreaterThan(1.8);
+  expect(lines.lines).toBeLessThan(2.2);
+  expect(lines.clipped).toBe(true);
+  const [frameBox, titleBox] = [await capture.boundingBox(), await title.boundingBox()];
+  expect(titleBox!.x + titleBox!.width).toBeLessThanOrEqual(frameBox!.x + frameBox!.width);
+  expect(await frameOf(capture)).toEqual(before);
 });
 
 test("the palette deep-links to a section's sub-tab", async ({ page }) => {
@@ -145,8 +257,7 @@ test("the palette deep-links to a section's sub-tab", async ({ page }) => {
   await expect(palette).toBeVisible();
 
   await page.keyboard.type("Pace");
-  // First result is the role search; arrow down to the "Insights: Pace" jump.
-  await page.keyboard.press("ArrowDown");
+  // "Pace" starts a word of "Insights: Pace", so the jump leads the role search.
   await expect(
     palette.getByRole("option", { name: "Insights: Pace", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
@@ -168,8 +279,10 @@ test("arrowing past a resting pointer lands where the keys took it", async ({ pa
   const palette = page.getByRole("dialog", { name: "Command palette" });
   await expect(palette).toBeVisible();
 
-  // A moving pointer picks a row.
+  // A moving pointer picks a row. The Capture group leads the list, so the
+  // row is brought into the list's view before the pointer goes to it.
   const profile = palette.getByRole("option", { name: "Profile", exact: true });
+  await profile.scrollIntoViewIfNeeded();
   const box = (await profile.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
   await page.mouse.move(box.x + box.width / 2 + 3, box.y + box.height / 2);

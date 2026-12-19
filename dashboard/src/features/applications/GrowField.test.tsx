@@ -1,4 +1,6 @@
 import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GrowField } from "./GrowField";
 
@@ -54,5 +56,43 @@ describe("a growing field", () => {
     textHeight = 60;
     act(() => resized?.());
     expect(field.style.height).toBe("42px");
+  });
+});
+
+describe("a field of several lines", () => {
+  it("keeps Enter for a new line and saves on Cmd or Ctrl and Enter", async () => {
+    const user = userEvent.setup();
+    const saved = vi.fn((event: SubmitEvent) => event.preventDefault());
+    function Form() {
+      const [text, setText] = useState("");
+      return (
+        <form onSubmit={(event) => saved(event.nativeEvent as SubmitEvent)}>
+          <GrowField aria-label="Comment" lines value={text} onChange={setText} />
+        </form>
+      );
+    }
+    render(<Form />);
+    const field = screen.getByRole("textbox", { name: "Comment" });
+
+    await user.type(field, "Met Dana{Enter}At the meetup");
+    expect(saved).not.toHaveBeenCalled();
+    expect(field).toHaveValue("Met Dana\nAt the meetup");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    expect(saved).toHaveBeenCalledTimes(1);
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    expect(saved).toHaveBeenCalledTimes(2);
+  });
+
+  it("a one-line field still saves on a plain Enter", async () => {
+    const user = userEvent.setup();
+    const saved = vi.fn((event: SubmitEvent) => event.preventDefault());
+    render(
+      <form onSubmit={(event) => saved(event.nativeEvent as SubmitEvent)}>
+        <GrowField aria-label="Step" value="Email the recruiter" onChange={() => undefined} />
+      </form>,
+    );
+
+    await user.type(screen.getByRole("textbox", { name: "Step" }), "{Enter}");
+    expect(saved).toHaveBeenCalledTimes(1);
   });
 });

@@ -869,10 +869,12 @@ applications-capture-step-title = Add a next step
 applications-capture-comment-title = Add a comment
 # kind=heading note="The capture dialog's title when it saves a role from the Radar to the pipeline"
 applications-capture-save-title = Save a role
-# kind=status note="The role the capture is for. $title is the role's title, $company its company"
-applications-capture-for = For { $title } at { $company }
-# kind=button note="Beside the role the capture is for: shows the role search instead"
-applications-capture-change = Choose another role
+# kind=status note="Under a role's title in the capture dialog's list and head: its company, then its stage in the pipeline"
+applications-capture-role-meta = { $company } · { $stage }
+# kind=button note="Beside the role the capture is for: goes back to the list of roles, keeping what was typed"
+applications-capture-change = Change
+# kind=label note="In the capture dialog's foot, after the Enter key: Enter chooses the highlighted role"
+applications-capture-hint-choose = choose
 # kind=status
 applications-capture-loading = Loading roles…
 # kind=heading note="The role of the posting under the dialog could not be read; Try again is beside it"
@@ -897,8 +899,18 @@ applications-capture-step = Next step
 applications-capture-comment = Comment
 # kind=label same-as=applications-ws-next-due note="Over the next step's optional day"
 applications-capture-due = Due
+# kind=button same-as=applications-month-today note="A chip for the next step's day: today"
+applications-capture-due-today = Today
+# kind=button note="A chip for the next step's day: tomorrow"
+applications-capture-due-tomorrow = Tomorrow
+# kind=button note="A chip for the next step's day: seven days from today"
+applications-capture-due-week = Next week
+# kind=button note="A chip for the next step's day: opens a month to pick the day from; once a day is picked it shows that day instead"
+applications-capture-due-pick = Pick a day
 # kind=error note="In the capture dialog when the write or the role search failed; the dialog stays open with what was typed"
 applications-capture-failed = Couldn't save it. Try again.
+# kind=error note="A toast when a capture failed after its composer had closed for another: its words are gone. $title is the role's title"
+applications-capture-failed-on = Couldn't save your words on { $title }. Try again.
 # kind=button same-as=applications-interview-cancel
 applications-capture-cancel = Cancel
 # kind=button
@@ -913,6 +925,14 @@ applications-capture-step-added = Next step added to { $title }.
 applications-capture-comment-added = Comment added to { $title }.
 # kind=status note="A toast once the role was saved. $title is the role's title"
 applications-capture-saved = { $title } saved to your pipeline.
+# kind=label same-as=applications-ws-next-add note="First in a Board card's or a List row's menu: opens a field on the role to add a next step"
+applications-menu-add-step = Add a next step
+# kind=label note="Second in a Board card's or a List row's menu: opens a field on the role to add a comment to its activity"
+applications-menu-add-comment = Add a comment
+# kind=aria note="The field opened on a Board card or a List row to add a next step. $title is the role's title"
+applications-composer-step = Add a next step to { $title }
+# kind=aria note="The field opened on a Board card or a List row to add a comment. $title is the role's title"
+applications-composer-comment = Add a comment to { $title }
 # kind=aria note="The list of changes to the role's interview rounds waiting for the person's answer, over the rounds"
 applications-proposals = Proposed changes to the rounds
 # kind=status note="A proposed new round: its name as the message or invite gives it, and when (a day and time, or No day yet)"

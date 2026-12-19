@@ -1,20 +1,22 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, type Mock, vi } from "vitest";
 import { api, type JobDetail } from "../../api";
 import { useJobActions } from "../../context/JobWorkspace";
 import { useMissionActions } from "../../context/MissionState";
 import { applicationCardFixture, jobFixture, jobListFixture } from "../../test/fixtures";
 import { msg } from "../../test/msg";
-import { dueFromDay } from "./monthGrid";
+import { dayKey, dueFromDay, shiftDay } from "./monthGrid";
 import { type CaptureKind, QuickCapture } from "./QuickCapture";
 
-/* Quick capture writes through the role's save command from wherever the
- * palette was opened: over a role's posting it is for that role; elsewhere the
- * person finds one, on the board for a step or a comment and on the Radar for
- * a role to save. A write that lands is announced and closes the dialog; one
- * that fails keeps the dialog and what was typed. */
+/* Quick capture is a window in two steps: which role, then the words. From
+ * anywhere but a posting the person chooses the role from every role in the
+ * pipeline, the one touched last on top, with the arrows and Enter; over a
+ * posting the window opens on the words for that role. A role to save is
+ * found on the Radar and saved as it is chosen. Every write goes through the
+ * role's save command; a write that lands is announced and closes the window,
+ * one that fails keeps the window and what was typed. */
 
 vi.mock("../../api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api")>()),
@@ -33,8 +35,19 @@ vi.mock("../../context/MissionState", () => ({ useMissionActions: vi.fn() }));
 let savedChanged: ReturnType<typeof vi.fn>;
 let onClose: Mock<() => void>;
 
-const openai = applicationCardFixture({ job_id: 101, pursuit_id: 10, stage: "applied", starred: true, title: "Staff PM, API" });
-const anthropic = applicationCardFixture({ job_id: 202, pursuit_id: null, stage: "saved", starred: true, company: "anthropic", title: "Principal PM, Payments" });
+const openai = applicationCardFixture({
+  job_id: 101, pursuit_id: 10, stage: "applied", starred: true, title: "Staff PM, API", last_activity_at: null,
+});
+const anthropic = applicationCardFixture({
+  job_id: 202, pursuit_id: null, stage: "saved", starred: true, company: "anthropic", title: "Principal PM, Payments",
+  last_activity_at: "2026-12-18T09:00:00Z",
+});
+/** Twelve roles, each touched a day before the one above it: a list longer
+ *  than the window shows at once. */
+const many = Array.from({ length: 12 }, (_, i) => applicationCardFixture({
+  job_id: 500 + i, pursuit_id: 50 + i, stage: "researching", starred: true, company: "google",
+  title: `Role ${i + 1}`, last_activity_at: new Date(Date.UTC(2026, 11, 18 - i)).toISOString(),
+}));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -43,7 +56,9 @@ beforeEach(() => {
   vi.mocked(useJobActions).mockReturnValue({ savedChanged } as never);
   vi.mocked(useMissionActions).mockReturnValue({ refreshStats: vi.fn() } as never);
   vi.mocked(api.applications).mockResolvedValue({ applications: [openai, anthropic] });
-  vi.mocked(api.job).mockResolvedValue({ ...jobFixture, title: "Staff PM, API", is_favorite: true } as unknown as JobDetail);
+  vi.mocked(api.job).mockResolvedValue({
+    ...jobFixture, title: "Staff PM, API", is_favorite: true, pipeline_stage: "applied",
+  } as unknown as JobDetail);
   vi.mocked(api.addStep).mockResolvedValue({ step: {} } as never);
   vi.mocked(api.addComment).mockResolvedValue({ comment: {} } as never);
   vi.mocked(api.setFavorite).mockResolvedValue({ job_id: 0, is_favorite: true } as never);
@@ -57,94 +72,96 @@ const show = (kind: CaptureKind, at: string) =>
   );
 
 const dialog = () => within(screen.getByRole("dialog"));
+const find = () => screen.findByRole("combobox", { name: msg("applications-capture-find") });
+const list = () => screen.findByRole("listbox", { name: msg("applications-capture-matches") });
+const rows = async () => within(await list()).getAllByRole("option").map((row) => row.textContent);
+const highlighted = () => screen.getByRole("option", { selected: true });
+const meta = (company: string, stage: string) => msg("applications-capture-role-meta", { company, stage });
 
-/** The line naming the role, whole: its title and company are each their own
- *  content element inside it. */
-const roleLine = (title: string, company: string) =>
-  screen.findByText((_, el) =>
-    el?.matches(".capture-role > span") === true &&
-    el.textContent === msg("applications-capture-for", { title, company }));
+/** The role the words are for, in the head of the second step. */
+const roleShown = () => document.querySelector(".capture-role")?.textContent ?? null;
 
-describe("QuickCapture", () => {
-  it("over a role's posting, adds the next step to that role with its day, and says so to every reader", async () => {
-    const user = userEvent.setup();
-    show("step", "/company/openai/job/101?tab=posting");
+describe("QuickCapture: which role", () => {
+  it("lists every role in the pipeline, the one touched last on top, with its company and stage", async () => {
+    vi.mocked(api.applications).mockResolvedValue({ applications: [openai, anthropic, ...many] });
+    show("comment", "/statistics/overview");
 
-    expect(await roleLine("Staff PM, API", "OpenAI")).toBeInTheDocument();
-    expect(api.applications).not.toHaveBeenCalled();
-    await user.type(dialog().getByLabelText(msg("applications-capture-step")), "Email the recruiter");
-    await user.type(dialog().getByLabelText(msg("applications-capture-due")), "2026-12-18");
-    await user.click(dialog().getByRole("button", { name: msg("applications-capture-step-add") }));
-
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(api.addStep).toHaveBeenCalledExactlyOnceWith(101, { text: "Email the recruiter", due: dueFromDay("2026-12-18") });
-    expect(savedChanged).toHaveBeenCalledExactlyOnceWith({ jobId: 101, saved: true });
+    const found = await rows();
+    expect(found).toHaveLength(14);
+    expect(found[0]).toBe(`Principal PM, Payments${meta("Anthropic", msg("taxonomy-stage-saved"))}`);
+    expect(found[1]).toBe(`Role 1${meta("Google", msg("taxonomy-stage-researching"))}`);
+    // Never touched: last.
+    expect(found[found.length - 1]).toBe(`Staff PM, API${meta("OpenAI", msg("taxonomy-stage-applied"))}`);
   });
 
-  it("from another screen, finds the role on the board and adds the comment to the one picked", async () => {
+  it("reaches a ninth role with the arrows alone, and Enter chooses the highlighted one", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.applications).mockResolvedValue({ applications: many });
+    show("comment", "/statistics/overview");
+
+    const field = await find();
+    expect(field).toHaveFocus();
+    await list();
+    expect(highlighted()).toHaveTextContent("Role 1");
+    await user.keyboard("{ArrowDown>8/}");
+    expect(highlighted()).toHaveTextContent("Role 9");
+    expect(field).toHaveAttribute("aria-activedescendant", highlighted().id);
+    await user.keyboard("{Enter}");
+
+    expect(roleShown()).toContain("Role 9");
+    expect(screen.getByLabelText(msg("applications-capture-comment"))).toHaveFocus();
+  });
+
+  it("stops the highlight at either end of the list", async () => {
+    const user = userEvent.setup();
+    show("comment", "/statistics/overview");
+    await list();
+
+    await user.keyboard("{ArrowUp}");
+    expect(highlighted()).toHaveTextContent("Principal PM, Payments");
+    await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}");
+    expect(highlighted()).toHaveTextContent("Staff PM, API");
+  });
+
+  it("narrows the list as the search is typed, and a click chooses too", async () => {
     const user = userEvent.setup();
     show("comment", "/statistics/overview");
 
-    const field = await screen.findByRole("searchbox", { name: msg("applications-capture-find") });
-    const matches = await screen.findByRole("list", { name: msg("applications-capture-matches") });
-    expect(within(matches).getAllByRole("button")).toHaveLength(2);
-    await user.type(field, "anthropic");
-    expect(within(matches).getAllByRole("button").map((b) => b.textContent)).toEqual(["Principal PM, PaymentsAnthropic"]);
-    await user.click(within(matches).getByRole("button", { name: /Principal PM, Payments/ }));
+    await user.type(await find(), "openai");
+    expect(await rows()).toEqual([`Staff PM, API${meta("OpenAI", msg("taxonomy-stage-applied"))}`]);
+    await user.click(screen.getByRole("option", { name: /Staff PM, API/ }));
 
-    expect(await roleLine("Principal PM, Payments", "Anthropic")).toBeInTheDocument();
-    // Nothing is written until there are words to write.
-    const add = dialog().getByRole("button", { name: msg("applications-capture-comment-add") });
-    expect(add).toBeDisabled();
-    await user.type(dialog().getByLabelText(msg("applications-capture-comment")), "Met Dana at the meetup");
-    await user.click(add);
-
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(api.addComment).toHaveBeenCalledExactlyOnceWith(202, "Met Dana at the meetup");
-    expect(api.job).not.toHaveBeenCalled();
+    expect(roleShown()).toContain("Staff PM, API");
   });
 
-  it("saves a role found on the Radar, and does not offer one already saved", async () => {
+  it("the search field alone never submits: Enter with no role found does nothing", async () => {
     const user = userEvent.setup();
-    vi.mocked(api.jobs).mockResolvedValue({
-      ...jobListFixture,
-      items: [
-        { ...jobFixture, id: 301, title: "Group PM, Search", is_favorite: false },
-        { ...jobFixture, id: 302, title: "Group PM, Ads", is_favorite: true },
-      ],
-    });
-    show("save", "/");
+    show("comment", "/statistics/overview");
 
-    expect(await screen.findByText(msg("applications-capture-find-hint"))).toBeInTheDocument();
-    expect(api.jobs).not.toHaveBeenCalled();
-    await user.type(screen.getByRole("searchbox", { name: msg("applications-capture-find") }), "group pm");
-    const matches = await screen.findByRole("list", { name: msg("applications-capture-matches") });
-    expect(vi.mocked(api.jobs).mock.lastCall?.[0]).toMatchObject({ q: "group pm" });
-    expect(within(matches).getAllByRole("button")).toHaveLength(1);
-    await user.click(within(matches).getByRole("button", { name: /Group PM, Search/ }));
-    await user.click(dialog().getByRole("button", { name: msg("applications-capture-save") }));
+    await user.type(await find(), "nothing like this{Enter}");
 
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(api.setFavorite).toHaveBeenCalledExactlyOnceWith(301, true);
-    expect(savedChanged).toHaveBeenCalledExactlyOnceWith({ jobId: 301, saved: true });
+    expect(await screen.findByText(msg("applications-capture-no-matches"))).toBeInTheDocument();
+    expect(roleShown()).toBeNull();
+    expect(screen.getByRole("combobox")).toHaveValue("nothing like this");
+    expect(api.addComment).not.toHaveBeenCalled();
+    // The first step has no primary: choosing a role is the step.
+    expect(dialog().queryByRole("button", { name: msg("applications-capture-comment-add") })).not.toBeInTheDocument();
   });
 
-  it("reads past a page of saved roles to find unsaved ones to save", async () => {
+  it("keeps one window: the second step is drawn in the same frame, at the medium width", async () => {
     const user = userEvent.setup();
-    const saved = Array.from({ length: 50 }, (_, i) => ({ ...jobFixture, id: 400 + i, title: `Saved PM ${i}`, is_favorite: true }));
-    vi.mocked(api.jobs)
-      .mockResolvedValueOnce({ ...jobListFixture, total: 51, limit: 50, offset: 0, items: saved })
-      .mockResolvedValueOnce({ ...jobListFixture, total: 51, limit: 50, offset: 50, items: [{ ...jobFixture, id: 501, title: "Group PM, Maps", is_favorite: false }] });
-    show("save", "/");
+    show("comment", "/statistics/overview");
+    await list();
+    const frame = screen.getByRole("dialog");
+    expect(frame).toHaveClass("ui-dialog-standard", "ui-dialog-medium");
 
-    await user.type(screen.getByRole("searchbox", { name: msg("applications-capture-find") }), "pm");
-    const matches = await screen.findByRole("list", { name: msg("applications-capture-matches") });
+    await user.keyboard("{Enter}");
 
-    expect(within(matches).getAllByRole("button").map((b) => b.textContent)).toEqual(["Group PM, MapsOpenAI"]);
-    expect(vi.mocked(api.jobs).mock.calls.map(([filters]) => filters.offset)).toEqual([0, 50]);
+    expect(screen.getByRole("dialog")).toBe(frame);
+    expect(frame).toHaveClass("ui-dialog-medium");
   });
 
-  it("offers Try again when the board cannot be read, and finds the role once it can", async () => {
+  it("offers Try again when the pipeline cannot be read, and lists it once it can", async () => {
     const user = userEvent.setup();
     vi.mocked(api.applications).mockRejectedValueOnce(new Error("offline"));
     show("comment", "/statistics/overview");
@@ -152,33 +169,8 @@ describe("QuickCapture", () => {
     expect(await screen.findByText(msg("applications-capture-find-failed"))).toBeInTheDocument();
     await user.click(dialog().getByRole("button", { name: msg("common-try-again") }));
 
-    const matches = await screen.findByRole("list", { name: msg("applications-capture-matches") });
-    expect(within(matches).getAllByRole("button")).toHaveLength(2);
+    expect(await rows()).toHaveLength(2);
     expect(api.applications).toHaveBeenCalledTimes(2);
-  });
-
-  it("says when the role under the dialog cannot be read, and reads it again on Try again", async () => {
-    const user = userEvent.setup();
-    vi.mocked(api.job).mockRejectedValueOnce(new Error("offline"));
-    show("step", "/company/openai/job/101");
-
-    expect(await screen.findByText(msg("applications-capture-role-failed"))).toBeInTheDocument();
-    // No search stands in for the role that could not be read.
-    expect(screen.queryByRole("searchbox", { name: msg("applications-capture-find") })).not.toBeInTheDocument();
-    await user.click(dialog().getByRole("button", { name: msg("common-try-again") }));
-
-    expect(await roleLine("Staff PM, API", "OpenAI")).toBeInTheDocument();
-    expect(api.job).toHaveBeenCalledTimes(2);
-  });
-
-  it("over a role that cannot be read, another can still be chosen", async () => {
-    const user = userEvent.setup();
-    vi.mocked(api.job).mockRejectedValue(new Error("offline"));
-    show("comment", "/company/openai/job/101");
-
-    await user.click(await screen.findByRole("button", { name: msg("applications-capture-change") }));
-
-    expect(await screen.findByRole("list", { name: msg("applications-capture-matches") })).toBeInTheDocument();
   });
 
   it("with nothing in the pipeline, says so rather than that nothing matched", async () => {
@@ -187,27 +179,135 @@ describe("QuickCapture", () => {
     show("step", "/statistics/overview");
 
     expect(await screen.findByText(msg("applications-capture-board-empty"))).toBeInTheDocument();
-    await user.type(screen.getByRole("searchbox", { name: msg("applications-capture-find") }), "staff");
+    await user.type(await find(), "staff");
     expect(screen.getByText(msg("applications-capture-board-empty"))).toBeInTheDocument();
     expect(screen.queryByText(msg("applications-capture-no-matches"))).not.toBeInTheDocument();
   });
+});
 
-  it("over a role already saved, says so and writes nothing", async () => {
-    show("save", "/company/openai/job/101");
+describe("QuickCapture: the words", () => {
+  it("over a role's posting, opens on the words for that role and adds the step with its day", async () => {
+    const user = userEvent.setup();
+    show("step", "/company/openai/job/101?tab=posting");
 
-    expect(await screen.findByText(msg("applications-capture-saved-already"))).toBeInTheDocument();
-    expect(dialog().getByRole("button", { name: msg("applications-capture-save") })).toBeDisabled();
-    expect(api.setFavorite).not.toHaveBeenCalled();
+    const words = await screen.findByLabelText(msg("applications-capture-step"));
+    expect(roleShown()).toBe(`Staff PM, API${meta("OpenAI", msg("taxonomy-stage-applied"))}${msg("applications-capture-change")}`);
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(api.applications).not.toHaveBeenCalled();
+    await user.type(words, "Email the recruiter");
+    await user.click(dialog().getByRole("button", { name: msg("applications-capture-due-tomorrow") }));
+    expect(dialog().getByRole("button", { name: msg("applications-capture-due-tomorrow") })).toHaveAttribute("aria-pressed", "true");
+    await user.click(dialog().getByRole("button", { name: new RegExp(msg("applications-capture-step-add")) }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    const tomorrow = dueFromDay(dayKey(shiftDay(new Date(), 1)));
+    expect(api.addStep).toHaveBeenCalledExactlyOnceWith(101, { text: "Email the recruiter", due: tomorrow });
+    expect(savedChanged).toHaveBeenCalledExactlyOnceWith({ jobId: 101, saved: true });
   });
 
-  it("keeps the dialog and the words when the write fails", async () => {
+  it("a day picked from the month goes with the step, and a second press on its chip takes it away", async () => {
+    // A day ten days on stays inside the month grid shown, whatever day the
+    // suite runs on.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 4, 10, 0));
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const user = userEvent.setup();
+    show("step", "/company/openai/job/101");
+
+    await user.type(await screen.findByLabelText(msg("applications-capture-step")), "Send the deck");
+    const today = dialog().getByRole("button", { name: msg("applications-capture-due-today") });
+    await user.click(today);
+    await user.click(today);
+    expect(today).toHaveAttribute("aria-pressed", "false");
+    await user.click(dialog().getByRole("button", { name: msg("applications-capture-due-pick") }));
+    const later = shiftDay(new Date(), 10);
+    await user.click(document.querySelector<HTMLElement>(`[data-day="${dayKey(later)}"]`)!);
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+
+    await waitFor(() => expect(api.addStep).toHaveBeenCalledExactlyOnceWith(101, { text: "Send the deck", due: dueFromDay(dayKey(later)) }));
+  });
+
+  it("wakes the primary with the first word, and Cmd or Ctrl and Enter saves the comment", async () => {
+    const user = userEvent.setup();
+    show("comment", "/statistics/overview");
+    await list();
+    await user.keyboard("{ArrowDown}{Enter}");
+
+    const add = dialog().getByRole("button", { name: new RegExp(msg("applications-capture-comment-add")) });
+    expect(add).toBeDisabled();
+    const words = screen.getByLabelText(msg("applications-capture-comment"));
+    await user.type(words, "Met Dana at the meetup");
+    expect(add).toBeEnabled();
+    // A comment holds lines: Enter starts one and saves nothing.
+    await user.keyboard("{Enter}She runs the platform team");
+    expect(api.addComment).not.toHaveBeenCalled();
+    await user.keyboard("{Control>}{Enter}{/Control}");
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(api.addComment).toHaveBeenCalledExactlyOnceWith(101, "Met Dana at the meetup\nShe runs the platform team");
+    expect(api.job).not.toHaveBeenCalled();
+  });
+
+  it("Change goes back to the list and keeps the words and the search", async () => {
+    const user = userEvent.setup();
+    show("comment", "/statistics/overview");
+
+    await user.type(await find(), "pm");
+    await user.keyboard("{Enter}");
+    await user.type(screen.getByLabelText(msg("applications-capture-comment")), "Asked about the team");
+    await user.click(dialog().getByRole("button", { name: msg("applications-capture-change") }));
+
+    expect(await find()).toHaveValue("pm");
+    expect(await find()).toHaveFocus();
+    await user.keyboard("{ArrowDown}{Enter}");
+    const words = screen.getByLabelText(msg("applications-capture-comment"));
+    expect(words).toHaveValue("Asked about the team");
+    expect(roleShown()).toContain("Staff PM, API");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+
+    await waitFor(() => expect(api.addComment).toHaveBeenCalledExactlyOnceWith(101, "Asked about the team"));
+  });
+
+  it("Change opens the list on the role it left, so Enter takes it back", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.applications).mockResolvedValue({ applications: many });
+    show("comment", "/statistics/overview");
+
+    await list();
+    await user.keyboard("{ArrowDown>4/}{Enter}");
+    expect(roleShown()).toContain("Role 5");
+    await user.click(dialog().getByRole("button", { name: msg("applications-capture-change") }));
+
+    await list();
+    expect(highlighted()).toHaveTextContent("Role 5");
+    await user.keyboard("{Enter}");
+    expect(roleShown()).toContain("Role 5");
+  });
+
+  it("Change over a posting opens the list on that posting's role, once the list arrives", async () => {
+    const user = userEvent.setup();
+    show("comment", "/company/openai/job/101");
+
+    await screen.findByLabelText(msg("applications-capture-comment"));
+    await user.click(dialog().getByRole("button", { name: msg("applications-capture-change") }));
+
+    expect(await rows()).toHaveLength(2);
+    expect(highlighted()).toHaveTextContent("Staff PM, API");
+    // Typing hands the highlight back to the first match.
+    await user.type(await find(), "p");
+    expect(highlighted()).toHaveTextContent("Principal PM, Payments");
+  });
+
+  it("keeps the window and the words when the write fails", async () => {
     const user = userEvent.setup();
     vi.mocked(api.addStep).mockRejectedValue(new Error("offline"));
     show("step", "/company/openai/job/101");
 
     const words = await screen.findByLabelText(msg("applications-capture-step"));
     await user.type(words, "Send the portfolio");
-    await user.click(dialog().getByRole("button", { name: msg("applications-capture-step-add") }));
+    await user.click(dialog().getByRole("button", { name: new RegExp(msg("applications-capture-step-add")) }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(msg("applications-capture-failed"));
     expect(onClose).not.toHaveBeenCalled();
@@ -228,12 +328,12 @@ describe("QuickCapture", () => {
 
     const words = await screen.findByLabelText(msg("applications-capture-step"));
     await user.type(words, "Send the portfolio");
-    await user.click(dialog().getByRole("button", { name: msg("applications-capture-step-add") }));
+    await user.click(dialog().getByRole("button", { name: new RegExp(msg("applications-capture-step-add")) }));
 
     await waitFor(() => expect(words).toBeDisabled());
-    expect(dialog().getByLabelText(msg("applications-capture-due"))).toBeDisabled();
+    expect(dialog().getByRole("button", { name: msg("applications-capture-due-today") })).toBeDisabled();
     expect(dialog().getByRole("button", { name: msg("applications-capture-change") })).toBeDisabled();
-    // Nor can the dialog go while the write is the draft's only copy.
+    // Nor can the window go while the write is the draft's only copy.
     expect(dialog().getByRole("button", { name: msg("applications-capture-cancel") })).toBeDisabled();
     await user.keyboard("{Escape}");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
@@ -242,16 +342,113 @@ describe("QuickCapture", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
-  it("over a posting, another role can be chosen instead", async () => {
+  it("says when the role under the window cannot be read, and reads it again on Try again", async () => {
     const user = userEvent.setup();
+    vi.mocked(api.job).mockRejectedValueOnce(new Error("offline"));
     show("step", "/company/openai/job/101");
 
-    await user.click(await screen.findByRole("button", { name: msg("applications-capture-change") }));
-    const matches = await screen.findByRole("list", { name: msg("applications-capture-matches") });
-    await user.click(within(matches).getByRole("button", { name: /Principal PM, Payments/ }));
-    await user.type(dialog().getByLabelText(msg("applications-capture-step")), "Ask about the team");
-    await user.click(dialog().getByRole("button", { name: msg("applications-capture-step-add") }));
+    expect(await screen.findByText(msg("applications-capture-role-failed"))).toBeInTheDocument();
+    // No search stands in for the role that could not be read.
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    await user.click(dialog().getByRole("button", { name: msg("common-try-again") }));
 
-    await waitFor(() => expect(api.addStep).toHaveBeenCalledExactlyOnceWith(202, { text: "Ask about the team", due: null }));
+    expect(await screen.findByLabelText(msg("applications-capture-step"))).toBeInTheDocument();
+    expect(roleShown()).toContain("Staff PM, API");
+    expect(api.job).toHaveBeenCalledTimes(2);
+  });
+
+  it("over a role that cannot be read, another can still be chosen", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.job).mockRejectedValue(new Error("offline"));
+    show("comment", "/company/openai/job/101");
+
+    await user.click(await screen.findByRole("button", { name: msg("applications-capture-change") }));
+
+    expect(await list()).toBeInTheDocument();
+  });
+});
+
+describe("QuickCapture: saving a role", () => {
+  it("finds the role on the Radar and saves it as it is chosen, never offering one already saved", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.jobs).mockResolvedValue({
+      ...jobListFixture,
+      items: [
+        { ...jobFixture, id: 301, title: "Group PM, Search", is_favorite: false },
+        { ...jobFixture, id: 302, title: "Group PM, Ads", is_favorite: true },
+        { ...jobFixture, id: 303, title: "Group PM, Maps", is_favorite: false },
+      ],
+    });
+    show("save", "/");
+
+    expect(await screen.findByText(msg("applications-capture-find-hint"))).toBeInTheDocument();
+    expect(api.jobs).not.toHaveBeenCalled();
+    await user.type(await find(), "group pm");
+    expect((await rows()).map((row) => row?.split("OpenAI")[0])).toEqual(["Group PM, Search", "Group PM, Maps"]);
+    expect(vi.mocked(api.jobs).mock.lastCall?.[0]).toMatchObject({ q: "group pm" });
+    await user.keyboard("{ArrowDown}{Enter}");
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(api.setFavorite).toHaveBeenCalledExactlyOnceWith(303, true);
+    expect(savedChanged).toHaveBeenCalledExactlyOnceWith({ jobId: 303, saved: true });
+  });
+
+  it("chooses nothing from the last search's results while the new text has none yet", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.jobs).mockImplementation(async (filters) => ({
+      ...jobListFixture,
+      items: filters.q === "group pm"
+        ? [{ ...jobFixture, id: 301, title: "Group PM, Search", is_favorite: false }]
+        : [{ ...jobFixture, id: 401, title: "Staff PM, Maps", is_favorite: false }],
+    }));
+    show("save", "/");
+
+    await user.type(await find(), "group pm");
+    expect(await rows()).toEqual([expect.stringContaining("Group PM, Search")]);
+    // Enter at once, inside the search's pause: the rows still answer "group pm".
+    await user.clear(await find());
+    await user.type(await find(), "staff pm{Enter}");
+    expect(api.setFavorite).not.toHaveBeenCalled();
+
+    await waitFor(async () => expect(await rows()).toEqual([expect.stringContaining("Staff PM, Maps")]));
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(api.setFavorite).toHaveBeenCalledExactlyOnceWith(401, true));
+  });
+
+  it("reads past a page of saved roles to find unsaved ones to save", async () => {
+    const user = userEvent.setup();
+    const saved = Array.from({ length: 50 }, (_, i) => ({ ...jobFixture, id: 400 + i, title: `Saved PM ${i}`, is_favorite: true }));
+    vi.mocked(api.jobs)
+      .mockResolvedValueOnce({ ...jobListFixture, total: 51, limit: 50, offset: 0, items: saved })
+      .mockResolvedValueOnce({ ...jobListFixture, total: 51, limit: 50, offset: 50, items: [{ ...jobFixture, id: 501, title: "Group PM, Maps", is_favorite: false }] });
+    show("save", "/");
+
+    await user.type(await find(), "pm");
+
+    expect(await rows()).toEqual(["Group PM, MapsOpenAI"]);
+    expect(vi.mocked(api.jobs).mock.calls.map(([filters]) => filters.offset)).toEqual([0, 50]);
+  });
+
+  it("keeps the list and says so when the save fails", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.jobs).mockResolvedValue({ ...jobListFixture, items: [{ ...jobFixture, id: 301, title: "Group PM, Search", is_favorite: false }] });
+    vi.mocked(api.setFavorite).mockRejectedValue(new Error("offline"));
+    show("save", "/");
+
+    await user.type(await find(), "group");
+    await list();
+    await user.keyboard("{Enter}");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(msg("applications-capture-failed"));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(await find()).toHaveValue("group");
+  });
+
+  it("over a role already saved, says so and writes nothing", async () => {
+    show("save", "/company/openai/job/101");
+
+    expect(await screen.findByText(msg("applications-capture-saved-already"))).toBeInTheDocument();
+    expect(dialog().getByRole("button", { name: msg("applications-capture-save") })).toBeDisabled();
+    expect(api.setFavorite).not.toHaveBeenCalled();
   });
 });

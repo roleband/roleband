@@ -218,6 +218,14 @@ export default [
     },
   },
   {
+    // A window's body that scrolls with nothing focusable inside takes a Tab
+    // stop, or the keyboard cannot scroll it (axe: scrollable-region-focusable).
+    // The preset reads any tabIndex on a div as making a static element
+    // focusable; this one is focusable only while it scrolls.
+    files: ['src/ui/Dialog.tsx'],
+    rules: { 'jsx-a11y-x/no-noninteractive-tabindex': 'off' },
+  },
+  {
     // A table its CSS lays out as grids states its roles: an engine that sees a
     // display change on a table part (WebKit) drops the implicit ones. The
     // preset reads those restated roles as redundant or, for a cell, as

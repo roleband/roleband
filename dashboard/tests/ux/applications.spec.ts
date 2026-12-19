@@ -253,6 +253,99 @@ test("a card moves from its menu with the keyboard alone, and Undo moves it back
   await expect.poll(() => stageWrites.at(-1)).toEqual({ jobId: 101, stage: "saved" });
 });
 
+/* A card's menu writes on the card itself: C opens a comment by the card and
+   N a next step, each saved with the keys, and the keyboard ends on the
+   card's menu button it started from. */
+test("a card's menu adds a comment and a next step by the card, from the keyboard alone", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones are not supported");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { stepWrites } = await installPipeline(page);
+  const comments: unknown[] = [];
+  await mockApi(page, "POST", "/api/jobs/101/pursuit/comments", (route, request) => {
+    comments.push(request.postDataJSON());
+    return route.fulfill({ json: { comment: {
+      id: 7, body: (request.postDataJSON() as { body: string }).body,
+      created_at: "2026-11-04T12:00:00Z", updated_at: "2026-11-04T12:00:00Z",
+    } } });
+  });
+  await page.goto("/pipeline/board");
+  const title = "Staff Product Manager, API";
+  const opener = menuButton(page, title);
+
+  await opener.focus();
+  await page.keyboard.press("Enter");
+  await expect(menu(page, title).getByRole("button", { name: new RegExp(msg("applications-menu-add-comment")) })).toBeVisible();
+  await page.keyboard.press("c");
+  const comment = page.getByRole("dialog", { name: msg("applications-composer-comment", { title }) });
+  await expect(comment).toBeVisible();
+  await expect(menu(page, title)).toHaveCount(0);
+  const words = comment.getByLabel(msg("applications-capture-comment"));
+  await expect(words).toBeFocused();
+  // The composer stands by the card it writes on.
+  const [cardBox, composerBox] = [
+    await column(page, "Considering").locator(".app-tile").filter({ hasText: title }).boundingBox(),
+    await comment.boundingBox(),
+  ];
+  expect(Math.abs(composerBox!.y - (cardBox!.y + cardBox!.height))).toBeLessThan(40);
+  // Enter is a new line in a comment; the keys save it.
+  await page.keyboard.type("Four rounds");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("x".repeat(300));
+  expect(await words.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  expect(comments).toEqual([]);
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(comment).toBeHidden();
+  expect(comments).toEqual([{ body: `Four rounds\n${"x".repeat(300)}` }]);
+  await expect(page.getByText(msg("applications-capture-comment-added", { title }))).toBeVisible();
+  await expect(opener).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await expect(menu(page, title)).toBeVisible();
+  await page.keyboard.press("n");
+  const step = page.getByRole("dialog", { name: msg("applications-composer-step", { title }) });
+  await expect(step.getByLabel(msg("applications-capture-step"))).toBeFocused();
+  await page.keyboard.type("Email the recruiter");
+  await page.keyboard.press("Enter");
+  await expect(step).toBeHidden();
+  await expect.poll(() => stepWrites).toEqual([{ add: { text: "Email the recruiter", due: null } }]);
+  await expect(column(page, "Considering").getByText("Email the recruiter")).toBeVisible();
+  await expect(opener).toBeFocused();
+});
+
+/* A composer may stand over the cards around it, so it opens at its own
+   card's left edge and names the role it writes on: true for a card at the
+   top of a column, and for one at its foot, where it opens above the card. */
+test("a card's composer opens at its own card's edge and names that card's role, at the top of a column and at its foot", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones are not supported");
+  await page.setViewportSize({ width: 1440, height: 720 });
+  const column4 = ["Staff Product Manager, API", "Group Product Manager, Agent Platform", "Principal Designer", "Lead Product Manager, Growth"]
+    .map((title, i) => applicationCardFixture({ job_id: 101 + i * 100, title, company: "openai", next_action: `Step ${i + 1}` }));
+  await installPipeline(page, column4);
+  await page.goto("/pipeline/board");
+  const considering = column(page, "Considering");
+  await expect(considering.locator(".app-tile")).toHaveCount(4);
+
+  for (const title of [column4[0].title, column4[3].title]) {
+    const card = considering.locator(".app-tile").filter({ hasText: title });
+    await card.scrollIntoViewIfNeeded();
+    await menuButton(page, title).focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("n");
+    const composer = page.getByRole("dialog", { name: msg("applications-composer-step", { title }) });
+    await expect(composer).toBeVisible();
+    await expect(composer).toContainText(title);
+    for (const other of column4.filter((one) => one.title !== title)) await expect(composer).not.toContainText(other.title);
+    const [cardBox, composerBox] = [await card.boundingBox(), await composer.boundingBox()];
+    expect(Math.abs(composerBox!.x - cardBox!.x)).toBeLessThanOrEqual(1);
+    // It stands just below its card, or just above it where there is no room below.
+    const below = Math.abs(composerBox!.y - (cardBox!.y + cardBox!.height));
+    const above = Math.abs(composerBox!.y + composerBox!.height - cardBox!.y);
+    expect(Math.min(below, above)).toBeLessThan(40);
+    await page.keyboard.press("Escape");
+    await expect(composer).toBeHidden();
+  }
+});
+
 const posting = (page: Page) => page.locator(".cover.job-detail");
 
 test("a click anywhere on a card opens its posting over the board, and Back names the Board and returns to it", async ({ page, isMobile }) => {
