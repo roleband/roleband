@@ -30,8 +30,11 @@ from scripts.discover_board_tokens import (
     discover,
     known_boards,
     parse_page,
+    previous_slugs,
+    retired_boards,
     tally,
     token_of,
+    write_directory,
 )
 from tracker.company_discovery import DiscoveryCompany
 
@@ -362,3 +365,53 @@ def test_a_company_whose_name_looks_like_a_placeholder_is_not_excluded():
     assert ("workable", "demo-s-dot-a") not in EXCLUDED_BOARDS
     assert any(r.board_token == "demo-s-dot-a" for r in directory().values())
 
+
+
+# --- the directory: a slug stays with its board across rebuilds --------------
+
+ACME_A = ("greenhouse", "acmeinc", "")
+ACME_B = ("greenhouse", "acmecorp", "")
+
+
+def test_a_board_keeps_its_slug_when_a_namesake_now_captures_more():
+    rows = [_candidate("acmecorp", 90), _candidate("acmeinc", 10)]
+    results = [_live("Acme"), _live("Acme")]
+
+    kept, _ = build_directory(rows, results, set(), companies={}, previous={ACME_A: "acme"})
+
+    assert {r["board_token"]: r["slug"] for r in kept} == {"acmeinc": "acme", "acmecorp": "acme-greenhouse"}
+    # The control: with no earlier build, capture order hands "acme" to the other board.
+    fresh, _ = build_directory(rows, results, set(), companies={})
+    assert {r["board_token"]: r["slug"] for r in fresh}["acmecorp"] == "acme"
+
+
+def test_a_retired_boards_slug_is_never_given_to_another_board(tmp_path):
+    path = tmp_path / "company_directory.json"
+    first, _ = build_directory([_candidate("acmeinc", 10)], [_live("Acme")], set(), companies={})
+    write_directory(path, first, [])
+
+    # The next build no longer keeps acmeinc; acmecorp, of the same name, arrives.
+    previous = previous_slugs(path)
+    second, _ = build_directory([_candidate("acmecorp", 90)], [_live("Acme")], set(), companies={},
+                                previous=previous)
+    write_directory(path, second, [], retired_boards(previous, second))
+    assert [r["slug"] for r in second] == ["acme-greenhouse"]
+
+    # Still held two builds on, and the retired board gets its own slug back.
+    previous = previous_slugs(path)
+    assert previous[ACME_A] == "acme"
+    third, _ = build_directory([_candidate("acmecorp", 90), _candidate("acmenew", 50), _candidate("acmeinc", 5)],
+                               [_live("Acme"), _live("Acme"), _live("Acme")], set(), companies={},
+                               previous=previous)
+    assert {r["board_token"]: r["slug"] for r in third} == {
+        "acmecorp": "acme-greenhouse", "acmenew": "acme-greenhouse-2", "acmeinc": "acme"}
+    write_directory(path, third, [], retired_boards(previous, third))
+    assert json.loads(path.read_text(encoding="utf-8"))["retired"] == []
+
+
+def test_a_slug_a_company_we_now_recommend_holds_is_not_kept_by_a_directory_board():
+    """The reserved set wins: a slug the catalog or discovery list now uses is
+    never a directory row's, whatever an earlier build gave."""
+    kept, _ = build_directory([_candidate("acmeinc", 10)], [_live("Acme")], {"acme"}, companies={},
+                              previous={ACME_A: "acme"})
+    assert [r["slug"] for r in kept] == ["acme-greenhouse"]
