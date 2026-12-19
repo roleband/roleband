@@ -5,6 +5,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { Kbd } from "./Kbd";
 import { Menu, MenuCheck, MenuGroup, MenuItem, MenuRadio } from "./Menu";
 
 /* The menu's contracts: rows are named by their words alone, the arrows walk
@@ -69,9 +70,11 @@ const TOKENS = new Map(
     .reverse()
     .map((match) => [match[1], match[2].trim()]),
 );
-/** Menu.css with every token written out, so jsdom's cascade reads lengths. */
-const MENU_CSS = readFileSync(join(HERE, "Menu.css"), "utf8")
-  .replace(/var\((--app-[\w-]+)\)/g, (_, name: string) => TOKENS.get(name) ?? "unset");
+/** A sheet with every token written out, so jsdom's cascade reads lengths. */
+const resolved = (css: string) => css.replace(/var\((--app-[\w-]+)\)/g, (_, name: string) => TOKENS.get(name) ?? "unset");
+const MENU_CSS = resolved(readFileSync(join(HERE, "Menu.css"), "utf8"));
+/** The boxed key everywhere outside a menu (design/overlays.css). */
+const KBD_CSS = resolved(readFileSync(join(HERE, "../design/overlays.css"), "utf8").match(/^\.kbd \{[^}]*\}/m)![0]);
 
 async function openMenu() {
   await userEvent.click(screen.getByRole("button", { name: "Open" }));
@@ -152,7 +155,7 @@ describe("Menu", () => {
         view.unmount();
         return read;
       };
-      const pad = TOKENS.get("--app-space-1");
+      const pad = TOKENS.get("--app-space-2");
       expect(pad, "the body's padding token").toMatch(/^[1-9]\d*px$/);
       // The glass's height with the padded recipe: a small control and the padding above and below it.
       const glass = `${parseFloat(TOKENS.get("--app-control-sm")!) + 2 * parseFloat(pad!)}px`;
@@ -169,6 +172,71 @@ describe("Menu", () => {
         expect(many.bodyPadding, JSON.stringify(groups)).toBe(pad);
         expect(many.rowHeights.filter((height) => height === glass), JSON.stringify(groups)).toEqual([]);
       }
+    } finally {
+      style.remove();
+    }
+  });
+
+  it("stands a row inside the glass by the difference of their corners, so the two corners run parallel", () => {
+    const px = (token: string) => parseFloat(TOKENS.get(token)!);
+    const pad = MENU_CSS.match(/\.ui-menu-body \{[^}]*?padding: ([\d.]+)px;/)![1];
+    // The glass's 1px edge, then the body's padding, is the row's inset.
+    expect(1 + Number(pad), "a row's inset is the glass's corner less the row's")
+      .toBe(px("--app-radius-xl") - px("--app-radius-sm"));
+    // Two groups part by the same inset: room, a hairline, room.
+    const gap = MENU_CSS.match(/\.ui-menu-group \+ \.ui-menu-group \{\s*margin-top: ([\d.]+)px;\s*padding-top: ([\d.]+)px;\s*border-top: 1px/)!;
+    expect(Number(gap[1]) + 1 + Number(gap[2])).toBe(1 + Number(pad));
+  });
+
+  it("names a group for a screen reader alone, drawing no heading over it", async () => {
+    const view = render(
+      <MenuGroup name="Move to"><MenuItem onSelect={() => undefined}>Applied</MenuItem></MenuGroup>,
+    );
+    expect(screen.getByRole("group", { name: "Move to" })).toContainElement(screen.getByRole("button", { name: "Applied" }));
+    expect(screen.queryByText("Move to"), "the name is not drawn").toBeNull();
+    view.unmount();
+    render(<MenuGroup label="Quick filters"><MenuItem onSelect={() => undefined}>Overdue</MenuItem></MenuGroup>);
+    expect(screen.getByRole("group", { name: "Quick filters" })).toBeInTheDocument();
+    expect(screen.getByText("Quick filters"), "a label is still a drawn heading").toHaveClass("ui-menu-heading");
+  });
+
+  it("draws a key in a row as a plain faint character after the name, while a key outside a menu keeps its box", async () => {
+    const style = document.createElement("style");
+    style.textContent = `${KBD_CSS}\n${MENU_CSS}`;
+    document.head.append(style);
+    try {
+      function Keys() {
+        const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
+        return (
+          <>
+            <button ref={setAnchor}>Open</button>
+            <p data-testid="outside">Press <Kbd>/</Kbd> to search</p>
+            <Menu isOpen={anchor != null} onClose={() => undefined} anchor={anchor} label="Keys">
+              <MenuGroup>
+                <MenuItem shortcut="1" detail={<Kbd>1</Kbd>} onSelect={() => undefined}>Considering</MenuItem>
+                <MenuItem shortcut="2" current detail={<Kbd>2</Kbd>} onSelect={() => undefined}>Researching</MenuItem>
+              </MenuGroup>
+            </Menu>
+          </>
+        );
+      }
+      render(<Keys />);
+      const menu = await screen.findByRole("dialog", { name: "Keys" });
+      const row = within(menu).getByRole("button", { name: "Considering" });
+      expect(row, "the key is the row's shortcut, not a word of its name").toHaveAttribute("aria-keyshortcuts", "1");
+      const inRow = getComputedStyle(row.querySelector(".kbd")!);
+      expect({
+        border: inRow.borderTopWidth, bottom: inRow.borderBottomWidth, ground: inRow.backgroundColor,
+        weight: inRow.fontWeight, ink: inRow.color, size: inRow.fontSize, height: inRow.height,
+      }).toEqual({
+        border: "0px", bottom: "0px", ground: "rgba(0, 0, 0, 0)",
+        weight: TOKENS.get("--app-weight-body"), ink: getComputedStyle(Object.assign(document.createElement("i"), { style: `color: ${TOKENS.get("--app-text-faint")}` })).color,
+        size: TOKENS.get("--app-type-label"), height: "auto",
+      });
+      const outside = getComputedStyle(within(screen.getByTestId("outside")).getByText("/"));
+      expect(outside.borderTopWidth, "a key outside a menu keeps its box").toBe("1px");
+      expect(outside.borderBottomWidth).toBe("2px");
+      expect(outside.fontWeight).toBe("700");
     } finally {
       style.remove();
     }

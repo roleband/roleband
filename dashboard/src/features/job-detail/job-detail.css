@@ -955,14 +955,20 @@ li.jd-next .jd-next-title:focus-visible {
   overflow-wrap: anywhere;
 }
 
-/* The priority is set in place: its button takes exactly the row's line, so
-   the row stands as high as the others, and its word sits at the other values'
-   edge. */
+/* The stage and the priority are set in place: each button takes exactly the
+   row's line, so the row stands as high as the others, and gives back its
+   inset and its 1px edge, so its word starts on the other values' edge. */
 .jd-pipeline-facts .jd-pipeline-pick {
   gap: var(--app-space-2);
   margin-block: calc((1lh - var(--app-control-sm)) / 2);
-  margin-inline-start: calc(var(--app-control-sm-pad) * -1);
-  white-space: nowrap;
+  margin-inline-start: calc((var(--app-control-sm-pad) + 1px) * -1);
+}
+
+/* A stage's name can be longer than the column, as an ending's is in a long
+   language: the button wraps it (ui-btn-inplace) and ends at the column's
+   edge, never past it. */
+.jd-pipeline-facts .jd-pipeline-stage {
+  max-width: calc(100% + var(--app-control-sm-pad) + 1px);
 }
 
 /* The one exception: a step past its date, the state that asks the person to

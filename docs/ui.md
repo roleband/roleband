@@ -665,6 +665,12 @@ Modifier classes on top of a variant:
   control: on a floating bar's own glass (the bar over words selected in the
   notes), or at the end of a list's row (the question a past interview asks).
   No edge at rest, muted ink; on or open, the chosen paint.
+- `ui-btn-inplace` on a ghost: a value changed in place among facts that are
+  read, such as a role's Stage and Priority in its Pipeline block. It reads as
+  the words around it, in the text's ink and the body weight, with no edge or
+  ground, and takes the ghost's own frame only under the pointer, on keyboard
+  focus and while what it opens is open. Its weight never changes with the
+  state.
 - `ui-btn-tick` on an icon: a small ring the person ticks to finish something.
   The button keeps the icon rank's size for the pointer and draws the ring
   inside it.
@@ -777,6 +783,39 @@ Every on, selected or current look is one of two, each from one token set.
 
 `design/state-grammar.test.ts` and `tests/ux/state-grammar.spec.ts` enforce
 this.
+
+### Menus
+
+- **The inset is the corners' difference.** `.ui-menu-body` pads the glass by
+  `--app-space-2`, so with the glass's 1px edge every row stands 11px inside
+  it: the glass's corner (`--app-radius-xl`, 18) less the row's
+  (`--app-radius-sm`, 7). The row's corner then runs parallel to the glass's,
+  and the first and the last row sit as far from the edge, top and bottom.
+  Two groups part by the same 11px: room, a hairline, room (5 + 1 + 5). A menu
+  of one row has no padding: the row is the glass's height and takes its
+  inner corner.
+- **A group draws a heading only when its rows cannot say what it is.**
+  `MenuGroup label` draws a heading and names the group; `MenuGroup name`
+  names it for a screen reader alone. Columns and Filters keep their
+  headings; the stage menu draws none.
+- **A key goes after the name**, through `MenuItem`'s `detail`, so every name
+  starts on one edge and the tick keeps its place after the key. In a menu
+  that ticks a row, every key keeps the tick's room, so the keys stand in one
+  column. On a row with a `shortcut` the key is left out of the row's name,
+  since `aria-keyshortcuts` already says it.
+- **A key in a menu row is a plain faint character**: mono, `--app-type-label`,
+  the body weight, `--app-text-faint`, with no box, edge or ground, always
+  shown. The row is already the thing pressed, so the key is a reminder. A
+  `Kbd` anywhere else keeps its box (the search field's slash, the command
+  palette, the shortcuts sheet, quick capture, the notes).
+- **The stage menu** (`features/applications/StageMenu.tsx`) has one shape
+  wherever it opens (a Board card, a List row, the role page's star and its
+  Stage row): the captures where offered (Add a next step, Add a comment), a
+  rule, the five stages, a rule, the endings together (Withdrawn, Rejected,
+  Role closed, and Accepted and Declined from an offer, each only where it can
+  happen), a rule, then Remove from pipeline or Hide where offered. No heading
+  and no date; the stages' and the endings' groups are named for a screen
+  reader. The current stage is ticked.
 
 ### Toasts and the way back
 
@@ -1136,9 +1175,10 @@ Until then the others keep their own `width` and markup.
 - Duplicate review answers `d`, `t` and `n` with a verdict.
 - While the side bar is being arranged (from the Features page), the up and
   down arrows move the focused entry, across its two groups too.
-- On an application's page, `m` opens the stage menu and `i` adds an interview;
-  while a stage menu is open, here or on a Board card, `1` to `5` move to the
-  stage it numbers.
+- On an application's page, `m` opens the stage menu at the bar's star and `i`
+  adds an interview; while a stage menu is open, here or on a Board card, `1`
+  to `5` move to the stage it numbers. One stage menu is open at a time: `m`
+  moves one opened from the Stage row to the star.
 - A Board card's and a List row's menu lead with Add a next step and Add a
   comment; while it is open, `n` and `c` choose them. Each opens a composer
   attached to the role (`features/applications/CardComposer.tsx`): the field,
@@ -1684,6 +1724,16 @@ the way, offered at the end of the read and by the Workspace's step.
   word is written), a hairline joining the marks, then the round's day and time
   (`recordMoment`), its name and its notes under the name. The moments share one
   column as wide as the widest and never wrap; the name and notes wrap.
+- **The Pipeline block reads; two of its values are changed in place.** Its
+  rows are a label and plain words. The Stage value and the Priority value
+  are `ui-btn-inplace` buttons: at rest they read as the other values, in the
+  text's ink and weight, starting on the values' edge, with no frame, icon or
+  caret; under the pointer, on keyboard focus and while their menu is open
+  they take the ghost's frame. Stage opens the stage menu under it, the one
+  the bar's star opens, so a move from the row is the star's move (Interviewing
+  asks for its date first), an ended role's row included; Priority opens the
+  priority menu. A long stage name wraps inside the column, its frame growing
+  with the lines.
 - **A role's CV and cover letter sit under Pipeline in the Workspace's side
   column** (`DocumentsSection`), each drawn as a page (`FilePage`), the CV's
   first, side by side, with only its name under it: the page's mark says
@@ -1990,6 +2040,7 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | The posting's side column stays in view with no scroll of its own and keeps its first rows, folds More like this, and follows the description in one column; the pay panel's small copy grows with the scroll; a section's heading sticks; the bar carries the role; a posting opened from a list has no way to step to another row; the posting ends on two numbered next steps, Tailor your CV then Apply, which save the role first and leave once it is applied; Tailor CV hands over one sentence in the copy control, offers to connect an assistant when none is set up, and offers both when the engine cannot say; the Tailor your CV step opens the hand-off at the step, and the CV under Pipeline, beside the cover letter's page, is added, opened, downloaded and discarded after a question; an application sent twice keeps each send's CV and letter, a replaced draft leaves what went alone, and every send is in Document history, newest first, each under its day and one row at its time, its file names whole at the narrowest side column, and a file that went opens read only; the bar's actions end on the text's right edge on a wide window; the next posting turns in place, in one cover, with no loading line | `job-detail.spec.ts` |
 | On a short, a column-tall and a long text, from the Radar and the Pipeline, with motion on and under reduced motion, the side column folds More like this with the scroll once it is held, after every row has been seen whole, holds at its stop line, shows the pay copy whole whenever it shows, and a short page reaches the end of the pay hand-over | `job-detail-scroll.spec.ts` |
 | A posting steps by its box's width alone: frame, columns and type together, the text across its column, the bar, menus and pop-ups at their size, nothing zoomed | `job-detail-steps.spec.ts` |
+| The Pipeline block's Stage and Priority read as plain words at rest and frame themselves under the pointer, on focus and while open; the Stage row opens the star's stage menu and moves as it does; a long stage name wraps inside the column; the stage menu has one shape wherever it opens: no heading, no date, group names for a screen reader, names on one edge, keys after them as plain characters, rows standing inside the glass by the corners' difference | `ui/Menu.test.tsx`, `features/applications/StageMenu.test.tsx`, `features/applications/usePostingPipeline.test.tsx`, `applications.spec.ts` |
 | A posting that opened with no text reads it once and says so under a running line, offers the posting when the site is slow and Try again when the read failed, and asks nothing when nothing can read it; text that came in leaves its held headings' ground on the page's own pixels | `job-detail.spec.ts`, `features/job-detail/postingText.test.tsx` |
 | First-run setup | `routing/setupMode.test.tsx`, `features/scope/walk/Walk.test.tsx`, `features/companies/SetupCompanies.test.tsx`, `welcome.spec.ts` |
 | First setup's two ways in and the assistant screen | `features/scope/firstSetup/setupView.test.ts`, `features/scope/firstSetup/FirstSetup.test.tsx`, `first-setup.spec.ts` |

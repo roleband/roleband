@@ -5,7 +5,7 @@ import type { StageSlug } from "../../copy/vocabulary";
 import { AsyncBoundary } from "../../ui";
 import { DocumentsSection } from "./DocumentsSection";
 import { PipelineSection } from "./PipelineSection";
-import { PostingStage } from "./PostingStage";
+import { PostingStage, type StageMenuAt } from "./PostingStage";
 import type { RoleTab } from "./roleLink";
 import { usePostingApplication } from "./usePostingApplication";
 import { loadNotesEditor } from "./notesEditorChunk";
@@ -117,9 +117,8 @@ export function usePostingPipeline(
     if (inPipeline) void loadNotesEditor().catch(() => undefined);
   }, [inPipeline]);
   const jobId = job?.id ?? null;
-  const [stageOpenFor, setStageOpenFor] = useStateForJob<true>(jobId);
-  const stageOpen = stageOpenFor === true;
-  const setStageOpen = useCallback((open: boolean) => setStageOpenFor(open ? true : null), [setStageOpenFor]);
+  const [stageOpenAt, setStageOpenAt] = useStateForJob<StageMenuAt>(jobId);
+  const [stageRow, setStageRow] = useState<HTMLButtonElement | null>(null);
   const [asking, setAsking] = useStateForJob<Asking>(jobId);
 
   const onBoard = card != null;
@@ -130,7 +129,7 @@ export function usePostingPipeline(
       const key = event.key.toLowerCase();
       if (key === "m") {
         event.preventDefault();
-        setStageOpen(true);
+        setStageOpenAt("bar");
       } else if (key === "i") {
         event.preventDefault();
         setAsking({ kind: "add" });
@@ -138,7 +137,7 @@ export function usePostingPipeline(
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onBoard, setStageOpen, setAsking]);
+  }, [onBoard, setStageOpenAt, setAsking]);
 
   // The form waits for its save and closes only once it has landed.
   const submitInterview = async (interview: InterviewWrite) => {
@@ -192,7 +191,9 @@ export function usePostingPipeline(
   );
 
   return {
-    control: job ? <PostingStage application={application} onSave={onSave} open={stageOpen} onOpen={setStageOpen} /> : null,
+    control: job
+      ? <PostingStage application={application} onSave={onSave} openAt={stageOpenAt} onOpen={setStageOpenAt} row={stageRow} />
+      : null,
     section: card && (
       <>
         <PipelineSection
@@ -201,6 +202,9 @@ export function usePostingPipeline(
           now={now}
           column={column}
           workspace={tab === "workspace"}
+          stageOpen={stageOpenAt === "row"}
+          onStage={() => setStageOpenAt(stageOpenAt === "row" ? null : "row")}
+          stageRef={setStageRow}
           onPriority={(priority) => void actions.setPriority(priority)}
         />
         {tab === "workspace" && detail && (
