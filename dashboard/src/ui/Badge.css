@@ -7,7 +7,13 @@
    tall, so four to six of them on a row do not outweigh the 14px title they
    decorate. Every read-only label on a job row is a tag; the company chip
    and filter chips are controls and are not. Padding stays literal: 2-8px is
-   optical nudge territory. */
+   optical nudge territory.
+
+   A badge is as wide as its words and the same padding on both sides,
+   wherever it is placed: `fit-content` keeps a column or a grid cell from
+   stretching it to their edge, and `max-width` keeps it inside a narrow one.
+   Its content is centred both ways, so a badge given a width by its caller
+   still reads as one. */
 .ui-badge {
   --ui-badge-color: var(--app-text-muted);
   --ui-badge-text: var(--app-text-muted);
@@ -15,7 +21,10 @@
   --ui-badge-line: var(--app-border-strong);
   --ui-badge-ink: var(--app-surface-raised);
   display: inline-flex;
+  justify-content: center;
   align-items: center;
+  width: fit-content;
+  max-width: 100%;
   gap: 4px;
   border-radius: 999px;
   font-weight: var(--app-weight-ui);

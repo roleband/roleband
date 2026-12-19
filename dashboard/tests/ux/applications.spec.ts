@@ -2770,6 +2770,7 @@ for (const theme of ["light", "dark"] as const) {
       };
     });
     const closedBadge = msg("applications-card-posting-closed");
+    const badgeWidths: number[] = [];
     for (const [name, open, closed] of [
       [msg("taxonomy-stage-offer"), "Open role 400", "Closed role 401"],
       [msg("applications-column-closed"), "Open role 500", "Closed role 501"],
@@ -2778,6 +2779,7 @@ for (const theme of ["light", "dark"] as const) {
       const tileOf = (title: string) => lane.locator(".app-tile").filter({ hasText: title });
       await expect(tileOf(closed).getByText(closedBadge), `${name}: the closed card says so`).toBeVisible();
       await expect(tileOf(open).getByText(closedBadge), `${name}: the open card does not`).toHaveCount(0);
+      badgeWidths.push((await tileOf(closed).getByText(closedBadge).boundingBox())!.width);
 
       await page.mouse.move(0, 0);
       const rest = await frame(tileOf(open));
@@ -2795,6 +2797,9 @@ for (const theme of ["light", "dark"] as const) {
       await tileOf(closed).getByRole("link").focus();
       expect(await frame(tileOf(closed)), `${name}: the same frame with its title in focus`).toEqual(focused);
     }
+    // An ended card's badge stands on its own line, a moving card's in its
+    // lead line: the same badge, the same width.
+    expect(badgeWidths[1], "the badge is as wide on an ended card as on a moving one").toBeCloseTo(badgeWidths[0], 0);
   });
 }
 

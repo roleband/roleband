@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Badge, type BadgeTone, type BadgeVariant } from "./Badge";
 
@@ -55,6 +56,75 @@ export const Tags: Story = {
       ))}
     </div>
   ),
+};
+
+/** The padding on each side, read from the rendered badge, so the numbers
+ *  here are always the stylesheet's. Each badge stands at its own size, then
+ *  four times larger, where the dashed box is its content: the space between
+ *  that box and the badge's edge is the padding, equal on the left and the
+ *  right, and the words sit centred both ways. */
+function Measured({ children, ...props }: Parameters<typeof Badge>[0]) {
+  const [padding, setPadding] = useState("");
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const badge = ref.current?.querySelector(".ui-badge");
+    if (!badge) return;
+    const style = getComputedStyle(badge);
+    setPadding(`top ${style.paddingTop} · right ${style.paddingRight} · bottom ${style.paddingBottom} · left ${style.paddingLeft}`);
+  }, []);
+  return (
+    <span ref={ref} style={{ display: "grid", gridTemplateColumns: "14ch max-content", alignItems: "center", gap: "var(--app-space-3)" }}>
+      <code style={{ fontSize: "var(--app-type-meta)", color: "var(--app-text-muted)" }}>
+        {props.shape === "tag" ? "tag" : `pill ${props.size ?? "md"}`}
+      </code>
+      <span style={{ display: "flex", alignItems: "center", gap: "var(--app-space-4)" }}>
+        <Badge {...props}>{children}</Badge>
+        <span style={{ zoom: 4 }}>
+          <Badge {...props}>
+            <span style={{ outline: "0.25px dashed var(--app-action)" }}>{children}</span>
+          </Badge>
+        </span>
+        <code style={{ fontSize: "var(--app-type-meta)", color: "var(--app-text-faint)" }}>{padding}</code>
+      </span>
+    </span>
+  );
+}
+
+export const Anatomy: Story = {
+  args: { children: "Posting closed", tone: "danger", variant: "tint" },
+  render: (args) => (
+    <div style={{ display: "grid", gap: "var(--app-space-3)" }}>
+      <Measured {...args} size="md" />
+      <Measured {...args} size="sm" />
+      <Measured {...args} shape="tag" />
+    </div>
+  ),
+};
+
+/** A badge keeps its own width wherever it is placed: in a column that
+ *  stretches its children, in a grid cell, beside a long line. Each box
+ *  below is one of those layouts, and the badge in each is the same width. */
+export const AnyLayout: Story = {
+  args: { children: "Posting closed", tone: "danger", variant: "tint", size: "sm" },
+  render: (args) => {
+    const box = { width: 240, padding: "var(--app-space-3)", border: "1px dashed var(--app-border-strong)", borderRadius: "var(--app-radius-md)" };
+    return (
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--app-space-4)", alignItems: "flex-start" }}>
+        <div style={{ ...box, display: "flex", flexDirection: "column", gap: "var(--app-space-2)" }}>
+          <code style={{ fontSize: "var(--app-type-meta)" }}>flex column</code>
+          <Badge {...args} />
+        </div>
+        <div style={{ ...box, display: "grid", gap: "var(--app-space-2)" }}>
+          <code style={{ fontSize: "var(--app-type-meta)" }}>grid</code>
+          <Badge {...args} />
+        </div>
+        <div style={{ ...box }}>
+          <code style={{ display: "block", fontSize: "var(--app-type-meta)" }}>block</code>
+          <Badge {...args} />
+        </div>
+      </div>
+    );
+  },
 };
 
 /** A dashed edge marks a value shown but not confirmed. */

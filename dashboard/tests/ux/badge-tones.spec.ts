@@ -68,3 +68,90 @@ for (const theme of ["light", "dark"] as const) {
     }
   });
 }
+
+/* ONE BADGE WIDTH. A badge is as wide as its content and its padding, the
+   same space on its left and right, wherever a screen places it: a column or
+   a grid that stretches its children leaves it at its own width. A badge a
+   caller widens keeps its content centred. The workbench shows the same in
+   Primitives/Badge, Anatomy and Any layout. */
+
+/** For each badge drawn: how much wider it is than its content and padding,
+ *  and the space left and right of its content. */
+async function fit(page: Page, scope = "body") {
+  return page.evaluate((scope) => {
+    const range = document.createRange();
+    return Array.from(document.querySelectorAll<HTMLElement>(`${scope} .ui-badge`))
+      .filter((badge) => badge.getClientRects().length > 0)
+      .map((badge) => {
+        const style = getComputedStyle(badge);
+        const edge = (side: "Left" | "Right") =>
+          parseFloat(style[`padding${side}`]) + parseFloat(style[`border${side}Width`]);
+        range.selectNodeContents(badge);
+        const content = range.getBoundingClientRect();
+        const box = badge.getBoundingClientRect();
+        return {
+          text: badge.textContent?.trim() ?? "",
+          extra: Math.round(box.width - (content.width + edge("Left") + edge("Right"))),
+          left: content.left - box.left,
+          right: box.right - content.right,
+        };
+      });
+  }, scope);
+}
+
+/** A badge placed as each layout's only child, as ui/Badge renders it. */
+async function place(page: Page, layouts: Record<string, string>, badgeStyle = "") {
+  await page.evaluate(({ layouts, badgeStyle }) => {
+    const host = document.querySelector("main")!.appendChild(document.createElement("div"));
+    host.dataset.placed = "";
+    for (const [name, layout] of Object.entries(layouts)) {
+      const box = host.appendChild(document.createElement("div"));
+      box.setAttribute("style", `width: 400px; ${layout}`);
+      box.innerHTML = `<span class="ui-badge ui-badge-danger ui-badge-tint ui-badge-sm" style="${badgeStyle}">${name}</span>`;
+    }
+  }, { layouts, badgeStyle });
+}
+
+const SCREENS = [
+  "/",
+  "/pipeline/board",
+  "/pipeline/list",
+  "/company/openai/job/101?tab=workspace",
+  "/settings/schedule",
+  "/settings/intelligence/activity",
+  "/features",
+  "/statistics",
+];
+
+test("a badge is as wide as its content and padding, the same on both sides, on every screen and in a layout that stretches", async ({ page, isMobile }) => {
+  test.skip(isMobile, "a layout fact, the same at every width");
+  let seen = 0;
+  for (const path of SCREENS) {
+    await page.goto(path);
+    await expect(page.locator("main").first()).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    for (const badge of await fit(page)) {
+      seen += 1;
+      expect(badge.extra, `${path}: "${badge.text}" is wider than its content and padding`).toBeLessThanOrEqual(1);
+      expect(Math.abs(badge.left - badge.right), `${path}: "${badge.text}" sits off centre`).toBeLessThanOrEqual(1);
+    }
+  }
+  expect(seen, "the screens drew badges to measure").toBeGreaterThan(0);
+
+  await place(page, {
+    "flex column": "display: flex; flex-direction: column",
+    grid: "display: grid",
+    "flex row, stretched": "display: flex; align-items: stretch",
+  });
+  const placed = await fit(page, "[data-placed]");
+  expect(placed.map((badge) => badge.text)).toEqual(["flex column", "grid", "flex row, stretched"]);
+  for (const badge of placed) expect(badge.extra, `${badge.text}: the layout stretched the badge`).toBeLessThanOrEqual(1);
+
+  // The control: a badge its caller widens is caught as wider than its
+  // content, and its content stays centred in it.
+  await page.evaluate(() => document.querySelector("[data-placed]")!.remove());
+  await place(page, { widened: "display: block" }, "width: 300px");
+  const [widened] = await fit(page, "[data-placed]");
+  expect(widened.extra, "a widened badge measures wider than its content").toBeGreaterThan(100);
+  expect(Math.abs(widened.left - widened.right), "and keeps its content centred").toBeLessThanOrEqual(1);
+});

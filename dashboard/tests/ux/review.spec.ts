@@ -233,6 +233,60 @@ test("decision history is a full workspace and past choices can be expanded and 
   await expect.poll(() => revisedTo).toBe("twin");
 });
 
+for (const width of [1440, 960]) {
+  test(`a decision your assistant made keeps the row's columns, its two marks stacked in the first (${width} wide)`, async ({ page, isMobile }) => {
+    test.skip(isMobile, "the summary's columns are a desktop layout");
+    await page.setViewportSize({ width, height: 900 });
+    await page.route(/\/api\/lineage\/review\?.*status=reviewed/, (route) => route.fulfill({ json: {
+      total: 2, limit: 20, offset: 0, items: [
+        {
+          link: duplicateProposalFixture({ id: 6, job_id: 100, prior_job_id: 99, relation: "duplicate", method: "title+embedding", status: "rejected", score: 0.972, gap_days: 0, decision: "different", reviewed_at: "2026-07-15T15:00:00Z" }),
+          prior: jobDetailRowFixture({ id: 99, req_id: "REQ-OLD", title: "Staff Software Engineer, Platform" }),
+          job: jobDetailRowFixture({ id: 100, req_id: "REQ-NEW", title: "Staff Software Engineer, Payments" }),
+          diff: {},
+        },
+        {
+          link: duplicateProposalFixture({ id: 7, job_id: 200, prior_job_id: 199, relation: "duplicate", method: "title+embedding", status: "rejected", score: 0.95, gap_days: 0, decision: "different", reviewed_at: "2026-07-16T15:00:00Z", decided_by: "agent", decision_note: "Different teams." }),
+          prior: jobDetailRowFixture({ id: 199, req_id: "REQ-AGENT-OLD", title: "Product Manager, Search" }),
+          job: jobDetailRowFixture({ id: 200, req_id: "REQ-AGENT-NEW", title: "Product Manager, Ads" }),
+          diff: {},
+        },
+      ],
+    } }));
+    await page.goto("/review?view=history");
+    const history = page.getByRole("region", { name: "Decided" });
+    const rows = history.locator(".review-history-summary");
+    await expect(rows).toHaveCount(2);
+    /** Where each part of a row's summary stands. */
+    const layout = (req: string) => rows.filter({ hasText: req }).evaluate((summary) => {
+      const at = (selector: string) => {
+        const box = summary.querySelector(selector)!.getBoundingClientRect();
+        return { left: Math.round(box.left), right: Math.round(box.right), top: Math.round(box.top), bottom: Math.round(box.bottom) };
+      };
+      const titles = summary.querySelectorAll(".review-history-titles");
+      const left = (node: Element) => Math.round(node.getBoundingClientRect().left);
+      return {
+        earlier: left(titles[0]), newer: left(titles[1]),
+        score: at(".review-history-score").left, chevron: at(".review-history-chevron"),
+        decision: at(".review-history-decision"),
+        assistant: summary.querySelector(".review-history-assistant") ? at(".review-history-assistant") : null,
+      };
+    });
+    const byPerson = await layout("REQ-OLD");
+    const byAssistant = await layout("REQ-AGENT-OLD");
+    await expect(rows.filter({ hasText: "REQ-AGENT-OLD" }).getByText(msg("duplicates-review-history-by-assistant"))).toBeVisible();
+    expect(byPerson.assistant, "a decision the person made carries no assistant mark").toBeNull();
+    // Every cell after the marks stands in the same column on both rows.
+    expect([byAssistant.earlier, byAssistant.newer, byAssistant.score, byAssistant.chevron.left], "the assistant's row keeps the columns")
+      .toEqual([byPerson.earlier, byPerson.newer, byPerson.score, byPerson.chevron.left]);
+    // The two marks stack in the first column, each at its own width, clear of the titles.
+    const assistant = byAssistant.assistant!;
+    expect(assistant.top, "the assistant mark stands under the decision").toBeGreaterThanOrEqual(byAssistant.decision.bottom);
+    expect(assistant.left).toBe(byAssistant.decision.left);
+    expect(assistant.right, "and ends before the earlier posting's title").toBeLessThan(byAssistant.earlier);
+  });
+}
+
 // A reload must not land on the queue with the archive's filter and search
 // gone. The tab, the filter and the search are the address.
 test("a reload keeps the Decided tab, its filter and its search", async ({ page }) => {

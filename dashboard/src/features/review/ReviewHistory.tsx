@@ -159,10 +159,12 @@ export function ReviewHistory({
             return (
               <li key={key} className={isOpen ? "is-open" : ""}>
                 <button className="review-history-summary" type="button" aria-expanded={isOpen} onClick={() => setExpanded(isOpen ? null : key)}>
-                  <Badge tone={DECISION_TONE[decision]} className="review-history-decision">
-                    {DECISION_COPY[decision].short}
-                  </Badge>
-                  {byAssistant && <Badge tone="neutral" className="review-history-assistant">{duplicatesReviewHistoryByAssistant()}</Badge>}
+                  <span className="review-history-marks">
+                    <Badge tone={DECISION_TONE[decision]} className="review-history-decision">
+                      {DECISION_COPY[decision].short}
+                    </Badge>
+                    {byAssistant && <Badge tone="neutral" className="review-history-assistant">{duplicatesReviewHistoryByAssistant()}</Badge>}
+                  </span>
                   <span className="review-history-titles"><strong>{item.prior.title}</strong><small>{item.prior.req_id} · {item.job.req_id}</small></span>
                   <span className="review-history-connector" aria-hidden="true">
                     <Icon name="arrowLeftRight" size={12} />
