@@ -82,6 +82,19 @@ export const Disabled: Story = {
   ),
 };
 
+/** `ui-btn-inplace` on a ghost: a value changed in place among facts read
+ *  beside it. It reads as their words, like the plain text before it, until
+ *  it is pointed at, focused or open, which show the ghost's own frame. */
+export const InPlace: Story = {
+  render: () => (
+    <div style={row}>
+      <span>3 days</span>
+      <Button variant="ghost" size="sm" className="ui-btn-inplace" aria-expanded={false}>Interviewing</Button>
+      <Button variant="ghost" size="sm" className="ui-btn-inplace" aria-expanded>Medium</Button>
+    </div>
+  ),
+};
+
 /** A label longer than its box is what a translation hands the app: the button
  *  may wrap, but it may not push its neighbour off the row. */
 export const LongLabel: Story = {

@@ -62,8 +62,6 @@ export interface PostingApplication {
   onBoard: boolean;
   /** The application as the board draws it; null when the role is not on it. */
   card: ApplicationCard | null;
-  /** When the application last entered each stage. */
-  reached: ReadonlyMap<StageSlug, string>;
   /** The application's history: its stages in the order reached and its
    *  interviews. Empty until the application has loaded. */
   history: Pick<ApplicationDetail, "stages_reached" | "interviews">;
@@ -205,11 +203,6 @@ export function usePostingApplication(
       .catch(() => toast({ key: "job", tone: "error", text: applicationsRemoveFailed({ title }) }));
   }, [jobId, saveRole, show, toast, title]);
 
-  const reached = useMemo(
-    () => new Map((loaded?.stages_reached ?? []).map((step) => [step.stage, step.at] as const)),
-    [loaded],
-  );
-
   const history = useMemo(
     () => ({ stages_reached: loaded?.stages_reached ?? [], interviews: loaded?.interviews ?? [] }),
     [loaded],
@@ -223,7 +216,6 @@ export function usePostingApplication(
   return {
     onBoard,
     card: onBoard ? card : null,
-    reached,
     history,
     move,
     remove,

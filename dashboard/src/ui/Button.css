@@ -219,6 +219,31 @@
   color: var(--app-text);
 }
 
+/* The in-place rank: a ghost that is a value in a block of facts read beside
+   it, such as a role's stage and priority in its Pipeline block. It reads as
+   the words around it, in the text's ink and weight, with no edge or ground,
+   and takes the ghost's own frame only under the pointer, on keyboard focus
+   and while what it opens is open. The weight never changes with the state,
+   so the words do not reflow. */
+.ui-btn-ghost.ui-btn-inplace {
+  color: var(--app-text);
+  font-weight: var(--app-weight-body);
+}
+.ui-btn-ghost.ui-btn-inplace:is(:disabled, [aria-disabled="true"], :not(:hover):not(:focus-visible):not([aria-expanded="true"])) {
+  border-color: transparent;
+  background: transparent;
+}
+
+/* Its words can be longer than the room they stand in, as a stage's name is
+   in a long language: they wrap, each line at the words' line height, and the
+   frame grows with the lines, one line keeping the small control's height. */
+.ui-btn-ghost.ui-btn-inplace.ui-btn-sm {
+  padding-block: calc((var(--app-control-sm) - 1lh) / 2 - 1px);
+  overflow-wrap: anywhere;
+  text-align: start;
+  white-space: normal;
+}
+
 /* The tick: a small ring the person ticks to finish something, such as a
    next step. The button keeps the icon rank's size for the pointer and the
    ring is drawn inside it, so a list of steps reads as its words. Empty at

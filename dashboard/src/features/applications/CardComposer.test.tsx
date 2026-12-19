@@ -57,7 +57,8 @@ describe("a card's captures", () => {
     await user.click(menuOf("Product Lead"));
     const menu = within(screen.getByRole("dialog", { name: msg("applications-menu-label", { title: "Product Lead" }) }));
     const rows = menu.getAllByRole("button").map((row) => row.textContent);
-    expect(rows.slice(0, 2)).toEqual([`N${msg("applications-menu-add-step")}`, `C${msg("applications-menu-add-comment")}`]);
+    // Each key follows its name, so the names start on one edge.
+    expect(rows.slice(0, 2)).toEqual([`${msg("applications-menu-add-step")}N`, `${msg("applications-menu-add-comment")}C`]);
     expect(rows[2]).toContain(msg("taxonomy-stage-saved"));
   });
 
