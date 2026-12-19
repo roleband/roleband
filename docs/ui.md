@@ -1908,7 +1908,9 @@ menu. The menu has two groups, Moved into (the stages the week's moves went
 into) and Due (Overdue, Next steps, Interviews), each listing only what the
 week holds, and a kind that is on stays listed with none. Each count under the
 span is a shortcut to its stage's filter, pressed while it is on and wearing a
-×, and a second press takes it off: a stage that is on has no chip. A due
+×, and a second press takes it off: a stage that is on has no chip once the
+counts are drawn, and keeps one while the week is still coming or could not be
+read. A due
 kind is picked in the menu alone, so it has a chip under the row's hairline,
 as every filter of the other views has. A move is of the stage
 it went into and a due row of its kind; the kinds that are on add up, as a

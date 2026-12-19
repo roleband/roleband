@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -314,6 +314,32 @@ describe("WeekReview", () => {
       expect(region(msg("applications-week-still"))).not.toBeNull();
       expect(region(msg("applications-week-due"))).not.toBeNull();
       expect(document.querySelector(".app-week-lit")).toBeNull();
+    });
+
+    it("a stage that is on keeps its chip until the counts are drawn", async () => {
+      const appliedChip = () =>
+        screen.queryByRole("button", { name: msg("applications-filter-remove", { filter: msg("taxonomy-stage-applied") }) });
+      let answer: (value: ApplicationWeek) => void = () => {};
+      vi.mocked(api.week).mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+      show(cards, "/pipeline/week?only=applied");
+
+      expect(await screen.findByText(msg("applications-week-loading"))).toBeInTheDocument();
+      expect(appliedChip()).toBeInTheDocument();
+
+      await act(async () => answer(busy()));
+
+      expect(count(msg("taxonomy-stage-applied"), 2)).toHaveAttribute("aria-pressed", "true");
+      expect(appliedChip()).toBeNull();
+    });
+
+    it("keeps a stage's chip when the week could not be read", async () => {
+      vi.mocked(api.week).mockRejectedValue(new Error("offline"));
+      show(cards, "/pipeline/week?only=applied");
+
+      expect(await screen.findByText(msg("applications-week-load-failed"))).toBeInTheDocument();
+      expect(screen.getByRole("button", {
+        name: msg("applications-filter-remove", { filter: msg("taxonomy-stage-applied") }),
+      })).toBeInTheDocument();
     });
 
     it("tells overdue steps, next steps and interviews apart, and kinds that are on add up", async () => {

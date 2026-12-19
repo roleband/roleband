@@ -942,21 +942,25 @@
   }
 }
 
-@container (900px < width <= 1080px) {
+@container (width > 960px) {
   .app-pipeline-toolbar:has(.app-filter-ways[data-in-row]) .app-pipeline-search {
     flex-grow: 1;
     flex-basis: 120px;
   }
 }
 
-@container (max-width: 900px) {
+/* The longest row the ways stand in: Spanish views, Mostrar solo
+   coincidencias, a short search and Filtros. */
+@container (max-width: 960px) {
   .app-filter-ways {
     order: 6;
     align-items: center;
     min-height: var(--app-control-sm);
     margin-top: var(--app-space-3);
   }
+}
 
+@container (max-width: 900px) {
   .app-pipeline-search {
     flex-basis: 200px;
   }

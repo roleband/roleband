@@ -184,6 +184,16 @@ test("This week's counts are its stage filters: a pressed count narrows the week
     await expect(applied.locator("svg")).toHaveCount(0);
     await expect(moved.locator(".app-week-item")).toHaveCount(3);
     await expect(due.getByRole("listitem")).toContainText("Email the recruiter");
+
+    // Reset all, standing in the row, takes the pressed count off as well.
+    await applied.click();
+    await expect(applied).toHaveAttribute("aria-pressed", "true");
+    await expectOnTop(reset, `Reset all at ${width}px`);
+    await pointAndClick(page, reset);
+
+    await expect(page).toHaveURL(/\/pipeline\/week$/);
+    await expect(applied).toHaveAttribute("aria-pressed", "false");
+    await expect(moved.locator(".app-week-item")).toHaveCount(3);
   }
 });
 

@@ -301,13 +301,17 @@ export function WeekReview({ resource, now }: { resource: AsyncResource<Applicat
   const counts = useMemo(() => weekCounts(week.data, now, on), [week.data, now, on]);
   const toggle = (kind: WeekFilterKind) =>
     setFilter({ quick: on.includes(kind) ? on.filter((k) => k !== kind) : [...on, kind] });
+  // The counts mark a stage that is on only once they are drawn: while the
+  // board or the week is still coming, or could not be read, the stage keeps
+  // its chip, as a filter picked in the menu does.
+  const countsDrawn = (resource.data?.applications.length ?? 0) > 0 && week.data != null;
   return (
     <>
       <PipelineToolbar
         filter={filter}
         onFilter={setFilter}
         groups={[
-          { label: applicationsWeekFilterMoved(), items: counts.moved, inPlace: true },
+          { label: applicationsWeekFilterMoved(), items: counts.moved, inPlace: countsDrawn },
           { label: applicationsWeekFilterDue(), items: counts.due },
         ]}
         nameOf={kindName}
