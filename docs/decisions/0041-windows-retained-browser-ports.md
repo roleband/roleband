@@ -10,7 +10,8 @@ can be occupied before that person accepts it.
 ## Decision
 
 The desktop supervisor chooses the port under its retained-state lease. The
-native host supplies the preferred port, 8010, rather than an ephemeral probe.
+native host supplies the preferred port, 8010, rather than an ephemeral probe;
+the Microsoft Store copy's is 8120 ([decision 0049](0049-the-store-copy-is-its-own-app.md)).
 The engine and native controls share `browser_ports.json`: ports 1024 through
 65535, excluding the Fetch standard's browser-blocked ports. First use searches
 at most 100 ports after the preferred port. A saved port that is occupied waits

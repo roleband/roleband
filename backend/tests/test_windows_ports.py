@@ -417,6 +417,26 @@ def test_a_failed_publication_is_retried_by_the_same_session(tmp_path, monkeypat
         assert windows_ports.read_record(tmp_path)["selected"] == port
 
 
+def test_a_first_use_searches_from_the_port_the_host_names_and_a_saved_port_outranks_it(tmp_path):
+    import asyncio
+
+    from tracker.platform.browser_port import PREFERRED
+    from tracker.platform.windows_ports import PortSession
+    from tracker.supervisor.ports import select_port
+
+    async def serve(preferred):
+        with PortSession(tmp_path, MARKER, WORKSPACE) as session:
+            port = await select_port(session, asyncio.Queue(), asyncio.Event(), preferred=preferred)
+            session.published(proof(session))
+            session.commit(proof(session))
+            return port
+
+    named = free_port()
+    assert named != PREFERRED
+    assert asyncio.run(serve(named)) == named, "the copy's own port, not the policy's GitHub default"
+    assert asyncio.run(serve(free_port())) == named, "a saved selection keeps the person's address"
+
+
 def test_adoption_survives_a_failed_record_write_and_commits_on_the_next_acceptance(tmp_path, monkeypatch):
     import asyncio
 

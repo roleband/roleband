@@ -1,6 +1,7 @@
 {
   "format": 1,
   "preferred": 8010,
+  "store_preferred": 8120,
   "minimum": 1024,
   "maximum": 65535,
   "search_span": 100,

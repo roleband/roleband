@@ -274,7 +274,9 @@ package. Its package, publisher and both display names come from
 `launcher/windows/store-identity.json`, which holds Partner Center's values once they are
 copied in; `--store-test` builds it under a test identity instead, to try on one machine.
 A release or Store build names the other channel's package and publisher in `build.json`
-(`other_copy`) when both are known, and Settings says when Windows has that copy installed
+(`other_copy`) when both are known, and Settings says when Windows has that copy installed;
+the Store copy starts from its own default browser port, 8120 (`store_preferred` in
+`browser_ports.json`), so both can run at once
 ([decision 0049](decisions/0049-the-store-copy-is-its-own-app.md)). A bundle naming both
 a trial and a release or Store channel, or neither, is refused.
 `Package.ps1` refuses a bundle that differs from its assembly hashes

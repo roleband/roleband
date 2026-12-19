@@ -199,7 +199,7 @@ async def run(marker: str, *, development: bool, fixture: bool, dry_run: bool) -
             ports = held.enter_context(PortSession(DATA_DIR, marker, workspace_id))
             # The preparation responder stays available while a saved port is occupied.
             os.environ[browser_port.PORT_SESSION_ENV] = marker
-            port = await select_port(ports, commands, stop)
+            port = await select_port(ports, commands, stop, preferred=settings.api_port)
             if port is None:
                 return 0
             os.environ["ROLEBAND_API_PORT"] = str(port)

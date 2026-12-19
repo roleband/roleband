@@ -377,7 +377,8 @@ internal sealed class TrayApp
             var history = statePath ?? "";
             var licence = configuration is null ? null : Path.Combine(configuration.Resources, "LICENSE");
             var window = new SettingsWindow(copy, AboutPanel.Version(configuration?.Version ?? "", Native.PackageVersion()), history,
-                                            configuration is not { Store: true }, licence is not null && File.Exists(licence));
+                                            configuration is not { Store: true }, licence is not null && File.Exists(licence),
+                                            BrowserPort.Preferred(configuration is { Store: true }));
             window.Restart += async () => await StartAsync();
             window.PortSelected += async port =>
             {
@@ -474,7 +475,7 @@ internal sealed class TrayApp
             updateChoosing,
             settingsError is null ? null : copy[settingsError],
             windowRecord.Shows,
-            snapshot is null ? null : PortSetting.Card(snapshot, portMove),
+            snapshot is null ? null : PortSetting.Card(snapshot, portMove, BrowserPort.Preferred(configuration is { Store: true })),
             otherCopy));
     }
 

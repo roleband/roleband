@@ -71,7 +71,7 @@ silent for five seconds before serving its old port again, which is not a failur
 crash/recover the source engine without losing its accepted choice. Native Settings
 also needs a real-window check of the suggestion, manual input, invalid and
 browser-blocked values, keyboard focus and recovery after the conflict clears, and of the
-port card: Change, a move that lands, a port in use and Back to port 8010.
+port card: Change, a move that lands, a port in use and Back to the copy's default port.
 
 The source-engine tests read the native interpreter from `pyvenv.cfg`; create the
 virtual environment directly with the base Python.

@@ -212,7 +212,7 @@ it: a task turned off in Startup apps says so with a link there, one set by poli
 policy's value and cannot be changed, and a copy without a package has no startup task and no row.
 It also names the port Radar opens on, with Change: a Port number field, Use this port and Cancel,
 and the line that the data moves with it while the browser's theme, language and saved filters start
-fresh; Back to port 8010 is offered when it is elsewhere. The engine keeps its port until the new one
+fresh; Back to the copy's own default port (8010, or 8120 for the Microsoft Store copy) is offered when it is elsewhere. The engine keeps its port until the new one
 is accepted, with a progress ring meanwhile, and the caption reads the new port once it is. A port in
 use says so and, when a free port follows it, puts that port in the field; a move that could not finish says Couldn't
 move. The card is absent while another program holds the port the engine waits for, since the problem

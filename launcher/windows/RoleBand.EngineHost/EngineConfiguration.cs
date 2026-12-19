@@ -17,6 +17,9 @@ public sealed record EngineConfiguration(string Resources, string State, string 
     public bool Release => !Development && !SyntheticFixture;
     public string Bootstrap => Path.Combine(EngineDirectory, "desktop.py");
 
+    /// <summary>The port this copy's engine searches from on first use, and Settings offers to go back to.</summary>
+    public int PreferredPort => BrowserPort.Preferred(Store);
+
     public static EngineConfiguration Source(string checkout, string state, bool fixture = false)
     {
         checkout = Path.GetFullPath(checkout);
@@ -206,7 +209,7 @@ public sealed record EngineConfiguration(string Resources, string State, string 
             ["ROLEBAND_CACHE_DIR"] = Path.Combine(State, "cache"), ["ROLEBAND_PLUGINS_DIR"] = Path.Combine(State, "plugins"),
             ["ROLEBAND_SECRET_KEY_FILE"] = Path.Combine(State, "secret.key"), ["ROLEBAND_DATABASE_URL"] = "",
             ["ROLEBAND_DB_EMBEDDED"] = "true", ["ROLEBAND_API_HOST"] = "127.0.0.1",
-            ["ROLEBAND_API_PORT"] = BrowserPort.Preferred.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["ROLEBAND_API_PORT"] = PreferredPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["ROLEBAND_LOCAL_AUTH"] = "1", ["PYTHONUTF8"] = "1", ["PYTHONNOUSERSITE"] = "1",
             ["PYTHONDONTWRITEBYTECODE"] = "1",
             // Python cannot map Windows' own zone names to IANA ones, and TZ is read by the C runtime in its own

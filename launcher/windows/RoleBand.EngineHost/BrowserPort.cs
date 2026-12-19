@@ -9,7 +9,10 @@ public static class BrowserPort
     private static readonly JsonDocument Policy = JsonDocument.Parse(
         typeof(BrowserPort).Assembly.GetManifestResourceStream("RoleBand.BrowserPorts")
         ?? throw new IOException("Browser port policy is missing."));
-    public static int Preferred => Policy.RootElement.GetProperty("preferred").GetInt32();
+    /// <summary>The port a copy's first use searches from. The Microsoft Store copy has its own, outside the GitHub copy's
+    /// search, so both can start at login without either finding the other on its port.</summary>
+    public static int Preferred(bool store) => Policy.RootElement.GetProperty(store ? "store_preferred" : "preferred").GetInt32();
+    public static int SearchSpan => Policy.RootElement.GetProperty("search_span").GetInt32();
     public static int Minimum => Policy.RootElement.GetProperty("minimum").GetInt32();
     public static int Maximum => Policy.RootElement.GetProperty("maximum").GetInt32();
     public static bool Usable(int port) => port >= Minimum && port <= Maximum
