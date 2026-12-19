@@ -16,6 +16,7 @@ import {
   applicationsPostingRow,
   applicationsPostingSinceToday,
   applicationsPostingStage,
+  applicationsPostingStagePick,
   applicationsCardPriority,
   applicationsFactPriority,
   applicationsPriorityMenu,
@@ -57,6 +58,30 @@ function historyLines(history: History, now: Date): RecordLine[] {
   return lines;
 }
 
+/** The stage, changed in place: a press opens the stage menu under it, the
+ *  one the bar's star opens, so a move from here is the same move. */
+function StagePick({ stage, open, onOpen, anchor }: {
+  stage: string;
+  open: boolean;
+  onOpen: () => void;
+  anchor: (button: HTMLButtonElement | null) => void;
+}) {
+  return (
+    <Button
+      ref={anchor}
+      variant="ghost"
+      size="sm"
+      className="ui-btn-inplace jd-pipeline-pick jd-pipeline-stage"
+      aria-label={applicationsPostingStagePick({ stage })}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      onClick={onOpen}
+    >
+      {stage}
+    </Button>
+  );
+}
+
 /** The priority, set in place from its menu. */
 function PriorityPick({ card, onPick }: { card: ApplicationCard; onPick: (stored: number) => void }) {
   const [open, setOpen] = useState(false);
@@ -68,7 +93,7 @@ function PriorityPick({ card, onPick }: { card: ApplicationCard; onPick: (stored
         ref={setAnchor}
         variant="ghost"
         size="sm"
-        className="jd-pipeline-pick"
+        className="ui-btn-inplace jd-pipeline-pick"
         aria-label={applicationsCardPriority({ level: PRIORITY_LABEL[level]() })}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -97,14 +122,15 @@ function PriorityPick({ card, onPick }: { card: ApplicationCard; onPick: (stored
  * Details: the stage and its priority; how long it has stood there, with the
  * application's history on demand; and what waits: when the next interview
  * is, the next step, and the day that step is due. The rows are read, apart
- * from the priority, which is set here: the bar's stage button is where the
- * stage is changed. A row shows only when it has something to say. On the
+ * from the stage and the priority, which are changed here from their menus:
+ * each value reads as the other rows' words until it is pointed at, focused
+ * or open. A row shows only when it has something to say. On the
  * Workspace the next step and its day are the main column's, and so are the
  * interviews at a stage whose Workspace lists them, so they are not repeated
  * here. An ended application says how and when it ended, and
  * nothing waits.
  */
-export function PipelineSection({ card, history, now, column, workspace = false, onPriority }: {
+export function PipelineSection({ card, history, now, column, workspace = false, stageOpen, onStage, stageRef, onPriority }: {
   card: ApplicationCard;
   history: History;
   now: Date;
@@ -112,6 +138,12 @@ export function PipelineSection({ card, history, now, column, workspace = false,
   column: HTMLElement | null;
   /** The Workspace is on screen beside the section. */
   workspace?: boolean;
+  /** The stage menu is open from the Stage row. */
+  stageOpen: boolean;
+  /** Opens the stage menu from the Stage row, or shuts it. */
+  onStage: () => void;
+  /** Takes the Stage row's value, the menu's anchor. */
+  stageRef: (button: HTMLButtonElement | null) => void;
   /** Sets the priority, as stored. */
   onPriority: (priority: number) => void;
 }) {
@@ -132,7 +164,7 @@ export function PipelineSection({ card, history, now, column, workspace = false,
       <div className="section-title">{applicationsPostingRow()}</div>
       <dl className="kv jd-pipeline-facts">
         <dt>{applicationsPostingStage()}</dt>
-        <dd>{stage}</dd>
+        <dd><StagePick stage={stage} open={stageOpen} onOpen={onStage} anchor={stageRef} /></dd>
         {moving && (
           <>
             <dt>{applicationsFactPriority()}</dt>

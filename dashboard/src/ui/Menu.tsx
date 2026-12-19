@@ -74,10 +74,12 @@ export function Menu({ isOpen, onClose, anchor, label, align = "end", className,
 }
 
 /** Rows that belong together, under an optional heading. Two groups part
- *  with a hairline. */
-export function MenuGroup({ label, children }: { label?: string; children: ReactNode }) {
+ *  with a hairline. `label` draws the heading and names the group; `name`
+ *  names it for assistive technology alone, for a menu whose rows say what
+ *  the group is without a heading over them. */
+export function MenuGroup({ label, name, children }: { label?: string; name?: string; children: ReactNode }) {
   return (
-    <div className="ui-menu-group" role="group" aria-label={label}>
+    <div className="ui-menu-group" role="group" aria-label={label ?? name}>
       {label && <span className="ui-menu-heading" aria-hidden="true">{label}</span>}
       {children}
     </div>
@@ -87,11 +89,14 @@ export function MenuGroup({ label, children }: { label?: string; children: React
 export interface MenuItemProps {
   onSelect: () => void;
   children: ReactNode;
-  /** Leads the row: a key hint (`<Kbd>`). */
+  /** Leads the row: a mark that stands for its value, such as a level's bars. */
   lead?: ReactNode;
   /** Leads the row in place of `lead`. */
   icon?: IconName;
-  /** Quiet text at the row's end, such as a date. */
+  /** Quiet text at the row's end, such as a date, or the key that chooses
+   *  the row while the menu is open (`<Kbd>`), so every name starts on one
+   *  edge. On a row with a `shortcut` the detail is that key, which
+   *  `aria-keyshortcuts` already names, so the row's name leaves it out. */
   detail?: ReactNode;
   /** A line under the name that says what the row holds. Rows that carry
    *  one are taller and parted by a hairline, so each reads as its own
@@ -128,7 +133,7 @@ export function MenuItem({ onSelect, children, lead, icon, detail, hint, current
         {children}
         {hint != null && <span id={hintId} className="ui-menu-hint" aria-hidden="true">{hint}</span>}
       </span>
-      {detail != null && <span className="ui-menu-detail">{detail}</span>}
+      {detail != null && <span className="ui-menu-detail" aria-hidden={shortcut != null || undefined}>{detail}</span>}
       {current && <Icon name="check" size={14} />}
     </Button>
   );

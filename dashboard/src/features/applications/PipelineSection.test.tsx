@@ -13,7 +13,16 @@ const NOW = new Date(2026, 11, 19, 1, 42);
 
 function inThisStage(card: ApplicationCard): string | null {
   render(
-    <PipelineSection card={card} history={{ stages_reached: [], interviews: [] }} now={NOW} column={null} onPriority={vi.fn()} />,
+    <PipelineSection
+      card={card}
+      history={{ stages_reached: [], interviews: [] }}
+      now={NOW}
+      column={null}
+      stageOpen={false}
+      onStage={vi.fn()}
+      stageRef={vi.fn()}
+      onPriority={vi.fn()}
+    />,
   );
   const term = screen.getAllByRole("term").find((dt) => dt.textContent === msg("applications-fact-days"));
   return term?.nextElementSibling?.textContent ?? null;

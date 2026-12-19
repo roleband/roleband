@@ -129,6 +129,8 @@ applications-card-ended = { $ending } at { $stage }
 applications-menu-label = Move { $title }
 # kind=label
 applications-menu-move-to = Move to
+# kind=aria note="A stage menu's group of endings, named for screen readers and not shown: Withdrawn, Rejected, Role closed"
+applications-menu-endings = Endings
 # kind=button note="Only on a card in Considering: unsaves the role, and with it the card"
 applications-menu-remove = Remove from pipeline
 
@@ -535,6 +537,8 @@ applications-interview-edit-label = Edit { $label }
 applications-posting-row = Pipeline
 # kind=label note="Pipeline row: the application's stage, a link to the application"
 applications-posting-stage = Stage
+# kind=aria note="The Stage row's value in a posting's Pipeline block, which opens the stage menu: Stage: Interviewing"
+applications-posting-stage-pick = Stage: { $stage }
 # kind=label note="Pipeline row value for an application moved into its stage today, in place of a count of days"
 applications-posting-since-today = Since today
 # kind=label note="Pipeline row of an ended application: the day it ended"
