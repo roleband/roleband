@@ -109,10 +109,7 @@ export function quickCounts(cards: readonly ApplicationCard[], now: Date, offere
 /** The filter an address holds: `?q=` the search, `?only=` the kinds that
  *  are on, `?show=highlight` the mode. Anything it does not know is ignored,
  *  and so is a kind the view does not offer. The kinds keep the offered order. */
-export function readFilter<K extends string = QuickFilter>(
-  params: URLSearchParams,
-  offered: readonly K[] = QUICK_FILTERS as readonly string[] as readonly K[],
-): ViewFilter<K> {
+export function readFilter<K extends string>(params: URLSearchParams, offered: readonly K[]): ViewFilter<K> {
   const named = (params.get("only") ?? "").split(",");
   return {
     quick: offered.filter((quick) => named.includes(quick)),
@@ -123,10 +120,10 @@ export function readFilter<K extends string = QuickFilter>(
 
 /** The address for a filter, keeping every other parameter. The kinds are
  *  written in the offered order, so one choice has one address. */
-export function writeFilter<K extends string = QuickFilter>(
+export function writeFilter<K extends string>(
   params: URLSearchParams,
   filter: ViewFilter<K>,
-  offered: readonly K[] = QUICK_FILTERS as readonly string[] as readonly K[],
+  offered: readonly K[],
 ): URLSearchParams {
   const next = new URLSearchParams(params);
   const set = (key: string, value: string) => (value ? next.set(key, value) : next.delete(key));

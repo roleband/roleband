@@ -7,6 +7,7 @@
 
 import type { ApplicationWeek, WeekDue } from "../../api";
 import { STAGES, type StageSlug } from "../../copy/vocabulary";
+import { dueState } from "./board";
 import { matchesSearch, type ViewFilter } from "./filters";
 
 export const WEEK_DUE_KINDS = ["overdue", "step", "interview"] as const;
@@ -20,10 +21,15 @@ export const WEEK_FILTERS: readonly WeekFilterKind[] = [...STAGES, ...WEEK_DUE_K
 type WeekMove = ApplicationWeek["moved"][number];
 type WeekRole = { company: string; title: string };
 
-/** A due row's kind: a step whose day has passed is overdue, never a next step. */
-export function dueKind(item: WeekDue): WeekDueKind {
+/** A due row's kind: a step whose day has passed is overdue, never a next
+ *  step. The day is the reader's calendar day, by the rule the board's Overdue
+ *  filter reads (`dueState`), so both call the same steps overdue; the row's
+ *  `overdue` flag compares instants and would call a step due earlier today
+ *  overdue. */
+export function dueKind(item: WeekDue, now: Date): WeekDueKind {
   if (item.kind === "interview") return "interview";
-  return item.overdue ? "overdue" : "step";
+  const at = new Date(item.at);
+  return dueState({ kind: "step", at, on: at }, now) === "overdue" ? "overdue" : "step";
 }
 
 const keeps = (filter: WeekFilter, kind: WeekFilterKind | null, role: WeekRole) =>
@@ -31,7 +37,7 @@ const keeps = (filter: WeekFilter, kind: WeekFilterKind | null, role: WeekRole) 
 
 export const matchesMove = (move: WeekMove, filter: WeekFilter) =>
   keeps(filter, move.to_stage as StageSlug, move);
-export const matchesDue = (item: WeekDue, filter: WeekFilter) => keeps(filter, dueKind(item), item);
+export const matchesDue = (item: WeekDue, filter: WeekFilter, now: Date) => keeps(filter, dueKind(item, now), item);
 export const matchesStill = (role: WeekRole, filter: WeekFilter) => keeps(filter, null, role);
 
 export interface WeekCounts {
@@ -44,13 +50,13 @@ export interface WeekCounts {
 /** How many rows each kind holds: the moves into a stage, not the roles, so a
  *  count is the rows its filter shows. A kind that is on stays listed with
  *  none, so the menu can take it off again. */
-export function weekCounts(week: ApplicationWeek | null, on: readonly WeekFilterKind[] = []): WeekCounts {
+export function weekCounts(week: ApplicationWeek | null, now: Date, on: readonly WeekFilterKind[] = []): WeekCounts {
   const count = <K extends string>(kinds: readonly K[], of: readonly K[]) =>
     kinds
       .map((id) => ({ id, count: of.filter((kind) => kind === id).length }))
       .filter(({ id, count }) => count > 0 || (on as readonly string[]).includes(id));
   return {
     moved: count(STAGES, (week?.moved ?? []).map((move) => move.to_stage as StageSlug)),
-    due: count(WEEK_DUE_KINDS, (week?.due ?? []).map(dueKind)),
+    due: count(WEEK_DUE_KINDS, (week?.due ?? []).map((item) => dueKind(item, now))),
   };
 }

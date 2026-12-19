@@ -43,6 +43,7 @@ import { useFilterParams } from "./useViewFilter";
 import {
   WEEK_DUE_KINDS,
   WEEK_FILTERS,
+  dueKind,
   matchesDue,
   matchesMove,
   matchesStill,
@@ -116,7 +117,7 @@ function MoveWords({ move, lit }: { move: WeekMove; lit: boolean }) {
 /** Under Highlight, whether a row matches; unset when nothing fades. */
 type Match = boolean | undefined;
 
-function DueRow({ item, stageNow, match }: { item: WeekDue; stageNow: string; match: Match }) {
+function DueRow({ item, stageNow, now, match }: { item: WeekDue; stageNow: string; now: Date; match: Match }) {
   const at = new Date(item.at);
   const words = item.kind === "step" ? stepWords({ text: item.text, kind: item.step_kind }) : item.text;
   return (
@@ -126,7 +127,7 @@ function DueRow({ item, stageNow, match }: { item: WeekDue; stageNow: string; ma
         <RoleName role={item} stageNow={stageNow} />
       </div>
       <span className="app-week-when">
-        {item.kind === "step" && item.overdue ? applicationsWeekDueOverdue() : formatDate(at, "weekday")}
+        {dueKind(item, now) === "overdue" ? applicationsWeekDueOverdue() : formatDate(at, "weekday")}
       </span>
     </li>
   );
@@ -164,7 +165,7 @@ function Week({ week, stages, now, filter, counts, onToggle }: WeekProps) {
       .map(({ row, match }) => ({ row, match: highlight ? match : undefined }));
   const moved = pick(week.moved, (m) => matchesMove(m, filter));
   const still = pick(week.still, (s) => matchesStill(s, filter));
-  const due = pick(week.due, (d) => matchesDue(d, filter));
+  const due = pick(week.due, (d) => matchesDue(d, filter, now));
   // Shown only, a section stays while rows of it match; highlighted, every
   // section stays, as every row does.
   const shows = (rows: readonly unknown[]) => !filtering || highlight || rows.length > 0;
@@ -261,6 +262,7 @@ function Week({ week, stages, now, filter, counts, onToggle }: WeekProps) {
                   key={item.kind === "step" ? `step-${item.step_id}` : `interview-${item.interview_id}`}
                   item={item}
                   stageNow={stageOf(item.job_id)}
+                  now={now}
                   match={match}
                 />
               ))}
@@ -295,7 +297,7 @@ export function WeekReview({ resource, now }: { resource: AsyncResource<Applicat
   );
   const [filter, setFilter] = useFilterParams(WEEK_FILTERS);
   const on = filter.quick;
-  const counts = useMemo(() => weekCounts(week.data, on), [week.data, on]);
+  const counts = useMemo(() => weekCounts(week.data, now, on), [week.data, now, on]);
   const toggle = (kind: WeekFilterKind) =>
     setFilter({ quick: on.includes(kind) ? on.filter((k) => k !== kind) : [...on, kind] });
   return (

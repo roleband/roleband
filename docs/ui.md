@@ -1814,12 +1814,14 @@ is not this one) in a column that never wraps, so moves of one role on one day
 read in the order they were made.
 What did not move lists the roles past Considering, not ended, whose stage
 did not change in the week, longest waiting first. What is due lists the open
-dated steps due by a week from tomorrow, overdue ones first as Overdue, and
-the rounds coming before then. Each row opens its role over the view, as the
+dated steps due by a week from tomorrow, overdue ones first as Overdue (a step
+whose calendar day has passed, by the rule the Board's Overdue filter reads,
+`dueState`), and the rounds coming before then. Each row opens its role over the view, as the
 other views do, so Back names This week.
 
 It filters as the Pipeline's other views do, in the same row and the same
-address (`?q=`, `?only=`, `?show=highlight`, `features/applications/weekFilters.ts`):
+address (`?q=`, `?only=`, `?show=highlight`, `features/applications/weekFilters.ts`),
+found again on arrival as theirs are:
 the search, Highlight instead and Reset all while filtering, the Filters menu,
 and a chip for each filter that is on under the row's hairline. The menu has
 two groups, Moved into (the stages the week's moves went into) and Due

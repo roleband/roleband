@@ -111,15 +111,15 @@ describe("the search", () => {
 describe("the address", () => {
   it("round-trips a filter and keeps every other parameter", () => {
     const filter: BoardFilter = { quick: ["quiet", "overdue"], query: "stripe", mode: "highlight" };
-    const params = writeFilter(new URLSearchParams("tab=x"), filter);
+    const params = writeFilter(new URLSearchParams("tab=x"), filter, QUICK_FILTERS);
     expect(params.get("tab")).toBe("x");
     expect(params.get("only")).toBe("overdue,quiet");
-    expect(readFilter(params)).toEqual({ quick: ["overdue", "quiet"], query: "stripe", mode: "highlight" });
+    expect(readFilter(params, QUICK_FILTERS)).toEqual({ quick: ["overdue", "quiet"], query: "stripe", mode: "highlight" });
   });
 
   it("drops what it does not know, and an empty filter leaves no trace", () => {
-    expect(readFilter(new URLSearchParams("only=overdue,bogus&show=sideways"))).toEqual({ quick: ["overdue"], query: "", mode: "only" });
-    expect(writeFilter(new URLSearchParams("only=overdue&q=x&show=highlight"), { quick: [], query: "", mode: "only" }).toString()).toBe("");
+    expect(readFilter(new URLSearchParams("only=overdue,bogus&show=sideways"), QUICK_FILTERS)).toEqual({ quick: ["overdue"], query: "", mode: "only" });
+    expect(writeFilter(new URLSearchParams("only=overdue&q=x&show=highlight"), { quick: [], query: "", mode: "only" }, QUICK_FILTERS).toString()).toBe("");
   });
 });
 
