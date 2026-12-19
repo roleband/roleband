@@ -25,7 +25,7 @@ vi.mock("../../api", async (importOriginal) => ({
     applications: vi.fn(),
     calendar: vi.fn(async () => ({ items: [] })),
     week: vi.fn(async (start: Date, end: Date) => ({
-      start: start.toISOString(), end: end.toISOString(), moved: [], due: [], entered: [], still: [],
+      start: start.toISOString(), end: end.toISOString(), moved: [], due: [], still: [],
     })),
     setPursuit: vi.fn(),
     updateStep: vi.fn(),

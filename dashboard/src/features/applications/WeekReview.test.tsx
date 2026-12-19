@@ -47,7 +47,7 @@ const linear = applicationCardFixture({ job_id: 3, pursuit_id: null, stage: "sav
 function week(overrides: Partial<ApplicationWeek> = {}): ApplicationWeek {
   const { start, end } = weekOf(now);
   return {
-    start: start.toISOString(), end: end.toISOString(), moved: [], entered: [], still: [], due: [], ...overrides,
+    start: start.toISOString(), end: end.toISOString(), moved: [], still: [], due: [], ...overrides,
   };
 }
 
@@ -99,7 +99,6 @@ describe("WeekReview", () => {
         { job_id: 1, company: "openai", title: "Staff PM, API", from_stage: "saved", to_stage: "applied",
           at: new Date(2026, 11, 9, 9).toISOString(), actor: "user" },
       ],
-      entered: [{ stage: "saved", count: 1 }, { stage: "applied", count: 1 }, { stage: "interviewing", count: 1 }],
     }));
 
     show([openai, linear]);
@@ -161,9 +160,9 @@ describe("WeekReview", () => {
         since: new Date(2026, 10, 30, 9).toISOString() }],
       due: [
         { kind: "step", job_id: 2, company: "stripe", title: "Principal PM", at: new Date(2026, 11, 11).toISOString(),
-          step_id: 7, text: "Follow up with Sam", step_kind: null, overdue: true },
+          step_id: 7, text: "Follow up with Sam", step_kind: null },
         { kind: "step", job_id: 1, company: "openai", title: "Staff PM, API", at: new Date(2026, 11, 16).toISOString(),
-          step_id: 8, text: "Tailor your CV", step_kind: "tailor_cv", overdue: false },
+          step_id: 8, text: "Tailor your CV", step_kind: "tailor_cv" },
         { kind: "interview", job_id: 1, company: "openai", title: "Staff PM, API", at: new Date(2026, 11, 17, 15).toISOString(),
           interview_id: 4, text: "Panel", all_day: false },
       ],
@@ -187,7 +186,7 @@ describe("WeekReview", () => {
 
   it("reads the week again when a write to a role lands, so a step ticked over it is no longer due", async () => {
     const step = { kind: "step" as const, job_id: 1, company: "openai", title: "Staff PM, API",
-      at: new Date(2026, 11, 13).toISOString(), step_id: 7, text: "Send the portfolio", step_kind: null, overdue: true };
+      at: new Date(2026, 11, 13).toISOString(), step_id: 7, text: "Send the portfolio", step_kind: null };
     vi.mocked(api.week).mockResolvedValueOnce(week({ due: [step] })).mockResolvedValue(week());
     const { rerender } = show([openai]);
     expect(await (await section(msg("applications-week-due"))).findByText("Send the portfolio")).toBeInTheDocument();
@@ -247,13 +246,12 @@ describe("WeekReview", () => {
           at: at(10), actor: "user" },
       ],
       // The server counts roles: Stripe once at Applied. The view counts the rows.
-      entered: [{ stage: "researching", count: 1 }, { stage: "applied", count: 1 }, { stage: "interviewing", count: 1 }],
       still: [{ job_id: 3, company: "linear", title: "Product Lead", stage: "saved", since: at(1) }],
       due: [
         { kind: "step", job_id: 2, company: "stripe", title: "Principal PM", at: at(11), step_id: 7,
-          text: "Follow up with Sam", step_kind: null, overdue: true },
+          text: "Follow up with Sam", step_kind: null },
         { kind: "step", job_id: 1, company: "openai", title: "Staff PM, API", at: at(16), step_id: 8,
-          text: "Send the portfolio", step_kind: null, overdue: false },
+          text: "Send the portfolio", step_kind: null },
         { kind: "interview", job_id: 1, company: "openai", title: "Staff PM, API", at: at(17, 15), interview_id: 4,
           text: "Panel", all_day: false },
       ],

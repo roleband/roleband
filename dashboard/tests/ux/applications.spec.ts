@@ -810,7 +810,6 @@ test("This week gives each move its day and time, newest first, on one line", as
         { ...role, from_stage: "interviewing", to_stage: "applied", at: afternoon, actor: "user" },
         { ...role, from_stage: "applied", to_stage: "interviewing", at: morning, actor: "user" },
       ],
-      entered: [{ stage: "applied", count: 1 }, { stage: "interviewing", count: 1 }],
       still: [],
       due: [],
     } });

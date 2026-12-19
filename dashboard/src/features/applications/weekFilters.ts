@@ -23,9 +23,8 @@ type WeekRole = { company: string; title: string };
 
 /** A due row's kind: a step whose day has passed is overdue, never a next
  *  step. The day is the reader's calendar day, by the rule the board's Overdue
- *  filter reads (`dueState`), so both call the same steps overdue; the row's
- *  `overdue` flag compares instants and would call a step due earlier today
- *  overdue. */
+ *  filter reads (`dueState`), so both call the same steps overdue: a step
+ *  due earlier today is still today's. */
 export function dueKind(item: WeekDue, now: Date): WeekDueKind {
   if (item.kind === "interview") return "interview";
   const at = new Date(item.at);

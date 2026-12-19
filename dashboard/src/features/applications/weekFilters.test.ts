@@ -6,11 +6,10 @@ import { dueKind, matchesDue, matchesMove, matchesStill, weekCounts, type WeekFi
  * kind, a role that waited of none. The counts are the rows of each kind. */
 
 const now = new Date(2026, 11, 14, 10, 30);
-/** A step due at `at`, local time, with the server's flag as an instant
- *  comparison sets it. */
+/** A step due at `at`, local time. */
 const stepAt = (at: Date, id: number): Extract<WeekDue, { kind: "step" }> => ({
   kind: "step", job_id: 1, company: "openai", title: "Staff PM", at: at.toISOString(),
-  step_id: id, text: "Follow up", step_kind: null, overdue: at < now,
+  step_id: id, text: "Follow up", step_kind: null,
 });
 const step = (overdue: boolean, id: number) => stepAt(overdue ? new Date(2026, 11, 12, 9) : new Date(2026, 11, 16, 9), id);
 const interview: WeekDue = {
@@ -22,7 +21,7 @@ const move = (to: Move["to_stage"], company = "openai"): Move => ({
   job_id: 1, company, title: "Staff PM", from_stage: "saved", to_stage: to, at: "2026-12-10T09:00:00Z", actor: "user",
 });
 const week = (moved: ApplicationWeek["moved"], due: WeekDue[]): ApplicationWeek => ({
-  start: "2026-12-08T00:00:00Z", end: "2026-12-15T00:00:00Z", moved, due, entered: [], still: [],
+  start: "2026-12-08T00:00:00Z", end: "2026-12-15T00:00:00Z", moved, due, still: [],
 });
 const filter = (quick: WeekFilter["quick"], query = ""): WeekFilter => ({ quick, query, mode: "only" });
 
@@ -33,8 +32,7 @@ describe("the week's filters", () => {
 
   it("calls a step overdue by the reader's calendar day, as the board does, not by the instant it fell due", () => {
     const earlierToday = stepAt(new Date(2026, 11, 14, 9), 1);
-    expect(earlierToday.overdue, "the server's flag says it has passed").toBe(true);
-    expect(dueKind(earlierToday, now), "but its day is today, so it is a next step").toBe("step");
+    expect(dueKind(earlierToday, now), "its time has passed, but its day is today, so it is a next step").toBe("step");
     expect(dueKind(stepAt(new Date(2026, 11, 13, 23, 59), 2), now)).toBe("overdue");
     expect(weekCounts(week([], [earlierToday]), now).due).toEqual([{ id: "step", count: 1 }]);
     expect(matchesDue(earlierToday, filter(["overdue"]), now)).toBe(false);

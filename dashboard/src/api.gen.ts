@@ -5883,8 +5883,6 @@ export interface components {
              * Format: date-time
              */
             end: string;
-            /** Entered */
-            entered: components["schemas"]["WeekEntered"][];
             /** Moved */
             moved: components["schemas"]["WeekMove"][];
             /**
@@ -20616,8 +20614,6 @@ export interface components {
              * @enum {string}
              */
             kind: "step";
-            /** Overdue */
-            overdue: boolean;
             /** Step Id */
             step_id: number;
             /** Step Kind */
@@ -20626,16 +20622,6 @@ export interface components {
             text: string;
             /** Title */
             title: string;
-        };
-        /** WeekEntered */
-        WeekEntered: {
-            /** Count */
-            count: number;
-            /**
-             * Stage
-             * @enum {string}
-             */
-            stage: "saved" | "researching" | "networking" | "applied" | "interviewing" | "offer" | "accepted" | "declined" | "withdrawn" | "rejected" | "role_closed";
         };
         /** WeekMove */
         WeekMove: {

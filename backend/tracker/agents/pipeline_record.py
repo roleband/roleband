@@ -234,7 +234,7 @@ async def read_funnel(session: AsyncSession) -> dict:
 async def week(session: AsyncSession, *, start: datetime, end: datetime, now: datetime) -> dict:
     """One week of the pipeline: what moved inside [start, end), what is
     being worked on and did not move, and what is due before a week past
-    `end`, overdue steps first. Moves read newest first; one role's moves
+    `end`, soonest first, so the steps already past lead. Moves read newest first; one role's moves
     stamped with one instant (a single write can make two) keep their
     record order reversed, so the later move still leads."""
     found = await records(session)
@@ -268,12 +268,10 @@ async def week(session: AsyncSession, *, start: datetime, end: datetime, now: da
         if record.stage in WORKED_STAGES and record.stays[-1].start < start
     ]
     still.sort(key=lambda s: (s["since"], s["job_id"]))
-    counts = {stage: len(entered(found, stage, start=start, end=end)) for stage in STAGE_ORDER}
     return {
         "start": start,
         "end": end,
         "moved": [move for _, move in moved],
-        "entered": [{"stage": stage, "count": n} for stage, n in counts.items() if n],
         "still": still,
         "due": await _due(session, {r.job_id: r for r in found}, until=end + DUE_AHEAD, now=now),
     }
@@ -317,7 +315,7 @@ async def _due(session: AsyncSession, by_job: dict[int, Record], *, until: datet
     items: list[dict] = [
         {
             "kind": "step", **named(job_id), "at": step.due, "step_id": step.id, "text": step.text,
-            "step_kind": step.kind, "overdue": step.due < now,
+            "step_kind": step.kind,
         }
         for step, job_id in steps.all()
     ]

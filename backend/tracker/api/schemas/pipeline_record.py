@@ -72,12 +72,6 @@ class WeekMove(Built):
     actor: Actor | None
 
 
-class WeekEntered(Built):
-    stage: PursuitStage
-    #: Applications that entered the stage in the week, each once.
-    count: int
-
-
 class WeekStill(Built):
     job_id: int
     company: str = Field(json_schema_extra=text("code"))
@@ -97,7 +91,6 @@ class WeekDueStep(Built):
     text: str = Field(json_schema_extra=text("content"))
     #: As `ApplicationStep.kind`.
     step_kind: Literal["tailor_cv"] | None
-    overdue: bool
 
 
 class WeekDueInterview(Built):
@@ -121,13 +114,10 @@ class ApplicationWeekResponse(Built):
     end: datetime
     #: Every stay that began in the week, newest first.
     moved: list[WeekMove]
-    #: Per stage, how many applications entered it in the week: the funnel's
-    #: `reached` over the same span. Stages nothing entered are left out.
-    entered: list[WeekEntered]
     #: Applications past Considering and not ended whose stage did not change
     #: in the week, longest in their stage first.
     still: list[WeekStill]
-    #: Open dated steps due before a week past `end`, overdue ones included,
+    #: Open dated steps due before a week past `end`, past ones included,
     #: and the rounds with no outcome coming before then; soonest first.
     #: An application that owes nothing is left out.
     due: list[WeekDue]
