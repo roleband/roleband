@@ -1,0 +1,42 @@
+/* PickList: the palette's kind of list, to choose one record from many. */
+
+.ui-picklist {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+}
+
+/* A row has no frame of its own: the highlight is the only box drawn, so
+   neighbouring rows never read as buttons touching. Its content sets the row
+   in a grid column that may shrink, so a long title ends in an ellipsis
+   inside the row rather than widening the list. */
+.ui-picklist-option {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-3);
+  width: 100%;
+  min-width: 0;
+  padding: var(--app-space-2);
+  border: 0;
+  border-radius: var(--app-radius-md);
+  background: transparent;
+  color: var(--app-text-muted);
+  font: inherit;
+  font-size: var(--app-type-body);
+  text-align: start;
+  cursor: pointer;
+}
+
+.ui-picklist-option:hover,
+.ui-picklist-option.is-cursor {
+  background: var(--app-surface-hover);
+  color: var(--app-text);
+}
+
+/* The row Enter acts on: the keyboard's place in the list, worn as the app's
+   one ring, inside, since the list scrolls and clips. A fill alone falls
+   short of the 3:1 a focus indicator needs. */
+.ui-picklist-option.is-cursor {
+  outline: var(--app-ring-width) solid var(--app-action);
+  outline-offset: calc(-1 * var(--app-ring-offset));
+}

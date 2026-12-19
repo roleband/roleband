@@ -34,3 +34,70 @@
     transform: translateY(6px) scale(0.985);
   }
 }
+
+/* ---- the window standard (docs/ui.md, "Windows") ------------------------- */
+
+/* A window on the standard opens at a fixed distance from the top of the
+   window rather than in its middle: a second step in the same frame changes
+   its height, and a centred frame would move its top edge with it. */
+.ui-dialog-wrap.ui-dialog-wrap-standard {
+  align-items: flex-start;
+  padding-top: calc(12vh / var(--page-zoom, 1));
+}
+
+/* Head, body and foot in a column: the frame never scrolls, only its body,
+   so the foot's actions stay in reach on a short window. A form between the
+   frame and its parts passes the column through. */
+.ui-dialog.ui-dialog-standard {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(88vh / var(--page-zoom, 1) - 24px);
+  overflow: hidden;
+}
+
+.ui-dialog-standard > form {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ui-dialog-small { width: 440px; }
+.ui-dialog-medium { width: 600px; }
+.ui-dialog-large { width: 720px; }
+
+.ui-dialog-head {
+  display: grid;
+  flex: none;
+  gap: var(--app-space-3);
+  padding: var(--app-space-4) var(--app-space-4) var(--app-space-3);
+}
+
+.ui-dialog-head h2 {
+  margin: 0;
+  font-size: var(--app-type-title);
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+}
+
+.ui-dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--app-space-4) var(--app-space-4);
+}
+
+.ui-dialog-foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--app-space-2);
+  padding: var(--app-space-3) var(--app-space-4);
+  border-top: 1px solid var(--app-border);
+}
+
+.ui-dialog-foot .is-leading {
+  margin-right: auto;
+}

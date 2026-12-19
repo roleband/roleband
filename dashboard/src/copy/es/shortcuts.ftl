@@ -31,6 +31,9 @@ shortcuts-keyboard-shortcuts-change-stage = Abrir el menú de etapas
 shortcuts-keyboard-shortcuts-pick-stage = Elegir esa etapa
 
 shortcuts-keyboard-shortcuts-add-interview = Añadir una entrevista
+shortcuts-keyboard-shortcuts-role-menu = En el menú de un puesto
+shortcuts-keyboard-shortcuts-menu-add-step = Añadir un siguiente paso
+shortcuts-keyboard-shortcuts-menu-add-comment = Añadir un comentario
 shortcuts-keyboard-shortcuts-notes = En las notas de un puesto
 shortcuts-keyboard-shortcuts-link-words = Enlazar las palabras seleccionadas
 shortcuts-keyboard-shortcuts-to-the-bar = Ir a la barra de formato

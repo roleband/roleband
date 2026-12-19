@@ -534,7 +534,7 @@ screen happens to show them.
 |---|---|
 | Any button | `Button` (see [Controls](#controls)) |
 | A move to another screen in a button's or a text link's look | `RouterLink` (see [Controls](#controls)) |
-| Floating surface | `Overlay` and its shells `Popover`, `Dialog`, `Sheet` |
+| Floating surface | `Overlay` and its shells `Popover`, `Dialog` (with `DialogHead`, `DialogBody`, `DialogFoot` on the [window standard](#windows)), `Sheet` |
 | Escape handling outside an overlay | `useEscapeLayer` (`ui/escapeLayer.ts`) |
 | Status label or count | `Badge` (tone, variant, size); a job row's read-only label is `shape="tag"` |
 | A count on a navigation item (a tab, a rail entry) | `CountBadge`; its `className` places it and sets nothing else |
@@ -544,7 +544,7 @@ screen happens to show them.
 | Text the person copies to use elsewhere: a sentence for their assistant, a command | `CopyField` |
 | A file the person keeps, drawn as a page that opens it; an empty page that takes one, chosen or dropped | `FilePage` (a state mark, a download corner on hover), `FileDrop` (named by the words on it, with what a press does as its description; keeps the keyboard while a file is on its way; a file let go beside it is refused, not opened in the window) |
 | Pick one of a few modes | `Segmented` |
-| Pick from a list | `Select` (native) or `FilterSelect` (searchable facet picker) |
+| Pick from a list | `Select` (native) or `FilterSelect` (searchable facet picker); one record from many in a window, `PickList` with `pickListField` on its search |
 | Time of day | `TimeField`: typed, or picked from a list of half hours, each with an optional note |
 | A dropdown of actions or choices | `Menu` with `MenuGroup`, `MenuItem`, `MenuCheck`, `MenuRadio`; it pads and sizes itself, so a caller never styles the popover around it. A menu of one row is that row: it fills the glass to its edge and takes its corner, with its focus ring inside |
 | Toggle a filter | `FilterChip` |
@@ -1082,6 +1082,32 @@ Layers stack in three ranks (`ui/Overlay.css`): cover 60, toast host 110,
 dialogs, sheets, popovers and the palette 120. A layer above a cover that
 carries a control sets `data-above-cover` to join the cover's Tab ring.
 
+### Windows
+
+A window (`ui/Dialog`) asks one thing over the screen. The standard below is
+where every window is headed; a window moves onto it when it is next reworked,
+and quick capture (`features/applications/QuickCapture.tsx`) is the first.
+Until then the others keep their own `width` and markup.
+
+- **Three widths**, named by `size`: `small` 440 asks a question, `medium` 600
+  holds a form or a list to choose from, `large` 720 holds a reader or a
+  table. Never a width of its own.
+- **One anatomy**: `DialogHead` (the title, and the thing the window is
+  about), `DialogBody` (the only part that scrolls), `DialogFoot` (the
+  actions, pinned, a destructive one apart at the start as `.is-leading`). On
+  a short window the actions stay in reach. A form may stand between the frame
+  and its parts.
+- **One question per window.** A second question is a second step in the same
+  frame. A window on the standard opens at a fixed distance from the top of
+  the screen, not in its middle, so a step that changes its height keeps its
+  width and its top edge.
+- **Choosing one record from many** uses the palette's kind of list,
+  `ui/PickList`: unframed rows, one highlighted row worn with the ring inside,
+  the arrows move it and Enter or a click chooses. The field above it is the
+  combobox (`pickListField`), which keeps the keyboard; the rows are not tab
+  stops, and Enter in the field with no row does nothing. Never a stack of
+  buttons inside a form.
+
 ### Keys
 
 - `TabBar` is an ARIA tablist with a roving tabindex: Left, Right, Home and End
@@ -1089,12 +1115,19 @@ carries a control sets `data-above-cover` to join the cover's Tab ring.
 - `⌘K` / `Ctrl-K` opens the command palette anywhere, except over words
   selected in a role's notes, where it links them; `/` focuses search; `?`
   opens the shortcuts sheet (`shell/KeyboardShortcuts.tsx`).
-- The palette's Add a next step, Add a comment and Save a role open quick
-  capture (`features/applications/QuickCapture.tsx`) over the screen, which
-  stays where it was. Over a role's posting it is for that role; elsewhere the
-  person finds one, on the board for a step or a comment and on the Radar for a
-  role to save. Each write goes through the role's save command, so a board, a
-  posting or an application page behind the dialog reads the role again.
+- The palette's Capture group (Add a next step, Add a comment, Save a role)
+  leads its list. A command whose name, or a word of it, begins with what was
+  typed comes before the role search, so Enter runs it; text that names no
+  command searches first.
+- The capture commands open quick capture
+  (`features/applications/QuickCapture.tsx`) over the screen, which stays
+  where it was: a window on the standard ([Windows](#windows)) in two steps.
+  The first chooses the role from every role in the pipeline, the one touched
+  last on top; the second takes the words, and Cmd or Ctrl and Enter saves.
+  Over a role's posting it opens on the second step, for that role. Save a
+  role ends on the first step: a role found on the Radar is saved as it is
+  chosen. Each write goes through the role's save command, so a board, a
+  posting or an application page behind the window reads the role again.
 - In a role's notes, selected words show a bar of styles over them; `Alt F10`
   moves the keyboard into it, the arrows walk it and Escape leaves it.
 - On a job list, `j` / `k` (or the arrow keys) move between rows, Enter opens
@@ -1105,6 +1138,12 @@ carries a control sets `data-above-cover` to join the cover's Tab ring.
 - On an application's page, `m` opens the stage menu and `i` adds an interview;
   while a stage menu is open, here or on a Board card, `1` to `5` move to the
   stage it numbers.
+- A Board card's and a List row's menu lead with Add a next step and Add a
+  comment; while it is open, `n` and `c` choose them. Each opens a composer
+  attached to the role (`features/applications/CardComposer.tsx`): the field,
+  a due day for a step, and the primary. Cmd or Ctrl and Enter saves and the
+  role reads again in place; Escape closes. A posting's own stage menu does
+  not offer them: its Workspace holds the same fields.
 - A single-letter key ignores presses with a modifier and presses inside a
   text field. Review's verdict keys also step aside while a modal is open,
   because a stray press there would record a decision.
@@ -1401,12 +1440,15 @@ text's line count, in page pixels, within 2 px. It runs in WebKit and in Chromiu
 without font hinting, the engines that magnify; the suite's own Chromium checks
 that setup stays at 1.
 
-One dialog is magnified the same way: the interview form
-(`features/applications/InterviewDialog.tsx`), drawn at a fixed 1.15 so its
-month and times are easier to read and hit. Its own box sets `--page-zoom` and
-`zoom` inside `@supports (zoom: 1)`, so the Dialog's window units divide by its
-factor and it still fits the window; at 540 px and narrower it is drawn plain.
-It holds no pop-up placed from a position. Text rewrapping under an engine
+Two dialogs are magnified the same way: the interview form
+(`features/applications/InterviewDialog.tsx`, the offer form shares its box),
+drawn at a fixed 1.15 so its month and times are easier to read and hit, and
+quick capture (`features/applications/QuickCapture.tsx`), so the words the
+person types read as large as in the interview form. Each box sets
+`--page-zoom` and `zoom` inside `@supports (zoom: 1)`, so the Dialog's window
+units divide by its factor and it still fits the window; at 540 px and
+narrower it is drawn plain. Neither holds a pop-up placed from a position:
+quick capture draws the month a day is picked from in place. Text rewrapping under an engine
 that hints letters is accepted there: a form is not compared against a design.
 
 ### Onboarding

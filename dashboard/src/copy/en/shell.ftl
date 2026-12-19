@@ -290,6 +290,8 @@ shell-palette-query-aria = Command query
 shell-palette-list-aria = Commands
 # kind=label
 shell-palette-empty = No matching commands
+# kind=heading note="The palette's first group: adding a next step or a comment to a role, or saving a role"
+shell-palette-capture = Capture
 # kind=label note="A palette action: adds a next step to a role without leaving the screen"
 shell-palette-capture-step = Add a next step
 # kind=label note="A palette action: adds a comment to a role without leaving the screen"

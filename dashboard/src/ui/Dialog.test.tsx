@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { Dialog } from "./Dialog";
+import { Dialog, DialogBody, DialogFoot, DialogHead } from "./Dialog";
 import { Sheet } from "./Sheet";
 
 describe("Dialog", () => {
@@ -33,6 +33,35 @@ describe("Dialog", () => {
     );
     expect(screen.queryByRole("button", { name: "Close required choice" })).not.toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe("Dialog on the window standard", () => {
+  it.each([["small", "ui-dialog-small"], ["medium", "ui-dialog-medium"], ["large", "ui-dialog-large"]] as const)(
+    "draws the %s width by name, never by a width of its own",
+    (size, className) => {
+      render(
+        <Dialog isOpen onClose={vi.fn()} label="sized" size={size} width={517}>
+          <DialogHead><h2>Title</h2></DialogHead>
+          <DialogBody><p>Body</p></DialogBody>
+          <DialogFoot><button>Cancel</button></DialogFoot>
+        </Dialog>,
+      );
+      const dialog = screen.getByRole("dialog", { name: "sized" });
+      expect(dialog).toHaveClass("ui-dialog", "ui-dialog-standard", className);
+      expect(dialog.style.width).toBe("");
+      expect(dialog.parentElement).toHaveClass("ui-dialog-wrap-standard");
+      const parts = [...dialog.querySelectorAll(".ui-dialog-head, .ui-dialog-body, .ui-dialog-foot")].map((part) => part.className);
+      expect(parts).toEqual(["ui-dialog-head", "ui-dialog-body", "ui-dialog-foot"]);
+    },
+  );
+
+  it("a window not on the standard keeps its own width and its centred place", () => {
+    render(<Dialog isOpen onClose={vi.fn()} label="plain" width={480}><p>Body</p></Dialog>);
+    const dialog = screen.getByRole("dialog", { name: "plain" });
+    expect(dialog).not.toHaveClass("ui-dialog-standard");
+    expect(dialog).toHaveStyle({ width: "480px" });
+    expect(dialog.parentElement).not.toHaveClass("ui-dialog-wrap-standard");
   });
 });
 

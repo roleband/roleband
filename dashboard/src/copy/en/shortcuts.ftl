@@ -41,6 +41,12 @@ shortcuts-keyboard-shortcuts-change-stage = Open the stage menu
 shortcuts-keyboard-shortcuts-pick-stage = Pick that stage
 # kind=label note="I"
 shortcuts-keyboard-shortcuts-add-interview = Add an interview
+# kind=heading note="The shortcuts sheet's group for the keys of a role's menu on the Pipeline's Board and List"
+shortcuts-keyboard-shortcuts-role-menu = In a role's menu
+# kind=label note="N, while a Board card's or a List row's menu is open"
+shortcuts-keyboard-shortcuts-menu-add-step = Add a next step
+# kind=label note="C, while a Board card's or a List row's menu is open"
+shortcuts-keyboard-shortcuts-menu-add-comment = Add a comment
 # kind=label wording=as-is
 shortcuts-keyboard-shortcuts-keyboard-shortcuts-2 = Keyboard shortcuts
 # kind=aria wording=as-is

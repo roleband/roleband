@@ -92,21 +92,65 @@ beforeAll(() => {
 const press = (key: string) => fireEvent.keyDown(window, { key });
 
 describe("CommandPalette", () => {
-  it("offers quick capture from any screen and hands it to the shell without moving", () => {
+  it("leads with the Capture group, highlighted on its first act, before any place to go", () => {
+    renderPalette({ at: "/statistics/overview" });
+
+    const options = screen.getAllByRole("option").map((option) => option.textContent);
+    expect(options.slice(0, 3)).toEqual([
+      msg("shell-palette-capture-step"), msg("shell-palette-capture-comment"), msg("shell-palette-capture-save"),
+    ]);
+    expect(screen.getByRole("option", { selected: true })).toHaveTextContent(msg("shell-palette-capture-step"));
+    const captions = [...document.querySelectorAll(".palette-section")].map((caption) => caption.textContent);
+    expect(captions[0]).toBe(msg("shell-palette-capture"));
+    expect(captions[1]).toBe(msg("shell-palette-navigate"));
+  });
+
+  /* Free text used to put the role search first whatever it was, so typing a
+     command's name and pressing Enter searched the roles for it, which on the
+     Board filtered the board to nothing. */
+  it("typing a command's name and Enter runs the command, never a role search", () => {
+    const p = renderPalette({ at: "/pipeline/board" });
+
+    p.type("comm");
+    expect(p.selected()).toBe(msg("shell-palette-capture-comment"));
+    expect(screen.getAllByRole("option")[1]).toHaveTextContent(msg("shell-palette-search", { query: "comm" }));
+    press("Enter");
+
+    expect(p.onCapture).toHaveBeenCalledExactlyOnceWith("comment");
+    expect(p.onClose).toHaveBeenCalledTimes(1);
+    expect(p.pathname()).toBe("/pipeline/board");
+    expect(p.search()).toBe("");
+    expect(mocks.setSearch).not.toHaveBeenCalled();
+  });
+
+  it("a whole command name typed out runs that command on Enter", () => {
     const p = renderPalette({ at: "/statistics/overview" });
 
-    expect(screen.getByRole("option", { name: msg("shell-palette-capture-step") })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: msg("shell-palette-capture-comment") })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: msg("shell-palette-capture-save") })).toBeInTheDocument();
-    p.type("next step");
-    press("ArrowDown");
-    expect(p.selected()).toBe(msg("shell-palette-capture-step"));
+    p.type(msg("shell-palette-capture-step"));
     press("Enter");
 
     expect(p.onCapture).toHaveBeenCalledExactlyOnceWith("step");
-    expect(p.onClose).toHaveBeenCalledTimes(1);
     expect(p.pathname()).toBe("/statistics/overview");
-    expect(mocks.setSearch).not.toHaveBeenCalled();
+  });
+
+  it("text that names no command still searches first", () => {
+    const p = renderPalette();
+
+    p.type("stripe");
+    expect(p.selected()).toBe(msg("shell-palette-search", { query: "stripe" }));
+    press("Enter");
+
+    expect(mocks.setSearch).toHaveBeenCalledWith("stripe");
+    expect(p.onCapture).not.toHaveBeenCalled();
+  });
+
+  it("a match inside a word does not outrank the search: only the start of a word names a command", () => {
+    const p = renderPalette();
+
+    p.type("ace");
+    const options = screen.getAllByRole("option").map((option) => option.textContent);
+    expect(options[0]).toBe(msg("shell-palette-search", { query: "ace" }));
+    expect(options).toContain("Insights: Pace");
   });
 
   it("returns focus to the opener across repeated development ref mounts", () => {
@@ -131,8 +175,9 @@ describe("CommandPalette", () => {
   it("arrow-down then enter runs the highlighted destination", () => {
     const p = renderPalette();
 
-    p.type("Pace");
-    // Index 0 is always the free-text role search; the destination is next.
+    // "ace" names no command (it sits inside a word), so the role search
+    // leads and the destination is the next row.
+    p.type("ace");
     press("ArrowDown");
     press("Enter");
 
@@ -145,7 +190,6 @@ describe("CommandPalette", () => {
     for (const [query, path] of [["Duplicates", "/review"], ["Notifications", "/notifications"], ["Features", "/features"]]) {
       const p = renderPalette();
       p.type(query);
-      press("ArrowDown");
       press("Enter");
       expect(p.pathname()).toBe(path);
       cleanup();
@@ -159,13 +203,14 @@ describe("CommandPalette", () => {
   it("keeps the highlighted command when a keystroke commits after the arrow key", () => {
     const p = renderPalette();
 
-    p.type("Pac");
+    p.type("ac");
     press("ArrowDown");
     expect(p.selected()).toContain("Insights: Pace");
 
     // The last character's commit arrives late, re-deriving the list under the
-    // existing selection.
-    p.type("Pace");
+    // existing selection: "ace" still names no command, so the search stays
+    // first and the highlight stays where it was.
+    p.type("ace");
     expect(p.selected()).toContain("Insights: Pace");
 
     press("Enter");
@@ -178,11 +223,13 @@ describe("CommandPalette", () => {
 
     p.type("Insight");
     press("ArrowDown");
-    expect(p.selected()).toContain("Insights");
+    expect(p.selected()).toBe("Insights: Overview");
 
     p.type("Insights");
     press("ArrowDown");
-    expect(p.selected()).toContain("Insights: Overview");
+    expect(p.selected()).toBe("Insights: Hiring");
+    press("ArrowUp");
+    expect(p.selected()).toBe("Insights: Overview");
 
     press("Enter");
     expect(p.pathname()).toBe("/statistics/overview");
@@ -191,7 +238,7 @@ describe("CommandPalette", () => {
   it("falls back to the first result when the newest query drops the selection", () => {
     const p = renderPalette();
 
-    p.type("Pac");
+    p.type("ac");
     press("ArrowDown");
     expect(p.selected()).toContain("Insights: Pace");
 
@@ -257,13 +304,13 @@ describe("CommandPalette", () => {
   it("reopening resets the query and the selection", () => {
     const p = renderPalette();
 
-    p.type("Pace");
+    p.type("ace");
     press("ArrowDown");
     expect(p.selected()).toContain("Insights: Pace");
 
     p.reopen();
     expect(p.input()).toHaveValue("");
-    expect(p.selected()).toContain("Radar");
+    expect(p.selected()).toBe(msg("shell-palette-capture-step"));
   });
 
   /* Arrowing scrolls the list under a pointer that rests on it. The browser
@@ -278,7 +325,7 @@ describe("CommandPalette", () => {
     // Opened under a resting pointer: the first report only places it.
     fireEvent.mouseEnter(row("Pipeline"));
     fireEvent.mouseMove(row("Pipeline"), { clientX: 300, clientY: 200 });
-    expect(p.selected()).toBe("Radar");
+    expect(p.selected()).toBe(msg("shell-palette-capture-step"));
 
     // A real move takes the highlight.
     fireEvent.mouseMove(row("Profile"), { clientX: 300, clientY: 240 });
@@ -333,7 +380,6 @@ describe("CommandPalette", () => {
     const p = renderPalette({ compareIds: [701, 702] });
 
     p.type("clear");
-    press("ArrowDown");
     expect(p.selected()).toContain("Clear compare selection (2)");
     press("Enter");
 
@@ -347,7 +393,6 @@ describe("CommandPalette", () => {
   it("says one cleared role in the singular", () => {
     const p = renderPalette({ compareIds: [701] });
     p.type("clear");
-    press("ArrowDown");
     press("Enter");
     // The count picks the plural form: never "1 roles".
     expect(screen.getByText("Cleared 1 role from compare")).toBeInTheDocument();
@@ -357,7 +402,6 @@ describe("CommandPalette", () => {
     const p = renderPalette();
 
     p.type("keyboard");
-    press("ArrowDown");
     expect(p.selected()).toContain("Keyboard shortcuts");
     press("Enter");
 

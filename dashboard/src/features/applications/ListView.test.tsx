@@ -29,6 +29,8 @@ vi.mock("../../api", async (importOriginal) => ({
     undismissJob: vi.fn(),
     addInterview: vi.fn(),
     deleteInterview: vi.fn(),
+    addComment: vi.fn(),
+    addStep: vi.fn(),
   },
 }));
 
@@ -135,6 +137,38 @@ beforeEach(() => {
   });
   vi.mocked(api.dismissJob).mockImplementation(async (id) => ({ job_id: id, is_dismissed: true }) as Awaited<ReturnType<typeof api.dismissJob>>);
   vi.mocked(api.undismissJob).mockImplementation(async (id) => ({ job_id: id, is_dismissed: false }));
+});
+
+describe("a row's captures", () => {
+  it("C in a row's menu opens the composer on that row, and the comment lands on its role", async () => {
+    vi.mocked(api.addComment).mockResolvedValue({ comment: {} } as never);
+    render(at());
+    await loaded();
+
+    await openMoves(waiting);
+    await userEvent.keyboard("c");
+    const composer = await screen.findByRole("dialog", { name: msg("applications-composer-comment", { title: waiting.title }) });
+    await userEvent.type(within(composer).getByLabelText(msg("applications-capture-comment")), "Asked about the team");
+    await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
+
+    await waitFor(() => expect(api.addComment).toHaveBeenCalledExactlyOnceWith(4, "Asked about the team"));
+    await waitFor(() => expect(composer).not.toBeInTheDocument());
+    // A comment moves nothing: the row stays in Considering.
+    expect(rowOrder()).toEqual([1, 4]);
+  });
+
+  it("N in a row's menu opens the composer for a next step on that row's role", async () => {
+    vi.mocked(api.addStep).mockResolvedValue({ step: {} } as never);
+    render(at());
+    await loaded();
+
+    await openMoves(considering);
+    await userEvent.keyboard("n");
+    const composer = await screen.findByRole("dialog", { name: msg("applications-composer-step", { title: considering.title }) });
+    await userEvent.type(within(composer).getByLabelText(msg("applications-capture-step")), "Read the team's blog{Enter}");
+
+    await waitFor(() => expect(api.addStep).toHaveBeenCalledExactlyOnceWith(1, { text: "Read the team's blog", due: null }));
+  });
 });
 
 describe("the List's rows", () => {

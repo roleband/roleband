@@ -33,6 +33,8 @@ import {
 } from "./board";
 import { PRIORITY_LABEL, priorityOf } from "./priority";
 import { PriorityMark } from "./PriorityMark";
+import { CardComposer } from "./CardComposer";
+import type { WordsKind } from "./CaptureParts";
 import { StageMenu } from "./StageMenu";
 import { endingName } from "./StageLabel";
 import type { CardDragHandlers } from "./useCardDrag";
@@ -122,6 +124,8 @@ export interface ApplicationTileProps {
 export function ApplicationTile({ card, now, onMove, onRemove, drag, dragged, match, landed }: ApplicationTileProps) {
   const [menuButton, setMenuButton] = useState<HTMLButtonElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [tile, setTile] = useState<HTMLDivElement | null>(null);
+  const [composing, setComposing] = useState<WordsKind | null>(null);
   const role = useRoleLink();
   const company = companyName(card.company);
   const ending = endingName(card);
@@ -138,6 +142,7 @@ export function ApplicationTile({ card, now, onMove, onRemove, drag, dragged, ma
   return (
     <>
     <div
+      ref={setTile}
       className="app-tile"
       data-job-id={card.job_id}
       data-posting-closed={closed || undefined}
@@ -206,6 +211,13 @@ export function ApplicationTile({ card, now, onMove, onRemove, drag, dragged, ma
           setMenuOpen(false);
           onMove(card, stage);
         }}
+        onCapture={(kind) => {
+          // The menu's button opened all this, and the composer gives the
+          // keyboard back to it: it is the composer's opener, not the menu.
+          menuButton?.focus();
+          setMenuOpen(false);
+          setComposing(kind);
+        }}
       >
         {/* Leaving the pipeline is offered only in Considering: past it an
             application keeps its history, and Withdrawn is how it ends. */}
@@ -220,6 +232,7 @@ export function ApplicationTile({ card, now, onMove, onRemove, drag, dragged, ma
           </MenuItem>
         )}
       </StageMenu>
+      <CardComposer card={card} kind={composing} anchor={tile} onClose={() => setComposing(null)} />
     </>
   );
 }
