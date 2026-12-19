@@ -100,10 +100,12 @@ class StoreIdentityTests(unittest.TestCase):
             filled(self.root)
 
 
-def package(directory: Path, manifest: str) -> Path:
+def package(directory: Path, manifest: str, files: tuple[str, ...] = ()) -> Path:
     path = directory / "RoleBand.msix"
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr("AppxManifest.xml", manifest)
+        for name in files:
+            archive.writestr(name, b"")
     return path
 
 
@@ -150,6 +152,16 @@ class PackageCheckTests(unittest.TestCase):
     def test_a_revision_other_than_zero_is_refused(self):
         problems = check(package(self.root, store_manifest(version="1.0.0.3")), PARTNER_CENTER)
         self.assertEqual(["Version 1.0.0.3 must end in .0: the Store keeps the fourth part"], problems)
+
+    def test_a_package_that_carries_plugin_wheels_is_refused(self):
+        wheel = "Resources/plugin-wheels/roleband_plugin_sdk-0.1.0-py3-none-any.whl"
+        self.assertEqual(["The package carries plugin wheels, which the Store copy does not run (decision 0049)"],
+                         check(package(self.root, store_manifest(), (wheel, "Resources/engine/tracker/__init__.py")),
+                               PARTNER_CENTER))
+        # Negative control: the engine's own files, the SDK among them in the runtime, are not plugin wheels.
+        self.assertEqual([], check(package(self.root, store_manifest(), (
+            "Resources/engine/tracker/plugins/host.py",
+            "Resources/runtime/Lib/site-packages/roleband_plugin_sdk/__init__.py")), PARTNER_CENTER))
 
     def test_a_version_before_1_0_0_is_refused(self):
         for version in ("0.4.1.0", "0.0.1.0", "00.9.0.0"):

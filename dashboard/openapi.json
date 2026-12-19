@@ -35282,6 +35282,10 @@
       "title": "Capabilities",
       "type": "array"
      },
+     "offered": {
+      "title": "Offered",
+      "type": "boolean"
+     },
      "plugins": {
       "items": {
        "$ref": "#/components/schemas/PluginView"
@@ -35294,6 +35298,7 @@
      }
     },
     "required": [
+     "offered",
      "available",
      "plugins",
      "reference",
@@ -63401,7 +63406,7 @@
   },
   "/api/plugins/{plugin_id}/robots": {
    "get": {
-    "description": "Each declared site's robots rules for RoleBand, read now, and the user's\ncurrent choice: what the approval and Review show before the user\nallows the plugin past them.",
+    "description": "Each declared site's robots rules for RoleBand, read now, and the user's\ncurrent choice: what the approval and Review show before the user\nallows the plugin past them. Fetched from the plugin's own sites, so never in a build that runs no plugins.",
     "operationId": "plugin_robots_api_plugins__plugin_id__robots_get",
     "parameters": [
      {

@@ -433,6 +433,22 @@ async def test_plugin_work_obeys_the_wake_and_mains_gates(db_session, monkeypatc
 
 
 @pytest.mark.asyncio
+async def test_in_the_microsoft_store_copy_no_plugin_job_is_ever_due(db_session, monkeypatch):
+    from tracker.platform import paths
+
+    await _install(db_session)
+    mains = Power(dark_wake=False, on_battery=False)
+    monkeypatch.setattr(paths, "STORE", True)
+    spawned = _Spawned()
+    result = await runtime.plugins_when_due(db_session, trigger="schedule", power=lambda: mains, spawner=spawned,
+                                            now=NOW)
+    assert result == {"started": [], "waiting": None} and spawned == []
+    monkeypatch.setattr(paths, "STORE", False)  # control: the same install is due in any other build
+    await runtime.plugins_when_due(db_session, trigger="schedule", power=lambda: mains, spawner=spawned, now=NOW)
+    assert spawned
+
+
+@pytest.mark.asyncio
 async def test_with_nothing_due_the_machine_is_not_read(db_session):
     """No plugin installed: one query, no `pmset`, no spawn."""
     def never():

@@ -1328,9 +1328,11 @@ export function pluginRobotsFixture(overrides: Partial<PluginRobots> = {}): Plug
 }
 
 /** `GET /api/plugins` with plugins shown and one installed. Off
-    (`available: false`), the API lists none. */
+    (`available: false`), the API lists none; in the Microsoft Store copy
+    (`offered: false`) neither is ever true. */
 export function pluginsFixture(overrides: Partial<PluginsResponse> = {}): PluginsResponse {
   return {
+    offered: true,
     available: true,
     plugins: [pluginFixture()],
     reference: referenceFixture(),

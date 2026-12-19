@@ -277,6 +277,9 @@ package's own folder (`EngineConfiguration.StoreState`), which Windows deletes w
 package. Its package, publisher and both display names come from
 `launcher/windows/store-identity.json`, which holds Partner Center's values once they are
 copied in; `--store-test` builds it under a test identity instead, to try on one machine.
+It runs no plugins: its bundle keeps no `plugin-wheels`, its engine starts no plugin job
+(`paths.runs_plugins`), and Settings shows no plugins card
+([decision 0049](decisions/0049-the-store-copy-is-its-own-app.md)).
 A release or Store build names the other channel's package and publisher in `build.json`
 (`other_copy`) when both are known, and Settings says when Windows has that copy installed;
 the Store copy starts from its own default browser port, 8120 (`store_preferred` in

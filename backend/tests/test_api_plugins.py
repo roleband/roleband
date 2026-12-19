@@ -920,6 +920,23 @@ async def test_with_plugins_off_the_api_lists_none_and_hides_each_one(api_client
     assert (await api_client.get("/api/plugins/tpl")).status_code == 404
 
 
+async def test_the_microsoft_store_copy_offers_no_plugins_and_starts_none(api_client, db_session, monkeypatch,
+                                                                          spawned, awake):
+    from tracker.platform import paths
+
+    await _install(db_session, approved=True, enabled=True)
+    shown = (await api_client.get("/api/plugins")).json()
+    assert (shown["offered"], shown["available"], [p["id"] for p in shown["plugins"]]) == (True, True, ["tpl"])  # control
+    monkeypatch.setattr(paths, "STORE", True)
+    store = (await api_client.get("/api/plugins")).json()
+    assert (store["offered"], store["available"], store["plugins"]) == (False, False, []), "ROLEBAND_PLUGINS is on"
+    assert (await api_client.get("/api/plugins/tpl")).status_code == 404
+    assert (await api_client.get("/api/plugins/tpl/robots")).status_code == 404, "no fetch from the plugin's sites"
+    refused = await api_client.post("/api/plugins/tpl/refresh", json={})
+    assert refused.status_code == 409 and refused.json()["detail"]["code"] == "plugin-not-runnable"
+    assert spawned == []
+
+
 async def test_plugins_are_off_unless_turned_on(api_client, monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)  # no `.env` to turn them on
     _plugins(monkeypatch, None)

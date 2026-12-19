@@ -113,6 +113,20 @@ def missing_files(python, resources):
     return json.loads(result.stdout)
 
 
+def plugin_wheels(python, resources, channel):
+    """Build the SDK and robots wheels, install both into the runtime, and keep them in `plugin-wheels` for plugin
+    environments to install offline. The engine imports both from the runtime; the wheels themselves only build a
+    plugin's own environment, so the Store copy, which runs no plugins, keeps none (decision 0049)."""
+    wheels = resources / "plugin-wheels"
+    wheels.mkdir()
+    for source in ("sdk/python", "robots/python"):
+        run(python, "-I", "-m", "pip", "--isolated", "wheel", "--no-build-isolation", "--no-deps",
+            "--wheel-dir", wheels, ROOT / source)
+    run(python, "-I", "-m", "pip", "--isolated", "install", "--no-index", "--no-deps", *sorted(wheels.glob("*.whl")))
+    if channel == "store":
+        shutil.rmtree(wheels)
+
+
 def assemble(destination, cache, trial_id=None, channel="trial", rehearsal=False, store_test=False):
     if sys.platform != "win32":
         raise ValueError("Build Windows bundles on Windows")
@@ -160,12 +174,7 @@ def assemble(destination, cache, trial_id=None, channel="trial", rehearsal=False
     runtime_lock = ROOT / "launcher/windows/runtime-lock.txt"
     run(python, "-I", "-m", "pip", "--isolated", "install", "--disable-pip-version-check",
         "--only-binary=:all:", "--require-hashes", "--no-deps", "-r", runtime_lock)
-    wheels = resources / "plugin-wheels"
-    wheels.mkdir()
-    for source in ("sdk/python", "robots/python"):
-        run(python, "-I", "-m", "pip", "--isolated", "wheel", "--no-build-isolation", "--no-deps",
-            "--wheel-dir", wheels, ROOT / source)
-    run(python, "-I", "-m", "pip", "--isolated", "install", "--no-index", "--no-deps", *sorted(wheels.glob("*.whl")))
+    plugin_wheels(python, resources, channel)
     run(python, "-I", "-m", "pip", "--isolated", "check")
     engine = resources / "engine"
     engine.mkdir()

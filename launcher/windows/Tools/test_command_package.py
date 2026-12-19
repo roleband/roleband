@@ -118,6 +118,26 @@ class CommandManifestTests(unittest.TestCase):
         self.assertIn("The package declares unvirtualizedResources, which the Store copy does not use", problems)
         self.assertIn("The package keeps a folder outside its own: a Store copy keeps its data in its package's folder", problems)
 
+    def test_a_store_bundle_that_carries_plugin_wheels_is_refused(self):
+        wheels = self.bundle / "Resources/plugin-wheels"
+        wheels.mkdir(parents=True)
+        (wheels / "roleband_plugin_sdk-0.1.0-py3-none-any.whl").write_bytes(b"")
+        # Negative control: a release bundle keeps them, and packaging goes on to its resource index.
+        self.manifest("release")
+        resources = self.bundle / "Resources"
+        (resources / "build.json").write_text(json.dumps({"format": 1, "channel": "store", "version": "1.0.0",
+                                                          "store_test": False, "dirty_paths": []}), encoding="utf-8")
+        (resources / "release-identity.json").unlink()
+        (resources / "store-identity.json").write_text(json.dumps(PARTNER_CENTER), encoding="utf-8")
+        hashes = {str(file.relative_to(self.bundle)): hashlib.sha256(file.read_bytes()).hexdigest()
+                  for file in self.bundle.rglob("*") if file.is_file()}
+        (self.bundle / "bundle-hashes.json").write_text(json.dumps(hashes), encoding="utf-8")
+        result = subprocess.run([SHELL, "-NoProfile", "-File", str(WINDOWS / "Package.ps1"), "-Bundle", str(self.bundle),
+                                 "-Destination", str(self.root / "refused.msix")],
+                                capture_output=True, text=True, encoding="utf-8", timeout=60)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("A Store bundle carries no plugin wheels", result.stdout + result.stderr)
+
     def test_a_store_bundle_without_partner_center_s_identity_is_refused(self):
         resources = self.bundle / "Resources"
         (resources / "build.json").write_text(json.dumps({"format": 1, "channel": "store", "version": "1.0.0",

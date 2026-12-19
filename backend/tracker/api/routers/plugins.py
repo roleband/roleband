@@ -35,6 +35,7 @@ from tracker.api.schemas.plugins import (
     PluginsResponse,
 )
 from tracker.config import get_settings
+from tracker.platform.paths import runs_plugins
 from tracker.platform.power import read_power
 from tracker.plugins import lifecycle, runtime, status
 
@@ -78,8 +79,10 @@ async def _answer(session, change: lifecycle.Change) -> dict:
 
 @router.get("/api/plugins", response_model=PluginsResponse)
 async def plugins(session: SessionDep) -> dict:
-    available = get_settings().plugins_enabled
+    offered = runs_plugins()
+    available = offered and get_settings().plugins_enabled
     return {
+        "offered": offered,
         "available": available,
         "plugins": await status.plugin_list(session) if available else [],
         "reference": await status.reference_status(session),
@@ -95,7 +98,8 @@ async def pay_coverage(session: SessionDep) -> dict:
 
 @router.get("/api/plugins/{plugin_id}", response_model=PluginDetail)
 async def plugin(session: SessionDep, plugin_id: str) -> dict:
-    detail = await status.plugin_detail(session, plugin_id) if get_settings().plugins_enabled else None
+    shown = runs_plugins() and get_settings().plugins_enabled
+    detail = await status.plugin_detail(session, plugin_id) if shown else None
     if detail is None:
         raise api_error(404, ErrorCode.PLUGIN_NOT_FOUND, f"no plugin {plugin_id!r} is installed", plugin=plugin_id)
     return detail
@@ -117,8 +121,8 @@ async def approve(session: SessionDep, plugin_id: str, payload: PluginApprove) -
 async def plugin_robots(session: SessionDep, plugin_id: str) -> dict:
     """Each declared site's robots rules for RoleBand, read now, and the user's
     current choice: what the approval and Review show before the user
-    allows the plugin past them."""
-    view = await status.plugin_robots(session, plugin_id)
+    allows the plugin past them. Fetched from the plugin's own sites, so never in a build that runs no plugins."""
+    view = await status.plugin_robots(session, plugin_id) if runs_plugins() else None
     if view is None:
         raise api_error(404, ErrorCode.PLUGIN_NOT_FOUND, f"no plugin {plugin_id!r} is installed", plugin=plugin_id)
     return view
