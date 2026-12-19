@@ -30,7 +30,7 @@ import { STAGE_LABEL, type StageSlug } from "../../copy/vocabulary";
 import { companyName } from "../../format";
 import { useJobWorkspace } from "../../context/JobWorkspace";
 import { useAsyncResource, useRefetchOn, type AsyncResource } from "../../hooks/useAsyncResource";
-import { AsyncBoundary, Button, CompanyIcon, Content, Msg } from "../../ui";
+import { AsyncBoundary, Button, CompanyIcon, Content, Icon, Msg } from "../../ui";
 import { ResourceLoadState } from "../../ui/ResourceLoadState";
 import { isFiltering } from "./filters";
 import { NoMatches, PipelineEmpty } from "./PipelineEmpty";
@@ -187,6 +187,7 @@ function Week({ week, stages, now, filter, counts, onToggle }: WeekProps) {
                   onClick={() => onToggle(id)}
                 >
                   {applicationsWeekEntered({ stage: stage(id), count })}
+                  {filter.quick.includes(id) && <Icon name="close" size={12} />}
                 </Button>
               </li>
             ))}
@@ -306,7 +307,7 @@ export function WeekReview({ resource, now }: { resource: AsyncResource<Applicat
         filter={filter}
         onFilter={setFilter}
         groups={[
-          { label: applicationsWeekFilterMoved(), items: counts.moved },
+          { label: applicationsWeekFilterMoved(), items: counts.moved, inPlace: true },
           { label: applicationsWeekFilterDue(), items: counts.due },
         ]}
         nameOf={kindName}

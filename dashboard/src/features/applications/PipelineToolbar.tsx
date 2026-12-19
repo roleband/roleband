@@ -60,6 +60,9 @@ export interface ColumnChoice<C extends string> {
 export interface FilterMenuGroup<K extends string> {
   label: string;
   items: readonly { id: K; count: number }[];
+  /** The view shows these kinds on its page, pressed while on, and takes
+   *  them off there: a chip would show the same filter twice. */
+  inPlace?: boolean;
 }
 
 /** The Filters menu of a view that filters by the quick filters: one group. */
@@ -98,9 +101,10 @@ export interface PipelineToolbarProps<C extends string = string, K extends strin
 /**
  * A pipeline view's tools: the search, while filtering the way to fade
  * instead and the way back, the menus, and on a line under them the filters
- * that are on. A quick filter shows as a chip only while it is on, so the
- * tools hold what narrows the view and nothing else. Each view draws its
- * own, over its own filter, into the Pipeline's one row beside the views.
+ * that are on. A quick filter shows as a chip only while it is on, and only
+ * where nothing on the page already shows it on, so the tools hold what
+ * narrows the view and nothing else. Each view draws its own, over its own
+ * filter, into the Pipeline's one row beside the views.
  */
 export function PipelineToolbar<C extends string, K extends string = QuickFilter>({
   filter, onFilter, groups, nameOf, columns, toolbarRef,
@@ -114,6 +118,8 @@ export function PipelineToolbar<C extends string, K extends string = QuickFilter
   const toggleQuick = (quick: K) =>
     onFilter({ quick: filter.quick.includes(quick) ? filter.quick.filter((q) => q !== quick) : [...filter.quick, quick] });
   const highlight = filter.mode === "highlight";
+  const inPlace = new Set(groups.filter((group) => group.inPlace).flatMap((group) => group.items.map(({ id }) => id)));
+  const chips = filter.quick.filter((quick) => !inPlace.has(quick));
   const place = useContext(PipelineRowContext);
   // The field holds what is typed and the address follows it: the address
   // changes a render later, so a key that arrives first would otherwise find
@@ -156,7 +162,7 @@ export function PipelineToolbar<C extends string, K extends string = QuickFilter
         trailing={<Kbd>/</Kbd>}
       />
       {filtering && (
-        <div className="app-filter-ways">
+        <div className="app-filter-ways" data-in-row={chips.length === 0 && filter.quick.length > 0 ? "" : undefined}>
           <Button variant="link" className="ui-btn-quiet" onClick={() => onFilter({ mode: highlight ? "only" : "highlight" })}>
             {highlight ? applicationsModeOnly() : applicationsFilterHighlightInstead()}
           </Button>
@@ -173,7 +179,7 @@ export function PipelineToolbar<C extends string, K extends string = QuickFilter
           </Button>
         </div>
       )}
-      {filter.quick.map((quick) => (
+      {chips.map((quick) => (
         <FilterChip
           key={quick}
           selected

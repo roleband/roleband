@@ -926,9 +926,15 @@
 }
 
 /* A row too short for everything: the two ways out join the filters' line,
-   then the search gives up width. */
+   then the search gives up width. While every filter that is on shows on the
+   page itself (This week's counts) there is no such line, so they stay in the
+   row and the search gives up its width to them, as far as the row holds them
+   in every language; only a row narrower than that opens the line for them
+   alone. A row breaks by the search's basis, not by what it could shrink to:
+   the basis is what gives way, and the search grows back into whatever room
+   the row still has. */
 @container (max-width: 1080px) {
-  .app-filter-ways {
+  .app-filter-ways:not([data-in-row]) {
     order: 6;
     align-items: center;
     min-height: var(--app-control-sm);
@@ -936,7 +942,21 @@
   }
 }
 
+@container (900px < width <= 1080px) {
+  .app-pipeline-toolbar:has(.app-filter-ways[data-in-row]) .app-pipeline-search {
+    flex-grow: 1;
+    flex-basis: 120px;
+  }
+}
+
 @container (max-width: 900px) {
+  .app-filter-ways {
+    order: 6;
+    align-items: center;
+    min-height: var(--app-control-sm);
+    margin-top: var(--app-space-3);
+  }
+
   .app-pipeline-search {
     flex-basis: 200px;
   }

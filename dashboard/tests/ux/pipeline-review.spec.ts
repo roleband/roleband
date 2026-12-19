@@ -116,7 +116,7 @@ test("This week lists what moved, what waited and what is due, and a row opens i
     .toBeVisible();
 });
 
-test("This week's counts are its stage filters: a count narrows the week, says so in a chip, and the chip puts it back", async ({ page }) => {
+test("This week's counts are its stage filters: a pressed count narrows the week where it stands, wears its ×, and a second press puts it back", async ({ page }) => {
   const cards = [
     applicationCardFixture({ job_id: 1, pursuit_id: 10, stage: "applied", company: "stripe", title: "Principal PM" }),
     applicationCardFixture({ job_id: 2, pursuit_id: 20, stage: "interviewing", company: "openai", title: "Staff PM" }),
@@ -140,32 +140,85 @@ test("This week's counts are its stage filters: a count narrows the week, says s
     } });
   });
 
-  await page.goto("/pipeline/week");
   const applied = page.getByRole("button", {
     name: msg("applications-week-entered", { stage: msg("taxonomy-stage-applied"), count: 2 }),
   });
-  await expect(applied).toHaveAttribute("aria-pressed", "false");
   const moved = page.getByRole("region", { name: msg("applications-week-moved") });
   const due = page.getByRole("region", { name: msg("applications-week-due") });
-  await expect(moved.locator(".app-week-item")).toHaveCount(3);
+  const span = page.locator(".app-week-span");
+  const filters = page.getByRole("button", { name: msg("shared-filters-count", { count: 1 }) });
+  const reset = page.getByRole("button", { name: msg("applications-filter-reset") });
+  const top = async (locator: typeof span) => (await locator.boundingBox())!.y;
 
-  await applied.click();
+  // A wide row, and one short enough that the search gives up width.
+  for (const width of [1440, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/pipeline/week");
+    await expect(applied).toHaveAttribute("aria-pressed", "false");
+    await expect(moved.locator(".app-week-item")).toHaveCount(3);
+    const before = await top(span);
+
+    await applied.click();
+
+    await expect(page).toHaveURL(/\/pipeline\/week\?only=applied$/);
+    await expect(applied).toHaveAttribute("aria-pressed", "true");
+    await expect(moved.locator(".app-week-item")).toHaveCount(2);
+    await expect(moved.locator(".app-week-lit")).toHaveText([msg("taxonomy-stage-applied"), msg("taxonomy-stage-applied")]);
+    await expect(due).toHaveCount(0);
+    await expect(filters).toBeVisible();
+    // The pressed count is the filter's one mark: it wears the ×, no chip
+    // repeats it, and nothing opens a line, so the week stays where it was.
+    await expect(applied.locator("svg")).toBeVisible();
+    await expect(page.getByRole("button", {
+      name: msg("applications-filter-remove", { filter: msg("taxonomy-stage-applied") }),
+    })).toHaveCount(0);
+    expect(await top(span), `${width}px`).toBe(before);
+    // The ways out stand in the tools' row, beside the search.
+    const [resetBox, filtersBox] = [(await reset.boundingBox())!, (await filters.boundingBox())!];
+    expect(resetBox.y + resetBox.height / 2, `${width}px`).toBeCloseTo(filtersBox.y + filtersBox.height / 2, 0);
+
+    await applied.click();
+
+    await expect(page).toHaveURL(/\/pipeline\/week$/);
+    await expect(applied).toHaveAttribute("aria-pressed", "false");
+    await expect(applied.locator("svg")).toHaveCount(0);
+    await expect(moved.locator(".app-week-item")).toHaveCount(3);
+    await expect(due.getByRole("listitem")).toContainText("Email the recruiter");
+  }
+});
+
+test("on This week a due kind is picked in Filters alone, so it keeps its chip, and the chip takes it off", async ({ page }) => {
+  const cards = [applicationCardFixture({ job_id: 1, pursuit_id: 10, stage: "applied", company: "stripe", title: "Principal PM" })];
+  await mockGet(page, "/api/applications", (route) => route.fulfill({ json: { applications: cards } }));
+  const now = Date.now();
+  const day = 86_400_000;
+  const stripe = { job_id: 1, company: "stripe", title: "Principal PM" };
+  await mockGet(page, "/api/applications/week**", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    return route.fulfill({ json: {
+      start: params.get("start"), end: params.get("end"),
+      moved: [{ ...stripe, from_stage: "saved", to_stage: "applied", at: new Date(now - day).toISOString(), actor: "user" }],
+      still: [],
+      due: [{ kind: "step", ...stripe, at: new Date(now - 2 * day).toISOString(), step_id: 9, text: "Email the recruiter",
+        step_kind: null }],
+    } });
+  });
+
+  await page.goto("/pipeline/week?only=applied,overdue");
+  const overdue = page.getByRole("button", {
+    name: msg("applications-filter-remove", { filter: msg("applications-quick-overdue") }),
+  });
+  await expect(overdue).toBeVisible();
+  await expect(page.getByRole("button", {
+    name: msg("applications-filter-remove", { filter: msg("taxonomy-stage-applied") }),
+  })).toHaveCount(0);
+
+  await overdue.click();
 
   await expect(page).toHaveURL(/\/pipeline\/week\?only=applied$/);
-  await expect(applied).toHaveAttribute("aria-pressed", "true");
-  await expect(moved.locator(".app-week-item")).toHaveCount(2);
-  await expect(moved.locator(".app-week-lit")).toHaveText([msg("taxonomy-stage-applied"), msg("taxonomy-stage-applied")]);
-  await expect(due).toHaveCount(0);
-  await expect(page.getByRole("button", { name: msg("shared-filters-count", { count: 1 }) })).toBeVisible();
-  const chip = page.getByRole("button", { name: msg("applications-filter-remove", { filter: msg("taxonomy-stage-applied") }) });
-
-  // The chip stands under the row's hairline, as the Board's do: a filter
-  // never moves the row.
-  await chip.click();
-
-  await expect(page).toHaveURL(/\/pipeline\/week$/);
-  await expect(applied).toHaveAttribute("aria-pressed", "false");
-  await expect(moved.locator(".app-week-item")).toHaveCount(3);
-  await expect(due.getByRole("listitem")).toContainText("Email the recruiter");
+  await expect(overdue).toHaveCount(0);
+  await expect(page.getByRole("button", {
+    name: msg("applications-week-entered", { stage: msg("taxonomy-stage-applied"), count: 1 }),
+  })).toHaveAttribute("aria-pressed", "true");
 });
 
