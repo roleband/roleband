@@ -5,6 +5,7 @@ import type { ApplicationCard } from "../../api";
 import { daysAgo, weekday } from "../../copy/format";
 import { applicationCardFixture, stepFixture } from "../../test/fixtures";
 import { msg } from "../../test/msg";
+import { ToastProvider } from "../../ui/Toast";
 import { ApplicationTile } from "./ApplicationTile";
 
 /* An Applied card's lead says what needs the person: a step that is late or
@@ -15,6 +16,11 @@ import { ApplicationTile } from "./ApplicationTile";
 
 // A Thursday morning, just after the reader's midnight.
 const NOW = new Date(2026, 11, 17, 0, 20);
+
+// The card's menu carries a composer that writes through the app's contexts;
+// the lead under test reads none of them.
+vi.mock("../../context/JobWorkspace", () => ({ useJobActions: () => ({ savedChanged: vi.fn() }) }));
+vi.mock("../../context/MissionState", () => ({ useMissionActions: () => ({ refreshStats: vi.fn() }) }));
 const on = (day: number, hour = 9) => new Date(2026, 11, day, hour).toISOString();
 const STEP = "Follow up with the recruiter if no reply";
 
@@ -29,7 +35,9 @@ function applied(overrides: Partial<ApplicationCard> = {}): ApplicationCard {
 function lead(card: ApplicationCard): string[] {
   const { container } = render(
     <MemoryRouter>
-      <ApplicationTile card={card} now={NOW} onMove={vi.fn()} onRemove={vi.fn()} />
+      <ToastProvider>
+        <ApplicationTile card={card} now={NOW} onMove={vi.fn()} onRemove={vi.fn()} />
+      </ToastProvider>
     </MemoryRouter>,
   );
   const facts = container.querySelector(".app-tile-facts");
