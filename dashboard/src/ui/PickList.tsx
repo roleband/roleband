@@ -266,8 +266,27 @@ export function PickLayer({ open, onClose, field, label, children }: PickLayerPr
     if (!open || !field) return;
     const inside = (node: EventTarget | null) =>
       node instanceof Node && (field.contains(node) || (box?.contains(node) ?? false));
+    /* A press outside closes the layer. Outside the window the field stands
+       in, it does only that: the click it becomes would reach the window's
+       scrim and close the window too, where Escape closes the layer alone. A
+       press on another control in the window still acts. */
     const press = (event: PointerEvent) => {
-      if (!inside(event.target)) close.current();
+      if (inside(event.target)) return;
+      close.current();
+      const frame = field.closest(".ui-overlay-content");
+      if (!frame || (event.target instanceof Node && frame.contains(event.target))) return;
+      const swallow = (click: Event) => {
+        click.preventDefault();
+        click.stopPropagation();
+        drop();
+      };
+      const drop = () => {
+        document.removeEventListener("click", swallow, true);
+        document.removeEventListener("pointerdown", drop, true);
+      };
+      document.addEventListener("click", swallow, true);
+      // A press that never becomes a click leaves nothing for the next one.
+      setTimeout(() => document.addEventListener("pointerdown", drop, true));
     };
     const leave = (event: FocusEvent) => {
       if (!inside(event.relatedTarget)) close.current();

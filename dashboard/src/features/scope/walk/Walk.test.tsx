@@ -970,6 +970,24 @@ it("where: without the place search the catalog's own places still answer", asyn
   expect(await screen.findByRole("option", { name: /^Sweden\b/ })).toBeVisible();
 });
 
+it("where: without the place search every catalog match up to the search's own number is offered", async () => {
+  const base = catalog(RETURNING);
+  const towns = Array.from({ length: 20 }, (_, i) => ({
+    slug: `sankt_${i + 1}`, display: `Sankt ${i + 1}`, default_enabled: false, selected: false, new: false, count: 1,
+    kind: "city" as const, parent: "sweden", uncovered_by: [], prominent: false,
+  }));
+  load.mockResolvedValue({ ...base, locations: [...base.locations, ...towns] });
+  searchPlaces.mockRejectedValue(new Error("offline"));
+  const user = userEvent.setup();
+  renderWalk();
+  await screen.findByRole("complementary", { name: "Your progress" });
+  await user.click(stripButton("Location"));
+  await user.type(screen.getByLabelText("Add another place"), "sankt");
+  // Past twelve, the last town is still reached by scrolling.
+  expect(await screen.findByRole("option", { name: /^Sankt 20\b/ })).toBeInTheDocument();
+  expect(within(screen.getByRole("listbox", { name: "Places" })).getAllByRole("option")).toHaveLength(20);
+});
+
 it("where: the arrows pass over a place already added, and Enter adds the highlighted one and leaves the field empty for the next", async () => {
   load.mockResolvedValue(catalog(RETURNING));
   const country = (slug: string, display: string) => ({ slug, display, kind: "country" as const, parent: null, context: "", matched_by: null });

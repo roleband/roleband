@@ -442,9 +442,12 @@ test("the place search opens its matches over the window, which keeps its size a
   await expect(matches.getByRole("option")).toHaveCount(2);
   await expect.poll(settled).toBe(true);
   await same();
-  const field = (await search.boundingBox())!;
-  const layer = (await matches.boundingBox())!;
+  // The layer opens under the field (the search's own frame), as wide as it.
+  const field = (await search.locator("xpath=..").boundingBox())!;
+  const layer = (await page.locator(".ui-picklist-layer").boundingBox())!;
   expect(layer.y).toBeGreaterThanOrEqual(field.y + field.height - 1);
+  expect(Math.abs(layer.x - field.x), "the layer starts at the field's left edge").toBeLessThan(1);
+  expect(Math.abs(layer.width - field.width), "the layer is as wide as the field").toBeLessThan(1);
 
   await search.fill("Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogochzzzzzzzz");
   await expect(page.getByText(msg("ai-top-picks-scope-place-none"))).toBeVisible();

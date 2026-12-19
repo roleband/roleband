@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { msg } from "../test/msg";
 import { Dialog } from "./Dialog";
 import { PickLayer, PickList, pickListField, pickMatches } from "./PickList";
 
@@ -218,6 +219,33 @@ describe("PickList", () => {
     await user.click(screen.getByText("Elsewhere"));
     expect(screen.queryByRole("listbox")).toBeNull();
   });
+
+  it("in a layer inside a window, a press outside the window closes the layer and leaves the window open, as Escape does", async () => {
+    const user = userEvent.setup();
+    const closed = vi.fn();
+    render(<Layered names={["Ada", "Bea"]} onWindowClose={closed} />);
+    const field = screen.getByRole("combobox", { name: "Find" });
+    await user.type(field, "a");
+    const scrim = screen.getByRole("button", { name: msg("ui-close-label", { label: "Window" }) });
+
+    await user.click(scrim);
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(closed).not.toHaveBeenCalled();
+    // With the layer shut, the same press closes the window.
+    await user.click(scrim);
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
+
+  it("in a layer inside a window, a press on another control in the window closes the layer and still acts", async () => {
+    const user = userEvent.setup();
+    const acted = vi.fn();
+    render(<Layered names={["Ada", "Bea"]} onWindowClose={vi.fn()} onAct={acted} />);
+    await user.type(screen.getByRole("combobox", { name: "Find" }), "a");
+
+    await user.click(screen.getByRole("button", { name: "Act" }));
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(acted).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("pickMatches", () => {
@@ -271,7 +299,7 @@ function Rich({ names, added = [], groups, pinned, onPick }: {
 }
 
 /** A search in a window whose matches open in a layer under the field. */
-function Layered({ names, onWindowClose }: { names: string[]; onWindowClose: () => void }) {
+function Layered({ names, onWindowClose, onAct }: { names: string[]; onWindowClose: () => void; onAct?: () => void }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [shut, setShut] = useState(false);
@@ -306,6 +334,7 @@ function Layered({ names, onWindowClose }: { names: string[]; onWindowClose: () 
         />
       </span>
       <p>Elsewhere</p>
+      <button type="button" onClick={onAct}>Act</button>
       {chose && <p>Chose {chose}</p>}
       <PickLayer open={open} onClose={() => setShut(true)} field={field} label="Names">
         <PickList {...list} label="Names">{(name) => name}</PickList>

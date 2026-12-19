@@ -1148,8 +1148,10 @@ Until then the others keep their own `width` and markup.
   the arrows move it and Enter or a click chooses. The field above it is the
   combobox (`pickListField`), which keeps the keyboard; the rows are not tab
   stops, and Enter in the field with no row does nothing. Never a stack of
-  buttons inside a form, and never a cap on the matches: every one can be
-  reached. Names that begin with what was typed come first, then names that
+  buttons inside a form, and never a cap on the matches it is given: every
+  one can be reached by scrolling. A search that asks a server for its
+  matches asks for more than the list shows (Profile > Location asks the
+  place search for 30), so a place further down is scrolled to, not lost. Names that begin with what was typed come first, then names that
   hold it (`pickMatches`).
   - **Two forms.** In the step, the list stands under its field at a fixed
     height where the window gives it room (quick capture, the offer's
@@ -1491,10 +1493,11 @@ magnified: it steps by width ([Cover](#cover)).
   No setup rule may depend on a viewport breakpoint above 1440 px
   ([Breakpoints](#breakpoints)). A box placed from `getBoundingClientRect` and the
   window's size lands off by the factor: the planet converts its pointer and
-  its backing store (`onCanvas` and `backingDensity` in `globeView.ts`), and
-  `ui/Popover.tsx`, `patterns/companies/CompanyChip.tsx` and
-  `patterns/FilterSurface.tsx`, which do not, are unreachable from any setup
-  screen.
+  its backing store (`onCanvas` and `backingDensity` in `globeView.ts`),
+  `ui/Popover.tsx` divides every measure by the zoom and places itself again
+  when the zoom changes (the Location step's place search opens in one), and
+  `patterns/companies/CompanyChip.tsx` and `patterns/FilterSurface.tsx`, which
+  do not, are unreachable from any setup screen.
 - **Drawn by the browser.** The open menu of a native select, `title` tooltips
   and scrollbars follow the browser and may stay at their plain size.
 

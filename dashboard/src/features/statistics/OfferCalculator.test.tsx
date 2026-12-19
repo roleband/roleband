@@ -623,6 +623,18 @@ describe("OfferCalculator", () => {
     expect(within(calculator()).getByRole("button", { name: msg("insights-offer-done") })).toBeEnabled();
   });
 
+  it("keeps an answered company's name while the companies' terms are still being read", async () => {
+    vi.mocked(api.offerTerms).mockReturnValue(new Promise(() => {}));
+    kept = { offer: { ...AMAZON_DONE, saved_at: SAVED_AT }, valuations: {} };
+    renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: msg("insights-offer-continue") }));
+    for (let i = 0; i < 8 && step() !== "company"; i++) press(msg("insights-offer-back"));
+
+    expect(step()).toBe("company");
+    expect(within(question()).getByText("Amazon")).toBeInTheDocument();
+    expect(within(question()).queryByText(msg("insights-offer-another-company"))).toBeNull();
+  });
+
   it("says when an answer was not kept, and leaves it on screen", async () => {
     vi.mocked(api.saveOffer).mockRejectedValue(new Error("offline"));
     renderPanel();

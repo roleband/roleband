@@ -2,9 +2,9 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate, type Location } from "react-router-dom";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ScreenProvider } from "../routing/screen";
-import { Popover } from "./Popover";
+import { Popover, ZOOM_CHANGE } from "./Popover";
 
 function Harness() {
   const anchorRef = useRef<HTMLButtonElement | null>(null);
@@ -42,6 +42,20 @@ describe("Popover", () => {
     await userEvent.click(screen.getByRole("button", { name: "Close test menu" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(anchor).toHaveFocus();
+  });
+
+  it("places itself again when the page's zoom changes with no resize", async () => {
+    render(<Harness />);
+    const anchor = screen.getByRole("button", { name: "Toggle menu" });
+    const box = (top: number) => ({ top, bottom: top + 20, left: 10, right: 110, width: 100, height: 20, x: 10, y: top, toJSON: () => ({}) });
+    const rect = vi.spyOn(anchor, "getBoundingClientRect").mockReturnValue(box(100) as DOMRect);
+    await userEvent.click(anchor);
+    const panel = screen.getByRole("dialog", { name: "test menu" });
+    const before = panel.style.top;
+
+    rect.mockReturnValue(box(300) as DOMRect);
+    fireEvent(window, new Event(ZOOM_CHANGE));
+    expect(panel.style.top).not.toBe(before);
   });
 
   it("closes on Escape", async () => {

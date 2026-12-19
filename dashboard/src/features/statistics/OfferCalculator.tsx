@@ -763,7 +763,7 @@ const ANOTHER_ROW: CompanyRow = { key: "another", terms: null, group: null };
 
 /** A company as the question shows it: its mark, its name, and its ticker
  *  when it is listed. */
-function CompanyFace({ company }: { company: OfferTermsCompany }) {
+function CompanyFace({ company }: { company: Pick<OfferTermsCompany, "company" | "ticker"> }) {
   const name = companyName(company.company);
   return (
     <>
@@ -789,7 +789,10 @@ function CompanyAnswer({ terms, suggested, picked, onPick, draft, edit, searchRe
     () => [...(terms?.companies ?? [])].sort((a, b) => compare(companyName(a.company), companyName(b.company))),
     [terms],
   );
-  const chosen = companies.find((c) => c.company === picked) ?? null;
+  /* A company whose terms are not read (still loading, or the read failed)
+     is still the company: it shows by name and mark, without a ticker. */
+  const chosen = picked === ANOTHER_COMPANY ? null
+    : companies.find((c) => c.company === picked) ?? { company: picked, ticker: null };
   // Change hands the keyboard to the search it brings back.
   const changed = useRef(false);
   useEffect(() => {

@@ -55,6 +55,11 @@ export interface PopoverProps {
   closeOnScrim?: boolean;
 }
 
+/** Fired on the window when the root element's zoom changes without a
+    resize (first setup's magnification, settled by a late font): an open
+    panel is placed again. */
+export const ZOOM_CHANGE = "setupzoomchange";
+
 export function Popover({
   isOpen,
   onClose,
@@ -101,10 +106,12 @@ export function Popover({
       if (!(event.target instanceof Node && inner?.contains(event.target))) compute();
     };
     window.addEventListener("resize", compute);
+    window.addEventListener(ZOOM_CHANGE, compute);
     window.addEventListener("scroll", scrolled, true);
     return () => {
       ro?.disconnect();
       window.removeEventListener("resize", compute);
+      window.removeEventListener(ZOOM_CHANGE, compute);
       window.removeEventListener("scroll", scrolled, true);
     };
   }, [isOpen, anchor, align, within, inner]);

@@ -169,7 +169,7 @@ export function WhereStep() {
     ...listed,
     ...remoteRows.map((row) => row.node).filter((node) => !catalogTree.bySlug.has(node.slug)),
   ];
-  const localRows: Row[] = findPlaces(listed, query).map((node) => ({ node, context: "", alias: null }));
+  const localRows: Row[] = findPlaces(listed, query, PLACE_RESULTS).map((node) => ({ node, context: "", alias: null }));
   const rows: Row[] = remote
     ? [...remoteRows, ...localRows.filter((row) => !remoteRows.some((r) => r.node.slug === row.node.slug))]
     : localRows;

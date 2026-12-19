@@ -194,7 +194,7 @@ function Layer({ query: start = "", added = [] as string[] }) {
 /** The layer open on more matches than six rows hold: it scrolls, with its
  *  scrollbar in sight, and the text below stays where it was. One name runs
  *  far past the row with no space to break at. */
-export const InALayer: Story = { render: () => <Layer query="san" /> };
+export const InALayer: Story = { render: () => <Layer query="a" /> };
 
 /** Places already added stay in the list, dimmed, with "Added" on their
  *  right: the first highlight lands on the first place that can be chosen. */
