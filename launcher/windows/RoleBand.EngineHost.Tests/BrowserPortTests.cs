@@ -156,6 +156,7 @@ public sealed class BrowserPortTests
     {
         int github = BrowserPort.Preferred(store: false), store = BrowserPort.Preferred(store: true);
         Assert.AreEqual(8010, github, "the GitHub copy keeps the address it has always had");
+        Assert.AreEqual(8120, store, "the Store copy's address is its own and stays put once people have it");
         Assert.IsTrue(BrowserPort.Usable(store));
         Assert.IsTrue(Math.Abs(store - github) > BrowserPort.SearchSpan,
             "a first use that finds its port taken searches past it, and must not reach the other copy's port");

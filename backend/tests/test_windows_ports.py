@@ -435,6 +435,11 @@ def test_a_first_use_searches_from_the_port_the_host_names_and_a_saved_port_outr
     assert named != PREFERRED
     assert asyncio.run(serve(named)) == named, "the copy's own port, not the policy's GitHub default"
     held = pair()
+    while held[0].getsockname()[1] == named:
+        # Holding the saved port itself would leave the resumed session waiting for it, not test the copy's port.
+        for item in held:
+            item.close()
+        held = pair()
     try:
         busy = held[0].getsockname()[1]
         assert asyncio.run(serve(busy)) == named, "a saved selection keeps the person's address, whatever holds the copy's port"
