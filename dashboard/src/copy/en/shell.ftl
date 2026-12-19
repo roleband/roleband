@@ -174,6 +174,12 @@ shell-freshness-market-title = { $scan ->
 }
 # kind=tooltip note="$companies is a list of company names"
 shell-freshness-waiting = Waiting for a full scan: { $companies }
+# kind=status note="Ends the list of companies waiting for a full scan when it is long: Acme, Globex and 2,380 more"
+shell-freshness-more = { $count } more
+# kind=status note="The top bar's scan state while every careers site the person's companies use has asked to slow down; scans resume on their own"
+shell-freshness-held = Scans held
+# kind=status note="The top bar's scan state while every careers site the person's companies use is switched off for scanning"
+shell-freshness-off = Scans off
 # kind=sentence note="The status tooltip's reason on a source install when an update is half installed: only ./setup.sh finishes it"
 shell-reason-setup-source = Run ./setup.sh in your source folder to finish the update. Scanning continues right after.
 # kind=aria note="$state is the badge's own words"

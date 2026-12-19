@@ -146,6 +146,11 @@ class ManualSyncBlock(Built):
     companies: int
 
 
+class HeldSource(ManualSyncBlock):
+    """A provider holding automatic scans back, and how many companies wait
+    on it: one row per provider, never one per company."""
+
+
 class ProviderPressure(Built):
     """A provider that is not simply ready: paused, denied, or cooling down."""
 
@@ -171,6 +176,10 @@ class SchedulerStatus(Built):
     #: read, not an authoritative one).
     oldest_scan_at: datetime | None
     next_due_at: datetime | None
+    held: list[HeldSource]
+    #: Every company automatic work would read is behind a held provider, so
+    #: nothing scans until one lets go.
+    held_all: bool
     providers: list[ProviderPressure]
 
 

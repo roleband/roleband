@@ -272,11 +272,6 @@ settings-schedule-section-pause = Pausa
 settings-schedule-section-paused-until = En pausa hasta
 settings-schedule-section-resume = Reanudar
 settings-schedule-section-after-two-hours-or-more = { $learned } Tras una pausa larga, un escaneo completo se pone al día.
-settings-schedule-section-need-attention = { $count ->
-    [one] { $count } requiere atención
-    [many] { $count } requieren atención
-   *[other] { $count } requieren atención
-}
 settings-schedule-section-scan-clock = Reloj de escaneo
 settings-schedule-section-next-scans = Próximos escaneos
 settings-schedule-section-companies = { $companies } empresas · { $duration }
@@ -303,12 +298,8 @@ settings-schedule-section-max = { $max_parallel_providers } máx.
 settings-schedule-section-one-binding-per-provider-in = un escaneo por sitio a la vez
 settings-schedule-section-plan-roster = Empresas: { $companies } · En cada escaneo completo: { $roster }
 settings-schedule-section-plan-roster-pinned = Empresas: { $companies } · En cada escaneo completo: { $roster } · A una hora fijada por ti: { $pinned }
-settings-schedule-section-plan-roster-excepted = Empresas: { $companies } · En cada escaneo completo: { $roster } · Requieren atención: { $excepted }
-settings-schedule-section-plan-roster-pinned-excepted = Empresas: { $companies } · En cada escaneo completo: { $roster } · A una hora fijada por ti: { $pinned } · Requieren atención: { $excepted }
 settings-schedule-section-timers-roster = Empresas: { $companies } · Programadas: { $scheduled }
-settings-schedule-section-timers-roster-excepted = Empresas: { $companies } · Programadas: { $scheduled } · Requieren atención: { $excepted }
 settings-schedule-section-timers-roster-reconcile-only = Empresas: { $companies } · Programadas: { $scheduled } · Solo escaneo completo: { $reconcileOnly }
-settings-schedule-section-timers-roster-excepted-reconcile-only = Empresas: { $companies } · Programadas: { $scheduled } · Requieren atención: { $excepted } · Solo escaneo completo: { $reconcileOnly }
 settings-schedule-section-every-company-s-scans = Escaneos de cada empresa
 settings-schedule-section-a-full-scan-reads-a = Escaneo completo: lee toda la página de empleo de cada empresa y puede cerrar los puestos que ya no existen. Escaneo rápido: busca puestos nuevos y modificados y nunca cierra ninguno.
 settings-schedule-section-last-full-scan = Último escaneo completo
@@ -335,14 +326,11 @@ settings-schedule-section-cooling-down = Pidió bajar el ritmo
 settings-schedule-section-unscheduled = Sin programar
 settings-schedule-section-manual-priority = En cola por Escanear ahora
 settings-schedule-section-paused = En pausa
-settings-schedule-section-provider-policy-denies-scheduled-collection = su sitio no permite escaneos programados
-settings-schedule-section-provider-scheduling-is-paused = los escaneos de su sitio están en pausa
 settings-schedule-section-setting-scan-times = { $count ->
     [one] Asignando horarios de escaneo a { $count } empresa nueva.
     [many] Asignando horarios de escaneo a { $count } empresas nuevas.
    *[other] Asignando horarios de escaneo a { $count } empresas nuevas.
 }
-settings-schedule-section-cooling-down-until = esperando hasta { $cooldown_until }
 settings-schedule-section-how-scanning-works-2 = Cómo funciona el escaneo
 settings-schedule-section-how-scanning-works-3 = Cómo funciona el escaneo
 settings-schedule-section-1-hour = 1 hora

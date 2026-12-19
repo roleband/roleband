@@ -221,7 +221,7 @@ test("a control nested in a panel is lighter than the panel, on every tab", asyn
     ["/settings/intelligence", ".intel-card", ".ui-btn-ghost"],
   ] as const) {
     await page.goto(path);
-    await expect(page.locator(controlSel).first()).toBeVisible();
+    await expect(page.locator(`.settings-content ${controlSel}`).first()).toBeVisible();
     const [panel] = await renderedFills(page, `.settings-content ${panelSel}`);
     const [control] = await renderedFills(page, `.settings-content ${controlSel}`);
     expect(

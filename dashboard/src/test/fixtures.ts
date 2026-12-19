@@ -484,6 +484,7 @@ export const statusFixture: SystemStatus = {
     enabled: true, seeded: true, required: 2, ever_read: 2, fresh: 2, overdue: [], unread: [], excluded: [],
     last_complete_at: "2026-07-13T05:00:00Z", oldest_scan_at: "2026-07-13T05:00:00Z",
     next_due_at: "2026-07-13T11:00:00Z",
+    held: [], held_all: false,
     providers: [],
   },
   // Nothing flagged, the common case. No screen reads it yet.

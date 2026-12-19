@@ -22,6 +22,7 @@
   "reason-maintenance": "Scanning is paused for maintenance.",
   "reason-queued": "The update is queued and has not started yet.",
   "reason-provider": "Some careers sites asked to slow down. Scanning continues on its own.",
+  "reason-provider-off": "Some careers sites are switched off for scanning. They stay off until they are switched back on.",
   "reason-other": "Open Radar to see what is waiting.",
   "upgrade": "Update your source folder with git pull, then try again.",
   "missing": "Run deploy/install.sh once in your source folder, then try again.",
