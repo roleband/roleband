@@ -1,23 +1,50 @@
-/* A history's records: the moments share one column as wide as the widest, so
-   the words line up after them and a time never wraps; long words end in an
-   ellipsis. Loaded with the timeline itself, which can open on a posting
+/* A history's records in runs of one day. The day's name stands over its
+   run, small and muted; each record below is one row, its time then its
+   words. The times of every run share one column (each level is a subgrid of
+   the list), so the words all start at one edge and a time never wraps; long
+   words end in an ellipsis. No dot or rail: the column of times is the
+   timeline. Loaded with the timeline itself, which can open on a posting
    before the Pipeline's own sheet has loaded. */
+.app-records,
+.app-record-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
 .app-records {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   column-gap: var(--app-space-3);
+  font-size: var(--app-type-meta);
 }
 
-.app-records .tl-item {
+.app-record-day,
+.app-record-rows,
+.app-record {
   grid-column: 1 / -1;
   display: grid;
   grid-template-columns: subgrid;
-  column-gap: var(--app-space-3);
 }
 
-.app-records .tl-when {
+.app-record-day + .app-record-day {
+  margin-top: var(--app-space-2);
+}
+
+.app-record-day-name {
+  grid-column: 1 / -1;
+  font-size: var(--app-type-micro);
+  color: var(--app-text-muted);
+}
+
+.app-record {
+  padding: 1px 0;
+}
+
+.app-record-when {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+  color: var(--app-text-muted);
 }
 
 .app-record-text {

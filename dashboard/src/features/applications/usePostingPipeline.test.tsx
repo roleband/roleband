@@ -7,6 +7,7 @@ import { api, type ApplicationDetail, type Job, type JobDetail, type PursuitStag
 import { ApiError } from "../../api/transport";
 import { ToastProvider } from "../../ui/Toast";
 import { applicationCardFixture, applicationDetailFixture, jobDetailFixture } from "../../test/fixtures";
+import { historyDays } from "../../test/historyDays";
 import { msg } from "../../test/msg";
 import { interviewWhen } from "./interviewWords";
 import { recordDay } from "./recordDays";
@@ -314,7 +315,7 @@ describe("a posting on the board", () => {
     expect(row(msg("applications-posting-next-step"))).toHaveTextContent("Email the recruiter");
   });
 
-  it("opens the application's history from its days: each stage and each interview held, the newest first, each at its day and time", async () => {
+  it("opens the application's history from its days: each stage and each interview held, the newest first, in runs of one day, each at its time", async () => {
     detail = applicationDetailFixture({
       application: applicationCardFixture({ pursuit_id: 10, stage: "applied", stage_since: daysAgo(12) }),
       stages_reached: [{ stage: "saved", at: daysAgo(15) }, { stage: "applied", at: daysAgo(12) }],
@@ -333,16 +334,16 @@ describe("a posting on the board", () => {
     expect(clock).toHaveAttribute("title", msg("applications-posting-history-title"));
     await userEvent.click(clock);
     const history = await screen.findByRole("dialog", { name: msg("applications-posting-history-title") });
-    const lines = within(history).getAllByRole("listitem");
-    const moment = (at: string) => msg("applications-next-interview-at", { date: recordDay(at, NOW), time: time(at) });
-    expect(lines.map((line) => line.textContent)).toEqual([
-      `${msg("applications-next-interview-all-day", { date: recordDay(daysAgo(3), NOW) })}Take-home interview`,
-      `${moment(daysAgo(5))}Recruiter screen interview`,
-      `${moment(daysAgo(12))}Applied`,
-      `${moment(daysAgo(15))}Considering`,
+    // Each held record under its day, the newest first: an all-day one says so in place of a time.
+    const run = (at: string, record: string) => ({ day: recordDay(at, NOW), records: [`${time(at)}${record}`] });
+    expect(historyDays(history)).toEqual([
+      { day: recordDay(daysAgo(3), NOW), records: [`${msg("applications-upnext-all-day")}Take-home interview`] },
+      run(daysAgo(5), "Recruiter screen interview"),
+      run(daysAgo(12), "Applied"),
+      run(daysAgo(15), "Considering"),
     ]);
-    // Each moment is a machine-readable time, the record's own instant.
-    expect(lines[1].querySelector("time")).toHaveAttribute("datetime", daysAgo(5));
+    // Each time is a machine-readable time, the record's own instant.
+    expect(within(history).getByRole("list", { name: recordDay(daysAgo(5), NOW) }).querySelector("time")).toHaveAttribute("datetime", daysAgo(5));
     expect(within(history).queryByText(/Hiring manager|Team lunch/), "an interview still to come is the Interview row's, and a cancelled one never happened")
       .toBeNull();
     // How long it has stood in its stage is the row beside the clock, not a line of the history.
@@ -466,11 +467,11 @@ describe("a posting on the board", () => {
 
     await userEvent.click(within(when).getByRole("button", { name: msg("applications-posting-history-title") }));
     const history = await screen.findByRole("dialog", { name: msg("applications-posting-history-title") });
-    const lines = within(history).getAllByRole("listitem");
-    expect(lines.map((line) => line.textContent), "the ending leads, the newest record: no today line").toHaveLength(2);
-    expect(lines[0]).toHaveTextContent(/Rejected$/);
-    expect(lines[0]).toHaveClass("is-closed");
-    expect(lines[1]).toHaveTextContent(/Applied$/);
+    // The ending leads, the newest record, each under its own day; no today line.
+    expect(historyDays(history)).toEqual([
+      { day: recordDay("2026-11-03T12:00:00Z", NOW), records: [`${time("2026-11-03T12:00:00Z")}Rejected`] },
+      { day: recordDay("2026-10-20T09:00:00Z", NOW), records: [`${time("2026-10-20T09:00:00Z")}Applied`] },
+    ]);
     expect(screen.getByText("View posting")).toBeInTheDocument();
   });
 

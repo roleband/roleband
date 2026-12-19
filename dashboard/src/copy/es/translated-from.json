@@ -426,6 +426,7 @@
  "applications-filter-remove": "v2:7d850a35ea5817f0e8e540730983801af178d15d609ce894fe2a5a164ada2ded",
  "applications-filter-reset": "v2:c573b0a0d5e6210986ca0cf3ec05a6618fb2609dc6a87d494e7e97943c99a004",
  "applications-filter-while": "v2:8182d291953ff7b5c806b7d969f7953428bc55af74cc521b7feaa92b4b7c1b49",
+ "applications-history-day": "v2:25a2b30b90884254ebbbbc79bf56212935fb693fc8f5fd1d43a889e6360131d5",
  "applications-interview-add": "v2:523bacff0233f3eab5a3a5b73af46675b8cd9308a3c37c0cfe0a975c57b93f9a",
  "applications-interview-add-title": "v2:6773487c4b860bf0f8f760239c8eb129428b0d256bed5d944cb0ea4b4b515433",
  "applications-interview-calendar": "v2:6865234c2e0c81bc7707dc644c04097a082df735ef17c6fa77e1a5bcfc2a6e81",

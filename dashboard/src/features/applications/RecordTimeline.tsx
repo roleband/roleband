@@ -1,6 +1,9 @@
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
+import { time } from "../../copy/format";
+import { applicationsHistoryDay, applicationsUpnextAllDay } from "../../copy/gen/applications";
 import { Button, Icon, Popover } from "../../ui";
-import { recordMoment } from "./recordDays";
+import { dayOffset } from "./board";
+import { recordDay } from "./recordDays";
 import "./RecordTimeline.css";
 
 /** One record in a history: when it happened and what happened. */
@@ -12,7 +15,6 @@ export interface RecordLine {
   text: ReactNode;
   /** The words of `text`, shown whole on hover when the row cuts them short. */
   words?: string;
-  tone?: string;
 }
 
 /** A history's order: the newest first; records at one moment keep the
@@ -28,20 +30,47 @@ export function newestFirst<T>(records: readonly T[], at: (record: T) => string 
     .map(({ record }) => record);
 }
 
+/** The records in runs of one local day, the newest first; records at one
+ *  moment keep the order they came in. */
+function byDay(lines: readonly RecordLine[]): { key: number; at: string; lines: RecordLine[] }[] {
+  const days: { key: number; at: string; lines: RecordLine[] }[] = [];
+  for (const line of newestFirst(lines, (record) => record.at)) {
+    const at = new Date(line.at);
+    const key = new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime();
+    const last = days[days.length - 1];
+    if (last?.key === key) last.lines.push(line);
+    else days.push({ key, at: line.at, lines: [line] });
+  }
+  return days;
+}
+
 /**
- * A history in its popover: each record is one row, the newest first. The
- * moments share one column as wide as the widest, so the records' words line
- * up and a time never breaks onto a line of its own; words longer than the
- * row are cut short with an ellipsis rather than wrapped.
+ * A history in its popover, the newest first, in runs of one day under the
+ * day's name: Today, Yesterday, then its date (with the year when it is not
+ * this one). Each record is one row, its time and its words. The times of
+ * every day share one column, so a record's age never narrows another's
+ * words and they all start at one edge; words longer than the row are cut
+ * short with an ellipsis rather than wrapped.
  */
 function RecordTimeline({ lines, label, now }: { lines: readonly RecordLine[]; label: string; now: Date }) {
+  const id = useId();
   return (
-    <ol className="timeline jd-history app-records" aria-label={label}>
-      {newestFirst(lines, (line) => line.at).map((line) => (
-        <li className={`tl-item${line.tone ? ` ${line.tone}` : ""}`} key={line.key}>
-          <span className="tl-dot" />
-          <time className="tl-when" dateTime={line.at}>{recordMoment(line.at, now, line.allDay)}</time>
-          <span className="app-record-text" title={line.words}>{line.text}</span>
+    <ol className="app-records" aria-label={label}>
+      {byDay(lines).map((day) => (
+        <li className="app-record-day" key={day.key}>
+          <span className="app-record-day-name" id={`${id}-${day.key}`}>
+            {applicationsHistoryDay({ offset: -dayOffset(new Date(day.at), now) || 0, date: recordDay(day.at, now) })}
+          </span>
+          <ol className="app-record-rows" aria-labelledby={`${id}-${day.key}`}>
+            {day.lines.map((line) => (
+              <li className="app-record" key={line.key}>
+                <time className="app-record-when" dateTime={line.at}>
+                  {line.allDay ? applicationsUpnextAllDay() : time(line.at)}
+                </time>
+                <span className="app-record-text" title={line.words}>{line.text}</span>
+              </li>
+            ))}
+          </ol>
         </li>
       ))}
     </ol>

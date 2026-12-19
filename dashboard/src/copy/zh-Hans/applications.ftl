@@ -656,6 +656,11 @@ applications-documents-new-version = 新版本
 applications-documents-sent = 已发送
 applications-documents-last-sent = 上次发送
 applications-documents-history-title = 材料历史
+applications-history-day = { $offset ->
+        [0] 今天
+        [1] 昨天
+       *[other] { $date }
+    }
 applications-documents-history-sent = { $held ->
         [cv] 已发送{ $cv }
         [letter] 已发送{ $letter }

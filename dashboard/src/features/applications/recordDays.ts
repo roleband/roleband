@@ -15,9 +15,10 @@ export function weekdayDay(value: string | Date, now: Date): string {
     : timestamp(value, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 }
 
-/** A moment on the record, as every history line says it: its day (with the
- *  year when that is not the reader's current one) and its clock time, or the
- *  day and "all day" for a record that has no time. */
+/** A moment on the record, as a file's reader says when it was kept or sent
+ *  and a past round says when it was held: its day (with the year when that
+ *  is not the reader's current one) and its clock time, or the day and "all
+ *  day" for a record that has no time. */
 export function recordMoment(value: string | Date, now: Date, allDay = false): string {
   const day = recordDay(value, now);
   return allDay ? applicationsNextInterviewAllDay({ date: day }) : applicationsNextInterviewAt({ date: day, time: time(value) });

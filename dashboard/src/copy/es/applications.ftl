@@ -689,6 +689,11 @@ applications-documents-new-version = Versión nueva
 applications-documents-sent = Enviado
 applications-documents-last-sent = Último envío
 applications-documents-history-title = Historial de documentos
+applications-history-day = { $offset ->
+        [0] Hoy
+        [1] Ayer
+       *[other] { $date }
+    }
 applications-documents-history-sent = { $held ->
         [cv] Enviado: { $cv }
         [letter] Enviada: { $letter }
