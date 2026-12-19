@@ -305,7 +305,7 @@ applications-upnext-step = Next step: { $step }
 applications-upnext-step-when = By end of day
 # kind=empty
 applications-upnext-empty = Nothing is due. Set a next step or add an interview on an application, and it shows here.
-# kind=label same-as=settings-plan-all-day note="An all-day round, under its day's heading in Up next, and in place of the time in a history's row"  hygiene: allow (a message id)
+# kind=label note="An all-day round, under its day's heading in Up next, and in place of the time in a history's row"
 applications-upnext-all-day = All day
 # kind=aria note="The round button that marks a next step done; $step is the step, as the person wrote it"
 applications-upnext-done-label = Mark done: { $step }
