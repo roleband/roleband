@@ -1,9 +1,32 @@
 /* PickList: the palette's kind of list, to choose one record from many. */
 
-.ui-picklist {
+.ui-picklist,
+.ui-picklist-rows,
+.ui-picklist-group {
   display: grid;
   align-content: start;
   gap: 2px;
+}
+
+/* With a pinned row the rows scroll above it and the pinned row stays in
+   sight under a rule, so the list is a column of the two. */
+.ui-picklist.has-pinned {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ui-picklist.has-pinned > .ui-picklist-rows {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.ui-picklist-pin {
+  flex: none;
+  margin-top: var(--app-space-1);
+  padding-top: var(--app-space-1);
+  border-top: 1px solid var(--app-border);
 }
 
 /* A row has no frame of its own: the highlight is the only box drawn, so
@@ -27,7 +50,7 @@
   cursor: pointer;
 }
 
-.ui-picklist-option:hover,
+.ui-picklist-option:hover:not(.is-unavailable),
 .ui-picklist-option.is-cursor {
   background: var(--app-surface-hover);
   color: var(--app-text);
@@ -39,4 +62,81 @@
 .ui-picklist-option.is-cursor {
   outline: var(--app-ring-width) solid var(--app-action);
   outline-offset: calc(-1 * var(--app-ring-offset));
+}
+
+/* A row that cannot be chosen stays in its place, dimmed, and says why on
+   its right. */
+.ui-picklist-option.is-unavailable {
+  color: var(--app-text-faint);
+  cursor: default;
+}
+
+.ui-picklist-reason {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--app-space-1);
+  margin-left: auto;
+  color: var(--app-text-faint);
+  font-size: var(--app-type-meta);
+}
+
+/* A group's heading: the form's own group label, not a row. */
+.ui-picklist-head {
+  padding: var(--app-space-2) var(--app-space-2) var(--app-space-1);
+  color: var(--app-text-muted);
+  font-family: var(--app-font-mono);
+  font-size: var(--app-type-whisper);
+  font-weight: var(--app-type-whisper-weight);
+  letter-spacing: var(--app-type-whisper-track);
+  text-transform: uppercase;
+}
+
+/* The one plain line said when nothing matches, in place of the rows. */
+.ui-picklist-none {
+  margin: 0;
+  overflow-wrap: anywhere;
+  padding: var(--app-space-2);
+  color: var(--app-text-muted);
+  font-size: var(--app-type-meta);
+}
+
+/* A list that scrolls keeps its scrollbar in sight, so the rows past the
+   last one shown are never a secret. The engine's own bar may hide until a
+   scroll; a drawn one does not. The color inherited from a panel would turn
+   the drawn bar off in Blink, so it is set back here. */
+.ui-picklist-rows {
+  scrollbar-color: auto;
+}
+
+.ui-picklist-rows::-webkit-scrollbar {
+  width: var(--app-space-2);
+}
+
+.ui-picklist-rows::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: var(--app-radius-md);
+  background: var(--app-border-strong) padding-box;
+}
+
+/* ---- the layer form: under its field, over what is below it ------------- */
+
+/* Six whole rows of one line each, then the rows scroll. */
+.ui-picklist-layer {
+  --picklist-row: 36px;
+}
+
+.ui-picklist-layer .ui-picklist-layer-box {
+  padding: var(--app-space-1);
+}
+
+.ui-picklist-layer .ui-picklist-rows {
+  max-height: calc(var(--picklist-row) * 6 + 2px * 5);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.ui-picklist-layer .ui-picklist-option {
+  min-height: var(--picklist-row);
+  padding-block: 0;
 }

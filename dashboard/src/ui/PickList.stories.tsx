@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { PickList, pickListField } from "./PickList";
+import { Icon } from "./Icon";
+import { PickLayer, PickList, pickListField, pickMatches } from "./PickList";
 import { SearchField } from "./SearchField";
 
 /* One record from many: type to narrow, the arrows move the highlight, Enter
@@ -108,3 +109,151 @@ export const LastHighlighted: Story = { render: () => <Roles active={ROLES.lengt
 /** Nothing matches what was typed: the list gives way to a line that says so,
  *  and Enter chooses nothing. */
 export const NoMatches: Story = { render: () => <Roles query="zzzz" /> };
+
+interface Place {
+  slug: string;
+  name: string;
+  where: string;
+}
+
+const PLACES: Place[] = [
+  { slug: "san_francisco", name: "San Francisco", where: "California, United States" },
+  { slug: "san_jose", name: "San Jose", where: "California, United States" },
+  { slug: "san_diego", name: "San Diego", where: "California, United States" },
+  { slug: "santiago", name: "Santiago", where: "Chile" },
+  { slug: "sao_paulo", name: "São Paulo", where: "Brazil" },
+  { slug: "santa_clara", name: "Santa Clara", where: "California, United States" },
+  { slug: "san_mateo", name: "San Mateo", where: "California, United States" },
+  { slug: "santander", name: "Santander", where: "Cantabria, Spain" },
+  { slug: "long", name: "Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogochwithoutasinglespace", where: "Isle of Anglesey, Wales, United Kingdom" },
+  { slug: "busan", name: "Busan", where: "South Korea" },
+];
+
+const where = { marginLeft: "auto", color: "var(--app-text-faint)", fontSize: "var(--app-type-meta)", ...clip } as const;
+
+/** A search whose matches open in a layer under the field, over what is below
+ *  it, as Profile > Location and the Top picks window show places. A place
+ *  already added stays in the list, said so on its right, and the arrows pass
+ *  over it. */
+function Layer({ query: start = "", added = [] as string[] }) {
+  const [query, setQuery] = useState(start);
+  const [active, setActive] = useState(0);
+  const [shut, setShut] = useState(false);
+  const [field, setField] = useState<HTMLElement | null>(null);
+  const fieldRef = useCallback((input: HTMLInputElement | null) => setField(input?.parentElement ?? null), []);
+  const [bases, setBases] = useState(added);
+  const found = pickMatches(PLACES, query, (place) => place.name);
+  const open = query.trim() !== "" && !shut;
+  const list = {
+    id: "story-layer",
+    items: found,
+    keyOf: (place: Place) => place.slug,
+    active,
+    onActive: setActive,
+    onPick: (place: Place) => {
+      setBases([...bases, place.slug]);
+      setQuery("");
+      setActive(0);
+    },
+    reasonOf: (place: Place) => (bases.includes(place.slug) ? <><Icon name="check" size={12} />Added</> : null),
+    open,
+    onOpen: () => setShut(false),
+  };
+  return (
+    <div style={{ display: "grid", gap: "var(--app-space-2)" }}>
+      <SearchField
+        ref={fieldRef}
+        label="Search places"
+        placeholder="Search places"
+        value={query}
+        onChange={(next) => { setQuery(next); setActive(0); setShut(false); }}
+        autoComplete="off"
+        {...pickListField(list)}
+      />
+      <p style={{ margin: 0, color: "var(--app-text-muted)" }}>
+        {bases.length ? `Bases: ${bases.map((slug) => PLACES.find((p) => p.slug === slug)?.name).join(", ")}` : "No bases yet"}
+      </p>
+      <PickLayer open={open} onClose={() => setShut(true)} field={field} label="Places">
+        {found.length === 0
+          ? <p className="ui-picklist-none" role="status">Nothing called that. Try a city or a country.</p>
+          : (
+            <PickList {...list} label="Places" nameOf={(place) => place.name}>
+              {(place) => (
+                <>
+                  <span style={{ ...clip, color: "var(--app-text)" }}>{place.name}</span>
+                  {!bases.includes(place.slug) && <span style={where}>{place.where}</span>}
+                </>
+              )}
+            </PickList>
+          )}
+      </PickLayer>
+    </div>
+  );
+}
+
+/** The layer open on more matches than six rows hold: it scrolls, with its
+ *  scrollbar in sight, and the text below stays where it was. One name runs
+ *  far past the row with no space to break at. */
+export const InALayer: Story = { render: () => <Layer query="san" /> };
+
+/** Places already added stay in the list, dimmed, with "Added" on their
+ *  right: the first highlight lands on the first place that can be chosen. */
+export const AlreadyAdded: Story = { render: () => <Layer query="san" added={["san_francisco", "san_jose"]} /> };
+
+/** A no-match search in the layer: one plain line, no rows. */
+export const LayerNoMatches: Story = {
+  render: () => <Layer query="Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogochzzz" />,
+};
+
+interface Company {
+  key: string;
+  name: string;
+  ticker: string | null;
+  group: string | null;
+}
+
+const ALL = ["Airbnb", "Algolia", "Amazon", "Anthropic", "Databricks", "Google", "Meta", "Microsoft", "Netflix", "OpenAI", "Stripe",
+  "TheCompanyWithAVeryLongNameAndNoSpaceAnywhereInItAtAll"];
+const TICKERS: Record<string, string> = { Airbnb: "ABNB", Amazon: "AMZN", Google: "GOOGL", Meta: "META", Microsoft: "MSFT", Netflix: "NFLX" };
+const ANOTHER: Company = { key: "another", name: "Another company", ticker: null, group: null };
+
+/** Companies as the offer step lists them: with nothing typed, the ones with
+ *  roles on the Radar first and then every one A to Z, each under its heading;
+ *  typed, one flat list. "Another company" stays pinned under the list. */
+function Companies({ query: start = "" }: { query?: string }) {
+  const [query, setQuery] = useState(start);
+  const [active, setActive] = useState(0);
+  const row = (name: string, group: string | null, prefix = ""): Company =>
+    ({ key: `${prefix}${name}`, name, ticker: TICKERS[name] ?? null, group });
+  const items = query.trim()
+    ? pickMatches(ALL, query, (name) => name).map((name) => row(name, null))
+    : [...["Anthropic", "Google"].map((name) => row(name, "With roles on your Radar", "radar:")), ...ALL.map((name) => row(name, "All companies"))];
+  const list = { id: "story-companies", items, pinned: ANOTHER, keyOf: (c: Company) => c.key, active, onActive: setActive, onPick: () => {} };
+  return (
+    <div style={{ display: "grid", gap: "var(--app-space-2)" }}>
+      <SearchField label="Search companies" placeholder="Search companies" value={query} onChange={(next) => { setQuery(next); setActive(0); }} {...pickListField(list)} />
+      <div style={{ height: "300px", display: "grid" }}>
+        <PickList {...list} label="Companies" groupOf={(c) => c.group} nameOf={(c) => c.name} empty="No company by that name.">
+          {(c) => (
+            <>
+              <span style={{ ...clip, color: "var(--app-text)" }}>{c.name}</span>
+              {c === ANOTHER
+                ? <span style={where}>not on this list</span>
+                : c.ticker && <span style={where}>{c.ticker}</span>}
+            </>
+          )}
+        </PickList>
+      </div>
+    </div>
+  );
+}
+
+/** Group headings over the rows, which the arrows never stop on, and a row
+ *  pinned under the scrolling list as the arrows' last stop. */
+export const GroupsAndPinned: Story = { render: () => <Companies /> };
+
+/** Typed, one flat list; the pinned row stays. */
+export const PinnedWhileTyping: Story = { render: () => <Companies query="a" /> };
+
+/** Nothing matches: a line that says so, and the pinned row still under it. */
+export const PinnedWithNoMatches: Story = { render: () => <Companies query="zzzz" /> };

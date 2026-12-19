@@ -62,6 +62,7 @@ async function editor() {
 
 const save = (dialog: HTMLElement) => within(dialog).getByRole("button", { name: msg("ai-aim-line-save") });
 const box = (dialog: HTMLElement, name: string) => within(dialog).getByRole("checkbox", { name });
+const search = (dialog: HTMLElement) => within(dialog).getByRole("combobox", { name: msg("ai-top-picks-scope-place-search") });
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -135,8 +136,8 @@ describe("TopPicksScopeRow: changing where the checks look", () => {
     const { user, dialog } = await editor();
 
     await user.click(box(dialog, msg("taxonomy-band-senior")));
-    await user.type(within(dialog).getByRole("searchbox", { name: msg("ai-top-picks-scope-place-search") }), "New");
-    await user.click(within(dialog).getByRole("button", { name: msg("taxonomy-place-new-york") }));
+    await user.type(search(dialog), "New");
+    await user.click(screen.getByRole("option", { name: msg("taxonomy-place-new-york") }));
 
     expect(await within(dialog).findByText(msg("ai-top-picks-scope-counts", { count: 7, change: 3, direction: "more" })))
       .toBeInTheDocument();
@@ -296,9 +297,9 @@ describe("TopPicksScopeRow: changing where the checks look", () => {
     await user.click(save(dialog));
 
     const remove = within(dialog).getByRole("button", { name: msg("ai-top-picks-scope-place-remove", { place: msg("taxonomy-place-silicon-valley") }) });
-    const search = within(dialog).getByRole("searchbox", { name: msg("ai-top-picks-scope-place-search") });
-    for (const field of [box(dialog, msg("taxonomy-band-staff")), box(dialog, msg("vocab-track-management")), remove, search]) {
-      expect(field).toBeDisabled();
+    const field = search(dialog);
+    for (const control of [box(dialog, msg("taxonomy-band-staff")), box(dialog, msg("vocab-track-management")), remove, field]) {
+      expect(control).toBeDisabled();
     }
     await user.click(box(dialog, msg("taxonomy-band-staff")));
     expect(box(dialog, msg("taxonomy-band-staff"))).not.toBeChecked();
@@ -308,6 +309,80 @@ describe("TopPicksScopeRow: changing where the checks look", () => {
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(msg("error-picks-scope-refused", { reason: "other" }));
     expect(box(dialog, msg("taxonomy-band-staff"))).toBeEnabled();
     expect(remove).toBeEnabled();
-    expect(search).toBeEnabled();
+    expect(field).toBeEnabled();
+  });
+});
+
+/** Countries a search for "s" finds, in catalog order: two that only hold an
+ *  "s" come first, so the names that begin with it have to be put ahead of
+ *  them, and Sweden is the ninth of those. */
+const MANY_PLACES = [
+  "United States", "Australia", "Seattle", "Singapore", "Spain", "Stockholm",
+  "Switzerland", "Sydney", "Shanghai", "Santiago", "Sweden", "Norway",
+].map((display) => ({ slug: display.toLowerCase().replace(/ /g, "_"), display, kind: "country" as const }));
+
+describe("TopPicksScopeRow: adding a place", () => {
+  beforeEach(() => {
+    const read = picksScopeFixture();
+    mocked.picksScope.mockResolvedValue({ ...read, places: [read.places[0], ...MANY_PLACES] });
+    mocked.changePicksScope.mockResolvedValue(answer(after({ revision: 2 })));
+  });
+
+  const names = () => within(screen.getByRole("listbox", { name: msg("ai-top-picks-card-scope-places") }))
+    .getAllByRole("option").map((option) => option.textContent);
+
+  it("lists every match, names that begin with the words first, and leaves out a place already chosen", async () => {
+    const { user, dialog } = await editor();
+
+    await user.type(search(dialog), "s");
+
+    expect(names()).toEqual([
+      "Seattle", "Singapore", "Spain", "Stockholm", "Switzerland", "Sydney", "Shanghai", "Santiago", "Sweden",
+      "United States", "Australia",
+    ]);
+    expect(names()).not.toContain(msg("taxonomy-place-silicon-valley"));
+  });
+
+  it("reaches the ninth match with the arrows, and Enter adds it and empties the field for the next", async () => {
+    const { user, dialog } = await editor();
+    const field = search(dialog);
+
+    await user.type(field, "s");
+    await user.keyboard("{ArrowDown>8/}");
+    expect(field).toHaveAttribute("aria-activedescendant", screen.getByRole("option", { name: "Sweden" }).id);
+    await user.keyboard("{Enter}");
+
+    expect(within(dialog).getByRole("button", { name: msg("ai-top-picks-scope-place-remove", { place: "Sweden" }) }))
+      .toBeInTheDocument();
+    expect(field).toHaveValue("");
+    expect(field).toHaveFocus();
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    await settle();
+    expect(mocked.changePicksScope).toHaveBeenLastCalledWith({ if_revision: 1, dry_run: true, add_places: ["sweden"] });
+  });
+
+  it("says so in one line when nothing matches", async () => {
+    const { user, dialog } = await editor();
+
+    await user.type(search(dialog), "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz");
+
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
+    expect(screen.getByText(msg("ai-top-picks-scope-place-none"))).toBeInTheDocument();
+  });
+
+  it("puts the matches away on Escape and keeps the window open with the words in it", async () => {
+    const { user, dialog } = await editor();
+    const field = search(dialog);
+
+    await user.type(field, "s");
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: msg("ai-top-picks-card-scope") })).toBeInTheDocument();
+    expect(field).toHaveValue("s");
+    expect(field).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
   });
 });

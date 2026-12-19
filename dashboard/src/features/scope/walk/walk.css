@@ -480,30 +480,28 @@
 }
 /* The far side of the search's row; under it on a narrow card. */
 .walk-worldwide { margin-left: auto; flex: none; }
-.walk-places {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  max-height: 176px;
-  overflow-y: auto;
-  border-top: 1px solid var(--app-border-strong);
+/* A row of the place search's list, drawn in a layer under the field (ui/
+   PickList): the place on the left, where it is on the right. A name too long
+   for the row ends in an ellipsis, and where it is gives way first. */
+.walk-place-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--app-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.walk-places li {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--app-space-3);
-  min-height: 34px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--app-border);
-  font-size: var(--app-type-meta);
-}
-.walk-places .walk-empty { border: 0; padding: 8px 0; }
+.is-unavailable > .walk-place-name { color: inherit; }
 .walk-place-lineage {
-  font-size: var(--app-type-micro);
+  flex: 0 100 auto;
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
   color: var(--app-text-faint);
+  font-size: var(--app-type-meta);
   text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 @media (max-width: 640px) {
   .walk-bases .settings-row-trailing { margin-left: 0; width: 100%; justify-content: space-between; flex-wrap: wrap; }
@@ -816,22 +814,3 @@
 .walk-chooser-list .walk-empty { grid-column: 1 / -1; padding: 8px 0; }
 .walk-funnel-pending { color: var(--app-text-faint); font-size: var(--app-type-micro); }
 
-/* A search result is one rounded row, the whole width a target. */
-.walk-places li { padding: 2px 0; }
-.walk-places .walk-place {
-  width: 100%;
-  justify-content: space-between;
-  gap: var(--app-space-3);
-  min-height: 34px;
-  padding: 0 8px;
-  border-color: transparent;
-  background: transparent;
-  border-radius: var(--app-radius-md);
-  font-weight: inherit;
-  text-align: left;
-}
-.walk-places .walk-place-name { color: var(--app-text); font-size: var(--app-type-meta); }
-.walk-places .walk-place:disabled .walk-place-name { color: var(--app-text-muted); }
-.walk-places .walk-place:hover:not(:disabled),
-.walk-places .walk-place:focus-visible { background: var(--app-surface-hover); border-color: transparent; }
-.walk-places li { border-bottom: 0; }

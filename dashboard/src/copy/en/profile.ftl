@@ -528,14 +528,13 @@ profile-where-step-haven-t-been-scanned-for = { $count ->
 # kind=label wording=as-is
 profile-where-step-replaces-the-places-you-ve = Replaces the places you've added with anywhere
 # kind=label wording=as-is
-profile-where-step-in-choose-to-narrow-to = { $choice ->
-    [yes] already added
-   *[no] in { $display }, choose to narrow to it
-}
+profile-where-step-in-choose-to-narrow-to = in { $display }, choose to narrow to it
 # kind=label wording=as-is
 profile-where-step-add-back = Add back { $name }
 # kind=label
 profile-where-step-excepted-add-it-back = add it back
+# kind=label note="Said on the right of a place already among the bases, in the search's list"
+profile-where-step-added = Added
 # kind=label wording=as-is
 profile-where-step-add = { $choice ->
     [yes] Narrow { $display } to { $name }
@@ -544,10 +543,7 @@ profile-where-step-add = { $choice ->
 # kind=label wording=as-is
 profile-where-step-add-2 = Add { $display }
 # kind=label wording=as-is
-profile-where-step-all-member-countries = { $choice ->
-    [yes] already added
-   *[no] All { $length } member countries
-}
+profile-where-step-all-member-countries = All { $length } member countries
 # kind=label wording=as-is
 profile-where-step-add-another-place = { $choice ->
     [v1] Where are you based?

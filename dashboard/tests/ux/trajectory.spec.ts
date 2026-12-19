@@ -260,7 +260,14 @@ test("an offer is asked one question at a time, kept on this computer, and read 
   const next = () => question.getByRole("button", { name: msg("insights-offer-next") }).click();
   await expect(offer.getByRole("heading", { name: msg("insights-offer-start-title") })).toBeVisible();
 
-  await offer.getByRole("combobox", { name: msg("insights-offer-all-companies") }).selectOption("amazon");
+  // Next waits for a company; one is found by its name and chosen with Enter.
+  await expect(question.getByRole("button", { name: msg("insights-offer-next") })).toBeDisabled();
+  const search = question.getByRole("combobox", { name: msg("insights-offer-company-search") });
+  await search.click();
+  await search.fill("amaz");
+  await expect(question.getByRole("option", { name: "Amazon" })).toHaveAttribute("aria-selected", "true");
+  await search.press("Enter");
+  await expect(question.getByRole("button", { name: msg("insights-offer-company-change") })).toBeVisible();
   await next();
   await question.getByLabel(msg("insights-offer-q-base"), { exact: true }).fill("213579");
   await next();
