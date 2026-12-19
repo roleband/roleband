@@ -17768,6 +17768,50 @@
     "title": "HealthResponse",
     "type": "object"
    },
+   "HeldSource": {
+    "additionalProperties": false,
+    "description": "A provider holding automatic scans back, and how many companies wait\non it: one row per provider, never one per company.",
+    "properties": {
+     "companies": {
+      "title": "Companies",
+      "type": "integer"
+     },
+     "provider": {
+      "title": "Provider",
+      "type": "string"
+     },
+     "reason": {
+      "enum": [
+       "policy_denied",
+       "paused",
+       "backoff"
+      ],
+      "title": "Reason",
+      "type": "string",
+      "x-text": "code"
+     },
+     "until": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Until"
+     }
+    },
+    "required": [
+     "provider",
+     "reason",
+     "until",
+     "companies"
+    ],
+    "title": "HeldSource",
+    "type": "object"
+   },
    "HiringCompany": {
     "additionalProperties": false,
     "description": "One company's open roles, a place set once, and its motion.",
@@ -42475,6 +42519,17 @@
       "title": "Fresh",
       "type": "integer"
      },
+     "held": {
+      "items": {
+       "$ref": "#/components/schemas/HeldSource"
+      },
+      "title": "Held",
+      "type": "array"
+     },
+     "held_all": {
+      "title": "Held All",
+      "type": "boolean"
+     },
      "last_complete_at": {
       "anyOf": [
        {
@@ -42568,6 +42623,8 @@
      "last_complete_at",
      "oldest_scan_at",
      "next_due_at",
+     "held",
+     "held_all",
      "providers"
     ],
     "title": "SchedulerStatus",

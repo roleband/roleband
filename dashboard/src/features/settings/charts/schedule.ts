@@ -293,3 +293,25 @@ export const leadEvent = (
   const lead = leadIndexOf(events, bindings);
   return lead < 0 ? null : events[lead];
 };
+
+/** Scans while every careers site the companies use holds them back: off when
+    none of the sites lets go by itself, else held until the first one does. */
+export type HeldScans = { state: "off" } | { state: "held"; until: string | null };
+
+const HELD_STATUSES: ReadonlySet<ScheduleBinding["status"]> = new Set(["policy_denied", "paused", "cooldown"]);
+
+/** Null while any company automatic work reads can scan. A company read only
+    when the person asks is not one automatic work reads, so it holds nothing
+    up; a company with no schedule yet gets one on the scheduler's next run,
+    so it is not held. The same rule as `/api/status`'s `held_all`. */
+export function heldScans(schedule: SyncSchedule): HeldScans | null {
+  const automatic = schedule.bindings.filter((binding) => !binding.waits_for_user);
+  if (automatic.length === 0 || !automatic.every((binding) => HELD_STATUSES.has(binding.status))) return null;
+  const ends = automatic
+    .filter((binding) => binding.status === "cooldown")
+    .map((binding) => binding.cooldown_until)
+    .filter((at): at is string => at !== null)
+    .sort((a, b) => Date.parse(a) - Date.parse(b));
+  if (!automatic.some((binding) => binding.status === "cooldown")) return { state: "off" };
+  return { state: "held", until: ends[0] ?? null };
+}

@@ -10600,6 +10600,24 @@ export interface components {
             status: "ok";
         };
         /**
+         * HeldSource
+         * @description A provider holding automatic scans back, and how many companies wait
+         *     on it: one row per provider, never one per company.
+         */
+        HeldSource: {
+            /** Companies */
+            companies: number;
+            /** Provider */
+            provider: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "policy_denied" | "paused" | "backoff";
+            /** Until */
+            until: string | null;
+        };
+        /**
          * HiringCompany
          * @description One company's open roles, a place set once, and its motion.
          */
@@ -18221,6 +18239,10 @@ export interface components {
             excluded: components["schemas"]["ExcludedBinding"][];
             /** Fresh */
             fresh: number;
+            /** Held */
+            held: components["schemas"]["HeldSource"][];
+            /** Held All */
+            held_all: boolean;
             /** Last Complete At */
             last_complete_at: string | null;
             /** Next Due At */

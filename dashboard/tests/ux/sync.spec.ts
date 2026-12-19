@@ -76,7 +76,9 @@ test("the Sync button triggers a scrape and shows live progress then the result"
   await page.clock.runFor(3_100);
   await expect(busy).toHaveText(/Scanning/);
   await page.clock.runFor(3_100);
-  await expect(page.getByRole("button", { name: /Scan/ })).toContainText(`+${COMPLETED_NEW} new`);
+  // The sync control's own name, not the top bar status beside it, whose
+  // button is named "Last scan: Scanning…" while the run lasts.
+  await expect(page.getByRole("button", { name: /^Scan/ })).toContainText(`+${COMPLETED_NEW} new`);
 });
 
 test("Radar retries a failed scan update without moving or replacing the visible list", async ({ page }) => {

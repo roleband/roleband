@@ -6,7 +6,7 @@ import type { DialMark } from "./charts/dial";
 import { kindLabel, offHours, planSegments, runSubject } from "./charts/plan";
 import type { PlanSegment } from "./charts/plan";
 import { formatMinute, leadIndexOf } from "./charts/schedule";
-import type { ReconciliationWindow, ScheduleCluster } from "./charts/schedule";
+import type { HeldScans, ReconciliationWindow, ScheduleCluster } from "./charts/schedule";
 import { ChronographDial } from "./ChronographDial";
 import type { DialPlan, HubReadout } from "./ChronographDial";
 import { ChronographInspector } from "./ChronographInspector";
@@ -25,6 +25,11 @@ import {
   settingsScheduleChronographInHoursMinutes,
   settingsScheduleChronographInMinutes,
   settingsScheduleChronographNextDispatch,
+  settingsScheduleChronographHeld,
+  settingsScheduleChronographHeldStatus,
+  settingsScheduleChronographHeldSummary,
+  settingsScheduleChronographHeldSummaryUntil,
+  settingsScheduleChronographHeldUntil,
   settingsScheduleChronographNextScan,
   settingsScheduleChronographOnWake,
   settingsScheduleChronographOnWake2,
@@ -92,6 +97,9 @@ interface Props {
   clusters: ScheduleCluster[];
   window: ReconciliationWindow | null;
   summary: string;
+  /** Every careers site the companies use holds scans back, so nothing on
+      the dial runs until one lets go: the centre says so instead of "due now". */
+  held?: HeldScans | null;
   /** A schedule write is out, from any control on the screen: every mark,
       run and inspector field waits for it. */
   busy: boolean;
@@ -100,7 +108,7 @@ interface Props {
   onPlan: (update: SchedulePlanUpdate) => Promise<void>;
 }
 
-export function ScheduleChronograph({ schedule, clusters, window: cycle, summary, busy, onMove, onPlan }: Props) {
+export function ScheduleChronograph({ schedule, clusters, window: cycle, summary, held = null, busy, onMove, onPlan }: Props) {
   const [inspectedRun, setInspectedRun] = useState<string | null>(null);
   const [inspected, setInspected] = useState<string | null>(null);
 
@@ -225,6 +233,21 @@ export function ScheduleChronograph({ schedule, clusters, window: cycle, summary
         ? settingsScheduleChronographInHoursMinutes({ hours: Math.floor(minutes / 60), minutes: minutes % 60 })
         : settingsScheduleChronographInMinutes({ minutes });
     };
+    // Held outranks every state but a scan already running: while it lasts, no
+    // run on the dial is the next scan, whatever its time says. The time it
+    // gives is when the sites let go, not a next scan: the plan may still wait.
+    if (held && !plan?.upcoming[0]?.running) {
+      const run = plan?.upcoming[0];
+      return {
+        title: settingsScheduleChronographHeld({ state: held.state }),
+        time: null,
+        status: settingsScheduleChronographHeldStatus({ state: held.state }),
+        subject: run && plan ? runSubject(run, plan) : "",
+        relative: held.state === "held" && held.until
+          ? settingsScheduleChronographHeldUntil({ time: formatMinute(minuteOf(held.until)) })
+          : null,
+      };
+    }
     if (plan) {
       const run = plan.upcoming[0];
       // Why nothing planned runs now, said before what runs next.
@@ -267,7 +290,7 @@ export function ScheduleChronograph({ schedule, clusters, window: cycle, summary
         : settingsScheduleChronographHubCompany({ mode: first.mode, company: companyName(first.events[0].company) }),
       relative: relative ?? (cycle ? settingsScheduleChronographProjectedThrough({ time: formatMinute(minuteOf(cycle.end)) }) : null),
     };
-  }, [plan, clusters, cycle, schedule.generated_at]);
+  }, [plan, clusters, cycle, held, schedule.generated_at]);
 
 
   // Every mark opens the same inspector. For a stack that means the combined
@@ -293,7 +316,10 @@ export function ScheduleChronograph({ schedule, clusters, window: cycle, summary
         marks={marks}
         labels={labels}
         cycle={cycle}
-        summary={summary}
+        summary={!held ? summary
+          : held.state === "held" && held.until
+            ? settingsScheduleChronographHeldSummaryUntil({ time: formatMinute(minuteOf(held.until)), summary })
+            : settingsScheduleChronographHeldSummary({ state: held.state, summary })}
         bindings={bindings}
         markMinute={markMinute}
         hub={hub}
