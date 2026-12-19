@@ -288,28 +288,26 @@ export function FacetGroup({
  * chevron sits at the far edge where a facet's leads. Its place, last under a
  * hairline, sets it apart too. It draws no frame: the register draws no boxes.
  *
- * It refuses to hide STATE for the same reason a facet does: if anything
- * inside is on, it opens itself. A count on a closed door tells the reader
- * that something is narrowing their list without telling them what, which is
- * the failure this whole column exists to avoid.
+ * It rests CLOSED like every group, and only its head opens or closes it. What
+ * is on inside stays in sight as the count on that head, the way a closed
+ * facet keeps its count; the reader opens the door to see which.
  */
 export function FilterDrawer({ id, title, count, children }: {
   /** Stable key for the remembered open state; defaults to the title. */
   id?: string;
   title: string;
-  /** Active filters inside. Non-zero forces the drawer open. */
+  /** Active filters inside, worn on the head. */
   count: number;
   children: ReactNode;
 }) {
-  const [opened, setOpened] = useGroupDisclosure(id ?? title, false);
-  const expanded = opened || count > 0;
+  const [expanded, setExpanded] = useGroupDisclosure(id ?? title, false);
   return (
     <div className="filter-group filter-drawer">
       <h3 className="filter-drawer-head">
         <button
           type="button"
           className="filter-drawer-door"
-          onClick={() => setOpened(!opened)}
+          onClick={() => setExpanded(!expanded)}
           aria-expanded={expanded}
           aria-label={count > 0 ? `${title} · ${count}` : undefined}
         >

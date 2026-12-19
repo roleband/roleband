@@ -154,9 +154,8 @@ export function countActiveFilters(filters: Filters, lenses: BoardLenses): numbe
 /* Which filters live behind the situational drawer. The register
  * ranks its groups by how often a reader reaches for them: Company, Location
  * and Level are always on screen; these are the questions asked once and then
- * dropped. The drawer wears this count on its head and opens itself when it is
- * non-zero, because a register may fold options away and may never fold STATE
- * away.
+ * dropped. The drawer wears this count on its head, so a closed door still
+ * says that something behind it is narrowing the list.
  *
  * The comp floor and ceiling are both here: split across the door, one filter
  * would make a reader setting a range meet the same control in two places.

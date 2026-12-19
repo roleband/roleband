@@ -79,9 +79,8 @@ function mount(at = "/top-picks") {
 async function showing() {
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: /^Filters/ }));
-  if (!screen.queryByRole("group", { name: msg("radar-filter-showing") })) {
-    await user.click(screen.getByRole("button", { name: msg("radar-filter-more") }));
-  }
+  // The door rests closed, counted or not; the reader opens it.
+  await user.click(screen.getByRole("button", { name: new RegExp(`^${msg("radar-filter-more")}`) }));
   return { user, group: screen.getByRole("group", { name: msg("radar-filter-showing") }) };
 }
 
@@ -196,10 +195,7 @@ describe("Showing on Top picks", () => {
     expect(within(group).getByRole("button", { name: msg("shared-hidden") })).toHaveAttribute("aria-pressed", "true");
     await user.click(within(group).getByRole("button", { name: msg("shell-nav-top-picks") }));
     await waitFor(() => expect(address).toBe("/top-picks"));
-    // Back on the picks the More filters drawer closes: open it again.
-    if (!screen.queryByRole("group", { name: msg("radar-filter-showing") })) {
-      await user.click(screen.getByRole("button", { name: msg("radar-filter-more") }));
-    }
+    // The door the reader opened stays open on the way back to the picks.
     const again = screen.getByRole("group", { name: msg("radar-filter-showing") });
     await user.click(within(again).getByRole("button", { name: msg("shared-hidden") }));
     await waitFor(() => expect(address).toBe("/top-picks?show=hidden"));

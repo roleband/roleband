@@ -131,21 +131,61 @@ describe("the board filter register", () => {
     expect(update).toHaveBeenCalledWith({ discloses_pay: true, offset: 0 });
   });
 
-  it("opens the door on its own when something inside is narrowing the list", () => {
-    // A register may fold OPTIONS away and may never fold STATE away: a count
-    // on a closed door says something is filtering without saying what.
+  it("rests the door closed while something inside is on, and its head opens and closes it", async () => {
+    // State stays in sight on the door's head: its count, beside the
+    // toolbar's own count and Reset all. What is behind it waits for a click.
+    const user = userEvent.setup();
     renderFilters({ filters: { ...DEFAULT_FILTERS, posted_within_days: 7, domain: ["ai_ml"] } });
     const door = screen.getByRole("button", { name: "More filters · 2" });
+    expect(door).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("group", { name: msg("radar-filter-listed-within") })).toBeNull();
+
+    await user.click(door);
     expect(door).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("group", { name: msg("radar-filter-listed-within") })).toBeInTheDocument();
+
+    await user.click(door);
+    expect(door).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("group", { name: msg("radar-filter-listed-within") })).toBeNull();
+  });
+
+  it("opens and closes the door from the keyboard, Enter and Space alike", async () => {
+    const user = userEvent.setup();
+    renderFilters({ filters: { ...DEFAULT_FILTERS, discloses_pay: true } });
+    const door = screen.getByRole("button", { name: "More filters · 1" });
+    door.focus();
+    await user.keyboard("{Enter}");
+    expect(door).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("checkbox", { name: msg("radar-filter-discloses-pay") })).toBeChecked();
+    await user.keyboard(" ");
+    expect(door).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("checkbox", { name: msg("radar-filter-discloses-pay") })).toBeNull();
+  });
+
+  it("opens the facets inside the door closed, each toggled by its own head", async () => {
+    const user = userEvent.setup();
+    renderFilters({ filters: { ...DEFAULT_FILTERS, domain: ["ai_ml"] } });
+    await user.click(screen.getByRole("button", { name: "More filters · 1" }));
+    for (const name of [msg("radar-field-discipline"), msg("radar-field-career-track"), msg("radar-field-workplace")]) {
+      expect(screen.getByRole("button", { name })).toHaveAttribute("aria-expanded", "false");
+    }
+    const world = screen.getByRole("button", { name: `${msg("radar-field-world")} · 1` });
+    expect(world).toHaveAttribute("aria-expanded", "false");
+    // Closed, a facet still shows its chosen row, and only that.
     expect(screen.getByLabelText("AI & Machine Learning")).toBeChecked();
+
+    const discipline = screen.getByRole("button", { name: msg("radar-field-discipline") });
+    await user.click(discipline);
+    expect(discipline).toHaveAttribute("aria-expanded", "true");
+    await user.click(discipline);
+    expect(discipline).toHaveAttribute("aria-expanded", "false");
   });
 
   it("asks for a typed pay floor once the typing settles, not once per digit", () => {
     vi.useFakeTimers();
     try {
-      // A ceiling already set opens the door the floor sits behind.
       const { update } = renderFilters({ filters: { ...DEFAULT_FILTERS, base_max: 900000 } });
+      fireEvent.click(screen.getByRole("button", { name: "More filters · 1" }));
       const floor = screen.getByLabelText(msg("radar-filter-pay-min-aria"));
       for (const typed of ["2", "25", "250", "2500", "25000", "250000"]) {
         fireEvent.change(floor, { target: { value: typed } });
@@ -161,6 +201,7 @@ describe("the board filter register", () => {
 
   it("titles the pay pair Base, the column it bounds, and spells it out on hover", () => {
     renderFilters({ filters: { ...DEFAULT_FILTERS, base_max: 900000 } });
+    fireEvent.click(screen.getByRole("button", { name: "More filters · 1" }));
     expect(screen.getByText("Base from").closest("abbr")!.querySelector(".ui-abbr-tip")).toHaveTextContent(/^Base salary from$/);
     expect(screen.getByText("Base up to").closest("abbr")!.querySelector(".ui-abbr-tip")).toHaveTextContent(/^Base salary up to$/);
     expect(screen.queryByText(/Est\. TC/)).toBeNull();
@@ -168,6 +209,7 @@ describe("the board filter register", () => {
 
   it("asks for a typed pay ceiling at once on Enter, and clears it when emptied", () => {
     const { update } = renderFilters({ filters: { ...DEFAULT_FILTERS, base_max: 900000 } });
+    fireEvent.click(screen.getByRole("button", { name: "More filters · 1" }));
     const ceiling = screen.getByLabelText(msg("radar-filter-pay-max-aria"));
     fireEvent.change(ceiling, { target: { value: "300000" } });
     fireEvent.keyDown(ceiling, { key: "Enter" });
@@ -261,11 +303,12 @@ describe("the board filter register", () => {
     expect(update).not.toHaveBeenCalled();
   });
 
-  it("opens the drawer on its own when the reader is not on the open board", () => {
-    // The state-never-hides rule, applied to the mode: a closed door reading
-    // "More filters · 1" over a list of closed roles explains nothing.
+  it("names the population on the door's count and shows it once the door is opened", async () => {
+    const user = userEvent.setup();
     renderFilters({ filters: { ...DEFAULT_FILTERS, ...{ status: "closed", dismissed_only: false } } });
-    expect(screen.getByRole("button", { name: "More filters · 1" })).toHaveAttribute("aria-expanded", "true");
+    const door = screen.getByRole("button", { name: "More filters · 1" });
+    expect(door).toHaveAttribute("aria-expanded", "false");
+    await user.click(door);
     expect(within(screen.getByRole("group", { name: "Showing" })).getByRole("button", { name: "Closed" }))
       .toHaveAttribute("aria-pressed", "true");
   });
@@ -425,10 +468,10 @@ describe("the board filter register", () => {
     const { update } = renderFilters({
       filters: { ...DEFAULT_FILTERS, family: ["product_management"] },
     });
+    await openGroup(user, "More filters · 1");
     // The register's non-negotiable, asserted on a facet that still RESTS
-    // collapsed: the chosen row is visible and checked with nothing expanded
-    // by hand, and the unchosen types are not. The door above it opened
-    // itself, which is the same rule one level up.
+    // collapsed: the chosen row is visible and checked with the facet left
+    // shut, and the unchosen types are not.
     expect(screen.getByLabelText("Product Management")).toBeChecked();
     expect(screen.queryByLabelText("Program Management")).toBeNull();
     const group = screen.getByRole("group", { name: "Filter by discipline" });
