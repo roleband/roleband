@@ -40,13 +40,6 @@ def _at(value: Any) -> datetime | None:
     return datetime.fromisoformat(value) if isinstance(value, str) else None
 
 
-def _held_reason(held: list[Mapping[str, Any]]) -> str:
-    """The reason every source is held, told by the one that lets go first: a
-    backoff ends on its own, a pause or a policy deny does not."""
-    reasons = {row["reason"] for row in held}
-    return next(reason for reason in ("backoff", "paused", "policy_denied") if reason in reasons)
-
-
 def project_status(
     facts: Mapping[str, Any], *, now: datetime, model: ModelState, reembed_executing: bool,
 ) -> Presentation:
@@ -86,9 +79,6 @@ def project_status(
     # Rows count as pending only against a target fingerprint; without one there is nothing to apply.
     reference = facts.get("reference", {})
     pending_estimates = reference.get("target_fp") is not None and reference.get("pending_jobs", 0) > 0
-    scheduler = facts.get("scheduler") or {}
-    if hold is None and activity == "idle" and scheduler.get("held_all"):
-        hold = {"kind": "waiting", "reason": "provider_" + _held_reason(scheduler["held"])}
     queued: Literal["scan", "update"] | None = None
     if facts.get("manual_queued"):
         queued = "scan"

@@ -260,18 +260,21 @@ describe("FreshnessBadge", () => {
   });
 
   /* Every careers site the companies use holds scans: the badge says what
-     that does to scans, and its panel names each site once, with a count. */
+     that does to scans, and its panel names each site once, with a count.
+     The engine reports it in the scheduler, not as a launcher hold, so the
+     badge reads it there. */
   const greenhouse = { provider: "greenhouse", reason: "policy_denied" as const, until: null, companies: 2392 };
   const ashby = { provider: "ashby", reason: "policy_denied" as const, until: null, companies: 1983 };
   const openPanel = async (state: string) => {
     const badge = await screen.findByRole("status", { name: msg("shell-freshness-aria", { state }) });
-    fireEvent.click(within(badge).getByRole("button"));
+    // The button is named by the same words, so it keeps a name where a
+    // narrow bar hides its text.
+    fireEvent.click(within(badge).getByRole("button", { name: msg("shell-freshness-aria", { state }) }));
     return { badge, panel: await screen.findByRole("dialog", { name: msg("scan-state-panel") }) };
   };
 
   it("says scans are off when every careers site is switched off, and lists each site once with its count", async () => {
     vi.spyOn(api, "status").mockResolvedValue(status({
-      launcher: launcherFixture({ hold: { kind: "waiting", reason: "provider_policy_denied" } }),
       scheduler: { ...statusFixture.scheduler, held: [ashby, greenhouse], held_all: true },
     }));
     renderBadge();
@@ -293,7 +296,6 @@ describe("FreshnessBadge", () => {
   it("says scans are held when every careers site is slowing down, and when each resumes", async () => {
     const until = "2026-07-12T09:20:00Z";
     vi.spyOn(api, "status").mockResolvedValue(status({
-      launcher: launcherFixture({ hold: { kind: "waiting", reason: "provider_backoff" } }),
       scheduler: {
         ...statusFixture.scheduler,
         held: [{ provider: "smartrecruiters_api", reason: "backoff", until, companies: 12 }],
@@ -309,6 +311,17 @@ describe("FreshnessBadge", () => {
     expect(within(panel).getByRole("listitem")).toHaveTextContent(
       `Smartrecruiters api${msg("scan-state-resumes", { time })}${msg("shared-count-company", { count: 12 })}`,
     );
+  });
+
+  it("lets a launcher hold outrank every site holding scans", async () => {
+    vi.spyOn(api, "status").mockResolvedValue(status({
+      launcher: launcherFixture({ hold: { kind: "attention", reason: "supervisor_stale" } }),
+      scheduler: { ...statusFixture.scheduler, held: [greenhouse], held_all: true },
+    }));
+    renderBadge();
+    const { panel } = await openPanel(msg("launcher-needs-attention"));
+    expect(panel).not.toHaveTextContent(msg("launcher-reason-provider-off"));
+    expect(within(panel).getAllByRole("listitem")).toHaveLength(1);
   });
 
   it("keeps the scan's own words while some sites still scan, and lists the held ones in the panel", async () => {

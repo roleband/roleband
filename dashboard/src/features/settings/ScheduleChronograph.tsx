@@ -27,6 +27,9 @@ import {
   settingsScheduleChronographNextDispatch,
   settingsScheduleChronographHeld,
   settingsScheduleChronographHeldStatus,
+  settingsScheduleChronographHeldSummary,
+  settingsScheduleChronographHeldSummaryUntil,
+  settingsScheduleChronographHeldUntil,
   settingsScheduleChronographNextScan,
   settingsScheduleChronographOnWake,
   settingsScheduleChronographOnWake2,
@@ -230,9 +233,10 @@ export function ScheduleChronograph({ schedule, clusters, window: cycle, summary
         ? settingsScheduleChronographInHoursMinutes({ hours: Math.floor(minutes / 60), minutes: minutes % 60 })
         : settingsScheduleChronographInMinutes({ minutes });
     };
-    // Held outranks every other state: while it lasts, no run on the dial is
-    // the next scan, whatever its time says.
-    if (held) {
+    // Held outranks every state but a scan already running: while it lasts, no
+    // run on the dial is the next scan, whatever its time says. The time it
+    // gives is when the sites let go, not a next scan: the plan may still wait.
+    if (held && !plan?.upcoming[0]?.running) {
       const run = plan?.upcoming[0];
       return {
         title: settingsScheduleChronographHeld({ state: held.state }),
@@ -240,7 +244,7 @@ export function ScheduleChronograph({ schedule, clusters, window: cycle, summary
         status: settingsScheduleChronographHeldStatus({ state: held.state }),
         subject: run && plan ? runSubject(run, plan) : "",
         relative: held.state === "held" && held.until
-          ? settingsScheduleChronographNextScan({ time: formatMinute(minuteOf(held.until)) })
+          ? settingsScheduleChronographHeldUntil({ time: formatMinute(minuteOf(held.until)) })
           : null,
       };
     }
@@ -312,7 +316,10 @@ export function ScheduleChronograph({ schedule, clusters, window: cycle, summary
         marks={marks}
         labels={labels}
         cycle={cycle}
-        summary={summary}
+        summary={!held ? summary
+          : held.state === "held" && held.until
+            ? settingsScheduleChronographHeldSummaryUntil({ time: formatMinute(minuteOf(held.until)), summary })
+            : settingsScheduleChronographHeldSummary({ state: held.state, summary })}
         bindings={bindings}
         markMinute={markMinute}
         hub={hub}

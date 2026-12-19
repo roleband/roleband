@@ -386,6 +386,40 @@ async def test_status_says_every_source_is_held_only_when_no_company_can_scan(ap
 
 
 @pytest.mark.asyncio
+async def test_a_moved_careers_page_still_counts_against_every_source_held(api_client, db_session, spawned):
+    """A company whose careers page moved leaves freshness but is still read on
+    its own cadence. Behind a site that lets it be read, it is proof that not
+    every source holds scans; once its own site holds it too, every one does."""
+    seeded = await seed_ops_contract(db_session, roster="mixed")
+    await _gone(db_session, seeded, "initrode")
+    pressure = await db_session.get(ProviderPressureState, "greenhouse")
+    if pressure is None:
+        pressure = ProviderPressureState(
+            pressure_key="greenhouse", state="ready", last_started_at=None, last_finished_at=None,
+            consecutive_pressure_events=0, last_outcome=None, evidence={},
+        )
+        db_session.add(pressure)
+    pressure.state, pressure.cooldown_until = "backoff", NOW + timedelta(minutes=20)
+    await db_session.commit()
+
+    scheduler = (await _get(api_client, "/api/status"))["scheduler"]
+    assert {"company": "initrode", "provider": "oracle", "reason": "board_missing"} in scheduler["excluded"]
+    assert scheduler["held_all"] is False
+    assert "oracle" not in {row["provider"] for row in scheduler["held"]}
+
+    db_session.add(ProviderPressureState(
+        pressure_key="oracle", state="backoff", cooldown_until=NOW + timedelta(hours=1),
+        last_started_at=None, last_finished_at=None, consecutive_pressure_events=0, last_outcome=None, evidence={},
+    ))
+    await db_session.commit()
+
+    scheduler = (await _get(api_client, "/api/status"))["scheduler"]
+    assert scheduler["held_all"] is True
+    assert {"provider": "oracle", "reason": "backoff", "until": _iso(NOW + timedelta(hours=1)), "companies": 1} \
+        in scheduler["held"]
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("last_reconcile", "read", "age", "stale", "unread", "roster", "followed"),
     [

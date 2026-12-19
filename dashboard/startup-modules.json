@@ -159,7 +159,7 @@
   "src/shell/CompareChip.tsx": {"bytes":542,"exports":["CompareChip"],"shell":["CompareChip"]},
   "src/shell/CompareSaveAlert.tsx": {"bytes":556,"exports":["CompareSaveAlert"],"shell":["CompareSaveAlert"]},
   "src/shell/EngineLockAlert.tsx": {"bytes":975,"exports":["EngineLockAlert"],"shell":["EngineLockAlert"]},
-  "src/shell/FreshnessBadge.tsx": {"bytes":4017,"exports":["FreshnessBadge"],"shell":["FreshnessBadge"]},
+  "src/shell/FreshnessBadge.tsx": {"bytes":4569,"exports":["FreshnessBadge"],"shell":["FreshnessBadge"]},
   "src/shell/launcherStatus.ts": {"bytes":1119,"exports":["launcherHoldText"],"shell":["launcherHoldText"]},
   "src/shell/ModelSwitchChip.tsx": {"bytes":516,"exports":["ModelSwitchChip"],"shell":["ModelSwitchChip"]},
   "src/shell/NavRail.tsx": {"bytes":5941,"exports":["NavRail"],"shell":["NavRail"]},

@@ -17,9 +17,16 @@ import {
 } from "../copy/gen/shell";
 import { useSyncStatus } from "../context/SyncState";
 import { companyName, formatWhen, freshnessLabel } from "../format";
-import { launcherNeedsAttention, launcherWaiting } from "../copy/gen/launcher-status";
+import {
+  launcherNeedsAttention,
+  launcherReasonProvider,
+  launcherReasonProviderOff,
+  launcherWaiting,
+} from "../copy/gen/launcher-status";
+import type { SystemStatus } from "../api";
 import { launcherHoldText } from "./launcherStatus";
 import { Button } from "../ui/Button";
+import { ErrorBoundary } from "../ui/ErrorBoundary";
 
 /* Lazy: the panel opens on demand, so its rows stay out of the startup chunk. */
 const ScanStatePopover = lazy(() =>
@@ -40,6 +47,15 @@ function holdWords(reason: string, kind: "attention" | "waiting"): { text: strin
     : { text: launcherWaiting(), tone: "unknown" };
 }
 
+/** The badge's words when every careers site holds automatic scans back. That
+    is not a launcher hold: Scan now and the last scan stay, so the badge reads
+    it from the scheduler, held while any site only asked to slow down. */
+function sitesWords(held: SystemStatus["scheduler"]["held"]): { text: string; tone: string; line: string } {
+  return held.some((row) => row.reason === "backoff")
+    ? { text: shellFreshnessHeld(), tone: "unknown", line: launcherReasonProvider() }
+    : { text: shellFreshnessOff(), tone: "stale", line: launcherReasonProviderOff() };
+}
+
 export function FreshnessBadge() {
   const { status, statusFailed } = useSyncStatus();
   const [open, setOpen] = useState(false);
@@ -57,7 +73,8 @@ export function FreshnessBadge() {
 
   const freshness = freshnessLabel(status);
   const hold = status?.launcher?.status.hold;
-  const holding = hold ? holdWords(hold.reason, hold.kind) : null;
+  const sites = !hold && status?.scheduler.held_all ? sitesWords(status.scheduler.held) : null;
+  const holding = hold ? holdWords(hold.reason, hold.kind) : sites;
   const text = holding ? holding.text : freshness.text;
   const tone = holding ? holding.tone : freshness.tone;
   // Closure eligibility (`overdue`) does not determine whether a board was
@@ -67,7 +84,7 @@ export function FreshnessBadge() {
   // While the badge shows the wider market, the tooltip says what it is first,
   // then the scan's own words, so they stay one hover away. The accessible
   // name is that whole tooltip: a screen reader hears what a hover shows.
-  const marketShown = !hold && freshness.scan !== undefined;
+  const marketShown = !holding && freshness.scan !== undefined;
   const named = behind.length > BEHIND_NAMED
     ? [...behind.slice(0, BEHIND_NAMED), shellFreshnessMore({ count: behind.length - BEHIND_NAMED })]
     : behind;
@@ -81,7 +98,7 @@ export function FreshnessBadge() {
       })
       : null,
     marketShown ? freshness.scan : null,
-    hold ? launcherHoldText(hold, status?.install) : null,
+    hold ? launcherHoldText(hold, status?.install) : sites ? sites.line : null,
     status?.last_success_at
       ? shellFreshnessOldest({ when: formatWhen(status.last_success_at) })
       : marketShown ? null : shellFreshnessNever(),
@@ -101,13 +118,14 @@ export function FreshnessBadge() {
   // careers sites holding scans listed one row each: a hover alone hides them
   // from a click and a touch.
   return (
-    <span className={`freshness-badge ${tone}`} role="status" aria-label={!status ? shellFreshnessLoadingAria() : marketShown ? title : shellFreshnessAria({ state: (!hold && freshness.age) || text })} title={status ? title : undefined}>
+    <span className={`freshness-badge ${tone}`} role="status" aria-label={!status ? shellFreshnessLoadingAria() : marketShown ? title : shellFreshnessAria({ state: (!holding && freshness.age) || text })} title={status ? title : undefined}>
       {!status ? face : (
         <Button
           variant="ghost"
           size="sm"
           ref={setAnchor}
           className="ui-btn-bar"
+          aria-label={shellFreshnessAria({ state: text })}
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={() => setOpen((current) => !current)}
@@ -115,16 +133,20 @@ export function FreshnessBadge() {
           {face}
         </Button>
       )}
+      {/* A panel that fails to load or draw leaves the badge and its
+          tooltip as they were, rather than taking the shell down with it. */}
       {open && status && (
-        <Suspense fallback={null}>
-          <ScanStatePopover
-            anchor={anchor}
-            heading={text}
-            lines={lines}
-            held={status.scheduler.held ?? []}
-            onClose={() => setOpen(false)}
-          />
-        </Suspense>
+        <ErrorBoundary fallback={() => null}>
+          <Suspense fallback={null}>
+            <ScanStatePopover
+              anchor={anchor}
+              heading={text}
+              lines={lines}
+              held={status.scheduler.held ?? []}
+              onClose={() => setOpen(false)}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )}
     </span>
   );

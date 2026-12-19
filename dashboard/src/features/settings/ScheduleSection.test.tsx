@@ -336,9 +336,37 @@ describe("ScheduleSection", () => {
     render(<ScheduleSection />);
 
     await waitFor(() => expect(centre()).toHaveTextContent(msg("settings-schedule-chronograph-held", { state: "held" })));
-    expect(centre()).toHaveTextContent(msg("settings-schedule-chronograph-next-scan", {
-      time: formatMinute(minuteOf("2026-07-28T15:05:00Z")),
-    }));
+    const time = formatMinute(minuteOf("2026-07-28T15:05:00Z"));
+    // When the sites let go, not a next scan: the plan may still wait past it.
+    expect(centre()).toHaveTextContent(msg("settings-schedule-chronograph-held-until", { time }));
+    expect(centre()).not.toHaveTextContent(msg("settings-schedule-chronograph-next-scan", { time }));
+    // The centre is hidden from a screen reader; the dial's own account says it.
+    expect(document.querySelector("figcaption")?.textContent)
+      .toContain(msg("settings-schedule-chronograph-held-summary-until", { time, summary: "" }).trim());
+  });
+
+  it("tells a screen reader that scans are off, in the dial's own account", async () => {
+    vi.mocked(api.schedule).mockResolvedValue({ ...fixture, bindings: behind("greenhouse", 3, "policy_denied") });
+    render(<ScheduleSection />);
+
+    await screen.findByRole("img", { name: /scan clock/i });
+    await waitFor(() => expect(document.querySelector("figcaption")?.textContent)
+      .toContain(msg("settings-schedule-chronograph-held-summary", { state: "off", summary: "" }).trim()));
+  });
+
+  it("shows a scan already running before saying every site holds scans", async () => {
+    const running = planned({
+      pinned: 0,
+      upcoming: [
+        { at: "2026-07-28T14:10:00Z", kind: "full", seconds: 2460, estimated: true, on_wake: false, running: true, ready_by: false },
+      ],
+    });
+    vi.mocked(api.schedule).mockResolvedValue({ ...running, bindings: behind("greenhouse", 3, "cooldown", "2026-07-28T15:20:00Z") });
+    render(<ScheduleSection />);
+
+    await screen.findByRole("img", { name: /scan clock/i });
+    await waitFor(() => expect(centre()).toHaveTextContent(msg("settings-schedule-chronograph-hub-title", { state: "running" })));
+    expect(centre()).not.toHaveTextContent(msg("settings-schedule-chronograph-held", { state: "held" }));
   });
 
   it("holds nothing while one company can still scan", async () => {

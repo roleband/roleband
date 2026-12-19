@@ -506,30 +506,11 @@ async def scheduler_status(
                 {"company": binding.company_slug, "reason": READ_STALE, "last_read_at": read_at}
             )
 
-    for binding in bindings:
-        state = state_by_binding.get(binding.id)
-        waiting = waits_for_user(
-            binding.company_slug,
-            targets[binding.company_slug],
-            settings=settings,
-            manual_requested=state is not None and state.manual_requested_at is not None,
-        )
-        if waiting is None and binding.id in gone:
-            waiting = BOARD_MISSING
-        if waiting is not None:
-            excluded.append(
-                {
-                    "company": binding.company_slug,
-                    "provider": state.provider_key if state else targets[binding.company_slug]["adapter"],
-                    "reason": waiting,
-                }
-            )
-            continue
-        automatic += 1
-        if state is None:
-            overdue.append({"company": binding.company_slug, "reason": "not_scheduled"})
-            note_read(binding, None)
-            continue
+    def provider_hold(
+        binding: SourceBinding, state: SyncScheduleState
+    ) -> tuple[str, datetime | None, dict | None]:
+        """The binding's provider state, its cooldown, and the hold it puts on
+        the binding, or None when the provider lets it be read."""
         provider = pressure_by_key.get(state.provider_key)
         provider_state = effective_provider_state(
             state.provider_key, provider, settings=settings
@@ -542,6 +523,43 @@ async def scheduler_status(
             cooldown_until=cooldown_until,
             now=now,
         )
+        return provider_state, cooldown_until, blocked
+
+    for binding in bindings:
+        state = state_by_binding.get(binding.id)
+        waiting = waits_for_user(
+            binding.company_slug,
+            targets[binding.company_slug],
+            settings=settings,
+            manual_requested=state is not None and state.manual_requested_at is not None,
+        )
+        missing = waiting is None and binding.id in gone
+        if missing:
+            waiting = BOARD_MISSING
+        if waiting is not None:
+            excluded.append(
+                {
+                    "company": binding.company_slug,
+                    "provider": state.provider_key if state else targets[binding.company_slug]["adapter"],
+                    "reason": waiting,
+                }
+            )
+            # A moved careers page leaves freshness but is still read on its
+            # own cadence, so it is automatic work: held only when its site
+            # holds it, and otherwise proof that not every site holds scans.
+            if missing:
+                automatic += 1
+                if state is not None:
+                    blocked = provider_hold(binding, state)[2]
+                    if blocked is not None:
+                        held.append(blocked)
+            continue
+        automatic += 1
+        if state is None:
+            overdue.append({"company": binding.company_slug, "reason": "not_scheduled"})
+            note_read(binding, None)
+            continue
+        provider_state, cooldown_until, blocked = provider_hold(binding, state)
         if blocked is not None:
             held.append(blocked)
         if state.manual_requested_at is not None:

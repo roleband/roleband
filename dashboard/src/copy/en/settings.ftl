@@ -361,6 +361,15 @@ settings-schedule-chronograph-held-status = { $state ->
     [off] off
    *[held] held
 }
+# kind=label note="Under the dial's centre while every careers site asked to slow down: when they let scans resume, which is not the next scan when the plan also waits"
+settings-schedule-chronograph-held-until = sites resume at { $time }
+# kind=aria note="The dial's account for a screen reader while every careers site holds scans; summary is the dial's usual account"
+settings-schedule-chronograph-held-summary = { $state ->
+    [off] Scans are off: every careers site is switched off. { $summary }
+   *[held] Scans are held: every careers site asked to slow down. { $summary }
+}
+# kind=aria note="As settings-schedule-chronograph-held-summary, with the time the careers sites let scans resume"
+settings-schedule-chronograph-held-summary-until = Scans are held: every careers site asked to slow down, and they resume at { $time }. { $summary }
 # kind=label wording=as-is
 settings-schedule-chronograph-the-next-scan-runs-once = the next scan runs once it is plugged in
 # kind=label wording=as-is

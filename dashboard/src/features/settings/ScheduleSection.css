@@ -449,12 +449,6 @@
 .schedule-clock-queue-head .section-title {
   margin: 0 0 var(--app-space-2);
 }
-/* Every careers site holds scans back: the runs still show when they would
-   fall, dimmed, and the dial's centre says why. */
-.schedule-upcoming-list.held {
-  opacity: .5;
-}
-
 .schedule-upcoming-list {
   border-top: 1px solid var(--app-border);
 }
@@ -499,6 +493,16 @@
   background: var(--app-warning);
   transform: rotate(45deg);
 }
+/* Every careers site holds scans back: the runs still show when they would
+   fall, with no run lit as the next one and their markers faded, and the
+   dial's centre says why. The words keep their contrast. */
+.schedule-upcoming-list.held .schedule-upcoming-row.next {
+  border-color: var(--app-border);
+  background: none;
+}
+.schedule-upcoming-list.held .schedule-upcoming-row.next time { color: var(--app-text); }
+.schedule-upcoming-list.held .schedule-upcoming-row.next strong { color: var(--app-text); }
+.schedule-upcoming-list.held .schedule-upcoming-marker { opacity: .4; }
 .schedule-upcoming-row strong,
 .schedule-upcoming-row small { display: block; }
 .schedule-upcoming-row strong {

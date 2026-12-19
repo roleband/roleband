@@ -74,9 +74,10 @@ only owned processes. Closing setup continues preparation, with no automatic
 browser opening or login registration. Native text is exported from the shared
 Fluent catalog. The backend's status presentation distinguishes actual work,
 queued work, holds, attention, coverage and the last finished scan; pending rows
-never prove execution. When every company's careers site is held back (asked to
-slow down, paused or switched off), that is a hold, and `/api/status.scheduler.held`
-names the sites, one row per site with its company count, never the companies.
+never prove execution. Careers sites holding automatic scans back (asked to slow
+down, paused or switched off) are `/api/status.scheduler.held`, one row per site
+with its company count, never the companies; when they hold every company
+(`held_all`) that is still not a hold, so Scan now and the last scan stay.
 Beside it, `/api/status.launcher.scan` carries the scan
 picture: while a run executes, its heartbeat progress (percent, the companies
 read longest, roles pending and recorded); always, the last finished run's
