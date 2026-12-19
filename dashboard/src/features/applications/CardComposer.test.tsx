@@ -120,6 +120,24 @@ describe("a card's captures", () => {
     await waitFor(() => expect(api.addStep).toHaveBeenCalledExactlyOnceWith(422, { text: "Email the recruiter", due: null }));
   });
 
+  it("names the role it writes on, its own card's and no other", async () => {
+    const user = userEvent.setup();
+    board();
+
+    await user.click(menuOf("Staff PM, Payments"));
+    await user.keyboard("n");
+    const composer = screen.getByRole("dialog", { name: msg("applications-composer-step", { title: "Staff PM, Payments" }) });
+    expect(composer).toHaveTextContent("Staff PM, Payments");
+    expect(composer).not.toHaveTextContent("Product Lead");
+    await user.keyboard("{Escape}");
+
+    await user.click(menuOf("Product Lead"));
+    await user.keyboard("c");
+    const other = screen.getByRole("dialog", { name: msg("applications-composer-comment", { title: "Product Lead" }) });
+    expect(other).toHaveTextContent("Product Lead");
+    expect(other).not.toHaveTextContent("Staff PM, Payments");
+  });
+
   it("N and C choose nothing while no menu is open", async () => {
     const user = userEvent.setup();
     board();

@@ -87,6 +87,13 @@
   padding: 0 var(--app-space-4) var(--app-space-4);
 }
 
+/* A body that is a Tab stop (it scrolls, with nothing focusable inside) is
+   flush with the frame, so its ring is drawn inside the edge. */
+.ui-dialog-body:focus-visible {
+  outline: var(--app-ring-width) solid var(--app-action);
+  outline-offset: calc(-1 * var(--app-ring-offset));
+}
+
 .ui-dialog-foot {
   display: flex;
   flex: none;

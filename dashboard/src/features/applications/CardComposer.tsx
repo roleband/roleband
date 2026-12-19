@@ -11,7 +11,8 @@ import {
   applicationsComposerStep,
   applicationsWsNextAdd,
 } from "../../copy/gen/applications";
-import { Button, Popover } from "../../ui";
+import { companyName } from "../../format";
+import { Button, CompanyIcon, Content, Popover } from "../../ui";
 import "../../design/materials/register-material.css";
 import { COMMENT_MAX, DueChips, SAVE_KEYS_ARIA, SaveKeys, STEP_MAX, useSaveOnKeys, type WordsKind, useWordsWrite } from "./CaptureParts";
 import { GrowField } from "./GrowField";
@@ -19,10 +20,11 @@ import "./quickCapture.css";
 
 /**
  * A next step or a comment written on a role in sight: a board card or a
- * List row, from its menu. Attached to the role, so it names nothing: the
- * field, a due day for a step, and the primary. Cmd or Ctrl and Enter saves
- * and the role reads again in place; Escape closes. A failed write keeps the
- * composer and the words.
+ * List row, from its menu. It opens by the card, and may stand over the
+ * cards around it, so it leads with the role it writes on: its mark and its
+ * title. Then the field, a due day for a step, and the primary. Cmd or Ctrl
+ * and Enter saves and the role reads again in place; Escape closes. A failed
+ * write keeps the composer and the words.
  */
 export function CardComposer({ card, kind, anchor, align = "start", onClose }: {
   card: ApplicationCard;
@@ -83,6 +85,10 @@ export function CardComposer({ card, kind, anchor, align = "start", onClose }: {
     >
       {kind != null && (
         <form className="ledger-form capture-composer-form" onSubmit={(event) => void submit(event)} ref={form} noValidate>
+          <p className="capture-composer-role">
+            <CompanyIcon slug={card.company} display={companyName(card.company)} size={20} />
+            <span className="capture-composer-title"><Content text={card.title} /></span>
+          </p>
           <GrowField
             aria-label={kind === "step" ? applicationsCaptureStep() : applicationsCaptureComment()}
             placeholder={kind === "step" ? applicationsWsNextAdd() : applicationsCommentPlaceholder()}

@@ -1,4 +1,4 @@
-import { ReactNode } from "react";
+import { ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { Overlay } from "./Overlay";
 import "./Dialog.css";
 
@@ -73,9 +73,34 @@ export function DialogHead({ children, className }: { children: ReactNode; class
   return <header className={`ui-dialog-head${className ? ` ${className}` : ""}`}>{children}</header>;
 }
 
-/** The window's body: the one part that scrolls. */
+const FOCUSABLE = /* not copy */ 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** The window's body: the one part that scrolls. While it scrolls and holds
+ *  nothing the keyboard can reach, it is a Tab stop itself, so the arrows
+ *  and Page keys can scroll it; with a control inside, Tab reaches that and
+ *  the body stays out of the order. */
 export function DialogBody({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={`ui-dialog-body${className ? ` ${className}` : ""}`}>{children}</div>;
+  const body = useRef<HTMLDivElement>(null);
+  const [reach, setReach] = useState(false);
+  useLayoutEffect(() => {
+    const at = body.current;
+    if (!at) return;
+    const measure = () => setReach(at.scrollHeight > at.clientHeight && at.querySelector(FOCUSABLE) == null);
+    measure();
+    const resized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    resized?.observe(at);
+    const changed = new MutationObserver(measure);
+    changed.observe(at, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "tabindex", "href"] });
+    return () => {
+      resized?.disconnect();
+      changed.disconnect();
+    };
+  }, []);
+  return (
+    <div ref={body} className={`ui-dialog-body${className ? ` ${className}` : ""}`} tabIndex={reach ? 0 : undefined}>
+      {children}
+    </div>
+  );
 }
 
 /** The window's foot: its actions, pinned under the body. A destructive

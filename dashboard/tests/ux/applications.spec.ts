@@ -312,6 +312,40 @@ test("a card's menu adds a comment and a next step by the card, from the keyboar
   await expect(opener).toBeFocused();
 });
 
+/* A composer may stand over the cards around it, so it opens at its own
+   card's left edge and names the role it writes on: true for a card at the
+   top of a column, and for one at its foot, where it opens above the card. */
+test("a card's composer opens at its own card's edge and names that card's role, at the top of a column and at its foot", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones are not supported");
+  await page.setViewportSize({ width: 1440, height: 720 });
+  const column4 = ["Staff Product Manager, API", "Group Product Manager, Agent Platform", "Principal Designer", "Lead Product Manager, Growth"]
+    .map((title, i) => applicationCardFixture({ job_id: 101 + i * 100, title, company: "openai", next_action: `Step ${i + 1}` }));
+  await installPipeline(page, column4);
+  await page.goto("/pipeline/board");
+  const considering = column(page, "Considering");
+  await expect(considering.locator(".app-tile")).toHaveCount(4);
+
+  for (const title of [column4[0].title, column4[3].title]) {
+    const card = considering.locator(".app-tile").filter({ hasText: title });
+    await card.scrollIntoViewIfNeeded();
+    await menuButton(page, title).focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("n");
+    const composer = page.getByRole("dialog", { name: msg("applications-composer-step", { title }) });
+    await expect(composer).toBeVisible();
+    await expect(composer).toContainText(title);
+    for (const other of column4.filter((one) => one.title !== title)) await expect(composer).not.toContainText(other.title);
+    const [cardBox, composerBox] = [await card.boundingBox(), await composer.boundingBox()];
+    expect(Math.abs(composerBox!.x - cardBox!.x)).toBeLessThanOrEqual(1);
+    // It stands just below its card, or just above it where there is no room below.
+    const below = Math.abs(composerBox!.y - (cardBox!.y + cardBox!.height));
+    const above = Math.abs(composerBox!.y + composerBox!.height - cardBox!.y);
+    expect(Math.min(below, above)).toBeLessThan(40);
+    await page.keyboard.press("Escape");
+    await expect(composer).toBeHidden();
+  }
+});
+
 const posting = (page: Page) => page.locator(".cover.job-detail");
 
 test("a click anywhere on a card opens its posting over the board, and Back names the Board and returns to it", async ({ page, isMobile }) => {

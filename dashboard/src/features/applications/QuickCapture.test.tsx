@@ -263,6 +263,36 @@ describe("QuickCapture: the words", () => {
     await waitFor(() => expect(api.addComment).toHaveBeenCalledExactlyOnceWith(101, "Asked about the team"));
   });
 
+  it("Change opens the list on the role it left, so Enter takes it back", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.applications).mockResolvedValue({ applications: many });
+    show("comment", "/statistics/overview");
+
+    await list();
+    await user.keyboard("{ArrowDown>4/}{Enter}");
+    expect(roleShown()).toContain("Role 5");
+    await user.click(dialog().getByRole("button", { name: msg("applications-capture-change") }));
+
+    await list();
+    expect(highlighted()).toHaveTextContent("Role 5");
+    await user.keyboard("{Enter}");
+    expect(roleShown()).toContain("Role 5");
+  });
+
+  it("Change over a posting opens the list on that posting's role, once the list arrives", async () => {
+    const user = userEvent.setup();
+    show("comment", "/company/openai/job/101");
+
+    await screen.findByLabelText(msg("applications-capture-comment"));
+    await user.click(dialog().getByRole("button", { name: msg("applications-capture-change") }));
+
+    expect(await rows()).toHaveLength(2);
+    expect(highlighted()).toHaveTextContent("Staff PM, API");
+    // Typing hands the highlight back to the first match.
+    await user.type(await find(), "p");
+    expect(highlighted()).toHaveTextContent("Principal PM, Payments");
+  });
+
   it("keeps the window and the words when the write fails", async () => {
     const user = userEvent.setup();
     vi.mocked(api.addStep).mockRejectedValue(new Error("offline"));

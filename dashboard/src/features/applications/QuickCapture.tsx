@@ -142,6 +142,8 @@ export function QuickCapture({ kind, onClose }: { kind: CaptureKind; onClose: ()
   );
   const [picked, setPicked] = useState<Role | null>(null);
   const [choosing, setChoosing] = useState(false);
+  /** The role Change left, so the list opens with it highlighted. */
+  const [left, setLeft] = useState<number | null>(null);
   const role = picked ?? (choosing ? null : opened.data);
   const [query, setQuery] = useState("");
   const [text, setText] = useState("");
@@ -218,6 +220,7 @@ export function QuickCapture({ kind, onClose }: { kind: CaptureKind; onClose: ()
     if (ready && role) void save(role);
   };
   const choose = () => {
+    setLeft(role?.job_id ?? null);
     setListed(true);
     setPicked(null);
     setChoosing(true);
@@ -258,6 +261,7 @@ export function QuickCapture({ kind, onClose }: { kind: CaptureKind; onClose: ()
       <RoleStep
         kind={kind}
         board={board}
+        chosen={left}
         title={title}
         query={query}
         onQuery={(next) => {
@@ -362,10 +366,12 @@ async function unsavedMatches(q: string, signal: AbortSignal): Promise<Role[]> {
  *  pipeline, every one of them listed, the one touched last on top; a role
  *  to save is one of the Radar's open roles that is not saved yet, found by
  *  the Radar's own search. */
-function RoleStep({ kind, board, title, query, onQuery, saving, failure, cancel, onPick }: {
+function RoleStep({ kind, board, chosen, title, query, onQuery, saving, failure, cancel, onPick }: {
   kind: CaptureKind;
   /** The pipeline's roles, the one touched last first; null to save a role. */
   board: AsyncResource<Role[] | null>;
+  /** The role Change left, highlighted until the person moves or types. */
+  chosen: number | null;
   title: string;
   query: string;
   onQuery: (query: string) => void;
@@ -375,7 +381,9 @@ function RoleStep({ kind, board, title, query, onQuery, saving, failure, cancel,
   onPick: (role: Role) => void;
 }) {
   const [asked, setAsked] = useState(query.trim());
-  const [active, setActive] = useState(0);
+  // The highlight follows a role, not a row number, so the role Change left
+  // keeps it once the list arrives; none (or a role not listed) is the first.
+  const [cursor, setCursor] = useState<number | null>(chosen);
   const listId = useId();
   const field = useRef<HTMLInputElement>(null);
 
@@ -398,13 +406,13 @@ function RoleStep({ kind, board, title, query, onQuery, saving, failure, cancel,
   const readFailed = kind === "save" ? radar.error : board.error;
   const waiting = kind === "save" && !asked;
   const items = found ?? [];
-  const at = Math.min(active, Math.max(items.length - 1, 0));
+  const at = Math.max(0, items.findIndex((role) => role.job_id === cursor));
   const list = {
     id: listId,
     items,
     keyOf: (role: Role) => role.job_id,
     active: at,
-    onActive: setActive,
+    onActive: (index: number) => setCursor(items[index]?.job_id ?? null),
     onPick: (role: Role) => {
       if (!saving) onPick(role);
     },
@@ -421,7 +429,7 @@ function RoleStep({ kind, board, title, query, onQuery, saving, failure, cancel,
           value={query}
           onChange={(next) => {
             onQuery(next);
-            setActive(0);
+            setCursor(null);
           }}
           autoComplete="off"
           {...pickListField(list)}

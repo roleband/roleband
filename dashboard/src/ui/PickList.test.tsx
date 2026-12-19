@@ -44,6 +44,18 @@ describe("PickList", () => {
     expect(onPick).toHaveBeenCalledExactlyOnceWith("Cy");
   });
 
+  it("the field names the list only while the list is drawn", () => {
+    const { rerender } = render(<Harness names={["Ada"]} onPick={vi.fn()} />);
+    const field = screen.getByRole("combobox", { name: "Find" });
+    expect(field).toHaveAttribute("aria-controls", "names");
+    expect(field).toHaveAttribute("aria-expanded", "true");
+
+    rerender(<Harness names={[]} onPick={vi.fn()} />);
+    expect(document.getElementById("names")).toBeNull();
+    expect(field).not.toHaveAttribute("aria-controls");
+    expect(field).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("with no rows, Enter in the field chooses nothing and submits nothing", async () => {
     const user = userEvent.setup();
     const onPick = vi.fn();

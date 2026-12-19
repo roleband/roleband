@@ -48,6 +48,8 @@ export function PickList<T>({ id, label, items, keyOf, active, onActive, onPick,
     list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest" });
   }, [activeKey]);
 
+  // No rows, no list: a listbox needs an option, and the field then names none.
+  if (items.length === 0) return null;
   return (
     <div ref={list} id={id} className="ui-picklist" role="listbox" aria-label={label}>
       {items.map((item, index) => {
@@ -82,8 +84,9 @@ export function pickListField<T>({ id, items, keyOf, active, onActive, onPick }:
   const at = items[active];
   return {
     role: "combobox" as const,
-    "aria-expanded": true,
-    "aria-controls": id,
+    // With no option the list is not drawn, so the field names none.
+    "aria-expanded": items.length > 0,
+    "aria-controls": items.length > 0 ? id : undefined,
     "aria-autocomplete": "list" as const,
     "aria-activedescendant": at != null ? pickOptionId(id, keyOf(at)) : undefined,
     onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {

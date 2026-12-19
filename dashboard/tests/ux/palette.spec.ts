@@ -146,7 +146,7 @@ test("a next step is captured from another tab, and the tab stays", async ({ pag
 
 /** Twelve roles on the pipeline, the newest touched first, and among them one
  *  whose title is a single unbroken word far wider than the window. */
-const LONG_TITLE = "Principal".repeat(14);
+const LONG_TITLE = "Principal".repeat(24);
 const manyRoles = Array.from({ length: 12 }, (_, i) => applicationCardFixture({
   job_id: 500 + i,
   pursuit_id: 50 + i,
@@ -223,6 +223,29 @@ test("quick capture lists every role inside its frame, and its second step keeps
   await words.fill("x".repeat(400));
   const overflow = await words.evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
+  expect(await frameOf(capture)).toEqual(before);
+
+  // Beside Change, the long title takes two lines before it ends, inside the frame.
+  await capture.getByRole("button", { name: msg("applications-capture-change") }).click();
+  await options.nth(1).click();
+  const title = capture.locator(".capture-role .capture-face-title");
+  const lines = await title.evaluate((el) => {
+    // Heights at the same width with the clamp set by hand: one line, and none.
+    const at = (clamp: string) => {
+      el.style.cssText = `-webkit-line-clamp:${clamp};line-clamp:${clamp}`;
+      const height = el.getBoundingClientRect().height;
+      el.style.cssText = "";
+      return height;
+    };
+    const [shown, one, whole] = [el.getBoundingClientRect().height, at("1"), at("none")];
+    return { lines: shown / one, clipped: whole > shown + 1 };
+  });
+  // Two lines: twice the height of one, and the rest cut.
+  expect(lines.lines).toBeGreaterThan(1.8);
+  expect(lines.lines).toBeLessThan(2.2);
+  expect(lines.clipped).toBe(true);
+  const [frameBox, titleBox] = [await capture.boundingBox(), await title.boundingBox()];
+  expect(titleBox!.x + titleBox!.width).toBeLessThanOrEqual(frameBox!.x + frameBox!.width);
   expect(await frameOf(capture)).toEqual(before);
 });
 

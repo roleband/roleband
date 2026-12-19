@@ -90,6 +90,17 @@
   flex: none;
 }
 
+/* Beside Change the title has room for two lines before it ends in an
+   ellipsis; a long title the list showed whole stays readable here. */
+.capture-role .capture-face-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 /* The words grow with their text; the body scrolls, the field never resizes
    by hand. A long unspaced word breaks inside the field. */
 .ledger-form textarea.capture-words {
@@ -147,6 +158,26 @@
 .ledger-form.capture-composer-form {
   gap: var(--app-space-3);
   padding: var(--app-space-3);
+}
+
+/* The role the composer writes on, first in it: the composer may stand over
+   other cards, so it says whose words these are. One line; a long title ends
+   in an ellipsis. */
+.ledger-form > .capture-composer-role {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+  min-width: 0;
+  margin: 0;
+  color: var(--app-text);
+  font-weight: var(--app-weight-name);
+}
+
+.capture-composer-title {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Too narrow for the label and four chips on one line: the label takes its
