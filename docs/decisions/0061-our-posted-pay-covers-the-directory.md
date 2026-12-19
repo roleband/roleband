@@ -2,7 +2,7 @@
 
 ## Context
 
-Our dataset's base for a company, family and band comes from filings, posted
+Our dataset's base for a company, family and level comes from filings, posted
 ranges or collected aggregates (`enrich/level_pay.level_bases`). The named
 companies (`company_discovery.named_companies`: the built-ins, the catalog and
 the discovery list) carry ladders, filings and facts. The directory
@@ -10,14 +10,13 @@ the discovery list) carry ladders, filings and facts. The directory
 by name. Its slugs are stable and never collide with a named one, and its
 companies read the generic ladder.
 
-The posted-range table (`posted_pay.csv`) keeps every stored posting that states
-an annual US base, with its title context. Its build reads only named companies,
-so a directory company's stated ranges never reach our dataset, and a role there
-without a stated range of its own gets no estimate, though other postings at the
-same company and level state one. Most of the roles our estimate places but
-cannot price with their own family's figure are at directory companies.
-`pay_bands.csv` already holds directory companies' ranges where their bands are
-mapped.
+The posted-range table (`posted_pay.csv`) keeps stored postings that state an
+annual US base, with their title context, for the companies its build is given.
+A role whose posting states no range of its own reads our dataset's base, and
+other postings at the same company and level often state one. Most of the roles
+our estimate places but cannot price with their own family's figure are at
+directory companies. `pay_bands.csv` holds directory companies' ranges where
+their levels are mapped.
 
 ## Decision
 
@@ -41,7 +40,7 @@ mapped.
   build of `posted_pay.csv`, which leaves them out. Its rows price only roles
   already stored under its slug.
 - The table and `level_base.csv` grow with the directory's stated ranges, and the
-  data change moves the estimate fingerprint, so every job is re-estimated once
+  data change moves the estimate fingerprint, so every role is re-estimated once
   ([pay.md](../pay.md#re-estimating)).
 - `backend/tests/test_directory_posted_pay.py` holds these rules: the covered
   set, the build from stored postings, a directory title that states no single
