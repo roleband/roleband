@@ -404,10 +404,20 @@ insights-offer-progress = Question { $n } of { $total }
 insights-offer-q-company = Which company made the offer?
 # kind=sentence
 insights-offer-q-company-hint = Its usual stock and bonus rules fill in for you.
-# kind=label note="The company list's first entry, before a company is chosen"
-insights-offer-pick-company = Choose a company
-# kind=aria
+# kind=label note="The search over the companies, on the offer's first question; also its placeholder"
+insights-offer-company-search = Search companies
+# kind=aria note="Names the list of companies under the search"
+insights-offer-companies = Companies
+# kind=heading note="Heads the companies with open roles on the person's Radar, first in the list before anything is typed"
+insights-offer-on-radar = With roles on your Radar
+# kind=heading note="Heads every company the offer knows, A to Z, after those with roles on the Radar"
 insights-offer-all-companies = All companies
+# kind=label note="On the right of Another company, the row kept under the list of companies"
+insights-offer-not-listed = not on this list
+# kind=empty note="In place of the companies when none matches what was typed"
+insights-offer-company-none = No company by that name.
+# kind=button note="Beside the chosen company: back to the list of companies"
+insights-offer-company-change = Change
 # kind=heading
 insights-offer-q-base = What's the base salary?
 # kind=sentence

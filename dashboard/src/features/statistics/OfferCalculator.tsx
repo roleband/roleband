@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { forwardRef, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { Link } from "react-router-dom";
 import type { OfferDraft, OfferTerms, OfferTermsCompany } from "../../api";
 import { calendarDay, compare, list, money, number, numberInput, parseNumber } from "../../copy/format";
@@ -6,10 +6,12 @@ import { companyName, fmtComp } from "../../format";
 import { Abbr } from "../../ui/Abbr";
 import { Badge } from "../../ui/Badge";
 import { Button } from "../../ui/Button";
+import { CompanyIcon } from "../../ui/CompanyIcon";
 import { FilterChip } from "../../ui/FilterChip";
 import { Msg } from "../../ui/Msg";
+import { PickList, pickListField, pickMatches } from "../../ui/PickList";
+import { SearchField } from "../../ui/SearchField";
 import { Segmented } from "../../ui/Segmented";
-import { Select } from "../../ui/Select";
 import {
   insightsOfferAllCompanies,
   insightsOfferAnotherCompany,
@@ -30,6 +32,10 @@ import {
   insightsOfferChipValuation,
   insightsOfferChipVesting,
   insightsOfferClear,
+  insightsOfferCompanies,
+  insightsOfferCompanyChange,
+  insightsOfferCompanyNone,
+  insightsOfferCompanySearch,
   insightsOfferContinue,
   insightsOfferDone,
   insightsOfferDontKnow,
@@ -50,11 +56,12 @@ import {
   insightsOfferNeed,
   insightsOfferNext,
   insightsOfferNoStock,
+  insightsOfferNotListed,
+  insightsOfferOnRadar,
   insightsOfferOwnPrice,
   insightsOfferPercentOfGrant,
   insightsOfferPerShare,
   insightsOfferPerYear,
-  insightsOfferPickCompany,
   insightsOfferPriceNeedsKey,
   insightsOfferPriceNoClose,
   insightsOfferPriceSettings,
@@ -149,7 +156,7 @@ import { STOCK_PRICES_PATH } from "../../routing/landing";
 
 const SLIDER_MIN = -75;
 const SLIDER_MAX = 200;
-/** Companies offered as one press on the first question. */
+/** Companies with roles on the Radar that lead the company list. */
 const SUGGESTED = 4;
 /** The company picker's value before a company is chosen. */
 const UNPICKED = "-";
@@ -265,6 +272,11 @@ export const OfferCalculator = forwardRef<HTMLHeadingElement, OfferCalculatorPro
   // Focus follows the person's own steps, never the first paint.
   const moved = useRef(false);
   const questionRef = useRef<HTMLHeadingElement>(null);
+  // The company question opens on its search, and a company chosen from the
+  // list hands the keyboard on to the primary.
+  const searchRef = useRef<HTMLInputElement>(null);
+  const submitRef = useRef<HTMLButtonElement>(null);
+  const chose = useRef(false);
 
   const answered = offer?.answered ?? [];
   const startsFromTypical = !!offer?.started_from;
@@ -276,8 +288,17 @@ export const OfferCalculator = forwardRef<HTMLHeadingElement, OfferCalculatorPro
   const question: OfferStep | null = asking ?? (stage === "start" ? "company" : null);
 
   useEffect(() => {
-    if (moved.current) questionRef.current?.focus({ preventScroll: false });
+    if (moved.current) (searchRef.current ?? questionRef.current)?.focus({ preventScroll: false });
   }, [question]);
+
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (!chose.current) return;
+    chose.current = false;
+    // A company not on the list is asked whether it is listed, next.
+    if (picked === ANOTHER_COMPANY) formRef.current?.querySelector<HTMLElement>('.ui-seg [aria-pressed="true"]')?.focus();
+    else if (picked !== UNPICKED) submitRef.current?.focus();
+  }, [picked]);
 
   // A cleared offer starts again at the first question.
   const cleared = offer === null;
@@ -444,7 +465,7 @@ export const OfferCalculator = forwardRef<HTMLHeadingElement, OfferCalculatorPro
       )}
       {!startView && <h3 id={headingId} ref={headingRef} tabIndex={-1} className="sr-only">{insightsOfferFinishedTitle(titleArgs(inputs.company))}</h3>}
       <div className="traj-offer-ask">
-        <form className="traj-offer-question" onSubmit={submit} noValidate data-testid="traj-offer-question" data-step={step}>
+        <form ref={formRef} className="traj-offer-question" onSubmit={submit} noValidate data-testid="traj-offer-question" data-step={step}>
           {mode === "walk" && index >= 0 && !startView && (
             <>
               <Dots steps={steps} lit={index + 1} />
@@ -462,8 +483,10 @@ export const OfferCalculator = forwardRef<HTMLHeadingElement, OfferCalculatorPro
             picked={picked}
             onPick={(value) => {
               setNeed(false);
+              chose.current = true;
               setPicked(value);
             }}
+            searchRef={searchRef}
             edit={edit}
             open={open}
             setOpen={setOpen}
@@ -492,7 +515,14 @@ export const OfferCalculator = forwardRef<HTMLHeadingElement, OfferCalculatorPro
               </Button>
             )}
             {showsNext(step, company, open) && (
-              <Button variant="primary" type="submit">{mode === "edit" ? insightsOfferDone() : insightsOfferNext()}</Button>
+              <Button
+                ref={submitRef}
+                variant="primary"
+                type="submit"
+                disabled={step === "company" && picked === UNPICKED}
+              >
+                {mode === "edit" ? insightsOfferDone() : insightsOfferNext()}
+              </Button>
             )}
             {mode === "walk" && offer && (
               <Button variant="link" onClick={() => ask(null, "walk")}>{insightsOfferLater()}</Button>
@@ -569,6 +599,8 @@ interface QuestionProps {
   suggested: readonly string[];
   picked: string;
   onPick: (company: string) => void;
+  /** The company search, focused when the person opens the question. */
+  searchRef: RefObject<HTMLInputElement | null>;
   edit: (patch: Partial<OfferInputs>) => void;
   open: boolean;
   setOpen: (open: boolean) => void;
@@ -719,27 +751,74 @@ function stockKind(d: OfferInputs, company: OfferTermsCompany | null): StockKind
   return d.vehicle === "options" ? "options" : "rsu";
 }
 
-function CompanyAnswer({ terms, suggested, picked, onPick, draft, edit }: QuestionProps) {
-  const known = new Set((terms?.companies ?? []).map((c) => c.company));
-  const quick = suggested.filter((c) => known.has(c)).slice(0, SUGGESTED);
-  const options = [
-    { value: UNPICKED, label: insightsOfferPickCompany() },
-    ...(terms?.companies ?? [])
-      .map((c) => ({ value: c.company, label: companyName(c.company) }))
-      .sort((a, b) => compare(a.label, b.label)),
-    { value: ANOTHER_COMPANY, label: insightsOfferAnotherCompany() },
-  ];
+/** A row of the company list: a company in one of its groups, or none for
+ *  a company not on the list. */
+interface CompanyRow {
+  key: string;
+  terms: OfferTermsCompany | null;
+  group: string | null;
+}
+
+const ANOTHER_ROW: CompanyRow = { key: "another", terms: null, group: null };
+
+/** A company as the question shows it: its mark, its name, and its ticker
+ *  when it is listed. */
+function CompanyFace({ company }: { company: OfferTermsCompany }) {
+  const name = companyName(company.company);
   return (
     <>
-      {quick.length > 0 && (
-        <div className="traj-offer-row">
-          {quick.map((c) => (
-            <Choice key={c} pressed={picked === c} onClick={() => onPick(c)}>{companyName(c)}</Choice>
-          ))}
+      <CompanyIcon slug={company.company} display={name} size={24} />
+      <span className="traj-offer-company-name">{name}</span>
+      {company.ticker && <span className="traj-offer-ticker">{company.ticker}</span>}
+    </>
+  );
+}
+
+/** The first question: which company. A search over the companies whose
+ *  rules are known, the list standing in the step as quick capture's does;
+ *  with nothing typed, those with roles on the Radar lead, then every one A to
+ *  Z. "Another company" stays in sight under the list. Once chosen, the
+ *  company is one object with Change beside it. */
+function CompanyAnswer({ terms, suggested, picked, onPick, draft, edit, searchRef }: QuestionProps) {
+  const [query, setQuery] = useState("");
+  // The company Change left, highlighted until the person moves or types.
+  const [left, setLeft] = useState<string | null>(null);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const listId = useId();
+  const companies = useMemo(
+    () => [...(terms?.companies ?? [])].sort((a, b) => compare(companyName(a.company), companyName(b.company))),
+    [terms],
+  );
+  const chosen = companies.find((c) => c.company === picked) ?? null;
+  // Change hands the keyboard to the search it brings back.
+  const changed = useRef(false);
+  useEffect(() => {
+    if (picked !== UNPICKED || !changed.current) return;
+    changed.current = false;
+    searchRef.current?.focus();
+  }, [picked, searchRef]);
+
+  if (picked !== UNPICKED) {
+    return (
+      <>
+        <div className={`traj-offer-company${chosen ? "" : " is-another"}`}>
+          {chosen
+            ? <CompanyFace company={chosen} />
+            : <span className="traj-offer-company-name">{insightsOfferAnotherCompany()}</span>}
+          <Button
+            variant="link"
+            className="traj-offer-company-change"
+            onClick={() => {
+              changed.current = true;
+              setLeft(picked);
+              setCursor(null);
+              setQuery("");
+              onPick(UNPICKED);
+            }}
+          >
+            {insightsOfferCompanyChange()}
+          </Button>
         </div>
-      )}
-      <div className="traj-offer-row">
-        <Select label={insightsOfferAllCompanies()} value={picked} options={options} onChange={onPick} />
         {picked === ANOTHER_COMPANY && (
           <Segmented
             label={insightsOfferListedLabel()}
@@ -751,8 +830,64 @@ function CompanyAnswer({ terms, suggested, picked, onPick, draft, edit }: Questi
             ]}
           />
         )}
-      </div>
-    </>
+      </>
+    );
+  }
+
+  const typed = query.trim() !== "";
+  const byName = new Map(companies.map((c) => [c.company, c]));
+  const items: CompanyRow[] = typed
+    ? pickMatches(companies, query, (c) => companyName(c.company)).map((c) => ({ key: c.company, terms: c, group: null }))
+    : [
+      ...suggested.filter((c) => byName.has(c)).slice(0, SUGGESTED)
+        .map((c) => ({ key: `radar:${c}`, terms: byName.get(c)!, group: insightsOfferOnRadar() })),
+      ...companies.map((c) => ({ key: c.company, terms: c, group: insightsOfferAllCompanies() })),
+    ];
+  const rows = [...items, ANOTHER_ROW];
+  const at = cursor != null
+    ? rows.findIndex((row) => row.key === cursor)
+    : rows.findIndex((row) => left != null && (row.terms?.company ?? ANOTHER_COMPANY) === left);
+  const list = {
+    id: listId,
+    items,
+    pinned: ANOTHER_ROW,
+    keyOf: (row: CompanyRow) => row.key,
+    active: Math.max(0, at),
+    onActive: (index: number) => setCursor(rows[index]?.key ?? null),
+    onPick: (row: CompanyRow) => onPick(row.terms?.company ?? ANOTHER_COMPANY),
+  };
+  return (
+    <div className="traj-offer-pick">
+      <SearchField
+        ref={searchRef}
+        label={insightsOfferCompanySearch()}
+        placeholder={insightsOfferCompanySearch()}
+        value={query}
+        onChange={(next) => {
+          setQuery(next);
+          setCursor(null);
+          setLeft(null);
+        }}
+        autoComplete="off"
+        {...pickListField(list)}
+      />
+      <PickList
+        {...list}
+        label={insightsOfferCompanies()}
+        groupOf={(row) => row.group}
+        nameOf={(row) => (row.terms ? companyName(row.terms.company) : insightsOfferAnotherCompany())}
+        empty={insightsOfferCompanyNone()}
+      >
+        {(row) => row.terms
+          ? <CompanyFace company={row.terms} />
+          : (
+            <>
+              <span className="traj-offer-company-name">{insightsOfferAnotherCompany()}</span>
+              <span className="traj-offer-ticker">{insightsOfferNotListed()}</span>
+            </>
+          )}
+      </PickList>
+    </div>
   );
 }
 
