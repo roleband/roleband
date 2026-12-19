@@ -253,8 +253,8 @@ applications-interview-delete-confirm = Delete this interview?
 ## An application's rounds, in order, each with its own preparation
 # kind=label note="A round with no day yet, where its day and time would stand: the form's summary line, the round in the Workspace, its card"
 applications-round-no-date = No day yet
-# kind=label note="Before a round's name in the Workspace: its place among the role's rounds, 1 for the first"
-applications-round-place = Round { $place }
+# kind=button note="Under a role's interviews in the Workspace, opens and folds the rounds that are over, the newest first; $count is how many"
+applications-ws-interviews-past = { $count } past
 # kind=aria note="Names the checklist under one round to come. $label is the round's name"
 applications-round-prep = Preparation for { $label }
 # kind=aria note="One item of a round's checklist, a toggle that is pressed once the item is prepared. $item is the item's words"

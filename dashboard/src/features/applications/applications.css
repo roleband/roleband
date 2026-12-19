@@ -1875,7 +1875,7 @@
   opacity: 0;
 }
 
-:is(.app-ws-step, .app-ws-round, .app-comment, .app-upnext-item):is(:hover, :focus-within) .app-row-tool.ui-btn {
+:is(.app-ws-step, .app-ws-round, .app-ws-past-round, .app-comment, .app-upnext-item):is(:hover, :focus-within) .app-row-tool.ui-btn {
   opacity: 1;
 }
 
@@ -2319,6 +2319,7 @@
 /* A list that closes up holds a layer over itself for the copies of the
    rows that leave it; the copies take no room and no pointer. */
 .app-ws-steps,
+.app-ws-interviews,
 .app-upnext-list,
 .app-feed {
   position: relative;
@@ -2519,7 +2520,21 @@
   border-top: 1px solid var(--app-border);
 }
 
-/* Interviews: each round's name opens it; its day and format beside. */
+/* Interviews: what is to come, then the add line and the finished rounds
+   folded under it, as close together as Next steps' own lines. */
+.app-ws-interviews {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+  min-width: 0;
+}
+
+.app-ws-rounds-foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+}
+
 .app-ws-rounds {
   display: flex;
   flex-direction: column;
@@ -2529,15 +2544,58 @@
   list-style: none;
 }
 
+/* The next round, and one that asks how it went: its name on a line of its
+   own with its tools at the end, then its day, time and format, with the
+   call link at that line's end. A long name wraps before the tools. */
 .app-ws-round-head {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--app-space-1) var(--app-space-3);
+  gap: var(--app-space-1);
+  min-height: var(--app-control-sm);
 }
 
 .app-ws-round-name {
+  flex: 1;
+  min-width: 0;
   font-weight: var(--app-weight-name);
+  overflow-wrap: anywhere;
+}
+
+.app-ws-round-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--app-space-3);
+}
+
+.app-ws-round-line > .app-ws-round-when {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The fact the person looks for first is read at full strength. */
+.app-ws-round[data-next] .app-ws-round-when {
+  color: var(--app-text);
+}
+
+/* A later round is one line: its name, its tools, its day at the end. */
+.app-ws-round[data-later] {
+  display: flex;
+  align-items: baseline;
+  gap: var(--app-space-1);
+}
+
+.app-ws-round[data-later] .app-ws-round-name {
+  font-weight: var(--app-weight-body);
+}
+
+.app-ws-round[data-later] > .app-row-tool {
+  align-self: center;
+  margin-block: calc((1lh - var(--app-control-sm)) / 2);
+}
+
+.app-ws-round[data-later] > .app-ws-round-when {
+  padding-inline-start: var(--app-space-2);
+  white-space: nowrap;
 }
 
 /* Changes to the rounds that wait for the person, over the rounds: what each
@@ -2601,8 +2659,7 @@
   color: var(--app-text-faint);
 }
 
-.app-ws-round-when,
-.app-ws-round-outcome {
+.app-ws-round-when {
   color: var(--app-text-muted);
   font-size: var(--app-type-meta);
 }
@@ -2611,6 +2668,7 @@
   margin: var(--app-space-1) 0 0;
   color: var(--app-text-muted);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* A coming round with nothing written: the outline its notes start from,
@@ -2620,11 +2678,94 @@
   font-size: var(--app-type-meta);
 }
 
-/* A round's place in the sequence, before its name: as quiet as its day. */
-.app-ws-round-place {
-  color: var(--app-text-faint);
+/* The finished rounds, opened: a history whose rows are the mark in the
+   ticks' column, the moment, then the name with its notes under it. The
+   moments share one column as wide as the widest and never wrap; the name
+   and notes wrap in the last column. Each row is a subgrid row of the list,
+   so every row's columns line up. */
+.app-ws-past {
+  display: grid;
+  grid-template-columns: var(--app-control-sm) max-content minmax(0, 1fr);
+  column-gap: var(--app-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Opened, the history stands as close under the fold's line as its rows
+   stand to one another. */
+.app-ws-done:has(> .app-ws-past) {
+  gap: var(--app-space-1);
+}
+
+.app-ws-past-round {
+  position: relative;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+  padding-block: var(--app-space-1);
   font-size: var(--app-type-meta);
+}
+
+.app-ws-past-mark {
+  display: inline-flex;
+  align-self: start;
+  justify-content: center;
+  padding-top: 2px;
+  color: var(--app-text-faint);
+}
+
+.app-ws-past-round[data-outcome="passed"] .app-ws-past-mark {
+  color: var(--app-chosen-mark);
+}
+
+.app-ws-past-round[data-outcome="not_passed"] .app-ws-past-mark {
+  color: var(--app-danger);
+}
+
+/* A hairline joins each mark to the next one's, and stops at the last. */
+.app-ws-past-round:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--app-space-1) + 2px + 16px + 4px);
+  bottom: -3px;
+  left: calc(var(--app-control-sm) / 2 - 0.5px);
+  width: 1px;
+  background: var(--app-border-strong);
+}
+
+.app-ws-past-when {
+  padding-inline-end: var(--app-space-1);
+  color: var(--app-text-muted);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.app-ws-past-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--app-space-3);
+  min-width: 0;
+}
+
+.app-ws-past-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.app-ws-past-head > .app-row-tool {
+  align-self: center;
+  margin-block: calc((1lh - var(--app-control-sm)) / 2);
+}
+
+.app-ws-past-notes {
+  grid-column: 3;
+  margin: 0;
+  color: var(--app-text-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* A round to come's checklist: each item a tick, as a next step is. */
