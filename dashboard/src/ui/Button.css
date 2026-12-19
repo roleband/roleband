@@ -219,6 +219,14 @@
   color: var(--app-text);
 }
 
+/* The bare bar rank: a bar-rank ghost with no fill at rest either, for a row
+   of figures that are each a shortcut, such as the counts under This week's
+   span, so the row reads as its figures and not as a row of boxes. The
+   pointer, the press and the chosen paint stay the bar rank's. */
+.ui-btn-ghost.ui-btn-bar.ui-btn-bare:not([aria-pressed="true"]):not([aria-expanded="true"]):not(:active) {
+  background: transparent;
+}
+
 /* The tick: a small ring the person ticks to finish something, such as a
    next step. The button keeps the icon rank's size for the pointer and the
    ring is drawn inside it, so a list of steps reads as its words. Empty at
