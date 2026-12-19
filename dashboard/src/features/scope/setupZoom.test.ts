@@ -163,8 +163,9 @@ describe("window units under the setup zoom", () => {
 
 /* A box placed from `getBoundingClientRect` and the window's size lands off
    by the factor under the zoom. These place one; none may be reachable from a
-   setup screen until it converts by the zoom and is tested at it. */
-const PLACED = ["ui/Popover.tsx", "patterns/companies/CompanyChip.tsx", "patterns/FilterSurface.tsx"];
+   setup screen until it converts by the zoom and is tested at it, as
+   `ui/Popover` does (the place search's layer in setupMagnification.ts). */
+const PLACED = ["patterns/companies/CompanyChip.tsx", "patterns/FilterSurface.tsx"];
 const SETUP_SCREENS = ["features/scope/Welcome.tsx", "features/scope/walk/Walk.tsx", "features/companies/SetupCompanies.tsx"];
 
 function resolveModule(from: string, spec: string): string | null {

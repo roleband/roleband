@@ -72,5 +72,5 @@ export { dragSurface } from "./dragSurface";
 export { Msg } from "./Msg";
 export { ExternalLink } from "./ExternalLink";
 export { Content, Diagnostic } from "./Content";
-export { PickList, pickListField, pickOptionId } from "./PickList";
-export type { PickListProps } from "./PickList";
+export { PickLayer, PickList, pickListField, pickMatches, pickOptionId } from "./PickList";
+export type { PickLayerProps, PickListProps } from "./PickList";

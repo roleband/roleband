@@ -544,7 +544,7 @@ screen happens to show them.
 | Text the person copies to use elsewhere: a sentence for their assistant, a command | `CopyField` |
 | A file the person keeps, drawn as a page that opens it; an empty page that takes one, chosen or dropped | `FilePage` (a state mark, a download corner on hover), `FileDrop` (named by the words on it, with what a press does as its description; keeps the keyboard while a file is on its way; a file let go beside it is refused, not opened in the window) |
 | Pick one of a few modes | `Segmented` |
-| Pick from a list | `Select` (native) or `FilterSelect` (searchable facet picker); one record from many in a window, `PickList` with `pickListField` on its search |
+| Pick from a list | `Select` (native) or `FilterSelect` (searchable facet picker); one record from many, `PickList` with `pickListField` on its search, standing in the step or in a `PickLayer` under its field |
 | Time of day | `TimeField`: typed, or picked from a list of half hours, each with an optional note |
 | A dropdown of actions or choices | `Menu` with `MenuGroup`, `MenuItem`, `MenuCheck`, `MenuRadio`; it pads and sizes itself, so a caller never styles the popover around it. A menu of one row is that row: it fills the glass to its edge and takes its corner, with its focus ring inside |
 | Toggle a filter | `FilterChip` |
@@ -1106,7 +1106,23 @@ Until then the others keep their own `width` and markup.
   the arrows move it and Enter or a click chooses. The field above it is the
   combobox (`pickListField`), which keeps the keyboard; the rows are not tab
   stops, and Enter in the field with no row does nothing. Never a stack of
-  buttons inside a form.
+  buttons inside a form, and never a cap on the matches: every one can be
+  reached. Names that begin with what was typed come first, then names that
+  hold it (`pickMatches`).
+  - **Two forms.** In the step, the list stands under its field at a fixed
+    height where the window gives it room (quick capture, the offer's
+    company). In a layer, `PickLayer` opens it under its field, as wide as
+    the field, over what is below, so the page or the window keeps its size
+    and place while the person types; it shows six whole rows, then scrolls
+    with its scrollbar in sight (Profile > Location, the Top picks places).
+    The first Escape, or a press outside, closes the layer and leaves the
+    window open; the arrows bring it back.
+  - **Rows that cannot be chosen** stay in the list, dimmed, with the reason
+    on the right ("Added"); the arrows pass over them and Enter or a click
+    never chooses one. A **group heading** names the rows under it and is not
+    a row. A **pinned row** stays under the scrolling list, in sight when
+    nothing matches, and is the arrows' last stop ("Another company").
+  - Nothing matching is one plain line in place of the rows.
 
 ### Keys
 
