@@ -67,7 +67,7 @@ import {
   type ListRow,
   type ListSort,
 } from "./listRows";
-import { PipelineToolbar } from "./PipelineToolbar";
+import { PipelineToolbar, quickFilterMenu } from "./PipelineToolbar";
 import { cardNoticeKind } from "./postingNotice";
 import { CardComposer } from "./CardComposer";
 import type { WordsKind } from "./CaptureParts";
@@ -447,7 +447,7 @@ export function ListView({ board, now }: {
       <PipelineToolbar
         filter={filter}
         onFilter={setFilter}
-        quickCounts={counts}
+        {...quickFilterMenu(counts)}
         columns={{
           all: layout.order.filter((column) => column !== ALWAYS_SHOWN).map((column) => ({ id: column, name: HEAD[column].name() })),
           hidden: layout.hidden,

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { msg } from "../../test/msg";
-import { PipelineToolbar } from "./PipelineToolbar";
+import { PipelineToolbar, quickFilterMenu } from "./PipelineToolbar";
 import type { BoardFilter } from "./filters";
 
 vi.mock("../../context/MissionState", () => ({
@@ -20,7 +20,7 @@ function HeldView() {
   return (
     <PipelineToolbar
       filter={filter}
-      quickCounts={[]}
+      {...quickFilterMenu([])}
       onFilter={(next) => {
         answers.push(() => setFilter((was) => ({ ...was, ...next })));
       }}
@@ -67,7 +67,7 @@ describe("the pipeline's search", () => {
       return (
         <>
           <button type="button" onClick={() => setFilter(NONE)}>elsewhere</button>
-          <PipelineToolbar filter={filter} quickCounts={[]} onFilter={(next) => setFilter((was) => ({ ...was, ...next }))} />
+          <PipelineToolbar filter={filter} {...quickFilterMenu([])} onFilter={(next) => setFilter((was) => ({ ...was, ...next }))} />
         </>
       );
     }
@@ -77,3 +77,27 @@ describe("the pipeline's search", () => {
     expect(search()).toHaveValue("");
   });
 });
+
+describe("the Filters menu", () => {
+  it("lists each group under its heading, leaves out a group with nothing in it, and names a chip as its kind", async () => {
+    render(
+      <PipelineToolbar<string, string>
+        filter={{ query: "", mode: "only", quick: ["b"] }}
+        onFilter={() => {}}
+        groups={[
+          { label: "First", items: [{ id: "a", count: 2 }, { id: "b", count: 0 }] },
+          { label: "Empty", items: [] },
+          { label: "Second", items: [{ id: "c", count: 5 }] },
+        ]}
+        nameOf={(id: string) => `kind ${id}`}
+      />,
+    );
+    expect(screen.getByRole("button", { name: msg("applications-filter-remove", { filter: "kind b" }) })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: msg("shared-filters-count", { count: 1 }) }));
+    const groups = screen.getAllByRole("group").map((g) => g.getAttribute("aria-label"));
+    expect(groups).toEqual(["First", "Second", msg("applications-filter-while")]);
+    expect(screen.getByRole("checkbox", { name: "kind b" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "kind c" })).not.toBeChecked();
+  });
+});
+

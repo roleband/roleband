@@ -31,7 +31,7 @@ import {
 } from "../../copy/gen/applications";
 import { Button, FilterChip, Icon, Kbd, Menu, MenuCheck, MenuGroup, MenuItem, MenuRadio, SearchField } from "../../ui";
 import { useFocusAfter } from "./focusAfter";
-import { isFiltering, type BoardFilter, type FilterMode, type QuickCount, type QuickFilter } from "./filters";
+import { isFiltering, type FilterMode, type QuickCount, type QuickFilter, type ViewFilter } from "./filters";
 import { PipelineRowContext } from "./pipelineRow";
 
 const QUICK_LABEL: Record<QuickFilter, () => string> = {
@@ -55,12 +55,28 @@ export interface ColumnChoice<C extends string> {
   count?: number;
 }
 
-export interface PipelineToolbarProps<C extends string = string> {
-  filter: BoardFilter;
-  onFilter: (next: Partial<BoardFilter>) => void;
-  /** The quick filters the view offers, each with how many applications it
-   *  would match on its own. The menu lists these and no others. */
-  quickCounts: readonly QuickCount[];
+/** One group of the Filters menu: a heading and the kinds under it, each
+ *  with how many it would match on its own. */
+export interface FilterMenuGroup<K extends string> {
+  label: string;
+  items: readonly { id: K; count: number }[];
+}
+
+/** The Filters menu of a view that filters by the quick filters: one group. */
+export function quickFilterMenu(counts: readonly QuickCount[]): Pick<PipelineToolbarProps<string, QuickFilter>, "groups" | "nameOf"> {
+  return {
+    groups: [{ label: applicationsFilterQuick(), items: counts.map(({ quick, count }) => ({ id: quick, count })) }],
+    nameOf: (quick) => QUICK_LABEL[quick](),
+  };
+}
+
+export interface PipelineToolbarProps<C extends string = string, K extends string = QuickFilter> {
+  filter: ViewFilter<K>;
+  onFilter: (next: Partial<ViewFilter<K>>) => void;
+  /** The kinds the view offers, in groups. The menu lists these and no others. */
+  groups: readonly FilterMenuGroup<K>[];
+  /** A kind's name, for its menu row and its chip. */
+  nameOf: (id: K) => string;
   /** The view's columns, for the Columns menu. Up next has none. */
   columns?: {
     all: readonly ColumnChoice<C>[];
@@ -86,14 +102,16 @@ export interface PipelineToolbarProps<C extends string = string> {
  * tools hold what narrows the view and nothing else. Each view draws its
  * own, over its own filter, into the Pipeline's one row beside the views.
  */
-export function PipelineToolbar<C extends string>({ filter, onFilter, quickCounts, columns, toolbarRef }: PipelineToolbarProps<C>) {
+export function PipelineToolbar<C extends string, K extends string = QuickFilter>({
+  filter, onFilter, groups, nameOf, columns, toolbarRef,
+}: PipelineToolbarProps<C, K>) {
   const { screenSearchRef } = useMissionActions();
   const [filterButton, setFilterButton] = useState<HTMLButtonElement | null>(null);
   const [columnsButton, setColumnsButton] = useState<HTMLButtonElement | null>(null);
   const [open, setOpen] = useState<"filter" | "columns" | null>(null);
   const focusAfter = useFocusAfter();
   const filtering = isFiltering(filter);
-  const toggleQuick = (quick: QuickFilter) =>
+  const toggleQuick = (quick: K) =>
     onFilter({ quick: filter.quick.includes(quick) ? filter.quick.filter((q) => q !== quick) : [...filter.quick, quick] });
   const highlight = filter.mode === "highlight";
   const place = useContext(PipelineRowContext);
@@ -160,7 +178,7 @@ export function PipelineToolbar<C extends string>({ filter, onFilter, quickCount
           key={quick}
           selected
           className="app-filter-chip"
-          aria-label={applicationsFilterRemove({ filter: QUICK_LABEL[quick]() })}
+          aria-label={applicationsFilterRemove({ filter: nameOf(quick) })}
           onClick={(event) => {
             // The chip leaves with its filter: the chip beside it takes
             // focus, or the Filters button when it was the last.
@@ -171,7 +189,7 @@ export function PipelineToolbar<C extends string>({ filter, onFilter, quickCount
             toggleQuick(quick);
           }}
         >
-          {QUICK_LABEL[quick]()}
+          {nameOf(quick)}
           <Icon name="close" size={12} />
         </FilterChip>
       ))}
@@ -211,18 +229,20 @@ export function PipelineToolbar<C extends string>({ filter, onFilter, quickCount
       </div>
 
       <Menu isOpen={open === "filter"} onClose={() => setOpen(null)} anchor={filterButton} label={applicationsFilterMenu()}>
-        <MenuGroup label={applicationsFilterQuick()}>
-          {quickCounts.map(({ quick, count }) => (
-            <MenuCheck
-              key={quick}
-              checked={filter.quick.includes(quick)}
-              onChange={() => toggleQuick(quick)}
-              count={number(count)}
-            >
-              {QUICK_LABEL[quick]()}
-            </MenuCheck>
-          ))}
-        </MenuGroup>
+        {groups.filter((group) => group.items.length > 0).map((group) => (
+          <MenuGroup key={group.label} label={group.label}>
+            {group.items.map(({ id, count }) => (
+              <MenuCheck
+                key={id}
+                checked={filter.quick.includes(id)}
+                onChange={() => toggleQuick(id)}
+                count={number(count)}
+              >
+                {nameOf(id)}
+              </MenuCheck>
+            ))}
+          </MenuGroup>
+        ))}
         <MenuGroup label={applicationsFilterWhile()}>
           {MODES.map(([mode, label, hint]) => (
             <MenuRadio

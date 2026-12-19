@@ -174,7 +174,7 @@ const CLASS_WORD = /^[a-zA-Z][\w-]*$/;
 
 /** The primitive's OWN vocabulary: `ui-btn` together with one of `ui/Button`'s
  *  variants or sizes. The modifier classes (`ui-btn-strong`, `ui-btn-quiet`,
- *  `ui-btn-bar`, `ui-btn-tile`, `ui-btn-tick`, `ui-btn-square`) are recipes of
+ *  `ui-btn-bar`, `ui-btn-bare`, `ui-btn-tile`, `ui-btn-tick`, `ui-btn-square`) are recipes of
  *  their own, worn on top of a variant and painted by their own sheets in
  *  `ui/`, so they are not this and a screen may name them. */
 const BUTTON_RANK = /^ui-btn-(?:primary|ghost|icon|link|danger|sm|md|lg)$/;

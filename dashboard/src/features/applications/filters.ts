@@ -38,11 +38,16 @@ export const VIEW_FILTERS: Record<PipelineView, readonly QuickFilter[]> = {
 /** What a card that does not match does: leaves the board, or stays faded. */
 export type FilterMode = "only" | "highlight";
 
-export interface BoardFilter {
-  quick: readonly QuickFilter[];
+/** A view's filter: the kinds that are on, the search, and the way it shows
+ *  what does not match. Most views filter by the quick filters; This week by
+ *  the stages moved into and the kinds of work due. */
+export interface ViewFilter<K extends string = QuickFilter> {
+  quick: readonly K[];
   query: string;
   mode: FilterMode;
 }
+
+export type BoardFilter = ViewFilter<QuickFilter>;
 
 /** Calendar days ahead that still count as this week. */
 const WEEK_DAYS = 7;
@@ -75,12 +80,12 @@ const fold = (text: string) => text.toLocaleLowerCase().normalize("NFKD").replac
 
 /** The search reads the company's name and the role's title, whatever the
  *  case or accents. */
-export function matchesSearch(card: ApplicationCard, query: string): boolean {
+export function matchesSearch(role: Pick<ApplicationCard, "company" | "title">, query: string): boolean {
   const wanted = fold(query.trim());
-  return !wanted || fold(`${companyName(card.company)} ${card.title}`).includes(wanted);
+  return !wanted || fold(`${companyName(role.company)} ${role.title}`).includes(wanted);
 }
 
-export function isFiltering(filter: BoardFilter): boolean {
+export function isFiltering(filter: ViewFilter<string>): boolean {
   return filter.quick.length > 0 || filter.query.trim() !== "";
 }
 
@@ -101,13 +106,14 @@ export function quickCounts(cards: readonly ApplicationCard[], now: Date, offere
   return offered.map((quick) => ({ quick, count: cards.filter((card) => matchesQuick(card, quick, now)).length }));
 }
 
-const isQuick = (value: string): value is QuickFilter => (QUICK_FILTERS as readonly string[]).includes(value);
-
-/** The filter an address holds: `?q=` the search, `?only=` the quick filters,
- *  `?show=highlight` the mode. Anything it does not know is ignored, and so is
- *  a quick filter the view does not offer. */
-export function readFilter(params: URLSearchParams, offered: readonly QuickFilter[] = QUICK_FILTERS): BoardFilter {
-  const named = (params.get("only") ?? "").split(",").filter(isQuick);
+/** The filter an address holds: `?q=` the search, `?only=` the kinds that
+ *  are on, `?show=highlight` the mode. Anything it does not know is ignored,
+ *  and so is a kind the view does not offer. The kinds keep the offered order. */
+export function readFilter<K extends string = QuickFilter>(
+  params: URLSearchParams,
+  offered: readonly K[] = QUICK_FILTERS as readonly string[] as readonly K[],
+): ViewFilter<K> {
+  const named = (params.get("only") ?? "").split(",");
   return {
     quick: offered.filter((quick) => named.includes(quick)),
     query: params.get("q") ?? "",
@@ -115,12 +121,17 @@ export function readFilter(params: URLSearchParams, offered: readonly QuickFilte
   };
 }
 
-/** The address for a filter, keeping every other parameter. */
-export function writeFilter(params: URLSearchParams, filter: BoardFilter): URLSearchParams {
+/** The address for a filter, keeping every other parameter. The kinds are
+ *  written in the offered order, so one choice has one address. */
+export function writeFilter<K extends string = QuickFilter>(
+  params: URLSearchParams,
+  filter: ViewFilter<K>,
+  offered: readonly K[] = QUICK_FILTERS as readonly string[] as readonly K[],
+): URLSearchParams {
   const next = new URLSearchParams(params);
   const set = (key: string, value: string) => (value ? next.set(key, value) : next.delete(key));
   set("q", filter.query);
-  set("only", QUICK_FILTERS.filter((quick) => filter.quick.includes(quick)).join(","));
+  set("only", offered.filter((quick) => filter.quick.includes(quick)).join(","));
   set("show", filter.mode === "highlight" ? "highlight" : "");
   return next;
 }
