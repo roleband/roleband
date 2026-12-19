@@ -1026,7 +1026,7 @@ test("companies that cannot search a place share one note", async ({ page, isMob
   await page.locator(".stage-cell").filter({ hasText: "Staff" }).click();
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Where are you based?").fill("swed");
-  await page.getByRole("option", { name: "Add Sweden" }).click();
+  await page.getByRole("option", { name: /^Sweden\b/ }).click();
 
   const note = page.getByRole("note").filter({ hasText: "can't be searched for" });
   await expect(note).toHaveCount(1);
