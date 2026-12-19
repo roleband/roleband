@@ -3,7 +3,7 @@
     .venv/bin/python -m scripts.build_posted_pay --as-of YYYY-MM-DD
     .venv/bin/python -m scripts.build_posted_pay --as-of YYYY-MM-DD --check
 
-Named companies only. The table keeps title context, not a classified band.
+Named and directory companies (`posted_pay_companies`). The table keeps title context, not a classified band.
 Read-only against the database; writes only atlas/posted_pay.csv.
 """
 
@@ -15,7 +15,7 @@ import json
 from pathlib import Path
 
 from scripts.data import OUT_HELP, build_target
-from tracker.company_discovery import named_companies
+from tracker.company_discovery import posted_pay_companies
 from tracker.levels.atlas import POSTED_PAY, posted_pay_text
 from tracker.pay_store.posted_pay import build
 from tracker.platform.util import parse_datetime
@@ -32,9 +32,7 @@ async def _postings() -> list[dict]:
             Job.disclosed_currency, Job.disclosed_pay_basis, Job.disclosed_pay_period,
             Job.first_posted_at, Job.posted_at, Job.first_seen)
     async with session_scope() as session:
-        rows = (await session.execute(select(*cols).where(
-            Job.company.in_(named_companies()), Job.disclosed_base_min.is_not(None),
-        ))).all()
+        rows = (await session.execute(select(*cols).where(Job.disclosed_base_min.is_not(None)))).all()
     return [dict(r._mapping) for r in rows]
 
 
@@ -67,7 +65,7 @@ def main(argv: list[str] | None = None) -> int:
     from datetime import date
 
     date.fromisoformat(args.as_of)
-    built = build([*evidence_rows(args.evidence), *asyncio.run(_postings())], named_companies(), args.as_of)
+    built = build([*evidence_rows(args.evidence), *asyncio.run(_postings())], posted_pay_companies(), args.as_of)
     text = posted_pay_text(built.rows)
     print(f"cells {len(built.rows):,}; postings {sum(r['n'] for r in built.rows):,}; "
           f"companies {len({r['company'] for r in built.rows})}")

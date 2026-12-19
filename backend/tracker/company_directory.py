@@ -22,6 +22,13 @@ says rather than presenting a guess as a fact.
 every `COMPANY_DISCOVERY`, `CATALOG` and built-in slug and every board we
 already collect, so a directory row is never a second copy of one of those;
 `tests/test_company_directory.py` holds the file to that.
+
+**A slug stays with its board.** A rebuild gives a board the slug an earlier
+build gave it, unless a recommended or already collected company now uses that
+slug. No slug an earlier build gave one board is ever given to another board, a
+retired board's included (the file's `retired` list): followed companies and our
+posted pay are keyed by slug across releases
+(`scripts.discover_board_tokens.build_directory`).
 """
 
 from __future__ import annotations

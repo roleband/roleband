@@ -151,7 +151,11 @@ one kind of evidence, never mixed:
    filed title goes through the same `classify_family` and `read_level` a
    posting does, at use time.
 2. **posted**: ranges the company posts at a known rung or band
-   (`pay_grades.csv`, `pay_bands.csv`, `posted_pay.csv`).
+   (`pay_grades.csv`, `pay_bands.csv`, `posted_pay.csv`). `posted_pay.csv`
+   keeps the stated ranges of directory companies as well as named ones
+   (`company_discovery.posted_pay_companies`,
+   [0061](decisions/0061-our-posted-pay-covers-the-directory.md)); a directory
+   title prices a level only where it states one the generic ladder reads.
 3. **estimated**: collected aggregate points (`estimated_pay.csv`), placed on a
    rung by the atlas alone (`enrich/estimated_pay.py`).
 

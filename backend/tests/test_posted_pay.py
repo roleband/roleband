@@ -104,7 +104,7 @@ def test_printed_level_survives_but_a_director_overriding_it_does_not_price_it()
 
 
 @pytest.mark.parametrize("change, reason", [
-    ({"company": "not-named"}, "company not named"),
+    ({"company": "not-covered"}, "company not covered"),
     ({"location_groups": ["uk"]}, "not exclusively US locations"),
     ({"location_groups": ["united_states", "canada"]}, "not exclusively US locations"),
     ({"location_groups": []}, "not exclusively US locations"),

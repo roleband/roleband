@@ -38,7 +38,7 @@ def build(postings: Iterable[Mapping], companies: frozenset[str] | set[str], as_
             continue
         seen.add(identity)
         if row["company"] not in companies:
-            dropped["company not named"] += 1
+            dropped["company not covered"] += 1
             continue
         if pay_country(row.get("location_groups")) != "US":
             dropped["not exclusively US locations"] += 1
