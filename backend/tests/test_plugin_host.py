@@ -277,6 +277,12 @@ async def test_the_microsoft_store_copy_starts_no_plugin_however_it_was_installe
         await _run(db_session, row, web)
     assert web.requests == []
     assert (await db_session.execute(select(PluginRun))).scalars().all() == [], "nothing is recorded: nothing started"
+    # Started by hand from the bundle's own Python, without the packaged entry point's environment.
+    monkeypatch.setattr(paths, "STORE", False)
+    monkeypatch.setattr(paths, "STORE_BUNDLE", True)
+    with pytest.raises(NotRunnable, match="the Microsoft Store copy runs no plugins"):
+        await _run(db_session, row, web)
+    assert web.requests == []
 
 
 async def test_a_manifest_the_core_no_longer_accepts_ends_an_error_run_saying_why(db_session, tmp_path):

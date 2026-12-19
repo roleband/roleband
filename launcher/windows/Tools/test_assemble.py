@@ -7,8 +7,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from assemble import ROOT, bundle_identity, clean_revision, missing_files, other_copy
+import assemble
+from assemble import ROOT, bundle_identity, clean_revision, missing_files, other_copy, plugin_wheels
 from identity import FEED, PACKAGE_NAME, PUBLISHER, REHEARSAL_FEED
 from store import FIELDS
 from test_store import PARTNER_CENTER
@@ -173,6 +175,40 @@ class BundleIdentityTests(unittest.TestCase):
         self.write(feed=REHEARSAL_FEED)
         with self.assertRaisesRegex(ValueError, "updates from roleband/roleband"):
             other_copy(self.root, "store")
+
+
+class PluginWheelsTests(unittest.TestCase):
+    """pip stands in for `run`, which writes each wheel where it is told: what is checked is what the bundle keeps."""
+
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.resources = Path(self.directory.name) / "Resources"
+        self.resources.mkdir()
+        self.installed = []
+
+    def tearDown(self):
+        self.directory.cleanup()
+
+    def pip(self, *arguments, **_):
+        if "wheel" in arguments:
+            folder = Path(arguments[arguments.index("--wheel-dir") + 1])
+            (folder / f"{Path(arguments[-1]).parent.name}-1.0-py3-none-any.whl").write_bytes(b"")
+        elif "install" in arguments:
+            self.installed.append(sorted(Path(item).name for item in arguments if str(item).endswith(".whl")))
+
+    def test_the_store_copy_keeps_no_plugin_wheels_but_its_runtime_has_both(self):
+        with mock.patch.object(assemble, "run", self.pip):
+            plugin_wheels(sys.executable, self.resources, "store")
+        self.assertFalse((self.resources / "plugin-wheels").exists())
+        self.assertEqual([["robots-1.0-py3-none-any.whl", "sdk-1.0-py3-none-any.whl"]], self.installed)
+
+    def test_a_release_and_a_trial_keep_both_wheels_for_plugin_environments(self):
+        for channel in ("release", "trial"):
+            with self.subTest(channel=channel), mock.patch.object(assemble, "run", self.pip):
+                plugin_wheels(sys.executable, self.resources, channel)
+                self.assertEqual(["robots-1.0-py3-none-any.whl", "sdk-1.0-py3-none-any.whl"],
+                                 sorted(path.name for path in (self.resources / "plugin-wheels").iterdir()))
+                shutil.rmtree(self.resources / "plugin-wheels")
 
 
 class MissingFilesTests(unittest.TestCase):

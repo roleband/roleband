@@ -3846,7 +3846,7 @@ export interface paths {
          * Plugin Robots
          * @description Each declared site's robots rules for RoleBand, read now, and the user's
          *     current choice: what the approval and Review show before the user
-         *     allows the plugin past them.
+         *     allows the plugin past them. Fetched from the plugin's own sites, so never in a build that runs no plugins.
          */
         get: operations["plugin_robots_api_plugins__plugin_id__robots_get"];
         /**

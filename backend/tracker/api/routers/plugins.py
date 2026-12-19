@@ -121,8 +121,8 @@ async def approve(session: SessionDep, plugin_id: str, payload: PluginApprove) -
 async def plugin_robots(session: SessionDep, plugin_id: str) -> dict:
     """Each declared site's robots rules for RoleBand, read now, and the user's
     current choice: what the approval and Review show before the user
-    allows the plugin past them."""
-    view = await status.plugin_robots(session, plugin_id)
+    allows the plugin past them. Fetched from the plugin's own sites, so never in a build that runs no plugins."""
+    view = await status.plugin_robots(session, plugin_id) if runs_plugins() else None
     if view is None:
         raise api_error(404, ErrorCode.PLUGIN_NOT_FOUND, f"no plugin {plugin_id!r} is installed", plugin=plugin_id)
     return view

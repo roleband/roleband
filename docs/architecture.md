@@ -277,6 +277,9 @@ package's own folder (`EngineConfiguration.StoreState`), which Windows deletes w
 package. Its package, publisher and both display names come from
 `launcher/windows/store-identity.json`, which holds Partner Center's values once they are
 copied in; `--store-test` builds it under a test identity instead, to try on one machine.
+It runs no plugins: its bundle keeps no `plugin-wheels`, its engine starts no plugin job
+(`paths.runs_plugins`), and Settings shows no plugins card
+([decision 0049](decisions/0049-the-store-copy-is-its-own-app.md)).
 A release or Store build names the other channel's package and publisher in `build.json`
 (`other_copy`) when both are known, and Settings says when Windows has that copy installed;
 the Store copy starts from its own default browser port, 8120 (`store_preferred` in
@@ -399,8 +402,7 @@ defaults, and packaged settings load no `.env`. `Contents/Resources` holds
 `engine` (code, Alembic files, constraints and `release.json`, whose version
 running processes read instead of git), `dashboard` (the built site and its
 CSP), the changelog and `plugin-wheels` (the SDK and robots-matcher wheels that
-plugin environments install, so nothing writes into the app; the Microsoft Store copy runs no
-plugins and carries none, [decision 0049](decisions/0049-the-store-copy-is-its-own-app.md)). The app runs from
+plugin environments install, so nothing writes into the app). The app runs from
 a read-only tree; the build supplies this layout and validates the version and
 wheels.
 

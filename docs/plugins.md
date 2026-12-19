@@ -7,11 +7,13 @@
 > Settings > Plugins shows **Coming soon** in place of the plugin list unless
 > `ROLEBAND_PLUGINS=true` is set (in `backend/.env`); `GET /api/plugins` then
 > lists none and `GET /api/plugins/<id>` answers 404. More plugins and the
-> install command show either way, and `scripts.plugin` works either way.
+> install command show either way, and `scripts.plugin` works either way, except
+> in the Microsoft Store copy below.
 >
-> The Microsoft Store copy runs no plugins: it ships no plugin wheels, starts no
-> plugin job, answers `offered: false` with no plugins, and Settings shows no
-> plugins card ([decision 0049](decisions/0049-the-store-copy-is-its-own-app.md)).
+> The Microsoft Store copy runs no plugins: it ships no plugin wheels, its engine
+> refuses every plugin run whoever starts it, it answers `offered: false` with no
+> plugins, and Settings shows no plugins card
+> ([decision 0049](decisions/0049-the-store-copy-is-its-own-app.md)).
 
 A plugin adds an outside data source to RoleBand without the core importing it.
 RoleBand ships with its own dataset (the level atlas, the benefits dataset); a

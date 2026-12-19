@@ -48,8 +48,8 @@ that keeps a package's data out of its own folders, `unvirtualizedResources`, as
   (`Package.ps1` and `Tools/store.py check` refuse one that does), the engine starts no plugin
   job even if one is installed in its folder (`paths.runs_plugins`), and Settings shows no
   plugins card: `GET /api/plugins` answers `offered: false`. No installed app offers a way to
-  install a plugin: its `roleband` command, its API and Settings have none, and `scripts.plugin`
-  runs only when someone starts it by hand. So this costs a Store user nothing today, and in the
+  install a plugin: its `roleband` command and its API have none, Settings has no install control
+  and only shows the command, and `scripts.plugin` runs only when someone starts it by hand. So this costs a Store user nothing today, and in the
   Store copy even a plugin installed that way never runs.
 - **Both installed.** Each release and Store build records the other channel's package and
   publisher in `build.json` when they are known, and its Settings says when Windows has the

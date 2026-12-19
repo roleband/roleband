@@ -931,6 +931,7 @@ async def test_the_microsoft_store_copy_offers_no_plugins_and_starts_none(api_cl
     store = (await api_client.get("/api/plugins")).json()
     assert (store["offered"], store["available"], store["plugins"]) == (False, False, []), "ROLEBAND_PLUGINS is on"
     assert (await api_client.get("/api/plugins/tpl")).status_code == 404
+    assert (await api_client.get("/api/plugins/tpl/robots")).status_code == 404, "no fetch from the plugin's sites"
     refused = await api_client.post("/api/plugins/tpl/refresh", json={})
     assert refused.status_code == 409 and refused.json()["detail"]["code"] == "plugin-not-runnable"
     assert spawned == []
