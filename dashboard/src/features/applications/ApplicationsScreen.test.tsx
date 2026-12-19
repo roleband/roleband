@@ -24,6 +24,9 @@ vi.mock("../../api", async (importOriginal) => ({
   api: {
     applications: vi.fn(),
     calendar: vi.fn(async () => ({ items: [] })),
+    week: vi.fn(async (start: Date, end: Date) => ({
+      start: start.toISOString(), end: end.toISOString(), moved: [], due: [], entered: [], still: [],
+    })),
     setPursuit: vi.fn(),
     updateStep: vi.fn(),
     updateInterview: vi.fn(),
@@ -528,6 +531,19 @@ describe("filtering", () => {
     await userEvent.click(screen.getByRole("tab", { name: msg("shell-tab-pipeline-up-next") }));
     expect(search()).toHaveValue("zzz");
     expect(screen.getByText(msg("applications-no-matches"))).toBeInTheDocument();
+  });
+
+  it("finds This week's filter again after a visit to another view, as the other views do", async () => {
+    render(atRouteRemounting("/pipeline/week"));
+    const search = () => screen.getByRole("searchbox", { name: msg("applications-search-label") });
+    await userEvent.type(search(), "stripe");
+
+    await userEvent.click(screen.getByRole("tab", { name: msg("shell-tab-pipeline-board") }));
+    await screen.findByText("Director of Product");
+    expect(search()).toHaveValue("");
+
+    await userEvent.click(screen.getByRole("tab", { name: msg("shell-tab-pipeline-week") }));
+    await waitFor(() => expect(search()).toHaveValue("stripe"));
   });
 
   it("offers each view only the filters that can match there, and drops one the address carries that the view does not", async () => {

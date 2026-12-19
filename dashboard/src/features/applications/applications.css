@@ -533,12 +533,14 @@
 }
 
 [data-highlight] .app-tile[data-match="false"],
-[data-highlight] .app-upnext-item[data-match="false"] {
+[data-highlight] .app-upnext-item[data-match="false"],
+[data-highlight] .app-week-item[data-match="false"] {
   opacity: 0.4;
 }
 
 [data-highlight] .app-tile[data-match="false"]:focus-within,
-[data-highlight] .app-upnext-item[data-match="false"]:focus-within {
+[data-highlight] .app-upnext-item[data-match="false"]:focus-within,
+[data-highlight] .app-week-item[data-match="false"]:focus-within {
   opacity: 1;
 }
 
@@ -3256,15 +3258,26 @@
   margin: 0 0 var(--app-space-2);
 }
 
+/* The span and, under it, the week's counts. Each count is a quiet button
+   (the bar rank): its words start on the span's edge, the button's inset
+   standing out past it. */
+.app-week-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+}
+
 .app-week-entered {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--app-space-1) var(--app-space-4);
-  margin: 0 0 var(--app-space-2);
+  gap: var(--app-space-1);
+  margin: 0 0 0 calc(-1 * (var(--app-control-sm-pad) + 1px));
   padding: 0;
-  color: var(--app-text-muted);
-  font-size: var(--app-type-meta);
   list-style: none;
+}
+
+.app-week-count {
+  font-variant-numeric: tabular-nums;
 }
 
 .app-week-list {
@@ -3301,6 +3314,11 @@
   color: var(--app-text);
   font-size: var(--app-type-body);
   font-weight: var(--app-weight-name);
+}
+
+/* The stage a row went into, while that stage is a filter that is on. */
+.app-week-lit {
+  color: var(--app-chosen-text);
 }
 
 .app-week-actor {

@@ -38,7 +38,7 @@ const TAB_LABEL: Record<PipelineTab, () => string> = {
   week: shellTabPipelineWeek,
 };
 /** The views with filters of their own, which come back on arrival. */
-const FILTERED: ReadonlySet<PipelineTab> = new Set(["list", "board", "up-next"]);
+const FILTERED: ReadonlySet<PipelineTab> = new Set(["list", "board", "up-next", "week"]);
 const isApplication = (slug: string | undefined): slug is string => slug != null && /^\d+$/.test(slug);
 
 /** The application pipeline. A role opens as its posting, so an address
