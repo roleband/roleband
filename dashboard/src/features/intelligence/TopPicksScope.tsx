@@ -50,7 +50,7 @@ import { commonUndo } from "../../copy/gen/common";
 import { placeName, roleName, trackName } from "../../copy/vocab";
 import { LEVEL_NOT_PLACED_OPTION } from "../../copy/vocabulary";
 import { BAND_LABEL, BAND_ORDER, WORKPLACE_LABEL } from "../../labels";
-import { Button, Dialog, Icon, ResourceLoadState, SearchField, useToast } from "../../ui";
+import { Button, Dialog, Icon, PickLayer, PickList, pickListField, pickMatches, ResourceLoadState, SearchField, useToast } from "../../ui";
 import {
   changeOf,
   draftOf,
@@ -67,8 +67,6 @@ import {
 
 /** How long the draft rests before its counts are asked for. */
 const COUNT_DELAY_MS = 300;
-/** The most places a search offers at once. */
-const PLACE_RESULTS = 8;
 
 type Place = PicksScopeRead["places"][number];
 
@@ -416,7 +414,9 @@ function ChoicesField({ name, filter, values, label, chosen, onChange, empty }: 
 }
 
 /** The places chosen, each with its own Remove, and a search that adds one
- *  the scope can name. */
+ *  the scope can name. Its matches open in a layer under the field, so the
+ *  window keeps its size and place while the person types; every match can
+ *  be reached. */
 function PlacesField({ read, draft, onChange, empty }: {
   read: PicksScopeRead;
   draft: ScopeDraft;
@@ -424,16 +424,35 @@ function PlacesField({ read, draft, onChange, empty }: {
   empty: Filter[];
 }) {
   const [query, setQuery] = useState("");
+  const [cursor, setCursor] = useState<string | null>(null);
+  // Escape or a press outside put the layer away; typing brings it back.
+  const [shut, setShut] = useState(false);
+  const [field, setField] = useState<HTMLElement | null>(null);
+  const fieldRef = useCallback((input: HTMLInputElement | null) => setField(input?.parentElement ?? null), []);
+  const listId = useId();
   const named = useMemo(
     () => read.places.map((place: Place) => ({ slug: place.slug, name: placeName(place) })),
     [read.places],
   );
   const chosen = named.filter((place) => draft.places.has(place.slug));
-  const wanted = query.trim().toLocaleLowerCase();
-  const found = wanted
-    ? named.filter((place) => !draft.places.has(place.slug) && place.name.toLocaleLowerCase().includes(wanted))
-      .slice(0, PLACE_RESULTS)
-    : [];
+  const searching = query.trim() !== "";
+  // Names that begin with what was typed first, then names that hold it,
+  // each in catalog order.
+  const found = pickMatches(named.filter((place) => !draft.places.has(place.slug)), query, (place) => place.name);
+  const list = {
+    id: listId,
+    items: found,
+    keyOf: (place: { slug: string }) => place.slug,
+    active: Math.max(0, found.findIndex((place) => place.slug === cursor)),
+    onActive: (index: number) => setCursor(found[index]?.slug ?? null),
+    onPick: (place: { slug: string }) => {
+      onChange(toggled(draft, "places", place.slug, true));
+      setQuery("");
+      setCursor(null);
+    },
+    open: searching && !shut,
+    onOpen: () => setShut(false),
+  };
   return (
     <fieldset className="intel-scope-group">
       <legend className="ledger-form-group-label">{aiTopPicksCardScopePlaces()}</legend>
@@ -452,26 +471,28 @@ function PlacesField({ read, draft, onChange, empty }: {
           </li>
         ))}
       </ul>
-      <SearchField label={aiTopPicksScopePlaceSearch()} value={query} onChange={setQuery} />
-      {wanted && (found.length === 0 ? (
-        <p className="intel-picks-row-note">{aiTopPicksScopePlaceNone()}</p>
-      ) : (
-        <ul className="intel-scope-found">
-          {found.map((place) => (
-            <li key={place.slug}>
-              <Button
-                size="sm"
-                onClick={() => {
-                  onChange(toggled(draft, "places", place.slug, true));
-                  setQuery("");
-                }}
-              >
-                {place.name}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      ))}
+      <SearchField
+        ref={fieldRef}
+        label={aiTopPicksScopePlaceSearch()}
+        placeholder={aiTopPicksScopePlaceSearch()}
+        value={query}
+        onChange={(next) => {
+          setQuery(next);
+          setCursor(null);
+          setShut(false);
+        }}
+        autoComplete="off"
+        {...pickListField(list)}
+      />
+      <PickLayer open={searching && !shut} onClose={() => setShut(true)} field={field} label={aiTopPicksCardScopePlaces()}>
+        {found.length === 0 ? (
+          <p className="ui-picklist-none" role="status">{aiTopPicksScopePlaceNone()}</p>
+        ) : (
+          <PickList {...list} label={aiTopPicksCardScopePlaces()}>
+            {(place) => <span className="intel-scope-found-name">{place.name}</span>}
+          </PickList>
+        )}
+      </PickLayer>
       <EmptyNote filter="places" empty={empty} />
     </fieldset>
   );
