@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, type Mock, vi } from "vitest";
 import { api, type JobDetail } from "../../api";
 import { useJobActions } from "../../context/JobWorkspace";
 import { useMissionActions } from "../../context/MissionState";
@@ -42,8 +42,8 @@ const anthropic = applicationCardFixture({
   job_id: 202, pursuit_id: null, stage: "saved", starred: true, company: "anthropic", title: "Principal PM, Payments",
   last_activity_at: "2026-12-18T09:00:00Z",
 });
-/** Twelve roles, each touched a day before the one above it: more than the
- *  eight the window once showed. */
+/** Twelve roles, each touched a day before the one above it: a list longer
+ *  than the window shows at once. */
 const many = Array.from({ length: 12 }, (_, i) => applicationCardFixture({
   job_id: 500 + i, pursuit_id: 50 + i, stage: "researching", starred: true, company: "google",
   title: `Role ${i + 1}`, last_activity_at: new Date(Date.UTC(2026, 11, 18 - i)).toISOString(),
@@ -206,6 +206,13 @@ describe("QuickCapture: the words", () => {
   });
 
   it("a day picked from the month goes with the step, and a second press on its chip takes it away", async () => {
+    // A day ten days on stays inside the month grid shown, whatever day the
+    // suite runs on.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 4, 10, 0));
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const user = userEvent.setup();
     show("step", "/company/openai/job/101");
 
@@ -384,6 +391,28 @@ describe("QuickCapture: saving a role", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(api.setFavorite).toHaveBeenCalledExactlyOnceWith(303, true);
     expect(savedChanged).toHaveBeenCalledExactlyOnceWith({ jobId: 303, saved: true });
+  });
+
+  it("chooses nothing from the last search's results while the new text has none yet", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.jobs).mockImplementation(async (filters) => ({
+      ...jobListFixture,
+      items: filters.q === "group pm"
+        ? [{ ...jobFixture, id: 301, title: "Group PM, Search", is_favorite: false }]
+        : [{ ...jobFixture, id: 401, title: "Staff PM, Maps", is_favorite: false }],
+    }));
+    show("save", "/");
+
+    await user.type(await find(), "group pm");
+    expect(await rows()).toEqual([expect.stringContaining("Group PM, Search")]);
+    // Enter at once, inside the search's pause: the rows still answer "group pm".
+    await user.clear(await find());
+    await user.type(await find(), "staff pm{Enter}");
+    expect(api.setFavorite).not.toHaveBeenCalled();
+
+    await waitFor(async () => expect(await rows()).toEqual([expect.stringContaining("Staff PM, Maps")]));
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(api.setFavorite).toHaveBeenCalledExactlyOnceWith(401, true));
   });
 
   it("reads past a page of saved roles to find unsaved ones to save", async () => {

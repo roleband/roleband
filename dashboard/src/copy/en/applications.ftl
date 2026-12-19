@@ -909,6 +909,8 @@ applications-capture-due-week = Next week
 applications-capture-due-pick = Pick a day
 # kind=error note="In the capture dialog when the write or the role search failed; the dialog stays open with what was typed"
 applications-capture-failed = Couldn't save it. Try again.
+# kind=error note="A toast when a capture failed after its composer had closed for another: its words are gone. $title is the role's title"
+applications-capture-failed-on = Couldn't save your words on { $title }. Try again.
 # kind=button same-as=applications-interview-cancel
 applications-capture-cancel = Cancel
 # kind=button

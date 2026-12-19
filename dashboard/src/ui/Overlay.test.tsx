@@ -205,6 +205,37 @@ describe("Overlay — the cover layer", () => {
     }
   });
 
+  it("brings WebKit's lost Tab back to the next Tab stop, past a list's options", () => {
+    // A list chosen from a field (quick capture's roles) draws its options as
+    // buttons out of the Tab order; the ring skips them as Tab does.
+    vi.useFakeTimers();
+    try {
+      render(
+        <div>
+          <button>Row underneath</button>
+          <Overlay isOpen onClose={() => {}} label="a window">
+            <input aria-label="Find a role" />
+            <div role="listbox" aria-label="Roles">
+              <button role="option" aria-selected tabIndex={-1}>Staff PM</button>
+              <button role="option" aria-selected={false} tabIndex={-1}>Group PM</button>
+            </div>
+            <button>Cancel</button>
+          </Overlay>
+        </div>,
+      );
+      const field = screen.getByRole("textbox", { name: "Find a role" });
+      field.focus();
+      fireEvent.keyDown(field, { key: "Tab" });
+      screen.getByRole("button", { name: "Row underneath" }).focus();
+      act(() => {
+        vi.runAllTimers();
+      });
+      expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps the old ring while nothing is showing above the cover", () => {
     render(<CoverHarness layer="cover" above={false} />);
     const remove = screen.getByRole("button", { name: "Remove" });

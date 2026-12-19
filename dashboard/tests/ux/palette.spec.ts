@@ -171,7 +171,7 @@ test("quick capture lists every role inside its frame, and its second step keeps
   await page.setViewportSize({ width: 1440, height: 900 });
   await mockGet(page, "/api/applications", (route) => route.fulfill({ json: { applications: manyRoles } }));
   const searches: string[] = [];
-  await page.route("/api/jobs?**", (route) => {
+  await mockGet(page, "/api/jobs?**", (route) => {
     const q = new URL(route.request().url()).searchParams.get("q");
     if (q) searches.push(q);
     return route.fulfill({ json: jobListFixture });
@@ -201,7 +201,7 @@ test("quick capture lists every role inside its frame, and its second step keeps
   const [listBox, rowBox] = [await list.boundingBox(), await long.boundingBox()];
   expect(rowBox!.x).toBeGreaterThanOrEqual(listBox!.x - 0.5);
   expect(rowBox!.x + rowBox!.width).toBeLessThanOrEqual(listBox!.x + listBox!.width + 0.5);
-  await expect(long).toContainText("OpenAI · Applied");
+  await expect(long).toContainText(msg("applications-capture-role-meta", { company: "OpenAI", stage: msg("taxonomy-stage-applied") }));
   const meta = long.locator(".capture-face-meta");
   const metaBox = await meta.boundingBox();
   expect(metaBox!.x + metaBox!.width).toBeLessThanOrEqual(listBox!.x + listBox!.width + 0.5);

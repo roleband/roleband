@@ -38,6 +38,7 @@ function board() {
   return render(
     <MemoryRouter>
       <ToastProvider>
+        <input aria-label="Search the board" />
         {[stripe, figma].map((card) => (
           <ApplicationTile key={card.job_id} card={card} now={now} onMove={vi.fn()} onRemove={vi.fn()} />
         ))}
@@ -118,6 +119,82 @@ describe("a card's captures", () => {
     expect(words).toHaveFocus();
     await user.keyboard("Email the recruiter{Enter}");
     await waitFor(() => expect(api.addStep).toHaveBeenCalledExactlyOnceWith(422, { text: "Email the recruiter", due: null }));
+  });
+
+  it("a letter typed in a field while the menu is open stays in the field", async () => {
+    const user = userEvent.setup();
+    board();
+
+    await user.click(menuOf("Product Lead"));
+    const search = screen.getByLabelText("Search the board");
+    search.focus();
+    await user.keyboard("nc2");
+
+    expect(search).toHaveValue("nc2");
+    expect(screen.queryByRole("dialog", { name: msg("applications-composer-step", { title: "Product Lead" }) })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: msg("applications-composer-comment", { title: "Product Lead" }) })).toBeNull();
+  });
+
+  it("holds the month while the step is written, so no day picked then is left behind", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.addStep).mockReturnValue(new Promise(() => {}));
+    board();
+
+    await user.click(menuOf("Product Lead"));
+    await user.keyboard("n");
+    await user.type(screen.getByLabelText(msg("applications-capture-step")), "Send the deck");
+    await user.click(screen.getByRole("button", { name: msg("applications-capture-due-pick") }));
+    const month = document.querySelector(".capture-due-month");
+    expect(month).not.toHaveAttribute("inert");
+    await user.click(screen.getByLabelText(msg("applications-capture-step")));
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+
+    await waitFor(() => expect(api.addStep).toHaveBeenCalledTimes(1));
+    expect(document.querySelector(".capture-due-month")).toHaveAttribute("inert");
+  });
+
+  it("a step written while the next composer opened leaves that composer and its words alone", async () => {
+    const user = userEvent.setup();
+    let land: () => void = () => {};
+    vi.mocked(api.addStep).mockReturnValue(new Promise((resolve) => { land = () => resolve({ step: {} } as never); }));
+    board();
+
+    await user.click(menuOf("Product Lead"));
+    await user.keyboard("n");
+    await user.type(screen.getByLabelText(msg("applications-capture-step")), "Send the deck");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(api.addStep).toHaveBeenCalledTimes(1));
+    await user.click(menuOf("Product Lead"));
+    await user.keyboard("c");
+    const comment = screen.getByLabelText(msg("applications-capture-comment"));
+    await user.type(comment, "Met the team");
+
+    land();
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(msg("applications-capture-step-added", { title: "Product Lead" })));
+    expect(screen.getByRole("dialog", { name: msg("applications-composer-comment", { title: "Product Lead" }) })).toBeInTheDocument();
+    expect(comment).toHaveValue("Met the team");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("a step that fails after the next composer opened says so in a toast, not on that composer", async () => {
+    const user = userEvent.setup();
+    let fail: () => void = () => {};
+    vi.mocked(api.addStep).mockReturnValue(new Promise((_, reject) => { fail = () => reject(new Error("offline")); }));
+    board();
+
+    await user.click(menuOf("Product Lead"));
+    await user.keyboard("n");
+    await user.type(screen.getByLabelText(msg("applications-capture-step")), "Send the deck");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(api.addStep).toHaveBeenCalledTimes(1));
+    await user.click(menuOf("Product Lead"));
+    await user.keyboard("c");
+    const composer = screen.getByRole("dialog", { name: msg("applications-composer-comment", { title: "Product Lead" }) });
+
+    fail();
+    await waitFor(() => expect(document.body).toHaveTextContent(msg("applications-capture-failed-on", { title: "Product Lead" })));
+    expect(within(composer).queryByRole("alert")).toBeNull();
+    expect(within(composer).getByLabelText(msg("applications-capture-comment"))).toBeEnabled();
   });
 
   it("names the role it writes on, its own card's and no other", async () => {

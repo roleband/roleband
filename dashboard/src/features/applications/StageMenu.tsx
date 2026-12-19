@@ -46,6 +46,10 @@ export function StageMenu({ current, endedAt = null, label, anchor, isOpen, onCl
     if (!isOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
+      // A field the keyboard reached while the menu is open keeps its letters
+      // and digits.
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (target?.isContentEditable || target?.closest("input, textarea, select")) return;
       const capture = onCapture ? CAPTURE_KEYS[event.key.toLowerCase() as keyof typeof CAPTURE_KEYS] : undefined;
       if (capture && onCapture) {
         event.preventDefault();

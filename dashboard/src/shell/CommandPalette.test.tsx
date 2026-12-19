@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode, useState } from "react";
 import { MemoryRouter, useLocation, useNavigationType } from "react-router-dom";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { activate } from "../copy/activate";
 import { msg } from "../test/msg";
 import { Overlay } from "../ui/Overlay";
 import { ToastProvider } from "../ui/Toast";
@@ -90,6 +91,14 @@ beforeAll(() => {
 
 // Keys are handled on the window (the palette is modal, not focus-dependent).
 const press = (key: string) => fireEvent.keyDown(window, { key });
+/** An Insights tab's command, as the palette names it. */
+const INSIGHTS_TABS = {
+  overview: msg("shell-tab-insights-overview"),
+  hiring: msg("shell-tab-insights-hiring"),
+  pace: msg("shell-tab-insights-pace"),
+};
+const insights = (tab: keyof typeof INSIGHTS_TABS) =>
+  msg("shell-palette-subtab", { section: msg("shell-nav-insights"), tab: INSIGHTS_TABS[tab] });
 
 describe("CommandPalette", () => {
   it("leads with the Capture group, highlighted on its first act, before any place to go", () => {
@@ -105,9 +114,6 @@ describe("CommandPalette", () => {
     expect(captions[1]).toBe(msg("shell-palette-navigate"));
   });
 
-  /* Free text used to put the role search first whatever it was, so typing a
-     command's name and pressing Enter searched the roles for it, which on the
-     Board filtered the board to nothing. */
   it("typing a command's name and Enter runs the command, never a role search", () => {
     const p = renderPalette({ at: "/pipeline/board" });
 
@@ -150,7 +156,22 @@ describe("CommandPalette", () => {
     p.type("ace");
     const options = screen.getAllByRole("option").map((option) => option.textContent);
     expect(options[0]).toBe(msg("shell-palette-search", { query: "ace" }));
-    expect(options).toContain("Insights: Pace");
+    expect(options).toContain(insights("pace"));
+  });
+
+  it("in a language written without spaces, a word inside the name still names the command", async () => {
+    await activate("zh-Hans");
+    try {
+      const p = renderPalette();
+      const type = (value: string) => fireEvent.change(screen.getByRole("combobox"), { target: { value } });
+      // 添加评论 is two words, 添加 and 评论; 加评 starts neither.
+      type("评论");
+      expect(p.selected()).toBe("添加评论");
+      type("加评");
+      expect(screen.getAllByRole("option")[0]).not.toHaveTextContent("添加评论");
+    } finally {
+      await activate("en");
+    }
   });
 
   it("returns focus to the opener across repeated development ref mounts", () => {
@@ -223,13 +244,13 @@ describe("CommandPalette", () => {
 
     p.type("Insight");
     press("ArrowDown");
-    expect(p.selected()).toBe("Insights: Overview");
+    expect(p.selected()).toBe(insights("overview"));
 
     p.type("Insights");
     press("ArrowDown");
-    expect(p.selected()).toBe("Insights: Hiring");
+    expect(p.selected()).toBe(insights("hiring"));
     press("ArrowUp");
-    expect(p.selected()).toBe("Insights: Overview");
+    expect(p.selected()).toBe(insights("overview"));
 
     press("Enter");
     expect(p.pathname()).toBe("/statistics/overview");

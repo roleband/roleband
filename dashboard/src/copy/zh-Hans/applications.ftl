@@ -710,6 +710,7 @@ applications-capture-due-tomorrow = 明天
 applications-capture-due-week = 下周
 applications-capture-due-pick = 选择日期
 applications-capture-failed = 无法保存。请重试。
+applications-capture-failed-on = 未能把内容保存到 { $title }。请重试。
 applications-capture-cancel = 取消
 applications-capture-step-add = 添加步骤
 applications-capture-comment-add = 添加评论

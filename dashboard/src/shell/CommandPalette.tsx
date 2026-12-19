@@ -23,6 +23,7 @@ import {
 } from "../copy/gen/shell";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { wordStarts } from "../copy/format";
 import { NAV_TABS } from "../navigation";
 import { listScreenOf, pageUnder } from "../routing/paths";
 import { useJobActions, useJobWorkspace } from "../context/JobWorkspace";
@@ -62,17 +63,13 @@ function selectedIndex(items: Command[], id: string | null): number {
 }
 
 /** Whether what was typed names the command: it starts the name or one of
- *  its words ("comm" names Add a comment, "pace" names Insights: Pace). Such
- *  a command comes before the role search, so Enter runs what was asked
- *  for; a match inside a word ("ace") follows the search. */
+ *  its words ("comm" names Add a comment, "pace" names Insights: Pace,
+ *  "评论" names 添加评论). Such a command comes before the role search, so
+ *  Enter runs what was asked for; a match inside a word ("ace") follows the
+ *  search. */
 function namesCommand(label: string, q: string): boolean {
   const name = /* not copy */ label.toLowerCase();
-  let at = name.indexOf(q);
-  while (at !== -1) {
-    if (at === 0 || !/[\p{L}\p{N}]/u.test(name[at - 1])) return true;
-    at = name.indexOf(q, at + 1);
-  }
-  return false;
+  return name.startsWith(q) || wordStarts(name).some((at) => name.startsWith(q, at));
 }
 
 export function CommandPalette({

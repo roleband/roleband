@@ -11,8 +11,17 @@ import "./Overlay.css";
 // shells over this component — new floating UI must not hand-roll these
 // behaviors (ratchet-enforced, src/test/ratchet.test.ts).
 
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+// Tab stops only: an element with tabindex -1 (a listbox's option, a roving
+// group's other items) is reached by its own keys, never by Tab.
+const NOT_SKIPPED = ':not([tabindex="-1"])';
+const FOCUSABLE = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  "[tabindex]",
+].map((selector) => selector + NOT_SKIPPED).join(", ");
 
 /* A layer that paints ABOVE a cover and carries controls says so with this
  * attribute — ui/Toast's host does, because it carries the way back from the

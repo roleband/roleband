@@ -406,6 +406,10 @@ function RoleStep({ kind, board, chosen, title, query, onQuery, saving, failure,
   const readFailed = kind === "save" ? radar.error : board.error;
   const waiting = kind === "save" && !asked;
   const items = found ?? [];
+  // Choosing a Radar role saves it at once, so a result is chosen only once
+  // it answers what is typed now: the previous text's results stay on screen
+  // through the debounce and the read, and Enter or a click there does nothing.
+  const current = kind !== "save" || (asked === query.trim() && !radar.loading);
   const at = Math.max(0, items.findIndex((role) => role.job_id === cursor));
   const list = {
     id: listId,
@@ -414,7 +418,7 @@ function RoleStep({ kind, board, chosen, title, query, onQuery, saving, failure,
     active: at,
     onActive: (index: number) => setCursor(items[index]?.job_id ?? null),
     onPick: (role: Role) => {
-      if (!saving) onPick(role);
+      if (!saving && current) onPick(role);
     },
   };
 

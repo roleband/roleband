@@ -4,6 +4,7 @@ import {
   applicationsCaptureComment,
   applicationsCaptureCommentAdd,
   applicationsCaptureFailed,
+  applicationsCaptureFailedOn,
   applicationsCaptureStep,
   applicationsCaptureStepAdd,
   applicationsCommentPlaceholder,
@@ -12,7 +13,7 @@ import {
   applicationsWsNextAdd,
 } from "../../copy/gen/applications";
 import { companyName } from "../../format";
-import { Button, CompanyIcon, Content, Popover } from "../../ui";
+import { Button, CompanyIcon, Content, Msg, Popover, useToast } from "../../ui";
 import "../../design/materials/register-material.css";
 import { COMMENT_MAX, DueChips, SAVE_KEYS_ARIA, SaveKeys, STEP_MAX, useSaveOnKeys, type WordsKind, useWordsWrite } from "./CaptureParts";
 import { GrowField } from "./GrowField";
@@ -42,10 +43,15 @@ export function CardComposer({ card, kind, anchor, align = "start", onClose }: {
   const form = useRef<HTMLFormElement>(null);
   useSaveOnKeys(form);
   const writeWords = useWordsWrite();
+  const { toast } = useToast();
+  /** Counts the openings, so a write that settles after the next one began
+   *  (the menu stays reachable while the words are written) leaves it be. */
+  const opening = useRef(0);
 
   // Each opening starts empty, on the field.
   useEffect(() => {
     if (kind == null) return;
+    opening.current += 1;
     setText("");
     setDay("");
     setFailed(false);
@@ -62,13 +68,20 @@ export function CardComposer({ card, kind, anchor, align = "start", onClose }: {
     if (!ready || kind == null) return;
     setSaving(true);
     setFailed(false);
+    const mine = opening.current;
     try {
       await writeWords(card, kind, text.trim(), day);
+      if (mine !== opening.current) return;
       // Done before closing: the composer stays mounted, and its next opening
       // focuses a field that saving would still hold disabled.
       setSaving(false);
       onClose();
     } catch {
+      if (mine !== opening.current) {
+        // Its words left with the opening, so the failure is said apart.
+        toast({ key: "capture", tone: "error", text: <Msg of={applicationsCaptureFailedOn} elems={{ title: <Content text={card.title} /> }} /> });
+        return;
+      }
       setFailed(true);
       setSaving(false);
     }

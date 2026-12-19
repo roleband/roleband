@@ -31,7 +31,7 @@ shortcuts-keyboard-shortcuts-change-stage = 打开阶段菜单
 shortcuts-keyboard-shortcuts-pick-stage = 选择对应阶段
 
 shortcuts-keyboard-shortcuts-add-interview = 添加面试
-shortcuts-keyboard-shortcuts-role-menu = 在职位的菜单里
+shortcuts-keyboard-shortcuts-role-menu = 在卡片或行的菜单里
 shortcuts-keyboard-shortcuts-menu-add-step = 添加下一步
 shortcuts-keyboard-shortcuts-menu-add-comment = 添加评论
 shortcuts-keyboard-shortcuts-notes = 在职位笔记中

@@ -1118,7 +1118,8 @@ Until then the others keep their own `width` and markup.
 - The palette's Capture group (Add a next step, Add a comment, Save a role)
   leads its list. A command whose name, or a word of it, begins with what was
   typed comes before the role search, so Enter runs it; text that names no
-  command searches first.
+  command searches first. Words are found by the interface language's own
+  rules, since Chinese writes no space between them.
 - The capture commands open quick capture
   (`features/applications/QuickCapture.tsx`) over the screen, which stays
   where it was: a window on the standard ([Windows](#windows)) in two steps.

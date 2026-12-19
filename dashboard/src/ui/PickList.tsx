@@ -43,10 +43,13 @@ export function PickList<T>({ id, label, items, keyOf, active, onActive, onPick,
   };
 
   const activeKey = items[active] != null ? keyOf(items[active]) : null;
+  // The rows shown, as one value: new results that keep the same highlighted
+  // row still bring it back into view, where a scroll may have left it.
+  const shown = items.map((item) => String(keyOf(item))).join("\n");
   useEffect(() => {
     if (activeKey == null) return;
     list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest" });
-  }, [activeKey]);
+  }, [activeKey, shown]);
 
   // No rows, no list: a listbox needs an option, and the field then names none.
   if (items.length === 0) return null;

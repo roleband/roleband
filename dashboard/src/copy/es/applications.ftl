@@ -747,6 +747,7 @@ applications-capture-due-tomorrow = Mañana
 applications-capture-due-week = La semana que viene
 applications-capture-due-pick = Elegir un día
 applications-capture-failed = No se pudo guardar. Inténtalo de nuevo.
+applications-capture-failed-on = No se pudo guardar el texto en { $title }. Inténtalo de nuevo.
 applications-capture-cancel = Cancelar
 applications-capture-step-add = Añadir paso
 applications-capture-comment-add = Añadir comentario

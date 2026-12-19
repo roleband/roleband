@@ -113,7 +113,9 @@ export function DueChips({ day, onDay, disabled }: {
         </FilterChip>
       </div>
       {picking && (
-        <div ref={month} className="capture-due-month">
+        // Inert while the words are being written, as the chips are disabled:
+        // a day picked then would not go with the write under way.
+        <div ref={month} className="capture-due-month" inert={disabled}>
           <DayPicker
             value={day}
             onChange={onDay}

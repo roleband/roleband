@@ -56,6 +56,22 @@ describe("PickList", () => {
     expect(field).toHaveAttribute("aria-expanded", "false");
   });
 
+  it("brings the highlighted row into view when the rows change under it, not only when it moves", () => {
+    const reveal = vi.mocked(Element.prototype.scrollIntoView);
+    const { rerender } = render(<Harness names={["Ada", "Ben", "Cy"]} onPick={vi.fn()} />);
+    reveal.mockClear();
+
+    // New results that keep Ada first: the highlight stays on Ada, wherever
+    // a scroll left the list.
+    rerender(<Harness names={["Ada", "Cy"]} onPick={vi.fn()} />);
+    expect(reveal).toHaveBeenCalledTimes(1);
+    expect(reveal.mock.contexts[0]).toHaveTextContent("Ada");
+
+    reveal.mockClear();
+    rerender(<Harness names={["Ada", "Cy"]} onPick={vi.fn()} />);
+    expect(reveal).not.toHaveBeenCalled();
+  });
+
   it("with no rows, Enter in the field chooses nothing and submits nothing", async () => {
     const user = userEvent.setup();
     const onPick = vi.fn();
