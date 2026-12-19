@@ -177,11 +177,11 @@ function Layer({ query: start = "", added = [] as string[] }) {
         {found.length === 0
           ? <p className="ui-picklist-none" role="status">Nothing called that. Try a city or a country.</p>
           : (
-            <PickList {...list} label="Places" nameOf={(place) => place.name}>
+            <PickList {...list} label="Places">
               {(place) => (
                 <>
                   <span style={{ ...clip, color: "var(--app-text)" }}>{place.name}</span>
-                  {!bases.includes(place.slug) && <span style={where}>{place.where}</span>}
+                  {!bases.includes(place.slug) && <>{" "}<span style={where}>{place.where}</span></>}
                 </>
               )}
             </PickList>
@@ -233,13 +233,13 @@ function Companies({ query: start = "" }: { query?: string }) {
     <div style={{ display: "grid", gap: "var(--app-space-2)" }}>
       <SearchField label="Search companies" placeholder="Search companies" value={query} onChange={(next) => { setQuery(next); setActive(0); }} {...pickListField(list)} />
       <div style={{ height: "300px", display: "grid" }}>
-        <PickList {...list} label="Companies" groupOf={(c) => c.group} nameOf={(c) => c.name} empty="No company by that name.">
+        <PickList {...list} label="Companies" groupOf={(c) => c.group} empty="No company by that name.">
           {(c) => (
             <>
               <span style={{ ...clip, color: "var(--app-text)" }}>{c.name}</span>
               {c === ANOTHER
-                ? <span style={where}>not on this list</span>
-                : c.ticker && <span style={where}>{c.ticker}</span>}
+                ? <>{" "}<span style={where}>not on this list</span></>
+                : c.ticker && <>{" "}<span style={where}>{c.ticker}</span></>}
             </>
           )}
         </PickList>

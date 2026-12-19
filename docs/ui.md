@@ -1123,6 +1123,10 @@ Until then the others keep their own `width` and markup.
     a row. A **pinned row** stays under the scrolling list, in sight when
     nothing matches, and is the arrows' last stop ("Another company").
   - Nothing matching is one plain line in place of the rows.
+  - A row is named by what it shows, its detail and reason included, and
+    carries no `aria-label` of its own: a name that differs from the visible
+    text fails axe's label-content-name-mismatch and leaves a voice user
+    saying words that are not on screen.
 
 ### Keys
 

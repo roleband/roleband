@@ -327,13 +327,7 @@ profile-where-step-haven-t-been-scanned-for = { $count ->
 profile-where-step-replaces-the-places-you-ve = 将已添加的地点换成任意地点
 profile-where-step-in-choose-to-narrow-to = 位于 { $display }，可选择缩小至此
 profile-where-step-added = 已添加
-profile-where-step-add-back = 重新添加 { $name }
 profile-where-step-excepted-add-it-back = 重新添加
-profile-where-step-add = { $choice ->
-    [yes] 将 { $display } 缩小到 { $name }
-   *[no] 添加 { $name2 }
-}
-profile-where-step-add-2 = 添加 { $display }
 profile-where-step-all-member-countries = 全部 { $length } 个成员国
 profile-where-step-add-another-place = { $choice ->
     [v1] 你在哪里？

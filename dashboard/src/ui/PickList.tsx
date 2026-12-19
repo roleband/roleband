@@ -38,8 +38,6 @@ export interface PickListProps<T> {
   /** A row kept under the list, in sight however far it scrolls, and the
    *  arrows' last stop. It is drawn even when no item matches. */
   pinned?: T;
-  /** A row's accessible name, where its content does not say it whole. */
-  nameOf?: (item: T) => string;
   /** The line drawn in place of the rows when no item matches, above a
    *  pinned row. Without a pinned row there is no list to draw it in. */
   empty?: ReactNode;
@@ -93,7 +91,7 @@ function settled<T>(list: Rows<T>, active: number): number {
 }
 
 export function PickList<T>({
-  id, label, items, keyOf, active, onActive, onPick, children, reasonOf, groupOf, pinned, nameOf, empty,
+  id, label, items, keyOf, active, onActive, onPick, children, reasonOf, groupOf, pinned, empty,
 }: PickListProps<T>) {
   const list = useRef<HTMLDivElement>(null);
   const headings = useId();
@@ -135,7 +133,6 @@ export function PickList<T>({
         tabIndex={-1}
         aria-selected={index === at}
         aria-disabled={usable ? undefined : true}
-        aria-label={nameOf?.(item)}
         className={`ui-picklist-option${index === at ? " is-cursor" : ""}${usable ? "" : " is-unavailable"}${pin ? " is-pinned" : ""}`}
         onMouseMove={(event) => {
           if (moved(event) && usable && index !== at) onActive(index);
@@ -145,7 +142,9 @@ export function PickList<T>({
         }}
       >
         {children(item)}
-        {!usable && <span className="ui-picklist-reason">{reason}</span>}
+        {/* The space keeps the reason a word of its own in the row's name;
+            between flex items it draws nothing. */}
+        {!usable && <>{" "}<span className="ui-picklist-reason">{reason}</span></>}
       </button>
     );
   };
@@ -190,7 +189,7 @@ export function PickList<T>({
   );
 }
 
-type FieldProps<T> = Omit<PickListProps<T>, "label" | "children" | "groupOf" | "nameOf" | "empty"> & {
+type FieldProps<T> = Omit<PickListProps<T>, "label" | "children" | "groupOf" | "empty"> & {
   /** Whether the list is open; a layer passes false while it is closed. */
   open?: boolean;
   /** Opens a closed layer: the arrows ask for it. */

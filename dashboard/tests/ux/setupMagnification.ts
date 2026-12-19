@@ -228,7 +228,7 @@ async function walkSetup(page: Page, at: (screen: Screen) => Promise<void>, { pl
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "Where do you want to work?" })).toBeVisible();
   await page.getByLabel("Where are you based?").fill("silicon");
-  await page.getByRole("option", { name: "Add Bay Area" }).click();
+  await page.getByRole("option", { name: /^Bay Area\b/ }).click();
   await settle("where");
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "Which disciplines?" })).toBeVisible();
@@ -335,7 +335,7 @@ export function magnificationTests({ browser, magnifies }: Engine) {
     const search = page.getByLabel("Where are you based?");
     await search.fill("silicon");
     const matches = page.getByRole("listbox", { name: "Places" });
-    await expect(matches.getByRole("option", { name: "Add Bay Area" })).toBeVisible();
+    await expect(matches.getByRole("option", { name: /^Bay Area\b/ })).toBeVisible();
     await expect.poll(() => page.evaluate(() => document.getAnimations().every((one) => one.playState === "finished"))).toBe(true);
     const field = (await search.locator("xpath=..").boundingBox())!;
     const layer = (await page.locator(".ui-picklist-layer").boundingBox())!;
@@ -344,7 +344,7 @@ export function magnificationTests({ browser, magnifies }: Engine) {
     const gap = layer.y - (field.y + field.height);
     expect(gap, "the layer opens just under the field").toBeGreaterThanOrEqual(0);
     expect(gap).toBeLessThan(8 * zoom);
-    await matches.getByRole("option", { name: "Add Bay Area" }).click();
+    await matches.getByRole("option", { name: /^Bay Area\b/ }).click();
     await expect(page.getByRole("list", { name: "Your bases" })).toContainText("Bay Area");
   });
 

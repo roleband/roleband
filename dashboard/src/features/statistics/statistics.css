@@ -413,12 +413,20 @@
 /* The company question: the search with its list standing under it, as
    quick capture's does. The rows scroll in a box of one height, so the card
    keeps its size while the person types, and Another company stays in sight
-   under them. */
+   under them. The list and the company once chosen share one measure, the
+   capture composer's, so a ticker stays beside its name and the step keeps
+   its width between the two. */
+.traj-offer-pick,
+.traj-offer-company {
+  box-sizing: border-box;
+  width: 380px;
+  max-width: 100%;
+  min-width: 0;
+}
+
 .traj-offer-pick {
   display: grid;
   gap: var(--app-space-2);
-  align-self: stretch;
-  min-width: 0;
 }
 
 .traj-offer-pick .ui-picklist {
@@ -450,8 +458,6 @@
     "mark ticker change";
   align-items: center;
   column-gap: var(--app-space-3);
-  align-self: stretch;
-  min-width: 0;
   padding: var(--app-space-2) var(--app-space-3);
   border: 1px solid var(--app-border);
   border-radius: var(--app-radius-md);

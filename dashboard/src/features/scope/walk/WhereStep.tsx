@@ -18,12 +18,9 @@ import { unscannedPlaces } from "./walkProgress";
 import {
   profileProgressRailCountNow,
   profileScopeSectionRemove,
-  profileWhereStepAdd,
-  profileWhereStepAdd2,
   profileWhereStepAdded,
   profileWhereStepAddAnotherPlace,
   profileWhereStepAddAnotherPlace2,
-  profileWhereStepAddBack,
   profileWhereStepAllMemberCountries,
   profileWhereStepAndMore,
   profileWhereStepAnyCountryAnyCity,
@@ -65,7 +62,7 @@ type Row = { node: ScopeLocation; context: string; alias: string | null };
 /** A row of the list as it is drawn: its key, its two sides, its name for a
     screen reader, why it cannot be chosen (if it cannot), and what choosing
     it does. */
-type Offer = { key: string; name: ReactNode; detail: string; label: string; added: boolean; choose: () => void };
+type Offer = { key: string; name: ReactNode; detail: string; added: boolean; choose: () => void };
 
 /* Step 3: where, as a base and a reach. The user names a place and says how
    far they would go; each base is one register row — the place, the reach it
@@ -257,15 +254,12 @@ export function WhereStep() {
     // instead": it replaces anywhere rather than narrowing one region of it.
     const covering = anywhere ? null : coveredBy(locations, selectedLocations, place.slug);
     const where = context || lineage(place.slug);
-    // Namesakes ("Portland") are told apart by where they are.
-    const name = place.kind === "city" && where ? `${placeName(place)}, ${where}` : placeName(place);
     // A place excepted inside a base comes back by being named again.
     if (selectedExcepted.has(place.slug)) {
       return {
         key: place.slug,
         name: placeName(place),
         detail: [where, profileWhereStepExceptedAddItBack()].filter(Boolean).join(" · "),
-        label: profileWhereStepAddBack({ name: String(name) }),
         added: false,
         choose: () => {
           replacePlaces([...selectedLocations], [...selectedExcepted].filter((slug) => slug !== place.slug));
@@ -285,7 +279,6 @@ export function WhereStep() {
       key: place.slug,
       name: <>{placeName(place)} <NewMark on={Boolean(place.new)} /></>,
       detail,
-      label: profileWhereStepAdd({ choice: narrows ? "yes" : "no", display: narrows ? String(placeProse(placeName(covering))) : "", name: narrows ? String(placeProse(name)) : "", name2: narrows ? "" : String(name) }),
       added,
       choose: () => {
         if (!catalogTree.bySlug.has(place.slug)) learnPlaces([place]);
@@ -307,7 +300,6 @@ export function WhereStep() {
       key: `union:${union.slug}`,
       name: union.display,
       detail: profileWhereStepAllMemberCountries({ length: members.length }),
-      label: profileWhereStepAdd2({ display: String(union.display) }),
       added: covered,
       choose: () => {
         let next = anywhere ? new Set<string>() : new Set(selectedLocations);
@@ -363,11 +355,11 @@ export function WhereStep() {
                   <Msg of={profileWhereStepNothingCalledTryACity} elems={{ query: query.trim() }} />
                 </p>
               ) : (
-                <PickList {...pickList} label={profileWhereStepPlaces()} nameOf={(offer) => offer.label}>
+                <PickList {...pickList} label={profileWhereStepPlaces()}>
                   {(offer) => (
                     <>
                       <span className="walk-place-name">{offer.name}</span>
-                      {!offer.added && <span className="walk-place-lineage">{offer.detail}</span>}
+                      {!offer.added && <>{" "}<span className="walk-place-lineage">{offer.detail}</span></>}
                     </>
                   )}
                 </PickList>

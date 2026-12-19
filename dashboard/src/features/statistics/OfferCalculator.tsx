@@ -769,7 +769,7 @@ function CompanyFace({ company }: { company: OfferTermsCompany }) {
     <>
       <CompanyIcon slug={company.company} display={name} size={24} />
       <span className="traj-offer-company-name">{name}</span>
-      {company.ticker && <span className="traj-offer-ticker">{company.ticker}</span>}
+      {company.ticker && <>{" "}<span className="traj-offer-ticker">{company.ticker}</span></>}
     </>
   );
 }
@@ -875,7 +875,6 @@ function CompanyAnswer({ terms, suggested, picked, onPick, draft, edit, searchRe
         {...list}
         label={insightsOfferCompanies()}
         groupOf={(row) => row.group}
-        nameOf={(row) => (row.terms ? companyName(row.terms.company) : insightsOfferAnotherCompany())}
         empty={insightsOfferCompanyNone()}
       >
         {(row) => row.terms
@@ -883,6 +882,7 @@ function CompanyAnswer({ terms, suggested, picked, onPick, draft, edit, searchRe
           : (
             <>
               <span className="traj-offer-company-name">{insightsOfferAnotherCompany()}</span>
+              {" "}
               <span className="traj-offer-ticker">{insightsOfferNotListed()}</span>
             </>
           )}

@@ -349,13 +349,7 @@ profile-where-step-haven-t-been-scanned-for = { $count ->
 profile-where-step-replaces-the-places-you-ve = Sustituye tus lugares por todo el mundo
 profile-where-step-in-choose-to-narrow-to = en { $display }, elígelo para acotar
 profile-where-step-added = Añadido
-profile-where-step-add-back = Volver a añadir { $name }
 profile-where-step-excepted-add-it-back = vuelve a añadirlo
-profile-where-step-add = { $choice ->
-    [yes] Acotar { $display } a { $name }
-   *[no] Añadir { $name2 }
-}
-profile-where-step-add-2 = Añadir { $display }
 profile-where-step-all-member-countries = Los { $length } países miembros
 profile-where-step-add-another-place = { $choice ->
     [v1] ¿Dónde vives?

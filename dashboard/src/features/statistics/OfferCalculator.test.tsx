@@ -82,16 +82,19 @@ const renderPanel = (entry: string | { pathname: string; state: unknown } = "/st
 
 const calculator = () => screen.getByTestId("traj-offer");
 /** The first question, once the company list has loaded into it. */
+/** A company's row: its name, then its ticker when it has one. */
+const named = (company: string) => new RegExp(`^${company}( [A-Z]+)?$`);
 const ready = async (company = "Amazon") => {
   await screen.findByTestId("traj-offer-question");
-  await screen.findAllByRole("option", { name: company });
+  await screen.findAllByRole("option", { name: named(company) });
 };
+const another = `${msg("insights-offer-another-company")} ${msg("insights-offer-not-listed")}`;
 const search = () => within(calculator()).getByRole("combobox", { name: msg("insights-offer-company-search") });
 const companies = () => within(calculator()).getByRole("listbox", { name: msg("insights-offer-companies") });
 /** Finds a company by its name and chooses it from the one row left. */
 const choose = (company: string) => {
   fireEvent.change(search(), { target: { value: company } });
-  fireEvent.click(within(companies()).getByRole("option", { name: company }));
+  fireEvent.click(within(companies()).getByRole("option", { name: named(company) }));
 };
 const question = () => screen.getByTestId("traj-offer-question");
 const step = () => question().getAttribute("data-step");
@@ -551,15 +554,14 @@ describe("OfferCalculator", () => {
 
     const radar = within(companies()).getByRole("group", { name: msg("insights-offer-on-radar") });
     const all = within(companies()).getByRole("group", { name: msg("insights-offer-all-companies") });
-    expect(within(radar).getAllByRole("option").map((o) => o.getAttribute("aria-label"))).toEqual(["Amazon", "OpenAI"]);
-    expect(within(all).getAllByRole("option").map((o) => o.getAttribute("aria-label")))
-      .toEqual(["Amazon", "Anthropic", "Microsoft", "Netflix", "OpenAI"]);
-    const another = within(companies()).getByRole("option", { name: msg("insights-offer-another-company") });
-    expect(another).toHaveTextContent(msg("insights-offer-not-listed"));
-    expect(radar.contains(another) || all.contains(another)).toBe(false);
+    // Each row is named by what it shows: the company, and its ticker when listed.
+    const rowNames = (group: HTMLElement) => within(group).getAllByRole("option").map((option) => option.textContent);
+    expect(rowNames(radar)).toEqual(["Amazon AMZN", "OpenAI"]);
+    expect(rowNames(all)).toEqual(["Amazon AMZN", "Anthropic", "Microsoft MSFT", "Netflix NFLX", "OpenAI"]);
+    expect(within(all).getByRole("option", { name: "Amazon AMZN" })).not.toHaveAttribute("aria-label");
+    const pinned = within(companies()).getByRole("option", { name: another });
+    expect(radar.contains(pinned) || all.contains(pinned)).toBe(false);
     // A ticker stands beside a listed company only.
-    expect(within(all).getByRole("option", { name: "Amazon" })).toHaveTextContent("AMZN");
-    expect(within(all).getByRole("option", { name: "OpenAI" }).textContent).toBe("OpenAI");
   });
 
   it("reaches Another company with the arrows past a long list, and after a search that finds nothing", async () => {
@@ -571,13 +573,13 @@ describe("OfferCalculator", () => {
     expect(options).toHaveLength(2 + 65 + 1);
 
     for (let i = 0; i < options.length + 5; i += 1) fireEvent.keyDown(search(), { key: "ArrowDown" });
-    const another = within(companies()).getByRole("option", { name: msg("insights-offer-another-company") });
-    expect(search()).toHaveAttribute("aria-activedescendant", another.id);
+    const pinned = within(companies()).getByRole("option", { name: another });
+    expect(search()).toHaveAttribute("aria-activedescendant", pinned.id);
 
     fireEvent.change(search(), { target: { value: "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz" } });
     expect(within(companies()).getByText(msg("insights-offer-company-none"))).toBeInTheDocument();
     expect(within(companies()).getAllByRole("option")).toEqual([
-      within(companies()).getByRole("option", { name: msg("insights-offer-another-company") }),
+      within(companies()).getByRole("option", { name: another }),
     ]);
     fireEvent.keyDown(search(), { key: "Enter" });
 
@@ -605,7 +607,7 @@ describe("OfferCalculator", () => {
     expect(search()).toHaveValue("");
     await waitFor(() => expect(search()).toHaveFocus());
     expect(search()).toHaveAttribute("aria-activedescendant", within(within(companies())
-      .getByRole("group", { name: msg("insights-offer-all-companies") })).getByRole("option", { name: "Microsoft" }).id);
+      .getByRole("group", { name: msg("insights-offer-all-companies") })).getByRole("option", { name: named("Microsoft") }).id);
     expect(nextButton).toBeDisabled();
   });
 

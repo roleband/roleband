@@ -116,9 +116,10 @@ describe("PickList", () => {
     const field = screen.getByRole("combobox", { name: "Find" });
     await user.click(field);
 
-    const ada = screen.getByRole("option", { name: "Ada" });
+    // The row's name is what it shows, the reason a word of its own.
+    const ada = screen.getByRole("option", { name: "Ada Added" });
     expect(ada).toHaveAttribute("aria-disabled", "true");
-    expect(ada).toHaveTextContent("Added");
+    expect(ada).not.toHaveAttribute("aria-label");
     // The first highlight lands on the first row that can be chosen.
     expect(screen.getByRole("option", { selected: true })).toHaveTextContent("Ben");
     await user.keyboard("{ArrowUp}");
@@ -127,7 +128,7 @@ describe("PickList", () => {
     expect(screen.getByRole("option", { selected: true })).toHaveTextContent("Ben");
 
     await user.click(ada);
-    await user.click(screen.getByRole("option", { name: "Cy" }));
+    await user.click(screen.getByRole("option", { name: "Cy Added" }));
     expect(onPick).not.toHaveBeenCalled();
     await user.keyboard("{Enter}");
     expect(onPick).toHaveBeenCalledExactlyOnceWith("Ben");
@@ -261,7 +262,6 @@ function Rich({ names, added = [], groups, pinned, onPick }: {
         {...list}
         label="Names"
         groupOf={groups && ((name) => groups[name] ?? null)}
-        nameOf={(name) => name}
         empty="No one by that name."
       >
         {(name) => name}

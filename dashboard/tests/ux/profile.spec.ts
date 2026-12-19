@@ -328,7 +328,7 @@ test("a fresh user walks the three answers, lands on the Summary, sharpens from 
 
   await expect(page.getByRole("heading", { name: "Where do you want to work?" })).toBeVisible();
   await page.getByLabel("Where are you based?").fill("silicon");
-  await page.getByRole("option", { name: "Add Bay Area" }).click();
+  await page.getByRole("option", { name: /^Bay Area\b/ }).click();
   const reach = page.getByRole("group", { name: "How far from the Bay Area" });
   await expect(reach.getByRole("button", { name: "Bay Area" })).toHaveAttribute("aria-pressed", "true");
   await reach.getByRole("button", { name: "United States" }).click();
@@ -587,7 +587,7 @@ test("where: any city in the world is found by name, or by the name people still
   // The city goes by its name today; the old one says why it was found.
   await expect(page.getByRole("listbox", { name: "Places" })).toContainText("“Bangalore” · Karnataka, India");
   await search.fill("stockholm");
-  await page.getByRole("option", { name: "Add Stockholm, Sweden" }).click();
+  await page.getByRole("option", { name: /^Stockholm\b/ }).click();
 
   const bases = page.getByRole("list", { name: "Your bases" });
   await expect(bases.getByText("Stockholm only")).toBeVisible();
