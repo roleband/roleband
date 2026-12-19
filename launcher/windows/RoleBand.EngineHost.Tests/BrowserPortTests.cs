@@ -152,6 +152,22 @@ public sealed class BrowserPortTests
     public void BrowserBlockedAndOutOfRangePortsAreRefused(int port) => Assert.IsFalse(BrowserPort.Usable(port));
 
     [TestMethod]
+    public void EachCopysEngineStartsFromItsOwnPortOutsideTheOthersFirstSearch()
+    {
+        int github = BrowserPort.Preferred(store: false), store = BrowserPort.Preferred(store: true);
+        Assert.AreEqual(8010, github, "the GitHub copy keeps the address it has always had");
+        Assert.AreEqual(8120, store, "the Store copy's address is its own and stays put once people have it");
+        Assert.IsTrue(BrowserPort.Usable(store));
+        Assert.IsTrue(Math.Abs(store - github) > BrowserPort.SearchSpan,
+            "a first use that finds its port taken searches past it, and must not reach the other copy's port");
+        var state = Path.Combine(Path.GetTempPath(), "roleband-port-tests", Guid.NewGuid().ToString("N"));
+        string Named(bool storeCopy) => new EngineConfiguration(state, state, "must-not-run.exe", "must-not-run.exe", "test",
+            true, true, storeCopy).EngineStart([]).Environment["ROLEBAND_API_PORT"]!;
+        Assert.AreEqual(github.ToString(System.Globalization.CultureInfo.InvariantCulture), Named(storeCopy: false));
+        Assert.AreEqual(store.ToString(System.Globalization.CultureInfo.InvariantCulture), Named(storeCopy: true));
+    }
+
+    [TestMethod]
     public void TheRangeAPersonMayTypeIsThePolicysOwn()
     {
         Assert.AreEqual((1024, 65535), (BrowserPort.Minimum, BrowserPort.Maximum));

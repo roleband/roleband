@@ -49,10 +49,12 @@ that keeps a package's data out of its own folders, `unvirtualizedResources`, as
   other installed for this account, that each copy keeps its own history, and that the
   `roleband` command reaches the copy that opened last: both publish the command's app context
   to the same file ([decision 0038](0038-cli-discovery-and-workspace-preconditions.md)), so an
-  assistant works in that copy's history. Both serve the browser at `roleband.localhost`, so a
-  browser's saved view choices for a port are shared by whichever copy is on it.
-  Both can run at once: the one that starts second finds the browser port taken, and its
-  Settings opens with a free port to move to, as for any other program holding it.
+  assistant works in that copy's history. Each has its own default browser port: the GitHub
+  copy 8010 and the Store copy 8120, further apart than a first use searches when its port is
+  taken. Both can start at login and run at once without either finding the other on its port,
+  and a browser keeps each copy's saved view choices apart, since they are at different
+  addresses. Settings offers each copy its own default port to go back to
+  ([decision 0041](0041-windows-retained-browser-ports.md)).
 
 ## Consequences
 
@@ -76,4 +78,7 @@ but uses a capability Microsoft describes for games, which certification may ref
 outside `AppData` needs no capability but puts a RoleBand folder in the person's home folder.
 Numbering Store packages differently from the release (the major version plus one) would show
 a version no release has. Submitting a 0.x version to see whether the Store accepts it for a
-desktop package would stake the first submission on a rule Microsoft states without exception.
+desktop package would stake the first submission on a rule Microsoft states without exception. One
+default port for both copies would make the one that starts second find its port taken at every
+sign-in when both start with Windows, and open Settings each time, and the copies would share a
+browser's saved view choices while keeping separate histories.

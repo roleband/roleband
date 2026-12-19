@@ -45,7 +45,8 @@ public sealed partial class SettingsWindow : Window
 
     /// <param name="historyKept">Whether the history stays when the app is uninstalled: the GitHub copy's does, the Store
     /// copy's is deleted with its package.</param>
-    internal SettingsWindow(NativeCopy copy, string version, string history, bool historyKept, bool licences)
+    /// <param name="preferredPort">This copy's default port, which the port card offers to go back to.</param>
+    internal SettingsWindow(NativeCopy copy, string version, string history, bool historyKept, bool licences, int preferredPort)
     {
         InitializeComponent();
         this.copy = copy;
@@ -83,7 +84,7 @@ public sealed partial class SettingsWindow : Window
         MoveNote.Text = copy["panel-port-note"];
         MoveSave.Content = copy["panel-port-save"];
         MoveCancel.Content = copy["panel-port-cancel"];
-        PortDefault.Content = copy.Format("panel-port-default", ("port", BrowserPort.Preferred.ToString(copy.Culture)));
+        PortDefault.Content = copy.Format("panel-port-default", ("port", preferredPort.ToString(copy.Culture)));
         // TextChanged arrives after the change that raised it, so the text this window placed is what tells its own change
         // from the person's: only theirs clears the error.
         MoveField.TextChanged += (_, _) =>
@@ -103,8 +104,8 @@ public sealed partial class SettingsWindow : Window
         };
         PortDefault.Click += (_, _) =>
         {
-            EditPort(true, BrowserPort.Preferred.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            PortMoveRequested?.Invoke(BrowserPort.Preferred);
+            EditPort(true, preferredPort.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            PortMoveRequested?.Invoke(preferredPort);
         };
         RestartButton.Content = copy["engine-restart"];
         UndoButton.Content = copy["update-undo"];

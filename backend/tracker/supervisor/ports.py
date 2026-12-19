@@ -27,11 +27,14 @@ if sys.platform != "win32":
     raise ImportError("Desktop port adoption requires Windows")
 
 
-async def select_port(session: PortSession, commands: asyncio.Queue[dict[str, Any]], stop: asyncio.Event) -> int | None:
+async def select_port(session: PortSession, commands: asyncio.Queue[dict[str, Any]], stop: asyncio.Event, *,
+                      preferred: int) -> int | None:
+    """The port this session serves on. A first use searches from ``preferred``, the port the native host names for its
+    copy; a saved selection or a port the person chose is kept."""
     requested = None
     while not stop.is_set():
         try:
-            return session.begin(requested=requested)
+            return session.begin(preferred=preferred, requested=requested)
         except PortConflict as conflict:
             requested = conflict.port
         retry = asyncio.get_running_loop().time() + 5

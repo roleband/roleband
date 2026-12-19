@@ -14,13 +14,14 @@ public sealed record PortCard(int Port, bool CanChange, bool Moving, bool Offers
 public static class PortSetting
 {
     /// <summary>The card, once the engine serves a committed port; none while it waits for a port another program holds or
-    /// before its first port is accepted.</summary>
-    public static PortCard? Card(EngineSnapshot engine, PortMove? pending)
+    /// before its first port is accepted. It offers a way back to <paramref name="preferred"/>, the copy's own default port,
+    /// while the engine serves another.</summary>
+    public static PortCard? Card(EngineSnapshot engine, PortMove? pending, int preferred)
     {
         if (engine.Port is not { Conflict: false, Selected: { } selected } port) return null;
         if (!port.Settled && pending is null) return null;
         var canChange = engine.State == EngineState.Ready && port.Settled && pending is null;
-        return new PortCard(selected, canChange, pending is not null, canChange && selected != BrowserPort.Preferred);
+        return new PortCard(selected, canChange, pending is not null, canChange && selected != preferred);
     }
 
     /// <summary>Where <paramref name="move"/> stands: moved once the engine serves the new port; busy or failed as the engine
