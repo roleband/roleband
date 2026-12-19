@@ -3687,12 +3687,12 @@ test("the stage menu is one shape at the board card, the List row, the role's st
     ["the role's star", async () => {
       await page.goto("/company/notion/job/505");
       await posting(page).locator(".cover-bar")
-        .getByRole("button", { name: msg("applications-stage-star", { stage: "Applied" }), exact: true }).click();
+        .getByRole("button", { name: msg("applications-stage-star", { stage: msg("taxonomy-stage-applied") }), exact: true }).click();
       return stageMenu("Director of Product");
     }, [msg("applications-menu-move-to"), msg("applications-menu-endings")]],
     ["the role's Stage row", async () => {
       await page.goto("/company/notion/job/505");
-      await posting(page).getByRole("button", { name: msg("applications-posting-stage-pick", { stage: "Applied" }), exact: true }).click();
+      await posting(page).getByRole("button", { name: msg("applications-posting-stage-pick", { stage: msg("taxonomy-stage-applied") }), exact: true }).click();
       return stageMenu("Director of Product");
     }, [msg("applications-menu-move-to"), msg("applications-menu-endings")]],
   ];
@@ -3726,7 +3726,7 @@ test("the Stage and Priority values read as plain words at rest, and frame thems
   await installPipeline(page);
   await page.goto("/company/stripe/job/202");
   const facts = posting(page).locator(".jd-pipeline-facts");
-  const stage = facts.getByRole("button", { name: msg("applications-posting-stage-pick", { stage: "Applied" }), exact: true });
+  const stage = facts.getByRole("button", { name: msg("applications-posting-stage-pick", { stage: msg("taxonomy-stage-applied") }), exact: true });
   const priority = facts.getByRole("button", { name: new RegExp(`^${msg("applications-fact-priority")}`) });
   const plain = facts.locator("dt").filter({ hasText: msg("applications-fact-days") }).locator("xpath=following-sibling::dd[1]/span").first();
   await expect(stage).toBeVisible();
@@ -3787,24 +3787,24 @@ test("a move from the Stage row is the star's move: Interviewing asks for its da
   const value = (name: string) => posting(page).getByRole("button", { name: msg("applications-posting-stage-pick", { stage: name }), exact: true });
   const stageMenu = page.getByRole("dialog", { name: msg("applications-stage-menu-label", { title: "Principal Engineering Manager" }) });
 
-  await value("Applied").click();
-  await stageMenu.getByRole("button", { name: "Interviewing", exact: true }).click();
+  await value(msg("taxonomy-stage-applied")).click();
+  await stageMenu.getByRole("button", { name: msg("taxonomy-stage-interviewing"), exact: true }).click();
   const ask = page.getByRole("dialog", { name: msg("applications-interview-title") });
   await expect(ask).toBeVisible();
   expect(stageWrites, "no move before the date").toEqual([]);
   await ask.getByRole("button", { name: msg("applications-interview-cancel") }).click();
   await expect(ask).toHaveCount(0);
 
-  await value("Applied").click();
-  await stageMenu.getByRole("button", { name: "Offer", exact: true }).click();
-  await expect(value("Offer")).toBeVisible();
+  await value(msg("taxonomy-stage-applied")).click();
+  await stageMenu.getByRole("button", { name: msg("taxonomy-stage-offer"), exact: true }).click();
+  await expect(value(msg("taxonomy-stage-offer"))).toBeVisible();
   await expect.poll(() => stageWrites).toEqual([{ jobId: 202, stage: "offer" }]);
   // An ended role keeps the control: its row names how it ended.
   await page.goto("/company/apple/job/303");
-  const ended = msg("applications-card-ended", { ending: "Rejected", stage: "Interviewing" });
+  const ended = msg("applications-card-ended", { ending: msg("taxonomy-stage-rejected"), stage: msg("taxonomy-stage-interviewing") });
   await value(ended).click();
   await expect(page.getByRole("dialog", { name: msg("applications-stage-menu-label", { title: "Head of Platform" }) })
-    .getByRole("button", { name: "Rejected", exact: true })).toHaveAttribute("aria-current", "true");
+    .getByRole("button", { name: msg("taxonomy-stage-rejected"), exact: true })).toHaveAttribute("aria-current", "true");
 });
 
 test("a long stage name wraps inside the side column and never runs past it", async ({ page, isMobile }) => {

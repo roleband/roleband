@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import type { InterviewWrite } from "../../api";
 import type { StageSlug } from "../../copy/vocabulary";
 import { Button, Icon, MenuItem } from "../../ui";
@@ -50,6 +50,16 @@ export function PostingStage({
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const close = () => onOpen(null);
   const [asking, setAsking] = useState(false);
+  // Remove takes the Pipeline block, and with it the Stage row, off the page,
+  // so a menu opened from the row has no opener left to hand focus back to.
+  // The star stays, so focus goes there once the role has left.
+  const refocus = useRef(false);
+  const saved = card != null;
+  useEffect(() => {
+    if (saved || !refocus.current) return;
+    refocus.current = false;
+    anchor?.focus();
+  }, [saved, anchor]);
 
   // Off the board the star is the stage button with its menu's arrow kept
   // but not shown, so saving shows the arrow in room already kept: the star
@@ -57,6 +67,7 @@ export function PostingStage({
   if (!card) {
     return (
       <Button
+        ref={setAnchor}
         variant="icon"
         size="sm"
         className="star-btn jd-stage"
@@ -127,6 +138,7 @@ export function PostingStage({
         {card.stage === "saved" && card.starred && (
           <MenuItem
             onSelect={() => {
+              refocus.current = true;
               close();
               remove();
             }}

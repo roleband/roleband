@@ -83,18 +83,15 @@ export const Disabled: Story = {
 };
 
 /** `ui-btn-inplace` on a ghost: a value changed in place among facts read
- *  beside it. It reads as their words until it is pointed at, focused or
- *  open, which show the ghost's own frame. */
+ *  beside it. It reads as their words, like the plain text before it, until
+ *  it is pointed at, focused or open, which show the ghost's own frame. */
 export const InPlace: Story = {
   render: () => (
-    <dl style={{ display: "grid", gridTemplateColumns: "128px 1fr", alignItems: "center", gap: "var(--app-space-2)", margin: 0, color: "var(--app-text)" }}>
-      <dt style={{ color: "var(--app-text-faint)" }}>Stage</dt>
-      <dd style={{ margin: 0 }}><Button variant="ghost" size="sm" className="ui-btn-inplace" aria-expanded={false}>Interviewing</Button></dd>
-      <dt style={{ color: "var(--app-text-faint)" }}>Open</dt>
-      <dd style={{ margin: 0 }}><Button variant="ghost" size="sm" className="ui-btn-inplace" aria-expanded>Medium</Button></dd>
-      <dt style={{ color: "var(--app-text-faint)" }}>In this stage</dt>
-      <dd style={{ margin: 0 }}>3 days</dd>
-    </dl>
+    <div style={row}>
+      <span>3 days</span>
+      <Button variant="ghost" size="sm" className="ui-btn-inplace" aria-expanded={false}>Interviewing</Button>
+      <Button variant="ghost" size="sm" className="ui-btn-inplace" aria-expanded>Medium</Button>
+    </div>
   ),
 };
 

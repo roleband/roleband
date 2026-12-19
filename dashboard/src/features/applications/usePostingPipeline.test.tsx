@@ -437,6 +437,28 @@ describe("a posting on the board", () => {
     expect(await within(bar()).findByRole("button", { name: stageNamed("Considering") })).toBeInTheDocument();
   });
 
+  it("hands focus to the bar's star when Remove takes the Stage row away with the role", async () => {
+    detail = applicationDetailFixture({
+      application: applicationCardFixture({ pursuit_id: null, stage: "saved", stage_since: daysAgo(1) }),
+    });
+    renderPosting(posting({ is_favorite: true }));
+    await userEvent.click(within(await findRow(msg("applications-posting-stage"))).getByRole("button"));
+    await userEvent.click(within(await menuOf()).getByRole("button", { name: msg("applications-menu-remove") }));
+    const star = await within(bar()).findByRole("button", { name: msg("jobs-save"), pressed: false });
+    await waitFor(() => expect(star, "the keyboard carries on from the star, not from a row that left").toHaveFocus());
+  });
+
+  it("keeps focus on the star after Remove from the star's own menu", async () => {
+    detail = applicationDetailFixture({
+      application: applicationCardFixture({ pursuit_id: null, stage: "saved", stage_since: daysAgo(1) }),
+    });
+    renderPosting(posting({ is_favorite: true }));
+    await userEvent.click(await within(bar()).findByRole("button", { name: stageNamed("Considering") }));
+    await userEvent.click(within(await menuOf()).getByRole("button", { name: msg("applications-menu-remove") }));
+    const star = await within(bar()).findByRole("button", { name: msg("jobs-save"), pressed: false });
+    await waitFor(() => expect(star).toHaveFocus());
+  });
+
   it("has no Remove past Considering: there the way out is Withdrawn", async () => {
     detail = applicationDetailFixture({
       application: applicationCardFixture({ pursuit_id: 10, stage: "applied", stage_since: daysAgo(5) }),
