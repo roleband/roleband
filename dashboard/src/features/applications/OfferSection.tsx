@@ -248,14 +248,21 @@ export function OfferSection({ card, now }: { card: ApplicationCard; now: Date }
     }
   };
 
+  // The offer and the notes as they stand now. A save reads them here, not
+  // from the render that started it: one that waits on the save before it,
+  // or runs as the section leaves, sends the revision that save returned.
+  const latest = useRef({ mine, notes });
+  latest.current = { mine, notes };
   const writeNotes = async () => {
-    if (!mine || notes == null || notes === (mine.notes ?? "")) return;
-    const sent = notes;
+    const { mine: offer, notes: typed } = latest.current;
+    if (!offer || typed == null || typed === (offer.notes ?? "")) return;
     try {
-      const { offer } = await api.updateOffer(card.job_id, { revision: mine.revision, notes: sent || null });
-      replace(offer);
+      const { offer: saved } = await api.updateOffer(card.job_id, { revision: offer.revision, notes: typed || null });
+      const now = latest.current.notes;
+      latest.current = { mine: saved, notes: now === typed ? null : now };
+      replace(saved);
       // Text typed while this save was under way stays, for the next one.
-      setNotes((now) => (now === sent ? null : now));
+      setNotes((current) => (current === typed ? null : current));
       setSaid(null);
     } catch (error) {
       await failedWith(error, offersNotesFailed());
@@ -263,16 +270,17 @@ export function OfferSection({ card, now }: { card: ApplicationCard; now: Date }
   };
   // Leaving the notes for Edit starts their save on blur; the form opens on
   // the offer that save returns, or it would send the notes it read before.
+  // Saves run one after another.
   const notesSave = useRef<Promise<void>>(Promise.resolve());
   const saveNotes = () => {
-    notesSave.current = writeNotes();
+    notesSave.current = notesSave.current.then(writeNotes);
     return notesSave.current;
   };
   // The page can close with the notes box still focused (another role
   // opened, the cover closed), and a box that goes away is not blurred:
   // notes typed and not yet saved are saved as the section leaves.
-  const leaving = useRef(writeNotes);
-  leaving.current = writeNotes;
+  const leaving = useRef(saveNotes);
+  leaving.current = saveNotes;
   useEffect(() => () => void leaving.current(), []);
   const edit = async () => {
     await notesSave.current;

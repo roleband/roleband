@@ -1,6 +1,6 @@
 import { FormEvent, useId, useState } from "react";
 import type { ApplicationCard, KeptOffer, OfferWrite } from "../../api";
-import { number, numberInput, parseNumber } from "../../copy/format";
+import { numberInput } from "../../copy/format";
 import { companyName } from "../../format";
 import { currencyForPlaces } from "../../money";
 import { Button, Dialog, Select, Switch } from "../../ui";
@@ -27,8 +27,6 @@ import {
   offersFieldVehicle,
   offersFieldVesting,
   offersFieldVestingYear,
-  offersFigureInvalid,
-  offersFigureMost,
   offersSave,
   offersSaveFailed,
   offersUnitMoney,
@@ -38,7 +36,7 @@ import {
 } from "../../copy/gen/offers";
 import { DueField } from "./DueField";
 import { dayKey, fromDayKey } from "./monthGrid";
-import { type FigureKind, OFFER_MOST, offerFigure } from "../../offerFigure";
+import { type FigureKind, figureRefusal, offerFigure } from "../../offerFigure";
 import { useMountedRef } from "../../hooks/useMountedRef";
 import { draftGuard } from "./draftGuard";
 
@@ -179,14 +177,8 @@ export function OfferDialog({ card, offer, placeCountries, onCancel, onSubmit }:
   const set = <K extends keyof Fields>(key: K, value: Fields[K]) => setFields((was) => ({ ...was, [key]: value }));
 
   const bad = (text: string, kind: FigureKind = "money") => tried && Number.isNaN(offerFigure(text, kind));
-  /** Why a figure is refused: too large for what it is, or not a number. */
-  const why = (text: string, kind: FigureKind) => {
-    const value = parseNumber(text);
-    if (!Number.isFinite(value) || value < 0) return offersFigureInvalid();
-    return offersFigureMost({ most: number(kind === "money" ? OFFER_MOST.money - 1 : OFFER_MOST[kind]) });
-  };
   const invalid = (field: string, text: string, kind: FigureKind = "money") => (
-    <p id={invalidId(field)} className="app-interview-error">{why(text, kind)}</p>
+    <p id={invalidId(field)} className="app-interview-error">{figureRefusal(text, kind)}</p>
   );
   const badCurrency = tried && !/^[A-Z]{3}$/.test(fields.currency.trim().toUpperCase());
 

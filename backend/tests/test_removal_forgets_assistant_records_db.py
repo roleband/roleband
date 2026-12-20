@@ -7,7 +7,7 @@ receipt, so each test strips the role from the subjects first."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, NamedTuple
 
 import pytest
 import pytest_asyncio
@@ -73,12 +73,28 @@ async def _strip_roles(db_session, *names: str) -> None:
         await session.commit()
 
 
-async def _kept(db_session) -> str:
-    """Every receipt's answer and every Activity row, as one text to search."""
+class Kept(NamedTuple):
+    """Each store as one text to search: a copy kept in one never stands in
+    for a copy the other lost."""
+
+    receipts: str
+    activity: str
+
+    def __contains__(self, text: object) -> bool:
+        return isinstance(text, str) and (text in self.receipts or text in self.activity)
+
+
+async def _kept(db_session) -> Kept:
     async with async_sessionmaker(db_session.bind, expire_on_commit=False)() as session:
         receipts = (await session.scalars(select(CommandReceipt.result))).all()
         rows = (await session.execute(select(AgentActivity.summary, AgentActivity.subject, AgentActivity.changes))).all()
-    return repr(receipts) + repr([tuple(row) for row in rows])
+    return Kept(repr(receipts), repr([tuple(row) for row in rows]))
+
+
+async def _edit_step(api_client, job_id: int, step_id: int, text: str) -> None:
+    await _write(api_client, "PATCH", f"/pursuits/{job_id}/steps/{step_id}", {
+        "if_revision": await _revision(api_client, job_id), "text": text,
+    })
 
 
 async def _steps(api_client, job_id: int) -> list[dict[str, Any]]:
@@ -106,10 +122,56 @@ async def test_deleting_a_step_takes_its_words_from_the_assistants_records_and_n
     kept = await _kept(db_session)
     assert "Send Sam the private portfolio" not in kept
     # The role's other step and the other role's step keep their rows, and the
-    # notes change, which never named the step, keeps its row.
-    assert "Book the flight" in kept
-    assert "Ask Globex about the team" in kept
-    assert "Recruiter says the budget is tight" in kept
+    # notes change, which never named the step, keeps its row; the other role
+    # keeps its answers too.
+    assert "Book the flight" in kept.activity
+    assert "Ask Globex about the team" in kept.activity and "Ask Globex about the team" in kept.receipts
+    assert "Recruiter says the budget is tight" in kept.activity
+
+
+async def test_deleting_a_renamed_step_takes_every_wording_it_had_from_rows_that_name_no_step(
+    api_client, roles, db_session,
+):
+    acme = roles["acme"]
+    await _add_step(api_client, acme, "Send Sam the private portfolio")
+    await _add_step(api_client, acme, "Book the flight")
+    step = next(step for step in await _steps(api_client, acme) if step["text"] == "Send Sam the private portfolio")
+    await _edit_step(api_client, acme, step["id"], "Send Sam the deck")
+    await _edit_step(api_client, acme, step["id"], "Prepare slides")
+    await _strip_roles(db_session, "opportunity_id", "step_id")
+
+    response = await api_client.delete(f"/api/jobs/{acme}/pursuit/steps/{step['id']}")
+    assert response.status_code == 200, response.text
+
+    kept = await _kept(db_session)
+    for wording in ("Send Sam the private portfolio", "Send Sam the deck", "Prepare slides"):
+        assert wording not in kept, wording
+    assert "Book the flight" in kept.activity
+
+
+@pytest.mark.parametrize("first", ["step", "round"])
+async def test_a_row_a_removal_keeps_is_still_found_by_the_next_removal_on_the_role(
+    api_client, roles, db_session, first,
+):
+    acme = roles["acme"]
+    await _set_notes(api_client, acme, "Recruiter says the budget is tight")
+    await _add_step(api_client, acme, "Book the flight")
+    await _strip_roles(db_session)
+
+    # A removal that keeps the notes' row deletes the receipt it was found by.
+    if first == "step":
+        [step] = await _steps(api_client, acme)
+        removed = await api_client.delete(f"/api/jobs/{acme}/pursuit/steps/{step['id']}")
+    else:
+        added = await api_client.post(f"/api/jobs/{acme}/pursuit/interviews", json={"label": "Panel"})
+        assert added.status_code == 200, added.text
+        removed = await api_client.delete(f"/api/jobs/{acme}/pursuit/interviews/{added.json()['interview']['id']}")
+    assert removed.status_code == 200, removed.text
+    assert "Recruiter says the budget is tight" in (await _kept(db_session)).activity
+
+    cleared = await api_client.put(f"/api/jobs/{acme}/pursuit", json={"notes": None})
+    assert cleared.status_code == 200, cleared.text
+    assert "Recruiter says the budget is tight" not in await _kept(db_session)
 
 
 async def test_deleting_a_round_takes_what_an_assistant_proposed_for_the_role(api_client, roles, db_session):
@@ -129,7 +191,7 @@ async def test_deleting_a_round_takes_what_an_assistant_proposed_for_the_role(ap
 
     kept = await _kept(db_session)
     assert "acme-secret" not in kept
-    assert "globex-room" in kept
+    assert "globex-room" in kept.receipts
 
 
 @pytest.mark.parametrize("cleared_with", [
@@ -147,14 +209,18 @@ async def test_clearing_the_notes_takes_them_from_the_assistants_records_and_a_s
 
     moved = await api_client.put(f"/api/jobs/{acme}/pursuit", json={"stage": "interviewing"})
     assert moved.status_code == 200, moved.text
-    assert "Recruiter says the budget is tight" in await _kept(db_session), "a change that removes nothing forgets nothing"
+    kept = await _kept(db_session)
+    assert "Recruiter says the budget is tight" in kept.activity, "a change that removes nothing forgets nothing"
+    assert "Recruiter says the budget is tight" in kept.receipts, "a change that removes nothing forgets nothing"
     kept_notes = await api_client.put(f"/api/jobs/{acme}/pursuit", json={"notes": "Recruiter says the budget is tight"})
     assert kept_notes.status_code == 200, kept_notes.text
-    assert "Recruiter says the budget is tight" in await _kept(db_session), "notes written, not cleared, forget nothing"
+    kept = await _kept(db_session)
+    assert "Recruiter says the budget is tight" in kept.activity, "notes written, not cleared, forget nothing"
+    assert "Recruiter says the budget is tight" in kept.receipts, "notes written, not cleared, forget nothing"
 
     cleared = await api_client.put(f"/api/jobs/{acme}/pursuit", json=cleared_with)
     assert cleared.status_code == 200, cleared.text
 
     kept = await _kept(db_session)
     assert "Recruiter says the budget is tight" not in kept
-    assert "Globex pays in arrears" in kept
+    assert "Globex pays in arrears" in kept.activity and "Globex pays in arrears" in kept.receipts

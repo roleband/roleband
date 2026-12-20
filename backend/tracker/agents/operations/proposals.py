@@ -82,10 +82,12 @@ class ProposalAddInput(Shape):
     def _source_ref(self) -> str:
         """The message, and for a new round the round's name in it too: one
         message that adds two rounds is two proposals, and the same round
-        delivered twice is one. A moved or cancelled round is told apart by
-        `interview_id`."""
+        delivered twice is one. The message's length leads, so no other
+        message and name read as the same pair. A moved or cancelled round is
+        told apart by `interview_id`."""
         if self.kind == "round_add" and self.round is not None:
-            return f"{self.message_id} {' '.join(self.round.label.split()).casefold()}"
+            label = " ".join(self.round.label.split()).casefold()
+            return f"{len(self.message_id)}:{self.message_id} {label}"
         return self.message_id
 
     def write(self) -> ProposalWrite:

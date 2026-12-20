@@ -125,7 +125,12 @@ function RoleFace({ role }: { role: Role }) {
  * dialog reads the role again. A step or a comment on a role that is not
  * saved yet saves it on the way, as it does from the posting.
  */
-export function QuickCapture({ kind, onClose }: { kind: CaptureKind; onClose: () => void }) {
+export function QuickCapture({ kind, onClose, onHeld }: {
+  kind: CaptureKind;
+  onClose: () => void;
+  /** Told whether the window holds typed words or a save on its way, and false once it closes. */
+  onHeld?: (held: boolean) => void;
+}) {
   const { pathname } = useLocation();
   // The role under the palette when the window opened: a Back or a link
   // followed behind the window never moves the words onto another role.
@@ -189,7 +194,13 @@ export function QuickCapture({ kind, onClose }: { kind: CaptureKind; onClose: ()
     : kind === "comment" ? applicationsCaptureCommentTitle() : applicationsCaptureSaveTitle();
   // Closing while a write is on its way would also let a later capture open,
   // and this write's landing would close that one.
-  const { dismiss, closeOnScrim } = draftGuard({ changed: text.trim() !== "" || day !== "", saving, onClose });
+  const changed = text.trim() !== "" || day !== "";
+  const { dismiss, closeOnScrim } = draftGuard({ changed, saving, onClose });
+  const held = changed || saving;
+  useEffect(() => {
+    onHeld?.(held);
+  }, [onHeld, held]);
+  useEffect(() => () => onHeld?.(false), [onHeld]);
 
   const save = async (target: Role) => {
     if (saving) return;

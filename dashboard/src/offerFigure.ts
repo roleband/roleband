@@ -1,4 +1,5 @@
-import { parseNumber } from "./copy/format";
+import { number, parseNumber } from "./copy/format";
+import { offersFigureInvalid, offersFigureMost } from "./copy/gen/offers";
 
 /** The bounds the engine holds an offer's figures to (`OfferTerms` in
  *  `tracker/user_profile/offer.py`): money and share counts below the money
@@ -17,4 +18,12 @@ export function offerFigure(text: string, kind: FigureKind = "money"): number | 
   if (!text.trim()) return null;
   const value = parseNumber(text);
   return Number.isFinite(value) && value >= 0 && fitsOffer(value, kind) ? value : Number.NaN;
+}
+
+/** Why a typed figure is refused: not a number of 0 or more, or above the
+ *  most the offer holds for `kind`. */
+export function figureRefusal(text: string, kind: FigureKind): string {
+  const value = parseNumber(text);
+  if (!Number.isFinite(value) || value < 0) return offersFigureInvalid();
+  return offersFigureMost({ most: number(kind === "money" ? OFFER_MOST.money - 1 : OFFER_MOST[kind]) });
 }

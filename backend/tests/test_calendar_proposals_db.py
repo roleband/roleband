@@ -233,6 +233,15 @@ async def test_one_message_adding_two_rounds_is_a_proposal_for_each_and_the_same
     _, again = await _propose(api_client, job, added(" hiring  MANAGER "), 3)
     assert (again["data"]["id"], again["data"]["created"]) == (manager["data"]["id"], False)
 
+    # A message id holding a space and a name are never read as another pair.
+    def pair(message: str, label: str) -> dict[str, Any]:
+        return {"kind": "round_add", "message_id": message, "round": {"label": label}}
+
+    _, spaced = await _propose(api_client, job, pair("<a b>", "c"), 4)
+    _, other = await _propose(api_client, job, pair("<a", "b> c"), 5)
+    assert spaced["data"]["created"] is True and other["data"]["created"] is True
+    assert spaced["data"]["id"] != other["data"]["id"]
+
 
 async def test_accepting_a_new_date_or_a_cancellation_changes_that_round_in_its_place(api_client, db_session, roles):
     job, _ = roles

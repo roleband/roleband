@@ -144,6 +144,16 @@ function Shell() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [capturing, setCapturing] = useState<CaptureKind | null>(null);
+  // A capture window holding typed words or a save on its way is left as it
+  // is: another kind chosen from the palette replaces only an untouched window
+  // (docs/ui.md, Windows).
+  const captureHeld = useRef(false);
+  const holdCapture = useCallback((held: boolean) => {
+    captureHeld.current = held;
+  }, []);
+  const capture = useCallback((kind: CaptureKind) => {
+    if (!captureHeld.current) setCapturing(kind);
+  }, []);
   const location = useLocation();
   const navigate = useNavigate();
   const initialPath = useRef(location.pathname).current;
@@ -533,7 +543,7 @@ function Shell() {
         theme={theme}
         onToggleTheme={toggleTheme}
         onShowShortcuts={() => setShortcutsOpen(true)}
-        onCapture={setCapturing}
+        onCapture={capture}
       />
 
       {capturing && !muted && (
@@ -542,9 +552,9 @@ function Shell() {
           fallback={() => <CaptureLoadFailed onGone={() => setCapturing(null)} onRetry={reloadDocument} />}
         >
           <Suspense fallback={null}>
-            {/* Another kind chosen from the palette is a new window: words
-                typed for a step never save as a comment. */}
-            <QuickCapture key={capturing} kind={capturing} onClose={() => setCapturing(null)} />
+            {/* Another kind chosen over an untouched window is a new window:
+                words typed for a step never save as a comment. */}
+            <QuickCapture key={capturing} kind={capturing} onHeld={holdCapture} onClose={() => setCapturing(null)} />
           </Suspense>
         </ErrorBoundary>
       )}

@@ -148,7 +148,7 @@ import {
 } from "./offerModel";
 import { BONUS_PRESETS, VESTING_PRESETS, nextStep, stageOf, stepsFor, type OfferStep } from "./offerSteps";
 import { STOCK_PRICES_PATH } from "../../routing/landing";
-import { type FigureKind, offerFigure } from "../../offerFigure";
+import { type FigureKind, figureRefusal, offerFigure } from "../../offerFigure";
 
 /* The person's own offer, year by year (docs/ui.md, Insights views), asked one
  * question at a time beside a chart that fills in with each answer. Every
@@ -209,6 +209,7 @@ function NumberField({
         inputMode="decimal"
         autoComplete="off"
         aria-invalid={invalid || readInput(draft, kind) === undefined || undefined}
+        data-kind={kind}
         value={draft}
         onChange={(e) => {
           setDraft(e.target.value);
@@ -271,7 +272,9 @@ export const OfferCalculator = forwardRef<HTMLHeadingElement, OfferCalculatorPro
   const [valuationDraft, setValuationDraft] = useState<Valuation | null>(null);
   // One question's own state: a choice that reveals fields, and what is missing.
   const [open, setOpen] = useState(false);
-  const [need, setNeed] = useState(false);
+  /** Whether the question shows what it still needs: true for the step's
+   *  own sentence, or why a figure typed in it is refused. */
+  const [need, setNeed] = useState<boolean | string>(false);
   // Focus follows the person's own steps, never the first paint.
   const moved = useRef(false);
   const questionRef = useRef<HTMLHeadingElement>(null);
@@ -437,6 +440,14 @@ export const OfferCalculator = forwardRef<HTMLHeadingElement, OfferCalculatorPro
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    // A field holding text it cannot keep leaves the answer as it was before
+    // that text: going on would keep a figure the person no longer sees.
+    const refused = formRef.current?.querySelector<HTMLInputElement>("input[aria-invalid=\"true\"]");
+    if (refused) {
+      setNeed(figureRefusal(refused.value, (refused.dataset.kind ?? "money") as FigureKind));
+      refused.focus();
+      return;
+    }
     const missing = missingFor(step, draft, picked, valuationDraft, open, company);
     if (missing) {
       setNeed(true);
@@ -503,9 +514,11 @@ export const OfferCalculator = forwardRef<HTMLHeadingElement, OfferCalculatorPro
           />
           {need && (
             <p className="traj-offer-need" role="alert">
-              {step === "vesting" && vestingSum(draft) > 100
-                ? insightsOfferVestingTooMuch({ pct: vestingSum(draft) })
-                : insightsOfferNeed({ what: step })}
+              {typeof need === "string"
+                ? need
+                : step === "vesting" && vestingSum(draft) > 100
+                  ? insightsOfferVestingTooMuch({ pct: vestingSum(draft) })
+                  : insightsOfferNeed({ what: step })}
             </p>
           )}
           <div className="traj-offer-actions">

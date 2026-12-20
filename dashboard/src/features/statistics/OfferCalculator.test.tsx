@@ -8,7 +8,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CompTrajectory, OfferAnswers, OfferDraft, OfferTerms, OfferTermsCompany, ValuationDraft } from "../../api";
 import { api } from "../../api";
-import { calendarDay, list, money } from "../../copy/format";
+import { calendarDay, list, money, number } from "../../copy/format";
 import { fmtComp } from "../../format";
 import { msg } from "../../test/msg";
 import { ToastProvider } from "../../ui/Toast";
@@ -224,6 +224,23 @@ describe("OfferCalculator", () => {
     expect(within(calculator()).getByLabelText(msg("insights-offer-move-aria", { listed: "no" }))).toBeInTheDocument();
     await waitFor(() => expect(kept.offer?.inputs.vesting).toBeNull());
     expect(kept.valuations).toEqual({});
+  });
+
+  it("holds a question on a figure it cannot keep, saying why, rather than going on with the one typed before", async () => {
+    renderPanel();
+    await ready();
+    choose("Anthropic");
+    next();
+    type(msg("insights-offer-q-base"), "150000");
+    type(msg("insights-offer-q-base"), "10000000000000");
+    next();
+
+    expect(step()).toBe("base");
+    expect(within(question()).getByRole("alert")).toHaveTextContent(
+      msg("offers-figure-most", { most: number(9_999_999_999_999) }),
+    );
+    expect(within(calculator()).getByLabelText(msg("insights-offer-q-base"))).toHaveFocus();
+    expect(kept.offer?.answered ?? []).not.toContain("base");
   });
 
   it("asks only base, stock and sign-on where each person picks their own cash and stock split", async () => {

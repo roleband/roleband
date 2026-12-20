@@ -126,25 +126,30 @@ it("dismiss resolves without touching scope and clears the card", async () => {
   expect(screen.queryByText("Turn off Advertising?")).not.toBeInTheDocument();
 });
 
+const ADVERTISING = { display: "Advertising" };
+const acceptAdvertising = msg("profile-suggestions-accept-turn-on", { choice: "yes", ...ADVERTISING });
+const dismissAdvertising = msg("profile-suggestions-dismiss-suggestion-about", ADVERTISING);
+const askedAdvertising = msg("profile-suggestions-turn-on", { choice: "yes", ...ADVERTISING, display2: "" });
+
 it("a suggestion that cannot be applied says why in the engine's words, and stays to answer", async () => {
   accept.mockRejectedValue(new ApiError("last", 409, "last-world"));
   renderInbox();
-  await userEvent.click(await screen.findByRole("button", { name: /Accept: turn off Advertising/ }));
+  await userEvent.click(await screen.findByRole("button", { name: acceptAdvertising }));
 
   expect(await screen.findByRole("status")).toHaveTextContent(msg("error-last-world"));
-  expect(screen.getByText("Turn off Advertising?")).toBeInTheDocument();
+  expect(screen.getByText(askedAdvertising)).toBeInTheDocument();
 });
 
 it.each([
-  ["accept", "suggestion-decided", /Accept: turn off Advertising/, msg("error-suggestion-decided")],
-  ["dismiss", "suggestion-not-found", /No thanks to Advertising/, msg("error-suggestion-not-found")],
+  ["accept", "suggestion-decided", acceptAdvertising, msg("error-suggestion-decided")],
+  ["dismiss", "suggestion-not-found", dismissAdvertising, msg("error-suggestion-not-found")],
 ] as const)("%s meeting %s takes the suggestion off the list and says so", async (answer, code, button, said) => {
   (answer === "accept" ? accept : dismiss).mockRejectedValue(new ApiError("settled", code === "suggestion-decided" ? 409 : 404, code));
   renderInbox();
   await userEvent.click(await screen.findByRole("button", { name: button }));
 
   expect(await screen.findByRole("status")).toHaveTextContent(said);
-  expect(screen.queryByText("Turn off Advertising?")).not.toBeInTheDocument();
+  expect(screen.queryByText(askedAdvertising)).not.toBeInTheDocument();
 });
 
 it("renders nothing at all when the inbox is empty", async () => {
