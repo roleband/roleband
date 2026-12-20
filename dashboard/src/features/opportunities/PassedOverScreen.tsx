@@ -27,6 +27,7 @@ import { radarSaveFailed, radarUnsaveFailed } from "../../copy/gen/radar";
 import { useJobActions, useJobWorkspace } from "../../context/JobWorkspace";
 import { useSaveCommand } from "../../context/useSaveCommand";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
+import { holdRead } from "../../hooks/useRoleSaves";
 import { PageHeader } from "../../patterns/PageHeader";
 import { JobCard } from "../../patterns/jobs/JobCard";
 import { JobList } from "../../patterns/jobs/JobList";
@@ -107,15 +108,17 @@ function PassedOverPage({ data, reread }: { data: PassedOverData; reread: () => 
     return job && shown(job);
   }, [rows, shown]);
   // A failed write reads the page again. The role's paint gives way to the
-  // rows that read brings, unless the role was painted again since; a read
-  // that fails leaves the data as it was, so the paint stays.
+  // rows that read brings, unless the role was painted again since or one of
+  // its writes is still in flight (the answer may predate it); a read that
+  // fails leaves the data as it was, so the paint stays.
   const awaitingRead = useRef(new Map<number, number>());
   const rereadRow = useCallback((jobId: number) => {
     awaitingRead.current.set(jobId, paintSeq.current.get(jobId) ?? 0);
     reread();
   }, [reread]);
   useEffect(() => {
-    const given = [...awaitingRead.current].filter(([jobId, seq]) => (paintSeq.current.get(jobId) ?? 0) === seq);
+    const given = [...awaitingRead.current]
+      .filter(([jobId, seq]) => (paintSeq.current.get(jobId) ?? 0) === seq && !holdRead(jobId));
     awaitingRead.current.clear();
     if (given.length === 0) return;
     setPainted((prev) => {

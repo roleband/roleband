@@ -7,7 +7,9 @@ import { number } from "../../copy/format";
 import { MissionStateProvider, useMissionStats } from "../../context/MissionState";
 import { jobFixture, statsFixture } from "../../test/fixtures";
 import { msg } from "../../test/msg";
-import { REFUSED_MOVE, WithRowStageMenu, rowMenuName } from "../../test/rowStageMenu";
+import {
+  OLDER_WRITE_FAILED, REFUSED_MOVE, SENT_MOVE, WithRowStageMenu, landSentMove, rowMenuName,
+} from "../../test/rowStageMenu";
 import { ToastProvider } from "../../ui";
 import { PassedOverScreen } from "./PassedOverScreen";
 
@@ -225,6 +227,21 @@ describe("PassedOverScreen", () => {
       "the removal painted after the refusal stands").toBeNull();
     expect(within(close).queryByRole("button", { name: msg("applications-stage-star", { stage: "Researching" }) }))
       .toBeNull();
+  });
+
+  it("keeps a move still being sent when an older write's failure reads the page again", async () => {
+    const { close, menu, answer } = await menuWithHeldRead();
+    await userEvent.click(within(menu).getByRole("button", { name: SENT_MOVE }));
+    await userEvent.click(within(menu).getByRole("button", { name: OLDER_WRITE_FAILED }));
+    await waitFor(() => expect(jobs).toHaveBeenCalledTimes(2));
+
+    await answer(true);
+
+    const interviewing = msg("applications-stage-star", { stage: "Interviewing" });
+    expect(within(close).getByRole("button", { name: interviewing }), "the read may predate the move in flight")
+      .toBeInTheDocument();
+    await act(async () => landSentMove());
+    expect(within(close).getByRole("button", { name: interviewing })).toBeInTheDocument();
   });
 
   it("keeps the paint when the read a refused move asked for fails", async () => {
