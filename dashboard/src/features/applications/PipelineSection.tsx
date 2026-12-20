@@ -32,8 +32,6 @@ import { firstStepWords } from "./stepWords";
 
 type History = Pick<ApplicationDetail, "stages_reached" | "interviews">;
 
-/** Stages an application ends in without the person taking the role. */
-
 /** The history: each stage at the moment it was last entered, and every
  *  interview held so far, an all-day one by its day. How long the
  *  application has stood in its stage is the row beside the clock, so the

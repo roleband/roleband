@@ -150,7 +150,6 @@ function documentLines(documents: ApplicationDocuments, open: (doc: ApplicationD
   return [...drafts, ...sends];
 }
 
-/** Hands the file to the browser to save, under the name the person gave it. */
 /** Which drafts a send takes: every one the role holds. */
 type Held = "cv" | "letter" | "both";
 
@@ -160,6 +159,7 @@ function heldOf(drafts: readonly ApplicationDocument[]): Held {
   return kinds.has("letter") ? "letter" : "cv";
 }
 
+/** Hands the file to the browser to save, under the name the person gave it. */
 function saveFile(blob: Blob, name: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");

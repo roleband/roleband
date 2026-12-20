@@ -261,7 +261,7 @@ async def document_file(
     room = DETAIL_BUDGET_BYTES[params.tier] - json_size(shell.model_dump(mode="json"))
     # Four base64 characters carry three bytes; no part reads past the size kept.
     length = min(max(3, room // 4 * 3), row.size_bytes - start)
-    path = (directory or role_documents.role_documents_dir()) / row.stored_name
+    path = role_documents.stored_file(directory or role_documents.role_documents_dir(), row.stored_name)
     try:
         with path.open("rb") as handle:
             handle.seek(start)

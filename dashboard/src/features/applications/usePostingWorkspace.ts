@@ -302,8 +302,8 @@ export function usePostingWorkspace(
     [card, stepWrite, paintDetail],
   );
 
-  /** The notes live on the pursuit, which the posting's own read carries. */
-  /** Notes are saved over the text the page started from: notes written
+  /** The notes live on the pursuit, which the posting's own read carries.
+   *  They are saved over the text the page started from: notes written
    *  elsewhere meanwhile come back for the page to merge, never written over. */
   const saveNotes = useCallback(
     async (notes: string, was: string, putBack = false): Promise<NotesSaved> => {
