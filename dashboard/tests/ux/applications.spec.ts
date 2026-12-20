@@ -1272,8 +1272,11 @@ test("a move the server refuses glides the card back from its new place to its o
 test("a move refused while the card is still on its way turns back from where the card is drawn, with no jump", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === "mobile", "The pipeline has no phone layout; a touch moves cards from the menu.");
   await installPipeline(page);
+  // The refusal is held until the card is on its way, so it meets the card in
+  // flight however fast the host draws.
+  let refuse = false;
   await mockApi(page, "PUT", "/api/jobs/*/pursuit", async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    while (!refuse) await new Promise((resolve) => setTimeout(resolve, 10));
     await route.fulfill({ status: 500, json: { detail: "refused" } });
   });
   await page.goto("/pipeline/board");
@@ -1288,7 +1291,9 @@ test("a move refused while the card is still on its way turns back from where th
   // and where that gap is; then, the moment the card is drawn anew in
   // Considering, where its way back starts.
   await page.evaluate(() => {
-    const seen = { gap: null as { x: number; y: number } | null, left: 0, start: null as { x: number; y: number } | null };
+    const seen = {
+      gap: null as { x: number; y: number } | null, first: 0, left: 0, start: null as { x: number; y: number } | null,
+    };
     (window as unknown as { turnSeen: typeof seen }).turnSeen = seen;
     const tick = () => {
       const tile = document.querySelector('[data-drop-column="researching"] .app-tile[data-job-id="101"]');
@@ -1298,6 +1303,7 @@ test("a move refused while the card is still on its way turns back from where th
         const shift = transform === "none" ? new DOMMatrixReadOnly() : new DOMMatrixReadOnly(transform);
         seen.gap = { x: box.left - shift.m41, y: box.top - shift.m42 };
         seen.left = Math.hypot(shift.m41, shift.m42);
+        seen.first ||= seen.left;
       }
       if (!seen.start) requestAnimationFrame(tick);
     };
@@ -1310,11 +1316,19 @@ test("a move refused while the card is still on its way turns back from where th
     }).observe(document.querySelector(".app-board")!, { childList: true, subtree: true });
   });
   await page.mouse.up();
+  // The card has set off for its gap: the refusal goes out now.
+  await expect.poll(() => page.evaluate(() => {
+    const seen = (window as unknown as { turnSeen: { first: number; left: number } }).turnSeen;
+    return seen.first > 0 && seen.left < seen.first;
+  }), { intervals: [10] }).toBe(true);
+  refuse = true;
   await expect(column(page, msg("taxonomy-stage-saved")).locator('.app-tile[data-job-id="101"]')).toBeVisible();
   await expect.poll(() => leftMoving(page, ".app-board", ".app-tile")).toEqual(still);
   const { path } = await cardSeen(page);
-  const turned = await page.evaluate(() => (window as unknown as { turnSeen: { gap: { x: number; y: number }; left: number; start: { x: number; y: number } } }).turnSeen);
-  expect(turned.left, "the refusal meets the card still well short of its gap").toBeGreaterThan(40);
+  const turned = await page.evaluate(() => (window as unknown as {
+    turnSeen: { gap: { x: number; y: number }; first: number; left: number; start: { x: number; y: number } };
+  }).turnSeen);
+  expect(turned.left, "the refusal meets the card still well short of its gap").toBeGreaterThan(turned.first / 4);
   // Turned from its gap, it would start there: the jump the eye sees.
   expect(Math.hypot(turned.start.x - turned.gap.x, turned.start.y - turned.gap.y), "it turns back from where it is drawn, not from its gap")
     .toBeGreaterThan(turned.left / 2);

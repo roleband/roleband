@@ -23019,7 +23019,7 @@ export interface operations {
                     date?: {
                         /**
                          * All Day
-                         * @description true when the message gives the day and no time.
+                         * @description true when the message gives the day and no time: send that day in scheduled_at, at any time and offset that keep it that day, and the round is kept on it in the person's zone.
                          * @default false
                          */
                         all_day?: boolean;
@@ -23055,7 +23055,7 @@ export interface operations {
                     round?: {
                         /**
                          * All Day
-                         * @description true when the message gives the day and no time.
+                         * @description true when the message gives the day and no time: send that day in scheduled_at, at any time and offset that keep it that day, and the round is kept on it in the person's zone.
                          * @default false
                          */
                         all_day?: boolean;

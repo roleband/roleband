@@ -1,14 +1,15 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
-import { api } from "../../api";
+import { api, ApiError } from "../../api";
 import { activate } from "../../copy/activate";
 import { profileStateFixture, profileSuggestionFixture, scopeCatalogFixture } from "../../test/fixtures";
 import { msg } from "../../test/msg";
 import { ScopeDraftProvider } from "./useScopeDraft";
 import { SuggestionInbox, basisClauses } from "./ProfileSuggestions";
 
-vi.mock("../../api", () => ({
+vi.mock("../../api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../api")>()),
   api: {
     scopeCatalog: vi.fn(),
     profile: vi.fn(),
@@ -123,6 +124,32 @@ it("dismiss resolves without touching scope and clears the card", async () => {
   );
   await waitFor(() => expect(dismiss).toHaveBeenCalledWith(7));
   expect(screen.queryByText("Turn off Advertising?")).not.toBeInTheDocument();
+});
+
+const ADVERTISING = { display: "Advertising" };
+const acceptAdvertising = msg("profile-suggestions-accept-turn-on", { choice: "yes", ...ADVERTISING });
+const dismissAdvertising = msg("profile-suggestions-dismiss-suggestion-about", ADVERTISING);
+const askedAdvertising = msg("profile-suggestions-turn-on", { choice: "yes", ...ADVERTISING, display2: "" });
+
+it("a suggestion that cannot be applied says why in the engine's words, and stays to answer", async () => {
+  accept.mockRejectedValue(new ApiError("last", 409, "last-world"));
+  renderInbox();
+  await userEvent.click(await screen.findByRole("button", { name: acceptAdvertising }));
+
+  expect(await screen.findByRole("status")).toHaveTextContent(msg("error-last-world"));
+  expect(screen.getByText(askedAdvertising)).toBeInTheDocument();
+});
+
+it.each([
+  ["accept", "suggestion-decided", acceptAdvertising, msg("error-suggestion-decided")],
+  ["dismiss", "suggestion-not-found", dismissAdvertising, msg("error-suggestion-not-found")],
+] as const)("%s meeting %s takes the suggestion off the list and says so", async (answer, code, button, said) => {
+  (answer === "accept" ? accept : dismiss).mockRejectedValue(new ApiError("settled", code === "suggestion-decided" ? 409 : 404, code));
+  renderInbox();
+  await userEvent.click(await screen.findByRole("button", { name: button }));
+
+  expect(await screen.findByRole("status")).toHaveTextContent(said);
+  expect(screen.queryByText(askedAdvertising)).not.toBeInTheDocument();
 });
 
 it("renders nothing at all when the inbox is empty", async () => {

@@ -65,7 +65,6 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal, get_args
 
 from pydantic import AwareDatetime, BaseModel, Field, ValidationError, model_validator
-from pydantic.config import JsonDict
 from sqlalchemy import (
     ColumnElement,
     and_,
@@ -84,11 +83,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from tracker.agents.operations.descriptor import (
+    CODE,
+    EVERY_TIER,
+    IDENTIFIER,
     DataClass,
     EngineEffects,
     OperationDescriptor,
     Shape,
     ToolTier,
+    model_size,
 )
 from tracker.agents.operations.envelope import NextAction, OperationError
 from tracker.agents.operations.policy import category_disabled
@@ -105,10 +108,6 @@ from tracker.db.models import (
     PursuitStep,
     ScrapeSourceRun,
 )
-
-_CODE: JsonDict = {"x-text": "code"}
-_IDENTIFIER: JsonDict = {"x-text": "identifier"}
-_EVERY_TIER: tuple[ToolTier, ...] = ("small", "standard", "full")
 
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 100
@@ -205,8 +204,8 @@ class StatedBand(Shape):
 
     low: int | None
     high: int | None
-    currency: str | None = Field(json_schema_extra=_CODE)
-    period: str | None = Field(json_schema_extra=_CODE)
+    currency: str | None = Field(json_schema_extra=CODE)
+    period: str | None = Field(json_schema_extra=CODE)
 
 
 class StatedPayChange(Shape):
@@ -215,44 +214,44 @@ class StatedPayChange(Shape):
 
 
 class SourceHealthChange(Shape):
-    state: Health = Field(json_schema_extra=_CODE)
+    state: Health = Field(json_schema_extra=CODE)
     #: Null on a source's first run.
-    previous_state: Health | None = Field(json_schema_extra=_CODE)
+    previous_state: Health | None = Field(json_schema_extra=CODE)
     #: The run's own outcome, of which `state` is the class.
-    outcome: str = Field(json_schema_extra=_CODE)
-    provider: str = Field(json_schema_extra=_IDENTIFIER)
+    outcome: str = Field(json_schema_extra=CODE)
+    provider: str = Field(json_schema_extra=IDENTIFIER)
 
 
 class PluginHealthChange(Shape):
-    state: Health = Field(json_schema_extra=_CODE)
+    state: Health = Field(json_schema_extra=CODE)
     #: Null on the job's first ended run.
-    previous_state: Health | None = Field(json_schema_extra=_CODE)
+    previous_state: Health | None = Field(json_schema_extra=CODE)
     #: The run's outcome as the host decided it, of which `state` is the class.
-    outcome: str = Field(json_schema_extra=_CODE)
-    plugin: str = Field(json_schema_extra=_IDENTIFIER)
-    job: str = Field(json_schema_extra=_IDENTIFIER)
+    outcome: str = Field(json_schema_extra=CODE)
+    plugin: str = Field(json_schema_extra=IDENTIFIER)
+    job: str = Field(json_schema_extra=IDENTIFIER)
 
 
 class ChangeEvent(Shape):
     #: Stable and unique per event: a caller that reads a page twice dedupes by it.
-    sequence: str = Field(json_schema_extra=_IDENTIFIER)
-    kind: Kind = Field(json_schema_extra=_CODE)
+    sequence: str = Field(json_schema_extra=IDENTIFIER)
+    kind: Kind = Field(json_schema_extra=CODE)
     #: `recorded` when the event is a row of its own; `derived` when the kind
     #: is a reading of recorded rows or state, made at this read.
-    basis: Basis = Field(json_schema_extra=_CODE)
+    basis: Basis = Field(json_schema_extra=CODE)
     #: When it happened; for `pursuit_due`, the time the next action fell due.
     at: datetime
     #: The posting to read next with `opportunities.get` (or `pursuits.get`).
     opportunity_id: int | None = None
-    company: str | None = Field(default=None, json_schema_extra=_IDENTIFIER)
+    company: str | None = Field(default=None, json_schema_extra=IDENTIFIER)
     pay: StatedPayChange | None = None
     source: SourceHealthChange | None = None
     plugin: PluginHealthChange | None = None
 
 
 class UnavailableKind(Shape):
-    kind: Kind = Field(json_schema_extra=_CODE)
-    reason: str = Field(json_schema_extra=_CODE)
+    kind: Kind = Field(json_schema_extra=CODE)
+    reason: str = Field(json_schema_extra=CODE)
 
 
 class ChangesPage(Shape):
@@ -262,7 +261,7 @@ class ChangesPage(Shape):
     #: change commits. False while `continue_with` reads more now.
     caught_up: bool
     #: The position after this page; pass it as `since` next time.
-    next_since: str = Field(json_schema_extra=_IDENTIFIER)
+    next_since: str = Field(json_schema_extra=IDENTIFIER)
     #: Requested kinds this engine has no ordered record of.
     unavailable: list[UnavailableKind]
     continue_with: list[NextAction] = Field(default_factory=list)
@@ -279,7 +278,7 @@ CHANGES_LIST = OperationDescriptor(
     access="read",
     idempotency="read",
     engine_effects=EngineEffects(),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("public_posting", "private_pursuit"),
     examples=(
         {"start_time": "2026-11-14T00:00:00Z"},
@@ -775,10 +774,6 @@ class ChangesAnswer:
     shortened: bool
 
 
-def _size(value: BaseModel) -> int:
-    return len(value.model_dump_json().encode())
-
-
 async def changes_page(
     session: AsyncSession,
     params: ChangesListInput,
@@ -843,10 +838,10 @@ async def changes_page(
     while True:
         page = _page(kept, position, more=len(candidates) > len(kept), tier=params.tier,
                      limit=params.limit, kinds=params.kinds, unavailable=unavailable)
-        if _size(page) <= budget or len(kept) <= 1:
+        if model_size(page) <= budget or len(kept) <= 1:
             break
         kept = kept[:-1]
-    if _size(page) > budget:
+    if model_size(page) > budget:
         raise OperationError(
             "invalid_input",
             "One change does not fit the tier's budget; read with a larger tier.",

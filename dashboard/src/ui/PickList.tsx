@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Popover } from "./Popover";
 import "./PickList.css";
+import { composing } from "./composing";
 
 /* One record chosen from many, the command palette's way: unframed rows, one
  * of them highlighted, the arrows move the highlight and Enter or a click
@@ -220,7 +221,7 @@ export function pickListField<T>({ id, items, keyOf, active, onActive, onPick, r
     "aria-autocomplete": "list" as const,
     "aria-activedescendant": shown && rows[at] != null ? pickOptionId(id, keyOf(rows[at])) : undefined,
     onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
-      if (event.nativeEvent.isComposing) return;
+      if (composing(event.nativeEvent)) return;
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
         if (!open) {

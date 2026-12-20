@@ -41,11 +41,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.config import AgentAccessConfig
 from tracker.agents.operations.descriptor import (
+    CODE,
+    CONTENT,
+    EVERY_TIER,
+    IDENTIFIER,
     DataClass,
     EngineEffects,
     OperationDescriptor,
     Shape,
     ToolTier,
+    json_size,
 )
 from tracker.agents.operations.envelope import NextAction, OperationError
 from tracker.agents.operations.opportunities import (
@@ -62,11 +67,7 @@ from tracker.health import REFRESHED_STATUSES
 from tracker.plugins.registry import COMPANY_FACTS, reader_providers
 from tracker.profiles import store as profile_store
 
-_CODE: JsonDict = {"x-text": "code"}
-_IDENTIFIER: JsonDict = {"x-text": "identifier"}
-_CONTENT: JsonDict = {"x-text": "content"}
 _DIAGNOSTIC: JsonDict = {"x-text": "diagnostic"}
-_EVERY_TIER: tuple[ToolTier, ...] = ("small", "standard", "full")
 
 # --- redaction --------------------------------------------------------------- #
 
@@ -176,15 +177,15 @@ SettingValue = bool | int | float | str | list[str] | None
 
 class DoctorCheck(Shape):
     #: What is checked, as a stable code.
-    check: str = Field(json_schema_extra=_CODE)
-    state: CheckState = Field(json_schema_extra=_CODE)
+    check: str = Field(json_schema_extra=CODE)
+    state: CheckState = Field(json_schema_extra=CODE)
     #: English for logs, with the figures the check read.
     summary: str = Field(json_schema_extra=_DIAGNOSTIC)
 
 
 class DoctorSetting(Shape):
     #: A setting this engine runs with that differs from its default.
-    name: str = Field(json_schema_extra=_CODE)
+    name: str = Field(json_schema_extra=CODE)
     #: Its value, redacted: a secret reads `[redacted]`, a path outside the
     #: workspace `[path outside the workspace]`.
     value: SettingValue = Field(json_schema_extra=_DIAGNOSTIC)
@@ -195,9 +196,9 @@ class DoctorInput(Shape):
 
 
 class DoctorReport(Shape):
-    engine_version: str = Field(json_schema_extra=_IDENTIFIER)
-    contract_version: str = Field(json_schema_extra=_IDENTIFIER)
-    install: Literal["app", "source"] = Field(json_schema_extra=_CODE)
+    engine_version: str = Field(json_schema_extra=IDENTIFIER)
+    contract_version: str = Field(json_schema_extra=IDENTIFIER)
+    install: Literal["app", "source"] = Field(json_schema_extra=CODE)
     #: Failing checks first, then those that need attention, then the rest.
     checks: list[DoctorCheck]
     #: By name. Cut to the tier's budget when `continue_with` is not empty.
@@ -207,9 +208,9 @@ class DoctorReport(Shape):
     #: Settings too long for the full tier, by name: each value in `settings`
     #: is its start, ending with a marker that gives the whole value's length.
     #: Shortened after redaction, so a secret is never part of what is kept.
-    settings_shortened: list[str] = Field(default_factory=list, json_schema_extra=_CODE)
+    settings_shortened: list[str] = Field(default_factory=list, json_schema_extra=CODE)
     #: Settings with no room in the full tier even shortened, by name, left out of `settings`.
-    settings_left_out: list[str] = Field(default_factory=list, json_schema_extra=_CODE)
+    settings_left_out: list[str] = Field(default_factory=list, json_schema_extra=CODE)
     continue_with: list[NextAction] = Field(default_factory=list)
 
 
@@ -221,7 +222,7 @@ DOCTOR = OperationDescriptor(
     access="read",
     idempotency="read",
     engine_effects=EngineEffects(),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     # Its checks report how the postings are collected; it holds no person's data.
     data_classes=("public_posting",),
     examples=({},),
@@ -333,15 +334,15 @@ def _shorten(entry: DoctorSetting, cap: int) -> DoctorSetting:
     its marker included; any other value, or one within `cap`, is kept whole.
     A marker longer than `cap` is kept alone."""
     value = entry.value
-    if _size(value) <= cap:
+    if json_size(value) <= cap:
         return entry
     if isinstance(value, str):
         text_marker = _SHORTENED_TEXT.format(count=len(value))
-        kept = _longest(len(value), lambda n: _size(value[:n] + text_marker) <= cap)
+        kept = _longest(len(value), lambda n: json_size(value[:n] + text_marker) <= cap)
         return entry.model_copy(update={"value": value[:kept] + text_marker})
     if isinstance(value, list):
         list_marker = _SHORTENED_LIST.format(count=len(value))
-        kept = _longest(len(value), lambda n: _size([*value[:n], list_marker]) <= cap)
+        kept = _longest(len(value), lambda n: json_size([*value[:n], list_marker]) <= cap)
         return entry.model_copy(update={"value": [*value[:kept], list_marker]})
     return entry
 
@@ -359,14 +360,14 @@ def _fit_full(entries: list[DoctorSetting], room: int) -> tuple[list[DoctorSetti
     def fitted(cap: int) -> tuple[list[DoctorSetting], list[str], int]:
         kept = [_shorten(entry, cap) for entry in entries]
         names = [entry.name for entry, held in zip(entries, kept, strict=True) if held is not entry]
-        used = sum(_size(held.model_dump(mode="json")) + 1 for held in kept)
-        return kept, names, used + sum(_size(name) + 1 for name in names)
+        used = sum(json_size(held.model_dump(mode="json")) + 1 for held in kept)
+        return kept, names, used + sum(json_size(name) + 1 for name in names)
 
     # Raising the length grows the list only while the same values are cut:
     # at a value's own size it is whole again, and its marker and name go.
     # So the longest length that fits is found between those sizes: the
     # largest size that fits starts the stretch that is then halved.
-    sizes = sorted({_size(entry.value) for entry in entries})
+    sizes = sorted({json_size(entry.value) for entry in entries})
     if not sizes or fitted(sizes[-1])[2] <= room:
         return entries, [], []
     start, end = 0, sizes[0] - 1
@@ -378,7 +379,7 @@ def _fit_full(entries: list[DoctorSetting], room: int) -> tuple[list[DoctorSetti
     kept, shortened, used = fitted(best)
     if used <= room:
         return kept, shortened, []
-    held, left_out = _leave_out(kept, room - sum(_size(name) + 1 for name in shortened))
+    held, left_out = _leave_out(kept, room - sum(json_size(name) + 1 for name in shortened))
     return held, [name for name in shortened if name not in left_out], left_out
 
 
@@ -391,16 +392,16 @@ def _leave_out(entries: list[DoctorSetting], room: int) -> tuple[list[DoctorSett
     """
     left_out: set[str] = set()
     while True:
-        used = sum(_size(name) + 1 for name in left_out)
+        used = sum(json_size(name) + 1 for name in left_out)
         kept: list[DoctorSetting] = []
         cut = False
         for entry in entries:
             if entry.name in left_out:
                 continue
-            size = _size(entry.model_dump(mode="json")) + 1
+            size = json_size(entry.model_dump(mode="json")) + 1
             if used + size > room:
                 left_out.add(entry.name)
-                used += _size(entry.name) + 1
+                used += json_size(entry.name) + 1
                 cut = True
                 continue
             kept.append(entry)
@@ -429,11 +430,11 @@ def doctor_report(
         engine_version=engine_version, contract_version=CONTRACT_VERSION,
         install=status.get("install", "source"), checks=checks, settings=[], redacted=0,
     )
-    room = PAGE_BUDGET_BYTES[tier] - _size(report.model_dump(mode="json"))
+    room = PAGE_BUDGET_BYTES[tier] - json_size(report.model_dump(mode="json"))
     if tier != "full":
         used = 0
         for entry in entries:
-            size = _size(entry.model_dump(mode="json")) + 1
+            size = json_size(entry.model_dump(mode="json")) + 1
             if used + size > room:
                 report.continue_with = [NextAction(operation=DOCTOR.id, arguments={"tier": "full"})]
                 break
@@ -460,7 +461,7 @@ class ContextExportInput(Shape):
         description="Read the packet from this character on, as continue_with gives it; the parts joined are the packet.",
     )
     packet_sha256: str | None = Field(
-        default=None, pattern=r"^[0-9a-f]{64}$", json_schema_extra=_IDENTIFIER,
+        default=None, pattern=r"^[0-9a-f]{64}$", json_schema_extra=IDENTIFIER,
         description=(
             "The manifest's packet_sha256 of the parts read so far, as continue_with gives it. "
             "A packet that changed since is refused, so parts of two packets are never joined."
@@ -475,25 +476,25 @@ class ContextExportInput(Shape):
 
 
 class PacketComponent(Shape):
-    name: ComponentName = Field(json_schema_extra=_CODE)
+    name: ComponentName = Field(json_schema_extra=CODE)
     #: SHA-256 of the component's canonical JSON, as it stands in the packet.
-    sha256: str = Field(json_schema_extra=_IDENTIFIER)
+    sha256: str = Field(json_schema_extra=IDENTIFIER)
     #: When each source of the component was read; these move without the content moving.
     source_timestamps: dict[str, datetime | date | None]
     #: The posting's own fingerprint of its title and text.
-    fingerprint: str | None = Field(json_schema_extra=_IDENTIFIER)
+    fingerprint: str | None = Field(json_schema_extra=IDENTIFIER)
 
 
 class ExportManifest(Shape):
     format: Literal[1]
     opportunity_id: int
     #: SHA-256 of the packet's UTF-8 bytes.
-    packet_sha256: str = Field(json_schema_extra=_IDENTIFIER)
+    packet_sha256: str = Field(json_schema_extra=IDENTIFIER)
     packet_bytes: int = Field(ge=0)
     packet_chars: int = Field(ge=0)
     components: list[PacketComponent]
     #: Categories left out because the person does not share them with assistants.
-    left_out: list[DataClass] = Field(json_schema_extra=_CODE)
+    left_out: list[DataClass] = Field(json_schema_extra=CODE)
 
 
 class ContextExport(Shape):
@@ -502,7 +503,7 @@ class ContextExport(Shape):
     packet_offset: int = Field(ge=0)
     #: The packet's text from `packet_offset`: canonical JSON, whole when
     #: `continue_with` is empty and the offset is 0.
-    packet: str = Field(json_schema_extra=_CONTENT)
+    packet: str = Field(json_schema_extra=CONTENT)
     continue_with: list[NextAction] = Field(default_factory=list)
 
 
@@ -514,7 +515,7 @@ CONTEXT_EXPORT = OperationDescriptor(
     access="read",
     idempotency="read",
     engine_effects=EngineEffects(),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("public_posting", "market_statistic", "private_pursuit"),
     # The CLI's `--output` writes the whole packet to a file.
     client_effects=("file_write",),
@@ -677,7 +678,7 @@ def packet_part(
     shell = ContextExport(manifest=manifest, packet_offset=start, packet="", continue_with=[
         _next_part(manifest, opportunity_id=opportunity_id, tier=tier, start=len(packet))
     ])
-    room = DETAIL_BUDGET_BYTES[tier] - _size(shell.model_dump(mode="json"))
+    room = DETAIL_BUDGET_BYTES[tier] - json_size(shell.model_dump(mode="json"))
     end, used = start, 0
     while end < len(packet):
         # A character's size inside a JSON string, escapes included.
@@ -711,5 +712,3 @@ def same_packet(manifest: ExportManifest, params: ContextExportInput) -> None:
         )
 
 
-def _size(value: object) -> int:
-    return len(json.dumps(value, ensure_ascii=False, separators=(",", ":"), default=str).encode("utf-8"))

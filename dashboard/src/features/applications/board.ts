@@ -230,9 +230,9 @@ export function movedCard(card: ApplicationCard, stage: StageSlug, at: string): 
   return { ...card, stage, stage_since: at, last_activity_at: at, ended_at_stage: endedAt };
 }
 
-/** The endings that owe nothing, as the follow-up reminders hold them
- *  (`TERMINAL_STAGES` in `tracker/notifications/pursuit_due.py`). An accepted
- *  offer is not one: signing and a start date still carry dates. */
+/** The endings that owe nothing, as the engine holds them (`OWES_NOTHING` in
+ *  `tracker/db/models.py`; `pipelineRules.test.ts` keeps the two equal). An
+ *  accepted offer is not one: signing and a start date still carry dates. */
 const OWES_NOTHING: ReadonlySet<StageSlug> = new Set(["declined", "withdrawn", "rejected", "role_closed"]);
 
 /** The application has ended in a way that expects nothing more of the

@@ -27,18 +27,26 @@ with no claims or prices.
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import Field, RootModel
-from pydantic.config import JsonDict
 from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.operations import cursor
-from tracker.agents.operations.descriptor import EngineEffects, OperationDescriptor, Shape, ToolTier
+from tracker.agents.operations.descriptor import (
+    CODE,
+    CONTENT,
+    EVERY_TIER,
+    IDENTIFIER,
+    EngineEffects,
+    OperationDescriptor,
+    Shape,
+    ToolTier,
+    json_size,
+)
 from tracker.agents.operations.envelope import OperationError
 from tracker.agents.operations.search import PAGE_BUDGET_BYTES
 from tracker.company_discovery import SECTORS
@@ -50,10 +58,6 @@ from tracker.profiles import prices as price_store
 from tracker.profiles import read as profile_read
 from tracker.profiles.sources import SOURCES
 
-_CODE: JsonDict = {"x-text": "code"}
-_IDENTIFIER: JsonDict = {"x-text": "identifier"}
-_CONTENT: JsonDict = {"x-text": "content"}
-_EVERY_TIER: tuple[ToolTier, ...] = ("small", "standard", "full")
 _ROWS = "One array per row, its values in the order `columns` names."
 
 DEFAULT_LIMIT = 20
@@ -127,11 +131,11 @@ class CompanyPage(Shape):
     total: int = Field(ge=0)
     count: int = Field(ge=0)
     #: Every sector a company can be filed under, in the screen's order.
-    sectors: list[str] = Field(json_schema_extra=_CODE)
-    columns: list[str] = Field(json_schema_extra=_CODE)
-    rows: list[CompanyRow] = Field(json_schema_extra=_CONTENT, description=_ROWS)
+    sectors: list[str] = Field(json_schema_extra=CODE)
+    columns: list[str] = Field(json_schema_extra=CODE)
+    rows: list[CompanyRow] = Field(json_schema_extra=CONTENT, description=_ROWS)
     #: The credit every plugin answering the roster requires; on every page.
-    attribution: str | None = Field(json_schema_extra=_CONTENT)
+    attribution: str | None = Field(json_schema_extra=CONTENT)
 
 
 COMPANIES_LIST = OperationDescriptor(
@@ -142,7 +146,7 @@ COMPANIES_LIST = OperationDescriptor(
     access="read",
     idempotency="read",
     engine_effects=EngineEffects(),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("market_statistic",),
     examples=({"sector": ["fintech"], "limit": 10}, {"query": "NFLX"}),
 )
@@ -167,9 +171,9 @@ class CompanyGetInput(Shape):
 class FactConflict(Shape):
     """Another source asserting a materially different value."""
 
-    value: FactValue = Field(json_schema_extra=_CONTENT)
-    source: str = Field(json_schema_extra=_CODE)
-    basis: Basis | None = Field(json_schema_extra=_CODE)
+    value: FactValue = Field(json_schema_extra=CONTENT)
+    source: str = Field(json_schema_extra=CODE)
+    basis: Basis | None = Field(json_schema_extra=CODE)
     observed_at: datetime | None
 
 
@@ -177,38 +181,38 @@ class ProfileFact(Shape):
     """A resolved fact and how far to trust it. An unasserted one has a null
     value and null provenance."""
 
-    field: str = Field(json_schema_extra=_CODE)
-    value: FactValue = Field(json_schema_extra=_CONTENT)
+    field: str = Field(json_schema_extra=CODE)
+    value: FactValue = Field(json_schema_extra=CONTENT)
     #: The source whose claim won.
-    source: str | None = Field(json_schema_extra=_CODE)
-    basis: Basis | None = Field(json_schema_extra=_CODE)
+    source: str | None = Field(json_schema_extra=CODE)
+    basis: Basis | None = Field(json_schema_extra=CODE)
     observed_at: datetime | None
     #: `fresh` or `stale`, by how long a claim about this field stays current.
-    freshness: str | None = Field(json_schema_extra=_CODE)
+    freshness: str | None = Field(json_schema_extra=CODE)
     #: The person pinned this value; it outranks every source.
     pinned: bool
     #: The plugin answering this fact, or null: RoleBand's own data.
-    answered_by: str | None = Field(json_schema_extra=_IDENTIFIER)
+    answered_by: str | None = Field(json_schema_extra=IDENTIFIER)
     conflicts: list[FactConflict]
 
 
 class ReviewItem(Shape):
     """A fact the person is asked to confirm or correct, with the best-trusted value on offer."""
 
-    field: str = Field(json_schema_extra=_CODE)
+    field: str = Field(json_schema_extra=CODE)
     #: `conflict`, `stale` or `missing`.
-    reason: str = Field(json_schema_extra=_CODE)
-    suggestion: FactValue = Field(json_schema_extra=_CONTENT)
-    suggestion_source: str | None = Field(json_schema_extra=_CODE)
+    reason: str = Field(json_schema_extra=CODE)
+    suggestion: FactValue = Field(json_schema_extra=CONTENT)
+    suggestion_source: str | None = Field(json_schema_extra=CODE)
 
 
 class PayRung(Shape):
     """One level of the company's pay ladder, in whole units of `currency` as
     its publisher stated them, never converted; shares are fractions."""
 
-    level: str = Field(json_schema_extra=_CONTENT)
-    band: str | None = Field(json_schema_extra=_CODE)
-    currency: str = Field(json_schema_extra=_CODE)
+    level: str = Field(json_schema_extra=CONTENT)
+    band: str | None = Field(json_schema_extra=CODE)
+    currency: str = Field(json_schema_extra=CODE)
     total_median: int | None
     base: int | None
     stock: int | None
@@ -216,15 +220,15 @@ class PayRung(Shape):
     base_share: float | None
     stock_share: float | None
     bonus_share: float | None
-    source: str = Field(json_schema_extra=_CODE)
-    source_url: str | None = Field(json_schema_extra=_IDENTIFIER)
+    source: str = Field(json_schema_extra=CODE)
+    source_url: str | None = Field(json_schema_extra=IDENTIFIER)
 
 
 class LevelBase(Shape):
     """RoleBand's own base pay for one band, in US dollars; a total only when
     base, bonus and stock are all known."""
 
-    band: str = Field(json_schema_extra=_CODE)
+    band: str = Field(json_schema_extra=CODE)
     base_usd: int
     #: The bonus target as a share of base: 0 for a company that pays none,
     #: null when its policy is not known.
@@ -237,11 +241,11 @@ class LevelBase(Shape):
 
 
 class OfferFact(Shape):
-    fact: str = Field(json_schema_extra=_CODE)
+    fact: str = Field(json_schema_extra=CODE)
     #: A rule code, a yes or no, or whole US dollars; null when searched for and not found.
-    value: str | int | bool | None = Field(json_schema_extra=_CODE)
+    value: str | int | bool | None = Field(json_schema_extra=CODE)
     #: `employer` when the employer states it, `estimated` when weighed from reports.
-    stated_by: Literal["employer", "estimated"] | None = Field(json_schema_extra=_CODE)
+    stated_by: Literal["employer", "estimated"] | None = Field(json_schema_extra=CODE)
 
 
 class OfferRules(Shape):
@@ -250,14 +254,14 @@ class OfferRules(Shape):
     verified_on: date | None
     facts: list[OfferFact]
     #: Facts the atlas searched for and did not find.
-    unknown_fields: list[str] = Field(json_schema_extra=_CODE)
+    unknown_fields: list[str] = Field(json_schema_extra=CODE)
 
 
 class Answering(Shape):
     """Who answers one part of the profile: RoleBand's data or one plugin."""
 
-    plugin: str | None = Field(json_schema_extra=_IDENTIFIER)
-    plugin_name: str | None = Field(json_schema_extra=_CONTENT)
+    plugin: str | None = Field(json_schema_extra=IDENTIFIER)
+    plugin_name: str | None = Field(json_schema_extra=CONTENT)
     #: False when the plugin has not read this company yet; never RoleBand's data in its place.
     covered: bool
 
@@ -269,35 +273,35 @@ class Pay(Shape):
     level_base: list[LevelBase]
     #: Null when the level atlas has not researched the company.
     offer_policy: OfferRules | None
-    notes: str | None = Field(json_schema_extra=_CONTENT)
+    notes: str | None = Field(json_schema_extra=CONTENT)
     answered_by: Answering
 
 
 class Quote(Shape):
     """The latest cached quote. `as_of` is a market date."""
 
-    ticker: str = Field(json_schema_extra=_CODE)
+    ticker: str = Field(json_schema_extra=CODE)
     price: float
-    currency: str = Field(json_schema_extra=_CODE)
+    currency: str = Field(json_schema_extra=CODE)
     change_abs: float | None
     change_pct: float | None
     as_of: date
 
 
 class Place(Shape):
-    city: str = Field(json_schema_extra=_CONTENT)
+    city: str = Field(json_schema_extra=CONTENT)
     open_roles: int
     #: The country group the city falls in; null for a city no country claims.
-    country: str | None = Field(json_schema_extra=_CODE)
+    country: str | None = Field(json_schema_extra=CODE)
     is_hq: bool
 
 
 class CompanyProfileView(Shape):
-    view: Literal["profile"] = Field(json_schema_extra=_CODE)
-    slug: str = Field(json_schema_extra=_IDENTIFIER)
-    name: str = Field(json_schema_extra=_CONTENT)
+    view: Literal["profile"] = Field(json_schema_extra=CODE)
+    slug: str = Field(json_schema_extra=IDENTIFIER)
+    name: str = Field(json_schema_extra=CONTENT)
     #: `ok`, or the worst of what needs review: `conflict`, `stale` or `missing`.
-    health: str | None = Field(json_schema_extra=_CODE)
+    health: str | None = Field(json_schema_extra=CODE)
     facts: list[ProfileFact]
     needs_review: list[ReviewItem]
     pay: Pay
@@ -314,7 +318,7 @@ class CompanyProfileView(Shape):
     #: Null for a private company or before the first quote.
     price: Quote | None
     #: The credit every plugin answering this profile requires.
-    attribution: str | None = Field(json_schema_extra=_CONTENT)
+    attribution: str | None = Field(json_schema_extra=CONTENT)
 
 
 #: Each position of a benefits row, in order.
@@ -340,27 +344,27 @@ PlaceRow = tuple[str, int, str | None, bool]
 
 
 class CompanyBenefitsPage(Shape):
-    view: Literal["benefits"] = Field(json_schema_extra=_CODE)
-    slug: str = Field(json_schema_extra=_IDENTIFIER)
+    view: Literal["benefits"] = Field(json_schema_extra=CODE)
+    slug: str = Field(json_schema_extra=IDENTIFIER)
     total: int = Field(ge=0)
     count: int = Field(ge=0)
     #: Sentences several benefits share, said once; on the first page only.
-    notes: list[str] = Field(json_schema_extra=_CONTENT)
+    notes: list[str] = Field(json_schema_extra=CONTENT)
     answered_by: Answering
     #: The credit every plugin answering this profile requires; on every page.
-    attribution: str | None = Field(json_schema_extra=_CONTENT)
-    columns: list[str] = Field(json_schema_extra=_CODE)
-    rows: list[BenefitRow] = Field(json_schema_extra=_CONTENT, description=_ROWS)
+    attribution: str | None = Field(json_schema_extra=CONTENT)
+    columns: list[str] = Field(json_schema_extra=CODE)
+    rows: list[BenefitRow] = Field(json_schema_extra=CONTENT, description=_ROWS)
 
 
 class CompanyLocationsPage(Shape):
-    view: Literal["locations"] = Field(json_schema_extra=_CODE)
-    slug: str = Field(json_schema_extra=_IDENTIFIER)
+    view: Literal["locations"] = Field(json_schema_extra=CODE)
+    slug: str = Field(json_schema_extra=IDENTIFIER)
     total: int = Field(ge=0)
     count: int = Field(ge=0)
-    columns: list[str] = Field(json_schema_extra=_CODE)
+    columns: list[str] = Field(json_schema_extra=CODE)
     #: Busiest first, by open roles.
-    rows: list[PlaceRow] = Field(json_schema_extra=_CONTENT, description=_ROWS)
+    rows: list[PlaceRow] = Field(json_schema_extra=CONTENT, description=_ROWS)
 
 
 class CompanyView(RootModel[CompanyProfileView | CompanyBenefitsPage | CompanyLocationsPage]):
@@ -377,7 +381,7 @@ COMPANIES_GET = OperationDescriptor(
     access="read",
     idempotency="read",
     engine_effects=EngineEffects(),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("market_statistic",),
     examples=({"company": "stripe"}, {"company": "stripe", "view": "benefits"}),
 )
@@ -407,11 +411,11 @@ ClaimRow = tuple[str, FactValue, str, Basis | None, int, datetime | None]
 
 
 class FactsPage(Shape):
-    slug: str = Field(json_schema_extra=_IDENTIFIER)
+    slug: str = Field(json_schema_extra=IDENTIFIER)
     total: int = Field(ge=0)
     count: int = Field(ge=0)
-    columns: list[str] = Field(json_schema_extra=_CODE)
-    rows: list[ClaimRow] = Field(json_schema_extra=_CONTENT, description=_ROWS)
+    columns: list[str] = Field(json_schema_extra=CODE)
+    rows: list[ClaimRow] = Field(json_schema_extra=CONTENT, description=_ROWS)
 
 
 COMPANIES_FACTS_LIST = OperationDescriptor(
@@ -422,7 +426,7 @@ COMPANIES_FACTS_LIST = OperationDescriptor(
     access="read",
     idempotency="read",
     engine_effects=EngineEffects(),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("market_statistic",),
     examples=({"company": "stripe", "field": "headcount"},),
 )
@@ -448,20 +452,20 @@ BarRow = tuple[str, float | None, float | None, float | None, float, int | None]
 
 
 class PricesPage(Shape):
-    slug: str = Field(json_schema_extra=_IDENTIFIER)
-    range: PriceRange = Field(json_schema_extra=_CODE)
-    currency: str = Field(json_schema_extra=_CODE)
+    slug: str = Field(json_schema_extra=IDENTIFIER)
+    range: PriceRange = Field(json_schema_extra=CODE)
+    currency: str = Field(json_schema_extra=CODE)
     latest: Quote | None
     #: Who to credit for the bars; null when there are none.
-    attribution: str | None = Field(json_schema_extra=_CONTENT)
+    attribution: str | None = Field(json_schema_extra=CONTENT)
     #: A price key is set: an empty range waits for the next price read, not for the person.
     feed_configured: bool
     #: Daily bars in the range on every page together.
     total: int = Field(ge=0)
     count: int = Field(ge=0)
-    columns: list[str] = Field(json_schema_extra=_CODE)
+    columns: list[str] = Field(json_schema_extra=CODE)
     #: Oldest first.
-    rows: list[BarRow] = Field(json_schema_extra=_CONTENT, description=_ROWS)
+    rows: list[BarRow] = Field(json_schema_extra=CONTENT, description=_ROWS)
 
 
 COMPANIES_PRICES_GET = OperationDescriptor(
@@ -472,7 +476,7 @@ COMPANIES_PRICES_GET = OperationDescriptor(
     access="read",
     idempotency="read",
     engine_effects=EngineEffects(),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("market_statistic",),
     examples=({"company": "stripe", "range": "1y"},),
 )
@@ -495,10 +499,6 @@ class Paged:
     shortened: bool = False
 
 
-def _size(value: object) -> int:
-    return len(json.dumps(value, ensure_ascii=False, separators=(",", ":"), default=str).encode())
-
-
 def _start(operation: str, workspace_id: str, params: Shape, request: dict[str, Any]) -> tuple[str, int]:
     """The request's fingerprint and the position its cursor resumes at."""
     fingerprint = cursor.fingerprint(operation, workspace_id, request)
@@ -513,12 +513,12 @@ def _page_rows(rows: list[Any], *, offset: int, limit: int, room: int) -> list[A
     kept: list[Any] = []
     used = 0
     for row in rows[offset:offset + limit]:
-        size = _size(row) + 1
+        size = json_size(row) + 1
         if kept and used + size > room:
             break
         kept.append(row)
         used += size
-    if kept and _size(kept[0]) + 1 > room:
+    if kept and json_size(kept[0]) + 1 > room:
         raise OperationError(
             "invalid_input",
             "A row does not fit the tier's budget; ask with a larger tier.",
@@ -530,7 +530,7 @@ def _page_rows(rows: list[Any], *, offset: int, limit: int, room: int) -> list[A
 def _finish(page: Shape, *, all_rows: list[Any], offset: int, limit: int, budget: int,
             fingerprint: str) -> Paged:
     """Fill `page` with the rows from `offset` that fit `budget` beside its header."""
-    room = budget - _size(page.model_dump(mode="json"))
+    room = budget - json_size(page.model_dump(mode="json"))
     kept = _page_rows(all_rows, offset=offset, limit=limit, room=room) if all_rows[offset:] else []
     page.count, page.rows = len(kept), kept  # type: ignore[attr-defined]
     end = offset + len(kept)
@@ -667,7 +667,7 @@ async def company(session: AsyncSession, params: CompanyGetInput, *, workspace_i
         attribution=found["attribution"],
     )
     budget = PROFILE_BUDGET_BYTES[params.tier]
-    if (size := _size(view.model_dump(mode="json"))) > budget:
+    if (size := json_size(view.model_dump(mode="json"))) > budget:
         raise OperationError(
             "invalid_input", "This company's profile does not fit the tier's budget; ask with a larger tier.",
             details={"field": "tier", "reason": "over_budget", "budget_bytes": budget, "full_bytes": size},

@@ -13,6 +13,7 @@ from fastapi import APIRouter, Path, Query
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select
 
+from tracker.agents import forgetting
 from tracker.agents.pursuits import (
     NotesMoved,
     PursuitStage,
@@ -296,5 +297,8 @@ async def set_pursuit_ep(
         raise api_error(409, ErrorCode.NOTES_MOVED, str(err), current=err.current or "") from err
     except StepNeedsWords as err:
         raise api_error(422, ErrorCode.INVALID_INPUT, str(err)) from err
+    # Notes the person cleared leave no copy in an assistant's records.
+    if "notes" in fields and not (pursuit.notes or "").strip():
+        await forgetting.forget_notes(session, job_id)
     await session.commit()
     return {"pursuit": public_pursuit(pursuit)}

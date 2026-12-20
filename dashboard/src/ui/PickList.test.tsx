@@ -46,6 +46,21 @@ describe("PickList", () => {
     expect(onPick).toHaveBeenCalledExactlyOnceWith("Cy");
   });
 
+  it("the Enter that ends an input method's composition chooses nothing, in WebKit's form too", async () => {
+    const user = userEvent.setup();
+    const onPick = vi.fn();
+    render(<Harness names={["Ada", "Ben"]} onPick={onPick} />);
+    const field = screen.getByRole("combobox", { name: "Find" });
+    await user.click(field);
+    await user.keyboard("{ArrowDown}");
+
+    fireEvent.keyDown(field, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(field, { key: "Enter", keyCode: 229 });
+    expect(onPick).not.toHaveBeenCalled();
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(onPick).toHaveBeenCalledOnce();
+  });
+
   it("the field names the list only while the list is drawn", () => {
     const { rerender } = render(<Harness names={["Ada"]} onPick={vi.fn()} />);
     const field = screen.getByRole("combobox", { name: "Find" });

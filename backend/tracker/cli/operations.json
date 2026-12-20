@@ -26616,7 +26616,7 @@
       "properties": {
        "all_day": {
         "default": false,
-        "description": "true when the message gives the day and no time.",
+        "description": "true when the message gives the day and no time: send that day in scheduled_at, at any time and offset that keep it that day, and the round is kept on it in the person's zone.",
         "title": "All Day",
         "type": "boolean"
        },
@@ -26638,7 +26638,7 @@
       "properties": {
        "all_day": {
         "default": false,
-        "description": "true when the message gives the day and no time.",
+        "description": "true when the message gives the day and no time: send that day in scheduled_at, at any time and offset that keep it that day, and the round is kept on it in the person's zone.",
         "title": "All Day",
         "type": "boolean"
        },

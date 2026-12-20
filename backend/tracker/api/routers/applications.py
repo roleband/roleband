@@ -14,7 +14,7 @@ from fastapi import APIRouter, Query
 from fastapi.responses import Response
 
 from tracker.agents import applications as reads
-from tracker.agents import pipeline_record
+from tracker.agents import forgetting, pipeline_record
 from tracker.agents.calendar_sync import InviteFollowed, follow_accepted
 from tracker.agents.proposals import ProposalAnswered, ProposalChanged, public_proposal, withdraw
 from tracker.agents.proposals import accept as accept_proposal
@@ -229,6 +229,7 @@ async def delete_interview_ep(job_id: int, interview_id: int, session: SessionDe
         await delete_interview(session, job_id, interview_id)
     except LookupError as err:
         raise api_error(404, ErrorCode.INTERVIEW_NOT_FOUND, str(err)) from err
+    await forgetting.forget_round(session, job_id)
     await session.commit()
     return {"id": interview_id, "deleted": True}
 
@@ -306,10 +307,13 @@ async def update_step_ep(job_id: int, step_id: int, payload: StepUpdate, session
 
 @router.delete("/api/jobs/{job_id}/pursuit/steps/{step_id}", response_model=ApplicationDeleted)
 async def delete_step_ep(job_id: int, step_id: int, session: SessionDep) -> dict:
+    words = await forgetting.step_words(session, job_id, step_id)
     try:
         await delete_step(session, job_id, step_id, actor="user")
     except LookupError as err:
         raise api_error(404, ErrorCode.STEP_NOT_FOUND, str(err)) from err
+    if words is not None:
+        await forgetting.forget_step(session, job_id, step_id, words)
     await session.commit()
     return {"id": step_id, "deleted": True}
 

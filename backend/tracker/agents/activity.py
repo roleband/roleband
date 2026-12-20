@@ -34,7 +34,7 @@ from datetime import datetime
 from typing import Any, Literal, Protocol, cast
 
 from pydantic import BaseModel
-from sqlalchemy import CursorResult, and_, delete, func, or_, select
+from sqlalchemy import ColumnElement, CursorResult, and_, delete, func, not_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.operations.descriptor import DataClass, OperationDescriptor
@@ -215,12 +215,14 @@ def refused_entry(operation: str, code: str, category: str | None, *, group: str
 
 async def forget(
     session: AsyncSession, operations: Collection[str], *, opportunity_id: int | None = None,
+    where: ColumnElement[bool] | None = None,
 ) -> int:
     """Delete the Activity rows of `operations` and say how many went; with
     `opportunity_id`, only the rows about that opportunity: those whose
     subject names it, and those whose write's receipt answered for it. A row
     whose subject does not name it is found only while that receipt is kept,
-    so this runs before `receipts.forget`.
+    so this runs before `receipts.forget`. With `where`, only the rows it
+    holds for: the ones that name what was removed.
 
     A change's row lists the values it wrote, before and after, so the rows of
     the writes that saved something about the person hold it too. When the
@@ -233,15 +235,59 @@ async def forget(
         return 0
     stmt = delete(AgentActivity).where(AgentActivity.operation.in_(list(operations)))
     if opportunity_id is not None:
-        answered = select(CommandReceipt.id).where(
-            CommandReceipt.operation == AgentActivity.operation,
-            CommandReceipt.principal_id == AgentActivity.principal_id,
-            CommandReceipt.idempotency_key == AgentActivity.idempotency_key,
-            CommandReceipt.result["opportunity_id"].as_integer() == opportunity_id,
-        ).exists()
-        stmt = stmt.where(or_(AgentActivity.subject["opportunity_id"].as_integer() == opportunity_id, answered))
+        stmt = stmt.where(concerning(opportunity_id))
+    if where is not None:
+        stmt = stmt.where(where)
     removed = await session.execute(stmt)
     return cast(CursorResult[Any], removed).rowcount or 0
+
+
+def _answered(opportunity_id: int) -> ColumnElement[bool]:
+    """A row whose write's receipt answered for `opportunity_id`."""
+    return select(CommandReceipt.id).where(
+        CommandReceipt.operation == AgentActivity.operation,
+        CommandReceipt.principal_id == AgentActivity.principal_id,
+        CommandReceipt.idempotency_key == AgentActivity.idempotency_key,
+        CommandReceipt.result["opportunity_id"].as_integer() == opportunity_id,
+    ).exists()
+
+
+def concerning(opportunity_id: int) -> ColumnElement[bool]:
+    """A row about `opportunity_id`: its subject names it, or its write's
+    receipt answered for it."""
+    return or_(AgentActivity.subject["opportunity_id"].as_integer() == opportunity_id, _answered(opportunity_id))
+
+
+async def rows(
+    session: AsyncSession, operations: Collection[str], *, opportunity_id: int, where: ColumnElement[bool],
+) -> Sequence[AgentActivity]:
+    """The Activity rows of `operations` about `opportunity_id` that `where` holds for."""
+    return (await session.scalars(
+        select(AgentActivity).where(
+            AgentActivity.operation.in_(list(operations)), concerning(opportunity_id), where,
+        )
+    )).all()
+
+
+async def attribute(session: AsyncSession, operations: Collection[str], *, opportunity_id: int) -> int:
+    """Write `opportunity_id` into the subject of each row of `operations`
+    that is found as about it only through its write's receipt, and say how
+    many. Runs before `receipts.forget` drops those receipts, so a later
+    removal on the role still finds the rows it keeps now. Only the subject's
+    `opportunity_id` is written; what the row says is left as it is."""
+    if not operations:
+        return 0
+    stamped = await session.execute(
+        update(AgentActivity)
+        .where(
+            AgentActivity.operation.in_(list(operations)),
+            not_(AgentActivity.subject.has_key("opportunity_id")),
+            _answered(opportunity_id),
+        )
+        .values(subject=AgentActivity.subject.op("||")(func.jsonb_build_object("opportunity_id", opportunity_id)))
+        .execution_options(synchronize_session=False)
+    )
+    return cast(CursorResult[Any], stamped).rowcount or 0
 
 
 async def last_calls(session: AsyncSession) -> dict[str, datetime]:

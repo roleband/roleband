@@ -24,6 +24,18 @@ describe("numbers follow the region", () => {
     expect(parseNumber(number(1234.5))).toBe(1234.5);
     expect(parseNumber("1.234,5")).toBeNaN();
   });
+
+  it("takes a typed space where the region groups with a space of its own", async () => {
+    for (const region of ["fr-FR", "sv-SE", "pl-PL", "ru-RU"]) {
+      await activate("en", { region });
+      for (const space of [" ", "\u00a0", "\u202f"]) expect(parseNumber(`250${space}000`), `${region} ${space.charCodeAt(0)}`).toBe(250000);
+      expect(parseNumber("1 2"), region).toBeNaN();
+      expect(parseNumber("25 0000"), region).toBeNaN();
+    }
+    // A region that groups with a comma still refuses a space.
+    await activate("en", { region: "en-US" });
+    expect(parseNumber("250 000")).toBeNaN();
+  });
   it("writes and reads them the region's way", async () => {
     await activate("en", { region: "en-US" });
     expect(number(1234.5)).toBe("1,234.5");

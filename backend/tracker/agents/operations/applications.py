@@ -20,23 +20,28 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal, get_args
 
 from pydantic import AwareDatetime, Field, TypeAdapter
-from pydantic.config import JsonDict
 from pydantic.experimental.missing_sentinel import MISSING
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents import applications as pipeline
 from tracker.agents.operations import cursor
-from tracker.agents.operations.descriptor import EngineEffects, OperationDescriptor, Shape, ToolTier
+from tracker.agents.operations.descriptor import (
+    CODE,
+    CONTENT,
+    EVERY_TIER,
+    IDENTIFIER,
+    EngineEffects,
+    OperationDescriptor,
+    Shape,
+    ToolTier,
+    model_size,
+)
 from tracker.agents.operations.envelope import OperationError
-from tracker.agents.operations.offer import fitting, size_of
+from tracker.agents.operations.offer import fitting
 from tracker.agents.operations.pursuits import PursuitNextStep
 from tracker.agents.operations.search import PAGE_BUDGET_BYTES
 from tracker.agents.pursuits import PursuitStage
 
-_CODE: JsonDict = {"x-text": "code"}
-_IDENTIFIER: JsonDict = {"x-text": "identifier"}
-_CONTENT: JsonDict = {"x-text": "content"}
-_EVERY_TIER: tuple[ToolTier, ...] = ("small", "standard", "full")
 _STAGE_ORDER = {stage: index for index, stage in enumerate(get_args(PursuitStage))}
 
 InterviewFormat = Literal["video", "phone", "onsite"]
@@ -51,14 +56,14 @@ class BoardNextInterview(Shape):
     #: never changes it.
     position: int
     #: The name a calendar knows the round by, kept for as long as it exists.
-    calendar_uid: str = Field(json_schema_extra=_IDENTIFIER)
-    label: str = Field(json_schema_extra=_CONTENT)
+    calendar_uid: str = Field(json_schema_extra=IDENTIFIER)
+    label: str = Field(json_schema_extra=CONTENT)
     #: None for a round whose date is not known yet.
     scheduled_at: datetime | None
     all_day: bool
-    format: InterviewFormat | None = Field(json_schema_extra=_CODE)
+    format: InterviewFormat | None = Field(json_schema_extra=CODE)
     #: Where the round is held: a call's address, as the person entered it.
-    link: str | None = Field(json_schema_extra=_IDENTIFIER)
+    link: str | None = Field(json_schema_extra=IDENTIFIER)
 
 
 class BoardCard(Shape):
@@ -66,7 +71,7 @@ class BoardCard(Shape):
 
     job_id: int
     pursuit_id: int | None
-    stage: PursuitStage = Field(json_schema_extra=_CODE)
+    stage: PursuitStage = Field(json_schema_extra=CODE)
     #: 5 Urgent, 4 High, 3 Medium, 2 Low, 1 No priority.
     priority: int
     #: False until a priority is chosen: read the role as having none, whatever
@@ -75,17 +80,17 @@ class BoardCard(Shape):
     #: False for a role moved past Considering whose star was later taken away.
     starred: bool
     #: The posting's facts; the six are absent when the person does not share postings.
-    company: str | MISSING = Field(default=MISSING, json_schema_extra=_IDENTIFIER)
-    title: str | MISSING = Field(default=MISSING, json_schema_extra=_CONTENT)
-    level_band: str | None | MISSING = Field(default=MISSING, json_schema_extra=_CODE)
-    posting_status: str | MISSING = Field(default=MISSING, json_schema_extra=_CODE)
+    company: str | MISSING = Field(default=MISSING, json_schema_extra=IDENTIFIER)
+    title: str | MISSING = Field(default=MISSING, json_schema_extra=CONTENT)
+    level_band: str | None | MISSING = Field(default=MISSING, json_schema_extra=CODE)
+    posting_status: str | MISSING = Field(default=MISSING, json_schema_extra=CODE)
     #: The currency of the pay band the posting states; null when it states none.
-    pay_currency: str | None | MISSING = Field(default=MISSING, json_schema_extra=_CODE)
+    pay_currency: str | None | MISSING = Field(default=MISSING, json_schema_extra=CODE)
     #: The company is tracked and not followed: nothing checks the posting any
     #: more, so `posting_status` is only as current as its last sighting.
     company_unfollowed: bool | MISSING = Field(default=MISSING)
     #: The first of `steps`.
-    next_action: str | None = Field(json_schema_extra=_CONTENT)
+    next_action: str | None = Field(json_schema_extra=CONTENT)
     next_action_due: datetime | None
     #: Every open next step, soonest first; steps with no day last, in the order added.
     steps: list[PursuitNextStep]
@@ -102,7 +107,7 @@ class BoardCard(Shape):
     stage_since: datetime | None
     last_activity_at: datetime | None
     #: For an ended application, the stage it ended from.
-    ended_at_stage: PursuitStage | None = Field(json_schema_extra=_CODE)
+    ended_at_stage: PursuitStage | None = Field(json_schema_extra=CODE)
 
 
 class BoardInput(Shape):
@@ -123,27 +128,27 @@ class ApplicationBoard(Shape):
 
 
 class CalendarInterviewEntry(Shape):
-    kind: Literal["interview"] = Field(json_schema_extra=_CODE)
+    kind: Literal["interview"] = Field(json_schema_extra=CODE)
     job_id: int
     at: datetime
     interview_id: int
-    label: str = Field(json_schema_extra=_CONTENT)
+    label: str = Field(json_schema_extra=CONTENT)
     all_day: bool
-    format: InterviewFormat | None = Field(json_schema_extra=_CODE)
-    link: str | None = Field(json_schema_extra=_IDENTIFIER)
-    outcome: InterviewOutcome | None = Field(json_schema_extra=_CODE)
+    format: InterviewFormat | None = Field(json_schema_extra=CODE)
+    link: str | None = Field(json_schema_extra=IDENTIFIER)
+    outcome: InterviewOutcome | None = Field(json_schema_extra=CODE)
 
 
 class CalendarStepEntry(Shape):
-    kind: Literal["step"] = Field(json_schema_extra=_CODE)
+    kind: Literal["step"] = Field(json_schema_extra=CODE)
     job_id: int
     #: The id `steps.edit` and `steps.done` take.
     step_id: int
     #: The day the step is due by.
     at: datetime
-    step: str = Field(json_schema_extra=_CONTENT)
+    step: str = Field(json_schema_extra=CONTENT)
     #: As a next step's `kind`: `tailor_cv` for the Tailor your CV step.
-    step_kind: Literal["tailor_cv"] | None = Field(json_schema_extra=_CODE)
+    step_kind: Literal["tailor_cv"] | None = Field(json_schema_extra=CODE)
 
 
 CalendarItem = Annotated[CalendarInterviewEntry | CalendarStepEntry, Field(discriminator="kind")]
@@ -179,7 +184,7 @@ APPLICATIONS_BOARD = OperationDescriptor(
     access="read",
     idempotency="read",
     engine_effects=EngineEffects(),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("private_pursuit", "public_posting"),
     examples=({"stage": "interviewing"},),
 )
@@ -192,7 +197,7 @@ APPLICATIONS_CALENDAR = OperationDescriptor(
     access="read",
     idempotency="read",
     engine_effects=EngineEffects(),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("private_pursuit",),
     examples=({"start": "2026-11-16T00:00:00+01:00", "end": "2026-11-23T00:00:00+01:00"},),
 )
@@ -223,7 +228,7 @@ async def board(
     cards.sort(key=lambda card: (_STAGE_ORDER[card.stage], card.job_id))
     page = ApplicationBoard(total=len(cards), count=0, applications=[])
     rest = cards[offset:]
-    page.applications = rest[:fitting(rest, PAGE_BUDGET_BYTES[params.tier] - size_of(page))]
+    page.applications = rest[:fitting(rest, PAGE_BUDGET_BYTES[params.tier] - model_size(page))]
     page.count = len(page.applications)
     end = offset + page.count
     next_cursor = cursor.encode(request=request, offset=end) if end < len(cards) else None
@@ -252,7 +257,7 @@ async def calendar(
     items = _ITEMS.validate_python(await pipeline.calendar(session, start=params.start, end=params.end))
     page = ApplicationCalendar(total=len(items), count=0, items=[])
     rest = items[offset:]
-    page.items = rest[:fitting(rest, PAGE_BUDGET_BYTES[params.tier] - size_of(page))]
+    page.items = rest[:fitting(rest, PAGE_BUDGET_BYTES[params.tier] - model_size(page))]
     page.count = len(page.items)
     end = offset + page.count
     next_cursor = cursor.encode(request=request, offset=end) if end < len(items) else None

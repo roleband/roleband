@@ -16,19 +16,17 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.operations.descriptor import (
+    EVERY_TIER,
     EngineEffects,
     NoInput,
     OperationDescriptor,
     Shape,
-    ToolTier,
 )
 from tracker.agents.pursuits import PursuitStage
 from tracker.company_store import off_board_company_slugs
 from tracker.db.models import Favorite, Pursuit
 from tracker.db.queries.jobs import open_in_scope_count_stmt
 from tracker.notifications.pursuit_due import overdue_pursuit_clause
-
-_EVERY_TIER: tuple[ToolTier, ...] = ("small", "standard", "full")
 
 
 class RadarSummary(Shape):
@@ -54,7 +52,7 @@ RADAR_SUMMARY = OperationDescriptor(
     access="read",
     idempotency="read",
     engine_effects=EngineEffects(),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("market_statistic", "private_pursuit"),
 )
 

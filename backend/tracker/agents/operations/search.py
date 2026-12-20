@@ -35,24 +35,26 @@ pay bounds and the `pay` sort read only the range a posting states.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import Field, model_validator
-from pydantic.config import JsonDict
 from sqlalchemy import func, nullslast, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.operations import cursor, vocabulary
 from tracker.agents.operations.descriptor import (
+    CODE,
+    EVERY_TIER,
+    IDENTIFIER,
     DataClass,
     EngineEffects,
     OperationDescriptor,
     Shape,
     ToolTier,
+    json_size,
 )
 from tracker.agents.operations.envelope import OperationError
 from tracker.agents.operations.policy import category_disabled
@@ -68,11 +70,6 @@ from tracker.search.best_match import intent_ranking, relevance_search
 from tracker.semantic.embed import embed_query
 from tracker.semantic.intent import build_intent_vector, combine_intent_vector
 from tracker.settings_store import get_intent_embedding
-
-_CODE: JsonDict = {"x-text": "code"}
-_IDENTIFIER: JsonDict = {"x-text": "identifier"}
-_CONTENT: JsonDict = {"x-text": "content"}
-_EVERY_TIER: tuple[ToolTier, ...] = ("small", "standard", "full")
 
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 100
@@ -181,11 +178,11 @@ class SearchPage(Shape):
     #: Rows matching the search on every page together.
     total: int = Field(ge=0)
     count: int = Field(ge=0)
-    sort: Sort = Field(json_schema_extra=_CODE)
-    order: Literal["asc", "desc"] | None = Field(json_schema_extra=_CODE)
+    sort: Sort = Field(json_schema_extra=CODE)
+    order: Literal["asc", "desc"] | None = Field(json_schema_extra=CODE)
     #: Each closed-vocabulary filter as the values it was read as.
-    filters: dict[str, list[str]] = Field(json_schema_extra=_IDENTIFIER)
-    columns: list[str] = Field(json_schema_extra=_CODE)
+    filters: dict[str, list[str]] = Field(json_schema_extra=IDENTIFIER)
+    columns: list[str] = Field(json_schema_extra=CODE)
     rows: list[PageRow] = Field(
         json_schema_extra={"x-text": "content"},
         description="One array per opportunity, its values in the order `columns` names.",
@@ -200,7 +197,7 @@ OPPORTUNITIES_SEARCH = OperationDescriptor(
     access="read",
     idempotency="read",
     engine_effects=EngineEffects(),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("public_posting", "market_statistic", "private_pursuit", "candidate"),
     examples=(
         {"query": "product manager", "location": ["London"], "limit": 10},
@@ -310,9 +307,9 @@ async def search(
     )
     # The rows share the page's budget with its header, whose filters grow with the request.
     budget = PAGE_BUDGET_BYTES[params.tier]
-    header = _size(page.model_dump(mode="json"))
+    header = json_size(page.model_dump(mode="json"))
     kept, cut = rows_within_budget(rows, budget - header)
-    if kept and _size(kept[0]) + 1 > budget - header or header > budget:
+    if kept and json_size(kept[0]) + 1 > budget - header or header > budget:
         raise OperationError(
             "invalid_input",
             "These filters leave no room for a row in the tier's budget; pass fewer filter values or a larger tier.",
@@ -503,11 +500,6 @@ def _whole(value: float | int | None) -> int | None:
     return None if value is None else round(value)
 
 
-def _size(value: object) -> int:
-    """The UTF-8 bytes of `value` as compact JSON."""
-    return len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
-
-
 #: The shortest a cut text cell becomes: enough to recognise the posting by.
 _SHORTEST_CELL = 24
 
@@ -521,9 +513,9 @@ def rows_within_budget(rows: list[PageRow], budget: int) -> tuple[list[PageRow],
         return [], False
     first, cut = _fit(rows[0], budget)
     kept = [first]
-    used = _size(first) + 1
+    used = json_size(first) + 1
     for row in rows[1:]:
-        size = _size(row) + 1
+        size = json_size(row) + 1
         if used + size > budget:
             break
         kept.append(row)
@@ -534,7 +526,7 @@ def rows_within_budget(rows: list[PageRow], budget: int) -> tuple[list[PageRow],
 def _fit(row: PageRow, budget: int) -> tuple[PageRow, bool]:
     cells: list[Any] = list(row)
     cut = False
-    while (excess := _size(cells) + 1 - budget) > 0:
+    while (excess := json_size(cells) + 1 - budget) > 0:
         # A cell cut to the floor is that and its mark; it is not cut again.
         texts = [i for i, value in enumerate(cells) if isinstance(value, str) and len(value) > _SHORTEST_CELL + 1]
         if not texts:

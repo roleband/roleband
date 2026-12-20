@@ -328,4 +328,3 @@ export function useNotificationsController() {
   };
 }
 
-export type NotificationsController = ReturnType<typeof useNotificationsController>;

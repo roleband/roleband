@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { act, type ReactNode } from "react";
+import { MemoryRouter, type NavigateFunction, useNavigate } from "react-router-dom";
 import { beforeEach, describe, expect, it, onTestFinished, type Mock, vi } from "vitest";
 import { api, type JobDetail } from "../../api";
 import { useJobActions } from "../../context/JobWorkspace";
@@ -203,6 +204,32 @@ describe("QuickCapture: the words", () => {
     const tomorrow = dueFromDay(dayKey(shiftDay(new Date(), 1)));
     expect(api.addStep).toHaveBeenCalledExactlyOnceWith(101, { text: "Email the recruiter", due: tomorrow });
     expect(savedChanged).toHaveBeenCalledExactlyOnceWith({ jobId: 101, saved: true });
+  });
+
+  it("keeps the role it opened on when the page behind it moves to another role", async () => {
+    const user = userEvent.setup();
+    let go: NavigateFunction = () => undefined;
+    function Behind(): ReactNode {
+      go = useNavigate();
+      return null;
+    }
+    render(
+      <MemoryRouter initialEntries={["/company/openai/job/101?tab=posting"]}>
+        <QuickCapture kind="step" onClose={onClose} />
+        <Behind />
+      </MemoryRouter>,
+    );
+    const words = await screen.findByLabelText(msg("applications-capture-step"));
+    await user.type(words, "Email the recruiter");
+
+    act(() => {
+      void go("/company/anthropic/job/202?tab=posting");
+    });
+    expect(api.job).toHaveBeenCalledTimes(1);
+    await user.click(dialog().getByRole("button", { name: new RegExp(msg("applications-capture-step-add")) }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(api.addStep).toHaveBeenCalledExactlyOnceWith(101, { text: "Email the recruiter", due: null });
   });
 
   it("a day picked from the month goes with the step, and a second press on its chip takes it away", async () => {

@@ -24,23 +24,25 @@ A posting at a company the person hid is not found here, as in
 
 from __future__ import annotations
 
-import json
 from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal
 
 from pydantic import Field
-from pydantic.config import JsonDict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.operations.descriptor import (
+    CODE,
+    CONTENT,
+    EVERY_TIER,
     DataClass,
     EngineEffects,
     OperationDescriptor,
     Shape,
     ToolTier,
+    json_size,
 )
 from tracker.agents.operations.envelope import NextAction, OperationError
 from tracker.agents.operations.opportunities import (
@@ -74,9 +76,6 @@ from tracker.lineage.place_sets import place_set_of
 from tracker.lineage.reasons import duplicate_reasons, twin_reasons
 from tracker.semantic.similarity import similar_for_job
 
-_CODE: JsonDict = {"x-text": "code"}
-_CONTENT: JsonDict = {"x-text": "content"}
-_EVERY_TIER: tuple[ToolTier, ...] = ("small", "standard", "full")
 _ROWS = "One array per posting, its values in the order `columns` names."
 
 SimilarScope = Literal["within", "cross", "all"]
@@ -96,12 +95,12 @@ class SimilarInput(Shape):
 
 class SimilarRoles(Shape):
     opportunity_id: int
-    scope: SimilarScope = Field(json_schema_extra=_CODE)
+    scope: SimilarScope = Field(json_schema_extra=CODE)
     #: Every similar open role found, best first, as `[id, score]`; the score
     #: is the texts' cosine similarity, from 0 to 1.
     similar: list[tuple[int, float]]
-    columns: list[str] = Field(json_schema_extra=_CODE)
-    rows: list[PageRow] = Field(json_schema_extra=_CONTENT, description=_ROWS)
+    columns: list[str] = Field(json_schema_extra=CODE)
+    rows: list[PageRow] = Field(json_schema_extra=CONTENT, description=_ROWS)
     #: The call that reads the similar roles this answer had no room for.
     continue_with: list[NextAction]
 
@@ -114,7 +113,7 @@ class RelationInput(Shape):
 class Reason(Shape):
     """One reason a link gives, as a code and its numbers (`lineage.reasons`)."""
 
-    code: str = Field(json_schema_extra=_CODE)
+    code: str = Field(json_schema_extra=CODE)
     params: dict[str, int | None]
 
 
@@ -122,14 +121,14 @@ class DeckLink(Shape):
     """Why a member is in its deck: the link that placed it and who decided."""
 
     #: `repost` or `duplicate` in a repost deck; `twin` in a twin deck.
-    relation: str = Field(json_schema_extra=_CODE)
-    method: str = Field(json_schema_extra=_CODE)
+    relation: str = Field(json_schema_extra=CODE)
+    method: str = Field(json_schema_extra=CODE)
     #: `auto` when the detector was sure; `suspected` when it asked a person.
-    confidence: str = Field(json_schema_extra=_CODE)
+    confidence: str = Field(json_schema_extra=CODE)
     #: `pending`, `confirmed` or `rejected`: a person's verdict, or none yet.
-    status: str = Field(json_schema_extra=_CODE)
+    status: str = Field(json_schema_extra=CODE)
     #: The verdict the person gave in review, when they gave one.
-    decision: str | None = Field(json_schema_extra=_CODE)
+    decision: str | None = Field(json_schema_extra=CODE)
     score: float | None
     #: Days between the earlier posting closing and this one appearing; repost links only.
     gap_days: int | None
@@ -140,7 +139,7 @@ class RepostMember(Shape):
     opportunity_id: int
     seq: int | None
     #: `original`, `repost` or `duplicate`.
-    role: str | None = Field(json_schema_extra=_CODE)
+    role: str | None = Field(json_schema_extra=CODE)
     #: Null for the first posting of the role.
     link: DeckLink | None
     #: The link ties this posting to the one before it in the deck.
@@ -178,7 +177,7 @@ class PlaceMember(Shape):
     opportunity_id: int
     is_this: bool
     #: `place`: the role at another place; `relisted`: listed again at a place it already holds.
-    relation: str = Field(json_schema_extra=_CODE)
+    relation: str = Field(json_schema_extra=CODE)
     #: At the asked posting's own place.
     same_place: bool
 
@@ -187,10 +186,10 @@ class PlaceSetDeck(Shape):
     """The role listed once per place, by rule: same title and text, each at a different place."""
 
     size: int
-    places: list[str] = Field(json_schema_extra=_CONTENT)
+    places: list[str] = Field(json_schema_extra=CONTENT)
     #: The employer's own name for the role across places, when it gives one.
-    employer_label: str | None = Field(json_schema_extra=_CONTENT)
-    rule_version: str | None = Field(json_schema_extra=_CODE)
+    employer_label: str | None = Field(json_schema_extra=CONTENT)
+    rule_version: str | None = Field(json_schema_extra=CODE)
     members: list[PlaceMember]
 
 
@@ -204,18 +203,18 @@ class PostingDecks(Shape):
     place_set: PlaceSetDeck | None
     #: A person split this posting out of its place set.
     place_set_split: bool
-    columns: list[str] = Field(json_schema_extra=_CODE)
+    columns: list[str] = Field(json_schema_extra=CODE)
     #: Every posting the decks name, once, the asked one first.
-    rows: list[PageRow] = Field(json_schema_extra=_CONTENT, description=_ROWS)
+    rows: list[PageRow] = Field(json_schema_extra=CONTENT, description=_ROWS)
     #: The call that reads the postings this answer had no room for.
     continue_with: list[NextAction]
 
 
 class Criterion(Shape):
-    key: Literal["long_open", "relisted", "redated"] = Field(json_schema_extra=_CODE)
+    key: Literal["long_open", "relisted", "redated"] = Field(json_schema_extra=CODE)
     met: bool
     #: `days` for long_open and redated, `listings` for relisted.
-    unit: Literal["days", "listings"] = Field(json_schema_extra=_CODE)
+    unit: Literal["days", "listings"] = Field(json_schema_extra=CODE)
     #: The criterion holds at this value or above.
     threshold: int
     #: What was observed; null for redated when the employer gives no date or
@@ -225,17 +224,17 @@ class Criterion(Shape):
 
 class PostingVerdict(Shape):
     opportunity_id: int
-    status: str = Field(json_schema_extra=_CODE)
+    status: str = Field(json_schema_extra=CODE)
     #: `possible` when at least two criteria hold, else `none`; null for a
     #: closed posting, which carries no verdict.
-    verdict: Literal["possible", "none"] | None = Field(json_schema_extra=_CODE)
+    verdict: Literal["possible", "none"] | None = Field(json_schema_extra=CODE)
     criteria_total: int
     #: In the order a reader should meet them; empty without a verdict.
     criteria: list[Criterion]
     #: What long_open counts from: the role's first listing over its reposts,
     #: or the posting's own.
     standing_since: datetime | None
-    counted_from: Literal["role", "posting"] | None = Field(json_schema_extra=_CODE)
+    counted_from: Literal["role", "posting"] | None = Field(json_schema_extra=CODE)
     #: What relisted counts: postings of the role, returns of this posting
     #: after closing, and other postings of the role at this posting's place.
     role_postings: int | None
@@ -254,7 +253,7 @@ OPPORTUNITIES_SIMILAR = OperationDescriptor(
     access="read",
     idempotency="read",
     engine_effects=EngineEffects(),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("public_posting", "market_statistic", "private_pursuit"),
     examples=({"opportunity_id": 4821, "scope": "all", "limit": 10},),
 )
@@ -267,7 +266,7 @@ OPPORTUNITIES_DUPLICATES = OperationDescriptor(
     access="read",
     idempotency="read",
     engine_effects=EngineEffects(),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("public_posting", "market_statistic", "private_pursuit"),
     examples=({"opportunity_id": 4821},),
 )
@@ -280,7 +279,7 @@ OPPORTUNITIES_REALITY = OperationDescriptor(
     access="read",
     idempotency="read",
     engine_effects=EngineEffects(),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     # Whether a saved or pursued posting at a hidden company is found says
     # the person chose it, so the pursuits decide it while they are shared.
     data_classes=("public_posting", "private_pursuit"),
@@ -506,9 +505,9 @@ async def _fit_rows(
         return Fitted([], [], row_cut=False)
     rows = only_columns(await summary_rows(session, jobs, now=now or datetime.now(UTC), pursuits=pursuits), shell.columns)
     widest = shell.model_copy(update={"continue_with": read_rest(jobs[1:], tier)})
-    room = budget - _size(widest.model_dump(mode="json"))
+    room = budget - json_size(widest.model_dump(mode="json"))
     kept, cut = rows_within_budget(rows, room)
-    if room <= 0 or _size(kept[0]) + 1 > room:
+    if room <= 0 or json_size(kept[0]) + 1 > room:
         raise OperationError(
             "invalid_input",
             "This posting's relations do not fit the tier's budget; ask with a larger tier.",
@@ -517,5 +516,3 @@ async def _fit_rows(
     return Fitted(kept, jobs[len(kept):], row_cut=cut)
 
 
-def _size(value: object) -> int:
-    return len(json.dumps(value, ensure_ascii=False, separators=(",", ":"), default=str).encode())

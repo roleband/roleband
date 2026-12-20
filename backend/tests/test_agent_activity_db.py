@@ -87,7 +87,8 @@ async def test_a_save_lists_its_change_with_each_field_before_and_after(api_clie
     (row,) = await _rows(db_session)
     assert row.kind == "change"
     assert row.operation == "pursuits.save"
-    assert row.subject == {"topic": "pursuit.saved", "title": "Design Lead", "company": "contoso"}
+    # The subject names the role, so removing what the role holds finds the row.
+    assert row.subject == {"topic": "pursuit.saved", "title": "Design Lead", "company": "contoso", "opportunity_id": role}
     assert row.summary == "Saved Design Lead at contoso"
     assert sorted(row.categories) == ["private_pursuit", "public_posting"]
     assert row.idempotency_key == KEY
@@ -107,6 +108,7 @@ async def test_a_patch_lists_only_the_fields_it_changed(api_client, db_session, 
     assert moved.operation == "pursuits.patch"
     assert moved.subject == {
         "topic": "pursuit.moved", "title": "Design Lead", "company": "contoso", "stage": "interviewing",
+        "opportunity_id": role,
     }
     # Priority was sent at the value it had, so it is not a change.
     assert moved.changes == [{"field": "stage", "before": "saved", "after": "interviewing"}]

@@ -33,7 +33,6 @@ from pydantic import (
     field_validator,
     model_validator,
 )
-from pydantic.config import JsonDict
 from pydantic.experimental.missing_sentinel import MISSING
 from pydantic.json_schema import SkipJsonSchema
 from sqlalchemy import select
@@ -41,7 +40,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.activity import Changed, FieldChange, Said
 from tracker.agents.applications import pursuit_marks
-from tracker.agents.operations.descriptor import EngineEffects, OperationDescriptor, Shape, ToolTier
+from tracker.agents.operations.descriptor import (
+    CODE,
+    CONTENT,
+    EVERY_TIER,
+    IDENTIFIER,
+    EngineEffects,
+    OperationDescriptor,
+    Shape,
+)
 from tracker.agents.operations.envelope import NextAction, OperationError
 from tracker.agents.pursuits import (
     UNCHOSEN_PRIORITY,
@@ -57,11 +64,6 @@ from tracker.agents.pursuits import (
 from tracker.agents.receipts import RevisionConflict
 from tracker.db.models import Job, Pursuit
 
-_CODE: JsonDict = {"x-text": "code"}
-_IDENTIFIER: JsonDict = {"x-text": "identifier"}
-_CONTENT: JsonDict = {"x-text": "content"}
-_EVERY_TIER: tuple[ToolTier, ...] = ("small", "standard", "full")
-
 #: The page size an omitted limit reads, and the most one page holds.
 DEFAULT_LIMIT = 50
 MAX_LIMIT = 100
@@ -76,12 +78,12 @@ class PursuitState(Shape):
 
     #: The opportunity this pursuit is about: the id every pursuit operation takes.
     opportunity_id: int
-    stage: PursuitStage = Field(json_schema_extra=_CODE)
+    stage: PursuitStage = Field(json_schema_extra=CODE)
     #: 5 Urgent, 4 High, 3 Medium, 2 Low, 1 No priority.
     priority: int = Field(ge=1, le=5)
     #: The person's own notes. Text an agent wrote here earlier reads back too.
-    notes: str | None = Field(json_schema_extra=_CONTENT)
-    next_action: str | None = Field(json_schema_extra=_CONTENT)
+    notes: str | None = Field(json_schema_extra=CONTENT)
+    next_action: str | None = Field(json_schema_extra=CONTENT)
     next_action_due: datetime | None
     created_at: datetime
     updated_at: datetime
@@ -101,10 +103,10 @@ class PursuitState(Shape):
 
 
 class PursuedOpportunity(Shape):
-    title: str = Field(json_schema_extra=_CONTENT)
-    company: str = Field(json_schema_extra=_IDENTIFIER)
-    status: str = Field(json_schema_extra=_CODE)
-    url: str = Field(json_schema_extra=_IDENTIFIER)
+    title: str = Field(json_schema_extra=CONTENT)
+    company: str = Field(json_schema_extra=IDENTIFIER)
+    status: str = Field(json_schema_extra=CODE)
+    url: str = Field(json_schema_extra=IDENTIFIER)
 
 
 class PursuitRound(Shape):
@@ -117,14 +119,14 @@ class PursuitRound(Shape):
     position: int | MISSING = MISSING
     #: The name a calendar knows the round by, kept for as long as it exists;
     #: absent where `position` is.
-    calendar_uid: str | MISSING = Field(default=MISSING, json_schema_extra=_IDENTIFIER)
-    label: str = Field(json_schema_extra=_CONTENT)
+    calendar_uid: str | MISSING = Field(default=MISSING, json_schema_extra=IDENTIFIER)
+    label: str = Field(json_schema_extra=CONTENT)
     #: None for a round whose date is not known yet.
     scheduled_at: datetime | None
     all_day: bool
-    format: Literal["video", "phone", "onsite"] | None = Field(json_schema_extra=_CODE)
+    format: Literal["video", "phone", "onsite"] | None = Field(json_schema_extra=CODE)
     #: Where the round is held: a call's address, as the person entered it.
-    link: str | None = Field(json_schema_extra=_IDENTIFIER)
+    link: str | None = Field(json_schema_extra=IDENTIFIER)
 
 
 class PursuitNextStep(Shape):
@@ -132,11 +134,11 @@ class PursuitNextStep(Shape):
     `steps.undo` take its id."""
 
     id: int
-    text: str = Field(json_schema_extra=_CONTENT)
+    text: str = Field(json_schema_extra=CONTENT)
     #: `tailor_cv` for the step a role is given when it first reaches
     #: Researching, ticked once the role has its CV or is applied to; null
     #: for every other step.
-    kind: Literal["tailor_cv"] | None = Field(default=None, json_schema_extra=_CODE)
+    kind: Literal["tailor_cv"] | None = Field(default=None, json_schema_extra=CODE)
     #: The day it is due by; none for a step with no day.
     due: datetime | None
     created_at: datetime
@@ -212,7 +214,7 @@ PURSUITS_LIST = OperationDescriptor(
     access="read",
     idempotency="read",
     engine_effects=EngineEffects(),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("private_pursuit", "public_posting"),
     examples=({"stage": "applied", "limit": 20},),
 )
@@ -225,7 +227,7 @@ PURSUITS_GET = OperationDescriptor(
     access="read",
     idempotency="read",
     engine_effects=EngineEffects(),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("private_pursuit", "public_posting"),
     examples=({"opportunity_id": 4821},),
 )
@@ -270,17 +272,17 @@ class PursuitPatchInput(Shape):
     opportunity_id: int = Field(ge=1, description="The opportunity the pursuit is about.")
     if_revision: int = Field(ge=0, description=f"{_REVISION_READ} A pursuit that moved since is not changed.")
     stage: PursuitStage | SkipJsonSchema[None] = Field(
-        default=None, json_schema_extra=_CODE, description="The new stage. Cannot be null."
+        default=None, json_schema_extra=CODE, description="The new stage. Cannot be null."
     )
     priority: _Priority | SkipJsonSchema[None] = Field(
         default=None, description="5 Urgent, 4 High, 3 Medium, 2 Low, 1 No priority. Cannot be null."
     )
     notes: str | None = Field(
-        default=None, max_length=20_000, json_schema_extra=_CONTENT,
+        default=None, max_length=20_000, json_schema_extra=CONTENT,
         description="Replaces the notes. null clears them; leave the field out to keep them.",
     )
     next_action: str | None = Field(
-        default=None, max_length=2_000, json_schema_extra=_CONTENT,
+        default=None, max_length=2_000, json_schema_extra=CONTENT,
         description="The next step. null clears it; leave the field out to keep it.",
     )
     next_action_due: AwareDatetime | None = Field(
@@ -315,7 +317,7 @@ PURSUITS_SAVE = OperationDescriptor(
     action_group="tracking_progress",
     idempotency="required_key",
     engine_effects=EngineEffects(state_write=True),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("private_pursuit", "public_posting"),
     examples=({"opportunity_id": 4821}, {"opportunity_id": 4821, "priority": 2, "if_revision": 0}),
 )
@@ -332,7 +334,7 @@ PURSUITS_PATCH = OperationDescriptor(
     action_group="tracking_progress",
     idempotency="required_key",
     engine_effects=EngineEffects(state_write=True),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("private_pursuit", "public_posting"),
     expects_revision=True,
     examples=(
@@ -553,6 +555,8 @@ class PursuitActivity:
             {"title": role.title, "company": role.company} if isinstance(role, PursuedOpportunity) else {}
         )
         at = f" {facts['title']} at {facts['company']}" if facts else ""
+        # The subject names the role, so a removal finds this row by it.
+        facts["opportunity_id"] = self.opportunity_id
         if self.saving:
             return Changed(Said("pursuit.saved", f"Saved{at}", facts), changes)
         if any(change.field == "stage" for change in changes):

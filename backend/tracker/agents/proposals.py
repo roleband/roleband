@@ -11,7 +11,7 @@ the role's stage, and nothing applies a proposal on its own.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time
 from typing import Any, Literal, cast
 
 from pydantic import AwareDatetime, BaseModel, Field, field_validator, model_validator
@@ -31,6 +31,7 @@ from tracker.agents.pursuits import (
     update_interview,
 )
 from tracker.db.models import Pursuit, PursuitInterview, PursuitProposal
+from tracker.platform.local_zone import local_zone
 
 ProposalKind = Literal["round_add", "round_date", "round_cancel"]
 ProposalActor = Literal["agent", "calendar"]
@@ -64,6 +65,8 @@ class ProposedRound(BaseModel):
     def _all_day_has_a_day(self) -> ProposedRound:
         if self.all_day and self.scheduled_at is None:
             raise ValueError("an all-day round needs its day")
+        if self.all_day and self.scheduled_at is not None:
+            self.scheduled_at = local_midnight(self.scheduled_at)
         return self
 
 
@@ -72,6 +75,20 @@ class ProposedDate(BaseModel):
 
     scheduled_at: AwareDatetime
     all_day: bool = False
+
+    @model_validator(mode="after")
+    def _all_day_is_its_day(self) -> ProposedDate:
+        if self.all_day:
+            self.scheduled_at = local_midnight(self.scheduled_at)
+        return self
+
+
+def local_midnight(at: datetime) -> datetime:
+    """An all-day round's start as the dashboard keeps one: the start of its
+    day in the person's zone. The day is the one `at` names in its own
+    offset, so a writer that sends the day at midnight UTC, or at midnight
+    where it runs, lands on that day wherever the person reads it."""
+    return datetime.combine(at.date(), time(), tzinfo=local_zone())
 
 
 class ProposalWrite(BaseModel):
@@ -147,6 +164,12 @@ async def _pursuit_of(session: AsyncSession, job_id: int) -> Pursuit:
     return pursuit
 
 
+#: What makes two proposals one, as `uq_pursuit_proposal_source` holds it
+#: (nulls not distinct): the same message or event, the same kind, the same
+#: round. A test keeps the two equal.
+PROPOSAL_KEY = ("pursuit_id", "source", "source_ref", "kind", "interview_id")
+
+
 async def propose(
     session: AsyncSession, job_id: int, write: ProposalWrite, *, actor: ProposalActor, source: RoundSource,
 ) -> tuple[PursuitProposal, bool]:
@@ -166,15 +189,13 @@ async def propose(
         )
         if owner != pursuit.id:
             raise LookupError("interview not found")
-    kept = await session.scalar(
-        select(PursuitProposal).where(
-            PursuitProposal.pursuit_id == pursuit.id,
-            PursuitProposal.source == source,
-            PursuitProposal.source_ref == write.source_ref,
-            PursuitProposal.kind == write.kind,
-            PursuitProposal.interview_id.is_not_distinct_from(write.interview_id),
-        )
-    )
+    key = {
+        "pursuit_id": pursuit.id, "source": source, "source_ref": write.source_ref, "kind": write.kind,
+        "interview_id": write.interview_id,
+    }
+    kept = await session.scalar(select(PursuitProposal).where(
+        *(getattr(PursuitProposal, column).is_not_distinct_from(key[column]) for column in PROPOSAL_KEY)
+    ))
     if kept is not None:
         if kept.status == "pending" and source == "calendar":
             kept.fields = write.stored_fields()

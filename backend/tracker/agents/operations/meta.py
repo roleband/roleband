@@ -15,6 +15,9 @@ from pydantic import Field, RootModel
 from pydantic.config import JsonDict
 
 from tracker.agents.operations.descriptor import (
+    CODE,
+    EVERY_TIER,
+    IDENTIFIER,
     OPERATION_ID,
     Access,
     AvailabilityState,
@@ -29,8 +32,6 @@ from tracker.agents.operations.descriptor import (
 )
 from tracker.agents.operations.envelope import NextAction
 
-_CODE: JsonDict = {"x-text": "code"}
-_IDENTIFIER: JsonDict = {"x-text": "identifier"}
 _DIAGNOSTIC: JsonDict = {"x-text": "diagnostic"}
 
 #: How the engine treats a caller. `local_loopback`: the engine requires no local
@@ -43,7 +44,7 @@ TrustMode = Literal["local_loopback", "signed_local_http"]
 
 
 class EngineTrust(Shape):
-    mode: TrustMode = Field(json_schema_extra=_CODE)
+    mode: TrustMode = Field(json_schema_extra=CODE)
     #: Whether the engine proves its identity to the caller. Loopback trust
     #: does not, so a client must not treat a reply as verified.
     verified: bool
@@ -56,25 +57,25 @@ class AgentSwitchState(Shape):
 
 class CallerState(Shape):
     #: The app the engine took this call as: `claude-code`, `codex` or `other`.
-    app: str = Field(json_schema_extra=_CODE)
+    app: str = Field(json_schema_extra=CODE)
     #: Whether an active credential named the app. Without one, the header
     #: names the app only until that app first holds a credential.
     credential: bool
 
 
 class StatusResult(Shape):
-    workspace_id: str = Field(json_schema_extra=_IDENTIFIER)
-    engine_session_id: str = Field(json_schema_extra=_IDENTIFIER)
-    engine_version: str = Field(json_schema_extra=_IDENTIFIER)
-    contract_version: str = Field(json_schema_extra=_IDENTIFIER)
+    workspace_id: str = Field(json_schema_extra=IDENTIFIER)
+    engine_session_id: str = Field(json_schema_extra=IDENTIFIER)
+    engine_version: str = Field(json_schema_extra=IDENTIFIER)
+    contract_version: str = Field(json_schema_extra=IDENTIFIER)
     trust: EngineTrust
     access: AgentSwitchState
     caller: CallerState
 
 
 class AvailabilityShape(Shape):
-    state: AvailabilityState = Field(json_schema_extra=_CODE)
-    reason: str | None = Field(json_schema_extra=_CODE)
+    state: AvailabilityState = Field(json_schema_extra=CODE)
+    reason: str | None = Field(json_schema_extra=CODE)
 
 
 class EffectsShape(Shape):
@@ -85,15 +86,15 @@ class EffectsShape(Shape):
 
 
 class OperationSummary(Shape):
-    operation: str = Field(json_schema_extra=_IDENTIFIER)
+    operation: str = Field(json_schema_extra=IDENTIFIER)
     summary: str = Field(json_schema_extra=_DIAGNOSTIC)
-    access: Access = Field(json_schema_extra=_CODE)
+    access: Access = Field(json_schema_extra=CODE)
     availability: AvailabilityShape
     engine_effects: EffectsShape
-    client_effects: list[ClientEffect] = Field(json_schema_extra=_CODE)
-    data_classes: list[DataClass] = Field(json_schema_extra=_CODE)
-    tool_tiers: list[ToolTier] = Field(json_schema_extra=_CODE)
-    idempotency: Idempotency = Field(json_schema_extra=_CODE)
+    client_effects: list[ClientEffect] = Field(json_schema_extra=CODE)
+    data_classes: list[DataClass] = Field(json_schema_extra=CODE)
+    tool_tiers: list[ToolTier] = Field(json_schema_extra=CODE)
+    idempotency: Idempotency = Field(json_schema_extra=CODE)
 
 
 #: summary: what a caller needs to choose an operation; full: every entry's metadata.
@@ -110,21 +111,21 @@ class CapabilitiesInput(Shape):
 
 
 class _Versions(Shape):
-    contract_version: str = Field(json_schema_extra=_IDENTIFIER)
-    supported_contract_versions: list[str] = Field(json_schema_extra=_IDENTIFIER)
+    contract_version: str = Field(json_schema_extra=IDENTIFIER)
+    supported_contract_versions: list[str] = Field(json_schema_extra=IDENTIFIER)
     #: Null in the client's bundled index, which no engine answered.
-    engine_version: str | None = Field(json_schema_extra=_IDENTIFIER)
-    metadata_source: Literal["bundled", "engine"] = Field(json_schema_extra=_CODE)
+    engine_version: str | None = Field(json_schema_extra=IDENTIFIER)
+    metadata_source: Literal["bundled", "engine"] = Field(json_schema_extra=CODE)
 
 
 class ResourceIndex(Shape):
     summary: str = Field(json_schema_extra=_DIAGNOSTIC)
     #: The ids of the resource's operations; `describe` gives each one's summary.
-    operations: list[str] = Field(json_schema_extra=_IDENTIFIER)
+    operations: list[str] = Field(json_schema_extra=IDENTIFIER)
 
 
 class CapabilitiesSummary(_Versions):
-    view: Literal["summary"] = Field(json_schema_extra=_CODE)
+    view: Literal["summary"] = Field(json_schema_extra=CODE)
     #: Each resource's summary and operations, by name.
     resources: dict[str, ResourceIndex]
     #: The ids of the operations with each engine or client effect, by
@@ -138,7 +139,7 @@ class CapabilitiesSummary(_Versions):
 
 
 class CapabilitiesFull(_Versions):
-    view: Literal["full"] = Field(json_schema_extra=_CODE)
+    view: Literal["full"] = Field(json_schema_extra=CODE)
     operations: list[OperationSummary]
 
 
@@ -160,21 +161,21 @@ class DescribeInput(Shape):
 
 
 class _OperationFacts(Shape):
-    operation: str = Field(json_schema_extra=_IDENTIFIER)
-    contract_version: str = Field(json_schema_extra=_IDENTIFIER)
-    introduced: str = Field(json_schema_extra=_IDENTIFIER)
+    operation: str = Field(json_schema_extra=IDENTIFIER)
+    contract_version: str = Field(json_schema_extra=IDENTIFIER)
+    introduced: str = Field(json_schema_extra=IDENTIFIER)
     summary: str = Field(json_schema_extra=_DIAGNOSTIC)
-    access: Access = Field(json_schema_extra=_CODE)
+    access: Access = Field(json_schema_extra=CODE)
     input_schema: dict[str, Any]
-    required_scopes: list[str] = Field(json_schema_extra=_CODE)
+    required_scopes: list[str] = Field(json_schema_extra=CODE)
     engine_effects: EffectsShape
-    client_effects: list[ClientEffect] = Field(json_schema_extra=_CODE)
-    data_classes: list[DataClass] = Field(json_schema_extra=_CODE)
-    tool_tiers: list[ToolTier] = Field(json_schema_extra=_CODE)
-    idempotency: Idempotency = Field(json_schema_extra=_CODE)
+    client_effects: list[ClientEffect] = Field(json_schema_extra=CODE)
+    data_classes: list[DataClass] = Field(json_schema_extra=CODE)
+    tool_tiers: list[ToolTier] = Field(json_schema_extra=CODE)
+    idempotency: Idempotency = Field(json_schema_extra=CODE)
     supports_dry_run: bool
     availability: AvailabilityShape
-    metadata_source: Literal["bundled", "engine"] = Field(json_schema_extra=_CODE)
+    metadata_source: Literal["bundled", "engine"] = Field(json_schema_extra=CODE)
     examples: list[dict[str, Any]]
 
 
@@ -182,14 +183,14 @@ class OperationBrief(_OperationFacts):
     """How to call one operation. Its input schema leaves out the titles
     derived from field names; its output schema is in the full view."""
 
-    view: Literal["summary"] = Field(json_schema_extra=_CODE)
+    view: Literal["summary"] = Field(json_schema_extra=CODE)
     #: The full view, with the output schema.
     continue_with: list[NextAction]
 
 
 class OperationDetail(_OperationFacts):
-    view: Literal["full"] = Field(json_schema_extra=_CODE)
-    output_schema_ref: str = Field(json_schema_extra=_IDENTIFIER)
+    view: Literal["full"] = Field(json_schema_extra=CODE)
+    output_schema_ref: str = Field(json_schema_extra=IDENTIFIER)
     output_schema: dict[str, Any]
 
 
@@ -200,7 +201,6 @@ class OperationView(RootModel[OperationBrief | OperationDetail]):
 
 
 _HANDSHAKE = EngineEffects()
-_EVERY_TIER: tuple[ToolTier, ...] = ("small", "standard", "full")
 
 STATUS = OperationDescriptor(
     id="status",
@@ -210,7 +210,7 @@ STATUS = OperationDescriptor(
     access="read",
     idempotency="read",
     engine_effects=_HANDSHAKE,
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
 )
 
 CAPABILITIES = OperationDescriptor(
@@ -223,7 +223,7 @@ CAPABILITIES = OperationDescriptor(
     engine_effects=_HANDSHAKE,
     # The client brings an installed skill older than its own up to date.
     client_effects=("file_write",),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     examples=({"tier": "small"}, {"view": "full"}),
 )
 
@@ -235,7 +235,7 @@ DESCRIBE = OperationDescriptor(
     access="read",
     idempotency="read",
     engine_effects=_HANDSHAKE,
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     examples=({"operation": "status"}, {"operation": "status", "view": "full"}),
 )
 

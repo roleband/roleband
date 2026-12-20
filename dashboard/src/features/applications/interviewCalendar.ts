@@ -6,6 +6,7 @@ import {
 import { companyName } from "../../format";
 import { positionPath } from "../../routing/paths";
 import { FORMAT_LABEL, type DatedRound } from "./interviewWords";
+import { isWebLink } from "./webLink";
 
 /* One interview as a calendar file (RFC 5545), for the person's own calendar
  * app to import. It states no method: a method makes it a scheduling message
@@ -58,13 +59,16 @@ type Round = DatedRound<CalendarRound>;
 export function interviewCalendar(interview: Round, role: Role, origin: string, now: Date): string {
   const start = new Date(interview.scheduled_at);
   const company = companyName(role.company);
+  // `URL` takes the link as it is, unescaped, so a link that is not one web
+  // address on one line (one kept before the engine refused them) is left out.
+  const link = interview.link && isWebLink(interview.link) ? interview.link.trim() : null;
   const when = interview.all_day
     ? [`DTSTART;VALUE=DATE:${calendarDay(start)}`, `DTEND;VALUE=DATE:${calendarDay(new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1))}`]
     : [`DTSTART:${instant(start)}`, `DTEND:${instant(new Date(start.getTime() + HOUR))}`];
   const about = [
     applicationsInterviewFor({ title: role.title, company }),
     interview.format ? FORMAT_LABEL[interview.format]() : null,
-    interview.link,
+    link,
     `${origin}${positionPath(role.company, role.job_id)}?tab=workspace`,
   ].filter((line): line is string => !!line);
   const lines = [
@@ -78,7 +82,7 @@ export function interviewCalendar(interview: Round, role: Role, origin: string, 
     ...when,
     `SUMMARY:${escaped(applicationsInterviewCalendarTitle({ label: interview.label, company }))}`,
     `DESCRIPTION:${escaped(about.join("\n"))}`,
-    ...(interview.link ? [`LOCATION:${escaped(interview.link)}`, `URL:${interview.link}`] : []),
+    ...(link ? [`LOCATION:${escaped(link)}`, `URL:${link}`] : []),
     "END:VEVENT",
     "END:VCALENDAR",
   ];

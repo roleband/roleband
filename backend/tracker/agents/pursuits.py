@@ -629,10 +629,15 @@ def _web_link(value: str | None) -> str | None:
     """An interview's link is opened from the page as a join button, so only a
     web address is stored: any other scheme would hand the click to whatever
     the system registers for it, and a bare host would open as a path inside
-    the dashboard. `None` clears it."""
+    the dashboard. It is one line, as the calendar file writes it unescaped,
+    and `urlsplit` reads past a line break, so control characters are refused
+    before it reads. `None` clears it. `tests/fixtures/pipeline_rules.json`
+    holds the cases the dashboard's check agrees on."""
     if value is None:
         return None
     link = value.strip()
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in link):
+        raise ValueError("a link is a web address on one line")
     parts = urlsplit(link)
     if parts.scheme.lower() not in {"http", "https"} or not parts.netloc:
         raise ValueError("a link is a web address that starts with http:// or https://")

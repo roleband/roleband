@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { matchPath, useLocation } from "react-router-dom";
 import { api, DEFAULT_FILTERS } from "../../api";
 import {
@@ -57,6 +57,7 @@ import { COMMENT_MAX, DueChips, SAVE_KEYS_ARIA, SaveKeys, STEP_MAX, useSaveOnKey
 import { GrowField } from "./GrowField";
 import { stageName } from "./StageLabel";
 import "./quickCapture.css";
+import { draftGuard } from "./draftGuard";
 
 /** What the command palette can capture without leaving the screen. */
 export type CaptureKind = "step" | "comment" | "save";
@@ -124,9 +125,16 @@ function RoleFace({ role }: { role: Role }) {
  * dialog reads the role again. A step or a comment on a role that is not
  * saved yet saves it on the way, as it does from the posting.
  */
-export function QuickCapture({ kind, onClose }: { kind: CaptureKind; onClose: () => void }) {
+export function QuickCapture({ kind, onClose, onHeld }: {
+  kind: CaptureKind;
+  onClose: () => void;
+  /** Told whether the window holds typed words or a save on its way, and false once it closes. */
+  onHeld?: (held: boolean) => void;
+}) {
   const { pathname } = useLocation();
-  const under = useMemo(() => roleUnder(pathname), [pathname]);
+  // The role under the palette when the window opened: a Back or a link
+  // followed behind the window never moves the words onto another role.
+  const [under] = useState(() => roleUnder(pathname));
   const opened = useAsyncResource<Role | null>(
     (signal) =>
       under == null
@@ -184,12 +192,15 @@ export function QuickCapture({ kind, onClose }: { kind: CaptureKind; onClose: ()
   const title = kind === "step"
     ? applicationsCaptureStepTitle()
     : kind === "comment" ? applicationsCaptureCommentTitle() : applicationsCaptureSaveTitle();
-  // A write on its way is the draft's only copy until it lands, so the dialog
-  // stays until then: closing it would let a later capture open, and this
-  // write's landing would close that one.
-  const dismiss = () => {
-    if (!saving) onClose();
-  };
+  // Closing while a write is on its way would also let a later capture open,
+  // and this write's landing would close that one.
+  const changed = text.trim() !== "" || day !== "";
+  const { dismiss, closeOnScrim } = draftGuard({ changed, saving, onClose });
+  const held = changed || saving;
+  useEffect(() => {
+    onHeld?.(held);
+  }, [onHeld, held]);
+  useEffect(() => () => onHeld?.(false), [onHeld]);
 
   const save = async (target: Role) => {
     if (saving) return;
@@ -230,7 +241,7 @@ export function QuickCapture({ kind, onClose }: { kind: CaptureKind; onClose: ()
   const failure = failed && <p className="ledger-form-error" role="alert">{applicationsCaptureFailed()}</p>;
 
   const frame = (body: ReactNode) => (
-    <Dialog isOpen onClose={dismiss} label={title} size="medium" className="app-overlay capture" closeOnScrim={text.trim() === "" && day === ""}>
+    <Dialog isOpen onClose={dismiss} label={title} size="medium" className="app-overlay capture" closeOnScrim={closeOnScrim}>
       {body}
     </Dialog>
   );

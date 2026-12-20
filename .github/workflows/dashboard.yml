@@ -49,6 +49,7 @@ jobs:
             backend/tests/fixtures/filter_memory_keys.json
             backend/tests/fixtures/level_basis_gate.json
             backend/tests/fixtures/notification_keys.json
+            backend/tests/fixtures/pipeline_rules.json
             docs/ui.md
             launcher/contracts/status-cases.json
             launcher/macos/Sources/LauncherCore/Resources/**

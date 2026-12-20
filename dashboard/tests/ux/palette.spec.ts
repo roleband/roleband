@@ -144,6 +144,58 @@ test("a next step is captured from another tab, and the tab stays", async ({ pag
   await expect(page).toHaveURL(/\/statistics\/velocity$/);
 });
 
+/* Another kind of capture chosen from the palette over an untouched window
+   is a new window for that kind; over words being typed it leaves the window
+   as it is. The words typed for a step are never saved as a comment, nor
+   lost. */
+test("another capture from the palette replaces an untouched window and keeps one with words typed", async ({ page }) => {
+  const card = applicationCardFixture({ job_id: 101, pursuit_id: 10, stage: "applied", starred: true, title: "Staff PM, API" });
+  await mockGet(page, "/api/applications", (route) => route.fulfill({ json: { applications: [card] } }));
+  const comments: unknown[] = [];
+  await mockApi(page, "POST", "/api/jobs/101/pursuit/comments", (route) => {
+    comments.push(route.request().postDataJSON());
+    return route.fulfill({ status: 500, json: {} });
+  });
+  await page.goto("/statistics/velocity");
+  await expect(page.getByRole("tab", { name: msg("shell-tab-insights-pace") }))
+    .toHaveAttribute("aria-selected", "true", { timeout: 15_000 });
+
+  const palette = page.getByRole("dialog", { name: msg("shell-palette-aria") });
+  const choose = async (command: string) => {
+    await page.keyboard.press("ControlOrMeta+k");
+    await expect(palette).toBeVisible();
+    // The palette keeps the last query it ran; this one replaces it.
+    await palette.getByRole("combobox", { name: msg("shell-palette-query-aria") }).fill(command);
+    await expect(palette.getByRole("option", { name: command, exact: true })).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Enter");
+    await expect(palette).toBeHidden();
+  };
+  const step = page.getByRole("dialog", { name: msg("applications-capture-step-title") });
+  const comment = page.getByRole("dialog", { name: msg("applications-capture-comment-title") });
+
+  // Over an untouched window: the comment window opens in its place.
+  await choose(msg("shell-palette-capture-step"));
+  await expect(step).toBeVisible();
+  await choose(msg("shell-palette-capture-comment"));
+  await expect(comment).toBeVisible();
+  await expect(step).toHaveCount(0);
+  // The new window starts at its first step, with no role and no words.
+  await expect(comment.getByRole("combobox", { name: msg("applications-capture-find") })).toBeFocused();
+  await expect(comment.getByLabel(msg("applications-capture-comment"))).toHaveCount(0);
+  await comment.getByRole("button", { name: msg("applications-capture-cancel") }).click();
+  await expect(comment).toHaveCount(0);
+
+  // Over words being typed: the step window stays, with its role and words.
+  await choose(msg("shell-palette-capture-step"));
+  await pointAndClick(page, step.getByRole("option", { name: /Staff PM, API/ }));
+  await step.getByLabel(msg("applications-capture-step")).fill("Email the recruiter");
+  await choose(msg("shell-palette-capture-comment"));
+  await expect(step).toBeVisible();
+  await expect(comment).toHaveCount(0);
+  await expect(step.getByLabel(msg("applications-capture-step"))).toHaveValue("Email the recruiter");
+  expect(comments).toEqual([]);
+});
+
 /** Twelve roles on the pipeline, the newest touched first, and among them one
  *  whose title is a single unbroken word far wider than the window. */
 const LONG_TITLE = "Principal".repeat(24);

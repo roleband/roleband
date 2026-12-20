@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { Link } from "react-router-dom";
 import type { OfferDraft, OfferTerms, OfferTermsCompany } from "../../api";
-import { calendarDay, compare, list, money, number, numberInput, parseNumber } from "../../copy/format";
+import { calendarDay, compare, list, money, number, numberInput } from "../../copy/format";
 import { companyName, fmtComp } from "../../format";
 import { Abbr } from "../../ui/Abbr";
 import { Badge } from "../../ui/Badge";
@@ -148,6 +148,7 @@ import {
 } from "./offerModel";
 import { BONUS_PRESETS, VESTING_PRESETS, nextStep, stageOf, stepsFor, type OfferStep } from "./offerSteps";
 import { STOCK_PRICES_PATH } from "../../routing/landing";
+import { type FigureKind, figureRefusal, offerFigure } from "../../offerFigure";
 
 /* The person's own offer, year by year (docs/ui.md, Insights views), asked one
  * question at a time beside a chart that fills in with each answer. Every
@@ -165,11 +166,11 @@ function toInput(n: number | null | undefined): string {
   return n == null ? "" : numberInput(n);
 }
 
-function readInput(text: string): number | null | undefined {
-  const t = text.trim();
-  if (t === "") return null;
-  const n = parseNumber(t);
-  return Number.isFinite(n) && n >= 0 ? n : undefined;
+/** A typed figure, held to what the engine keeps for its kind; undefined
+ *  while it is not one. */
+function readInput(text: string, kind: FigureKind): number | null | undefined {
+  const read = offerFigure(text, kind);
+  return read !== null && Number.isNaN(read) ? undefined : read;
 }
 
 /** A number the person types. The draft is the field's own until it reads as a
@@ -181,7 +182,9 @@ function NumberField({
   suffix,
   invalid,
   className,
+  kind = "money",
 }: {
+  kind?: FigureKind;
   label: string;
   value: number | null;
   onChange: (value: number | null) => void;
@@ -192,10 +195,10 @@ function NumberField({
   const [draft, setDraft] = useState(() => toInput(value));
   useEffect(() => {
     setDraft((current) => {
-      const read = readInput(current);
+      const read = readInput(current, kind);
       return read === value || (read != null && value != null && Math.abs(read - value) < 1e-9) ? current : toInput(value);
     });
-  }, [value]);
+  }, [value, kind]);
   const id = useId();
   return (
     <span className={`traj-offer-field${className ? ` ${className}` : ""}`}>
@@ -205,11 +208,12 @@ function NumberField({
         type="text"
         inputMode="decimal"
         autoComplete="off"
-        aria-invalid={invalid || readInput(draft) === undefined || undefined}
+        aria-invalid={invalid || readInput(draft, kind) === undefined || undefined}
+        data-kind={kind}
         value={draft}
         onChange={(e) => {
           setDraft(e.target.value);
-          const read = readInput(e.target.value);
+          const read = readInput(e.target.value, kind);
           if (read !== undefined) onChange(read);
         }}
       />
@@ -268,7 +272,9 @@ export const OfferCalculator = forwardRef<HTMLHeadingElement, OfferCalculatorPro
   const [valuationDraft, setValuationDraft] = useState<Valuation | null>(null);
   // One question's own state: a choice that reveals fields, and what is missing.
   const [open, setOpen] = useState(false);
-  const [need, setNeed] = useState(false);
+  /** Whether the question shows what it still needs: true for the step's
+   *  own sentence, or why a figure typed in it is refused. */
+  const [need, setNeed] = useState<boolean | string>(false);
   // Focus follows the person's own steps, never the first paint.
   const moved = useRef(false);
   const questionRef = useRef<HTMLHeadingElement>(null);
@@ -434,6 +440,14 @@ export const OfferCalculator = forwardRef<HTMLHeadingElement, OfferCalculatorPro
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    // A field holding text it cannot keep leaves the answer as it was before
+    // that text: going on would keep a figure the person no longer sees.
+    const refused = formRef.current?.querySelector<HTMLInputElement>("input[aria-invalid=\"true\"]");
+    if (refused) {
+      setNeed(figureRefusal(refused.value, (refused.dataset.kind ?? "money") as FigureKind));
+      refused.focus();
+      return;
+    }
     const missing = missingFor(step, draft, picked, valuationDraft, open, company);
     if (missing) {
       setNeed(true);
@@ -500,9 +514,11 @@ export const OfferCalculator = forwardRef<HTMLHeadingElement, OfferCalculatorPro
           />
           {need && (
             <p className="traj-offer-need" role="alert">
-              {step === "vesting" && vestingSum(draft) > 100
-                ? insightsOfferVestingTooMuch({ pct: vestingSum(draft) })
-                : insightsOfferNeed({ what: step })}
+              {typeof need === "string"
+                ? need
+                : step === "vesting" && vestingSum(draft) > 100
+                  ? insightsOfferVestingTooMuch({ pct: vestingSum(draft) })
+                  : insightsOfferNeed({ what: step })}
             </p>
           )}
           <div className="traj-offer-actions">
@@ -707,6 +723,7 @@ const Question = forwardRef<HTMLHeadingElement, QuestionProps>(function Question
             ))}
             <NumberField
               className="traj-offer-field-short"
+              kind="bonus"
               label={insightsOfferBonusOther()}
               value={BONUS_PRESETS.includes(draft.bonus_pct ?? -1) ? null : draft.bonus_pct}
               onChange={(bonus_pct) => props.edit({ bonus_pct })}
@@ -977,6 +994,7 @@ function VestingAnswer({ draft, company, name, open, setOpen, edit, onAnswer, he
         {Array.from({ length: OFFER_YEARS }, (_, i) => (
           <NumberField
             key={i}
+            kind="vesting"
             label={insightsOfferVestingYear({ year: i + 1 })}
             value={draft.vesting?.[i] ?? null}
             onChange={(v) => {

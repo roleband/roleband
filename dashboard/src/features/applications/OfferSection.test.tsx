@@ -221,6 +221,43 @@ describe("OfferSection", () => {
     await waitFor(() => expect(api.updateOffer).toHaveBeenLastCalledWith(101, { revision: 4, notes: "A, then B" }));
   });
 
+  it("saves notes typed after a save still under way as the page closes, on the revision that save returns", async () => {
+    let answer!: (value: { offer: KeptOffer }) => void;
+    vi.mocked(api.updateOffer)
+      .mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }))
+      .mockResolvedValueOnce({ offer: kept({ revision: 5, notes: "A, then B" }) });
+    const view = renderOffer();
+    const notes = await screen.findByRole("textbox", { name: msg("offers-notes") });
+    await userEvent.clear(notes);
+    await userEvent.type(notes, "A");
+    await userEvent.tab();
+    await userEvent.type(notes, ", then B");
+    view.unmount();
+    expect(api.updateOffer).toHaveBeenCalledTimes(1);
+
+    answer({ offer: kept({ revision: 4, notes: "A" }) });
+    await waitFor(() => expect(api.updateOffer).toHaveBeenCalledTimes(2));
+    expect(api.updateOffer).toHaveBeenLastCalledWith(101, { revision: 4, notes: "A, then B" });
+  });
+
+  it("saves notes typed in a box still focused when the page closes, and sends nothing when none were typed", async () => {
+    vi.mocked(api.updateOffer).mockResolvedValue({ offer: kept({ revision: 4, notes: "Ask about the refresh" }) });
+    const untouched = renderOffer();
+    await screen.findByRole("textbox", { name: msg("offers-notes") });
+    untouched.unmount();
+    await Promise.resolve();
+    expect(api.updateOffer).not.toHaveBeenCalled();
+
+    const typed = renderOffer();
+    const notes = await screen.findByRole("textbox", { name: msg("offers-notes") });
+    await userEvent.clear(notes);
+    await userEvent.type(notes, "Ask about the refresh");
+    expect(notes).toHaveFocus();
+    typed.unmount();
+
+    await waitFor(() => expect(api.updateOffer).toHaveBeenCalledExactlyOnceWith(101, { revision: 3, notes: "Ask about the refresh" }));
+  });
+
   it("names each role in the compare menu, so two offers at one company stay apart", async () => {
     const second = kept({ id: 3, revision: 1, role: { job_id: 303, company: "northwind", title: "Principal Product Manager", stage: "offer" } });
     vi.mocked(api.offers).mockResolvedValue({ offers: [kept(), second, contoso], place_countries: [] });
