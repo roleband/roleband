@@ -340,6 +340,25 @@ describe("changing an interview", () => {
     expect(onSubmit.mock.calls[0][0]).toMatchObject({ label: msg("applications-interview-default-label") });
   });
 
+  it("offers no Delete while a save is on its way, and offers it again once the save fails", async () => {
+    const user = userEvent.setup();
+    let land: (saved: boolean) => void = () => undefined;
+    const onSubmit = vi.fn(() => new Promise<boolean>((resolve) => { land = resolve; }));
+    const onDelete = vi.fn();
+    const { dialog } = open({ interview: stored, onSubmit, onDelete });
+    const remove = within(dialog).getByRole("button", { name: msg("applications-interview-delete") });
+
+    await user.click(within(dialog).getByRole("button", { name: msg("applications-interview-edit-submit") }));
+    expect(remove).toBeDisabled();
+    await user.click(remove);
+    expect(within(dialog).queryByRole("group", { name: msg("applications-interview-delete-confirm") })).toBeNull();
+
+    land(false);
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(msg("applications-interview-failed"));
+    expect(remove).toBeEnabled();
+    expect(onDelete).not.toHaveBeenCalled();
+  });
+
   it("asks before deleting, and deletes only on the second answer", async () => {
     const onDelete = vi.fn();
     const { dialog, onCancel } = open({ interview: stored, onDelete });

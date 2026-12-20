@@ -347,6 +347,21 @@ describe("TopPicksScopeRow: many places", () => {
     expect(dialog).toHaveTextContent(msg("ai-top-picks-scope-empty", { filter: "places" }));
   });
 
+  it("names every place rather than Anywhere while a city excepted on Radar still stays out", async () => {
+    const read = picksScopeFixture();
+    const every = read.places.map((place) => place.slug);
+    mocked.picksScope.mockResolvedValue({
+      ...read,
+      scope: { ...read.scope, filters: { ...read.scope.filters, places: every }, copied_along: { ...read.scope.copied_along, excepted_places: ["city_lisbon"] } },
+    });
+
+    const values = valuesOf(await row());
+    expect(values).toHaveLength(read.places.length);
+    expect(values).not.toContain(msg("ai-top-picks-card-scope-places-any"));
+    const { dialog } = await editor();
+    expect(chipsOf(dialog).map((chip) => chip.textContent)).not.toContain(msg("ai-top-picks-card-scope-places-any"));
+  });
+
   it("names the first places of a long list and counts the rest, and the window shows them on request", async () => {
     const read = picksScopeFixture();
     const thirty = COUNTRIES.slice(0, 30).map((place) => place.slug);

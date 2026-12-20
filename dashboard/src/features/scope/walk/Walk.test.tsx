@@ -1010,9 +1010,17 @@ it("where: a place search that fails says so above the catalog's own places", as
   await screen.findByRole("complementary", { name: "Your progress" });
   await user.click(stripButton("Location"));
 
-  await user.type(screen.getByLabelText("Add another place"), "lisbon");
+  const field = screen.getByLabelText("Add another place");
+  await user.type(field, "lisbon");
   expect(await screen.findByRole("alert")).toHaveTextContent(msg("profile-where-step-search-failed"));
   expect(screen.queryByText(/Nothing called/)).toBeNull();
+
+  // Typing the same words again searches again, and says so until it answers.
+  searchPlaces.mockReturnValue(new Promise(() => undefined));
+  await user.clear(field);
+  await user.type(field, "lisbon");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(await screen.findByText(msg("profile-where-step-searching"))).toBeVisible();
 });
 
 it("where: without the place search every catalog match up to the search's own number is offered", async () => {

@@ -120,9 +120,14 @@ export const equityMissing = (
   what: NonNullable<OfferComparison["offer"]>["equity_missing"], currency: string,
 ): string | null => (what ? offersEquityMissing({ what, currency }) : null);
 
-/** The bonus as a percent of base, as the person entered it. */
-export const bonusPct = (offer: KeptOffer): string | null =>
-  offer.terms?.bonus_pct == null ? null : number(offer.terms.bonus_pct, { maximumFractionDigits: 2 });
+/** The bonus as a percent of base, as the person entered it. Two decimals
+ *  would round a share under a hundredth of a percent to 0, so one that small
+ *  keeps its own digits. */
+export const bonusPct = (offer: KeptOffer): string | null => {
+  const pct = offer.terms?.bonus_pct;
+  if (pct == null) return null;
+  return number(pct, pct > 0 && pct < 0.01 ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: 2 });
+};
 
 const DAY = 24 * 60 * 60 * 1000;
 

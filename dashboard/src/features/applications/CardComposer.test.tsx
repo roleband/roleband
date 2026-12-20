@@ -82,6 +82,22 @@ describe("a card's captures", () => {
     expect(screen.queryByRole("dialog", { name: label })).not.toBeInTheDocument();
   });
 
+  it("keeps a step's chosen due date on a press outside, before any words", async () => {
+    const user = userEvent.setup();
+    board();
+
+    await user.click(menuOf("Product Lead"));
+    await user.keyboard("n");
+    const label = msg("applications-composer-step", { title: "Product Lead" });
+    const composer = screen.getByRole("dialog", { name: label });
+    const week = within(composer).getByRole("button", { name: msg("applications-capture-due-week") });
+    await user.click(week);
+    expect(screen.queryByRole("button", { name: msg("ui-close-label", { label }) })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("textbox", { name: "Search the board" }));
+    expect(screen.getByRole("dialog", { name: label })).toBeInTheDocument();
+    expect(week).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("N opens the composer for that card, and Cmd and Enter writes the step on that role", async () => {
     const user = userEvent.setup();
     board();

@@ -155,9 +155,10 @@ async def remove_offer_ep(
     except OfferMoved as err:
         raise _moved(err) from err
     # An assistant's notes write keeps the offer in its receipt and the notes
-    # in its Activity row: both go with the offer.
-    await receipts.forget(session, {OFFER_NOTES_PATCH.id}, opportunity_id=job_id)
+    # in its Activity row: both go with the offer, the rows first, since a
+    # row is also found through its receipt.
     await activity.forget(session, {OFFER_NOTES_PATCH.id}, opportunity_id=job_id)
+    await receipts.forget(session, {OFFER_NOTES_PATCH.id}, opportunity_id=job_id)
     await session.commit()
     return {"id": removed, "deleted": True}
 

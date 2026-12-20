@@ -438,7 +438,7 @@ export function InterviewDialog({ card, interview, moving = false, onCancel, onS
           <div className="app-interview-actions" role="group" aria-label={applicationsInterviewDeleteConfirm()}>
             <p className="app-interview-confirm">{applicationsInterviewDeleteConfirm()}</p>
             <Button ref={keepButton} variant="ghost" onClick={() => setDeleting(false)}>{applicationsInterviewCancel()}</Button>
-            <Button variant="danger" onClick={onDelete}>{applicationsCommentDelete()}</Button>
+            <Button variant="danger" disabled={saving} onClick={() => { if (!saving) onDelete(); }}>{applicationsCommentDelete()}</Button>
           </div>
         ) : (
           <div className="app-interview-actions">
@@ -448,7 +448,7 @@ export function InterviewDialog({ card, interview, moving = false, onCancel, onS
               </p>
             )}
             {editing && onDelete && (
-              <Button ref={deleteButton} variant="ghost" className="app-interview-delete" onClick={() => setDeleting(true)}>
+              <Button ref={deleteButton} variant="ghost" className="app-interview-delete" disabled={saving} onClick={() => setDeleting(true)}>
                 {applicationsInterviewDelete()}
               </Button>
             )}

@@ -351,6 +351,11 @@ async def test_removing_an_offer_takes_its_notes_writes_receipts_and_activity_an
                                     key=key)
         assert status == 200, body
     revision = (await _dashboard(api_client, northwind))["revision"]
+    # A row whose subject names no opportunity is found through its write's receipt.
+    async with async_sessionmaker(db_session.bind, expire_on_commit=False)() as session:
+        for row in (await session.scalars(select(AgentActivity).where(AgentActivity.operation == "offer.notes.patch"))):
+            row.subject = {key: value for key, value in row.subject.items() if key != "opportunity_id"}
+        await session.commit()
 
     response = await api_client.delete(f"/api/jobs/{northwind}/pursuit/offer", params={"revision": revision})
     assert response.status_code == 200, response.text
@@ -364,7 +369,7 @@ async def test_removing_an_offer_takes_its_notes_writes_receipts_and_activity_an
         )).all()
     # The other role's offer keeps its record; the removed one keeps none.
     assert [receipt["opportunity_id"] for receipt in kept] == [contoso]
-    assert [row.subject["opportunity_id"] for row in rows] == [contoso]
+    assert len(rows) == 1 and f"Ask {contoso}" in str(rows[0].changes)
     assert not any(f"Ask {northwind}" in str(row.changes) for row in rows)
     # Its key no longer replays the removed notes: the write runs anew, on no offer.
     status, again = await _notes(api_client, northwind, {"if_revision": revision, "notes": f"Ask {northwind} for more"},

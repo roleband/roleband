@@ -126,6 +126,15 @@ describe("OfferSection", () => {
     expect(within(bonusRow()).getByText(msg("offers-bonus-share", { pct: "15" }))).toBeInTheDocument();
 
     cleanup();
+    const tiny = kept();
+    tiny.terms = { ...tiny.terms!, base: null, bonus_pct: 0.004 };
+    tiny.comparison = { ...tiny.comparison, offer: { ...tiny.comparison.offer!, base: null, bonus: null } };
+    vi.mocked(api.offers).mockResolvedValue({ offers: [tiny], place_countries: [] });
+    renderOffer();
+    await screen.findByRole("table");
+    expect(within(bonusRow()).getByText(msg("offers-bonus-share", { pct: "0.004" }))).toBeInTheDocument();
+
+    cleanup();
     const none = kept();
     none.terms = { ...none.terms!, base: null, bonus_pct: null };
     none.comparison = { ...none.comparison, offer: { ...none.comparison.offer!, base: null, bonus: null } };

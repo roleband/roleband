@@ -84,13 +84,19 @@ export function emptied(draft: ScopeDraft): Filter[] {
   return out;
 }
 
-/** Whether `places` holds every place the scope can name, as an assistant's
- *  "all" stores it: every region, country and metro (`named` lists them with
- *  the tracked cities, which they cover). */
-export function holdsEveryPlace(places: ReadonlySet<string> | readonly string[], named: readonly { slug: string; kind: string }[]): boolean {
+/** Whether `places` admits a role anywhere, as an assistant's "all" stores
+ *  it: every region, country and metro (`named` lists them with the tracked
+ *  cities, which they cover), and no excepted place left outside them. An
+ *  excepted city stays out under every region, since the gate reads the
+ *  nearest place first. */
+export function holdsEveryPlace(
+  places: ReadonlySet<string> | readonly string[],
+  named: readonly { slug: string; kind: string }[],
+  excepted: readonly string[],
+): boolean {
   const held = new Set(places);
   const groups = named.filter((place) => place.kind !== "city");
-  return groups.length > 0 && groups.every((place) => held.has(place.slug));
+  return groups.length > 0 && groups.every((place) => held.has(place.slug)) && excepted.every((place) => held.has(place));
 }
 
 /** `draft` with one value of a filter turned on or off. */

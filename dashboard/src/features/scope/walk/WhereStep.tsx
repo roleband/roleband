@@ -372,6 +372,8 @@ export function WhereStep() {
               value={query}
               onChange={(next) => {
                 setQuery(next);
+                // Typing again is a new attempt, even at the words that failed.
+                setFailed(null);
                 setCursor(null);
                 setShut(false);
               }}

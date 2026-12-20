@@ -158,7 +158,7 @@ function ScopeSummary({ read }: { read: PicksScopeRead }) {
   const byPlace = useMemo(() => new Map(read.places.map((place) => [place.slug, place])), [read.places]);
   const roles = [...new Set(filters.roles.flatMap((role) =>
     role.families === null ? [trackName(role.track)] : role.families.map((family) => roleName(family))))];
-  const places = holdsEveryPlace(filters.places, read.places) ? [aiTopPicksCardScopePlacesAny()] : filters.places.map((slug) => {
+  const places = holdsEveryPlace(filters.places, read.places, read.scope.copied_along.excepted_places) ? [aiTopPicksCardScopePlacesAny()] : filters.places.map((slug) => {
     const place = byPlace.get(slug);
     return place ? placeName(place) : slug;
   });
@@ -447,7 +447,7 @@ function PlacesField({ read, draft, onChange, empty }: {
   const chosen = named.filter((place) => draft.places.has(place.slug));
   // Every place is one chip, whose removal clears them all; a long list of
   // chosen ones shows its first and the rest on request.
-  const every = holdsEveryPlace(draft.places, read.places);
+  const every = holdsEveryPlace(draft.places, read.places, read.scope.copied_along.excepted_places);
   const [whole, setWhole] = useState(false);
   const shown = every ? [] : whole ? chosen : chosen.slice(0, CHIPS_MOST);
   const searching = query.trim() !== "";
