@@ -215,6 +215,25 @@ async def test_one_message_moving_two_rounds_is_a_proposal_for_each(api_client, 
     assert [p["id"] for p in (await _detail(api_client, job))["proposals"]] == [second["data"]["id"]]
 
 
+async def test_one_message_adding_two_rounds_is_a_proposal_for_each_and_the_same_round_again_is_one(
+    api_client, db_session, roles,
+):
+    job, _ = roles
+    await _interviewing(api_client, job)
+    mail = "<two-rounds@mail.example.test>"
+
+    def added(label: str) -> dict[str, Any]:
+        return {"kind": "round_add", "message_id": mail, "round": {"label": label}}
+
+    _, technical = await _propose(api_client, job, added("Technical"), 1)
+    _, manager = await _propose(api_client, job, added("Hiring manager"), 2)
+    assert technical["data"]["created"] is True and manager["data"]["created"] is True
+    assert technical["data"]["id"] != manager["data"]["id"]
+    # The same round from the same message, named with other spacing or case, is the one kept.
+    _, again = await _propose(api_client, job, added(" hiring  MANAGER "), 3)
+    assert (again["data"]["id"], again["data"]["created"]) == (manager["data"]["id"], False)
+
+
 async def test_accepting_a_new_date_or_a_cancellation_changes_that_round_in_its_place(api_client, db_session, roles):
     job, _ = roles
     screen = await _interviewing(api_client, job)

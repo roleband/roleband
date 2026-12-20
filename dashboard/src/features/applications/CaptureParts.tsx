@@ -15,6 +15,7 @@ import { DayPicker } from "./DayPicker";
 import { dayKey, dueFromDay, fromDayKey, shiftDay } from "./monthGrid";
 import { modKey } from "./notesStyles";
 import { useRoleWrite } from "./useRoleWrite";
+import { composing } from "../../ui/composing";
 
 /** What a capture writes on a role that is in sight or chosen. */
 export type WordsKind = "step" | "comment";
@@ -40,7 +41,7 @@ export function useSaveOnKeys(form: RefObject<HTMLFormElement | null>) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const at = form.current;
-      if (!at || event.defaultPrevented || event.isComposing) return;
+      if (!at || event.defaultPrevented || composing(event)) return;
       if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
       if (!(event.target instanceof Node) || !at.contains(event.target)) return;
       event.preventDefault();

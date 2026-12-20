@@ -268,6 +268,12 @@ export function OfferSection({ card, now }: { card: ApplicationCard; now: Date }
     notesSave.current = writeNotes();
     return notesSave.current;
   };
+  // The page can close with the notes box still focused (another role
+  // opened, the cover closed), and a box that goes away is not blurred:
+  // notes typed and not yet saved are saved as the section leaves.
+  const leaving = useRef(writeNotes);
+  leaving.current = writeNotes;
+  useEffect(() => () => void leaving.current(), []);
   const edit = async () => {
     await notesSave.current;
     setEditing(true);

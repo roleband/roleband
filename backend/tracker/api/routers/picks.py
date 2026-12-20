@@ -8,8 +8,9 @@ from datetime import UTC, datetime, timedelta
 from fastapi import APIRouter
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tracker.agents import activity, receipts
+from tracker.agents import receipts
 from tracker.agents.activity import last_call_in
+from tracker.agents.forgetting import forget_writes
 from tracker.agents.operations import picks_scope
 from tracker.agents.operations.envelope import OperationError
 from tracker.api.deps import SessionDep
@@ -221,8 +222,7 @@ async def remove_picks_setup(session: SessionDep) -> PicksRemovedResponse:
     await reconcile_picks_stalled(session)
     # The receipts of the writes that saved these hold them too, and so do
     # their rows on the Activity screen.
-    await receipts.forget(session, PERSONAL_WRITES)
-    await activity.forget(session, PERSONAL_WRITES)
+    await forget_writes(session, PERSONAL_WRITES)
     await session.commit()
     return PicksRemovedResponse(
         briefs=removed.briefs, readings=removed.readings, documents=removed.documents, verdicts=removed.verdicts,

@@ -862,15 +862,17 @@ describe("the role's CV and cover letter", () => {
     expect(emptyPage()).not.toBeNull();
   });
 
-  it("says why the engine refused a CV, and keeps the empty page", async () => {
+  it("says why the engine refused a CV, and reads the role again to show the one it holds", async () => {
     detail = at("researching");
     vi.mocked(api.keepDocument).mockRejectedValueOnce(new ApiError("held", 409, "document-held"));
     renderPosting(posting({ is_favorite: true, pursuit: pursuit("researching") }), "workspace");
     await waitFor(() => expect(emptyPage()).not.toBeNull());
+    // Another window kept a CV meanwhile: the page's copy of the role is behind.
+    detail = { ...detail, documents: drafted };
     await choose(new File(["my CV"], "cv.pdf", { type: "application/pdf" }));
     expect(await screen.findByText(msg("error-document-held"))).toBeInTheDocument();
-    expect(emptyPage()).not.toBeNull();
-    expect(within(column()).queryByTitle(msg("applications-cv-ready"))).toBeNull();
+    expect(await within(column()).findByTitle(msg("applications-cv-ready"))).toBeInTheDocument();
+    expect(emptyPage()).toBeNull();
   });
 });
 

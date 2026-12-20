@@ -42,7 +42,15 @@ from pydantic.config import JsonDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.activity import Changed, FieldChange, Said
-from tracker.agents.operations.descriptor import EngineEffects, OperationDescriptor, Shape, ToolTier
+from tracker.agents.operations.descriptor import (
+    CODE,
+    CONTENT,
+    EVERY_TIER,
+    IDENTIFIER,
+    EngineEffects,
+    OperationDescriptor,
+    Shape,
+)
 from tracker.agents.operations.envelope import NextAction, OperationError
 from tracker.company_directory import directory_company, search_directory
 from tracker.company_discovery import (
@@ -65,10 +73,7 @@ from tracker.workflows import scheduler
 from tracker.workflows.company_follow import Applied, apply_selection
 from tracker.workflows.directory_sweep import set_follow
 
-_IDENTIFIER: JsonDict = {"x-text": "identifier"}
-_CONTENT: JsonDict = {"x-text": "content"}
 _RECORD: JsonDict = {"x-text": "record"}
-_EVERY_TIER: tuple[ToolTier, ...] = ("small", "standard", "full")
 
 DEFAULT_LIMIT = 10
 MAX_LIMIT = 25
@@ -76,14 +81,12 @@ MAX_LIMIT = 25
 AGREEMENT_LOCALE = "en"
 
 _Slug = Annotated[str, Field(min_length=1, max_length=200)]
-_CODE: JsonDict = {"x-text": "code"}
 
 #: How a company's name matched the words asked for, best first.
 Match = Literal["name", "alias", "prefix", "contains", "board"]
 MATCHES: tuple[Match, ...] = ("name", "alias", "prefix", "contains", "board")
 #: The matches that name the company the person said; the rest are candidates.
 EXACT: frozenset[Match] = frozenset({"name", "alias"})
-
 
 
 def _run_field() -> Any:
@@ -148,8 +151,8 @@ class CompanyFindInput(Shape):
 
 class FoundCompany(Shape):
     #: What `companies.follow` and `companies.unfollow` take.
-    slug: str = Field(json_schema_extra=_IDENTIFIER)
-    name: str = Field(json_schema_extra=_CONTENT)
+    slug: str = Field(json_schema_extra=IDENTIFIER)
+    name: str = Field(json_schema_extra=CONTENT)
     followed: bool
     #: False when RoleBand cannot read this company's careers site at all.
     followable: bool
@@ -160,7 +163,7 @@ class FoundCompany(Shape):
     #: slug), `prefix` (a name starts with the words), `contains` (a name holds
     #: them), `board` (only its board address does). Only `name` and `alias`
     #: name this company; the others are candidates to ask about.
-    match: Match = Field(json_schema_extra=_CODE)
+    match: Match = Field(json_schema_extra=CODE)
     #: Open roles the Board lists for it now.
     open_roles: int = Field(ge=0)
 
@@ -179,7 +182,7 @@ COMPANIES_FIND = OperationDescriptor(
     access="read",
     idempotency="read",
     engine_effects=EngineEffects(),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("public_posting",),
     examples=({"query": "DeepMind"}, {"query": "stripe", "limit": 5}),
 )
@@ -305,19 +308,19 @@ class CompanyFollowInput(Shape):
 
 
 class CompanyFollowResult(Shape):
-    slug: str = Field(json_schema_extra=_IDENTIFIER)
-    name: str = Field(json_schema_extra=_CONTENT)
+    slug: str = Field(json_schema_extra=IDENTIFIER)
+    name: str = Field(json_schema_extra=CONTENT)
     followed: bool
     #: `followed`: followed now; `already_followed`: it was, and nothing
     #: changed but a scan choice the call named; `needs_source`: followed, but
     #: RoleBand has no reader for its careers site yet, so no scan starts.
-    status: Literal["followed", "already_followed", "needs_source"] = Field(json_schema_extra=_CODE)
+    status: Literal["followed", "already_followed", "needs_source"] = Field(json_schema_extra=CODE)
     #: When its roles are next read: `now` (a read of it starts as this call
     #: commits), `on_schedule` (with the rest: it was followed or read before,
     #: or its source is paused or cooling down), `on_request` (only when the
     #: person asks),
     #: `when_readable` (once a reader exists for its site).
-    first_scan: Literal["now", "on_schedule", "on_request", "when_readable"] = Field(json_schema_extra=_CODE)
+    first_scan: Literal["now", "on_schedule", "on_request", "when_readable"] = Field(json_schema_extra=CODE)
     #: False when it was already followed.
     changed: bool
     #: The agreement this call recorded, as the person was shown it; null
@@ -342,7 +345,7 @@ COMPANIES_FOLLOW = OperationDescriptor(
     action_group="controlling_collection",
     idempotency="natural_key",
     engine_effects=EngineEffects(state_write=True),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("public_posting",),
     examples=({"company": "stripe"}, {"company": "google-deepmind", "agreement": "Follow Google DeepMind?\n\n..."}),
 )
@@ -354,8 +357,8 @@ class CompanyUnfollowInput(Shape):
 
 
 class CompanyUnfollowResult(Shape):
-    slug: str = Field(json_schema_extra=_IDENTIFIER)
-    name: str = Field(json_schema_extra=_CONTENT)
+    slug: str = Field(json_schema_extra=IDENTIFIER)
+    name: str = Field(json_schema_extra=CONTENT)
     followed: bool
     #: False when it was not followed and nothing changed.
     changed: bool
@@ -373,7 +376,7 @@ COMPANIES_UNFOLLOW = OperationDescriptor(
     action_group="controlling_collection",
     idempotency="natural_key",
     engine_effects=EngineEffects(state_write=True),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("public_posting",),
     examples=({"company": "stripe"},),
 )
@@ -746,7 +749,7 @@ class CompanySetInput(Shape):
             "well_known: the curated list a new install follows; listed: every company on RoleBand's lists; "
             "everything: those and every other company RoleBand can scan."
         ),
-        json_schema_extra=_CODE,
+        json_schema_extra=CODE,
     )
     agreement: str | None = Field(
         default=None, min_length=1, max_length=CONSENT_TEXT_MAX,
@@ -756,7 +759,7 @@ class CompanySetInput(Shape):
 
 
 class CompanySetResult(Shape):
-    set: CompanySet = Field(json_schema_extra=_CODE)
+    set: CompanySet = Field(json_schema_extra=CODE)
     #: Companies this call started following.
     followed: int = Field(ge=0)
     #: The set also follows every other company RoleBand can scan, whose
@@ -778,7 +781,7 @@ COMPANIES_FOLLOW_SET = OperationDescriptor(
     action_group="controlling_collection",
     idempotency="natural_key",
     engine_effects=EngineEffects(state_write=True),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("public_posting",),
     examples=({"set": "listed"}, {"set": "everything", "agreement": "Follow the other companies too?\n\n..."}),
 )

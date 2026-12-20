@@ -35,7 +35,6 @@ from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError, field_validator
-from pydantic.config import JsonDict
 from pydantic.experimental.missing_sentinel import MISSING
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -43,11 +42,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tracker.agents.activity import Changed, FieldChange, Said
 from tracker.agents.operations import cursor
 from tracker.agents.operations.descriptor import (
+    CODE,
+    CONTENT,
+    EVERY_TIER,
+    IDENTIFIER,
     DataClass,
     EngineEffects,
     OperationDescriptor,
     Shape,
     ToolTier,
+    model_size,
 )
 from tracker.agents.operations.envelope import NextAction, OperationError
 from tracker.agents.operations.search import PAGE_BUDGET_BYTES
@@ -70,11 +74,6 @@ from tracker.user_profile.offer_compare import (
     compare_kept_offers,
 )
 
-_CODE: JsonDict = {"x-text": "code"}
-_IDENTIFIER: JsonDict = {"x-text": "identifier"}
-_CONTENT: JsonDict = {"x-text": "content"}
-_EVERY_TIER: tuple[ToolTier, ...] = ("small", "standard", "full")
-
 # --- shapes: the offer as `api/schemas/profile.py` keeps it ------------------ #
 
 #: A dollar figure or a count of shares the person entered.
@@ -87,13 +86,13 @@ class KeptOfferInputs(Shape):
     """What the person entered. A null figure is blank, never zero."""
 
     #: A company slug; empty for a company not on the list.
-    company: str = Field(max_length=120, pattern=r"^(|[a-z0-9][a-z0-9-]*)$", json_schema_extra=_IDENTIFIER)
+    company: str = Field(max_length=120, pattern=r"^(|[a-z0-9][a-z0-9-]*)$", json_schema_extra=IDENTIFIER)
     #: Whether a company not on the list is publicly traded.
     listed: bool
     base: OfferFigure | None
     bonus_pct: Annotated[float, Field(ge=0, le=1000, allow_inf_nan=False)] | None
-    vehicle: Literal["rsu", "options"] = Field(json_schema_extra=_CODE)
-    grant_unit: Literal["dollars", "shares"] = Field(json_schema_extra=_CODE)
+    vehicle: Literal["rsu", "options"] = Field(json_schema_extra=CODE)
+    grant_unit: Literal["dollars", "shares"] = Field(json_schema_extra=CODE)
     grant: OfferFigure | None
     strike: OfferFigure | None
     price: OfferFigure | None
@@ -107,15 +106,15 @@ class KeptOfferOrigin(Shape):
     """The typical figures the offer was started from: a company's median
     role, or one role (with its title)."""
 
-    company: str = Field(min_length=1, max_length=120, pattern=r"^[a-z0-9][a-z0-9-]*$", json_schema_extra=_IDENTIFIER)
-    title: str | None = Field(max_length=300, json_schema_extra=_CONTENT)
+    company: str = Field(min_length=1, max_length=120, pattern=r"^[a-z0-9][a-z0-9-]*$", json_schema_extra=IDENTIFIER)
+    title: str | None = Field(max_length=300, json_schema_extra=CONTENT)
 
 
 class KeptOffer(Shape):
     inputs: KeptOfferInputs
     #: The questions the person answered; the others still read the company's
     #: rule or the figures the offer started from.
-    answered: list[OfferStep] = Field(max_length=9, json_schema_extra=_CODE)
+    answered: list[OfferStep] = Field(max_length=9, json_schema_extra=CODE)
     started_from: KeptOfferOrigin | None
     saved_at: datetime
 
@@ -129,8 +128,8 @@ class KeptValuation(Shape):
     """A private company's value at grant and the one the person tests, per
     share or for the whole company."""
 
-    company: str = Field(json_schema_extra=_IDENTIFIER)
-    unit: Literal["per_share", "company"] = Field(json_schema_extra=_CODE)
+    company: str = Field(json_schema_extra=IDENTIFIER)
+    unit: Literal["per_share", "company"] = Field(json_schema_extra=CODE)
     grant_at: OfferFigure | None
     test_at: OfferFigure | None
     #: Shares outstanding: turns a company valuation into a price per share.
@@ -163,7 +162,7 @@ OFFER_GET = OperationDescriptor(
     access="read",
     idempotency="read",
     engine_effects=EngineEffects(),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("offer",),
     examples=({},),
 )
@@ -183,8 +182,8 @@ class OfferCompareInput(Shape):
 class OfferedRole(Shape):
     """The role the offer is for, as its posting names it."""
 
-    title: str = Field(json_schema_extra=_CONTENT)
-    company: str = Field(json_schema_extra=_IDENTIFIER)
+    title: str = Field(json_schema_extra=CONTENT)
+    company: str = Field(json_schema_extra=IDENTIFIER)
 
 
 class CitedFigure(Shape):
@@ -192,19 +191,19 @@ class CitedFigure(Shape):
     person's, by the year in the offer's currency (the sign-on paid once);
     a stated or estimated one is a point of the range it belongs to."""
 
-    ref: str = Field(json_schema_extra=_IDENTIFIER)
-    evidence: Literal["offer", "stated", "estimated"] = Field(json_schema_extra=_CODE)
+    ref: str = Field(json_schema_extra=IDENTIFIER)
+    evidence: Literal["offer", "stated", "estimated"] = Field(json_schema_extra=CODE)
     #: A stated band of on-target earnings is `on_target`: the offer's base
     #: and bonus are read against it, never its equity.
     figure: Literal["base", "bonus", "equity", "sign_on_year_1", "sign_on_year_2", "total", "on_target"] = Field(
-        json_schema_extra=_CODE
+        json_schema_extra=CODE
     )
     #: The point of a range; null for the offer's own figure.
-    point: Literal["low", "middle", "high"] | None = Field(json_schema_extra=_CODE)
+    point: Literal["low", "middle", "high"] | None = Field(json_schema_extra=CODE)
     value: float = Field(allow_inf_nan=False)
-    currency: str | None = Field(json_schema_extra=_CODE)
+    currency: str | None = Field(json_schema_extra=CODE)
     #: What the value is paid per (`year`, `month`, `hour`...); null for a sign-on, paid once.
-    period: str | None = Field(json_schema_extra=_CODE)
+    period: str | None = Field(json_schema_extra=CODE)
 
 
 class OfferWorkbench(Shape):
@@ -221,12 +220,12 @@ class OfferWorkbench(Shape):
     role: OfferedRole | MISSING = MISSING
     #: The offer's revision, which `offer.notes.patch` names in `if_revision`.
     revision: int = Field(ge=1)
-    currency: str = Field(json_schema_extra=_CODE)
+    currency: str = Field(json_schema_extra=CODE)
     #: Null when the stored terms cannot be read.
     terms: KeptOfferInputs | None
     start_date: date | None
     expires_at: datetime | None
-    notes: str | None = Field(json_schema_extra=_CONTENT)
+    notes: str | None = Field(json_schema_extra=CONTENT)
     saved_at: datetime
     #: The offer by the year; null when its terms cannot be read.
     offer: OfferFigures | None
@@ -242,7 +241,7 @@ class OfferNotesPatchInput(Shape):
         ge=1, description="The offer's revision as offer.compare read it. An offer that moved since is not changed.",
     )
     notes: str | None = Field(
-        max_length=_NOTES_MAX, json_schema_extra=_CONTENT,
+        max_length=_NOTES_MAX, json_schema_extra=CONTENT,
         description=(
             "Replaces the offer's negotiation notes; null clears them. Cite a figure by its ref in square "
             "brackets, as offer.compare names it: [offer:4821:base]."
@@ -269,7 +268,7 @@ OFFER_COMPARE = OperationDescriptor(
     access="read",
     idempotency="read",
     engine_effects=EngineEffects(),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("offer", "private_pursuit", "public_posting", "market_statistic"),
     required_classes=2,
     examples=({"opportunity_id": 4821},),
@@ -287,7 +286,7 @@ OFFER_NOTES_PATCH = OperationDescriptor(
     action_group="tracking_progress",
     idempotency="required_key",
     engine_effects=EngineEffects(state_write=True),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("offer", "private_pursuit", "public_posting", "market_statistic"),
     required_classes=2,
     expects_revision=True,
@@ -338,15 +337,10 @@ async def offer_read(
     valuations = kept_valuations(await read_valuations(session))
     page = OfferRead(offer=offer, valuation_count=len(valuations), valuations=[])
     rest = valuations[offset:]
-    page.valuations = rest[:fitting(rest, PAGE_BUDGET_BYTES[params.tier] - size_of(page))]
+    page.valuations = rest[:fitting(rest, PAGE_BUDGET_BYTES[params.tier] - model_size(page))]
     end = offset + len(page.valuations)
     next_cursor = cursor.encode(request=request, offset=end) if end < len(valuations) else None
     return page, next_cursor, next_cursor is not None
-
-
-def size_of(shape: Shape) -> int:
-    """UTF-8 bytes of `shape` as the engine's JSON answer spells it."""
-    return len(shape.model_dump_json().encode("utf-8"))
 
 
 def fitting(items: list[Any], budget: int) -> int:
@@ -354,7 +348,7 @@ def fitting(items: list[Any], budget: int) -> int:
     always holds the first, so paging never stops before it starts."""
     used = 0
     for taken, item in enumerate(items):
-        size = size_of(item) + 1
+        size = model_size(item) + 1
         if taken and used + size > budget:
             return taken
         used += size

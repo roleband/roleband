@@ -17,35 +17,42 @@ from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, Field, ValidationError, model_validator
-from pydantic.config import JsonDict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.activity import Changed, Said
-from tracker.agents.operations.descriptor import EngineEffects, OperationDescriptor, Shape, ToolTier
+from tracker.agents.operations.descriptor import (
+    CODE,
+    CONTENT,
+    EVERY_TIER,
+    EngineEffects,
+    OperationDescriptor,
+    Shape,
+)
 from tracker.agents.operations.envelope import OperationError
 from tracker.agents.proposals import REASON_MAX, ProposalKind, ProposalWrite, propose
 from tracker.agents.pursuits import InterviewFormat
 from tracker.db.models import Job, PursuitProposal
 
-_CONTENT: JsonDict = {"x-text": "content"}
-_CODE: JsonDict = {"x-text": "code"}
-_EVERY_TIER: tuple[ToolTier, ...] = ("small", "standard", "full")
+_ALL_DAY = (
+    "true when the message gives the day and no time: send that day in scheduled_at, at any time and offset that "
+    "keep it that day, and the round is kept on it in the person's zone."
+)
 
 
 class ProposedRoundInput(Shape):
-    label: str = Field(min_length=1, max_length=120, json_schema_extra=_CONTENT, description="The round's name, as the message gives it.")
+    label: str = Field(min_length=1, max_length=120, json_schema_extra=CONTENT, description="The round's name, as the message gives it.")
     scheduled_at: AwareDatetime | None = Field(
         default=None, description="When it starts, with its UTC offset. Leave it out when the message gives no date yet."
     )
-    all_day: bool = Field(default=False, description="true when the message gives the day and no time.")
+    all_day: bool = Field(default=False, description=_ALL_DAY)
     format: InterviewFormat | None = Field(default=None, description="video, phone or onsite, when the message says.")
     link: str | None = Field(default=None, max_length=2_000, description="The call's web address, when the message gives one.")
 
 
 class ProposedDateInput(Shape):
     scheduled_at: AwareDatetime = Field(description="The round's new start, with its UTC offset.")
-    all_day: bool = Field(default=False, description="true when the message gives the day and no time.")
+    all_day: bool = Field(default=False, description=_ALL_DAY)
 
 
 class ProposalAddInput(Shape):
@@ -63,7 +70,7 @@ class ProposalAddInput(Shape):
     round: ProposedRoundInput | None = Field(default=None, description="The new round, for round_add.")
     date: ProposedDateInput | None = Field(default=None, description="The round's new date, for round_date.")
     reason: str | None = Field(
-        default=None, max_length=REASON_MAX, json_schema_extra=_CONTENT,
+        default=None, max_length=REASON_MAX, json_schema_extra=CONTENT,
         description="What the message says, in a sentence or two, for the person to decide on.",
     )
 
@@ -71,6 +78,15 @@ class ProposalAddInput(Shape):
     def _fits_its_kind(self) -> ProposalAddInput:
         self.write()
         return self
+
+    def _source_ref(self) -> str:
+        """The message, and for a new round the round's name in it too: one
+        message that adds two rounds is two proposals, and the same round
+        delivered twice is one. A moved or cancelled round is told apart by
+        `interview_id`."""
+        if self.kind == "round_add" and self.round is not None:
+            return f"{self.message_id} {' '.join(self.round.label.split()).casefold()}"
+        return self.message_id
 
     def write(self) -> ProposalWrite:
         try:
@@ -80,7 +96,7 @@ class ProposalAddInput(Shape):
                 "round": None if self.round is None else self.round.model_dump(),
                 "date": None if self.date is None else self.date.model_dump(),
                 "reason": self.reason,
-                "source_ref": self.message_id,
+                "source_ref": self._source_ref(),
             })
         except ValidationError as error:
             raise ValueError("; ".join(str(e["msg"]) for e in error.errors())) from None
@@ -91,12 +107,12 @@ class ProposalItem(BaseModel):
 
     id: int
     opportunity_id: int
-    kind: ProposalKind = Field(json_schema_extra=_CODE)
+    kind: ProposalKind = Field(json_schema_extra=CODE)
     interview_id: int | None
     fields: dict[str, Any] = Field(description="What it proposes: the new round's fields, or the round's new date.")
-    reason: str | None = Field(json_schema_extra=_CONTENT)
+    reason: str | None = Field(json_schema_extra=CONTENT)
     status: Literal["pending", "accepted", "dismissed", "withdrawn"] = Field(
-        json_schema_extra=_CODE, description=(
+        json_schema_extra=CODE, description=(
             "pending until the person accepts or dismisses it on the role's page; withdrawn when the "
             "calendar invite it came from was cancelled first."
         ),
@@ -117,7 +133,7 @@ PURSUITS_PROPOSE = OperationDescriptor(
     action_group="tracking_progress",
     idempotency="required_key",
     engine_effects=EngineEffects(state_write=True),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("private_pursuit",),
     examples=(
         {
@@ -186,4 +202,7 @@ class ProposalActivity:
         }[result.kind]
         if not result.created:
             english += " (proposed already)"
-        return Changed(Said("pursuit.proposal", english, {**facts, "kind": result.kind, "created": result.created}))
+        return Changed(Said(
+            "pursuit.proposal", english,
+            {**facts, "opportunity_id": self.opportunity_id, "kind": result.kind, "created": result.created},
+        ))

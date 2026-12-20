@@ -676,13 +676,6 @@ def classify_department(text: str) -> str | None:
     return None
 
 
-def role_display(slug: str | None) -> str:
-    if slug is None:
-        return "Other"
-    g = _BY_SLUG.get(slug)
-    return g.display if g else slug
-
-
 def default_enabled_slugs() -> list[str]:
     return [g.slug for g in ROLE_GROUPS if g.default_enabled]
 

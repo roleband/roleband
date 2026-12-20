@@ -54,6 +54,9 @@ import { clockLabel, parseClock } from "./clock";
 import { DayPicker } from "./DayPicker";
 import { dayKey, fromDayKey } from "./monthGrid";
 import { interviewOutline, interviewPast, notesToKeep } from "./interviewWords";
+import { isWebLink } from "./webLink";
+import { useMountedRef } from "../../hooks/useMountedRef";
+import { draftGuard } from "./draftGuard";
 
 type FormatChoice = "" | "video" | "phone" | "onsite";
 type OutcomeChoice = "" | "passed" | "not_passed" | "cancelled";
@@ -89,20 +92,6 @@ function fieldsOf(interview: ApplicationInterview) {
     outcome: (interview.outcome ?? "") as OutcomeChoice,
     notes: interview.notes ?? "",
   };
-}
-
-/** The rule the server holds a meeting link to: empty, or a web address with
- *  its scheme and host. A bare host is refused rather than given a scheme,
- *  as `meet.google.com/x` could be a path as well as a site. */
-function isWebLink(text: string): boolean {
-  const link = text.trim();
-  if (!link) return true;
-  try {
-    const url = new URL(link);
-    return (url.protocol === "http:" || url.protocol === "https:") && url.host !== "";
-  } catch {
-    return false;
-  }
 }
 
 /** The interview a move into Interviewing records. A date with no time is an
@@ -183,14 +172,7 @@ export function InterviewDialog({ card, interview, moving = false, onCancel, onS
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
-  const open = useRef(true);
-  useEffect(() => {
-    // Set again on mount: StrictMode runs the cleanup once before the form is used.
-    open.current = true;
-    return () => {
-      open.current = false;
-    };
-  }, []);
+  const open = useMountedRef();
   const [deleting, setDeleting] = useState(false);
   const keepButton = useRef<HTMLButtonElement>(null);
   const deleteButton = useRef<HTMLButtonElement>(null);
@@ -218,14 +200,10 @@ export function InterviewDialog({ card, interview, moving = false, onCancel, onS
       })
       : applicationsInterviewWhenDay({ date: timestamp(fromDayKey(day), { weekday: "short", month: "short", day: "numeric" }) });
 
-  // A form holding changes closes only by Cancel or Escape, never by a press
-  // outside; while its save is on its way nothing closes it, so a failure is
-  // said beside what was typed.
   const [first] = useState(() => [label, day, clockText, format, link, outcome, notes].join("\u0000"));
-  const changed = [label, day, clockText, format, link, outcome, notes].join("\u0000") !== first;
-  const dismiss = () => {
-    if (!saving) onCancel();
-  };
+  const { dismiss, closeOnScrim } = draftGuard({
+    changed: [label, day, clockText, format, link, outcome, notes].join("\u0000") !== first, saving, onClose: onCancel,
+  });
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -301,7 +279,7 @@ export function InterviewDialog({ card, interview, moving = false, onCancel, onS
   };
 
   return (
-    <Dialog isOpen onClose={dismiss} closeOnScrim={!changed && !saving} label={title} width={560} className="app-overlay app-interview-dialog">
+    <Dialog isOpen onClose={dismiss} closeOnScrim={closeOnScrim} label={title} width={560} className="app-overlay app-interview-dialog">
       <form className="ledger-form app-interview-form" onSubmit={(event) => void submit(event)} noValidate>
         <header className="app-interview-head">
           <h3>{title}</h3>

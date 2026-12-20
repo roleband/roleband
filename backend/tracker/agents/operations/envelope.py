@@ -17,12 +17,10 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.config import JsonDict
 
-from tracker.agents.operations.descriptor import DataClass
+from tracker.agents.operations.descriptor import CODE, IDENTIFIER, DataClass
 from tracker.agents.operations.outcomes import CONTRACT_VERSION, OUTCOMES, outcome
 
 _DIAGNOSTIC: JsonDict = {"x-text": "diagnostic"}
-_CODE: JsonDict = {"x-text": "code"}
-_IDENTIFIER: JsonDict = {"x-text": "identifier"}
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 def new_request_id() -> str:
@@ -42,12 +40,12 @@ class _Wire(BaseModel):
 
 class EnvelopeMeta(_Wire):
     observed_at: datetime
-    next_cursor: str | None = Field(default=None, json_schema_extra=_IDENTIFIER)
+    next_cursor: str | None = Field(default=None, json_schema_extra=IDENTIFIER)
     partial: bool = False
     truncated: bool = False
     data_classes: list[DataClass] = Field(default_factory=list)
     #: The key a write ran under, on its result and on its failure alike.
-    idempotency_key: str | None = Field(default=None, json_schema_extra=_IDENTIFIER)
+    idempotency_key: str | None = Field(default=None, json_schema_extra=IDENTIFIER)
     #: True when a write's result is its committed receipt, answered again for
     #: a retry: it describes that write's outcome, not the resource as it is now.
     replayed: bool = False
@@ -56,7 +54,7 @@ class EnvelopeMeta(_Wire):
 class EnvelopeNotice(_Wire):
     """A structured warning: a stable code and English for logs."""
 
-    code: str = Field(json_schema_extra=_CODE)
+    code: str = Field(json_schema_extra=CODE)
     message: str = Field(json_schema_extra=_DIAGNOSTIC)
 
 
@@ -64,12 +62,12 @@ class NextAction(_Wire):
     """A typed suggestion of an operation to call next. Never a shell string,
     and never a permission the caller did not already have."""
 
-    operation: str = Field(json_schema_extra=_IDENTIFIER)
+    operation: str = Field(json_schema_extra=IDENTIFIER)
     arguments: dict[str, Any] = Field(default_factory=dict)
 
 
 class EnvelopeError(_Wire):
-    code: str = Field(json_schema_extra=_CODE)
+    code: str = Field(json_schema_extra=CODE)
     message: str = Field(json_schema_extra=_DIAGNOSTIC)
     retryable: bool
     details: dict[str, Any] = Field(default_factory=dict)
@@ -77,10 +75,10 @@ class EnvelopeError(_Wire):
 
 
 class Envelope[T](_Wire):
-    contract_version: str = Field(default=CONTRACT_VERSION, json_schema_extra=_IDENTIFIER)
-    request_id: str = Field(json_schema_extra=_IDENTIFIER)
-    workspace_id: str | None = Field(json_schema_extra=_IDENTIFIER)
-    operation: str = Field(json_schema_extra=_IDENTIFIER)
+    contract_version: str = Field(default=CONTRACT_VERSION, json_schema_extra=IDENTIFIER)
+    request_id: str = Field(json_schema_extra=IDENTIFIER)
+    workspace_id: str | None = Field(json_schema_extra=IDENTIFIER)
+    operation: str = Field(json_schema_extra=IDENTIFIER)
     ok: bool
     data: T | None
     meta: EnvelopeMeta

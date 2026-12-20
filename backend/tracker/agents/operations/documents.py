@@ -15,34 +15,37 @@ and the folder of a file are never in an answer.
 from __future__ import annotations
 
 import base64
-import json
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, model_validator
-from pydantic.config import JsonDict
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents import role_documents
 from tracker.agents.operations.background import StoredDocument
-from tracker.agents.operations.descriptor import EngineEffects, OperationDescriptor, Shape, ToolTier
+from tracker.agents.operations.descriptor import (
+    CODE,
+    CONTENT,
+    EVERY_TIER,
+    IDENTIFIER,
+    EngineEffects,
+    OperationDescriptor,
+    Shape,
+    ToolTier,
+    json_size,
+)
 from tracker.agents.operations.envelope import NextAction, OperationError
 from tracker.agents.operations.opportunities import DETAIL_BUDGET_BYTES
 from tracker.db.models import CandidateBackground, CandidateDocument, Pursuit, PursuitDocument
-
-_CODE: JsonDict = {"x-text": "code"}
-_CONTENT: JsonDict = {"x-text": "content"}
-_IDENTIFIER: JsonDict = {"x-text": "identifier"}
-_EVERY_TIER: tuple[ToolTier, ...] = ("small", "standard", "full")
 
 
 class DocumentEvidence(Shape):
     """The reading of the person's background a document was made from."""
 
     version: int
-    source: Literal["document", "spoken", "minimal"] = Field(json_schema_extra=_CODE)
+    source: Literal["document", "spoken", "minimal"] = Field(json_schema_extra=CODE)
     #: True once the person agreed to the reading.
     confirmed: bool
     saved_at: datetime
@@ -54,9 +57,9 @@ class DocumentEvidence(Shape):
 
 class RoleDocument(Shape):
     id: int
-    kind: Literal["cv", "letter"] = Field(json_schema_extra=_CODE)
-    filename: str = Field(json_schema_extra=_CONTENT)
-    media_type: str = Field(json_schema_extra=_CODE)
+    kind: Literal["cv", "letter"] = Field(json_schema_extra=CODE)
+    filename: str = Field(json_schema_extra=CONTENT)
+    media_type: str = Field(json_schema_extra=CODE)
     size_bytes: int = Field(ge=0)
     kept_at: datetime
     #: Null when no reading stood when the file was kept, when it was kept
@@ -91,7 +94,7 @@ class DocumentFileInput(Shape):
         default=None, ge=0, description="Read the file from this byte on, as continue_with gives it.",
     )
     file_sha256: str | None = Field(
-        default=None, pattern=r"^[0-9a-f]{64}$", json_schema_extra=_IDENTIFIER,
+        default=None, pattern=r"^[0-9a-f]{64}$", json_schema_extra=IDENTIFIER,
         description="The manifest's sha256, as continue_with gives it, so parts of two files are never joined.",
     )
 
@@ -104,12 +107,12 @@ class DocumentFileInput(Shape):
 
 class FileManifest(Shape):
     document_id: int
-    kind: Literal["cv", "letter"] = Field(json_schema_extra=_CODE)
-    filename: str = Field(json_schema_extra=_CONTENT)
-    media_type: str = Field(json_schema_extra=_CODE)
+    kind: Literal["cv", "letter"] = Field(json_schema_extra=CODE)
+    filename: str = Field(json_schema_extra=CONTENT)
+    media_type: str = Field(json_schema_extra=CODE)
     size_bytes: int = Field(ge=0)
     #: SHA-256 of the whole file's bytes.
-    sha256: str = Field(json_schema_extra=_IDENTIFIER)
+    sha256: str = Field(json_schema_extra=IDENTIFIER)
 
 
 class DocumentFile(Shape):
@@ -118,7 +121,7 @@ class DocumentFile(Shape):
     offset: int = Field(ge=0)
     #: The file's bytes from `offset`, in base64: the whole file when
     #: `continue_with` is empty and the offset is 0.
-    content_base64: str = Field(json_schema_extra=_CONTENT)
+    content_base64: str = Field(json_schema_extra=CONTENT)
     continue_with: list[NextAction] = Field(default_factory=list)
 
 
@@ -133,7 +136,7 @@ PURSUITS_DOCUMENTS = OperationDescriptor(
     access="read",
     idempotency="read",
     engine_effects=EngineEffects(),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("private_pursuit", "candidate"),
     every_class_required=True,
     examples=({"opportunity_id": 4821},),
@@ -147,7 +150,7 @@ PURSUITS_DOCUMENT_FILE = OperationDescriptor(
     access="read",
     idempotency="read",
     engine_effects=EngineEffects(),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("private_pursuit", "candidate"),
     every_class_required=True,
     # The CLI's `--output` writes the whole file.
@@ -255,7 +258,7 @@ async def document_file(
     shell = DocumentFile(manifest=manifest, offset=start, content_base64="", continue_with=[
         _next_part(params, manifest, start=row.size_bytes)
     ])
-    room = DETAIL_BUDGET_BYTES[params.tier] - _size(shell.model_dump(mode="json"))
+    room = DETAIL_BUDGET_BYTES[params.tier] - json_size(shell.model_dump(mode="json"))
     # Four base64 characters carry three bytes; no part reads past the size kept.
     length = min(max(3, room // 4 * 3), row.size_bytes - start)
     path = (directory or role_documents.role_documents_dir()) / row.stored_name
@@ -286,5 +289,3 @@ def _next_part(params: DocumentFileInput, manifest: FileManifest, *, start: int)
     })
 
 
-def _size(value: object) -> int:
-    return len(json.dumps(value, ensure_ascii=False, separators=(",", ":"), default=str).encode("utf-8"))

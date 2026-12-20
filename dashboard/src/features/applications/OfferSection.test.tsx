@@ -221,6 +221,23 @@ describe("OfferSection", () => {
     await waitFor(() => expect(api.updateOffer).toHaveBeenLastCalledWith(101, { revision: 4, notes: "A, then B" }));
   });
 
+  it("saves notes typed in a box still focused when the page closes, and sends nothing when none were typed", async () => {
+    vi.mocked(api.updateOffer).mockResolvedValue({ offer: kept({ revision: 4, notes: "Ask about the refresh" }) });
+    const untouched = renderOffer();
+    await screen.findByRole("textbox", { name: msg("offers-notes") });
+    untouched.unmount();
+    expect(api.updateOffer).not.toHaveBeenCalled();
+
+    const typed = renderOffer();
+    const notes = await screen.findByRole("textbox", { name: msg("offers-notes") });
+    await userEvent.clear(notes);
+    await userEvent.type(notes, "Ask about the refresh");
+    expect(notes).toHaveFocus();
+    typed.unmount();
+
+    expect(api.updateOffer).toHaveBeenCalledExactlyOnceWith(101, { revision: 3, notes: "Ask about the refresh" });
+  });
+
   it("names each role in the compare menu, so two offers at one company stay apart", async () => {
     const second = kept({ id: 3, revision: 1, role: { job_id: 303, company: "northwind", title: "Principal Product Manager", stage: "offer" } });
     vi.mocked(api.offers).mockResolvedValue({ offers: [kept(), second, contoso], place_countries: [] });

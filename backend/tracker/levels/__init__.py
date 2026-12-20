@@ -47,8 +47,6 @@ LEVELS: tuple[LevelDefinition, ...] = (
     LevelDefinition(LevelBand.DIRECTOR_PLUS.value, "Director+", 6, True),
 )
 
-_BY_SLUG = {level.slug: level for level in LEVELS}
-
 #: The count key for a posting that states no level (`LevelBasis.NONE`).
 #: Not a level and never in `LEVELS`: its stored band is `mid` for
 #: sorting only, so a count keyed by band would file it under Mid-level and the
@@ -67,7 +65,3 @@ def all_band_slugs() -> list[str]:
 
 def default_enabled_bands() -> list[str]:
     return [level.slug for level in LEVELS if level.default_enabled]
-
-
-def get_level(slug: str) -> LevelDefinition | None:
-    return _BY_SLUG.get(slug)

@@ -14,7 +14,7 @@ from collections.abc import Iterable, Sequence
 from tracker.levels import UNSTATED_LEVEL
 from tracker.pay_disclosure import band_stated, disclosure_known
 from tracker.pay_period import effective_period, not_yearly_usd, size_classes
-from tracker.schema import LEVEL_BAND_ORDER, LevelBand, LevelBasis, parse_band
+from tracker.schema import LEVEL_BAND_ORDER, LevelBasis
 from tracker.taxonomy.locations import pay_country
 
 
@@ -86,17 +86,6 @@ def build_comp_metric_rows(rows: Sequence[tuple]) -> list[dict]:
             out.append({"dim": dim, "key": key, **_pctiles(vals)})
 
     return out
-
-
-def _as_band(raw: object) -> LevelBand | None:
-    """Coerce a stored level_band (str or enum) into a LevelBand, or None."""
-    if isinstance(raw, LevelBand):
-        return raw
-    try:
-        return parse_band(raw)
-    except (ValueError, TypeError):
-        return None
-
 
 
 # Below this an annual figure is not a salary: Anthropic posts a literal

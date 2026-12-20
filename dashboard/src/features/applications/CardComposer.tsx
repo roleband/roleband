@@ -18,6 +18,7 @@ import "../../design/materials/register-material.css";
 import { COMMENT_MAX, DueChips, SAVE_KEYS_ARIA, SaveKeys, STEP_MAX, useSaveOnKeys, type WordsKind, useWordsWrite } from "./CaptureParts";
 import { GrowField } from "./GrowField";
 import "./quickCapture.css";
+import { draftGuard } from "./draftGuard";
 
 /**
  * A next step or a comment written on a role in sight: a board card or a
@@ -60,9 +61,7 @@ export function CardComposer({ card, kind, anchor, align = "start", onClose }: {
   }, [kind]);
 
   const ready = text.trim() !== "" && !saving;
-  const dismiss = () => {
-    if (!saving) onClose();
-  };
+  const { dismiss, closeOnScrim } = draftGuard({ changed: text.trim() !== "" || day !== "", saving, onClose });
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!ready || kind == null) return;
@@ -91,7 +90,7 @@ export function CardComposer({ card, kind, anchor, align = "start", onClose }: {
     <Popover
       isOpen={kind != null}
       onClose={dismiss}
-      closeOnScrim={text.trim() === "" && day === ""}
+      closeOnScrim={closeOnScrim}
       anchor={anchor}
       align={align}
       label={kind === "step" ? applicationsComposerStep({ title: card.title }) : applicationsComposerComment({ title: card.title })}

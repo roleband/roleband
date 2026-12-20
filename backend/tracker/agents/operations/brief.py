@@ -19,11 +19,12 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError
-from pydantic.config import JsonDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.activity import Changed, FieldChange, Said
 from tracker.agents.operations.descriptor import (
+    CODE,
+    CONTENT,
     EngineEffects,
     NoInput,
     OperationDescriptor,
@@ -40,9 +41,6 @@ from tracker.picks.brief import ID_PREFIX, PARTS, BriefBody, BriefError, Patch, 
 from tracker.picks.lock import lock_picks
 from tracker.picks.runs import RunError
 
-_CODE: JsonDict = {"x-text": "code"}
-_CONTENT: JsonDict = {"x-text": "content"}
-_IDENTIFIER: JsonDict = {"x-text": "identifier"}
 _TIERS: tuple[ToolTier, ...] = ("standard", "full")
 
 
@@ -63,17 +61,17 @@ class BriefView(Shape):
     #: False when there is no such brief; every other field is then null or empty.
     exists: bool
     version: int | None = None
-    status: Literal["draft", "active", "superseded"] | None = Field(default=None, json_schema_extra=_CODE)
+    status: Literal["draft", "active", "superseded"] | None = Field(default=None, json_schema_extra=CODE)
     #: The revision a patch of this brief names in `if_revision`; 0 when it does not exist.
     revision: int = 0
-    summary: str | None = Field(default=None, json_schema_extra=_CONTENT)
-    reason: str | None = Field(default=None, json_schema_extra=_CONTENT)
-    made_by: Literal["person", "routine"] | None = Field(default=None, json_schema_extra=_CODE)
+    summary: str | None = Field(default=None, json_schema_extra=CONTENT)
+    reason: str | None = Field(default=None, json_schema_extra=CONTENT)
+    made_by: Literal["person", "routine"] | None = Field(default=None, json_schema_extra=CODE)
     saved_at: datetime | None = None
     #: The ids of the brief's rules, pulls, trade-offs and proposed rules, by part.
     ids: dict[str, list[str]] = Field(default_factory=dict)
     #: The parts that are saved, in the brief's own order.
-    saved_parts: list[str] = Field(default_factory=list, json_schema_extra=_CODE)
+    saved_parts: list[str] = Field(default_factory=list, json_schema_extra=CODE)
     #: Every saved part; left out of the summary view.
     body: dict[str, Any] | None = None
     #: The JSON Schema of the parts, in the schema view only.
@@ -132,10 +130,10 @@ class BriefPatchInput(Shape):
 
 class BriefVersion(Shape):
     version: int
-    status: Literal["draft", "active", "superseded"] = Field(json_schema_extra=_CODE)
-    reason: str = Field(json_schema_extra=_CONTENT)
-    made_by: Literal["person", "routine"] = Field(json_schema_extra=_CODE)
-    host: str | None = Field(default=None, json_schema_extra=_CODE)
+    status: Literal["draft", "active", "superseded"] = Field(json_schema_extra=CODE)
+    reason: str = Field(json_schema_extra=CONTENT)
+    made_by: Literal["person", "routine"] = Field(json_schema_extra=CODE)
+    host: str | None = Field(default=None, json_schema_extra=CODE)
     saved_at: datetime
 
 

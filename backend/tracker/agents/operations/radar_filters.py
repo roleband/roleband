@@ -33,12 +33,12 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from pydantic import BaseModel, Field, model_validator
-from pydantic.config import JsonDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.activity import Changed, FieldChange, Said
 from tracker.agents.operations import first_setup, picks_scope, vocabulary
 from tracker.agents.operations.descriptor import (
+    CODE,
     EngineEffects,
     NoInput,
     OperationDescriptor,
@@ -67,7 +67,6 @@ from tracker.taxonomy.locations import location_names
 from tracker.taxonomy.place_scope import excepted_under
 from tracker.taxonomy.role_answers import dump_answers, projection
 
-_CODE: JsonDict = {"x-text": "code"}
 _TIERS: tuple[ToolTier, ...] = ("standard", "full")
 ALL = picks_scope.ALL
 #: The filters a change names, in the order a view lists them.
@@ -84,8 +83,8 @@ class LevelSpan(Shape):
     """The person's two level markers: where they are and where they aim. The
     Board holds every level between them."""
 
-    now: str = Field(min_length=1, max_length=80, json_schema_extra=_CODE)
-    aim: str = Field(min_length=1, max_length=80, json_schema_extra=_CODE)
+    now: str = Field(min_length=1, max_length=80, json_schema_extra=CODE)
+    aim: str = Field(min_length=1, max_length=80, json_schema_extra=CODE)
 
 
 class RadarPayFloor(Shape):
@@ -94,7 +93,7 @@ class RadarPayFloor(Shape):
     )
     currency: str = Field(
         min_length=3, max_length=3, pattern="^[A-Za-z]{3}$", description="Its ISO 4217 code, such as USD.",
-        json_schema_extra=_CODE,
+        json_schema_extra=CODE,
     )
 
 
@@ -103,19 +102,19 @@ class RadarFilterValues(Shape):
     #: Null when the person never placed both markers: `levels` is then the saved set.
     level: LevelSpan | None
     #: The level bands the Board holds; `unstated` when a role that states no level passes.
-    levels: list[str] = Field(json_schema_extra=_CODE)
-    places: list[str] = Field(json_schema_extra=_CODE)
+    levels: list[str] = Field(json_schema_extra=CODE)
+    places: list[str] = Field(json_schema_extra=CODE)
     #: Places left out inside the included ones.
-    excepted_places: list[str] = Field(json_schema_extra=_CODE)
-    domains: list[str] = Field(json_schema_extra=_CODE)
-    excluded_domains: list[str] = Field(json_schema_extra=_CODE)
+    excepted_places: list[str] = Field(json_schema_extra=CODE)
+    domains: list[str] = Field(json_schema_extra=CODE)
+    excluded_domains: list[str] = Field(json_schema_extra=CODE)
     #: Hides no role: each role's pay is read against it.
     pay_floor: RadarPayFloor | None
 
 
 class RadarFilters(Shape):
     #: The revision a change names in `if_revision`: a digest of every value it can touch.
-    revision: str = Field(json_schema_extra=_CODE)
+    revision: str = Field(json_schema_extra=CODE)
     filters: RadarFilterValues
     #: Open roles on the Board now, one per place set.
     open_roles: int = Field(ge=0)
@@ -180,7 +179,7 @@ class RadarFiltersChange(Shape):
     #: False for a dry run, and for a change that changed nothing.
     saved: bool
     #: The filters this change changes.
-    changed: list[str] = Field(json_schema_extra=_CODE)
+    changed: list[str] = Field(json_schema_extra=CODE)
     #: The filters after the change: as saved, or for a dry run as they would be.
     radar: RadarFilters
     #: Open roles on the Board before the change.

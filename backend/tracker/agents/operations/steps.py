@@ -18,13 +18,18 @@ from datetime import UTC
 from typing import Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, Field, field_validator, model_validator
-from pydantic.config import JsonDict
 from pydantic.json_schema import SkipJsonSchema
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.activity import Changed, FieldChange, Said
-from tracker.agents.operations.descriptor import EngineEffects, OperationDescriptor, Shape, ToolTier
+from tracker.agents.operations.descriptor import (
+    CONTENT,
+    EVERY_TIER,
+    EngineEffects,
+    OperationDescriptor,
+    Shape,
+)
 from tracker.agents.operations.envelope import OperationError
 from tracker.agents.operations.pursuits import (
     VIA,
@@ -45,8 +50,6 @@ from tracker.agents.pursuits import (
 from tracker.agents.receipts import RevisionConflict
 from tracker.db.models import Job, Pursuit, PursuitStep
 
-_CONTENT: JsonDict = {"x-text": "content"}
-_EVERY_TIER: tuple[ToolTier, ...] = ("small", "standard", "full")
 _REVISION_READ = "The pursuit's revision you read (pursuits.get)."
 _REVISION_OR_NONE = "The pursuit's revision you read (pursuits.get); 0 when the role has no pursuit yet."
 
@@ -54,7 +57,7 @@ _REVISION_OR_NONE = "The pursuit's revision you read (pursuits.get); 0 when the 
 class StepAddInput(Shape):
     opportunity_id: int = Field(ge=1, description="The opportunity the pursuit is about.")
     if_revision: int = Field(ge=0, description=f"{_REVISION_OR_NONE} A pursuit that moved since is not changed.")
-    text: str = Field(min_length=1, max_length=2_000, json_schema_extra=_CONTENT, description="What to do.")
+    text: str = Field(min_length=1, max_length=2_000, json_schema_extra=CONTENT, description="What to do.")
     due: AwareDatetime | None = Field(
         default=None, description="The day it is due by, with its UTC offset. Leave it out for a step with no day."
     )
@@ -70,7 +73,7 @@ class StepInput(Shape):
 
 class StepEditInput(StepInput):
     text: str | SkipJsonSchema[None] = Field(
-        default=None, min_length=1, max_length=2_000, json_schema_extra=_CONTENT,
+        default=None, min_length=1, max_length=2_000, json_schema_extra=CONTENT,
         description="The step's new words. Cannot be null.",
     )
     due: AwareDatetime | None = Field(
@@ -98,7 +101,7 @@ def _write_op(op_id: str, summary: str, input: type[BaseModel], examples: tuple[
         action_group="tracking_progress",
         idempotency="required_key",
         engine_effects=EngineEffects(state_write=True),
-        tool_tiers=_EVERY_TIER,
+        tool_tiers=EVERY_TIER,
         data_classes=("private_pursuit", "public_posting"),
         expects_revision=True,
         examples=examples,
@@ -222,11 +225,13 @@ class StepActivity:
             raise TypeError(f"a step write answers PursuitItem, not {type(result).__name__}")
         prior: dict[str, Any] = before or {}
         after: dict[str, Any] = {}
+        newest_id: int | None = None
         if self.action == "add":
             # The new step is the open one the pursuit did not have before;
             # its id is the highest of them.
             newest = max(result.steps, key=lambda step: step.id, default=None)
             if newest is not None:
+                newest_id = newest.id
                 after = {"text": newest.text, "due": newest.due.isoformat() if newest.due else None}
         else:
             # A ticked step leaves the open steps with its words unchanged, so
@@ -259,6 +264,9 @@ class StepActivity:
             "undo": f"Opened a next step again{at}: {words}",
         }[self.action]
         return Changed(
-            Said("pursuit.step", english, {**facts, "action": self.action, "step": words}),
+            Said("pursuit.step", english, {
+                **facts, "opportunity_id": self.opportunity_id, "action": self.action, "step": words,
+                "step_id": self.step_id if self.step_id is not None else newest_id,
+            }),
             tuple(FieldChange(f"step_{change.field}", change.before, change.after) for change in changes),
         )

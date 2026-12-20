@@ -34,7 +34,7 @@ from datetime import datetime
 from typing import Any, Literal, Protocol, cast
 
 from pydantic import BaseModel
-from sqlalchemy import CursorResult, and_, delete, func, or_, select
+from sqlalchemy import ColumnElement, CursorResult, and_, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.operations.descriptor import DataClass, OperationDescriptor
@@ -215,12 +215,14 @@ def refused_entry(operation: str, code: str, category: str | None, *, group: str
 
 async def forget(
     session: AsyncSession, operations: Collection[str], *, opportunity_id: int | None = None,
+    where: ColumnElement[bool] | None = None,
 ) -> int:
     """Delete the Activity rows of `operations` and say how many went; with
     `opportunity_id`, only the rows about that opportunity: those whose
     subject names it, and those whose write's receipt answered for it. A row
     whose subject does not name it is found only while that receipt is kept,
-    so this runs before `receipts.forget`.
+    so this runs before `receipts.forget`. With `where`, only the rows it
+    holds for: the ones that name what was removed.
 
     A change's row lists the values it wrote, before and after, so the rows of
     the writes that saved something about the person hold it too. When the
@@ -240,6 +242,8 @@ async def forget(
             CommandReceipt.result["opportunity_id"].as_integer() == opportunity_id,
         ).exists()
         stmt = stmt.where(or_(AgentActivity.subject["opportunity_id"].as_integer() == opportunity_id, answered))
+    if where is not None:
+        stmt = stmt.where(where)
     removed = await session.execute(stmt)
     return cast(CursorResult[Any], removed).rowcount or 0
 

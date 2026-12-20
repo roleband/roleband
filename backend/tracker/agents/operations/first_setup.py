@@ -41,11 +41,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tracker.agents.activity import Changed, FieldChange, Said, last_caller
 from tracker.agents.operations import following, vocabulary
 from tracker.agents.operations.descriptor import (
+    CODE,
+    CONTENT,
+    EVERY_TIER,
+    IDENTIFIER,
     EngineEffects,
     NoInput,
     OperationDescriptor,
     Shape,
-    ToolTier,
 )
 from tracker.agents.operations.envelope import NextAction, OperationError
 from tracker.company_directory import directory_company
@@ -65,11 +68,7 @@ from tracker.taxonomy.roles import all_slugs as all_family_slugs
 from tracker.taxonomy.tracks import all_track_slugs
 from tracker.workflows.company_follow import Applied, apply_selection
 
-_CODE: JsonDict = {"x-text": "code"}
-_IDENTIFIER: JsonDict = {"x-text": "identifier"}
-_CONTENT: JsonDict = {"x-text": "content"}
 _RECORD: JsonDict = {"x-text": "record"}
-_EVERY_TIER: tuple[ToolTier, ...] = ("small", "standard", "full")
 ALL = "all"
 #: The work modes `all` names: answered, every one of them.
 _EVERY_MODE = ("onsite", "remote", "hybrid")
@@ -84,63 +83,63 @@ State = Literal["open", "under_way", "ready", "finished"]
 
 
 class LevelView(Shape):
-    now: str = Field(json_schema_extra=_CODE)
-    aim: str = Field(json_schema_extra=_CODE)
+    now: str = Field(json_schema_extra=CODE)
+    aim: str = Field(json_schema_extra=CODE)
 
 
 class PlacesView(Shape):
-    include: list[str] = Field(json_schema_extra=_CODE)
-    exclude: list[str] = Field(json_schema_extra=_CODE)
+    include: list[str] = Field(json_schema_extra=CODE)
+    exclude: list[str] = Field(json_schema_extra=CODE)
     #: Null when nothing was said about remote, hybrid or on-site.
-    work_modes: list[str] | None = Field(json_schema_extra=_CODE)
+    work_modes: list[str] | None = Field(json_schema_extra=CODE)
 
 
 class WorldView(Shape):
     #: Empty: every world.
-    include: list[str] = Field(json_schema_extra=_CODE)
-    exclude: list[str] = Field(json_schema_extra=_CODE)
+    include: list[str] = Field(json_schema_extra=CODE)
+    exclude: list[str] = Field(json_schema_extra=CODE)
 
 
 class PayFloorView(Shape):
     #: Null when the person would rather not say.
     amount: int | None
-    currency: str | None = Field(json_schema_extra=_CODE)
+    currency: str | None = Field(json_schema_extra=CODE)
 
 
 class CompaniesView(Shape):
     #: `well_known`, `listed` or `everything`.
-    set: str = Field(json_schema_extra=_CODE)
+    set: str = Field(json_schema_extra=CODE)
     #: Companies the person named, as slugs.
-    named: list[str] = Field(json_schema_extra=_IDENTIFIER)
+    named: list[str] = Field(json_schema_extra=IDENTIFIER)
 
 
 class SaidView(Shape):
     #: The Top picks setup step it belongs to.
-    about: str = Field(json_schema_extra=_CODE)
-    text: str = Field(json_schema_extra=_CONTENT)
+    about: str = Field(json_schema_extra=CODE)
+    text: str = Field(json_schema_extra=CONTENT)
 
 
 class DraftView(Shape):
     """The answers saved; null is not answered yet."""
 
-    track: list[str] | None = Field(json_schema_extra=_CODE)
+    track: list[str] | None = Field(json_schema_extra=CODE)
     level: LevelView | None
     places: PlacesView | None
     #: Role families; empty keeps every role.
-    discipline: list[str] | None = Field(json_schema_extra=_CODE)
+    discipline: list[str] | None = Field(json_schema_extra=CODE)
     world: WorldView | None
     pay_floor: PayFloorView | None
     companies: CompaniesView | None
 
 
 class LastCall(Shape):
-    host: str = Field(json_schema_extra=_CODE)
+    host: str = Field(json_schema_extra=CODE)
     at: datetime
 
 
 class NamedCompany(Shape):
-    slug: str = Field(json_schema_extra=_IDENTIFIER)
-    name: str = Field(json_schema_extra=_CONTENT)
+    slug: str = Field(json_schema_extra=IDENTIFIER)
+    name: str = Field(json_schema_extra=CONTENT)
     #: Following it needs the person's agreement, which `agreements` carries.
     needs_agreement: bool
 
@@ -161,22 +160,22 @@ class StartPreview(Shape):
 class RadarStatus(Shape):
     #: `open` (nothing saved), `under_way`, `ready` (all seven saved) or
     #: `finished` (the Board has saved filters: nothing here may write).
-    state: State = Field(json_schema_extra=_CODE)
+    state: State = Field(json_schema_extra=CODE)
     #: How first setup ended: `assistant`, `hand`, or null while it has not.
-    finished_by: Literal["assistant", "hand"] | None = Field(json_schema_extra=_CODE)
+    finished_by: Literal["assistant", "hand"] | None = Field(json_schema_extra=CODE)
     #: The seven answers, in the order they are asked.
-    answers: list[str] = Field(json_schema_extra=_CODE)
-    saved: list[str] = Field(json_schema_extra=_CODE)
+    answers: list[str] = Field(json_schema_extra=CODE)
+    saved: list[str] = Field(json_schema_extra=CODE)
     #: The first answer not saved yet, or `discipline` when a saved one is
     #: read by no saved track; null when none is left.
-    next: str | None = Field(json_schema_extra=_CODE)
+    next: str | None = Field(json_schema_extra=CODE)
     draft: DraftView
     #: What the person said in passing that a later Top picks step uses, in their words.
     said: list[SaidView]
     #: The three answers that decide are saved and the Board is not set yet.
     can_start: bool
     #: The draft's answers as a digest; a start names the one the person approved.
-    revision: str = Field(json_schema_extra=_IDENTIFIER)
+    revision: str = Field(json_schema_extra=IDENTIFIER)
     #: Once the radar can start, what starting would do, so the radar is shown
     #: for approval without a dry run; null before, and in the app's own reads.
     preview: StartPreview | None = None
@@ -303,7 +302,7 @@ class StartResult(Shape):
     #: The first scan was asked for.
     first_scan: bool
     #: The draft's revision this answer describes.
-    revision: str = Field(json_schema_extra=_IDENTIFIER)
+    revision: str = Field(json_schema_extra=IDENTIFIER)
     next_actions: list[NextAction] = Field(default_factory=list)
 
 
@@ -318,7 +317,7 @@ RADAR_STATUS = OperationDescriptor(
     access="read",
     idempotency="read",
     engine_effects=EngineEffects(),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("candidate",),
 )
 
@@ -331,7 +330,7 @@ RADAR_DRAFT_PATCH = OperationDescriptor(
     action_group="tuning_radar",
     idempotency="natural_key",
     engine_effects=EngineEffects(state_write=True),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("candidate",),
     examples=(
         {"track": ["management"], "level_now": "director_plus", "level_aim": "director_plus"},
@@ -355,7 +354,7 @@ RADAR_START = OperationDescriptor(
     idempotency="required_key",
     engine_effects=EngineEffects(state_write=True),
     supports_dry_run=True,
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("candidate", "public_posting"),
     examples=(
         {"dry_run": True},

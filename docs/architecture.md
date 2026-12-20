@@ -1798,10 +1798,18 @@ instead of its data, so nothing is read unlisted. A refusal
 way, best effort, since it read nothing. An entry stores codes and facts
 (`subject.topic` and its fields) that the dashboard words, and an English
 `summary` for a topic it does not know; it lists the data categories the
-answer could draw on, never the data itself. No row is ever changed. Removing
-the top picks setup deletes the rows of the writes that saved the person's own
-facts, with their receipts, so the screen does not outlive what it describes;
-every other row stays.
+answer could draw on, never the data itself. No row is ever changed. A
+removal of the person's own text deletes the rows that hold it and the receipts
+that repeat it, so the screen does not outlive what it describes
+(`tracker/agents/forgetting.py`). Removing the top picks setup takes the rows and
+receipts of the writes that saved the person's own facts; removing an offer,
+those of its notes writes. Deleting a step takes its step rows (by
+`subject.step_id`, or by its words in a row that names no id) and the patch rows
+that wrote it as the next action; clearing the notes, the patch rows that changed
+them. Since every step, patch and save answers with the whole application, those
+removals, and deleting an interview round, take all of that role's application
+receipts, the proposal receipts too for a round. A removal on one role takes
+that role's records only, and every other row stays.
 The client reads its bundled index, `backend/tracker/cli/operations.json`
 (`scripts.export_agent_operations`), for help and offline answers.
 Every other command is generated from that index (`backend/tracker/cli/commands.py`),

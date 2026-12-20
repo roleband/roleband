@@ -542,7 +542,9 @@ function Shell() {
           fallback={() => <CaptureLoadFailed onGone={() => setCapturing(null)} onRetry={reloadDocument} />}
         >
           <Suspense fallback={null}>
-            <QuickCapture kind={capturing} onClose={() => setCapturing(null)} />
+            {/* Another kind chosen from the palette is a new window: words
+                typed for a step never save as a comment. */}
+            <QuickCapture key={capturing} kind={capturing} onClose={() => setCapturing(null)} />
           </Suspense>
         </ErrorBoundary>
       )}

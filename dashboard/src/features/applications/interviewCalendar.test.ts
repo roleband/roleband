@@ -78,6 +78,14 @@ describe("an interview's calendar file", () => {
     expect(event.has("URL")).toBe(false);
   });
 
+  it("leaves out a stored link with a line break, so it cannot add a line of its own", () => {
+    const file = interviewCalendar(round({ link: "https://meet.example.com/x\r\nATTENDEE:mailto:someone@example.com" }), role, ORIGIN, NOW);
+    expect(file).not.toContain("ATTENDEE");
+    const event = read(file);
+    expect(event.has("URL")).toBe(false);
+    expect(event.has("LOCATION")).toBe(false);
+  });
+
   it("puts an all-day round on its own day, the whole day", () => {
     const event = read(interviewCalendar(round({ all_day: true, scheduled_at: new Date(2026, 10, 30).toISOString() }), role, ORIGIN, NOW));
     expect(event.has("DTSTART")).toBe(false);

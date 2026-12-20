@@ -61,7 +61,6 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import delete, exists, func, or_, select, text, update
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -269,7 +268,7 @@ async def _state(session: AsyncSession) -> ReferenceState:
     batch read it and write it back; without the lock a decision landing between a
     batch's read and its commit would be overwritten: its cursor would go onto the
     new target, or the last batch's flip would erase it."""
-    await session.execute(insert(ReferenceState).values(id=1).on_conflict_do_nothing(index_elements=["id"]))
+    await session.execute(pg_insert(ReferenceState).values(id=1).on_conflict_do_nothing(index_elements=["id"]))
     state = await session.get(ReferenceState, 1, populate_existing=True, with_for_update=True)
     assert state is not None
     return state

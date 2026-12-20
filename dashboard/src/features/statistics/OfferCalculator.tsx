@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { Link } from "react-router-dom";
 import type { OfferDraft, OfferTerms, OfferTermsCompany } from "../../api";
-import { calendarDay, compare, list, money, number, numberInput, parseNumber } from "../../copy/format";
+import { calendarDay, compare, list, money, number, numberInput } from "../../copy/format";
 import { companyName, fmtComp } from "../../format";
 import { Abbr } from "../../ui/Abbr";
 import { Badge } from "../../ui/Badge";
@@ -148,6 +148,7 @@ import {
 } from "./offerModel";
 import { BONUS_PRESETS, VESTING_PRESETS, nextStep, stageOf, stepsFor, type OfferStep } from "./offerSteps";
 import { STOCK_PRICES_PATH } from "../../routing/landing";
+import { type FigureKind, offerFigure } from "../../offerFigure";
 
 /* The person's own offer, year by year (docs/ui.md, Insights views), asked one
  * question at a time beside a chart that fills in with each answer. Every
@@ -165,11 +166,11 @@ function toInput(n: number | null | undefined): string {
   return n == null ? "" : numberInput(n);
 }
 
-function readInput(text: string): number | null | undefined {
-  const t = text.trim();
-  if (t === "") return null;
-  const n = parseNumber(t);
-  return Number.isFinite(n) && n >= 0 ? n : undefined;
+/** A typed figure, held to what the engine keeps for its kind; undefined
+ *  while it is not one. */
+function readInput(text: string, kind: FigureKind): number | null | undefined {
+  const read = offerFigure(text, kind);
+  return read !== null && Number.isNaN(read) ? undefined : read;
 }
 
 /** A number the person types. The draft is the field's own until it reads as a
@@ -181,7 +182,9 @@ function NumberField({
   suffix,
   invalid,
   className,
+  kind = "money",
 }: {
+  kind?: FigureKind;
   label: string;
   value: number | null;
   onChange: (value: number | null) => void;
@@ -192,10 +195,10 @@ function NumberField({
   const [draft, setDraft] = useState(() => toInput(value));
   useEffect(() => {
     setDraft((current) => {
-      const read = readInput(current);
+      const read = readInput(current, kind);
       return read === value || (read != null && value != null && Math.abs(read - value) < 1e-9) ? current : toInput(value);
     });
-  }, [value]);
+  }, [value, kind]);
   const id = useId();
   return (
     <span className={`traj-offer-field${className ? ` ${className}` : ""}`}>
@@ -205,11 +208,11 @@ function NumberField({
         type="text"
         inputMode="decimal"
         autoComplete="off"
-        aria-invalid={invalid || readInput(draft) === undefined || undefined}
+        aria-invalid={invalid || readInput(draft, kind) === undefined || undefined}
         value={draft}
         onChange={(e) => {
           setDraft(e.target.value);
-          const read = readInput(e.target.value);
+          const read = readInput(e.target.value, kind);
           if (read !== undefined) onChange(read);
         }}
       />
@@ -707,6 +710,7 @@ const Question = forwardRef<HTMLHeadingElement, QuestionProps>(function Question
             ))}
             <NumberField
               className="traj-offer-field-short"
+              kind="bonus"
               label={insightsOfferBonusOther()}
               value={BONUS_PRESETS.includes(draft.bonus_pct ?? -1) ? null : draft.bonus_pct}
               onChange={(bonus_pct) => props.edit({ bonus_pct })}
@@ -977,6 +981,7 @@ function VestingAnswer({ draft, company, name, open, setOpen, edit, onAnswer, he
         {Array.from({ length: OFFER_YEARS }, (_, i) => (
           <NumberField
             key={i}
+            kind="vesting"
             label={insightsOfferVestingYear({ year: i + 1 })}
             value={draft.vesting?.[i] ?? null}
             onChange={(v) => {
