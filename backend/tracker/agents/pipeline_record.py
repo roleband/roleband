@@ -213,13 +213,15 @@ def entered(
 def _time_in(record: Record, stage: str, *, start: datetime | None, end: datetime | None) -> float | None:
     """Seconds the application spent in `stage` over its finished stays
     there that ended inside the span; None while it is in the stage now or
-    when no such stay ended in the span."""
+    when no such stay ended in the span. A stay whose stamps run backwards
+    (events stamped before they were committed in order) has no measurable
+    length and is left out."""
     if record.stage == stage:
         return None
     spent = [
         (stay.end - stay.start).total_seconds()
         for stay in record.stays
-        if stay.stage == stage and stay.end is not None and _within(stay.end, start, end)
+        if stay.stage == stage and stay.end is not None and stay.end >= stay.start and _within(stay.end, start, end)
     ]
     return sum(spent) if spent else None
 

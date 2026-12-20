@@ -1654,9 +1654,10 @@ class PursuitEvent(Base):
     # synced calendar or mailbox will write its own value here.
     source: Mapped[str] = mapped_column(String(16), server_default="app")
     # The moment of the insert, not of the transaction's start (`now()`): every
-    # writer inserts under the role's lock, so a later commit is never stamped
-    # before an earlier one, and the events of one write keep their write order.
-    # A role's events read in `id` order, assigned at the same moment.
+    # writer inserts under the role's lock, so the stamps follow the commits and
+    # the events of one write keep their write order, unless the system clock
+    # moves backwards. `id`, assigned at the same insert, is the order a role's
+    # events read in.
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp(), index=True
     )

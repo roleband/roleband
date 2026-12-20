@@ -165,9 +165,9 @@ async def test_a_write_that_began_before_a_removal_keeps_its_own_events_in_order
 
 
 async def test_events_stamped_out_of_order_before_the_fix_still_read_in_commit_order(db_session):
-    """Rows written while events took their transaction's start can carry a
-    return stamped before its removal. Their ids hold the order they were
-    committed in, which is what every read of one role's events follows."""
+    """A stored row can carry a stamp that disagrees with its id, a return
+    stamped before its removal. The ids hold the order the rows were committed
+    in, which is what every read of one role's events follows."""
     job = await _a_job(db_session)
     await _applied(db_session, job)
     await remove_from_pipeline(db_session, job.id)
@@ -190,3 +190,42 @@ async def test_events_stamped_out_of_order_before_the_fix_still_read_in_commit_o
     assert await ensure_favorite(db_session, job.id, restore=True) is True
     await db_session.commit()
     assert [e.event_type for e in await _events(db_session)] == ["created", "removed", "returned"]
+
+
+async def _stamp(db_session, event_id: int, at: datetime) -> None:
+    await db_session.execute(update(PursuitEvent).where(PursuitEvent.id == event_id).values(created_at=at))
+    await db_session.commit()
+
+
+async def test_a_stay_stamped_backwards_is_not_measured_in_the_funnel(db_session):
+    """Two stage changes committed in order but stamped the other way round give
+    the first stay a negative length: it counts for nothing, not for minus hours."""
+    job = await _a_job(db_session)
+    await upsert_pursuit(db_session, job.id, PursuitUpdate(stage="researching"), actor="user")
+    await db_session.commit()
+    await upsert_pursuit(db_session, job.id, PursuitUpdate(stage="applied"), actor="user")
+    await db_session.commit()
+    researching, applied = [e.id for e in await _events(db_session)]
+    await _stamp(db_session, researching, NOW + timedelta(hours=12))
+    await _stamp(db_session, applied, NOW + timedelta(hours=9))
+
+    stages = {s["stage"]: s for s in (await pipeline_record.read_funnel(db_session))["stages"]}
+
+    assert stages["researching"]["time_in_stage"] is None
+    assert stages["applied"]["here_now"] == 1
+
+
+async def test_a_stage_entered_again_shows_its_latest_entry_by_id(db_session):
+    job = await _a_job(db_session)
+    for stage in ("researching", "applied", "researching"):
+        await upsert_pursuit(db_session, job.id, PursuitUpdate(stage=stage), actor="user")
+        await db_session.commit()
+    first, _, again = [e.id for e in await _events(db_session)]
+    await _stamp(db_session, first, NOW + timedelta(hours=12))
+    await _stamp(db_session, again, NOW + timedelta(hours=9))
+
+    card = await applications.application(db_session, job.id, now=NOW + timedelta(days=1))
+
+    assert card is not None
+    reached = {r["stage"]: r["at"] for r in card["stages_reached"]}
+    assert reached["researching"] == NOW + timedelta(hours=9)
