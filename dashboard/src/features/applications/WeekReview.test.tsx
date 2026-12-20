@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -276,7 +276,7 @@ describe("WeekReview", () => {
       expect(count(msg("taxonomy-stage-applied"), 2)).toHaveAttribute("aria-pressed", "false");
     });
 
-    it("a count shows only the moves into its stage, lit, says so in a chip, and a second press shows the week again", async () => {
+    it("a count shows only the moves into its stage, lit, carries its own way off with no chip, and a second press shows the week again", async () => {
       vi.mocked(api.week).mockResolvedValue(busy());
       show(cards);
       await screen.findByRole("list", { name: msg("applications-week-entered-label") });
@@ -298,17 +298,48 @@ describe("WeekReview", () => {
       // What waited and what is due are of no stage: they leave.
       expect(region(msg("applications-week-still"))).toBeNull();
       expect(region(msg("applications-week-due"))).toBeNull();
-      expect(screen.getByRole("button", { name: msg("applications-filter-remove", { filter: msg("taxonomy-stage-applied") }) }))
-        .toBeInTheDocument();
+      // The pressed count is the filter's one mark: it carries the ×, keeps
+      // its name, and no chip repeats it.
+      expect(count(msg("taxonomy-stage-applied"), 2).querySelector("svg")).not.toBeNull();
+      expect(count(msg("taxonomy-stage-researching"), 1).querySelector("svg")).toBeNull();
+      expect(screen.queryByRole("button", { name: msg("applications-filter-remove", { filter: msg("taxonomy-stage-applied") }) }))
+        .toBeNull();
       expect(screen.getByRole("button", { name: msg("shared-filters-count", { count: 1 }) })).toBeInTheDocument();
 
       await userEvent.click(count(msg("taxonomy-stage-applied"), 2));
 
       expect(address()).toBe("");
+      expect(count(msg("taxonomy-stage-applied"), 2).querySelector("svg")).toBeNull();
       expect(items(within(region(msg("applications-week-moved"))!))).toHaveLength(4);
       expect(region(msg("applications-week-still"))).not.toBeNull();
       expect(region(msg("applications-week-due"))).not.toBeNull();
       expect(document.querySelector(".app-week-lit")).toBeNull();
+    });
+
+    it("a stage that is on keeps its chip until the counts are drawn", async () => {
+      const appliedChip = () =>
+        screen.queryByRole("button", { name: msg("applications-filter-remove", { filter: msg("taxonomy-stage-applied") }) });
+      let answer: (value: ApplicationWeek) => void = () => {};
+      vi.mocked(api.week).mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+      show(cards, "/pipeline/week?only=applied");
+
+      expect(await screen.findByText(msg("applications-week-loading"))).toBeInTheDocument();
+      expect(appliedChip()).toBeInTheDocument();
+
+      await act(async () => answer(busy()));
+
+      expect(count(msg("taxonomy-stage-applied"), 2)).toHaveAttribute("aria-pressed", "true");
+      expect(appliedChip()).toBeNull();
+    });
+
+    it("keeps a stage's chip when the week could not be read", async () => {
+      vi.mocked(api.week).mockRejectedValue(new Error("offline"));
+      show(cards, "/pipeline/week?only=applied");
+
+      expect(await screen.findByText(msg("applications-week-load-failed"))).toBeInTheDocument();
+      expect(screen.getByRole("button", {
+        name: msg("applications-filter-remove", { filter: msg("taxonomy-stage-applied") }),
+      })).toBeInTheDocument();
     });
 
     it("tells overdue steps, next steps and interviews apart, and kinds that are on add up", async () => {
@@ -326,6 +357,12 @@ describe("WeekReview", () => {
       expect(address()).toBe("?only=interviewing%2Coverdue%2Cinterview");
       expect(items(within(region(msg("applications-week-moved"))!))).toHaveLength(1);
       expect(items(within(region(msg("applications-week-due"))!))).toHaveLength(2);
+      // What is due is picked in the menu alone, so its kinds keep their
+      // chips; the stage pressed on the page has none.
+      const chip = (filter: string) => screen.queryByRole("button", { name: msg("applications-filter-remove", { filter }) });
+      expect(chip(msg("applications-quick-overdue"))).toBeInTheDocument();
+      expect(chip(msg("applications-week-due-interviews"))).toBeInTheDocument();
+      expect(chip(msg("taxonomy-stage-interviewing"))).toBeNull();
     });
 
     it("Highlight keeps every row and section, and fades what does not match", async () => {

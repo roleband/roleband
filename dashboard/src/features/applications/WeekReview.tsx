@@ -30,7 +30,7 @@ import { STAGE_LABEL, type StageSlug } from "../../copy/vocabulary";
 import { companyName } from "../../format";
 import { useJobWorkspace } from "../../context/JobWorkspace";
 import { useAsyncResource, useRefetchOn, type AsyncResource } from "../../hooks/useAsyncResource";
-import { AsyncBoundary, Button, CompanyIcon, Content, Msg } from "../../ui";
+import { AsyncBoundary, Button, CompanyIcon, Content, Icon, Msg } from "../../ui";
 import { ResourceLoadState } from "../../ui/ResourceLoadState";
 import { isFiltering } from "./filters";
 import { NoMatches, PipelineEmpty } from "./PipelineEmpty";
@@ -187,6 +187,7 @@ function Week({ week, stages, now, filter, counts, onToggle }: WeekProps) {
                   onClick={() => onToggle(id)}
                 >
                   {applicationsWeekEntered({ stage: stage(id), count })}
+                  {filter.quick.includes(id) && <Icon name="close" size={12} />}
                 </Button>
               </li>
             ))}
@@ -300,13 +301,17 @@ export function WeekReview({ resource, now }: { resource: AsyncResource<Applicat
   const counts = useMemo(() => weekCounts(week.data, now, on), [week.data, now, on]);
   const toggle = (kind: WeekFilterKind) =>
     setFilter({ quick: on.includes(kind) ? on.filter((k) => k !== kind) : [...on, kind] });
+  // The counts mark a stage that is on only once they are drawn: while the
+  // board or the week is still coming, or could not be read, the stage keeps
+  // its chip, as a filter picked in the menu does.
+  const countsDrawn = (resource.data?.applications.length ?? 0) > 0 && week.data != null;
   return (
     <>
       <PipelineToolbar
         filter={filter}
         onFilter={setFilter}
         groups={[
-          { label: applicationsWeekFilterMoved(), items: counts.moved },
+          { label: applicationsWeekFilterMoved(), items: counts.moved, inPlace: countsDrawn },
           { label: applicationsWeekFilterDue(), items: counts.due },
         ]}
         nameOf={kindName}

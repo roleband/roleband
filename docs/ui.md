@@ -990,7 +990,13 @@ start and stays there: the place draws it once
 (`features/applications/ApplicationsScreen.tsx`), with the views as word tabs
 at its start, and each view draws its own tools into it
 (`PipelineRowContext`). The filters that are on take a line of their own
-under the row's hairline, so a filter never moves the row. The Board and
+under the row's hairline, so a filter never moves the row: one chip each,
+except a filter the view shows on its page, pressed while on (This week's
+counts), which carries its own × there and takes no chip, so no filter shows
+twice. Highlight instead and Reset all join that line when the row is short
+of room; while every filter that is on shows on the page itself there is no
+line, so they stay in the row, the search giving up width, and only a row too
+narrow for them in every language opens the line for them alone. The Board and
 Considering fill the window under the row with a frame that scrolls both
 ways, its column heads at its top. Up next scrolls the page under the row,
 and its month sticks under it. This week scrolls the page under the row too,
@@ -1897,12 +1903,16 @@ other views do, so Back names This week.
 It filters as the Pipeline's other views do, in the same row and the same
 address (`?q=`, `?only=`, `?show=highlight`, `features/applications/weekFilters.ts`),
 found again on arrival as theirs are:
-the search, Highlight instead and Reset all while filtering, the Filters menu,
-and a chip for each filter that is on under the row's hairline. The menu has
-two groups, Moved into (the stages the week's moves went into) and Due
-(Overdue, Next steps, Interviews), each listing only what the week holds, and
-a kind that is on stays listed with none. Each count under the span is a
-shortcut to its stage's filter, pressed while it is on. A move is of the stage
+the search, Highlight instead and Reset all while filtering, and the Filters
+menu. The menu has two groups, Moved into (the stages the week's moves went
+into) and Due (Overdue, Next steps, Interviews), each listing only what the
+week holds, and a kind that is on stays listed with none. Each count under the
+span is a shortcut to its stage's filter, pressed while it is on and wearing a
+×, and a second press takes it off: a stage that is on has no chip once the
+counts are drawn, and keeps one while the week is still coming or could not be
+read. A due
+kind is picked in the menu alone, so it has a chip under the row's hairline,
+as every filter of the other views has. A move is of the stage
 it went into and a due row of its kind; the kinds that are on add up, as a
 notification's categories do, and a role that did not move is of none. Shown
 only, a section with no rows left goes, and the stage word of each move left
@@ -2079,7 +2089,7 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | Filter register type grammar, and no boxes in it | `design/filter-grammar.test.ts` |
 | Every tab wears `PageHeader`; the Pipeline's is off screen, and Top picks' only in its onboarding; the Radar and Top picks start their title, toolbar and list on one line | `patterns/page-header.test.ts`, `page-header.spec.ts`, `top-picks.spec.ts` |
 | The Pipeline's star opens Considering and is chosen with the view on screen; elsewhere its views drop out of it on a resting pointer and push the rail down | `shell/NavRail.test.tsx`, `pipeline-rail.spec.ts` |
-| Insights' Pipeline tab lists every stage, one no application reached at zero, and an empty pipeline leads to the Radar; This week lists what moved, waited and is due, each row opening its role over the view, and each move says its day and time, newest first; its counts are moves, each a shortcut to its stage's filter, and its filters keep the Pipeline's row and address, the kinds that are on adding up; day words count calendar days; an Applied card names its late or close step | `FunnelPanel.test.tsx`, `WeekReview.test.tsx`, `weekFilters.test.ts`, `PipelineToolbar.test.tsx`, `board.test.ts`, `ApplicationTile.test.tsx`, `PipelineSection.test.tsx`, `pipeline-review.spec.ts`, `applications.spec.ts` |
+| Insights' Pipeline tab lists every stage, one no application reached at zero, and an empty pipeline leads to the Radar; This week lists what moved, waited and is due, each row opening its role over the view, and each move says its day and time, newest first; its counts are moves, each a shortcut to its stage's filter, pressed with its × and no chip, a due kind keeping its chip, and its filters keep the Pipeline's row and address, the kinds that are on adding up; day words count calendar days; an Applied card names its late or close step | `FunnelPanel.test.tsx`, `WeekReview.test.tsx`, `weekFilters.test.ts`, `PipelineToolbar.test.tsx`, `board.test.ts`, `ApplicationTile.test.tsx`, `PipelineSection.test.tsx`, `pipeline-review.spec.ts`, `applications.spec.ts` |
 | Rail boundary named once | `patterns/rail-shell.test.ts` |
 | Sticky offsets derived, container queries kept | `features/companies/register.test.ts`, `features/opportunities/board-shell.test.ts` |
 | Register screens match the rest | `material-parity.spec.ts` |

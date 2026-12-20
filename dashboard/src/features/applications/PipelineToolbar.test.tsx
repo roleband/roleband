@@ -99,5 +99,25 @@ describe("the Filters menu", () => {
     expect(screen.getByRole("checkbox", { name: "kind b" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "kind c" })).not.toBeChecked();
   });
+
+  it("gives no chip to a kind the view shows on its page, and keeps the chips of the menu's own kinds", async () => {
+    render(
+      <PipelineToolbar<string, string>
+        filter={{ query: "", mode: "only", quick: ["a", "c"] }}
+        onFilter={() => {}}
+        groups={[
+          { label: "On the page", items: [{ id: "a", count: 2 }], inPlace: true },
+          { label: "In the menu", items: [{ id: "c", count: 5 }] },
+        ]}
+        nameOf={(id: string) => `kind ${id}`}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: msg("applications-filter-remove", { filter: "kind a" }) })).toBeNull();
+    expect(screen.getByRole("button", { name: msg("applications-filter-remove", { filter: "kind c" }) })).toBeInTheDocument();
+    // Both are on, and the menu still says so for both.
+    await userEvent.click(screen.getByRole("button", { name: msg("shared-filters-count", { count: 2 }) }));
+    expect(screen.getByRole("checkbox", { name: "kind a" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "kind c" })).toBeChecked();
+  });
 });
 
