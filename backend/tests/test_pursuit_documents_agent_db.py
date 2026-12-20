@@ -349,3 +349,19 @@ async def test_both_reads_need_the_pursuit_and_the_background_shared(
     # Discovery says so before any call: both reads are unavailable.
     unavailable = (await api_client.get(f"{PREFIX}/capabilities")).json()["data"]["unavailable_by_reason"]
     assert {"pursuits.documents", "pursuits.document_file"} <= set(unavailable["category_disabled"])
+
+
+async def test_a_file_the_sweep_holds_reads_back_whole_for_the_assistant(db_session, api_client, roles, folders):
+    job, _ = roles
+    await _pipeline(api_client, job)
+    document = await _kept(api_client, job, "cv", CV_ONE, "Jane CV.pdf")
+    stored = (await db_session.get(PursuitDocument, document)).stored_name
+    hold = folders[0] / role_documents.HELD
+    hold.mkdir()
+    (folders[0] / stored).replace(hold / stored)
+
+    status, body = await _file_part(api_client, job, document)
+
+    assert status == 200, body
+    assert base64.b64decode(_data(body)["content_base64"]) == CV_ONE
+    assert (folders[0] / stored).exists() and not (hold / stored).exists()

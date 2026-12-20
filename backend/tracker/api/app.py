@@ -105,8 +105,8 @@ async def _engine_lifespan(app: FastAPI) -> AsyncIterator[None]:
         # Before any request: a document write still waiting for its row can
         # only be another engine's, and the sweep's grace leaves it alone.
         swept = await role_documents.sweep_unnamed(session, now=datetime.now(UTC))
-        if swept:
-            logger.info("removed %d stored document files no row names", swept)
+        if any(swept):
+            logger.info("document files no row names: %d held, %d put back, %d deleted", *swept)
     settings = get_settings()
     warm = None
     if settings.search_semantic_enabled and settings.search_warm_model_on_startup:

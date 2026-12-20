@@ -483,17 +483,21 @@ async def test_the_downgrade_refuses_to_lose_a_letter_or_a_second_cv(api_client,
 
 
 def _left(folder: Path, name: str, *, hours_old: float) -> Path:
-    """A file in the folder with no row, as a stop between a commit and its
+    """A file in `folder` with no row, as a stop between a commit and its
     delete leaves one, last written `hours_old` hours before `NOW`."""
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / name
     path.write_bytes(CV_ONE)
-    written = (NOW - timedelta(hours=hours_old)).timestamp()
-    os.utime(path, (written, written))
+    _date(path, hours_old=hours_old)
     return path
 
 
-async def test_the_sweep_takes_a_file_no_row_names_and_keeps_every_other(api_client, db_session, roles, folder):
+def _date(path: Path, *, hours_old: float) -> None:
+    written = (NOW - timedelta(hours=hours_old)).timestamp()
+    os.utime(path, (written, written))
+
+
+async def test_the_sweep_holds_a_file_no_row_names_and_keeps_every_other(api_client, db_session, roles, folder):
     for job in roles:
         await _move(api_client, job, "researching")
     draft = await _kept(api_client, roles[0], "cv", CV_ONE, "cv.pdf")
@@ -502,19 +506,21 @@ async def test_the_sweep_takes_a_file_no_row_names_and_keeps_every_other(api_cli
     kept = set(await db_session.scalars(select(PursuitDocument.stored_name)))
     assert len(kept) == 2, (draft, letter)
     for name in kept:
-        written = (NOW - timedelta(days=30)).timestamp()
-        os.utime(folder / name, (written, written))
+        _date(folder / name, hours_old=24 * 60)
     orphan = _left(folder, "0123456789abcdef-01234567.pdf", hours_old=2)
     young = _left(folder, "fedcba9876543210-76543210.docx", hours_old=0.5)
+    edge = _left(folder, "1111111111111111-22222222.pdf", hours_old=role_documents.SWEEP_GRACE.total_seconds() / 3600)
     foreign = _left(folder, "notes.pdf", hours_old=48)
     other = _left(folder, "0123456789abcdef-01234567.pdf.bak", hours_old=48)
     (folder / "aaaaaaaaaaaaaaaa-bbbbbbbb.txt").mkdir()
 
-    removed = await role_documents.sweep_unnamed(db_session, now=NOW)
+    swept = await role_documents.sweep_unnamed(db_session, now=NOW)
 
-    assert removed == 1
+    assert swept == role_documents.Swept(held=1, returned=0, deleted=0)
     assert not orphan.exists()
+    assert (folder / role_documents.HELD / orphan.name).read_bytes() == CV_ONE, "held, not deleted"
     assert young.exists(), "a file younger than the grace may still be waiting for its row"
+    assert edge.exists(), "a file exactly as old as the grace is kept"
     assert foreign.exists() and other.exists(), "a name the engine does not make is not the sweep's"
     assert (folder / "aaaaaaaaaaaaaaaa-bbbbbbbb.txt").is_dir()
     assert all((folder / name).exists() for name in kept), "a sent copy and a draft keep their files"
@@ -522,13 +528,54 @@ async def test_the_sweep_takes_a_file_no_row_names_and_keeps_every_other(api_cli
     assert await _bytes(api_client, roles[1], letter["id"]) == LETTER_ONE
 
 
-async def test_the_sweep_reads_a_missing_or_empty_folder_as_nothing_to_do(db_session, folder):
-    assert await role_documents.sweep_unnamed(db_session, now=NOW) == 0
+async def test_a_held_file_is_deleted_after_its_hold_and_given_back_to_a_row_that_names_it(
+    api_client, db_session, roles, folder,
+):
+    await _move(api_client, roles[0], "researching")
+    draft = await _kept(api_client, roles[0], "cv", CV_ONE, "cv.pdf")
+    stored = await db_session.scalar(select(PursuitDocument.stored_name).where(PursuitDocument.id == draft["id"]))
+    hold = folder / role_documents.HELD
+    hold.mkdir()
+    (folder / stored).replace(hold / stored)
+    held_days = role_documents.HOLD_FOR.days
+    expired = _left(hold, "0123456789abcdef-01234567.pdf", hours_old=24 * (held_days + 1))
+    waiting = _left(hold, "fedcba9876543210-76543210.pdf", hours_old=24 * (held_days - 1))
+
+    swept = await role_documents.sweep_unnamed(db_session, now=NOW)
+
+    assert swept == role_documents.Swept(held=0, returned=1, deleted=1)
+    assert not expired.exists()
+    assert waiting.exists()
+    assert (folder / stored).read_bytes() == CV_ONE and not (hold / stored).exists()
+
+
+async def test_a_row_whose_file_is_held_reads_its_bytes_back(api_client, db_session, roles, folder):
+    await _move(api_client, roles[0], "researching")
+    draft = await _kept(api_client, roles[0], "cv", CV_ONE, "cv.pdf")
+    stored = await db_session.scalar(select(PursuitDocument.stored_name).where(PursuitDocument.id == draft["id"]))
+    hold = folder / role_documents.HELD
+    hold.mkdir()
+    (folder / stored).replace(hold / stored)
+
+    assert await _bytes(api_client, roles[0], draft["id"]) == CV_ONE
+    assert (folder / stored).exists() and not (hold / stored).exists()
+
+
+async def test_the_sweep_reads_a_missing_empty_or_unreadable_folder_as_nothing_to_do(db_session, folder):
+    nothing = role_documents.Swept(0, 0, 0)
+    assert await role_documents.sweep_unnamed(db_session, now=NOW) == nothing
     folder.mkdir(parents=True)
-    assert await role_documents.sweep_unnamed(db_session, now=NOW) == 0
+    assert await role_documents.sweep_unnamed(db_session, now=NOW) == nothing
+    orphan = _left(folder, "0123456789abcdef-01234567.pdf", hours_old=2)
+    folder.chmod(0)
+    try:
+        assert await role_documents.sweep_unnamed(db_session, now=NOW) == nothing
+    finally:
+        folder.chmod(0o700)
+    assert orphan.exists()
 
 
-async def test_a_discard_cut_off_before_its_delete_leaves_a_file_the_next_start_removes(
+async def test_a_discard_cut_off_before_its_delete_leaves_a_file_the_next_start_holds(
     api_client, db_session, roles, folder, monkeypatch,
 ):
     from tracker.api import app as composition
@@ -556,4 +603,5 @@ async def test_a_discard_cut_off_before_its_delete_leaves_a_file_the_next_start_
     monkeypatch.setattr(composition.get_settings(), "search_semantic_enabled", False)
     async with composition._engine_lifespan(composition.app):
         assert not left.exists()
+        assert (folder / role_documents.HELD / stored).exists()
         assert (folder / standing).exists()

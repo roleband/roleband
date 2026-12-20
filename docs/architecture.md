@@ -1044,7 +1044,9 @@ original; a restore over the live database keeps the dump's. A restore that
 names no target then swaps: it closes the live database to connections, renames
 it `<live>_before_<timestamp>` and gives the verified copy the live name, and it
 puts the first rename back if the second fails. The displaced database stays
-until you drop it, because a wrong dump is recoverable only while it exists. A
+until you drop it, because a wrong dump is recoverable only while it exists.
+The CV and letter files only the displaced database names are held for 30 days
+(see the role's documents), so putting it back within that time keeps them. A
 dump older than the live schema applies, and a passed drill means the dump will
 apply: `backend/tests/test_restore_drill.py` holds both paths to the same
 statements up to the swap. The script's header, printed by `-h`, is the
@@ -1991,8 +1993,11 @@ role's draft of its kind, at most one each; the person's dashboard adds one
 (`replaces`, the old file deleted once the new row commits), reads and
 discards it (`.../documents/{id}`, the file deleted once the discard commits).
 A file no row names, which a stop between such a commit and its delete leaves,
-is removed when the engine starts if it is over an hour old
-(`role_documents.sweep_unnamed`); only names the engine makes are read. Each row names the reading of the
+is moved into the folder's `unnamed` subfolder when the engine starts if it is
+over an hour old, and deleted after 30 days there
+(`role_documents.sweep_unnamed`); a held file a row names again, after a
+restore is put back or a write commits late, returns at the next start or the
+first read of it. Only names the engine makes are read. Each row names the reading of the
 person's background that stood when it was kept (`background_version`, null
 when none did), and keeps it when sent. An assistant reads the drafts, the
 sends and that evidence (`pursuits.documents`) and a file's bytes in parts

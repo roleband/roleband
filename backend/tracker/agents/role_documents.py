@@ -13,7 +13,8 @@ that rolls back removes it. A draft replaced by another keeps its file until
 the replacement commits, and a discarded draft's file goes once the discard
 commits, so a failure keeps the row and the file it finds. A stop between that
 commit and the delete, or a delete that fails, leaves a file no row names;
-`sweep_unnamed`, run when the engine starts, removes it.
+`sweep_unnamed`, run when the engine starts, holds it for `HOLD_FOR` and then
+deletes it, and gives it back to a row that names it again.
 
 The person's own dashboard reads the files back (docs/decisions/0033), and an
 assistant reads them (docs/decisions/0053); no agent operation writes one.
@@ -26,16 +27,17 @@ import base64
 import binascii
 import hashlib
 import logging
+import os
 import re
 import secrets
 import stat
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import ARRAY, String, any_, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.pursuits import (
@@ -65,6 +67,12 @@ _STORED_NAME = re.compile(
 #: A file is written before the row that names it commits, so a younger one may
 #: still be waiting for its row.
 SWEEP_GRACE = timedelta(hours=1)
+#: The subfolder a file no row names waits in before it is deleted. A database
+#: restored back, or a write that commits late, can name it again in that time.
+HELD = "unnamed"
+#: How long a file is held. A restore keeps the database it displaced until the
+#: person drops it, so a held file outlives the usual time to notice a wrong dump.
+HOLD_FOR = timedelta(days=30)
 #: The longest base64 text that can hold a file of `MAX_DOCUMENT_BYTES`.
 MAX_DOCUMENT_BASE64 = 4 * -(-MAX_DOCUMENT_BYTES // 3)
 
@@ -115,39 +123,103 @@ def role_documents_dir() -> Path:
     return DATA_DIR / "role-documents"
 
 
-async def sweep_unnamed(session: AsyncSession, *, now: datetime, directory: Path | None = None) -> int:
-    """Delete each file in the folder that no document row names and that is
-    older than `SWEEP_GRACE`, and return how many went. Only regular files with
-    a name the engine makes are read. Writes nothing to the database."""
-    folder = directory or role_documents_dir()
+class Swept(NamedTuple):
+    """What one sweep did: files it began to hold, files it put back because a
+    row names them again, and held files it deleted."""
+
+    held: int
+    returned: int
+    deleted: int
+
+
+def stored_file(directory: Path, stored_name: str) -> Path:
+    """The path of the file a row names. A file the sweep holds goes back into
+    the folder first, so a row that names it again, after a database is
+    restored back or a write commits late, reads its bytes."""
+    path = directory / stored_name
+    held = directory / HELD / stored_name
+    if not path.exists() and held.is_file():
+        try:
+            held.replace(path)
+        except FileNotFoundError:
+            pass
+    return path
+
+
+def _engine_files(folder: Path) -> list[Path]:
+    """The regular files in `folder` with a name the engine makes; none when
+    the folder is missing or cannot be listed."""
     try:
-        found = [entry for entry in folder.iterdir() if _STORED_NAME.fullmatch(entry.name)]
+        entries = list(folder.iterdir())
     except FileNotFoundError:
-        return 0
-    if not found:
-        return 0
-    named = set(
-        await session.scalars(
-            select(PursuitDocument.stored_name).where(PursuitDocument.stored_name.in_([f.name for f in found]))
-        )
-    )
-    cutoff = (now - SWEEP_GRACE).timestamp()
-    removed = 0
-    for entry in found:
-        if entry.name in named:
+        return []
+    except OSError as error:
+        logger.warning("could not list %s: %s", folder, error)
+        return []
+    found = []
+    for entry in entries:
+        if not _STORED_NAME.fullmatch(entry.name):
             continue
         try:
-            status = entry.lstat()
-            if not stat.S_ISREG(status.st_mode) or status.st_mtime > cutoff:
-                continue
-            entry.unlink()
+            if stat.S_ISREG(entry.lstat().st_mode):
+                found.append(entry)
+        except OSError:
+            continue
+    return found
+
+
+async def sweep_unnamed(session: AsyncSession, *, now: datetime, directory: Path | None = None) -> Swept:
+    """Hold each file in the folder that no document row names and that is
+    older than `SWEEP_GRACE`, put back each held file a row names again, and
+    delete each file held for `HOLD_FOR`. Holding moves the file into the
+    folder's `HELD` subfolder and dates it then. Only regular files with a name
+    the engine makes are read; a file that cannot be moved or deleted is left
+    and logged. Writes nothing to the database."""
+    folder = directory or role_documents_dir()
+    hold = folder / HELD
+    loose, kept = _engine_files(folder), _engine_files(hold)
+    if not loose and not kept:
+        return Swept(0, 0, 0)
+    names = [entry.name for entry in (*loose, *kept)]
+    named = set(
+        await session.scalars(
+            select(PursuitDocument.stored_name).where(
+                PursuitDocument.stored_name == any_(literal(names, ARRAY(String)))
+            )
+        )
+    )
+    held = returned = deleted = 0
+    cutoff = (now - SWEEP_GRACE).timestamp()
+    expired = (now - HOLD_FOR).timestamp()
+    for entry in kept:
+        try:
+            if entry.name in named:
+                if not (folder / entry.name).exists():
+                    entry.replace(folder / entry.name)
+                    returned += 1
+            elif entry.lstat().st_mtime < expired:
+                entry.unlink()
+                deleted += 1
         except FileNotFoundError:
             continue
         except OSError as error:
-            logger.warning("could not remove %s: %s", entry.name, error)
+            logger.warning("could not sweep held %s: %s", entry.name, error)
+    for entry in loose:
+        if entry.name in named:
             continue
-        removed += 1
-    return removed
+        try:
+            # A file exactly as old as the grace is kept.
+            if entry.lstat().st_mtime >= cutoff:
+                continue
+            hold.mkdir(mode=0o700, exist_ok=True)
+            entry.replace(hold / entry.name)
+            os.utime(hold / entry.name, (now.timestamp(), now.timestamp()))
+            held += 1
+        except FileNotFoundError:
+            continue
+        except OSError as error:
+            logger.warning("could not hold %s: %s", entry.name, error)
+    return Swept(held, returned, deleted)
 
 
 async def _pursuit_of(session: AsyncSession, job_id: int) -> Pursuit:
@@ -309,7 +381,7 @@ async def read_document(
     """The document's row and its bytes. A row whose file is gone is a `LookupError`."""
     row = await document_on(session, job_id, document_id)
     try:
-        content = ((directory or role_documents_dir()) / row.stored_name).read_bytes()
+        content = stored_file(directory or role_documents_dir(), row.stored_name).read_bytes()
     except FileNotFoundError as error:
         raise LookupError("the document's file is gone") from error
     return row, content
