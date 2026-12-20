@@ -20,7 +20,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import DateTime, and_, cast, delete, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tracker.db.models import OWES_NOTHING, Job, Notification, Pursuit, PursuitStep
+from tracker.db.models import OWES_NOTHING, Job, Notification, Pursuit, PursuitStep, shown_on_board
 from tracker.db.queries.companies import display_names
 from tracker.notifications import say as S
 from tracker.notifications.channels import deliver
@@ -115,6 +115,8 @@ def overdue_pursuit_clause(now: datetime):
         Pursuit.next_action_due.isnot(None),
         Pursuit.next_action_due <= now,
         Pursuit.stage.not_in(OWES_NOTHING),
+        # A role taken out of the pipeline owes nothing until it returns.
+        shown_on_board(),
     )
 
 
@@ -165,6 +167,8 @@ async def generate_pursuit_due_notifications(
                 PursuitStep.due.isnot(None),
                 PursuitStep.due <= now,
                 Pursuit.stage.not_in(OWES_NOTHING),
+                # A role taken out of the pipeline owes nothing until it returns.
+                shown_on_board(),
             )
             .order_by(PursuitStep.due.asc(), PursuitStep.id.asc())
         )

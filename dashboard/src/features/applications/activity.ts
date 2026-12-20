@@ -23,6 +23,9 @@ import {
   applicationsFeedLetterSent,
   applicationsFeedLetterUnsent,
   applicationsFeedMoved,
+  applicationsFeedRemoved,
+  applicationsFeedRestored,
+  applicationsFeedReturned,
   applicationsFeedNextStep,
   applicationsFeedNotes,
   applicationsFeedPriority,
@@ -105,14 +108,23 @@ const ROUND_PHRASE: Record<NonNullable<ActivityEvent["interview"]>["action"], (a
 };
 
 /** What one recorded change did, one phrase per field it touched. A move
- *  names the stage; a next step is named by its words and what was done to
- *  it; the CV and the letter each by its file and what was done to it, after
+ *  names the stage; leaving the pipeline names the stage it left, and an Undo
+ *  of that names the stage it put the role back at; a next step is named by
+ *  its words and what was done to it; the CV and the letter each by its file
+ *  and what was done to it, after
  *  the move that sent them and before the step a CV's arrival ticked. A change written before steps were listed names no step, only
  *  that the one next step changed. */
 export function eventChanges(event: ActivityEvent): string[] {
   const changes: string[] = [];
   if (event.event_type === "created") {
     changes.push(event.to_stage === "saved" ? applicationsFeedAdded() : applicationsFeedAddedAt({ stage: STAGE_LABEL[event.to_stage] }));
+  } else if (event.event_type === "removed") {
+    // The stage it left: the removal itself always lands at Considering.
+    changes.push(applicationsFeedRemoved({ stage: STAGE_LABEL[event.from_stage ?? event.to_stage] }));
+  } else if (event.event_type === "returned") {
+    changes.push(applicationsFeedReturned());
+  } else if (event.event_type === "restored") {
+    changes.push(applicationsFeedRestored({ stage: STAGE_LABEL[event.to_stage] }));
   } else if (event.from_stage !== event.to_stage) {
     changes.push(applicationsFeedMoved({ stage: STAGE_LABEL[event.to_stage] }));
   }

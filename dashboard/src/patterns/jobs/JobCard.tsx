@@ -39,7 +39,7 @@ import {
   jobsWhyWorldTitle,
 } from "../../copy/gen/jobs";
 import { sharedBaseUnknown, sharedCountPosting, sharedHide } from "../../copy/gen/shared";
-import { useContext, useId, type ReactNode } from "react";
+import { useContext, useId, useRef, type ReactNode } from "react";
 import { ListStale } from "./listStale";
 import { Badge, Content, Icon } from "../../ui";
 import { Button } from "../../ui/Button";
@@ -97,6 +97,7 @@ export function JobCard({
   viewed,
   onOpen,
   onToggleFav,
+  stageMenuOpen = false,
   onDismiss,
   foot,
   under,
@@ -109,7 +110,11 @@ export function JobCard({
   job: Job;
   viewed?: boolean;
   onOpen: () => void;
-  onToggleFav: () => void;
+  /** The star, clicked or keyed with `s`, given the star's own element: a
+   *  role in the pipeline opens its stage menu there, any other is saved. */
+  onToggleFav: (star: HTMLElement | null) => void;
+  /** The stage menu this row's star opens is open. */
+  stageMenuOpen?: boolean;
   /* Hide (or Restore, when the row is already hidden). Optional:
      surfaces without a dismissal concept (Compare) simply omit it. */
   onDismiss?: () => void;
@@ -154,6 +159,7 @@ export function JobCard({
   const where = primaryLocation(job.locations);
 
   const stale = useContext(ListStale);
+  const star = useRef<HTMLButtonElement>(null);
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.target !== e.currentTarget) return;
     // s and c are bare letters; held with a modifier they are the browser's
@@ -164,7 +170,7 @@ export function JobCard({
       onOpen();
     } else if (e.key.toLowerCase() === "s") {
       e.preventDefault();
-      onToggleFav();
+      onToggleFav(star.current);
     } else if (e.key.toLowerCase() === "c" && !compareFull) {
       e.preventDefault();
       onToggleCompare();
@@ -363,7 +369,16 @@ export function JobCard({
           <Icon name={compareOn ? "check" : "compare"} size={14} />
         </Button>
         {compareFull && <span id={fullReasonId} className="sr-only">{fullTitle(compareCap)}</span>}
-        <StarButton on={job.is_favorite} onToggle={onToggleFav} size={16} shortcut="s" />
+        <StarButton
+          on={job.is_favorite}
+          onToggle={() => onToggleFav(star.current)}
+          size={16}
+          shortcut="s"
+          menu
+          stage={job.pipeline_stage}
+          menuOpen={stageMenuOpen}
+          buttonRef={star}
+        />
       </div>
       {under && <div className="job-under">{under}</div>}
     </article>

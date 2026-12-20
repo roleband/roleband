@@ -17,6 +17,10 @@ rules of decision 0054:
 - An ended application stopped at the last moving stage before its latest
   ending; a change from one ending to another keeps that stage, and an
   application that reopens is open again.
+- An application taken out of the pipeline is away from its removal until it
+  returns: the stay it left ends at the removal, and its return starts a
+  stay at Considering that no move led into. A removal undone (restored)
+  never happened for its stays.
 
 The population is the applications the board shows: a pursuit past
 Considering, or a starred role.
@@ -37,12 +41,17 @@ from tracker.agents.applications import ALL_DAY_SPAN, NEXT_INTERVIEW_GRACE
 from tracker.db.models import (
     ENDED_STAGES,
     OWES_NOTHING,
+    PIPELINE_LEAVES,
+    PURSUIT_REMOVED,
+    PURSUIT_RESTORED,
+    PURSUIT_RETURNED,
     Favorite,
     Job,
     Pursuit,
     PursuitEvent,
     PursuitInterview,
     PursuitStep,
+    stage_changes,
 )
 
 Actor = Literal["user", "agent"]
@@ -69,11 +78,13 @@ class Stay:
 
     stage: str
     start: datetime
-    #: When it left; None while it is there now.
+    #: When it left, or was taken out of the pipeline; None while it is there now.
     end: datetime | None
-    #: Who moved it in: None for the star or creation that started the record.
+    #: Who moved it in: None for the star or creation that started the record,
+    #: and for the star that brought it back.
     actor: Actor | None
-    #: The stage it came from; None for the first stay.
+    #: The stage it came from; None for the first stay and for one after time
+    #: out of the pipeline.
     from_stage: str | None
 
 
@@ -100,15 +111,6 @@ class Record:
         return before, self.stays[first_ending]
 
 
-def stage_changes():
-    """Events that put a pursuit into a stage: its creation, and every write
-    whose stage differs from the one before it."""
-    return or_(
-        PursuitEvent.event_type == "created",
-        PursuitEvent.from_stage.is_distinct_from(PursuitEvent.to_stage),
-    )
-
-
 def _on_board():
     return or_(Favorite.id.is_not(None), and_(Pursuit.id.is_not(None), Pursuit.stage != "saved"))
 
@@ -129,16 +131,20 @@ async def records(session: AsyncSession) -> list[Record]:
         await session.execute(
             select(
                 PursuitEvent.pursuit_id, PursuitEvent.to_stage, PursuitEvent.created_at, PursuitEvent.actor,
+                PursuitEvent.event_type,
             )
             .join(Pursuit, Pursuit.id == PursuitEvent.pursuit_id)
             .outerjoin(Favorite, Favorite.job_id == Pursuit.job_id)
-            .where(stage_changes(), or_(Favorite.id.is_not(None), Pursuit.stage != "saved"))
+            .where(
+                or_(stage_changes(), PursuitEvent.event_type.in_(sorted(PIPELINE_LEAVES))),
+                or_(Favorite.id.is_not(None), Pursuit.stage != "saved"),
+            )
             .order_by(PursuitEvent.pursuit_id, PursuitEvent.created_at, PursuitEvent.id)
         )
     ).all()
-    moves: dict[int, list[tuple[str, datetime, Actor | None]]] = {}
-    for pursuit_id, to_stage, at, actor in events:
-        moves.setdefault(pursuit_id, []).append((to_stage, at, actor))
+    moves: dict[int, list[tuple[str, datetime, Actor | None, str | None]]] = {}
+    for pursuit_id, to_stage, at, actor, kind in events:
+        moves.setdefault(pursuit_id, []).append((to_stage, at, actor, kind))
 
     found: list[Record] = []
     for job_id, company, title, starred_at, pursuit_id, stage, created_at in rows:
@@ -146,10 +152,23 @@ async def records(session: AsyncSession) -> list[Record]:
         theirs = moves.get(pursuit_id, []) if pursuit_id is not None else []
         if pursuit_id is not None and not theirs and stage != "saved":
             # A pursuit with no event naming its stage: recorded at its creation.
-            theirs = [(stage, created_at, "user")]
-        joined = min(t for t in (starred_at, created_at, *(at for _, at, _ in theirs[:1])) if t is not None)
-        entries: list[tuple[str, datetime, Actor | None]] = [("saved", joined, None), *theirs]
-        for to, at, actor in entries:
+            theirs = [(stage, created_at, "user", None)]
+        joined = min(t for t in (starred_at, created_at, *(at for _, at, _, _ in theirs[:1])) if t is not None)
+        entries: list[tuple[str, datetime, Actor | None, str | None]] = [("saved", joined, None, None), *theirs]
+        away: datetime | None = None
+        for to, at, actor, kind in entries:
+            if kind == PURSUIT_REMOVED:
+                away = at
+                continue
+            if kind == PURSUIT_RESTORED:
+                away = None
+                continue
+            if away is not None:
+                last = record.stays[-1]
+                record.stays[-1] = Stay(last.stage, last.start, away, last.actor, last.from_stage)
+                record.stays.append(Stay(to, at, None, None if kind == PURSUIT_RETURNED else actor, None))
+                away = None
+                continue
             if record.stays and record.stays[-1].stage == to:
                 continue
             if record.stays:

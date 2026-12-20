@@ -62,7 +62,7 @@ export function CompareScreen({
   asOverlay?: boolean;
   onBack?: () => void;
 }) {
-  const { ids, hydrated, full, jobs, payCover, loading, error, retry, removeOne, clearAll, save, dismiss, openJob } =
+  const { ids, hydrated, full, jobs, payCover, loading, error, retry, removeOne, clearAll, save, stageMenu, dismiss, openJob } =
     useCompareController();
 
   // The frame line: what this is and where it stands. "full" is the reason
@@ -101,6 +101,7 @@ export function CompareScreen({
           line is a status, and the column heads are the visible identity. */}
       <h1 className="sr-only">{compareScreenCompare()}</h1>
       <div className="cmp-body">{children}</div>
+      {stageMenu.menu}
     </Cover>
   );
 
@@ -142,7 +143,14 @@ export function CompareScreen({
             {j.title}
           </JobLinkRow>
           <div className="cmp-head-verbs">
-            <StarButton on={j.is_favorite} onToggle={() => save(j)} size={16} />
+            <StarButton
+              on={j.is_favorite}
+              onToggle={(star) => save(j, star)}
+              size={16}
+              menu
+              stage={j.pipeline_stage}
+              menuOpen={stageMenu.openFor === j.id}
+            />
             <Button
               variant="icon"
               size="sm"

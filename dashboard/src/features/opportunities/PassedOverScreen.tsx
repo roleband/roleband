@@ -30,6 +30,7 @@ import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { PageHeader } from "../../patterns/PageHeader";
 import { JobCard } from "../../patterns/jobs/JobCard";
 import { JobList } from "../../patterns/jobs/JobList";
+import { useRowStageMenu, type RowPaint } from "../../patterns/jobs/rowStageMenu";
 import { AsyncBoundary, Button, Content, EmptyState, Msg, RouterLink, useToast } from "../../ui";
 import { PickReasons } from "./TopPicksScreen";
 import "../../patterns/jobs/job-page.css";
@@ -73,56 +74,76 @@ async function load(signal: AbortSignal): Promise<PassedOverData> {
    names the page. */
 export function PassedOverScreen() {
   const data = useAsyncResource(load, []);
+  const { refresh } = data;
+  const reread = useCallback(() => void refresh({ preserveData: true }), [refresh]);
   return (
     <main className="main passed-over job-margin-page" data-design-system="app">
       <PageHeader title={picksPassedHeading()} offScreen />
       <AsyncBoundary resource={data} loading={picksPassedLoading()} failed={picksPassedLoadFailed()}>
-        {(loaded) => <PassedOverPage data={loaded} />}
+        {(loaded) => <PassedOverPage data={loaded} reread={reread} />}
       </AsyncBoundary>
     </main>
   );
 }
 
-function PassedOverPage({ data }: { data: PassedOverData }) {
+function PassedOverPage({ data, reread }: { data: PassedOverData; reread: () => void }) {
   const { passed, rows } = data;
   const [allNear, setAllNear] = useState(false);
   const { toast } = useToast();
   const { viewedIds, compareIds, compareFull, compareCap } = useJobWorkspace();
   const { openJob, toggleCompare } = useJobActions();
-  const [saved, setSaved] = useState<ReadonlyMap<number, boolean>>(new Map());
+  // Whether each role is saved, and its stage, as this page painted them.
+  const [painted, setPainted] = useState<ReadonlyMap<number, RowPaint>>(new Map());
+  const shown = useCallback((job: Job): Job => ({ ...job, ...painted.get(job.id) }), [painted]);
+  const paintRow = useCallback(
+    (jobId: number, patch: RowPaint) => setPainted((prev) => new Map(prev).set(jobId, { ...prev.get(jobId), ...patch })),
+    [],
+  );
+  const findRow = useCallback((jobId: number) => {
+    const job = rows.get(jobId);
+    return job && shown(job);
+  }, [rows, shown]);
+  const stageMenu = useRowStageMenu({ find: findRow, paint: paintRow, reread });
+  const openStageMenu = stageMenu.open;
 
   // A confirmed save refreshes the header counts and tells every reader of
   // the saved state. This page's own read does not follow it, so its rows stay put.
   const saveRole = useSaveCommand();
 
-  const toggleFav = useCallback((job: Job) => {
-    const was = saved.get(job.id) ?? job.is_favorite;
+  const toggleFav = useCallback((job: Job, star: HTMLElement | null) => {
+    // A saved role's star opens its stage menu, the role page's, on the row.
+    if (openStageMenu(job, star)) return;
+    const was = job.is_favorite;
     const next = !was;
     saveRole({
       jobId: job.id, was, next,
-      show: (on) => setSaved((prev) => new Map(prev).set(job.id, on)),
+      show: (on) => paintRow(job.id, on ? { is_favorite: true, pipeline_stage: job.pipeline_stage ?? "saved" } : { is_favorite: false, pipeline_stage: null }),
       send: () => api.setFavorite(job.id, next),
     }).catch(() => toast({
       key: "passed-over",
       text: <Msg of={next ? radarSaveFailed : radarUnsaveFailed} elems={{ title: <Content text={job.title} /> }} />,
     }));
-  }, [saved, saveRole, toast]);
+  }, [openStageMenu, paintRow, saveRole, toast]);
 
-  const row = (job: Job, under: React.ReactNode) => (
-    <JobCard
-      key={job.id}
-      job={{ ...job, is_favorite: saved.get(job.id) ?? job.is_favorite }}
-      newMark={false}
-      viewed={job.viewed_at != null || viewedIds.has(job.id)}
-      onOpen={() => openJob(job.id, job.company)}
-      onToggleFav={() => toggleFav(job)}
-      under={under}
-      compareOn={compareIds.has(job.id)}
-      onToggleCompare={() => toggleCompare(job.id)}
-      compareDisabled={compareFull}
-      compareCap={compareCap}
-    />
-  );
+  const row = (listed: Job, under: React.ReactNode) => {
+    const job = shown(listed);
+    return (
+      <JobCard
+        key={job.id}
+        job={job}
+        newMark={false}
+        viewed={job.viewed_at != null || viewedIds.has(job.id)}
+        onOpen={() => openJob(job.id, job.company)}
+        onToggleFav={(star) => toggleFav(job, star)}
+        stageMenuOpen={stageMenu.openFor === job.id}
+        under={under}
+        compareOn={compareIds.has(job.id)}
+        onToggleCompare={() => toggleCompare(job.id)}
+        compareDisabled={compareFull}
+        compareCap={compareCap}
+      />
+    );
+  };
 
   const nearRows = passed.near_misses.flatMap((miss) => {
     const job = rows.get(miss.job_id);
@@ -188,6 +209,7 @@ function PassedOverPage({ data }: { data: PassedOverData }) {
           </ul>
         </section>
       )}
+      {stageMenu.menu}
     </>
   );
 }

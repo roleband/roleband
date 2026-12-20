@@ -54,7 +54,7 @@ export function BoardScreen(props: CompanyLens) {
     filters, facets, facetsError, retryFacets, list, listStale, listError, listRefreshError, retryList, retryListRefresh, baseline, bestFitUnranked,
     mode, onModeChange,
     total, isDirect, relatedTotal, expanded, pageableTotal,
-    update, updateFilters, onSort, toggleFav, dismiss,
+    update, updateFilters, onSort, toggleFav, dismiss, stageMenu,
     dismissal, undoDismiss, excludeVocabulary, fresh, showFresh, rereadDuringScan,
   } = useBoardController(props);
   // The toolbar's Reset all, offered again where the board's filters emptied it.
@@ -81,7 +81,8 @@ export function BoardScreen(props: CompanyLens) {
         job={job}
         viewed={job.viewed_at != null || viewedIds.has(job.id)}
         onOpen={() => openJob(job.id, job.company)}
-        onToggleFav={() => toggleFav(job)}
+        onToggleFav={(star) => toggleFav(job, star)}
+        stageMenuOpen={stageMenu.openFor === job.id}
         onDismiss={() => dismiss(job)}
         foot={inLens && <ExclusionOffers job={job} onExclude={excludeVocabulary} />}
         compareOn={compareIds.has(job.id)}
@@ -90,7 +91,7 @@ export function BoardScreen(props: CompanyLens) {
         compareCap={compareCap}
       />
     ),
-    [compareCap, compareFull, compareIds, dismiss, excludeVocabulary, inLens, openJob, toggleCompare, toggleFav, viewedIds]
+    [compareCap, compareFull, compareIds, dismiss, excludeVocabulary, inLens, openJob, toggleCompare, stageMenu.openFor, toggleFav, viewedIds]
   );
 
   /* Best fit puts the roles at a level we place first and says where
@@ -312,6 +313,7 @@ export function BoardScreen(props: CompanyLens) {
       <RailShell railMode={railMode} register={register} className="board-shell">
         {content}
       </RailShell>
+      {stageMenu.menu}
     </main>
   );
 }

@@ -495,7 +495,7 @@ describe("a row's actions", () => {
     await waitFor(() => expect(rowOf(considering)).toBeNull());
     expect(api.setFavorite).toHaveBeenCalledWith(1, false);
     await userEvent.click(await screen.findByRole("button", { name: msg("applications-move-undo") }));
-    await waitFor(() => expect(api.setFavorite).toHaveBeenLastCalledWith(1, true));
+    await waitFor(() => expect(api.setFavorite).toHaveBeenLastCalledWith(1, true, { restore: true }));
   });
 
   it("hides the role and takes it off the pipeline, and Undo takes back both", async () => {
@@ -509,7 +509,7 @@ describe("a row's actions", () => {
     expect(await screen.findByText(msg("applications-list-hidden", { title: considering.title }))).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: msg("applications-move-undo") }));
-    await waitFor(() => expect(api.setFavorite).toHaveBeenLastCalledWith(1, true));
+    await waitFor(() => expect(api.setFavorite).toHaveBeenLastCalledWith(1, true, { restore: true }));
     expect(api.undismissJob).toHaveBeenCalledWith(1);
   });
 

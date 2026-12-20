@@ -204,7 +204,7 @@ describe("the board", () => {
     expect(within(column("Applied")).getByText("Principal Engineering Manager")).toBeInTheDocument();
   });
 
-  it("offers to leave the pipeline only in Considering", async () => {
+  it("offers to leave the pipeline at every stage, and Undo asks for the role back at the stage it left", async () => {
     render(withProviders(<ApplicationsScreen />));
     await screen.findByText("Staff Product Manager, API");
 
@@ -213,8 +213,12 @@ describe("the board", () => {
     await userEvent.keyboard("{Escape}");
 
     const second = await openMenu(applied);
-    expect(within(second).queryByRole("button", { name: msg("applications-menu-remove") })).toBeNull();
     expect(within(second).getByRole("button", { name: "Withdrawn" })).toBeInTheDocument();
+    await userEvent.click(within(second).getByRole("button", { name: msg("applications-menu-remove") }));
+    await waitFor(() => expect(api.setFavorite).toHaveBeenCalledWith(applied.job_id, false));
+    expect(screen.queryByText(msg("applications-remove-failed", { title: applied.title }))).toBeNull();
+    await userEvent.click(await screen.findByRole("button", { name: msg("applications-move-undo") }));
+    await waitFor(() => expect(api.setFavorite).toHaveBeenLastCalledWith(applied.job_id, true, { restore: true }));
   });
 });
 

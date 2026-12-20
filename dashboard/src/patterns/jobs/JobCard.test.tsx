@@ -8,6 +8,7 @@ import { JobCard } from "./JobCard";
 import { JobList } from "./JobList";
 import { isStanding } from "./JobBadges";
 import { msg } from "../../test/msg";
+import { WithRowStageMenu } from "../../test/rowStageMenu";
 
 // JobCard renders CompanyChip, which navigates via react-router — needs a Router.
 const Wrap = ({ children }: { children: ReactNode }) => <MemoryRouter>{children}</MemoryRouter>;
@@ -336,6 +337,38 @@ describe("JobCard", () => {
     expect(screen.getByRole("article")).toHaveAttribute("aria-keyshortcuts", "Enter s c");
     expect(screen.getByLabelText(msg("jobs-compare"))).toHaveAttribute("title", msg("jobs-compare-title", { key: "c" }));
     expect(screen.getByLabelText("Save")).toHaveAttribute("title", "Save (s)");
+  });
+
+  it("names a saved role's stage on its star where the app offers the stage menu, and hands the star over on a press or s", async () => {
+    const user = userEvent.setup();
+    const onToggleFav = vi.fn();
+    const job = { ...jobFixture, is_favorite: true, pipeline_stage: "offer" as const };
+    const card = (menuOpen: boolean) => (
+      <JobCard job={job} onOpen={vi.fn()} onToggleFav={onToggleFav} stageMenuOpen={menuOpen} compareOn={false} onToggleCompare={vi.fn()} />
+    );
+    const { rerender } = render(<WithRowStageMenu>{card(false)}</WithRowStageMenu>);
+    const star = screen.getByRole("button", { name: msg("applications-stage-star", { stage: "Offer" }) });
+    expect(star).toHaveAttribute("aria-haspopup", "dialog");
+    expect(star).toHaveAttribute("aria-expanded", "false");
+    expect(star, "a menu button, not a toggle").not.toHaveAttribute("aria-pressed");
+    expect(star, "still painted as saved").toHaveAttribute("data-chosen");
+
+    await user.click(star);
+    expect(onToggleFav).toHaveBeenLastCalledWith(star);
+    screen.getByRole("article").focus();
+    await user.keyboard("s");
+    expect(onToggleFav).toHaveBeenLastCalledWith(star);
+    rerender(<WithRowStageMenu>{card(true)}</WithRowStageMenu>);
+    expect(star).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("keeps a saved role's star a plain toggle where the app offers no stage menu", () => {
+    render(
+      <JobCard job={{ ...jobFixture, is_favorite: true, pipeline_stage: "offer" }} onOpen={vi.fn()} onToggleFav={vi.fn()} compareOn={false} onToggleCompare={vi.fn()} />,
+    );
+    const star = screen.getByRole("button", { name: msg("jobs-save") });
+    expect(star).toHaveAttribute("aria-pressed", "true");
+    expect(star).not.toHaveAttribute("aria-haspopup");
   });
 
   it("supports keyboard control on the focused row: enter opens, s saves, c compares", async () => {

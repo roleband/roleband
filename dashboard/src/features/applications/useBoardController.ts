@@ -115,8 +115,8 @@ export function useBoardController({ said }: { said?: (title: string, stage: Sta
     [change, patch, writeRole],
   );
 
-  /** Takes a role in Considering off the board by removing its star. Past
-   *  Considering the server refuses, and the menu offers Withdrawn instead. */
+  /** Takes a role off the board at any stage. The server keeps everything it
+   *  holds; Undo puts it back at the stage it left. */
   const remove = useCallback(
     (card: ApplicationCard) => {
       const { job_id: jobId, title } = card;
@@ -135,7 +135,7 @@ export function useBoardController({ said }: { said?: (title: string, stage: Sta
               onClick: () => {
                 saveRole({
                   jobId, was: false, next: true, show: () => undefined,
-                  send: () => api.setFavorite(jobId, true),
+                  send: () => api.setFavorite(jobId, true, { restore: true }),
                 }).catch(() => {
                   toast({ key: "applications", tone: "error", text: applicationsUndoFailed({ title }) });
                   return reread();
@@ -184,7 +184,7 @@ export function useBoardController({ said }: { said?: (title: string, stage: Sta
                   send: async () => {
                     await api.undismissJob(jobId);
                     try {
-                      await api.setFavorite(jobId, true);
+                      await api.setFavorite(jobId, true, { restore: true });
                     } catch (error) {
                       await api.dismissJob(jobId).catch(() => undefined);
                       throw error;

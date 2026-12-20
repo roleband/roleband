@@ -17,13 +17,16 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from tests.barriers import until_waiting
 from tests.factories import add_pursuit
-from tracker.db.models import Job, Notification
-from tracker.notifications.pursuit_due import generate_pursuit_due_notifications
+from tracker.db.models import Job, Notification, Pursuit
+from tracker.notifications.pursuit_due import (
+    generate_pursuit_due_notifications,
+    overdue_pursuit_clause,
+)
 
 pytestmark = pytest.mark.asyncio
 
@@ -65,6 +68,26 @@ async def test_a_follow_up_set_already_owed_rings_without_a_scan(api_client, db_
     assert response.status_code == 200, response.text
     (row,) = await _reminders(db_session)
     assert row.job_id == job.id and "Email the recruiter" in (row.body or "")
+
+
+async def test_a_role_out_of_the_pipeline_owes_nothing_until_it_returns(api_client, db_session):
+    job = await _job(db_session)
+    await api_client.put(
+        f"/api/jobs/{job.id}/pursuit",
+        json={"stage": "applied", "next_action": "Email the recruiter", "next_action_due": _due(1)},
+    )
+    assert len(await _reminders(db_session)) == 1
+
+    assert (await api_client.delete(f"/api/jobs/{job.id}/favorite")).status_code == 200
+
+    assert await _reminders(db_session) == []
+    owed = select(func.count(Pursuit.id)).where(overdue_pursuit_clause(datetime.now(UTC)))
+    assert await db_session.scalar(owed) == 0
+
+    assert (await api_client.put(f"/api/jobs/{job.id}/favorite")).status_code == 200
+    (row,) = await _reminders(db_session)
+    assert row.job_id == job.id
+    assert await db_session.scalar(owed) == 1
 
 
 @pytest.mark.parametrize("ending", ["rejected", "role_closed", "withdrawn", "declined"])

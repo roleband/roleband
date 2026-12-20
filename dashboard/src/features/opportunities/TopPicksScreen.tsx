@@ -142,7 +142,7 @@ function TopPicksList({ picks, rootRef, onPicksChange }: {
   const {
     filters, facets, facetsError, retryFacets, list, listStale, listError, listRefreshError, retryList, retryListRefresh, baseline,
     total, isDirect, relatedTotal, expanded, pageableTotal,
-    update, updateFilters, onSort, toggleFav, dismiss, dismissal, undoDismiss, fresh, showFresh,
+    update, updateFilters, onSort, toggleFav, dismiss, stageMenu, dismissal, undoDismiss, fresh, showFresh,
   } = useBoardController({ companyParam, onCompanyParamChange, mode, onModeChange }, surface);
   const takeFresh = useCallback(() => {
     showFresh();
@@ -175,7 +175,8 @@ function TopPicksList({ picks, rootRef, onPicksChange }: {
         newMark={false}
         viewed={job.viewed_at != null || viewedIds.has(job.id)}
         onOpen={() => openJob(job.id, job.company)}
-        onToggleFav={() => toggleFav(job)}
+        onToggleFav={(star) => toggleFav(job, star)}
+        stageMenuOpen={stageMenu.openFor === job.id}
         // A removed pick's button puts it back, as on the Radar's Hidden.
         /* A marked pick goes back by the link under it, the one way back on this list. */
         onDismiss={job.is_dismissed ? undefined : () => setAsking(job)}
@@ -188,7 +189,7 @@ function TopPicksList({ picks, rootRef, onPicksChange }: {
         compareCap={compareCap}
       />
     ),
-    [compareCap, compareFull, compareIds, dismiss, openJob, toggleCompare, toggleFav, viewedIds],
+    [compareCap, compareFull, compareIds, dismiss, openJob, toggleCompare, stageMenu.openFor, toggleFav, viewedIds],
   );
 
   /* The dismissed row's seam, where the way back sits level in the margin
@@ -334,6 +335,7 @@ function TopPicksList({ picks, rootRef, onPicksChange }: {
       <RailShell railMode={railMode} register={register} className="board-shell">
         {content}
       </RailShell>
+      {stageMenu.menu}
     </>
   );
 }

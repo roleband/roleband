@@ -24,7 +24,7 @@ from tracker.agents.operations.descriptor import (
 )
 from tracker.agents.pursuits import PursuitStage
 from tracker.company_store import off_board_company_slugs
-from tracker.db.models import Favorite, Pursuit
+from tracker.db.models import Favorite, Pursuit, shown_on_board
 from tracker.db.queries.jobs import open_in_scope_count_stmt
 from tracker.notifications.pursuit_due import overdue_pursuit_clause
 
@@ -38,7 +38,7 @@ class RadarSummary(Shape):
     #: Open, in-scope postings at the companies on the Board, one per place set.
     open_opportunities: int = Field(ge=0)
     saved_opportunities: int | MISSING = Field(default=MISSING, ge=0)
-    #: Every pursuit, at any stage.
+    #: Every pursuit in the pipeline, at any stage.
     active_pursuits: int | MISSING = Field(default=MISSING, ge=0)
     #: Pursuits whose next action fell due and is not done.
     overdue_next_actions: int | MISSING = Field(default=MISSING, ge=0)
@@ -67,9 +67,13 @@ async def radar_summary(session: AsyncSession, *, now: datetime, pursuits: bool 
     if not pursuits:
         return RadarSummary(open_opportunities=open_count or 0)
     saved_count = await session.scalar(select(func.count(Favorite.id)))
-    pursuit_count = await session.scalar(select(func.count(Pursuit.id)))
+    pursuit_count = await session.scalar(select(func.count(Pursuit.id)).where(shown_on_board()))
     overdue_count = await session.scalar(select(func.count(Pursuit.id)).where(overdue_pursuit_clause(now)))
-    stages = (await session.execute(select(Pursuit.stage, func.count(Pursuit.id)).group_by(Pursuit.stage))).all()
+    stages = (
+        await session.execute(
+            select(Pursuit.stage, func.count(Pursuit.id)).where(shown_on_board()).group_by(Pursuit.stage)
+        )
+    ).all()
     return RadarSummary(
         open_opportunities=open_count or 0,
         saved_opportunities=saved_count or 0,

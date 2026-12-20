@@ -479,6 +479,7 @@
   }
 
   .job-row .jr-actions .ui-btn[aria-pressed="true"],
+  .job-row .jr-actions .ui-btn[data-chosen],
   .job-row:hover .jr-actions .ui-btn,
   .job-row:focus-within .jr-actions .ui-btn {
     opacity: 1;
@@ -486,7 +487,9 @@
 }
 
 /* Row actions are ui/Button icon/sm; the star's saved state is the rank's
-   pressed state (aria-pressed), so it is announced and painted by one rule. */
+   pressed state (aria-pressed), so it is announced and painted by one rule.
+   A saved star that opens the stage menu says its stage in its name instead,
+   and keeps the look through `data-chosen` (ui/Button.css). */
 
 /* Skeleton loading (ui/RowSkeleton) takes the row's columns: the arms below
    set --row-cols on it beside .job-row and hide the cells whose column goes. */

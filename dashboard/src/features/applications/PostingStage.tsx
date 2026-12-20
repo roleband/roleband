@@ -22,8 +22,8 @@ const InterviewDialog = lazy(() => import("./InterviewDialogLazy"));
  * The posting bar's one control for where the person stands with the role.
  * Off the board it is the star, the way in. On it, the star becomes the
  * filled star with a small arrow in the same place, which opens the
- * pipeline's stage menu, with the same rule for leaving (only from
- * Considering; past it the way out is Withdrawn). The stage's word is read in
+ * pipeline's stage menu, with the same way out at every stage (Remove from
+ * pipeline, which keeps what the role holds). The stage's word is read in
  * the posting's Pipeline section and its tabs, so the bar names it only in the
  * star's label and tooltip; how long the role has stood in its stage, and
  * what waits, are read there too. The Pipeline section's Stage row opens the
@@ -135,17 +135,15 @@ export function PostingStage({
         onClose={close}
         onMove={choose}
       >
-        {card.stage === "saved" && card.starred && (
-          <MenuItem
-            onSelect={() => {
-              refocus.current = true;
-              close();
-              remove();
-            }}
-          >
-            {applicationsMenuRemove()}
-          </MenuItem>
-        )}
+        <MenuItem
+          onSelect={() => {
+            refocus.current = true;
+            close();
+            remove();
+          }}
+        >
+          {applicationsMenuRemove()}
+        </MenuItem>
       </StageMenu>
       {asking && (
         <Suspense fallback={null}>

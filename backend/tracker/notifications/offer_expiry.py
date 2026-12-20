@@ -18,7 +18,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import DateTime, cast, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tracker.db.models import ENDED_STAGES, Job, Notification, Pursuit, PursuitOffer
+from tracker.db.models import ENDED_STAGES, Job, Notification, Pursuit, PursuitOffer, shown_on_board
 from tracker.db.queries.companies import display_names
 from tracker.notifications import say as S
 from tracker.notifications.channels import deliver
@@ -79,6 +79,7 @@ async def reconcile_offer_expiry(
                 PursuitOffer.expires_at.isnot(None),
                 PursuitOffer.expires_at <= now + NOTICE,
                 Pursuit.stage.not_in(ENDED_STAGES),
+                shown_on_board(),
             )
             .order_by(PursuitOffer.expires_at.asc(), PursuitOffer.id.asc())
         )

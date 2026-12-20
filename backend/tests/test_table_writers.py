@@ -42,7 +42,6 @@ from tracker.db.ownership import LIFECYCLES, TABLE_OWNERS
 ROUTER_WRITERS: frozenset[tuple[str, str]] = frozenset(
     {
         ("tracker/api/routers/jobs.py", "compare_selection"),
-        ("tracker/api/routers/jobs.py", "favorites"),
         ("tracker/api/routers/jobs.py", "job_feedback"),
         ("tracker/api/routers/jobs.py", "jobs"),
         ("tracker/api/routers/lineage.py", "job_lineage_link"),

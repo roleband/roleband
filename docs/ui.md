@@ -816,9 +816,14 @@ this.
   Stage row): the captures where offered (Add a next step, Add a comment), a
   rule, the five stages, a rule, the endings together (Withdrawn, Rejected,
   Role closed, and Accepted and Declined from an offer, each only where it can
-  happen), a rule, then Remove from pipeline or Hide where offered. No heading
-  and no date; the stages' and the endings' groups are named for a screen
-  reader. The current stage is ticked.
+  happen), a rule, then Remove from pipeline (at every stage) or Hide where
+  offered. No heading and no date; the stages' and the endings' groups are
+  named for a screen reader. The current stage is ticked. On a list row (Radar,
+  Top picks, Passed over, Compare) a lit star opens the same menu under the
+  star (`features/applications/RowStageMenu.tsx`, provided through
+  `patterns/jobs/rowStageMenuSlot.ts`); the star names the stage and reads as a
+  menu button, and an unlit star saves in one press
+  ([0062](decisions/0062-a-role-leaves-the-pipeline-and-keeps-its-record.md)).
 
 ### Toasts and the way back
 

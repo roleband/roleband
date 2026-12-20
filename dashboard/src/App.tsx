@@ -53,6 +53,7 @@ import { ASSISTANT_SETUP_PATH, DOORS_PATH, isWelcomePath, readUnconfigured, useS
 import { FEATURES_PATH, NAV_TABS } from "./navigation";
 import { ActivityRoute, AssistantSetupRoute, CompareRoute, PassedOverRoute, PositionRoute, ROUTE_COMPONENTS, SettingsItemRoute, SetupDoorsRoute, WelcomeRoute, preloadProfile, preloadScreens } from "./routeRegistry";
 import { AppProviders } from "./context/AppProviders";
+import { RowStageMenuSlot } from "./patterns/jobs/rowStageMenuSlot";
 import { CopyBoundary } from "./copy/CopyBoundary";
 import { useMissionActions, useMissionState, useMissionStats } from "./context/MissionState";
 import { BEHIND_COVER } from "./ui/Overlay";
@@ -581,6 +582,10 @@ const KeyboardShortcuts = lazy(() =>
   import("./shell/KeyboardShortcuts").then((m) => ({ default: m.KeyboardShortcuts })),
 );
 
+/* Lazy: a list row's stage menu is the pipeline's, read the first time a
+   saved role's star is pressed on a list. */
+const RowStageMenu = lazy(() => import("./features/applications/RowStageMenu"));
+
 /* Lazy for the same reason: the dialog, its role search and its styles are
    read when a capture is asked for, not at startup. */
 const QuickCapture = lazy(() =>
@@ -614,9 +619,11 @@ export default function App() {
     <ScreenProvider>
       <ToastProvider>
         <AppProviders>
-          <CopyBoundary>
-            <Shell />
-          </CopyBoundary>
+          <RowStageMenuSlot.Provider value={RowStageMenu}>
+            <CopyBoundary>
+              <Shell />
+            </CopyBoundary>
+          </RowStageMenuSlot.Provider>
         </AppProviders>
       </ToastProvider>
     </ScreenProvider>

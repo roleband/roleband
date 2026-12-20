@@ -2,9 +2,10 @@
    or function is a new value every render, so every consumer under the
    provider re-renders on any change above it; `isolation.test.tsx` proves the
    app's own providers do not, but only the ones `AppProviders` mounts. This
-   scan covers every provider in src: its value is an identifier declared by
-   `useMemo`, `useCallback`, `useRef` or `useState`, or by a custom hook that
-   returns `useMemo`/`useCallback`. */
+   scan covers every provider in src: its value is an identifier declared at
+   module scope, or by `useMemo`, `useCallback`, `useRef` or `useState`, or by
+   a custom hook that returns `useMemo`/`useCallback`. A declaration that
+   starts its line is at module scope: a component's body is indented. */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -47,6 +48,8 @@ export function unstableValue(expression: string, source: string): string | null
   const fromState = new RegExp(`const\\s*\\[\\s*${value}\\s*,[^\\]]*\\]\\s*=\\s*useState`).test(source);
   if (fromState) return null;
   if (!declared) return null; // a prop or a module constant: not built in this render
+  const line = source.slice(source.lastIndexOf("\n", declared.index) + 1, declared.index);
+  if (/^(?:export\s+)?$/.test(line)) return null; // built once, when the module loads
   const rhs = declared[1].trim();
   if (STABLE_HOOK.test(rhs)) return null;
   const hook = rhs.match(/^(use[A-Z]\w*)\s*[<(]/)?.[1];
@@ -87,8 +90,10 @@ describe("context provider values are stable", () => {
   it.each([
     ["{{ toast, dismiss }}".slice(1, -1), "", true],
     ["() => setOpen(true)", "", true],
-    ["value", "const value = { search };", true],
-    ["value", "const value = useMemo(() => ({ search }), [search]);", false],
+    ["value", "function Search() {\n  const value = { search };", true],
+    ["value", "function Search() {\n  const value = useMemo(() => ({ search }), [search]);", false],
+    ["Menu", 'const Menu = lazy(() => import("./Menu"));', false],
+    ["Menu", 'function Shell() {\n  const Menu = lazy(() => import("./Menu"));', true],
     ["api", "const [api, setApi] = useState(null);", false],
   ])("the scan judges value={%s} (negative controls included)", (expression, source, unstable) => {
     expect(unstableValue(expression, source) !== null).toBe(unstable);

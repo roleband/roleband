@@ -403,6 +403,9 @@ applications-feed-added = Añadido a tu seguimiento
 applications-feed-added-at = Añadido en la etapa { $stage }
 
 applications-feed-moved = Movido a { $stage }
+applications-feed-removed = Quitado de tu seguimiento en la etapa { $stage }
+applications-feed-returned = De vuelta en tu seguimiento
+applications-feed-restored = De vuelta en tu seguimiento en la etapa { $stage }
 
 applications-feed-priority = Prioridad cambiada
 

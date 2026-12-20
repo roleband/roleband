@@ -16089,7 +16089,6 @@
      "document-sent",
      "nothing-to-send",
      "draft-held",
-     "application-under-way",
      "notes-moved",
      "picks-scope-moved",
      "picks-scope-refused",
@@ -60529,6 +60528,18 @@
       "schema": {
        "title": "Job Id",
        "type": "integer"
+      }
+     },
+     {
+      "description": "Put a role taken out of the pipeline back at the stage it was taken from, the removal's Undo. Without it the role comes back at Considering.",
+      "in": "query",
+      "name": "restore",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "Put a role taken out of the pipeline back at the stage it was taken from, the removal's Undo. Without it the role comes back at Considering.",
+       "title": "Restore",
+       "type": "boolean"
       }
      }
     ],

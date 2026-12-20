@@ -24,7 +24,15 @@ from tracker.agents.config import (
 from tracker.agents.pursuits import ROLE_WRITE_LOCK_NAMESPACE, PursuitUpdate, upsert_pursuit
 from tracker.api.routers.intelligence import _agent_connection_state
 from tracker.cli import connect
-from tracker.db.models import AppSetting, Favorite, Job, Pursuit, PursuitEvent, PursuitStep
+from tracker.db.models import (
+    PIPELINE_LEAVES,
+    AppSetting,
+    Favorite,
+    Job,
+    Pursuit,
+    PursuitEvent,
+    PursuitStep,
+)
 
 # Every test here reaches code that starts or signals a process on this
 # machine, so none of them may.
@@ -108,6 +116,11 @@ class PursuitSession:
             return self.pursuit
         if entity is Favorite:
             return self.favorite
+        if entity is PursuitEvent:
+            # The save asks whether the role was taken out of the pipeline: this
+            # fake holds no history but what the write itself adds.
+            leaves = [v for v in self.added if isinstance(v, PursuitEvent) and v.event_type in PIPELINE_LEAVES]
+            return leaves[-1] if leaves else None
         raise AssertionError(f"unexpected scalar entity {entity}")
 
     def add(self, value):

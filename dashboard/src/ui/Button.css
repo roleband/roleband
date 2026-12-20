@@ -195,9 +195,12 @@
 
 /* ONE convention for "this control is currently on": the ARIA state
    (`aria-pressed`, `aria-expanded`), never a state class such as `.is-on` or
-   `.on`. */
+   `.on`. A menu button that stands for a choice already made (a saved role's
+   star, which opens its stage menu) has no pressed state to carry, and wears
+   the same paint through `data-chosen`. */
 .ui-btn-icon[aria-expanded="true"],
-.ui-btn-icon[aria-pressed="true"] {
+.ui-btn-icon[aria-pressed="true"],
+.ui-btn-icon[data-chosen] {
   border-color: var(--app-chosen-line);
   background: var(--app-chosen-wash);
   /* The glyph is the whole control, so it is the mark, not a name. */

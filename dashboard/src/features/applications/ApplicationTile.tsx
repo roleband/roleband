@@ -218,18 +218,16 @@ export function ApplicationTile({ card, now, onMove, onRemove, drag, dragged, ma
           setComposing(kind);
         }}
       >
-        {/* Leaving the pipeline is offered only in Considering: past it an
-            application keeps its history, and Withdrawn is how it ends. */}
-        {card.stage === "saved" && card.starred && (
-          <MenuItem
-            onSelect={() => {
-              setMenuOpen(false);
-              onRemove(card);
-            }}
-          >
-            {applicationsMenuRemove()}
-          </MenuItem>
-        )}
+        {/* Leaving the pipeline is offered at every stage: the role keeps
+            what it holds, and saving it again brings it back. */}
+        <MenuItem
+          onSelect={() => {
+            setMenuOpen(false);
+            onRemove(card);
+          }}
+        >
+          {applicationsMenuRemove()}
+        </MenuItem>
       </StageMenu>
       <CardComposer card={card} kind={composing} anchor={tile} onClose={() => setComposing(null)} />
     </>

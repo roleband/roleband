@@ -15,6 +15,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.receipts import RevisionConflict
 from tracker.db.models import (
+    PIPELINE_LEAVES,
+    PURSUIT_REMOVED,
+    PURSUIT_RESTORED,
+    PURSUIT_RETURNED,
     Favorite,
     Job,
     Pursuit,
@@ -103,7 +107,7 @@ async def lock_role_writes(session: AsyncSession, job_id: int) -> None:
     await advisory_xact_lock_pair(session, ROLE_WRITE_LOCK_NAMESPACE, job_id)
 
 
-async def ensure_favorite(session: AsyncSession, job_id: int) -> bool:
+async def ensure_favorite(session: AsyncSession, job_id: int, *, restore: bool = False) -> bool:
     """Save the job unless it already is. Returns whether a row was added.
 
     `favorites.job_id` is UNIQUE, so "insert unless one exists" is not tidiness:
@@ -113,6 +117,11 @@ async def ensure_favorite(session: AsyncSession, job_id: int) -> bool:
     so fake/test sessions and real sessions use the same straightforward ORM
     path.
 
+    A role taken out of the pipeline (`remove_from_pipeline`) comes back with
+    its star, at Considering with a `returned` event; with `restore`, the
+    removal's Undo, at the stage the removal took it from, with a `restored`
+    event. Its history then reads the time it was away.
+
     The caller owns the transaction: this flushes nothing and commits nothing,
     which is why it reports whether it added anything. The star route commits
     only when it did.
@@ -121,8 +130,84 @@ async def ensure_favorite(session: AsyncSession, job_id: int) -> bool:
     existing = await session.scalar(select(Favorite.id).where(Favorite.job_id == job_id))
     if existing is not None:
         return False
+    removed = await _removal(session, job_id)
     session.add(Favorite(job_id=job_id))
+    if removed is not None:
+        pursuit, removal = removed
+        back_to = removal.from_stage if restore and removal.from_stage else "saved"
+        # A return leaves the stage alone: the removal left it at Considering,
+        # and a pursuit write that brings the role back has set its own.
+        if back_to != "saved":
+            pursuit.stage = back_to
+        session.add(
+            PursuitEvent(
+                pursuit_id=pursuit.id,
+                actor="user",
+                event_type=PURSUIT_RESTORED if back_to != "saved" else PURSUIT_RETURNED,
+                from_stage="saved",
+                to_stage=back_to,
+                detail={"changed": ["stage"], "before": {"stage": "saved"}, "after": {"stage": back_to}}
+                if back_to != "saved" else {},
+            )
+        )
     return True
+
+
+async def _removal(session: AsyncSession, job_id: int) -> tuple[Pursuit, PursuitEvent] | None:
+    """The role's pursuit and the removal that took it out of the pipeline,
+    when no return or restore came after it: the role is out of it now. Other
+    events may land while it is out (a round its calendar moved), so only
+    the leaving and coming back are read."""
+    pursuit = await session.scalar(select(Pursuit).where(Pursuit.job_id == job_id))
+    if pursuit is None or pursuit.id is None:
+        return None
+    latest = await session.scalar(
+        select(PursuitEvent)
+        .where(PursuitEvent.pursuit_id == pursuit.id, PursuitEvent.event_type.in_(sorted(PIPELINE_LEAVES)))
+        .order_by(PursuitEvent.created_at.desc(), PursuitEvent.id.desc())
+        .limit(1)
+    )
+    if latest is None or latest.event_type != PURSUIT_REMOVED:
+        return None
+    return pursuit, latest
+
+
+async def remove_from_pipeline(session: AsyncSession, job_id: int) -> None:
+    """Take a role out of the pipeline at any stage, keeping all it holds.
+
+    The star goes, and a pursuit moves to Considering with a `removed` event
+    naming the stage it left. A pursuit at Considering with no star is off the
+    board (`shown_on_board`), so the board, the week, the funnel, the
+    reminders and the synced calendar leave it out, while its comments,
+    interviews, steps, documents, offer and history stay for its return
+    (`ensure_favorite`). A role already off the board is left as it is. The
+    overdue reminders are reconciled in this transaction, as after every
+    pursuit write."""
+    await lock_role_writes(session, job_id)
+    star = await session.scalar(select(Favorite).where(Favorite.job_id == job_id))
+    pursuit = await session.scalar(
+        select(Pursuit).where(Pursuit.job_id == job_id).execution_options(populate_existing=True)
+    )
+    if star is None and (pursuit is None or pursuit.stage == "saved"):
+        return
+    if star is not None:
+        await session.delete(star)
+    if pursuit is not None:
+        left = pursuit.stage
+        pursuit.stage = "saved"
+        session.add(
+            PursuitEvent(
+                pursuit_id=pursuit.id,
+                actor="user",
+                event_type=PURSUIT_REMOVED,
+                from_stage=left,
+                to_stage="saved",
+                detail={"changed": ["stage"], "before": {"stage": left}, "after": {"stage": "saved"}}
+                if left != "saved" else {},
+            )
+        )
+    await session.flush()
+    await generate_pursuit_due_notifications(session)
 
 
 def public_pursuit(pursuit: Pursuit, job: Job | None = None) -> dict:

@@ -7,6 +7,7 @@ import { number } from "../../copy/format";
 import { MissionStateProvider, useMissionStats } from "../../context/MissionState";
 import { jobFixture, statsFixture } from "../../test/fixtures";
 import { msg } from "../../test/msg";
+import { WithRowStageMenu, rowMenuName } from "../../test/rowStageMenu";
 import { ToastProvider } from "../../ui";
 import { PassedOverScreen } from "./PassedOverScreen";
 
@@ -78,8 +79,8 @@ function SavedCount() {
   return <p>Saved roles: {counts?.saved_total ?? "unknown"}</p>;
 }
 
-function renderPage() {
-  return render(
+function renderPage({ menus = false }: { menus?: boolean } = {}) {
+  const page = (
     <MemoryRouter initialEntries={["/top-picks/passed"]}>
       <MissionStateProvider>
         <ToastProvider>
@@ -87,8 +88,9 @@ function renderPage() {
           <PassedOverScreen />
         </ToastProvider>
       </MissionStateProvider>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+  return render(menus ? <WithRowStageMenu>{page}</WithRowStageMenu> : page);
 }
 
 /** The page's parts, by the name each is given. */
@@ -146,6 +148,30 @@ describe("PassedOverScreen", () => {
     expect(jobs).toHaveBeenCalledOnce();
     expect(rowTitles(close)).toEqual(titlesBefore);
     expect(screen.queryByText(msg("radar-save-failed", { title: "Group Product Manager, Enterprise" }))).toBeNull();
+  });
+
+  it("opens a saved role's stage menu from its star, past Considering too, and writes nothing until a stage is picked", async () => {
+    jobs.mockImplementation(async (filters) => {
+      const items = ROLES.filter((r) => filters.ids?.includes(r.id))
+        .map((r) => (r.id === 11 ? { ...r, is_favorite: true, pipeline_stage: "applied" as const } : r));
+      return { total: items.length, limit: 25, offset: 0, items };
+    });
+    renderPage({ menus: true });
+    const close = await screen.findByRole("region", { name: msg("picks-passed-close", { count: 4 }) });
+    const named = msg("applications-stage-star", { stage: "Applied" });
+    const star = within(close).getByRole("button", { name: named });
+    expect(star).toHaveAttribute("aria-expanded", "false");
+
+    await userEvent.click(star);
+    const menu = await screen.findByRole("dialog", { name: rowMenuName("Group Product Manager, Enterprise") });
+    expect(menu, "the row's own star opened it").toHaveAttribute("data-opened-by", named);
+    expect(star).toHaveAttribute("aria-expanded", "true");
+    expect(setFavorite).not.toHaveBeenCalled();
+    expect(screen.queryByRole("status"), "nothing was refused").toBeNull();
+
+    await userEvent.click(within(menu).getByRole("button", { name: msg("applications-menu-remove") }));
+    expect(within(close).getAllByRole("button", { name: msg("jobs-save") })[0], "the row shows what the menu did")
+      .toHaveAttribute("aria-pressed", "false");
   });
 
   it("saves a role from the page, and puts the star back and says so when the save fails", async () => {
