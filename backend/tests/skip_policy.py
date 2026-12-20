@@ -117,6 +117,11 @@ WINDOWS_SKIPS: tuple[tuple[re.Pattern[str], str], ...] = (
         "lines, and refuses Windows; the Linux lane runs these tests (tests/test_bench_agent_hosts.py)",
     ),
     (
+        re.compile(r"a mode change cannot deny listing a folder on Windows"),
+        "the document sweep's unreadable folder; `chmod` on Windows sets only the read-only flag, so the "
+        "folder still lists; the Linux lane runs it (tests/test_role_documents_db.py)",
+    ),
+    (
         re.compile(r"preflight\.sh needs git and shasum"),
         "the Mac's unattended-run preflight script",
     ),
