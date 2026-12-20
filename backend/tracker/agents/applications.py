@@ -158,7 +158,7 @@ async def board(session: AsyncSession, *, now: datetime, job_id: int | None = No
         select(PursuitEvent.pursuit_id, PursuitEvent.created_at)
         .where(stage_changes())
         .ext(distinct_on(PursuitEvent.pursuit_id))
-        .order_by(PursuitEvent.pursuit_id, PursuitEvent.created_at.desc(), PursuitEvent.id.desc())
+        .order_by(PursuitEvent.pursuit_id, PursuitEvent.id.desc())
         .subquery()
     )
     # The stage an ending was reached from is the last one still moving: a
@@ -172,7 +172,7 @@ async def board(session: AsyncSession, *, now: datetime, job_id: int | None = No
             PursuitEvent.event_type.not_in(sorted(PIPELINE_LEAVES)),
         )
         .ext(distinct_on(PursuitEvent.pursuit_id))
-        .order_by(PursuitEvent.pursuit_id, PursuitEvent.created_at.desc(), PursuitEvent.id.desc())
+        .order_by(PursuitEvent.pursuit_id, PursuitEvent.id.desc())
         .subquery()
     )
     comments = (
@@ -348,7 +348,7 @@ async def notes_versions(session: AsyncSession, job_id: int) -> list[dict] | Non
         await session.execute(
             select(PursuitEvent.id, PursuitEvent.actor, PursuitEvent.created_at, PursuitEvent.detail)
             .where(PursuitEvent.pursuit_id == pursuit.id, PursuitEvent.detail["changed"].contains(["notes"]))
-            .order_by(PursuitEvent.created_at, PursuitEvent.id)
+            .order_by(PursuitEvent.id)
         )
     ).all()
     sessions: list[dict] = []

@@ -1653,8 +1653,12 @@ class PursuitEvent(Base):
     # Where the change came from: `app` for the dashboard and the agent. A
     # synced calendar or mailbox will write its own value here.
     source: Mapped[str] = mapped_column(String(16), server_default="app")
+    # The moment of the insert, not of the transaction's start (`now()`): every
+    # writer inserts under the role's lock, so a later commit is never stamped
+    # before an earlier one, and the events of one write keep their write order.
+    # A role's events read in `id` order, assigned at the same moment.
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), index=True
+        DateTime(timezone=True), server_default=func.clock_timestamp(), index=True
     )
     change_xact: Mapped[int | None] = _change_xact_column()
     change_cluster: Mapped[int | None] = _change_cluster_column()

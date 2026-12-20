@@ -1,0 +1,192 @@
+"""A role's pursuit events read in the order they were committed.
+
+Writes to one role are serialised by the role write lock, but a transaction
+can begin before another takes and releases that lock. An event stamped with
+its transaction's start would then read as older than the event that was
+committed before it, so a return would sort before the removal it answers: the
+stay closes early and the time away is lost. Real Postgres, two sessions.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from sqlalchemy import delete, select, update
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from tracker.agents import applications, pipeline_record
+from tracker.agents.pursuits import (
+    PursuitUpdate,
+    ensure_favorite,
+    remove_from_pipeline,
+    upsert_pursuit,
+)
+from tracker.db.models import Favorite, Job, Pursuit, PursuitEvent
+
+pytestmark = pytest.mark.asyncio
+
+NOW = datetime(2026, 10, 4, tzinfo=UTC)
+
+
+async def _a_job(db_session) -> Job:
+    job = Job(
+        company="openai", req_id="r1", dedupe_key="openai:r1", title="Staff PM",
+        url="https://careers.example.test/r1", first_seen=NOW, last_seen=NOW, status="open",
+        level_band="staff",
+    )
+    db_session.add(job)
+    await db_session.commit()
+    return job
+
+
+async def _applied(db_session, job: Job) -> None:
+    await upsert_pursuit(db_session, job.id, PursuitUpdate(stage="applied"), actor="user")
+    await db_session.commit()
+
+
+async def _events(db_session) -> list[PursuitEvent]:
+    return list((await db_session.scalars(select(PursuitEvent).order_by(PursuitEvent.id))).all())
+
+
+async def _stays(db_session) -> list[pipeline_record.Stay]:
+    (record,) = await pipeline_record.records(db_session)
+    return record.stays
+
+
+async def _removal_lands_inside_a_save(db_session, job: Job) -> None:
+    """What `PUT /favorite` does when `DELETE /favorite` commits between its
+    read of the job, which begins its transaction, and its save, which takes
+    the role's lock."""
+    factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
+    async with factory() as save, factory() as removal:
+        assert await save.get(Job, job.id) is not None
+        await remove_from_pipeline(removal, job.id)
+        await removal.commit()
+        assert await ensure_favorite(save, job.id) is True
+        await save.commit()
+
+
+async def test_a_return_that_began_before_the_removal_still_reads_after_it(db_session):
+    job = await _a_job(db_session)
+    await _applied(db_session, job)
+
+    await _removal_lands_inside_a_save(db_session, job)
+
+    events = await _events(db_session)
+    assert [e.event_type for e in events] == ["created", "removed", "returned"]
+    assert [e.created_at for e in events] == sorted(e.created_at for e in events), (
+        "a later commit is never stamped before an earlier one"
+    )
+    removed, returned = events[1], events[2]
+    _, applied, back = await _stays(db_session)
+    assert (applied.stage, applied.end) == ("applied", removed.created_at), "the stay closes at the removal"
+    assert (back.stage, back.start) == ("saved", returned.created_at), "the next one opens at the return"
+    assert back.start >= applied.end
+    assert back.end is None
+
+
+async def test_the_history_lists_the_return_above_the_removal_it_answers(db_session):
+    job = await _a_job(db_session)
+    await _applied(db_session, job)
+
+    await _removal_lands_inside_a_save(db_session, job)
+
+    history = await applications.activity(db_session, job.id)
+    assert history is not None
+    assert [item["event_type"] for item in history] == ["returned", "removed", "created"]
+
+
+async def test_the_latest_removal_is_the_one_no_return_has_answered(db_session):
+    """Undo reads the role's latest leaving or coming back; an earlier-stamped
+    return must not leave an old removal reading as the latest."""
+    job = await _a_job(db_session)
+    await _applied(db_session, job)
+    await _removal_lands_inside_a_save(db_session, job)
+
+    await remove_from_pipeline(db_session, job.id)
+    await db_session.commit()
+    assert await ensure_favorite(db_session, job.id, restore=True) is True
+    await db_session.commit()
+
+    events = await _events(db_session)
+    assert [e.event_type for e in events] == ["created", "removed", "returned", "removed", "restored"]
+    assert [e.created_at for e in events] == sorted(e.created_at for e in events)
+
+
+async def test_events_of_one_write_keep_the_order_they_were_written_in(db_session):
+    """A pursuit write on a removed role writes the return, then its stage
+    move, in one transaction: the move is never stamped before the return."""
+    job = await _a_job(db_session)
+    await _applied(db_session, job)
+    await remove_from_pipeline(db_session, job.id)
+    await db_session.commit()
+
+    await upsert_pursuit(db_session, job.id, PursuitUpdate(stage="researching"), actor="user")
+    await db_session.commit()
+
+    events = await _events(db_session)
+    assert [e.event_type for e in events] == ["created", "removed", "returned", "updated"]
+    returned, moved = events[2], events[3]
+    assert returned.created_at <= moved.created_at
+    assert [e.created_at for e in events] == sorted(e.created_at for e in events)
+    _, _, back, researching = await _stays(db_session)
+    assert (back.stage, back.start) == ("saved", returned.created_at)
+    assert (researching.stage, researching.start, researching.from_stage) == (
+        "researching", moved.created_at, "saved"
+    )
+    assert back.end == researching.start
+
+
+async def test_a_write_that_began_before_a_removal_keeps_its_own_events_in_order(db_session):
+    """Both rules at once: the removal commits inside a pursuit write that
+    returns the role and moves it. The return follows the removal, and the
+    move follows the return."""
+    job = await _a_job(db_session)
+    await _applied(db_session, job)
+
+    factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
+    async with factory() as write, factory() as removal:
+        assert await write.get(Job, job.id) is not None
+        await remove_from_pipeline(removal, job.id)
+        await removal.commit()
+        await upsert_pursuit(write, job.id, PursuitUpdate(stage="researching"), actor="agent")
+        await write.commit()
+
+    events = await _events(db_session)
+    assert [e.event_type for e in events] == ["created", "removed", "returned", "updated"]
+    assert [e.created_at for e in events] == sorted(e.created_at for e in events)
+    pursuit = await db_session.scalar(select(Pursuit))
+    assert pursuit is not None and pursuit.stage == "researching"
+    stays = await _stays(db_session)
+    assert [s.stage for s in stays] == ["saved", "applied", "saved", "researching"]
+    assert stays[1].end == events[1].created_at
+    assert stays[2].start == events[2].created_at
+
+
+async def test_events_stamped_out_of_order_before_the_fix_still_read_in_commit_order(db_session):
+    """Rows written while events took their transaction's start can carry a
+    return stamped before its removal. Their ids hold the order they were
+    committed in, which is what every read of one role's events follows."""
+    job = await _a_job(db_session)
+    await _applied(db_session, job)
+    await remove_from_pipeline(db_session, job.id)
+    await db_session.commit()
+    assert await ensure_favorite(db_session, job.id) is True
+    await db_session.commit()
+    _, removed, returned = await _events(db_session)
+    await db_session.execute(
+        update(PursuitEvent).where(PursuitEvent.id == returned.id).values(created_at=removed.created_at - timedelta(seconds=5))
+    )
+    await db_session.commit()
+
+    _, applied, back = await _stays(db_session)
+    assert (applied.stage, applied.end) == ("applied", removed.created_at)
+    assert (back.stage, back.end) == ("saved", None)
+
+    # The return answers the removal, so a star saved again has nothing to restore.
+    await db_session.execute(delete(Favorite).where(Favorite.job_id == job.id))
+    await db_session.commit()
+    assert await ensure_favorite(db_session, job.id, restore=True) is True
+    await db_session.commit()
+    assert [e.event_type for e in await _events(db_session)] == ["created", "removed", "returned"]

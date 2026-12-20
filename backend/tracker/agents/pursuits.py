@@ -172,7 +172,7 @@ async def _removal(session: AsyncSession, job_id: int) -> tuple[Pursuit, Pursuit
     latest = await session.scalar(
         select(PursuitEvent)
         .where(PursuitEvent.pursuit_id == pursuit.id, PursuitEvent.event_type.in_(sorted(PIPELINE_LEAVES)))
-        .order_by(PursuitEvent.created_at.desc(), PursuitEvent.id.desc())
+        .order_by(PursuitEvent.id.desc())
         .limit(1)
     )
     if latest is None or latest.event_type != PURSUIT_REMOVED:
@@ -267,7 +267,7 @@ async def _notes_session(session: AsyncSession, pursuit_id: int) -> int | None:
         await session.execute(
             select(PursuitEvent.id, PursuitEvent.actor, PursuitEvent.detail, PursuitEvent.created_at >= func.now() - NOTES_SESSION_GAP)
             .where(PursuitEvent.pursuit_id == pursuit_id)
-            .order_by(PursuitEvent.created_at.desc(), PursuitEvent.id.desc())
+            .order_by(PursuitEvent.id.desc())
             .limit(1)
         )
     ).first()

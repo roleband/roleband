@@ -2043,6 +2043,16 @@ its pursuit returns to Considering, so the board's rule (`shown_on_board`)
 leaves it out of every pipeline read; saving it again brings it back at
 Considering, and the removal's Undo restores the stage it left and its star
 ([0062](decisions/0062-a-role-leaves-the-pipeline-and-keeps-its-record.md)).
+A role's `pursuit_events` read in the order they were committed. Every writer
+inserts under the role's write lock (`lock_role_writes`), and `created_at` is the
+moment of the insert (`clock_timestamp()`, not the transaction's start, which a
+write that began before another's commit would carry back past it), so a later
+commit is never stamped before an earlier one and the events of one write keep
+their write order. A read of one role's events orders by `id`, assigned at the
+same moment: the record's stays, the board's last change, the removal an Undo
+reads, a notes writing session. The History list, which also holds comments,
+sorts by time and breaks a tie by `id`;
+`backend/tests/test_pursuit_event_order_db.py` holds both.
 The company reads (`companies.list`, `companies.get`, `companies.facts.list`,
 `companies.prices.get`, `agents/operations/companies.py`) and the posting
 relations (`opportunities.similar`, `opportunities.duplicates`,

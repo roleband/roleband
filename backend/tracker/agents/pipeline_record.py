@@ -139,7 +139,7 @@ async def records(session: AsyncSession) -> list[Record]:
                 or_(stage_changes(), PursuitEvent.event_type.in_(sorted(PIPELINE_LEAVES))),
                 or_(Favorite.id.is_not(None), Pursuit.stage != "saved"),
             )
-            .order_by(PursuitEvent.pursuit_id, PursuitEvent.created_at, PursuitEvent.id)
+            .order_by(PursuitEvent.pursuit_id, PursuitEvent.id)
         )
     ).all()
     moves: dict[int, list[tuple[str, datetime, Actor | None, str | None]]] = {}
