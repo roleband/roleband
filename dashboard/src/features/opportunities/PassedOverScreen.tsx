@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { DEFAULT_FILTERS, api, type Job, type PassCode, type PassedOver } from "../../api";
 import {
   picksPassBelowLevel,
@@ -75,7 +75,7 @@ async function load(signal: AbortSignal): Promise<PassedOverData> {
 export function PassedOverScreen() {
   const data = useAsyncResource(load, []);
   const { refresh } = data;
-  const reread = useCallback(() => refresh({ preserveData: true }), [refresh]);
+  const reread = useCallback(() => void refresh({ preserveData: true }), [refresh]);
   return (
     <main className="main passed-over job-margin-page" data-design-system="app">
       <PageHeader title={picksPassedHeading()} offScreen />
@@ -86,7 +86,7 @@ export function PassedOverScreen() {
   );
 }
 
-function PassedOverPage({ data, reread }: { data: PassedOverData; reread: () => Promise<void> }) {
+function PassedOverPage({ data, reread }: { data: PassedOverData; reread: () => void }) {
   const { passed, rows } = data;
   const [allNear, setAllNear] = useState(false);
   const { toast } = useToast();
@@ -95,25 +95,35 @@ function PassedOverPage({ data, reread }: { data: PassedOverData; reread: () => 
   // Whether each role is saved, and its stage, as this page painted them.
   const [painted, setPainted] = useState<ReadonlyMap<number, RowPaint>>(new Map());
   const shown = useCallback((job: Job): Job => ({ ...job, ...painted.get(job.id) }), [painted]);
-  const paintRow = useCallback(
-    (jobId: number, patch: RowPaint) => setPainted((prev) => new Map(prev).set(jobId, { ...prev.get(jobId), ...patch })),
-    [],
-  );
+  // Each paint of a role takes the next number, so a read asked for after a
+  // failed write knows whether a newer paint came since.
+  const paintSeq = useRef(new Map<number, number>());
+  const paintRow = useCallback((jobId: number, patch: RowPaint) => {
+    paintSeq.current.set(jobId, (paintSeq.current.get(jobId) ?? 0) + 1);
+    setPainted((prev) => new Map(prev).set(jobId, { ...prev.get(jobId), ...patch }));
+  }, []);
   const findRow = useCallback((jobId: number) => {
     const job = rows.get(jobId);
     return job && shown(job);
   }, [rows, shown]);
-  // A failed write reads the page again, and the role's paint gives way to it
-  // once the answer lands; another role's paint stays.
-  const rereadRow = useCallback(
-    (jobId: number) => void reread().then(() => setPainted((prev) => {
-      if (!prev.has(jobId)) return prev;
+  // A failed write reads the page again. The role's paint gives way to the
+  // rows that read brings, unless the role was painted again since; a read
+  // that fails leaves the data as it was, so the paint stays.
+  const awaitingRead = useRef(new Map<number, number>());
+  const rereadRow = useCallback((jobId: number) => {
+    awaitingRead.current.set(jobId, paintSeq.current.get(jobId) ?? 0);
+    reread();
+  }, [reread]);
+  useEffect(() => {
+    const given = [...awaitingRead.current].filter(([jobId, seq]) => (paintSeq.current.get(jobId) ?? 0) === seq);
+    awaitingRead.current.clear();
+    if (given.length === 0) return;
+    setPainted((prev) => {
       const next = new Map(prev);
-      next.delete(jobId);
+      for (const [jobId] of given) next.delete(jobId);
       return next;
-    })),
-    [reread],
-  );
+    });
+  }, [data]);
   const stageMenu = useRowStageMenu({ find: findRow, paint: paintRow, reread: rereadRow });
   const openStageMenu = stageMenu.open;
 
