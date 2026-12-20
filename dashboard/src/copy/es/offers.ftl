@@ -39,6 +39,7 @@ offers-starts = Empieza
 offers-expires = Vence
 
 offers-bonus-value = { $amount } ({ $pct }%)
+offers-bonus-share = { $pct }% de la base
 
 offers-equity-missing = { $what ->
     [price] Falta el precio por acción en { $currency }
@@ -109,6 +110,7 @@ offers-stated-missing = { $figure ->
 offers-estimated-none = Aún no hay estimación para este puesto.
 
 offers-estimated-unplaced = El nivel de este puesto es una suposición, así que la estimación no se compara.
+offers-estimated-borrowed = Esta estimación es del sueldo de otra disciplina, así que no se compara.
 
 offers-estimated-currency = La estimación está en { $currency } y esta oferta está en { $offer }, así que no se comparan.
 

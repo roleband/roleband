@@ -319,6 +319,8 @@ profile-walk-continue = { $choice ->
 ## features/scope/walk/WhereStep.tsx
 profile-where-step-go-worldwide = 全球范围
 profile-where-step-nothing-called-try-a-city = 没有名为“{ $query }”的地点。试试城市或国家。
+profile-where-step-searching = 正在搜索地点…
+profile-where-step-search-failed = 无法搜索所有地点。
 profile-where-step-include-all = 全部纳入
 profile-where-step-nothing-called-in = { $display } 中没有名为“{ $inside }”的地点。
 profile-where-step-haven-t-been-scanned-for = { $count ->

@@ -716,6 +716,10 @@ ai-top-picks-card-scope-places = Places
 ai-top-picks-card-scope-modes = Work modes
 # kind=label note="In place of the list of work modes when the checks read every one"
 ai-top-picks-card-scope-modes-any = Any
+# kind=label note="In place of the list of places when the checks read every place"
+ai-top-picks-card-scope-places-any = Anywhere
+# kind=label note="Last in a filter's list of values, for those not listed; $count is how many"
+ai-top-picks-card-scope-more = and { $count } more
 # kind=label note="The work mode of a posting that states none"
 ai-top-picks-card-scope-mode-unknown = Not stated
 # kind=sentence note="Under where the checks look while nothing is stored: it is the Radar's filters, live"
@@ -739,6 +743,8 @@ ai-top-picks-scope-kind-more = Kinds of { $kind }
 ai-top-picks-scope-place-search = Add a place
 # kind=aria note="Removes one place; $place is its name"
 ai-top-picks-scope-place-remove = Remove { $place }
+# kind=button note="Shows the rest of a long list of chosen places; $count is how many are hidden"
+ai-top-picks-scope-places-more = Show { $count } more
 # kind=empty
 ai-top-picks-scope-place-none = No place by that name.
 # kind=error next=none note="Under a filter left with nothing chosen; the message is itself the instruction"

@@ -14572,7 +14572,7 @@
      },
      "EstimatedEvidence": {
       "additionalProperties": false,
-      "description": "The shown source's estimate for the role's level, company and place,\nand the offer against its base and its total.",
+      "description": "The shown source's estimate for the role's level, company and place,\nand the offer against its base and its total. An estimate read for\nanother job family than the role's (`family_borrowed`) keeps its ranges\nand places the offer in neither.",
       "properties": {
        "as_of": {
         "anyOf": [
@@ -14686,6 +14686,7 @@
          "no_role",
          "no_estimate",
          "level_unplaced",
+         "family_borrowed",
          "currency_differs",
          "offer_figure_missing"
         ],
@@ -15938,7 +15939,7 @@
      },
      "EstimatedEvidence": {
       "additionalProperties": false,
-      "description": "The shown source's estimate for the role's level, company and place,\nand the offer against its base and its total.",
+      "description": "The shown source's estimate for the role's level, company and place,\nand the offer against its base and its total. An estimate read for\nanother job family than the role's (`family_borrowed`) keeps its ranges\nand places the offer in neither.",
       "properties": {
        "as_of": {
         "anyOf": [
@@ -16052,6 +16053,7 @@
          "no_role",
          "no_estimate",
          "level_unplaced",
+         "family_borrowed",
          "currency_differs",
          "offer_figure_missing"
         ],
@@ -26741,7 +26743,7 @@
       "type": "string"
      },
      "message_id": {
-      "description": "The mail's own id (its Message-ID header, or the mail app's id for it): the same message is one proposal.",
+      "description": "The mail's own id (its Message-ID header, or the mail app's id for it): the same message is one proposal of each kind for each round.",
       "maxLength": 512,
       "minLength": 1,
       "title": "Message Id",

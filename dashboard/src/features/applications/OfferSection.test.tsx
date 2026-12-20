@@ -115,6 +115,26 @@ describe("OfferSection", () => {
     expect(screen.getByText(msg("offers-expires-in", { days: 2 }))).toBeInTheDocument();
   });
 
+  it("shows a bonus percent typed without a base on its own, and a bonus with neither as not given", async () => {
+    const noBase = kept();
+    noBase.terms = { ...noBase.terms!, base: null, bonus_pct: 15 };
+    noBase.comparison = { ...noBase.comparison, offer: { ...noBase.comparison.offer!, base: null, bonus: null } };
+    vi.mocked(api.offers).mockResolvedValue({ offers: [noBase], place_countries: [] });
+    renderOffer();
+    await screen.findByRole("table");
+    const bonusRow = () => within(table()).getByRole("rowheader", { name: msg("offers-bonus") }).closest("tr") as HTMLElement;
+    expect(within(bonusRow()).getByText(msg("offers-bonus-share", { pct: "15" }))).toBeInTheDocument();
+
+    cleanup();
+    const none = kept();
+    none.terms = { ...none.terms!, base: null, bonus_pct: null };
+    none.comparison = { ...none.comparison, offer: { ...none.comparison.offer!, base: null, bonus: null } };
+    vi.mocked(api.offers).mockResolvedValue({ offers: [none], place_countries: [] });
+    renderOffer();
+    await screen.findByRole("table");
+    expect(within(bonusRow()).getByText(msg("offers-not-given"))).toBeInTheDocument();
+  });
+
   it("puts a second offer beside the first, saying why its evidence is not compared", async () => {
     renderOffer();
     await screen.findByRole("table");
@@ -124,6 +144,30 @@ describe("OfferSection", () => {
     expect(heads.filter((text) => text.includes("Product Manager"))).toHaveLength(2);
     expect(screen.getByText(msg("offers-stated-currency", { currency: "EUR", offer: "USD" }))).toBeInTheDocument();
     expect(screen.getByText(msg("offers-estimated-none"))).toBeInTheDocument();
+  });
+
+  it("shows an estimate borrowed from another discipline as its range, places the offer nowhere and says why", async () => {
+    const borrowed = kept({
+      comparison: {
+        ...kept().comparison,
+        estimated: {
+          ...kept().comparison.estimated, status: "family_borrowed",
+          provenance: "Google L6 (built-in estimate, software_engineering)",
+          base: measure("base", 190_000, 210_000, 230_000, null, null),
+          total: measure("total", 260_000, 300_000, 360_000, null, null),
+        },
+      },
+    });
+    vi.mocked(api.offers).mockResolvedValue({ offers: [borrowed], place_countries: [] });
+    renderOffer();
+    await screen.findByRole("table");
+
+    const estimated = group(msg("offers-estimated"));
+    expect(within(estimated).getByText(`${fmtMoney(190_000, "USD")}–${fmtMoney(230_000, "USD")}`)).toBeInTheDocument();
+    expect(within(estimated).getByText(msg("offers-estimated-borrowed"))).toBeInTheDocument();
+    for (const position of ["below", "within", "above"]) {
+      expect(within(estimated).queryByText(msg("offers-position", { position }), { exact: false })).toBeNull();
+    }
   });
 
   it("shows each year's sign-on as typed, a second year without a first", async () => {
@@ -335,6 +379,42 @@ describe("OfferDialog", () => {
     expect(onSubmit).not.toHaveBeenCalled();
     expect(bonus).toHaveAccessibleDescription(msg("offers-figure-most", { most: "1,000" }));
     expect(screen.getByText(msg("offers-figure-most", { most: "100" }))).toBeVisible();
+  });
+
+  it("stays open on a press outside once a figure is typed, and closes on one when nothing changed", async () => {
+    const onCancel = vi.fn();
+    render(<ToastProvider><OfferDialog card={card} offer={kept()} placeCountries={[]} onCancel={onCancel} onSubmit={vi.fn(async () => true)} /></ToastProvider>);
+    const outside = () => document.querySelector<HTMLElement>(".ui-overlay-scrim") as HTMLElement;
+
+    const base = screen.getByRole("textbox", { name: msg("offers-field-base") });
+    const was = (base as HTMLInputElement).value;
+    await userEvent.clear(base);
+    await userEvent.type(base, "212000");
+    await userEvent.click(outside());
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(base).toHaveValue("212000");
+
+    // Typed back as it opened, the form holds no change.
+    await userEvent.clear(base);
+    await userEvent.type(base, was);
+    await userEvent.click(outside());
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("cannot be closed while its save is on its way, so a failure is said beside the figures", async () => {
+    const onCancel = vi.fn();
+    let land: (saved: boolean) => void = () => undefined;
+    const onSubmit = vi.fn(() => new Promise<boolean>((resolve) => { land = resolve; }));
+    render(<ToastProvider><OfferDialog card={card} offer={null} placeCountries={[]} onCancel={onCancel} onSubmit={onSubmit} /></ToastProvider>);
+    await userEvent.type(screen.getByRole("textbox", { name: msg("offers-field-base") }), "180000");
+    await userEvent.click(screen.getByRole("button", { name: msg("offers-save") }));
+
+    expect(screen.getByRole("button", { name: msg("offers-cancel") })).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    expect(onCancel).not.toHaveBeenCalled();
+    land(false);
+    expect(await screen.findByRole("alert")).toHaveTextContent(msg("offers-save-failed"));
+    expect(screen.getByRole("textbox", { name: msg("offers-field-base") })).toHaveValue("180000");
   });
 
   it("says a refused save and frees Save again, under StrictMode as in the app", async () => {

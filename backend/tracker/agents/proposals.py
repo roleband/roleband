@@ -117,6 +117,10 @@ def _utc(value: datetime | None) -> str | None:
 class ProposalAnswered(ValueError):
     """The proposal was answered already, or withdrawn."""
 
+    def __init__(self, status: str) -> None:
+        super().__init__(f"the proposal is {status} already")
+        self.status = status
+
 
 class ProposalChanged(ValueError):
     """The proposal is no longer what the person was shown: the invite it
@@ -135,10 +139,6 @@ def _shows(stored: dict[str, Any], seen: dict[str, Any]) -> bool:
             return False
     return True
 
-    def __init__(self, status: str) -> None:
-        super().__init__(f"the proposal is {status} already")
-        self.status = status
-
 
 async def _pursuit_of(session: AsyncSession, job_id: int) -> Pursuit:
     pursuit = await session.scalar(select(Pursuit).where(Pursuit.job_id == job_id))
@@ -151,9 +151,10 @@ async def propose(
     session: AsyncSession, job_id: int, write: ProposalWrite, *, actor: ProposalActor, source: RoundSource,
 ) -> tuple[PursuitProposal, bool]:
     """The proposal, and whether this call made it. The same message or
-    event proposing the same kind of change on the same role answers the
-    proposal kept already, whatever its status: one delivered twice is one
-    proposal, and a dismissed one is never raised again. A calendar invite
+    event proposing the same kind of change to the same round of a role
+    answers the proposal kept already, whatever its status: one delivered
+    twice is one proposal, one moving two rounds is two, and a dismissed one
+    is never raised again. A calendar invite
     that moved before the person answered refreshes the pending proposal it
     raised. `LookupError` when the role has no pursuit, or the round named is
     not one of its rounds."""
@@ -171,6 +172,7 @@ async def propose(
             PursuitProposal.source == source,
             PursuitProposal.source_ref == write.source_ref,
             PursuitProposal.kind == write.kind,
+            PursuitProposal.interview_id.is_not_distinct_from(write.interview_id),
         )
     )
     if kept is not None:

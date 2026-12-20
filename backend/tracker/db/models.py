@@ -1827,9 +1827,10 @@ class PursuitProposal(Base):
     no proposal moves a role's stage. `kind` says what it asks for:
     `round_add` a new round from `fields`, `round_date` a new date for
     `interview_id`, `round_cancel` that round cancelled. `source_ref` is the
-    message or event it came from; with the role, the source and the kind it
-    names the proposal, so the same message delivered twice is one proposal
-    and a dismissed one is never raised again."""
+    message or event it came from; with the role, the source, the kind and
+    the round it names the proposal, so the same message delivered twice is
+    one proposal, one moving two rounds is two, and a dismissed one is never
+    raised again."""
 
     __tablename__ = "pursuit_proposals"
     __mapper_args__ = {"eager_defaults": True}
@@ -1857,7 +1858,10 @@ class PursuitProposal(Base):
         CheckConstraint("status IN ('pending','accepted','dismissed','withdrawn')", name="ck_pursuit_proposal_status"),
         CheckConstraint("(status = 'pending') = (resolved_at IS NULL)", name="ck_pursuit_proposal_resolved"),
         CheckConstraint("jsonb_typeof(fields) = 'object'", name="ck_pursuit_proposal_fields"),
-        UniqueConstraint("pursuit_id", "source", "source_ref", "kind", name="uq_pursuit_proposal_source"),
+        UniqueConstraint(
+            "pursuit_id", "source", "source_ref", "kind", "interview_id",
+            name="uq_pursuit_proposal_source", postgresql_nulls_not_distinct=True,
+        ),
     )
 
 

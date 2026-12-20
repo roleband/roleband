@@ -13,6 +13,10 @@ from datetime import UTC, date, datetime
 import pytest
 
 from tests.factories import make_job
+from tracker.comp_providers.base import CompContext
+from tracker.comp_providers.static import StaticCompProvider
+from tracker.schema import LevelBand
+from tracker.taxonomy.comp_families import REFERENCE_FAMILY
 from tracker.user_profile.offer import OfferTerms
 from tracker.user_profile.offer_compare import compare_offer, offer_figures
 
@@ -272,6 +276,27 @@ def test_an_estimate_for_a_level_that_is_a_guess_is_not_this_roles_level():
     estimated = _compare(job=_job(level_basis="none")).estimated
     assert estimated.status == "level_unplaced"
     assert estimated.base is None and estimated.total is None
+
+
+@pytest.mark.asyncio
+async def test_an_estimate_borrowed_from_another_family_keeps_its_ranges_and_places_nothing():
+    # The seed's own provenance for a role of no family: the reference family's figure.
+    seed = await StaticCompProvider().lookup(CompContext(
+        company="google", band=LevelBand.STAFF, family=None, location_group=None, country="US", title="any title",
+    ))
+    assert seed is not None
+    borrowed = {**ESTIMATE, "comp_provenance": seed.source}
+
+    recruiter = _compare(job=_job(family="people_recruiting"), estimate=borrowed).estimated
+    assert recruiter.status == "family_borrowed"
+    assert (recruiter.base.middle, recruiter.total.middle) == (210_000, 300_000)
+    assert recruiter.base.position is None and recruiter.total.position is None
+    assert recruiter.base.offer is None and recruiter.total.offer is None
+    # The family's own figure, and one that names no family, are compared.
+    engineer = _compare(job=_job(family=REFERENCE_FAMILY), estimate=borrowed).estimated
+    assert engineer.status == "compared" and engineer.base.position is not None
+    own = {**ESTIMATE, "comp_provenance": "Google L6 estimated median (people_recruiting)"}
+    assert _compare(job=_job(family="people_recruiting"), estimate=own).estimated.status == "compared"
 
 
 def test_an_offer_with_no_base_is_missing_the_figure_and_not_below_every_range():

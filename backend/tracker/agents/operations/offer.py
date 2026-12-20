@@ -565,7 +565,11 @@ class OfferNotesActivity:
         if not isinstance(result, OfferWorkbench):
             raise TypeError(f"an offer notes write answers OfferWorkbench, not {type(result).__name__}")
         role = result.role if isinstance(result.role, OfferedRole) else None
-        facts: dict[str, Any] = {} if role is None else {"title": role.title, "company": role.company}
+        # The opportunity is named whatever is shared, so removing the offer
+        # finds the rows that list its notes (`activity.forget`).
+        facts: dict[str, Any] = {"opportunity_id": result.opportunity_id}
+        if role is not None:
+            facts |= {"title": role.title, "company": role.company}
         at = f" for {role.title} at {role.company}" if role is not None else ""
         changes = (FieldChange("notes", before, result.notes),) if before != result.notes else ()
         return Changed(Said("offer.noted", f"Drafted the offer notes{at}", facts), changes)

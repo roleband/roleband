@@ -39,6 +39,7 @@ offers-starts = 入职日期
 offers-expires = 截止日期
 
 offers-bonus-value = { $amount }（{ $pct }%）
+offers-bonus-share = 基本工资的 { $pct }%
 
 offers-equity-missing = { $what ->
     [price] 需要以 { $currency } 计的每股价格
@@ -107,6 +108,7 @@ offers-stated-missing = { $figure ->
 offers-estimated-none = 这个职位还没有估算。
 
 offers-estimated-unplaced = 这个职位的职级是推测的，因此不与估算比较。
+offers-estimated-borrowed = 此估算来自其他职能的薪酬，因此不作比较。
 
 offers-estimated-currency = 估算以 { $currency } 计，而这份录用通知用的是 { $offer }，因此不作比较。
 

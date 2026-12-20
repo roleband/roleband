@@ -27,7 +27,13 @@ from collections.abc import Mapping
 from datetime import date
 from typing import Protocol
 
-from tracker.comp_providers.base import CompContext, CompEstimate, CompProvider, company_name
+from tracker.comp_providers.base import (
+    CompContext,
+    CompEstimate,
+    CompProvider,
+    company_name,
+    family_stamp,
+)
 from tracker.levels.pay import level_label
 from tracker.taxonomy.comp_families import REFERENCE_FAMILY
 
@@ -76,7 +82,7 @@ class ReferenceTableProvider(CompProvider):
                     currency=row.currency,
                     source=(
                         f"{company_name(ctx.company)} {label} estimated"
-                        f" {'median' if median else 'base'} ({family})"
+                        f" {'median' if median else 'base'} {family_stamp('', family)}"
                     ),
                     detail={
                         "provider": self.name,

@@ -970,6 +970,51 @@ it("where: without the place search the catalog's own places still answer", asyn
   expect(await screen.findByRole("option", { name: /^Sweden\b/ })).toBeVisible();
 });
 
+it("where: a city the search found stays while the next key is asked, and nothing is called missing before the answer", async () => {
+  load.mockResolvedValue(catalog(RETURNING));
+  const lisbon = { slug: "city_2267057", display: "Lisbon", kind: "city" as const, parent: "portugal", context: "Portugal", matched_by: null };
+  let answer: (found: { places: typeof lisbon[]; unions: never[] }) => void = () => undefined;
+  searchPlaces.mockImplementation(async (query: string) => {
+    if (query === "lisbo") return new Promise((resolve) => { answer = resolve; });
+    if (query === "zq") return new Promise(() => undefined);
+    return query.startsWith("lis") ? { places: [lisbon], unions: [] } : { places: [], unions: [] };
+  });
+  const user = userEvent.setup();
+  renderWalk();
+  await screen.findByRole("complementary", { name: "Your progress" });
+  await user.click(stripButton("Location"));
+  const field = screen.getByLabelText("Add another place");
+
+  await user.type(field, "lisb");
+  expect(await screen.findByRole("option", { name: /^Lisbon\b/ })).toBeVisible();
+  // The next key's answer is on its way: Lisbon still holds "lisbo" and stays.
+  await user.type(field, "o");
+  await waitFor(() => expect(searchPlaces).toHaveBeenLastCalledWith("lisbo", 30, expect.any(AbortSignal)));
+  expect(screen.getByRole("option", { name: /^Lisbon\b/ })).toBeVisible();
+  expect(screen.queryByText(/Nothing called/)).toBeNull();
+  answer({ places: [lisbon], unions: [] });
+  expect(await screen.findByRole("option", { name: /^Lisbon\b/ })).toBeVisible();
+
+  // A query no earlier answer holds says it is searching, not that nothing is called that.
+  await user.clear(field);
+  await user.type(field, "zq");
+  expect(await screen.findByText(msg("profile-where-step-searching"))).toBeVisible();
+  expect(screen.queryByText(/Nothing called/)).toBeNull();
+});
+
+it("where: a place search that fails says so above the catalog's own places", async () => {
+  load.mockResolvedValue(catalog(RETURNING));
+  searchPlaces.mockRejectedValue(new Error("offline"));
+  const user = userEvent.setup();
+  renderWalk();
+  await screen.findByRole("complementary", { name: "Your progress" });
+  await user.click(stripButton("Location"));
+
+  await user.type(screen.getByLabelText("Add another place"), "lisbon");
+  expect(await screen.findByRole("alert")).toHaveTextContent(msg("profile-where-step-search-failed"));
+  expect(screen.queryByText(/Nothing called/)).toBeNull();
+});
+
 it("where: without the place search every catalog match up to the search's own number is offered", async () => {
   const base = catalog(RETURNING);
   const towns = Array.from({ length: 20 }, (_, i) => ({

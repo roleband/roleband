@@ -213,8 +213,11 @@ def refused_entry(operation: str, code: str, category: str | None, *, group: str
     )
 
 
-async def forget(session: AsyncSession, operations: Collection[str]) -> int:
-    """Delete the Activity rows of `operations` and say how many went.
+async def forget(
+    session: AsyncSession, operations: Collection[str], *, opportunity_id: int | None = None,
+) -> int:
+    """Delete the Activity rows of `operations` and say how many went; with
+    `opportunity_id`, only the rows whose subject names that opportunity.
 
     A change's row lists the values it wrote, before and after, so the rows of
     the writes that saved something about the person hold it too. When the
@@ -225,9 +228,10 @@ async def forget(session: AsyncSession, operations: Collection[str]) -> int:
     """
     if not operations:
         return 0
-    removed = await session.execute(
-        delete(AgentActivity).where(AgentActivity.operation.in_(list(operations)))
-    )
+    stmt = delete(AgentActivity).where(AgentActivity.operation.in_(list(operations)))
+    if opportunity_id is not None:
+        stmt = stmt.where(AgentActivity.subject["opportunity_id"].as_integer() == opportunity_id)
+    removed = await session.execute(stmt)
     return cast(CursorResult[Any], removed).rowcount or 0
 
 

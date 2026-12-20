@@ -9,6 +9,7 @@ import { fmtMoney } from "../../money";
 import { number } from "../../copy/format";
 import {
   offersEquityMissing,
+  offersEstimatedBorrowed,
   offersEstimatedCurrency,
   offersEstimatedNone,
   offersEstimatedUnplaced,
@@ -82,6 +83,8 @@ export function estimatedWhy(estimated: Estimated, offer: KeptOffer): string | n
       return offersEstimatedNone();
     case "level_unplaced":
       return offersEstimatedUnplaced();
+    case "family_borrowed":
+      return offersEstimatedBorrowed();
     case "currency_differs":
       return offersEstimatedCurrency({ currency: estimated.currency ?? "", offer: offerCurrency });
     case "offer_figure_missing":

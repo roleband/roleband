@@ -16,7 +16,7 @@ from types import SimpleNamespace
 import pytest
 
 from tracker.analytics.comp_package import pay_level_index
-from tracker.comp_providers.base import CompContext
+from tracker.comp_providers.base import CompContext, stamped_family
 from tracker.comp_providers.static import StaticCompProvider
 from tracker.comp_providers.table import ReferenceTableProvider
 from tracker.config import get_settings
@@ -111,6 +111,28 @@ async def test_the_seed_names_its_family_and_borrowing_never_moves_the_figure():
     assert own.detail["family"] == design.detail["family"] == unknown.detail["family"] == REFERENCE_FAMILY
     assert (own.borrowed, design.borrowed, unknown.borrowed) == (False, True, True)
     assert {(e.low, e.median, e.high) for e in (own, design, unknown)} == {seed_range("google", SENIOR)}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("family", [REFERENCE_FAMILY, DESIGN, None])
+async def test_the_family_a_provenance_names_is_read_back_and_marks_a_borrowed_figure(family):
+    """A stored estimate keeps only the provenance, so the family it names is
+    the one record of borrowing an offer's comparison reads."""
+    stored = ReferenceTableProvider(pay_level_index([SimpleNamespace(
+        company_slug="google", family=REFERENCE_FAMILY, band=SENIOR.value, level_label="L5", base_amount=250_000,
+        tc_median=900_001, currency="USD", provider="example", as_of=None, country="US",
+    )]))
+    for provider in (stored, StaticCompProvider()):
+        answer = await provider.lookup(_ctx(family))
+        named = stamped_family(answer.source)
+        assert answer.borrowed == (named is not None and named != family)
+        # The seed answering its own family is the one answer that names none.
+        assert named == (None if provider is not stored and family == REFERENCE_FAMILY else REFERENCE_FAMILY)
+
+
+def test_a_provenance_naming_no_family_reads_as_none():
+    for provenance in (None, "", "measured", "Google L5 (built-in estimate)", "Google L5 (not_a_family)", "Google (L5"):
+        assert stamped_family(provenance) is None
 
 
 @pytest.mark.asyncio

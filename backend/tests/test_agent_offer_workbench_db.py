@@ -24,7 +24,7 @@ from tracker.agents.operations import offer as operation
 from tracker.agents.operations.offer import OFFER_NOTES_PATCH
 from tracker.agents.operations.workspace import ensure_workspace_id
 from tracker.api.agent_operations import IDEMPOTENCY_KEY_HEADER, PREFIX
-from tracker.db.models import AgentActivity, Pursuit, PursuitOffer
+from tracker.db.models import AgentActivity, CommandReceipt, Pursuit, PursuitOffer
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("no_escape")]
 
@@ -341,6 +341,36 @@ async def test_null_clears_the_notes_and_a_replay_writes_once(api_client, roles,
     status, again = await _notes(api_client, job, body)
     assert status == 200 and again["meta"]["replayed"] is True
     assert await _stored_notes(db_session, job) == (None, first["data"]["revision"])
+
+
+async def test_removing_an_offer_takes_its_notes_writes_receipts_and_activity_and_no_other(api_client, roles, db_session):
+    northwind, contoso = roles["northwind"], roles["contoso"]
+    for job, key in ((northwind, "notes-northwind"), (contoso, "notes-contoso")):
+        _, read = await _compare(api_client, job)
+        status, body = await _notes(api_client, job, {"if_revision": read["data"]["revision"], "notes": f"Ask {job} for more"},
+                                    key=key)
+        assert status == 200, body
+    revision = (await _dashboard(api_client, northwind))["revision"]
+
+    response = await api_client.delete(f"/api/jobs/{northwind}/pursuit/offer", params={"revision": revision})
+    assert response.status_code == 200, response.text
+
+    async with async_sessionmaker(db_session.bind, expire_on_commit=False)() as session:
+        kept = (await session.scalars(
+            select(CommandReceipt.result).where(CommandReceipt.operation == "offer.notes.patch")
+        )).all()
+        rows = (await session.scalars(
+            select(AgentActivity).where(AgentActivity.operation == "offer.notes.patch", AgentActivity.kind == "change")
+        )).all()
+    # The other role's offer keeps its record; the removed one keeps none.
+    assert [receipt["opportunity_id"] for receipt in kept] == [contoso]
+    assert [row.subject["opportunity_id"] for row in rows] == [contoso]
+    assert not any(f"Ask {northwind}" in str(row.changes) for row in rows)
+    # Its key no longer replays the removed notes: the write runs anew, on no offer.
+    status, again = await _notes(api_client, northwind, {"if_revision": revision, "notes": f"Ask {northwind} for more"},
+                                 key="notes-northwind")
+    assert status == 404, again
+    assert f"Ask {northwind}" not in str(again)
 
 
 async def test_a_note_postgres_cannot_store_is_invalid_input(api_client, roles, db_session):

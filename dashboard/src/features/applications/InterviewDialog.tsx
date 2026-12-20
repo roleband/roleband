@@ -184,8 +184,12 @@ export function InterviewDialog({ card, interview, moving = false, onCancel, onS
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const open = useRef(true);
-  useEffect(() => () => {
-    open.current = false;
+  useEffect(() => {
+    // Set again on mount: StrictMode runs the cleanup once before the form is used.
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
   }, []);
   const [deleting, setDeleting] = useState(false);
   const keepButton = useRef<HTMLButtonElement>(null);
@@ -213,6 +217,15 @@ export function InterviewDialog({ card, interview, moving = false, onCancel, onS
         time: clockLabel(clock),
       })
       : applicationsInterviewWhenDay({ date: timestamp(fromDayKey(day), { weekday: "short", month: "short", day: "numeric" }) });
+
+  // A form holding changes closes only by Cancel or Escape, never by a press
+  // outside; while its save is on its way nothing closes it, so a failure is
+  // said beside what was typed.
+  const [first] = useState(() => [label, day, clockText, format, link, outcome, notes].join("\u0000"));
+  const changed = [label, day, clockText, format, link, outcome, notes].join("\u0000") !== first;
+  const dismiss = () => {
+    if (!saving) onCancel();
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -288,7 +301,7 @@ export function InterviewDialog({ card, interview, moving = false, onCancel, onS
   };
 
   return (
-    <Dialog isOpen onClose={onCancel} label={title} width={560} className="app-overlay app-interview-dialog">
+    <Dialog isOpen onClose={dismiss} closeOnScrim={!changed && !saving} label={title} width={560} className="app-overlay app-interview-dialog">
       <form className="ledger-form app-interview-form" onSubmit={(event) => void submit(event)} noValidate>
         <header className="app-interview-head">
           <h3>{title}</h3>
@@ -439,7 +452,7 @@ export function InterviewDialog({ card, interview, moving = false, onCancel, onS
                 {applicationsInterviewDelete()}
               </Button>
             )}
-            <Button variant="ghost" onClick={onCancel}>{applicationsInterviewCancel()}</Button>
+            <Button variant="ghost" onClick={dismiss} disabled={saving}>{applicationsInterviewCancel()}</Button>
             <Button variant="primary" type="submit" aria-disabled={saving || undefined} aria-busy={saving || undefined}>
               {moving
                 ? applicationsInterviewSubmit({ stage: STAGE_LABEL.interviewing })

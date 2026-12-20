@@ -321,6 +321,48 @@ const MANY_PLACES = [
   "Switzerland", "Sydney", "Shanghai", "Santiago", "Sweden", "Norway",
 ].map((display) => ({ slug: display.toLowerCase().replace(/ /g, "_"), display, kind: "country" as const }));
 
+describe("TopPicksScopeRow: many places", () => {
+  /** Thirty-one countries, as the engine lists the places a change can name. */
+  const COUNTRIES = Array.from({ length: 31 }, (_, i) => ({ slug: `country_${i + 1}`, display: `Country ${i + 1}`, kind: "country" as const }));
+  const valuesOf = (group: HTMLElement) =>
+    within(within(group).getByText(msg("ai-top-picks-card-scope-places")).nextElementSibling as HTMLElement)
+      .getAllByRole("listitem").map((item) => item.textContent);
+  const chipsOf = (dialog: HTMLElement) =>
+    within(within(dialog).getByRole("group", { name: msg("ai-top-picks-card-scope-places") })).queryAllByRole("listitem");
+
+  it("reads every place as Anywhere, one chip whose removal clears them all", async () => {
+    const read = picksScopeFixture();
+    const every = read.places.map((place) => place.slug);
+    mocked.picksScope.mockResolvedValue({ ...read, scope: { ...read.scope, filters: { ...read.scope.filters, places: every } } });
+
+    expect(valuesOf(await row())).toEqual([msg("ai-top-picks-card-scope-places-any")]);
+
+    const { user, dialog } = await editor();
+    expect(chipsOf(dialog).map((chip) => chip.textContent)).toEqual([msg("ai-top-picks-card-scope-places-any")]);
+    await user.click(within(dialog).getByRole("button", {
+      name: msg("ai-top-picks-scope-place-remove", { place: msg("ai-top-picks-card-scope-places-any") }),
+    }));
+    expect(chipsOf(dialog)).toHaveLength(0);
+    expect(save(dialog)).toBeDisabled();
+    expect(dialog).toHaveTextContent(msg("ai-top-picks-scope-empty", { filter: "places" }));
+  });
+
+  it("names the first places of a long list and counts the rest, and the window shows them on request", async () => {
+    const read = picksScopeFixture();
+    const thirty = COUNTRIES.slice(0, 30).map((place) => place.slug);
+    mocked.picksScope.mockResolvedValue({ ...read, places: COUNTRIES, scope: { ...read.scope, filters: { ...read.scope.filters, places: thirty } } });
+
+    const values = valuesOf(await row());
+    expect(values).toHaveLength(13);
+    expect(values[values.length - 1]).toBe(msg("ai-top-picks-card-scope-more", { count: 18 }));
+
+    const { user, dialog } = await editor();
+    expect(chipsOf(dialog).filter((chip) => chip.classList.contains("intel-scope-place"))).toHaveLength(24);
+    await user.click(within(dialog).getByRole("button", { name: msg("ai-top-picks-scope-places-more", { count: 6 }) }));
+    expect(chipsOf(dialog).filter((chip) => chip.classList.contains("intel-scope-place"))).toHaveLength(30);
+  });
+});
+
 describe("TopPicksScopeRow: adding a place", () => {
   beforeEach(() => {
     const read = picksScopeFixture();

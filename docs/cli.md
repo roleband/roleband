@@ -1177,7 +1177,7 @@ roleband pursuits propose OPPORTUNITY_ID --kind VALUE --message-id MESSAGE_ID [o
 - `OPPORTUNITY_ID`: The opportunity the pursuit is about.
 - `--interview-id INTERVIEW_ID`: The round a round_date or a round_cancel is about, from the pursuit's rounds (pursuits.get).
 - `--kind VALUE` (required): round_add proposes a new round; round_date a new date for a round; round_cancel that a round is cancelled. One of `round_add`, `round_date`, `round_cancel`.
-- `--message-id MESSAGE_ID` (required): The mail's own id (its Message-ID header, or the mail app's id for it): the same message is one proposal.
+- `--message-id MESSAGE_ID` (required): The mail's own id (its Message-ID header, or the mail app's id for it): the same message is one proposal of each kind for each round.
 - `--reason REASON`: What the message says, in a sentence or two, for the person to decide on.
 - `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
 - `--idempotency-key KEY`: send under this key; a retry under it never writes twice (default: a new one).

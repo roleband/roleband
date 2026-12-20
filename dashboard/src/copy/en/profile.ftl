@@ -516,6 +516,10 @@ profile-setup-summary-later = You can change any answer later in Profile.
 profile-where-step-go-worldwide = Go worldwide
 # kind=sentence wording=as-is
 profile-where-step-nothing-called-try-a-city = Nothing called “{ $query }”. Try a city or a country.
+# kind=status note="The place search is asked and has not answered yet"
+profile-where-step-searching = Searching places…
+# kind=error next=none note="The place search could not be reached; the places listed under it are the ones known without it, and the next letter typed searches again"
+profile-where-step-search-failed = Couldn't search every place.
 # kind=button wording=as-is
 profile-where-step-include-all = Include all
 # kind=sentence wording=as-is

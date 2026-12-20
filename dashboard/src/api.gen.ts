@@ -10086,7 +10086,9 @@ export interface components {
         /**
          * EstimatedEvidence
          * @description The shown source's estimate for the role's level, company and place,
-         *     and the offer against its base and its total.
+         *     and the offer against its base and its total. An estimate read for
+         *     another job family than the role's (`family_borrowed`) keeps its ranges
+         *     and places the offer in neither.
          */
         EstimatedEvidence: {
             /** As Of */
@@ -10110,7 +10112,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "compared" | "no_role" | "no_estimate" | "level_unplaced" | "currency_differs" | "offer_figure_missing";
+            status: "compared" | "no_role" | "no_estimate" | "level_unplaced" | "family_borrowed" | "currency_differs" | "offer_figure_missing";
             total: components["schemas"]["Measure"] | null;
         };
         /**
@@ -23041,7 +23043,7 @@ export interface operations {
                     kind: "round_add" | "round_date" | "round_cancel";
                     /**
                      * Message Id
-                     * @description The mail's own id (its Message-ID header, or the mail app's id for it): the same message is one proposal.
+                     * @description The mail's own id (its Message-ID header, or the mail app's id for it): the same message is one proposal of each kind for each round.
                      */
                     message_id: string;
                     /**

@@ -61,6 +61,7 @@ from tracker.db.models import (
     AppSetting,
     CommandReceipt,
     Job,
+    JobCompEstimate,
     JobPlaceSet,
     JobPlaceSetMember,
     ScrapeRun,
@@ -69,6 +70,7 @@ from tracker.db.queries.jobs import board_count_stmt
 from tracker.enrich.enricher import annotate
 from tracker.enrich.inventory import inventory_row
 from tracker.picks import scope as picks_scope
+from tracker.plugins.reestimate import reestimate
 from tracker.schema import RawJob
 from tracker.scope.projection import recompute_saved_scope
 from tracker.scope.promotion import promote_locked
@@ -715,6 +717,56 @@ async def test_widening_picks_replays_fresh_inventory_after_the_dry_run(api_clie
     admitted = (await db_session.execute(select(Job.id, Job.in_scope).where(Job.req_id.in_(["inv0", "inv1"])))).all()
     assert len(admitted) == 2 and not any(in_scope for _, in_scope in admitted)
     assert {job_id for job_id, _ in admitted} <= await _trial(api_client)
+
+
+async def _held_posting(db_session, req_id: str) -> None:
+    """A fresh Seattle posting a scan read and the Board does not keep."""
+    run = ScrapeRun(status="running")
+    db_session.add(run)
+    await db_session.flush()
+    raw = RawJob(company="google", req_id=req_id, title="Director of Product, Photos",
+                 url=f"https://jobs.example.test/{req_id}", locations=["Seattle, WA"])
+    key = raw.dedupe_key()
+    await write_inventory(
+        db_session, run_id=run.id, company="google", binding_id=None, rows={key: inventory_row(raw, annotate(raw))},
+        seen_keys={key}, authoritative=False, now=datetime.now(UTC) - timedelta(hours=1), touch_hours=12,
+    )
+    await db_session.commit()
+    await reestimate(db_session)
+    assert (await reestimate(db_session)).current, "the estimate state is settled before the save"
+
+
+async def _estimated(db_session, req_id: str) -> tuple[int | None, int | None]:
+    """The admitted row's estimated base, on the job and in its source's row."""
+    async with async_sessionmaker(db_session.bind, expire_on_commit=False)() as session:
+        job = (await session.scalars(select(Job).where(Job.req_id == req_id))).one()
+        estimate = await session.get(JobCompEstimate, (job.id, "roleband"))
+        return job.comp_base_median, None if estimate is None else estimate.comp_base_median
+
+
+async def test_a_posting_a_picks_save_admits_is_estimated_in_that_save(api_client, db_session, roles):
+    await _set_up(api_client)
+    await _held_posting(db_session, "saved-in")
+
+    saved = ok_data(*await patch_scope(api_client, if_revision=1, add_places=["pacific_northwest"]))
+
+    assert saved["saved"]
+    base, stored = await _estimated(db_session, "saved-in")
+    assert base is not None and stored == base
+
+
+async def test_a_posting_a_run_admits_for_picks_is_estimated_in_that_run(api_client, db_session, roles):
+    await _set_up(api_client)
+    await _held_posting(db_session, "run-in")
+    factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
+    async with factory() as collecting:
+        await collecting.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": get_settings().advisory_lock_key})
+        assert ok_data(*await patch_scope(api_client, if_revision=1, add_places=["pacific_northwest"]))["saved"]
+        assert (await promote_locked(collecting, include_picks=True)).promoted == 1
+        await collecting.commit()
+
+    base, stored = await _estimated(db_session, "run-in")
+    assert base is not None and stored == base
 
 
 async def test_a_picks_save_during_collection_leaves_fresh_inventory_for_the_batch(api_client, db_session, roles):

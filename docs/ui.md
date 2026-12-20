@@ -1145,6 +1145,10 @@ Until then the others keep their own `width` and markup.
   actions, pinned, a destructive one apart at the start as `.is-leading`). On
   a short window the actions stay in reach. A form may stand between the frame
   and its parts.
+- **What was typed stays.** A window or a composer holding changes closes
+  only by Cancel or Escape, never by a press outside (`closeOnScrim` false
+  while it differs from how it opened); while its save is on its way nothing
+  closes it, so a failure is said beside what was typed.
 - **One question per window.** A second question is a second step in the same
   frame. A window on the standard opens at a fixed distance from the top of
   the screen, not in its middle, so a step that changes its height keeps its
