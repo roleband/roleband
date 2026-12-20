@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import importlib.util
+import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType
@@ -20,6 +21,7 @@ import pytest_asyncio
 from alembic.operations import Operations
 from alembic.runtime.migration import MigrationContext
 from sqlalchemy import func, select, text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tracker.agents import role_documents
 from tracker.agents.pursuits import PursuitUpdate, upsert_pursuit
@@ -478,3 +480,80 @@ async def test_the_downgrade_refuses_to_lose_a_letter_or_a_second_cv(api_client,
     await db_session.rollback()
     # Still at the new schema: the role's history reads as it did.
     assert _sent(await _documents(api_client, job)) == [[("cv", "CV.pdf")]]
+
+
+def _left(folder: Path, name: str, *, hours_old: float) -> Path:
+    """A file in the folder with no row, as a stop between a commit and its
+    delete leaves one, last written `hours_old` hours before `NOW`."""
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / name
+    path.write_bytes(CV_ONE)
+    written = (NOW - timedelta(hours=hours_old)).timestamp()
+    os.utime(path, (written, written))
+    return path
+
+
+async def test_the_sweep_takes_a_file_no_row_names_and_keeps_every_other(api_client, db_session, roles, folder):
+    for job in roles:
+        await _move(api_client, job, "researching")
+    draft = await _kept(api_client, roles[0], "cv", CV_ONE, "cv.pdf")
+    await _move(api_client, roles[0], "applied")
+    letter = await _kept(api_client, roles[1], "letter", LETTER_ONE, "letter.txt")
+    kept = set(await db_session.scalars(select(PursuitDocument.stored_name)))
+    assert len(kept) == 2, (draft, letter)
+    for name in kept:
+        written = (NOW - timedelta(days=30)).timestamp()
+        os.utime(folder / name, (written, written))
+    orphan = _left(folder, "0123456789abcdef-01234567.pdf", hours_old=2)
+    young = _left(folder, "fedcba9876543210-76543210.docx", hours_old=0.5)
+    foreign = _left(folder, "notes.pdf", hours_old=48)
+    other = _left(folder, "0123456789abcdef-01234567.pdf.bak", hours_old=48)
+    (folder / "aaaaaaaaaaaaaaaa-bbbbbbbb.txt").mkdir()
+
+    removed = await role_documents.sweep_unnamed(db_session, now=NOW)
+
+    assert removed == 1
+    assert not orphan.exists()
+    assert young.exists(), "a file younger than the grace may still be waiting for its row"
+    assert foreign.exists() and other.exists(), "a name the engine does not make is not the sweep's"
+    assert (folder / "aaaaaaaaaaaaaaaa-bbbbbbbb.txt").is_dir()
+    assert all((folder / name).exists() for name in kept), "a sent copy and a draft keep their files"
+    assert set(await db_session.scalars(select(PursuitDocument.stored_name))) == kept
+    assert await _bytes(api_client, roles[1], letter["id"]) == LETTER_ONE
+
+
+async def test_the_sweep_reads_a_missing_or_empty_folder_as_nothing_to_do(db_session, folder):
+    assert await role_documents.sweep_unnamed(db_session, now=NOW) == 0
+    folder.mkdir(parents=True)
+    assert await role_documents.sweep_unnamed(db_session, now=NOW) == 0
+
+
+async def test_a_discard_cut_off_before_its_delete_leaves_a_file_the_next_start_removes(
+    api_client, db_session, roles, folder, monkeypatch,
+):
+    from tracker.api import app as composition
+
+    for job in roles:
+        await _move(api_client, job, "researching")
+    draft = await _kept(api_client, roles[0], "cv", CV_ONE, "cv.pdf")
+    stored = await db_session.scalar(select(PursuitDocument.stored_name).where(PursuitDocument.id == draft["id"]))
+    monkeypatch.setattr(role_documents, "unlink_once_committed", lambda _session, _path: None)
+    response = await api_client.delete(f"/api/jobs/{roles[0]}/pursuit/documents/{draft['id']}")
+    assert response.status_code in (200, 204), response.text
+    left = folder / stored
+    assert left.exists(), "the stop this test stands for came between the commit and the delete"
+    written = (datetime.now(UTC) - timedelta(hours=2)).timestamp()
+    os.utime(left, (written, written))
+    kept = await _kept(api_client, roles[1], "cv", CV_TWO, "cv.pdf")
+    standing = await db_session.scalar(select(PursuitDocument.stored_name).where(PursuitDocument.id == kept["id"]))
+    os.utime(folder / standing, (written, written))
+
+    factory = async_sessionmaker(db_session.bind, expire_on_commit=False, class_=AsyncSession)
+    monkeypatch.setattr(composition, "get_session_factory", lambda: factory)
+    monkeypatch.setattr(composition, "enable_shared_pacing", lambda _folder: None)
+    monkeypatch.setattr(composition, "PACKAGED", False)
+    monkeypatch.delenv(composition.PORT_SESSION_ENV, raising=False)
+    monkeypatch.setattr(composition.get_settings(), "search_semantic_enabled", False)
+    async with composition._engine_lifespan(composition.app):
+        assert not left.exists()
+        assert (folder / standing).exists()

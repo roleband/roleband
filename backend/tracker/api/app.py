@@ -17,10 +17,12 @@ from the module that defines it, and patch it where it is looked up —
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
+from datetime import UTC, datetime
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -28,6 +30,7 @@ from fastapi.openapi.utils import get_openapi
 from pydantic.json_schema import models_json_schema
 
 from tracker import __version__
+from tracker.agents import role_documents
 from tracker.agents.operations.workspace import ensure_workspace_id
 from tracker.api.boundary import LoopbackBoundary
 from tracker.api.errors import ErrorDetail
@@ -69,10 +72,13 @@ from tracker.profiles.seed import ensure_company_profiles
 from tracker.semantic.embed import warm_model
 from tracker.usage_stats import tally as usage_tally
 
+logger = logging.getLogger(__name__)
+
 
 @asynccontextmanager
 async def _engine_lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Seed built-in company rows + profiles and warm the embedding model at startup."""
+    """Seed built-in company rows + profiles, clear stored document files no row
+    names, and warm the embedding model at startup."""
     # The API reads posting pages when someone opens a posting and
     # previews recipes: provider-facing requests on the hosts the scheduler
     # and the directory pass pace. Sharing their slots keeps the per-host delay
@@ -96,6 +102,11 @@ async def _engine_lifespan(app: FastAPI) -> AsyncIterator[None]:
         # migrations gets it here, before any agent route can be asked for it.
         await ensure_workspace_id(session)
         await session.commit()
+        # Before any request: a document write still waiting for its row can
+        # only be another engine's, and the sweep's grace leaves it alone.
+        swept = await role_documents.sweep_unnamed(session, now=datetime.now(UTC))
+        if swept:
+            logger.info("removed %d stored document files no row names", swept)
     settings = get_settings()
     warm = None
     if settings.search_semantic_enabled and settings.search_warm_model_on_startup:

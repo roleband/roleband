@@ -1989,7 +1989,10 @@ folder's `role-documents` directory. A row with no `submission_id` is the
 role's draft of its kind, at most one each; the person's dashboard adds one
 (`POST /api/jobs/{job_id}/pursuit/documents`), puts another in its place
 (`replaces`, the old file deleted once the new row commits), reads and
-discards it (`.../documents/{id}`). Each row names the reading of the
+discards it (`.../documents/{id}`, the file deleted once the discard commits).
+A file no row names, which a stop between such a commit and its delete leaves,
+is removed when the engine starts if it is over an hour old
+(`role_documents.sweep_unnamed`); only names the engine makes are read. Each row names the reading of the
 person's background that stood when it was kept (`background_version`, null
 when none did), and keeps it when sent. An assistant reads the drafts, the
 sends and that evidence (`pursuits.documents`) and a file's bytes in parts

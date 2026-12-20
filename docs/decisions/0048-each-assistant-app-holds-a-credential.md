@@ -37,8 +37,10 @@ under host sandboxes that may not let a command write the host's own folder.
   active credential, a new one is pending until the person allows it on the
   app's card in Settings › AI, and allowing it retires the old one. A request
   with a pending credential is refused as `credential_pending`. So an
-  assistant that was cut off cannot connect itself again, and a caller that
-  names an app cannot take over that app while the app has a credential.
+  assistant that was cut off cannot connect itself again through its own
+  calls, and a caller that names an app cannot take over that app while the
+  app has a credential. Under loopback trust a local process can still call
+  the allow route itself (see Consequences).
 - **The credential, not the header, names the app.** A request with an active
   credential acts as that app: its narrowing (0033), and the app as the
   principal on receipts, activity rows and changes feed positions, so a

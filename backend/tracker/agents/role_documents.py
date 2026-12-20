@@ -10,13 +10,14 @@ Each file is stored beside the database in the data folder's
 `role-documents` directory under a name the engine makes, and the engine
 never parses it. A new file is written before its row commits, and a write
 that rolls back removes it. A draft replaced by another keeps its file until
-the replacement commits. Discarding a draft deletes the file before its row,
-so a draft is never left on disk by a discard that then failed: such a row
-names a file that is gone, and discarding again clears it.
+the replacement commits, and a discarded draft's file goes once the discard
+commits, so a failure keeps the row and the file it finds. A stop between that
+commit and the delete, or a delete that fails, leaves a file no row names;
+`sweep_unnamed`, run when the engine starts, removes it.
 
-The person's own dashboard reads the files back (docs/decisions/0033); no
-agent operation reads or writes them. Nothing here commits: the caller owns
-the transaction.
+The person's own dashboard reads the files back (docs/decisions/0033), and an
+assistant reads them (docs/decisions/0053); no agent operation writes one.
+Nothing here commits: the caller owns the transaction.
 """
 
 from __future__ import annotations
@@ -24,9 +25,12 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import logging
+import re
 import secrets
+import stat
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
@@ -49,7 +53,18 @@ from tracker.picks.lock import lock_picks
 from tracker.platform.paths import DATA_DIR
 from tracker.platform.stored_files import unlink_once_committed, unlink_unless_committed, write_new
 
+logger = logging.getLogger(__name__)
+
 CV = "cv"
+#: Every name `keep_draft` gives a file: sixteen hex digits of its digest, eight
+#: random ones and a document suffix. A file of any other name in the folder was
+#: not made by the engine, and the sweep never touches it.
+_STORED_NAME = re.compile(
+    r"[0-9a-f]{16}-[0-9a-f]{8}(?:" + "|".join(re.escape(suffix) for suffix in DOCUMENT_TYPES) + ")"
+)
+#: A file is written before the row that names it commits, so a younger one may
+#: still be waiting for its row.
+SWEEP_GRACE = timedelta(hours=1)
 #: The longest base64 text that can hold a file of `MAX_DOCUMENT_BYTES`.
 MAX_DOCUMENT_BASE64 = 4 * -(-MAX_DOCUMENT_BYTES // 3)
 
@@ -98,6 +113,41 @@ class DraftHeld(Exception):
 
 def role_documents_dir() -> Path:
     return DATA_DIR / "role-documents"
+
+
+async def sweep_unnamed(session: AsyncSession, *, now: datetime, directory: Path | None = None) -> int:
+    """Delete each file in the folder that no document row names and that is
+    older than `SWEEP_GRACE`, and return how many went. Only regular files with
+    a name the engine makes are read. Writes nothing to the database."""
+    folder = directory or role_documents_dir()
+    try:
+        found = [entry for entry in folder.iterdir() if _STORED_NAME.fullmatch(entry.name)]
+    except FileNotFoundError:
+        return 0
+    if not found:
+        return 0
+    named = set(
+        await session.scalars(
+            select(PursuitDocument.stored_name).where(PursuitDocument.stored_name.in_([f.name for f in found]))
+        )
+    )
+    cutoff = (now - SWEEP_GRACE).timestamp()
+    removed = 0
+    for entry in found:
+        if entry.name in named:
+            continue
+        try:
+            status = entry.lstat()
+            if not stat.S_ISREG(status.st_mode) or status.st_mtime > cutoff:
+                continue
+            entry.unlink()
+        except FileNotFoundError:
+            continue
+        except OSError as error:
+            logger.warning("could not remove %s: %s", entry.name, error)
+            continue
+        removed += 1
+    return removed
 
 
 async def _pursuit_of(session: AsyncSession, job_id: int) -> Pursuit:
