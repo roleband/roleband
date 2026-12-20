@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import importlib.util
 import os
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType
@@ -561,11 +562,16 @@ async def test_a_row_whose_file_is_held_reads_its_bytes_back(api_client, db_sess
     assert (folder / stored).exists() and not (hold / stored).exists()
 
 
-async def test_the_sweep_reads_a_missing_empty_or_unreadable_folder_as_nothing_to_do(db_session, folder):
+async def test_the_sweep_reads_a_missing_or_empty_folder_as_nothing_to_do(db_session, folder):
     nothing = role_documents.Swept(0, 0, 0)
     assert await role_documents.sweep_unnamed(db_session, now=NOW) == nothing
     folder.mkdir(parents=True)
     assert await role_documents.sweep_unnamed(db_session, now=NOW) == nothing
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a mode change cannot deny listing a folder on Windows")
+async def test_a_folder_that_cannot_be_listed_is_left_and_the_sweep_does_nothing(db_session, folder):
+    nothing = role_documents.Swept(0, 0, 0)
     orphan = _left(folder, "0123456789abcdef-01234567.pdf", hours_old=2)
     folder.chmod(0)
     try:
