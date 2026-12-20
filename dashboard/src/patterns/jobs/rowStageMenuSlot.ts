@@ -11,8 +11,9 @@ export interface RowStageMenuProps {
   anchor: HTMLElement;
   onClose: () => void;
   paint: (jobId: number, patch: RowPaint) => void;
-  /** Reads the list again: a write that failed leaves the row as the server holds it. */
-  reread: () => void;
+  /** Reads the list again after a write for this role failed: the row then
+   *  shows what the server holds, and drops what was painted for it. */
+  reread: (jobId: number) => void;
 }
 
 /** The pipeline's stage menu, as a lit star on a list row opens it. The app

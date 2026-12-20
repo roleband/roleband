@@ -13,7 +13,7 @@ export function useRowStageMenu({ find, paint, reread }: {
   /** The row as the list draws it now, painted changes included. */
   find: (jobId: number) => Job | undefined;
   paint: RowStageMenuProps["paint"];
-  reread: () => void;
+  reread: RowStageMenuProps["reread"];
 }): {
   open: (job: Job, star: HTMLElement | null) => boolean;
   /** The role whose menu is open. */

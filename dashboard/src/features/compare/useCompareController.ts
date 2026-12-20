@@ -45,18 +45,33 @@ export function useCompareController() {
 
   // A save confirmed anywhere reaches the columns. A role opened from a
   // column is a cover over this screen, which stays mounted under it, so a
-  // star set there must show here without reopening the comparison. Patched,
-  // not re-read: the comparison is one detail read per role, and the
-  // confirmed write is the fact. Its own Save lands here too, already
-  // painted, and changes nothing.
+  // star set there must show here without reopening the comparison. The star
+  // is patched at once, as the confirmed write is the fact; the stage it
+  // names is read again for that one role, since a move announces only that
+  // the role is saved. The read brings the stage alone: the star stays the
+  // announced one. Its own Save lands here too, already painted.
   const { mutate: patchComparison } = comparison;
+  const columnIds = useRef(new Set<number>());
+  columnIds.current = new Set((comparison.data ?? []).map((j) => j.id));
   useEffect(() => {
-    if (!lastSaved) return;
+    if (!lastSaved || !columnIds.current.has(lastSaved.jobId)) return;
+    const { jobId, saved } = lastSaved;
     patchComparison((prev) =>
-      prev?.some((j) => j.id === lastSaved.jobId && j.is_favorite !== lastSaved.saved)
-        ? prev.map((j) => (j.id === lastSaved.jobId ? { ...j, is_favorite: lastSaved.saved } : j))
+      prev?.some((j) => j.id === jobId && j.is_favorite !== saved)
+        ? prev.map((j) => (j.id === jobId ? { ...j, is_favorite: saved } : j))
         : prev,
     );
+    let live = true;
+    api.job(jobId).then(
+      (fresh) => {
+        if (!live) return;
+        patchComparison((prev) =>
+          prev?.map((j) => (j.id === jobId ? { ...j, pipeline_stage: fresh.pipeline_stage } : j)) ?? prev,
+        );
+      },
+      () => undefined,
+    );
+    return () => { live = false; };
   }, [lastSaved, patchComparison]);
 
   const removeOne = useCallback(

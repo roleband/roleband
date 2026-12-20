@@ -240,6 +240,26 @@ it("opens a saved role's stage menu from its column's star, past Considering too
   expect(screen.getAllByRole("button", { name: msg("jobs-save") }), "both columns are unsaved now").toHaveLength(2);
 });
 
+it("names the stage a role was moved to in the cover over the comparison, on its column's star", async () => {
+  compareIds = new Set([1, 2]);
+  let jobs = [
+    { ...job(1, "Staff PM, API"), is_favorite: true, pipeline_stage: "applied" as const },
+    job(2, "Principal PM, Platform"),
+  ];
+  vi.mocked(api.job).mockImplementation((id: number) => Promise.resolve(jobs.find((j) => j.id === id)!));
+  const screenUnder = () => <WithRowStageMenu><MemoryRouter><CompareScreen /></MemoryRouter></WithRowStageMenu>;
+  const { rerender } = render(screenUnder());
+  expect(await screen.findByRole("button", { name: msg("applications-stage-star", { stage: "Applied" }) })).toBeInTheDocument();
+
+  // The cover moved the role on; the save announcement names only the role.
+  jobs = jobs.map((j) => (j.id === 1 ? { ...j, pipeline_stage: "interviewing" as const } : j));
+  const lastSaved = { jobId: 1, saved: true };
+  vi.mocked(useJobWorkspace).mockImplementation(() => ({ compareIds, compareHydrated: true, lastSaved }) as never);
+  rerender(screenUnder());
+
+  expect(await screen.findByRole("button", { name: msg("applications-stage-star", { stage: "Interviewing" }) })).toBeInTheDocument();
+});
+
 it("declines to mark or filter when the postings share nothing: every passage would be highlighted", async () => {
   compareIds = new Set([1, 2]);
   vi.mocked(api.job).mockImplementation((id: number) => Promise.resolve(job(id, `Role ${id}`, `Only in ${id}.`)));

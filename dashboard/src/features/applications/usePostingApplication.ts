@@ -193,14 +193,18 @@ export function usePostingApplication(
   const remove = useCallback(() => {
     if (jobId == null) return;
     const left = stage;
+    const starred = card?.starred ?? false;
     // Out of the pipeline a role is at Considering with no star, so the
-    // posting paints both; Undo puts back the star and the stage it left.
-    const place = (on: boolean) => {
+    // posting paints both. A failed removal puts back the star the role had,
+    // which a role past Considering may not; Undo puts back a star always.
+    const place = (on: boolean, star = on) => {
       if (openJob.current !== jobId) return;
       paintPosting(on ? left : "saved");
-      showSaved(on);
+      showSaved(star);
     };
-    saveRole({ jobId, was: true, next: false, show: place, send: () => api.setFavorite(jobId, false) })
+    saveRole({
+      jobId, was: true, next: false, show: (on) => place(on, on && starred), send: () => api.setFavorite(jobId, false),
+    })
       .then(({ outcome }) => {
         if (outcome !== "saved") return;
         toast({
@@ -216,7 +220,7 @@ export function usePostingApplication(
         });
       })
       .catch(() => toast({ key: "job", tone: "error", text: applicationsRemoveFailed({ title }) }));
-  }, [jobId, paintPosting, saveRole, showSaved, stage, toast, title]);
+  }, [card?.starred, jobId, paintPosting, saveRole, showSaved, stage, toast, title]);
 
   const history = useMemo(
     () => ({ stages_reached: loaded?.stages_reached ?? [], interviews: loaded?.interviews ?? [] }),

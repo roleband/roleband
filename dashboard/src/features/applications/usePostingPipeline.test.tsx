@@ -138,6 +138,7 @@ function Posting({ initial, other, asked = null }: { initial: Job; other?: Job; 
       </nav>
       <p data-testid="tab">{pipeline.tab ?? "no tabs"}</p>
       <p data-testid="notes">{job?.pursuit?.notes ?? ""}</p>
+      <p data-testid="starred">{job?.is_favorite ? "starred" : "not starred"}</p>
       <main aria-label="Main column">{pipeline.tab === "workspace" ? pipeline.workspace : "The posting"}</main>
       <aside aria-label="Side column" ref={setColumn}>{pipeline.section}</aside>
       <p>{pipeline.applied ? "View posting" : "View & apply"}</p>
@@ -474,6 +475,19 @@ describe("a posting on the board", () => {
     await userEvent.click(await screen.findByRole("button", { name: msg("applications-move-undo") }));
     await waitFor(() => expect(api.setFavorite).toHaveBeenLastCalledWith(101, true, { restore: true }));
     expect(await within(bar()).findByRole("button", { name: stageNamed("Applied") })).toBeInTheDocument();
+  });
+
+  it("puts back the star a role past Considering had when Remove fails, and none it did not", async () => {
+    vi.mocked(api.setFavorite).mockRejectedValue(new Error("engine away"));
+    const card = applicationCardFixture({ pursuit_id: 10, stage: "applied", stage_since: daysAgo(5), starred: false });
+    detail = applicationDetailFixture({ application: card });
+    renderPosting(posting({ is_favorite: false, pursuit: pursuit("applied") }));
+    await userEvent.click(await within(bar()).findByRole("button", { name: stageNamed("Applied") }));
+    await userEvent.click(within(await menuOf()).getByRole("button", { name: msg("applications-menu-remove") }));
+
+    expect(await screen.findByText(msg("applications-remove-failed", { title: card.title }))).toBeInTheDocument();
+    expect(await within(bar()).findByRole("button", { name: stageNamed("Applied") }), "back at its stage").toBeInTheDocument();
+    expect(screen.getByTestId("starred")).toHaveTextContent("not starred");
   });
 
   it("says how and when an ended application ended, with nothing waiting", async () => {

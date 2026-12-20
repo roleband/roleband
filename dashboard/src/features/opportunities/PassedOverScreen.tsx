@@ -75,7 +75,7 @@ async function load(signal: AbortSignal): Promise<PassedOverData> {
 export function PassedOverScreen() {
   const data = useAsyncResource(load, []);
   const { refresh } = data;
-  const reread = useCallback(() => void refresh({ preserveData: true }), [refresh]);
+  const reread = useCallback(() => refresh({ preserveData: true }), [refresh]);
   return (
     <main className="main passed-over job-margin-page" data-design-system="app">
       <PageHeader title={picksPassedHeading()} offScreen />
@@ -86,7 +86,7 @@ export function PassedOverScreen() {
   );
 }
 
-function PassedOverPage({ data, reread }: { data: PassedOverData; reread: () => void }) {
+function PassedOverPage({ data, reread }: { data: PassedOverData; reread: () => Promise<void> }) {
   const { passed, rows } = data;
   const [allNear, setAllNear] = useState(false);
   const { toast } = useToast();
@@ -103,7 +103,18 @@ function PassedOverPage({ data, reread }: { data: PassedOverData; reread: () => 
     const job = rows.get(jobId);
     return job && shown(job);
   }, [rows, shown]);
-  const stageMenu = useRowStageMenu({ find: findRow, paint: paintRow, reread });
+  // A failed write reads the page again, and the role's paint gives way to it
+  // once the answer lands; another role's paint stays.
+  const rereadRow = useCallback(
+    (jobId: number) => void reread().then(() => setPainted((prev) => {
+      if (!prev.has(jobId)) return prev;
+      const next = new Map(prev);
+      next.delete(jobId);
+      return next;
+    })),
+    [reread],
+  );
+  const stageMenu = useRowStageMenu({ find: findRow, paint: paintRow, reread: rereadRow });
   const openStageMenu = stageMenu.open;
 
   // A confirmed save refreshes the header counts and tells every reader of

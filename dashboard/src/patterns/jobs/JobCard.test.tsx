@@ -355,9 +355,10 @@ describe("JobCard", () => {
 
     await user.click(star);
     expect(onToggleFav).toHaveBeenLastCalledWith(star);
+    onToggleFav.mockClear();
     screen.getByRole("article").focus();
     await user.keyboard("s");
-    expect(onToggleFav).toHaveBeenLastCalledWith(star);
+    expect(onToggleFav, "the shortcut opens the menu from the same star").toHaveBeenCalledExactlyOnceWith(star);
     rerender(<WithRowStageMenu>{card(true)}</WithRowStageMenu>);
     expect(star).toHaveAttribute("aria-expanded", "true");
   });

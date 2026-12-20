@@ -24,7 +24,8 @@ export default function RowStageMenu({ job, anchor, onClose, paint, reread }: Ro
   // The row's stage is the one the list paints; a row read from the role's
   // detail (Compare) also carries a pursuit, which no move here repaints.
   const row = useMemo(() => ({ ...job, pursuit: undefined }), [job]);
-  const { card, move, remove } = usePostingApplication(row, { showSaved, paintPosting, rereadPosting: reread });
+  const rereadPosting = useCallback(() => reread(jobId), [reread, jobId]);
+  const { card, move, remove } = usePostingApplication(row, { showSaved, paintPosting, rereadPosting });
   const [asking, setAsking] = useState(false);
   if (!card) return null;
 

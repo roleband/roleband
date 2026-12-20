@@ -386,7 +386,8 @@ export function useBoardController({
   listNow.current = list;
   const findRow = useCallback(
     (jobId: number) => {
-      const shown = listNow.current;
+      // A stale row answers nothing asked of the new list, so its menu closes.
+      const shown = staleNow.current ? null : listNow.current;
       return shown ? [...shown.items, ...(shown.related_items ?? [])].find((job) => job.id === jobId) : undefined;
     },
     [],

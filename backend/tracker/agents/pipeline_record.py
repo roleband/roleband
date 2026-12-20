@@ -131,7 +131,7 @@ async def records(session: AsyncSession) -> list[Record]:
         await session.execute(
             select(
                 PursuitEvent.pursuit_id, PursuitEvent.to_stage, PursuitEvent.created_at, PursuitEvent.actor,
-                PursuitEvent.event_type,
+                PursuitEvent.event_type, PursuitEvent.detail,
             )
             .join(Pursuit, Pursuit.id == PursuitEvent.pursuit_id)
             .outerjoin(Favorite, Favorite.job_id == Pursuit.job_id)
@@ -143,8 +143,15 @@ async def records(session: AsyncSession) -> list[Record]:
         )
     ).all()
     moves: dict[int, list[tuple[str, datetime, Actor | None, str | None]]] = {}
-    for pursuit_id, to_stage, at, actor, kind in events:
+    # A removal keeps the date of the star it took away: a role saved again
+    # wears a new star, and its first stay still starts at the first one.
+    first_starred: dict[int, datetime] = {}
+    for pursuit_id, to_stage, at, actor, kind, detail in events:
         moves.setdefault(pursuit_id, []).append((to_stage, at, actor, kind))
+        kept = (detail or {}).get("starred_at") if kind == PURSUIT_REMOVED else None
+        if isinstance(kept, str):
+            starred = datetime.fromisoformat(kept)
+            first_starred[pursuit_id] = min(starred, first_starred.get(pursuit_id, starred))
 
     found: list[Record] = []
     for job_id, company, title, starred_at, pursuit_id, stage, created_at in rows:
@@ -153,7 +160,10 @@ async def records(session: AsyncSession) -> list[Record]:
         if pursuit_id is not None and not theirs and stage != "saved":
             # A pursuit with no event naming its stage: recorded at its creation.
             theirs = [(stage, created_at, "user", None)]
-        joined = min(t for t in (starred_at, created_at, *(at for _, at, _, _ in theirs[:1])) if t is not None)
+        kept_star = first_starred.get(pursuit_id) if pursuit_id is not None else None
+        joined = min(
+            t for t in (starred_at, kept_star, created_at, *(at for _, at, _, _ in theirs[:1])) if t is not None
+        )
         entries: list[tuple[str, datetime, Actor | None, str | None]] = [("saved", joined, None, None), *theirs]
         away: datetime | None = None
         for to, at, actor, kind in entries:
@@ -166,7 +176,10 @@ async def records(session: AsyncSession) -> list[Record]:
             if away is not None:
                 last = record.stays[-1]
                 record.stays[-1] = Stay(last.stage, last.start, away, last.actor, last.from_stage)
-                record.stays.append(Stay(to, at, None, None if kind == PURSUIT_RETURNED else actor, None))
+                # A person's return is a save, which names no one; an
+                # assistant's write that brings the role back is the assistant's.
+                back_by = None if kind == PURSUIT_RETURNED and actor != "agent" else actor
+                record.stays.append(Stay(to, at, None, back_by, None))
                 away = None
                 continue
             if record.stays and record.stays[-1].stage == to:

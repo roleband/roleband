@@ -275,6 +275,33 @@ async def test_a_role_out_of_the_pipeline_leaves_the_funnel_and_returns_with_the
     ]
 
 
+async def test_a_role_saved_again_keeps_the_day_it_was_first_starred(api_client, db_session):
+    job_id = await _history(api_client, db_session, "a", [("applied", NOW - 20 * DAY)], starred_at=NOW - 22 * DAY)
+    assert (await api_client.delete(f"/api/jobs/{job_id}/favorite")).status_code == 200
+    await _dated_latest(db_session, job_id, "removed", NOW - 15 * DAY)
+    assert (await api_client.put(f"/api/jobs/{job_id}/favorite")).status_code == 200
+    await _dated_latest(db_session, job_id, "returned", NOW - 2 * DAY)
+
+    record = next(r for r in await pipeline_record.records(db_session) if r.job_id == job_id)
+
+    # Considering ran from the first star to the move, not from the move.
+    assert [(stay.stage, stay.start) for stay in record.stays[:2]] == [
+        ("saved", NOW - 22 * DAY), ("applied", NOW - 20 * DAY),
+    ]
+
+
+async def test_an_assistant_that_brings_a_removed_role_back_is_named_in_the_week(api_client, db_session):
+    job_id = await _history(api_client, db_session, "a", [("applied", NOW - 20 * DAY)], starred_at=NOW - 21 * DAY)
+    assert (await api_client.delete(f"/api/jobs/{job_id}/favorite")).status_code == 200
+    await _dated_latest(db_session, job_id, "removed", NOW - 15 * DAY)
+    await store.upsert_pursuit(db_session, job_id, store.PursuitUpdate(priority=2), actor="agent")
+    await db_session.commit()
+
+    week = await _week(api_client, NOW - 6 * DAY, NOW + DAY)
+
+    assert [(m["job_id"], m["to_stage"], m["actor"]) for m in week["moved"]] == [(job_id, "saved", "agent")]
+
+
 async def test_a_removal_undone_leaves_the_record_as_it_was(api_client, db_session):
     job_id = await _history(
         api_client, db_session, "a", [("applied", NOW - 10 * DAY), ("interviewing", NOW - 4 * DAY)],

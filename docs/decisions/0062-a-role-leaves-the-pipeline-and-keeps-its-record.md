@@ -26,8 +26,9 @@ same role again weeks later, and expect to find what they had.
   and the return.
 - **Undo puts it back where it was** (`PUT .../favorite?restore=true`): the
   stage it left, Considering included, and its star with the date it was
-  first given (the removal keeps it), with a `restored` event. With nothing
-  removed, `restore` is a plain save.
+  first given (the removal keeps it in the role's history), with a
+  `restored` event. A role starred with no pipeline record has no history to
+  keep the date in, so its Undo is a plain save, dated anew.
 - **Time away is not a stay.** The record (decision
   [0054](0054-an-application-is-counted-by-its-record.md)) leaves a removed
   role out of the funnel and the week while it is away. A return starts a new

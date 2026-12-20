@@ -602,6 +602,29 @@ describe("Board reads", () => {
     await waitFor(() => expect(favorite).toHaveBeenCalledWith(jobFixture.id, !jobFixture.is_favorite));
   });
 
+  it("closes an open stage menu while a filter edit reads, and leaves it closed when the row comes back", async () => {
+    const saved = { ...jobFixture, id: 101, is_favorite: true, pipeline_stage: "applied" as const };
+    const first = { ...direct, items: [saved] };
+    vi.mocked(api.jobs).mockResolvedValue(first);
+    const { result } = renderHook((props) => useBoardController(props), {
+      initialProps: lens,
+      wrapper: ({ children }: { children: ReactNode }) => <WithRowStageMenu>{children}</WithRowStageMenu>,
+    });
+    await waitFor(() => expect(result.current.list).toEqual(first));
+    act(() => result.current.toggleFav(saved, document.createElement("button")));
+    expect(result.current.stageMenu.openFor).toBe(saved.id);
+
+    const answer = deferred<typeof first>();
+    vi.mocked(api.jobs).mockReturnValue(answer.promise);
+    act(() => result.current.updateFilters({ workplace_type: ["remote"] }));
+    expect(result.current.listStale).toBe(true);
+    await waitFor(() => expect(result.current.stageMenu.openFor, "the drawn row answers nothing now").toBeNull());
+    expect(result.current.stageMenu.menu).toBeNull();
+
+    await act(async () => answer.resolve(first));
+    expect(result.current.stageMenu.openFor).toBeNull();
+  });
+
   it("an open related section stays drawn while the edit that closes it reads", async () => {
     app.search = "Staff Product Manager, API";
     const { result } = renderHook((props) => useBoardController(props), { initialProps: lens });
