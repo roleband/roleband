@@ -660,7 +660,9 @@ def pytest_stall_report(item) -> list[str]:  # noqa: ARG001 - hook signature
         return ["no scratch database to read"]
     import psycopg2
 
-    dsn = base.set(drivername="postgresql", database=_DB_NAME).render_as_string(hide_password=False)
+    # The URL is spelled for asyncpg, which names libpq's `sslmode` option `ssl` (`embedded_db`).
+    query = {("sslmode" if key == "ssl" else key): value for key, value in base.query.items()}
+    dsn = base.set(drivername="postgresql", database=_DB_NAME, query=query).render_as_string(hide_password=False)
     with psycopg2.connect(dsn, connect_timeout=5, options="-c statement_timeout=5000") as conn, conn.cursor() as cur:
         cur.execute(_SESSIONS)
         rows = cur.fetchall()
