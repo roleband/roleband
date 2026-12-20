@@ -175,6 +175,9 @@ const CHARTER: Record<string, FactClass> = {
   // server may send and with which parameters, a contract no render can show.
   // The samples half of the same file renders every key and compares text.
   "api/notificationText.test.ts": "token-vocabulary",
+  // The filter memory keys against the server's accepted list: two
+  // vocabularies agreeing, which every faked server in the suite hides.
+  "routing/pipelineViews.test.ts": "token-vocabulary",
   // The edge list is an OWNERSHIP fact: which module may import which tier.
   // Nothing renders here — the claim is about the dependency graph, and the
   // scan exists to prune a row that has stopped describing a real import.

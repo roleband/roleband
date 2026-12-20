@@ -3,9 +3,13 @@ choice, so a cleared browser or another browser shows the same screens."""
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 
 from tracker.settings_store import (
+    FILTER_KEYS,
     MAX_DISMISSED,
     VIEW_CHOICE_PREFIX,
     get_view_choices,
@@ -158,3 +162,23 @@ async def test_the_top_picks_screen_keeps_filters_of_its_own_apart_from_the_rada
         refused = await api_client.put(f"{URL}/{unknown}", json={"value": {}})
         assert refused.status_code == 422 and refused.json()["detail"]["code"] == "invalid-input"
     assert set(await saved(api_client)) == {"filters.board", "filters.top-picks", "filters.top-picks:open"}
+
+
+FILTER_MEMORY_KEYS = Path(__file__).parent / "fixtures" / "filter_memory_keys.json"
+
+
+def test_the_filter_memory_the_dashboard_saves_under_is_the_list_this_server_accepts():
+    """The dashboard's half of this contract (`pipelineViews.test.ts`) checks
+    every key it saves under is in the shared list; this half keeps the list
+    equal to what the server accepts, so a screen added on one side only fails
+    a test instead of losing its filters to a 422."""
+    assert sorted(FILTER_KEYS) == json.loads(FILTER_MEMORY_KEYS.read_text())
+
+
+@pytest.mark.asyncio
+async def test_this_weeks_filters_are_kept_and_read_back_as_the_other_pipeline_views_are(api_client):
+    week = {"only": "applied", "q": "stripe"}
+    response = await api_client.put(f"{URL}/filters.pipeline-week:params", json={"value": week})
+
+    assert response.status_code == 200, response.text
+    assert (await saved(api_client))["filters.pipeline-week:params"] == week

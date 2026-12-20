@@ -2010,7 +2010,11 @@ How the person arranges the screens (the Workspace's blocks per stage, the
 Pipeline's columns, crossings dismissed, folded sections, the Insights view,
 each screen's filters) is kept in `app_settings`, one row per view choice, not
 in the browser ([0027](decisions/0027-view-choices-in-local-database.md));
-`backend/tests/test_view_choices.py` holds it.
+`backend/tests/test_view_choices.py` holds it. A screen's filters are saved
+only under a key the server lists (`FILTER_KEYS`); the list is shared with the
+dashboard in `backend/tests/fixtures/filter_memory_keys.json`, so a screen that
+remembers its filters adds its key there and on the server in one change
+(`dashboard/src/routing/pipelineViews.test.ts` holds the dashboard's half).
 Insights' funnel (`GET /api/applications/funnel`) and the Pipeline's weekly
 review (`GET /api/applications/week`) count from one record per application,
 built in `tracker/agents/pipeline_record.py` from its `pursuit_events` stage

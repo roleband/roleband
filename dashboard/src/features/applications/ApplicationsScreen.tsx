@@ -3,6 +3,7 @@ import { Navigate, useLocation, useNavigate, useParams } from "react-router-dom"
 import { STAGE_LABEL, type StageSlug } from "../../copy/vocabulary";
 import { PageHeader } from "../../patterns/PageHeader";
 import {
+  PIPELINE_FILTERED_VIEWS,
   PIPELINE_VIEW_PARAMS,
   pipelineViewScope,
 } from "../../routing/pipelineViews";
@@ -37,8 +38,6 @@ const TAB_LABEL: Record<PipelineTab, () => string> = {
   "up-next": shellTabPipelineUpNext,
   week: shellTabPipelineWeek,
 };
-/** The views with filters of their own, which come back on arrival. */
-const FILTERED: ReadonlySet<PipelineTab> = new Set(["list", "board", "up-next", "week"]);
 const isApplication = (slug: string | undefined): slug is string => slug != null && /^\d+$/.test(slug);
 
 /** The application pipeline. A role opens as its posting, so an address
@@ -94,7 +93,7 @@ function PipelineView() {
     // its tools. The List keeps Radar's ledger margin for its compare beacon
     // inside its own frame (ListView).
     <main className="main app-main" data-design-system="app" data-view={tab}>
-      {FILTERED.has(tab) && <ViewMemory key={tab} slug={tab} />}
+      {PIPELINE_FILTERED_VIEWS.has(tab) && <ViewMemory key={tab} slug={tab} />}
       <PageHeader title={shellNavPipeline()} offScreen />
       <div className="app-toolbar app-pipeline-toolbar" data-selection="chrome" ref={setRow}>
         <TabBar

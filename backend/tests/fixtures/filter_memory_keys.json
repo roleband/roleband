@@ -1,0 +1,14 @@
+[
+  "board",
+  "board:open",
+  "companies",
+  "companies:open",
+  "notifications:open",
+  "notifications:params",
+  "pipeline-board:params",
+  "pipeline-list:params",
+  "pipeline-up-next:params",
+  "pipeline-week:params",
+  "top-picks",
+  "top-picks:open"
+]

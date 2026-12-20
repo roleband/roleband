@@ -1135,7 +1135,7 @@ SIDE_BAR_GROUPS = ("top", "foot")
 #: screen whose filters are its query string was left at (`:params`).
 FILTER_KEYS = (
     "board", "board:open", "companies", "companies:open", "notifications:open", "notifications:params",
-    "pipeline-list:params", "pipeline-board:params", "pipeline-up-next:params",
+    "pipeline-list:params", "pipeline-board:params", "pipeline-up-next:params", "pipeline-week:params",
     "top-picks", "top-picks:open",
 )
 #: Whether a role is given a Tailor your CV step when it first reaches
