@@ -275,3 +275,24 @@ async def test_a_comment_that_began_before_a_move_lists_above_it(db_session):
         ("event", "updated"),
         ("event", "created"),
     ]
+
+
+async def test_a_notes_session_takes_the_time_of_its_latest_save_by_id(db_session):
+    """History lists a notes writing session once, at its last save: the save
+    with the highest id, even when its stamp runs behind an earlier one's."""
+    job = await _a_job(db_session)
+    await upsert_pursuit(db_session, job.id, PursuitUpdate(stage="saved"), actor="user")
+    await db_session.commit()
+    for text in ("one", "two", "three"):
+        await upsert_pursuit(db_session, job.id, PursuitUpdate(notes=text), actor="user")
+        await db_session.commit()
+    _, first, middle, last = await _events(db_session)
+    assert (middle.detail.get("session"), last.detail.get("session")) == (first.id, first.id)
+    await _stamp(db_session, middle.id, NOW + timedelta(minutes=10))
+    await _stamp(db_session, last.id, NOW + timedelta(minutes=5))
+
+    history = await applications.activity(db_session, job.id)
+
+    assert history is not None
+    (entry,) = [i for i in history if i["kind"] == "event" and i["id"] == first.id]
+    assert entry["created_at"] == NOW + timedelta(minutes=5)

@@ -2056,7 +2056,7 @@ the funnel's time in stage. The History list, which also holds comments, sorts b
 time and breaks a tie by `id`; a comment is stamped at its insert too, so it
 lists above the events written before it, the pursuit's creation its first
 comment brings included. `backend/tests/test_pursuit_event_order_db.py` holds
-these rules.
+these rules ([0063](decisions/0063-a-roles-history-reads-in-commit-order.md)).
 The company reads (`companies.list`, `companies.get`, `companies.facts.list`,
 `companies.prices.get`, `agents/operations/companies.py`) and the posting
 relations (`opportunities.similar`, `opportunities.duplicates`,

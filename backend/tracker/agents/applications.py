@@ -397,11 +397,13 @@ async def activity(
         return []
 
     # A notes writing session is one entry, its first event, at the time of
-    # its last save.
+    # its last save by id, the save `notes_versions` ends the session with.
     later = aliased(PursuitEvent)
     session_end = (
-        select(func.max(later.created_at))
+        select(later.created_at)
         .where(later.pursuit_id == pursuit_id, later.detail["session"].as_integer() == PursuitEvent.id)
+        .order_by(later.id.desc())
+        .limit(1)
         .scalar_subquery()
     )
     events = select(
