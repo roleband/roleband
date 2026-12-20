@@ -1653,8 +1653,13 @@ class PursuitEvent(Base):
     # Where the change came from: `app` for the dashboard and the agent. A
     # synced calendar or mailbox will write its own value here.
     source: Mapped[str] = mapped_column(String(16), server_default="app")
+    # The moment of the insert, not of the transaction's start (`now()`): every
+    # writer inserts under the role's lock, so the stamps follow the commits and
+    # the events of one write keep their write order, unless the system clock
+    # moves backwards. `id`, assigned at the same insert, is the order a role's
+    # events read in.
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), index=True
+        DateTime(timezone=True), server_default=func.clock_timestamp(), index=True
     )
     change_xact: Mapped[int | None] = _change_xact_column()
     change_cluster: Mapped[int | None] = _change_cluster_column()
@@ -1674,8 +1679,11 @@ class PursuitComment(Base):
     actor: Mapped[str] = mapped_column(String(16))  # user | agent
     body: Mapped[str] = mapped_column(Text)
     source: Mapped[str] = mapped_column(String(16), server_default="app")
+    # Stamped at the insert, as `PursuitEvent.created_at` is: History lists
+    # comments and events by time, so a comment follows the events written
+    # before it, the pursuit's creation its first comment brings included.
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), index=True
+        DateTime(timezone=True), server_default=func.clock_timestamp(), index=True
     )
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 

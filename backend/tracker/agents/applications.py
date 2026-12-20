@@ -158,7 +158,7 @@ async def board(session: AsyncSession, *, now: datetime, job_id: int | None = No
         select(PursuitEvent.pursuit_id, PursuitEvent.created_at)
         .where(stage_changes())
         .ext(distinct_on(PursuitEvent.pursuit_id))
-        .order_by(PursuitEvent.pursuit_id, PursuitEvent.created_at.desc(), PursuitEvent.id.desc())
+        .order_by(PursuitEvent.pursuit_id, PursuitEvent.id.desc())
         .subquery()
     )
     # The stage an ending was reached from is the last one still moving: a
@@ -172,7 +172,7 @@ async def board(session: AsyncSession, *, now: datetime, job_id: int | None = No
             PursuitEvent.event_type.not_in(sorted(PIPELINE_LEAVES)),
         )
         .ext(distinct_on(PursuitEvent.pursuit_id))
-        .order_by(PursuitEvent.pursuit_id, PursuitEvent.created_at.desc(), PursuitEvent.id.desc())
+        .order_by(PursuitEvent.pursuit_id, PursuitEvent.id.desc())
         .subquery()
     )
     comments = (
@@ -296,11 +296,12 @@ async def application(session: AsyncSession, job_id: int, *, now: datetime) -> d
         )
         interviews = [public_interview(i) for i in rows.all()]
         # The latest time the application entered each stage: a stage it left
-        # and came back to shows its return.
+        # and came back to shows its return, the latest by event id.
         entered = await session.execute(
-            select(PursuitEvent.to_stage, func.max(PursuitEvent.created_at))
+            select(PursuitEvent.to_stage, PursuitEvent.created_at)
             .where(PursuitEvent.pursuit_id == card["pursuit_id"], stage_changes())
-            .group_by(PursuitEvent.to_stage)
+            .ext(distinct_on(PursuitEvent.to_stage))
+            .order_by(PursuitEvent.to_stage, PursuitEvent.id.desc())
         )
         reached = [{"stage": stage, "at": at} for stage, at in entered.all()]
     starred_at = await session.scalar(select(Favorite.created_at).where(Favorite.job_id == job_id))
@@ -348,7 +349,7 @@ async def notes_versions(session: AsyncSession, job_id: int) -> list[dict] | Non
         await session.execute(
             select(PursuitEvent.id, PursuitEvent.actor, PursuitEvent.created_at, PursuitEvent.detail)
             .where(PursuitEvent.pursuit_id == pursuit.id, PursuitEvent.detail["changed"].contains(["notes"]))
-            .order_by(PursuitEvent.created_at, PursuitEvent.id)
+            .order_by(PursuitEvent.id)
         )
     ).all()
     sessions: list[dict] = []
@@ -396,11 +397,13 @@ async def activity(
         return []
 
     # A notes writing session is one entry, its first event, at the time of
-    # its last save.
+    # its last save by id, the save `notes_versions` ends the session with.
     later = aliased(PursuitEvent)
     session_end = (
-        select(func.max(later.created_at))
+        select(later.created_at)
         .where(later.pursuit_id == pursuit_id, later.detail["session"].as_integer() == PursuitEvent.id)
+        .order_by(later.id.desc())
+        .limit(1)
         .scalar_subquery()
     )
     events = select(
