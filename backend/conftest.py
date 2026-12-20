@@ -7,11 +7,15 @@
 
 from __future__ import annotations
 
+import asyncio
+import faulthandler
 import hashlib
 import json
 import math
 import os
 import sys
+import threading
+import time
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -148,9 +152,140 @@ def pytest_addoption(parser) -> None:
         help="with --shard, place the test files PATH times (JSON, seconds per file) for shards of equal time; "
         "a file it does not name keeps its path hash",
     )
+    parser.addoption(
+        "--stall-seconds",
+        type=float,
+        default=0.0,
+        metavar="SECONDS",
+        help="a test still running after SECONDS prints its name, every thread, what each asyncio task awaits "
+        "and the database's sessions, and runs on (0, the default: never)",
+    )
+    parser.addoption(
+        "--hang-seconds",
+        type=float,
+        default=0.0,
+        metavar="SECONDS",
+        help="a test still running after SECONDS prints the same and ends its process, so the run fails "
+        "naming it instead of waiting for ever (0, the default: never)",
+    )
+
+
+class _StallHooks:
+    @pytest.hookspec
+    def pytest_stall_report(self, item) -> list[str]:  # type: ignore[empty-body]
+        """Lines a stalled `item`'s report adds; called from the watchdog's thread."""
+
+
+def pytest_addhooks(pluginmanager) -> None:
+    pluginmanager.add_hookspecs(_StallHooks)
+
+
+def _awaited_chain(task: asyncio.Task) -> list[str]:
+    """Where `task` waits: its repr, which names the future it waits for, then each coroutine it
+    awaits, outermost first.
+
+    `Task.get_stack` stops at the outermost frame of a suspended coroutine, which names the test and
+    never the call it waits in.
+    """
+    lines = [repr(task)]
+    awaited: object = task.get_coro()
+    while awaited is not None:
+        frame = getattr(awaited, "cr_frame", None) or getattr(awaited, "gi_frame", None)
+        if frame is not None:
+            lines.append(f'  File "{frame.f_code.co_filename}", line {frame.f_lineno}, in {frame.f_code.co_name}')
+        following = getattr(awaited, "cr_await", None) or getattr(awaited, "gi_yieldfrom", None)
+        if following is None and frame is None:
+            lines.append(f"  awaiting {type(awaited).__name__}")
+        awaited = following
+    return lines
+
+
+def _main_loop() -> asyncio.AbstractEventLoop | None:
+    """The event loop the main thread is running, found on its stack: the loop is thread-local."""
+    frame = sys._current_frames().get(threading.main_thread().ident or -1)
+    while frame is not None:
+        candidate = frame.f_locals.get("self")
+        if isinstance(candidate, asyncio.AbstractEventLoop):
+            return candidate
+        frame = frame.f_back
+    return None
+
+
+class HangWatchdog:
+    """Reports a test that runs past `stall` seconds, and ends the process of one past `hang`.
+
+    A thread waiting on a socket or a future shows only the event loop's poll in a thread dump:
+    the report adds the test's name and the coroutine chain each task awaits. Ending the process
+    is the only way out of a wait that never returns; under xdist it fails the test as crashed,
+    by name, and `--max-worker-restart=0` then ends the run.
+    """
+
+    def __init__(self, config, stall: float, hang: float) -> None:
+        self.config = config
+        self.stall = stall
+        self.hang = hang
+        # The terminal pytest started with: by the time a test runs, its own fd 2 is captured.
+        self.fd = os.dup(sys.__stderr__.fileno())
+        self.lock = threading.Lock()
+
+    @pytest.hookimpl(wrapper=True)
+    def pytest_runtest_protocol(self, item, nextitem):  # noqa: ARG002 - pytest hook signature
+        started = time.monotonic()
+        timers = [
+            threading.Timer(after, self.report, (item, started, final))
+            for after, final in ((self.stall, False), (self.hang, True))
+            if after > 0
+        ]
+        for timer in timers:
+            timer.daemon = True
+            timer.start()
+        try:
+            return (yield)
+        finally:
+            for timer in timers:
+                timer.cancel()
+
+    def report(self, item, started: float, final: bool) -> None:
+        with self.lock:
+            try:
+                self.describe(item, time.monotonic() - started, final)
+            finally:
+                if final:
+                    os._exit(1)
+
+    def describe(self, item, elapsed: float, final: bool) -> None:
+        verdict = "; ending this process" if final else ""
+        self.write(f"\n+++ {item.nodeid} has run for {elapsed:.0f}s{verdict} +++\n")
+        faulthandler.dump_traceback(self.fd, all_threads=True)
+        lines: list[str] = []
+        loop = _main_loop()
+        if loop is not None:
+            try:
+                tasks = list(asyncio.all_tasks(loop))
+            except RuntimeError as error:
+                lines.append(f"asyncio tasks unreadable: {error}")
+            else:
+                lines.append(f"{len(tasks)} asyncio task(s) on the main thread's loop:")
+                for task in tasks:
+                    lines.extend(_awaited_chain(task))
+        try:
+            for extra in self.config.hook.pytest_stall_report(item=item):
+                lines.extend(extra or [])
+        except Exception as error:  # noqa: BLE001 - a report must never stop the watchdog
+            lines.append(f"stall report failed: {error!r}")
+        self.write("\n".join(lines) + "\n+++\n")
+
+    def write(self, text: str) -> None:
+        os.write(self.fd, text.encode("utf-8", "replace"))
 
 
 def pytest_configure(config) -> None:
+    stall, hang = config.getoption("--stall-seconds"), config.getoption("--hang-seconds")
+    if stall < 0 or hang < 0:
+        raise pytest.UsageError("--stall-seconds and --hang-seconds take a count of seconds, 0 for never")
+    # Under xdist each worker loads its own; the controller runs no test, so its own never arms.
+    if stall or hang:
+        config.pluginmanager.register(HangWatchdog(config, stall, hang), "roleband-hang-watchdog")
     if config.getoption("--shard"):
         _parse_shard(config.getoption("--shard"))
     if config.getoption("--shard-weights"):

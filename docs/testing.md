@@ -354,8 +354,12 @@ Windows app's engine runs too), `--windows-lane suite --shard INDEX/TOTAL` runs 
 file into shards of about equal time by the seconds each file took on Windows
 (`backend/tests/windows-suite-weights.json`; a file it does not name keeps the path hash
 the Linux suite's shards use), and `--backend-workers` sets the pytest worker count
-(default four). A test still running after two minutes prints every thread's stack into
-`pytest.log` and runs on, so a stalled wait names where it waits. To refresh the weights,
+(default four). A test still running after two minutes prints its name, every thread's stack,
+the coroutines each asyncio task awaits and what each session on its scratch database waits for
+into `pytest.log`, and runs on (`--stall-seconds`, from `backend/conftest.py`). One still running
+after five minutes prints the same and its worker ends (`--hang-seconds`); the lane does not
+replace a worker that ends (`--max-worker-restart=0`), so the run stops at once and fails with
+that test reported as crashed, instead of waiting for the job's limit. To refresh the weights,
 download the `windows-test-results-suite-*` artifacts of one or more green `windows` runs
 that have every current test file, one directory per run, and run
 `.venv/bin/python -m scripts.windows_suite_weights <dir>...` from `backend/`; it takes each
