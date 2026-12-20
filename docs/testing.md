@@ -357,7 +357,8 @@ the Linux suite's shards use), and `--backend-workers` sets the pytest worker co
 (default four). A test still running after two minutes prints its name, every thread's stack,
 the coroutines each asyncio task awaits and what each session on its scratch database waits for
 into `pytest.log`, and runs on (`--stall-seconds`, from `backend/conftest.py`). One still running
-after five minutes prints the same and its worker ends (`--hang-seconds`); the lane does not
+after five minutes prints every thread's stack and its worker ends (`--hang-seconds`, through
+faulthandler's own watchdog, so a call that holds the GIL cannot stop it); the lane does not
 replace a worker that ends (`--max-worker-restart=0`), so the run stops at once and fails with
 that test reported as crashed, instead of waiting for the job's limit. To refresh the weights,
 download the `windows-test-results-suite-*` artifacts of one or more green `windows` runs

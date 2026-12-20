@@ -165,7 +165,7 @@ def pytest_addoption(parser) -> None:
         type=float,
         default=0.0,
         metavar="SECONDS",
-        help="a test still running after SECONDS prints the same and ends its process, so the run fails "
+        help="a test still running after SECONDS prints every thread and ends its process, so the run fails "
         "naming it instead of waiting for ever (0, the default: never)",
     )
 
@@ -211,6 +211,22 @@ def _main_loop() -> asyncio.AbstractEventLoop | None:
     return None
 
 
+def _stderr_fileno() -> int:
+    """The descriptor of the terminal pytest reports to, as pytest's own faulthandler finds it.
+
+    `sys.stderr` first: an xdist worker on Windows points descriptor 2 at NUL and keeps the
+    real stderr on a descriptor of its own (execnet's `init_popen_io`).
+    """
+    try:
+        fileno = sys.stderr.fileno()
+        if fileno != -1:
+            return fileno
+    except (AttributeError, ValueError):
+        pass
+    assert sys.__stderr__ is not None
+    return sys.__stderr__.fileno()
+
+
 class HangWatchdog:
     """Reports a test that runs past `stall` seconds, and ends the process of one past `hang`.
 
@@ -218,45 +234,51 @@ class HangWatchdog:
     the report adds the test's name and the coroutine chain each task awaits. Ending the process
     is the only way out of a wait that never returns; under xdist it fails the test as crashed,
     by name, and `--max-worker-restart=0` then ends the run.
+
+    The hang limit is faulthandler's own watchdog, a native thread that needs neither the GIL
+    nor the report: a C call that holds the GIL for ever stops every Python thread, the report's
+    included. The report's timer reports only while its own test is still the one running.
     """
 
     def __init__(self, config, stall: float, hang: float) -> None:
         self.config = config
         self.stall = stall
         self.hang = hang
-        # The terminal pytest started with: by the time a test runs, its own fd 2 is captured.
-        self.fd = os.dup(sys.__stderr__.fileno())
+        # Duplicated now: by the time a test runs, the descriptor it came from is captured.
+        self.fd = os.dup(_stderr_fileno())
         self.lock = threading.Lock()
+        self.running: object = None
 
     @pytest.hookimpl(wrapper=True)
     def pytest_runtest_protocol(self, item, nextitem):  # noqa: ARG002 - pytest hook signature
         started = time.monotonic()
-        timers = [
-            threading.Timer(after, self.report, (item, started, final))
-            for after, final in ((self.stall, False), (self.hang, True))
-            if after > 0
-        ]
-        for timer in timers:
+        with self.lock:
+            self.running = item
+        timer = None
+        if self.stall > 0:
+            timer = threading.Timer(self.stall, self.report, (item, started))
             timer.daemon = True
             timer.start()
+        if self.hang > 0:
+            faulthandler.dump_traceback_later(self.hang, exit=True, file=self.fd)
         try:
             return (yield)
         finally:
-            for timer in timers:
+            if self.hang > 0:
+                faulthandler.cancel_dump_traceback_later()
+            if timer is not None:
                 timer.cancel()
+            with self.lock:
+                self.running = None
 
-    def report(self, item, started: float, final: bool) -> None:
+    def report(self, item, started: float) -> None:
         with self.lock:
-            try:
-                self.describe(item, time.monotonic() - started, final)
-            finally:
-                if final:
-                    os._exit(1)
-
-    def describe(self, item, elapsed: float, final: bool) -> None:
-        verdict = "; ending this process" if final else ""
-        self.write(f"\n+++ {item.nodeid} has run for {elapsed:.0f}s{verdict} +++\n")
-        faulthandler.dump_traceback(self.fd, all_threads=True)
+            if self.running is not item:
+                return
+            elapsed = time.monotonic() - started
+            ending = f"; its process ends at {self.hang:g}s" if self.hang > 0 else ""
+            self.write(f"\n+++ {item.nodeid} has run for {elapsed:.0f}s{ending} +++\n")
+            faulthandler.dump_traceback(self.fd, all_threads=True)
         lines: list[str] = []
         loop = _main_loop()
         if loop is not None:
@@ -281,7 +303,7 @@ class HangWatchdog:
 
 def pytest_configure(config) -> None:
     stall, hang = config.getoption("--stall-seconds"), config.getoption("--hang-seconds")
-    if stall < 0 or hang < 0:
+    if not all(math.isfinite(value) and value >= 0 for value in (stall, hang)):
         raise pytest.UsageError("--stall-seconds and --hang-seconds take a count of seconds, 0 for never")
     # Under xdist each worker loads its own; the controller runs no test, so its own never arms.
     if stall or hang:
