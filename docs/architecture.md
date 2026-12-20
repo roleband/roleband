@@ -2026,7 +2026,7 @@ one does ([0054](decisions/0054-an-application-is-counted-by-its-record.md));
 A role leaves the pipeline at any stage with nothing deleted: its star goes and
 its pursuit returns to Considering, so the board's rule (`shown_on_board`)
 leaves it out of every pipeline read; saving it again brings it back at
-Considering, and the removal's Undo at the stage it left
+Considering, and the removal's Undo restores the stage it left and its star
 ([0062](decisions/0062-a-role-leaves-the-pipeline-and-keeps-its-record.md)).
 The company reads (`companies.list`, `companies.get`, `companies.facts.list`,
 `companies.prices.get`, `agents/operations/companies.py`) and the posting

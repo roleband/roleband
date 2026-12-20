@@ -758,7 +758,10 @@ Every on, selected or current look is one of two, each from one token set.
 - Paint keys on the element's own state: `aria-pressed`, `aria-selected`,
   `aria-checked`, `aria-current`, `:checked`, or a parent's
   `:has(> input:checked)`. Decoration inside an `aria-hidden` group uses
-  `data-chosen`. Never a class such as `.on`, `.is-on`, `.active`,
+  `data-chosen`, and so does a button that opens a menu where it would
+  toggle (a list row's saved star, which opens the stage menu): it carries
+  no `aria-pressed`, says its state in its name, and keeps the chosen paint
+  through `data-chosen` (`ui/Button.css`). Never a class such as `.on`, `.is-on`, `.active`,
   `.selected` or `.is-current`, in CSS or in a conditional `className`.
 - Use `aria-pressed` for a mode, `aria-current` for the current one of a set
   of one-shot actions (an answer already given, asked again), and

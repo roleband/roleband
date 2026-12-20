@@ -378,6 +378,7 @@ async def test_a_step_on_a_role_out_of_the_pipeline_falls_due_for_no_one_until_t
         now = (await writer.execute(text("SELECT clock_timestamp()"))).scalar_one()
         await upsert_pursuit(writer, job, PursuitUpdate(stage="applied", next_action="Chase",
                                                         next_action_due=now), actor="user")
+        _, sample = await add_step(writer, job, StepWrite(text="Send the work sample", due=now), actor="user")
         await remove_from_pipeline(writer, job)
         await writer.commit()
 
@@ -389,7 +390,10 @@ async def test_a_step_on_a_role_out_of_the_pipeline_falls_due_for_no_one_until_t
         await writer.commit()
 
     events, since = await _drain(api_client, since=since, kinds=["pursuit_due"])
-    assert [(e["kind"], e["opportunity_id"]) for e in events] == [("pursuit_due", job)]
+    # The next action is the first step: both steps fall due once the role is back.
+    assert [(e["kind"], e["opportunity_id"]) for e in events] == [("pursuit_due", job), ("pursuit_due", job)]
+    assert all(e["sequence"].startswith("step_due:") for e in events)
+    assert any(e["sequence"].startswith(f"step_due:{sample.id}:") for e in events)
     assert (await _drain(api_client, since=since, kinds=["pursuit_due"]))[0] == []
 
 

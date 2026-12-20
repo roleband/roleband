@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useContext, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type { Job } from "../../api";
 import { RowStageMenuSlot, type RowStageMenuProps } from "./rowStageMenuSlot";
 
@@ -32,10 +32,16 @@ export function useRowStageMenu({ find, paint, reread }: {
   );
   const close = useCallback(() => setAt(null), []);
   const job = at ? find(at.jobId) : undefined;
+  // A row the list stops drawing closes its menu, so the menu does not come
+  // back open when a filter brings the row back.
+  const gone = at != null && job == null;
+  useEffect(() => {
+    if (gone) setAt(null);
+  }, [gone]);
   const menu = Menu != null && at != null && job != null && (
     <Suspense fallback={null}>
       <Menu job={job} anchor={at.anchor} onClose={close} paint={paint} reread={reread} />
     </Suspense>
   );
-  return { open, openFor: at?.jobId ?? null, menu: menu || null };
+  return { open, openFor: gone ? null : (at?.jobId ?? null), menu: menu || null };
 }

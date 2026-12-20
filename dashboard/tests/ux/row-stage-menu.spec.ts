@@ -49,7 +49,7 @@ test("a saved role's star opens its stage menu on the row, and Remove takes it o
   const menu = page.getByRole("dialog", { name: msg("applications-stage-menu-label", { title: TITLE }) });
   await expect(menu).toBeVisible();
   await expect(star).toHaveAttribute("aria-expanded", "true");
-  await expect(menu.getByRole("button", { name: /Withdrawn/ })).toBeVisible();
+  await expect(menu.getByRole("button", { name: msg("taxonomy-stage-withdrawn"), exact: true })).toBeVisible();
   expect(writes, "opening the menu writes nothing").toEqual([]);
 
   await menu.getByRole("button", { name: msg("applications-menu-remove") }).click();

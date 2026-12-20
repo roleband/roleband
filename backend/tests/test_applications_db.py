@@ -261,6 +261,34 @@ async def test_a_pursuit_write_on_a_removed_role_brings_it_back_first(api_client
     ]
 
 
+async def test_an_assistant_write_that_brings_a_removed_role_back_is_the_assistants(api_client, db_session):
+    job = await _job(db_session)
+    await _move(api_client, job.id, "applied")
+    await api_client.delete(f"/api/jobs/{job.id}/favorite")
+
+    await store.upsert_pursuit(db_session, job.id, store.PursuitUpdate(priority=2), actor="agent")
+    await db_session.commit()
+
+    pursuit_id = await db_session.scalar(select(Pursuit.id).where(Pursuit.job_id == job.id))
+    back = await db_session.scalar(
+        select(PursuitEvent).where(PursuitEvent.pursuit_id == pursuit_id, PursuitEvent.event_type == "returned")
+    )
+    assert back is not None and back.actor == "agent"
+
+
+async def test_undo_at_considering_writes_a_restore_not_a_return(api_client, db_session):
+    job = await _job(db_session)
+    await api_client.put(f"/api/jobs/{job.id}/favorite")
+    await api_client.put(f"/api/jobs/{job.id}/pursuit", json={"notes": "Read the posting"})
+    await api_client.delete(f"/api/jobs/{job.id}/favorite")
+
+    assert (await api_client.put(f"/api/jobs/{job.id}/favorite", params={"restore": "true"})).status_code == 200
+
+    assert (await _events(db_session, job.id))[-2:] == [("removed", "saved", "saved"), ("restored", "saved", "saved")]
+    card = (await _board(api_client))[job.id]
+    assert card["stage"] == "saved" and card["starred"] is True
+
+
 async def test_removing_a_role_already_out_of_the_pipeline_changes_nothing(api_client, db_session):
     job = await _job(db_session)
     await _move(api_client, job.id, "applied")

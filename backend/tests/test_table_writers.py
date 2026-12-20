@@ -35,10 +35,9 @@ from tracker.db.ownership import LIFECYCLES, TABLE_OWNERS
 #: ops — delegate every write to a store and so are correctly absent; they commit a unit of work they did not
 #: compose.
 #:
-#: `jobs.py`/`favorites` is the one to read twice: ADDING a favorite goes through
-#: `agents.pursuits.ensure_favorite`, while REMOVING one still deletes
-#: the row in the handler. One table, two layers, depending on the verb — which is
-#: why the ratchet is keyed by (router, table) and not by router.
+#: The ratchet is keyed by (router, table), not by router: one router can write
+#: some tables itself and leave others to a store, as `jobs.py` writes
+#: `job_feedback` and leaves the star and the pursuit to `agents.pursuits`.
 ROUTER_WRITERS: frozenset[tuple[str, str]] = frozenset(
     {
         ("tracker/api/routers/jobs.py", "compare_selection"),

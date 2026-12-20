@@ -25,8 +25,9 @@ same role again weeks later, and expect to find what they had.
   `returned` event; its page lists all it held, and History shows the removal
   and the return.
 - **Undo puts it back where it was** (`PUT .../favorite?restore=true`): the
-  stage it left and its star, with a `restored` event. With nothing removed,
-  `restore` is a plain save.
+  stage it left, Considering included, and its star with the date it was
+  first given (the removal keeps it), with a `restored` event. With nothing
+  removed, `restore` is a plain save.
 - **Time away is not a stay.** The record (decision
   [0054](0054-an-application-is-counted-by-its-record.md)) leaves a removed
   role out of the funnel and the week while it is away. A return starts a new

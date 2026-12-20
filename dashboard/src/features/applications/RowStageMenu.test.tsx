@@ -94,10 +94,10 @@ describe("a saved role's stage menu on a list row", () => {
   it("moves the role from the row and paints the row's stage", async () => {
     vi.mocked(api.setPursuit).mockResolvedValue({} as Awaited<ReturnType<typeof api.setPursuit>>);
     const painted = vi.fn();
-    render(<List initial={row({ pipeline_stage: "saved" })} painted={painted} />);
     vi.mocked(api.application).mockResolvedValue(
       applicationDetailFixture({ application: applicationCardFixture({ job_id: 7, title: TITLE, stage: "saved" }) }),
     );
+    render(<List initial={row({ pipeline_stage: "saved" })} painted={painted} />);
     await userEvent.click(within(await menu()).getByRole("button", { name: /Researching/ }));
     expect(painted).toHaveBeenCalledWith({ pipeline_stage: "researching" });
     await waitFor(() => expect(api.setPursuit).toHaveBeenCalledWith(7, expect.objectContaining({ stage: "researching" })));

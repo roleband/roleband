@@ -135,12 +135,18 @@ describe("dashboard API client", () => {
     await expect(api.status()).rejects.toThrow("503 Service Unavailable");
   });
 
-  it("routes favorite changes through the shared request contract", async () => {
-    fetchMock.mockResolvedValue(response({ job_id: 101, is_favorite: true }));
+  it.each([
+    [true, {}, "/api/jobs/101/favorite", "PUT"],
+    [true, { restore: true }, "/api/jobs/101/favorite?restore=true", "PUT"],
+    [false, {}, "/api/jobs/101/favorite", "DELETE"],
+    // Only a save can restore: a removal ignores it.
+    [false, { restore: true }, "/api/jobs/101/favorite", "DELETE"],
+  ])("routes a favorite change (on %s, %o) through the shared request contract", async (on, options, url, method) => {
+    fetchMock.mockResolvedValue(response({ job_id: 101, is_favorite: on }));
 
-    await api.setFavorite(101, true);
+    await api.setFavorite(101, on, options);
 
-    expect(fetchMock).toHaveBeenCalledWith("/api/jobs/101/favorite", { method: "PUT" });
+    expect(fetchMock).toHaveBeenCalledWith(url, { method });
   });
 
   it("marks an opened opportunity through an idempotent POST", async () => {

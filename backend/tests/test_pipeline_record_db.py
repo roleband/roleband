@@ -291,6 +291,18 @@ async def test_a_removal_undone_leaves_the_record_as_it_was(api_client, db_sessi
     assert week["moved"] == []
 
 
+async def test_a_removal_undone_at_considering_is_not_a_move(api_client, db_session):
+    job_id = await _history(api_client, db_session, "a", [], starred_at=NOW - 11 * DAY)
+    assert (await api_client.put(f"/api/jobs/{job_id}/pursuit", json={"notes": "Read the posting"})).status_code == 200
+    assert (await api_client.delete(f"/api/jobs/{job_id}/favorite")).status_code == 200
+    assert (await api_client.put(f"/api/jobs/{job_id}/favorite", params={"restore": "true"})).status_code == 200
+
+    week = await _week(api_client, NOW - 3 * DAY, NOW + DAY)
+
+    assert (await _funnel(api_client))["saved"]["here_now"] == 1
+    assert week["moved"] == []
+
+
 async def test_a_write_that_keeps_the_stage_is_not_a_move(api_client, db_session):
     job_id = await _history(
         api_client, db_session, "a", [("applied", NOW - 10 * DAY), ("interviewing", NOW - 4 * DAY)],

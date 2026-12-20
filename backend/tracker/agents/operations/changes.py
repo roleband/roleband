@@ -50,7 +50,9 @@ that comes first, ordered by id, and only to a read from the beginning or a
 Visibility is the Board's: a posting or source of a company the person hides
 or does not follow is left out, as of the read. A plugin reads for every
 company, so its health is never hidden. A pursuit is the person's own
-record and is never hidden. A data category the person does not share is
+record and is never hidden, except that a role taken out of the pipeline
+falls due for no one until it is saved again, as the Board leaves it out
+(`shown_on_board`). A data category the person does not share is
 absent from every page.
 """
 
