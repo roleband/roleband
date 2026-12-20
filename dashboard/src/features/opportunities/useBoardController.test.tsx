@@ -1,5 +1,6 @@
 import { StrictMode, type ReactNode } from "react";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, type DismissResult } from "../../api";
 import { facetsFixture, jobFixture, jobListFixture } from "../../test/fixtures";
@@ -7,6 +8,7 @@ import { readEntry, writeEntry } from "../../hooks/filterMemory";
 import { DISMISS_TTL_MS, useBoardController } from "./useBoardController";
 import { BOARD_MEMORY_SCOPE, RESET_FILTERS } from "./filters";
 import { msg } from "../../test/msg";
+import { WithRowStageMenu, rowMenuName } from "../../test/rowStageMenu";
 
 const app = vi.hoisted(() => ({
   search: "", newSignalsOnly: false, repostsOnly: false, favVersion: 0, refreshStats: vi.fn(),
@@ -193,6 +195,39 @@ describe("Board controller behavior", () => {
     await act(async () => pending.reject(new Error("Save failed")));
     expect(result.current.list).toEqual(direct);
     expect(app.refreshStats).not.toHaveBeenCalled();
+  });
+
+  it.each(["exact", "related"])("opens a saved %s role's stage menu from its star, past Considering too, and writes nothing", async (section) => {
+    const saved = { ...jobFixture, is_favorite: true, pipeline_stage: "applied" as const };
+    const list = section === "exact"
+      ? { ...direct, items: [{ ...saved, id: 101 }] }
+      : { ...direct, related_items: [{ ...saved, id: 202, title: "Senior Platform Product Manager" }] };
+    vi.mocked(api.jobs).mockResolvedValue(list);
+    const save = vi.spyOn(api, "setFavorite").mockResolvedValue(undefined as never);
+    const { result } = renderHook(() => useBoardController(lens), {
+      wrapper: ({ children }: { children: ReactNode }) => <WithRowStageMenu>{children}</WithRowStageMenu>,
+    });
+    await waitFor(() => expect(result.current.list).toEqual(list));
+    const job = section === "exact" ? list.items[0] : list.related_items[0];
+    const star = document.createElement("button");
+    star.setAttribute("aria-label", "the row's star");
+
+    act(() => result.current.toggleFav(job, star));
+    expect(result.current.stageMenu.openFor).toBe(job.id);
+    expect(save).not.toHaveBeenCalled();
+    expect(toasts.toast).not.toHaveBeenCalled();
+
+    render(<>{result.current.stageMenu.menu}</>);
+    const menu = await screen.findByRole("dialog", { name: rowMenuName(job.title) });
+    expect(menu).toHaveAttribute("data-opened-by", "the row's star");
+    await userEvent.click(within(menu).getByRole("button", { name: msg("applications-menu-remove") }));
+    const row = () => [...result.current.list!.items, ...(result.current.list!.related_items ?? [])].find((r) => r.id === job.id)!;
+    expect(row(), "the menu paints the row").toMatchObject({ is_favorite: false, pipeline_stage: null });
+    expect(result.current.stageMenu.openFor).toBeNull();
+
+    // Unsaved, the same star saves in one press.
+    act(() => result.current.toggleFav(row(), star));
+    await waitFor(() => expect(save).toHaveBeenCalledWith(job.id, true));
   });
 
   it("removes the last exact row without hiding related results, and refetches a failed dismissal", async () => {
@@ -565,6 +600,29 @@ describe("Board reads", () => {
     expect(result.current.listStale).toBe(false);
     act(() => result.current.toggleFav(jobFixture));
     await waitFor(() => expect(favorite).toHaveBeenCalledWith(jobFixture.id, !jobFixture.is_favorite));
+  });
+
+  it("closes an open stage menu while a filter edit reads, and leaves it closed when the row comes back", async () => {
+    const saved = { ...jobFixture, id: 101, is_favorite: true, pipeline_stage: "applied" as const };
+    const first = { ...direct, items: [saved] };
+    vi.mocked(api.jobs).mockResolvedValue(first);
+    const { result } = renderHook((props) => useBoardController(props), {
+      initialProps: lens,
+      wrapper: ({ children }: { children: ReactNode }) => <WithRowStageMenu>{children}</WithRowStageMenu>,
+    });
+    await waitFor(() => expect(result.current.list).toEqual(first));
+    act(() => result.current.toggleFav(saved, document.createElement("button")));
+    expect(result.current.stageMenu.openFor).toBe(saved.id);
+
+    const answer = deferred<typeof first>();
+    vi.mocked(api.jobs).mockReturnValue(answer.promise);
+    act(() => result.current.updateFilters({ workplace_type: ["remote"] }));
+    expect(result.current.listStale).toBe(true);
+    await waitFor(() => expect(result.current.stageMenu.openFor, "the drawn row answers nothing now").toBeNull());
+    expect(result.current.stageMenu.menu).toBeNull();
+
+    await act(async () => answer.resolve(first));
+    expect(result.current.stageMenu.openFor).toBeNull();
   });
 
   it("an open related section stays drawn while the edit that closes it reads", async () => {

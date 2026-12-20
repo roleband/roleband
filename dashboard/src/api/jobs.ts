@@ -208,9 +208,12 @@ export const jobsApi = {
     getJSON<Facets>(showing ? `/api/facets?${qs(showing, JOBS_MEANINGFUL_EMPTY)}` : "/api/facets", signal),
   similar: (id: number, scope: "within" | "cross" | "all" = "cross", limit = 8, signal?: AbortSignal) =>
     getJSON<SimilarJobs>(`/api/jobs/${id}/similar?scope=${scope}&limit=${limit}`, signal),
-  setFavorite: (id: number, on: boolean) =>
+  /** Saves a role, or takes it out of the pipeline at any stage, keeping all
+   *  it holds. Saved again, a role comes back at Considering; with `restore`,
+   *  the removal's Undo, at the stage it was taken from. */
+  setFavorite: (id: number, on: boolean, { restore = false }: { restore?: boolean } = {}) =>
     requestJSON<Schemas["FavoriteResponse"]>(
-      `/api/jobs/${id}/favorite`,
+      `/api/jobs/${id}/favorite${on && restore ? "?restore=true" : ""}`,
       on ? "PUT" : "DELETE",
     ),
   /** Hide. The response echoes the employer's verbatim team/department

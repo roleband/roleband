@@ -377,7 +377,8 @@ test("the row is two aligned lines, the city is not truncated, and the verbs res
         return { top: Math.round(b.top), bottom: Math.round(b.bottom), truncated: el.scrollWidth > el.clientWidth };
       };
       const actions = [...row.querySelectorAll(".jr-actions .ui-btn")].map((b) => ({
-        pressed: b.getAttribute("aria-pressed") === "true",
+        // A saved star is pressed, or, where it opens the stage menu, chosen.
+        saved: b.getAttribute("aria-pressed") === "true" || b.hasAttribute("data-chosen"),
         opacity: Number(getComputedStyle(b).opacity),
       }));
       return {
@@ -418,7 +419,7 @@ test("the row is two aligned lines, the city is not truncated, and the verbs res
 
   // At rest the verbs are invisible and the saved star is not.
   expect(rows[0].actions.map((a) => a.opacity)).toEqual([0, 0, 1]);
-  expect(rows[0].actions[2].pressed).toBe(true);
+  expect(rows[0].actions[2].saved).toBe(true);
   expect(rows[1].actions.map((a) => a.opacity)).toEqual([0, 0, 0]);
   // Under the pointer, and under focus, the row's verbs appear.
   await page.locator(".job-row").nth(1).hover();

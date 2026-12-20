@@ -383,6 +383,9 @@ applications-feed-added = 已加入求职进展
 applications-feed-added-at = 加入时阶段：{ $stage }
 
 applications-feed-moved = 移至 { $stage }
+applications-feed-removed = 已移出求职进展（移出时阶段：{ $stage }）
+applications-feed-returned = 已重新加入求职进展
+applications-feed-restored = 已重新加入求职进展，阶段：{ $stage }
 
 applications-feed-priority = 优先级已更改
 

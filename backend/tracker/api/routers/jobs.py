@@ -18,7 +18,7 @@ from sqlalchemy import text as sql_text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from tracker.agents.pursuits import ensure_favorite, lock_role_writes, public_pursuit
+from tracker.agents.pursuits import ensure_favorite, public_pursuit, remove_from_pipeline
 from tracker.analytics.pay_floor import floor_check
 from tracker.api.comp_packages import baselines_for, role_package
 from tracker.api.deps import (
@@ -50,7 +50,6 @@ from tracker.db.models import (
     FEEDBACK_REASONS,
     FEEDBACK_TEXT_MAX,
     CompareSelection,
-    Favorite,
     Job,
     JobCompEstimate,
     JobFeedback,
@@ -84,6 +83,7 @@ from tracker.db.queries.listing_history import lineage_members, listing_history,
 from tracker.db.queries.reference_pay import package_rows
 from tracker.enrich.enricher import ESTIMATE_FIELDS
 from tracker.enrich.shown_estimate import shown_source
+from tracker.notifications.pursuit_due import generate_pursuit_due_notifications
 from tracker.picks import brief as pick_briefs
 from tracker.picks import scope as picks_scope
 from tracker.picks import verdicts as pick_verdicts
@@ -810,31 +810,35 @@ async def facets(
     }
 
 
+RestoreQuery = Annotated[
+    bool,
+    Query(
+        description=(
+            "Put a role taken out of the pipeline back at the stage it was taken from, "
+            "the removal's Undo. Without it the role comes back at Considering."
+        ),
+    ),
+]
+
+
 @router.put("/api/jobs/{job_id}/favorite", response_model=FavoriteResponse)
-async def add_favorite(job_id: int, session: SessionDep) -> dict:
+async def add_favorite(job_id: int, session: SessionDep, restore: RestoreQuery = False) -> dict:
     if await session.get(Job, job_id) is None:
         raise api_error(404, ErrorCode.JOB_NOT_FOUND, "job not found")
-    if await ensure_favorite(session, job_id):
+    if await ensure_favorite(session, job_id, restore=restore):
+        # A role back in the pipeline owes its overdue steps again.
+        await session.flush()
+        await generate_pursuit_due_notifications(session)
         await session.commit()
     return {"job_id": job_id, "is_favorite": True}
 
 
 @router.delete("/api/jobs/{job_id}/favorite", response_model=FavoriteResponse)
 async def remove_favorite(job_id: int, session: SessionDep) -> dict:
-    # Serialized with the star and a pursuit's implicit save.
-    # Unsaving keeps the pursuit. The star and Considering are one: past
-    # Considering the star stays, and the way out is Withdraw.
-    await lock_role_writes(session, job_id)
-    stage = await session.scalar(select(Pursuit.stage).where(Pursuit.job_id == job_id))
-    if stage is not None and stage != "saved":
-        raise api_error(
-            409, ErrorCode.APPLICATION_UNDER_WAY, "the role is past Considering; withdraw it instead",
-            stage=stage,
-        )
-    row = await session.scalar(select(Favorite).where(Favorite.job_id == job_id))
-    if row is not None:
-        await session.delete(row)
-        await session.commit()
+    # Takes the role out of the pipeline at any stage, under the lock the star
+    # and every pursuit write share. Nothing the role holds is deleted.
+    await remove_from_pipeline(session, job_id)
+    await session.commit()
     return {"job_id": job_id, "is_favorite": False}
 
 

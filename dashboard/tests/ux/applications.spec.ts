@@ -132,8 +132,8 @@ async function installPipeline(page: Page, start: ApplicationCard[] = cards) {
   });
   const jobOf = (url: string) => Number(new URL(url).pathname.split("/")[3]);
   const stepOf = (url: string) => Number(new URL(url).pathname.split("/")[6]);
-  // A star, as the server's board answers it: a role still at Considering
-  // leaves the pipeline with its star and comes back with it.
+  // A star, as the server's board answers it: a role at any stage leaves the
+  // pipeline with its star and comes back with it.
   const unstarred: number[] = [];
   const offBoard = new Map<number, ApplicationCard>();
   await mockApi(page, ["PUT", "DELETE"], "/api/jobs/*/favorite", async (route, request) => {
@@ -141,11 +141,14 @@ async function installPipeline(page: Page, start: ApplicationCard[] = cards) {
     const on = request.method() === "PUT";
     if (!on) unstarred.push(jobId);
     const card = stored.find((one) => one.job_id === jobId);
-    if (!on && card?.stage === "saved") {
+    if (!on && card) {
       offBoard.set(jobId, card);
       stored = stored.filter((one) => one.job_id !== jobId);
     } else if (on && offBoard.has(jobId)) {
-      stored = [...stored, { ...offBoard.get(jobId)!, starred: true }];
+      // Undo puts it back at the stage it left; saving again, at Considering.
+      const restore = new URL(request.url()).searchParams.get("restore") === "true";
+      const left = offBoard.get(jobId)!;
+      stored = [...stored, { ...left, starred: true, ...(restore ? {} : { stage: "saved" as const, ended_at_stage: null }) }];
       offBoard.delete(jobId);
     } else {
       stored = stored.map((one) => (one.job_id === jobId ? { ...one, starred: on } : one));
@@ -3763,12 +3766,12 @@ test("the stage menu is one shape at the board card, the List row, the role's st
       await posting(page).locator(".cover-bar")
         .getByRole("button", { name: msg("applications-stage-star", { stage: msg("taxonomy-stage-applied") }), exact: true }).click();
       return stageMenu("Director of Product");
-    }, [msg("applications-menu-move-to"), msg("applications-menu-endings")]],
+    }, [msg("applications-menu-move-to"), msg("applications-menu-endings"), ""]],
     ["the role's Stage row", async () => {
       await page.goto("/company/notion/job/505");
       await posting(page).getByRole("button", { name: msg("applications-posting-stage-pick", { stage: msg("taxonomy-stage-applied") }), exact: true }).click();
       return stageMenu("Director of Product");
-    }, [msg("applications-menu-move-to"), msg("applications-menu-endings")]],
+    }, [msg("applications-menu-move-to"), msg("applications-menu-endings"), ""]],
   ];
   for (const [where, open, groups] of places) {
     const dialog = await open();

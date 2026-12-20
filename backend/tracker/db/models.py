@@ -27,8 +27,11 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    and_,
     event,
+    exists,
     func,
+    or_,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
@@ -1448,6 +1451,42 @@ ENDED_STAGES = DECIDED_STAGES | CLOSED_STAGES
 OWES_NOTHING = ENDED_STAGES - {"accepted"}
 
 
+def shown_on_board():
+    """A pursuit the board shows: past Considering, or still starred. A role
+    taken out of the pipeline is at Considering with no star, so every reader
+    that asks this leaves it out while its record stays."""
+    return or_(
+        Pursuit.stage != "saved",
+        exists().where(Favorite.job_id == Pursuit.job_id),
+    )
+
+
+#: The pursuit events that take a role out of the pipeline and bring it back.
+#: A removal moves the role to Considering and takes its star; a return puts
+#: the star back with the role at Considering; a restore, the removal's Undo,
+#: puts it back at the stage it left. Readers of the stage's clock treat a
+#: removal and the restore after it as if neither happened.
+PURSUIT_REMOVED = "removed"
+PURSUIT_RETURNED = "returned"
+PURSUIT_RESTORED = "restored"
+#: A role's events that are not moves: a removal and what ends it.
+PIPELINE_LEAVES = frozenset({PURSUIT_REMOVED, PURSUIT_RETURNED, PURSUIT_RESTORED})
+
+
+def stage_changes():
+    """The events that put a pursuit into a stage: its creation, a return to
+    the pipeline, and every move whose stage differs from the one before it.
+    A removal and the restore that undoes it are not moves, so a role's clock
+    in its stage runs on across them."""
+    return or_(
+        PursuitEvent.event_type.in_(("created", PURSUIT_RETURNED)),
+        and_(
+            PursuitEvent.from_stage.is_distinct_from(PursuitEvent.to_stage),
+            PursuitEvent.event_type.not_in((PURSUIT_REMOVED, PURSUIT_RESTORED)),
+        ),
+    )
+
+
 PURSUIT_OFFER_REVISIONS = Sequence("pursuit_offer_revisions", metadata=Base.metadata)
 
 
@@ -1607,7 +1646,7 @@ class PursuitEvent(Base):
         ForeignKey("pursuits.id", ondelete="CASCADE"), index=True
     )
     actor: Mapped[str] = mapped_column(String(16))  # user | agent
-    event_type: Mapped[str] = mapped_column(String(24))  # created | updated
+    event_type: Mapped[str] = mapped_column(String(24))  # created | updated | removed | returned | restored
     from_stage: Mapped[str | None] = mapped_column(String(24), nullable=True)
     to_stage: Mapped[str] = mapped_column(String(24))
     detail: Mapped[dict] = mapped_column(JSONB, default=dict)

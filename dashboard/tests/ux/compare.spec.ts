@@ -309,9 +309,10 @@ test("a role saved in the cover over the comparison is saved in its column on th
   await expect(role).toBeHidden();
 
   // The comparison was not opened again: the same screen, its column patched.
-  const saved = cover.getByRole("button", { name: msg("jobs-save"), pressed: true });
+  // A saved role's star opens its stage menu, so it names the stage it is at.
+  const saved = cover.getByRole("button", { name: msg("applications-stage-star", { stage: msg("taxonomy-stage-saved") }) });
   await expect(saved).toHaveCount(1);
-  await expect(saved).toHaveAttribute("aria-pressed", "true");
+  await expect(saved).toHaveAttribute("data-chosen", "");
   await expect(cover.getByRole("button", { name: msg("jobs-save"), pressed: false })).toHaveCount(2);
 });
 

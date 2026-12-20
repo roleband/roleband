@@ -4,8 +4,9 @@ pursuit reminders.
 Reconciled, not appended, as `pursuit_due` is: each pass rewrites the
 `offer` rows to match the offers that are due a reminder now. An offer rings
 from `NOTICE` before its deadline, and goes on ringing once it has passed,
-until its application ends (accepted, declined or closed) or the offer is
-removed. A changed deadline is a new reminder, and so is the deadline
+until its application ends (accepted, declined or closed), the offer is
+removed, or the role is taken out of the pipeline (`shown_on_board`); a role
+saved again rings again. A changed deadline is a new reminder, and so is the deadline
 passing: the row for the old state is deleted, so the new one rings unread
 instead of inheriting the read or dismissed state the person gave the old.
 """
@@ -18,7 +19,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import DateTime, cast, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tracker.db.models import ENDED_STAGES, Job, Notification, Pursuit, PursuitOffer
+from tracker.db.models import ENDED_STAGES, Job, Notification, Pursuit, PursuitOffer, shown_on_board
 from tracker.db.queries.companies import display_names
 from tracker.notifications import say as S
 from tracker.notifications.channels import deliver
@@ -79,6 +80,7 @@ async def reconcile_offer_expiry(
                 PursuitOffer.expires_at.isnot(None),
                 PursuitOffer.expires_at <= now + NOTICE,
                 Pursuit.stage.not_in(ENDED_STAGES),
+                shown_on_board(),
             )
             .order_by(PursuitOffer.expires_at.asc(), PursuitOffer.id.asc())
         )

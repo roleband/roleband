@@ -79,7 +79,6 @@ error-submission-not-found = Esa candidatura ya no está marcada como enviada.
 
 error-comment-not-yours = Solo puedes cambiar tus propios comentarios.
 
-error-application-under-way = Este puesto ya está en proceso, así que sigue guardado. Márcalo como Retirado.
 error-notes-moved = Estas notas se cambiaron en otro lugar desde que se abrieron.
 
 error-offer-moved = Esta oferta se cambió en otro lugar desde que se abrió.

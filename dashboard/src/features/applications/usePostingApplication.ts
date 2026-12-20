@@ -18,8 +18,10 @@ import { useStageMove, type PursuitWrite } from "./useStageMove";
 
 /** Whether the board shows the role, from what the posting knows: starred, or
  *  pursued past Considering. A role pursued in Considering without its star is
- *  not on the board, and so not in the pipeline here either. */
-function onBoardByPosting(job: Pick<Job, "is_favorite" | "pursuit">): boolean {
+ *  not on the board, and so not in the pipeline here either. A list row has no
+ *  pursuit, only the stage the server names for a role on the board. */
+function onBoardByPosting(job: Pick<Job, "is_favorite" | "pursuit" | "pipeline_stage">): boolean {
+  if (job.pursuit === undefined) return job.is_favorite || job.pipeline_stage != null;
   return job.is_favorite || (job.pursuit != null && job.pursuit.stage !== "saved");
 }
 
@@ -30,7 +32,7 @@ function provisionalCard(job: Job): ApplicationCard {
   return {
     job_id: job.id,
     pursuit_id: pursuit?.id ?? null,
-    stage: pursuit?.stage ?? "saved",
+    stage: pursuit?.stage ?? job.pipeline_stage ?? "saved",
     priority: pursuit?.priority ?? 3,
     // The posting's read does not say whether one was chosen; the board's
     // read, which replaces this card, does.
@@ -67,7 +69,7 @@ export interface PostingApplication {
   history: Pick<ApplicationDetail, "stages_reached" | "interviews">;
   /** A stage move, the pipeline's own: it paints, writes, offers Undo. */
   move: ReturnType<typeof useStageMove>;
-  /** Takes a role in Considering out of the pipeline, with Undo. */
+  /** Takes the role out of the pipeline at any stage, with Undo. */
   remove: () => void;
   /** The application as read, once it has loaded; null before and off the board. */
   detail: ApplicationDetail | null;
@@ -187,9 +189,22 @@ export function usePostingApplication(
   const move = useStageMove({ paint, refresh: reread, write });
 
   const title = card?.title ?? "";
+  const stage = card?.stage ?? "saved";
   const remove = useCallback(() => {
     if (jobId == null) return;
-    saveRole({ jobId, was: true, next: false, show: (on) => show(jobId, on), send: () => api.setFavorite(jobId, false) })
+    const left = stage;
+    const starred = card?.starred ?? false;
+    // Out of the pipeline a role is at Considering with no star, so the
+    // posting paints both. A failed removal puts back the star the role had,
+    // which a role past Considering may not; Undo puts back a star always.
+    const place = (on: boolean, star = on) => {
+      if (openJob.current !== jobId) return;
+      paintPosting(on ? left : "saved");
+      showSaved(star);
+    };
+    saveRole({
+      jobId, was: true, next: false, show: (on) => place(on, on && starred), send: () => api.setFavorite(jobId, false),
+    })
       .then(({ outcome }) => {
         if (outcome !== "saved") return;
         toast({
@@ -198,14 +213,14 @@ export function usePostingApplication(
           action: {
             label: applicationsMoveUndo(),
             onClick: () => {
-              saveRole({ jobId, was: false, next: true, show: (on) => show(jobId, on), send: () => api.setFavorite(jobId, true) })
+              saveRole({ jobId, was: false, next: true, show: place, send: () => api.setFavorite(jobId, true, { restore: true }) })
                 .catch(() => toast({ key: "job", tone: "error", text: applicationsUndoFailed({ title }) }));
             },
           },
         });
       })
       .catch(() => toast({ key: "job", tone: "error", text: applicationsRemoveFailed({ title }) }));
-  }, [jobId, saveRole, show, toast, title]);
+  }, [card?.starred, jobId, paintPosting, saveRole, showSaved, stage, toast, title]);
 
   const history = useMemo(
     () => ({ stages_reached: loaded?.stages_reached ?? [], interviews: loaded?.interviews ?? [] }),

@@ -131,7 +131,7 @@ applications-menu-label = Move { $title }
 applications-menu-move-to = Move to
 # kind=aria note="A stage menu's group of endings, named for screen readers and not shown: Withdrawn, Rejected, Role closed"
 applications-menu-endings = Endings
-# kind=button note="Only on a card in Considering: unsaves the role, and with it the card"
+# kind=button note="On every role in the pipeline: takes it out at any stage; what it holds is kept, and saving it again brings it back"
 applications-menu-remove = Remove from pipeline
 
 ## A move, said after it lands
@@ -409,6 +409,12 @@ applications-feed-added = Added to the pipeline
 applications-feed-added-at = Added at { $stage }
 # kind=status
 applications-feed-moved = Moved to { $stage }
+# kind=status note="A recorded change: the person took the role out of the pipeline, keeping what it holds; $stage is the stage it was at"
+applications-feed-removed = Removed from the pipeline at { $stage }
+# kind=status note="A recorded change: the role was saved again after it was taken out of the pipeline, and came back at Considering"
+applications-feed-returned = Back in the pipeline
+# kind=status note="A recorded change: the removal was undone, and the role came back at the stage it left; $stage is that stage"
+applications-feed-restored = Back in the pipeline at { $stage }
 # kind=status
 applications-feed-priority = Priority changed
 # kind=status

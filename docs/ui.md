@@ -758,7 +758,10 @@ Every on, selected or current look is one of two, each from one token set.
 - Paint keys on the element's own state: `aria-pressed`, `aria-selected`,
   `aria-checked`, `aria-current`, `:checked`, or a parent's
   `:has(> input:checked)`. Decoration inside an `aria-hidden` group uses
-  `data-chosen`. Never a class such as `.on`, `.is-on`, `.active`,
+  `data-chosen`, and so does a button that opens a menu where it would
+  toggle (a list row's saved star, which opens the stage menu): it carries
+  no `aria-pressed`, says its state in its name, and keeps the chosen paint
+  through `data-chosen` (`ui/Button.css`). Never a class such as `.on`, `.is-on`, `.active`,
   `.selected` or `.is-current`, in CSS or in a conditional `className`.
 - Use `aria-pressed` for a mode, `aria-current` for the current one of a set
   of one-shot actions (an answer already given, asked again), and
@@ -816,9 +819,14 @@ this.
   Stage row): the captures where offered (Add a next step, Add a comment), a
   rule, the five stages, a rule, the endings together (Withdrawn, Rejected,
   Role closed, and Accepted and Declined from an offer, each only where it can
-  happen), a rule, then Remove from pipeline or Hide where offered. No heading
-  and no date; the stages' and the endings' groups are named for a screen
-  reader. The current stage is ticked.
+  happen), a rule, then Remove from pipeline (at every stage) or Hide where
+  offered. No heading and no date; the stages' and the endings' groups are
+  named for a screen reader. The current stage is ticked. On a list row (Radar,
+  Top picks, Passed over, Compare) a lit star opens the same menu under the
+  star (`features/applications/RowStageMenu.tsx`, provided through
+  `patterns/jobs/rowStageMenuSlot.ts`); the star names the stage and reads as a
+  menu button, and an unlit star saves in one press
+  ([0062](decisions/0062-a-role-leaves-the-pipeline-and-keeps-its-record.md)).
 
 ### Toasts and the way back
 

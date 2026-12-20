@@ -1,5 +1,5 @@
 import { msg } from "../../test/msg";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +7,7 @@ import type { JobDetail } from "../../api";
 import { api } from "../../api";
 import { useJobActions, useJobWorkspace } from "../../context/JobWorkspace";
 import { jobDetailFixture } from "../../test/fixtures";
+import { WithRowStageMenu, rowMenuName } from "../../test/rowStageMenu";
 import { CompareScreen } from "./CompareScreen";
 
 vi.mock("../../api", async () => {
@@ -214,6 +215,49 @@ it("carries the row's verbs on each column: Save writes the star, Hide hides and
   await user.click(screen.getByRole("button", { name: msg("compare-screen-hide", { title: "Director, Payments" }) }));
   expect(api.dismissJob).toHaveBeenCalledWith(3);
   expect(verbs.toggleCompare).toHaveBeenCalledWith(3);
+});
+
+it("opens a saved role's stage menu from its column's star, past Considering too, and writes nothing", async () => {
+  compareIds = new Set([1, 2]);
+  const jobs = [
+    { ...job(1, "Staff PM, API"), is_favorite: true, pipeline_stage: "interviewing" as const },
+    job(2, "Principal PM, Platform"),
+  ];
+  vi.mocked(api.job).mockImplementation((id: number) => Promise.resolve(jobs.find((j) => j.id === id)!));
+  render(<WithRowStageMenu><MemoryRouter><CompareScreen /></MemoryRouter></WithRowStageMenu>);
+  const named = msg("applications-stage-star", { stage: "Interviewing" });
+  const star = await screen.findByRole("button", { name: named });
+  const user = userEvent.setup();
+
+  await user.click(star);
+  const menu = await screen.findByRole("dialog", { name: rowMenuName("Staff PM, API") });
+  expect(menu, "the column's own star opened it").toHaveAttribute("data-opened-by", named);
+  expect(star).toHaveAttribute("aria-expanded", "true");
+  expect(api.setFavorite).not.toHaveBeenCalled();
+  expect(toasts.toast).not.toHaveBeenCalled();
+
+  await user.click(within(menu).getByRole("button", { name: msg("applications-menu-remove") }));
+  expect(screen.getAllByRole("button", { name: msg("jobs-save") }), "both columns are unsaved now").toHaveLength(2);
+});
+
+it("names the stage a role was moved to in the cover over the comparison, on its column's star", async () => {
+  compareIds = new Set([1, 2]);
+  let jobs = [
+    { ...job(1, "Staff PM, API"), is_favorite: true, pipeline_stage: "applied" as const },
+    job(2, "Principal PM, Platform"),
+  ];
+  vi.mocked(api.job).mockImplementation((id: number) => Promise.resolve(jobs.find((j) => j.id === id)!));
+  const screenUnder = () => <WithRowStageMenu><MemoryRouter><CompareScreen /></MemoryRouter></WithRowStageMenu>;
+  const { rerender } = render(screenUnder());
+  expect(await screen.findByRole("button", { name: msg("applications-stage-star", { stage: "Applied" }) })).toBeInTheDocument();
+
+  // The cover moved the role on; the save announcement names only the role.
+  jobs = jobs.map((j) => (j.id === 1 ? { ...j, pipeline_stage: "interviewing" as const } : j));
+  const lastSaved = { jobId: 1, saved: true };
+  vi.mocked(useJobWorkspace).mockImplementation(() => ({ compareIds, compareHydrated: true, lastSaved }) as never);
+  rerender(screenUnder());
+
+  expect(await screen.findByRole("button", { name: msg("applications-stage-star", { stage: "Interviewing" }) })).toBeInTheDocument();
 });
 
 it("declines to mark or filter when the postings share nothing: every passage would be highlighted", async () => {

@@ -355,6 +355,22 @@ async def test_an_expiring_offer_rings_and_its_reminder_follows_a_changed_deadli
     assert "accept" not in lapsed.body.lower()
 
 
+async def test_an_offer_on_a_role_out_of_the_pipeline_is_kept_and_rings_again_once_it_returns(api_client, db_session):
+    roles = await _roles(db_session)
+    soon = datetime.now(UTC) + timedelta(days=1, hours=1)
+    await _put(api_client, roles["northwind"], expires_at=soon.isoformat())
+    assert len(await _reminders(db_session)) == 1
+
+    assert (await api_client.delete(f"/api/jobs/{roles['northwind']}/favorite")).status_code == 200
+
+    assert await _reminders(db_session) == []
+    assert roles["northwind"] in [o["role"]["job_id"] for o in await _offers(api_client) if o.get("role")]
+
+    await api_client.put(f"/api/jobs/{roles['northwind']}/favorite", params={"restore": "true"})
+    [rung] = await _reminders(db_session)
+    assert rung.job_id == roles["northwind"]
+
+
 async def test_a_deadline_that_passes_rings_again_though_its_reminder_was_read(api_client, db_session):
     roles = await _roles(db_session)
     deadline = datetime.now(UTC) + timedelta(hours=5)

@@ -50,7 +50,9 @@ that comes first, ordered by id, and only to a read from the beginning or a
 Visibility is the Board's: a posting or source of a company the person hides
 or does not follow is left out, as of the read. A plugin reads for every
 company, so its health is never hidden. A pursuit is the person's own
-record and is never hidden. A data category the person does not share is
+record and is never hidden, except that a role taken out of the pipeline
+falls due for no one until it is saved again, as the Board leaves it out
+(`shown_on_board`). A data category the person does not share is
 absent from every page.
 """
 
@@ -99,6 +101,8 @@ from tracker.agents.operations.search import PAGE_BUDGET_BYTES
 from tracker.company_store import off_board_company_slugs
 from tracker.db.models import (
     OWES_NOTHING,
+    PURSUIT_RESTORED,
+    PURSUIT_RETURNED,
     Job,
     JobLifecycleEvent,
     PluginRun,
@@ -107,6 +111,7 @@ from tracker.db.models import (
     PursuitEvent,
     PursuitStep,
     ScrapeSourceRun,
+    shown_on_board,
 )
 
 DEFAULT_LIMIT = 20
@@ -705,8 +710,9 @@ async def _due(session: AsyncSession, position: _Position, cluster: str, *, limi
     event = PursuitEvent
     step = PursuitStep
     # What scheduled this step: a write of the step itself, the pursuit's
-    # creation, or its return from an ending. A write made before steps had
-    # rows of their own names no step and scheduled the pursuit's one step.
+    # creation, its return from an ending, or its return to the pipeline. A
+    # write made before steps had rows of their own names no step and
+    # scheduled the pursuit's one step.
     schedule = (
         select(event.change_xact, event.change_cluster)
         .where(
@@ -719,6 +725,7 @@ async def _due(session: AsyncSession, position: _Position, cluster: str, *, limi
                     event.detail["after"].has_key("next_action_due"),
                 ),
                 and_(event.from_stage.in_(OWES_NOTHING), event.to_stage.not_in(OWES_NOTHING)),
+                event.event_type.in_((PURSUIT_RETURNED, PURSUIT_RESTORED)),
             ),
         )
         .order_by(event.id.desc())
@@ -738,6 +745,7 @@ async def _due(session: AsyncSession, position: _Position, cluster: str, *, limi
             step.done_at.is_(None),
             due <= _moment(position.th),
             Pursuit.stage.not_in(OWES_NOTHING),
+            shown_on_board(),
             or_(not_(positioned), xact < position.hi),
         )
         .order_by(due, step.id)

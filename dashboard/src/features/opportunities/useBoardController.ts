@@ -16,6 +16,7 @@ import { usePickArrivals } from "../../hooks/picksDot";
 import { useRoleSaves } from "../../hooks/useRoleSaves";
 import { useRememberedState } from "../../hooks/useFilterMemory";
 import { useBoardBaseline } from "./useBoardBaseline";
+import { useRowStageMenu, type RowPaint } from "../../patterns/jobs/rowStageMenu";
 import { patchJob, removeJob } from "./jobListState";
 import {
   BOARD_MEMORY_SCOPE,
@@ -380,9 +381,29 @@ export function useBoardController({
     [setFilters]
   );
 
+  // A saved role's star opens its stage menu, the role page's, on the row.
+  const listNow = useRef(list);
+  listNow.current = list;
+  const findRow = useCallback(
+    (jobId: number) => {
+      // A stale row answers nothing asked of the new list, so its menu closes.
+      const shown = staleNow.current ? null : listNow.current;
+      return shown ? [...shown.items, ...(shown.related_items ?? [])].find((job) => job.id === jobId) : undefined;
+    },
+    [],
+  );
+  const paintRow = useCallback(
+    (jobId: number, patch: RowPaint) => mutateList((prev) => (prev ? patchJob(prev, jobId, patch) : prev)),
+    [mutateList],
+  );
+  const rereadRows = useCallback(() => void refreshList({ preserveData: true }), [refreshList]);
+  const stageMenu = useRowStageMenu({ find: findRow, paint: paintRow, reread: rereadRows });
+  const openStageMenu = stageMenu.open;
+
   const toggleFav = useCallback(
-    (job: Job) => {
+    (job: Job, star: HTMLElement | null = null) => {
       if (staleNow.current) return;
+      if (openStageMenu(job, star)) return;
       const next = !job.is_favorite;
       // One writer per role across every surface: writes go in
       // click order, and only the newest one's failure repaints the star.
@@ -398,7 +419,7 @@ export function useBoardController({
           toast({ key: "board", text: next ? radarSaveFailed({ title: job.title }) : radarUnsaveFailed({ title: job.title }) });
         });
     },
-    [mutateList, refreshStats, toast, saveRole]
+    [mutateList, openStageMenu, refreshStats, toast, saveRole]
   );
 
   /* The dismiss flow. Dismissing removes the row optimistically and records
@@ -556,6 +577,7 @@ export function useBoardController({
     retryFacets: facetsResource.retry,
     total, isDirect, relatedTotal, expanded, pageableTotal, bestFitUnranked,
     update, updateFilters, onSort, toggleFav, dismiss,
+    stageMenu: { openFor: stageMenu.openFor, menu: stageMenu.menu },
     dismissal, undoDismiss, excludeVocabulary,
     fresh: fresh ? { more: fresh.more } : null, showFresh, rereadDuringScan,
   };

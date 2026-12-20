@@ -138,6 +138,7 @@ function Posting({ initial, other, asked = null }: { initial: Job; other?: Job; 
       </nav>
       <p data-testid="tab">{pipeline.tab ?? "no tabs"}</p>
       <p data-testid="notes">{job?.pursuit?.notes ?? ""}</p>
+      <p data-testid="starred">{job?.is_favorite ? "starred" : "not starred"}</p>
       <main aria-label="Main column">{pipeline.tab === "workspace" ? pipeline.workspace : "The posting"}</main>
       <aside aria-label="Side column" ref={setColumn}>{pipeline.section}</aside>
       <p>{pipeline.applied ? "View posting" : "View & apply"}</p>
@@ -421,7 +422,7 @@ describe("a posting on the board", () => {
       .toHaveBeenCalledWith({ jobId: 101, saved: true });
   });
 
-  it("offers Remove only in Considering, and Undo puts the role back", async () => {
+  it("offers Remove in Considering, and Undo puts the role back", async () => {
     detail = applicationDetailFixture({
       application: applicationCardFixture({ pursuit_id: null, stage: "saved", stage_since: daysAgo(1) }),
     });
@@ -433,7 +434,7 @@ describe("a posting on the board", () => {
     expect(within(column()).queryByText(msg("applications-posting-row")), "the section leaves with the role").toBeNull();
 
     await userEvent.click(await screen.findByRole("button", { name: msg("applications-move-undo") }));
-    await waitFor(() => expect(api.setFavorite).toHaveBeenLastCalledWith(101, true));
+    await waitFor(() => expect(api.setFavorite).toHaveBeenLastCalledWith(101, true, { restore: true }));
     expect(await within(bar()).findByRole("button", { name: stageNamed("Considering") })).toBeInTheDocument();
   });
 
@@ -459,15 +460,34 @@ describe("a posting on the board", () => {
     await waitFor(() => expect(star).toHaveFocus());
   });
 
-  it("has no Remove past Considering: there the way out is Withdrawn", async () => {
-    detail = applicationDetailFixture({
-      application: applicationCardFixture({ pursuit_id: 10, stage: "applied", stage_since: daysAgo(5) }),
-    });
+  it("offers Remove past Considering too, beside Withdrawn, and Undo puts the role back at its stage", async () => {
+    const card = applicationCardFixture({ pursuit_id: 10, stage: "applied", stage_since: daysAgo(5) });
+    detail = applicationDetailFixture({ application: card });
     renderPosting(posting({ is_favorite: true, pursuit: pursuit("applied") }));
     await userEvent.click(await within(bar()).findByRole("button", { name: stageNamed("Applied") }));
     const menu = await menuOf();
-    expect(within(menu).queryByRole("button", { name: msg("applications-menu-remove") })).toBeNull();
     expect(within(menu).getByRole("button", { name: /Withdrawn/ })).toBeInTheDocument();
+    await userEvent.click(within(menu).getByRole("button", { name: msg("applications-menu-remove") }));
+    await waitFor(() => expect(api.setFavorite).toHaveBeenCalledWith(101, false));
+    expect(await within(bar()).findByRole("button", { name: msg("jobs-save"), pressed: false })).toBeInTheDocument();
+    expect(screen.queryByText(msg("applications-remove-failed", { title: card.title }))).toBeNull();
+
+    await userEvent.click(await screen.findByRole("button", { name: msg("applications-move-undo") }));
+    await waitFor(() => expect(api.setFavorite).toHaveBeenLastCalledWith(101, true, { restore: true }));
+    expect(await within(bar()).findByRole("button", { name: stageNamed("Applied") })).toBeInTheDocument();
+  });
+
+  it("puts back the star a role past Considering had when Remove fails, and none it did not", async () => {
+    vi.mocked(api.setFavorite).mockRejectedValue(new Error("engine away"));
+    const card = applicationCardFixture({ pursuit_id: 10, stage: "applied", stage_since: daysAgo(5), starred: false });
+    detail = applicationDetailFixture({ application: card });
+    renderPosting(posting({ is_favorite: false, pursuit: pursuit("applied") }));
+    await userEvent.click(await within(bar()).findByRole("button", { name: stageNamed("Applied") }));
+    await userEvent.click(within(await menuOf()).getByRole("button", { name: msg("applications-menu-remove") }));
+
+    expect(await screen.findByText(msg("applications-remove-failed", { title: card.title }))).toBeInTheDocument();
+    expect(await within(bar()).findByRole("button", { name: stageNamed("Applied") }), "back at its stage").toBeInTheDocument();
+    expect(screen.getByTestId("starred")).toHaveTextContent("not starred");
   });
 
   it("says how and when an ended application ended, with nothing waiting", async () => {

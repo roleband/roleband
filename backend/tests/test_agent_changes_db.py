@@ -37,6 +37,8 @@ from tracker.agents.pursuits import (
     StepUpdate,
     StepWrite,
     add_step,
+    ensure_favorite,
+    remove_from_pipeline,
     update_step,
     upsert_pursuit,
 )
@@ -366,6 +368,32 @@ async def test_a_pursuit_due_time_that_passes_is_reported_once_and_a_terminal_on
         await session.commit()
     events, since = await _drain(api_client, since=since, kinds=["pursuit_due"])
     assert [(e["kind"], e["opportunity_id"]) for e in events] == [("pursuit_due", owed)]
+    assert (await _drain(api_client, since=since, kinds=["pursuit_due"]))[0] == []
+
+
+async def test_a_step_on_a_role_out_of_the_pipeline_falls_due_for_no_one_until_the_role_returns(api_client, feed):
+    job = await _posting(feed, "removed-role")
+    since = await _start(api_client, kinds=["pursuit_due"])
+    async with _factory(feed)() as writer:
+        now = (await writer.execute(text("SELECT clock_timestamp()"))).scalar_one()
+        await upsert_pursuit(writer, job, PursuitUpdate(stage="applied", next_action="Chase",
+                                                        next_action_due=now), actor="user")
+        _, sample = await add_step(writer, job, StepWrite(text="Send the work sample", due=now), actor="user")
+        await remove_from_pipeline(writer, job)
+        await writer.commit()
+
+    events, since = await _drain(api_client, since=since, kinds=["pursuit_due"])
+    assert events == []
+
+    async with _factory(feed)() as writer:
+        assert await ensure_favorite(writer, job)
+        await writer.commit()
+
+    events, since = await _drain(api_client, since=since, kinds=["pursuit_due"])
+    # The next action is the first step: both steps fall due once the role is back.
+    assert [(e["kind"], e["opportunity_id"]) for e in events] == [("pursuit_due", job), ("pursuit_due", job)]
+    assert all(e["sequence"].startswith("step_due:") for e in events)
+    assert any(e["sequence"].startswith(f"step_due:{sample.id}:") for e in events)
     assert (await _drain(api_client, since=since, kinds=["pursuit_due"]))[0] == []
 
 

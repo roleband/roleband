@@ -42,7 +42,6 @@ from urllib.parse import urlsplit
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from tracker.agents.applications import shown_on_board
 from tracker.agents.proposals import (
     LINK_MAX,
     ProposalWrite,
@@ -60,6 +59,7 @@ from tracker.db.models import (
     Pursuit,
     PursuitInterview,
     PursuitProposal,
+    shown_on_board,
 )
 from tracker.db.queries.companies import display_names
 from tracker.notifications.render import company_namer

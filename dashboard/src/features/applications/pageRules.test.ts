@@ -50,6 +50,17 @@ describe("the feed", () => {
     expect(eventChanges(event(1, { changed: [] }))).toEqual([msg("applications-feed-updated")]);
   });
 
+  it("says a role left the pipeline from its stage, and came back, never that it moved to Considering", () => {
+    expect(eventChanges(event(1, { event_type: "removed", from_stage: "interviewing", to_stage: "saved", changed: ["stage"] })))
+      .toEqual([msg("applications-feed-removed", { stage: "Interviewing" })]);
+    expect(eventChanges(event(1, { event_type: "removed", from_stage: "saved", to_stage: "saved", changed: [] })))
+      .toEqual([msg("applications-feed-removed", { stage: "Considering" })]);
+    expect(eventChanges(event(1, { event_type: "returned", from_stage: "saved", to_stage: "saved", changed: [] })))
+      .toEqual([msg("applications-feed-returned")]);
+    expect(eventChanges(event(1, { event_type: "restored", from_stage: "saved", to_stage: "offer", changed: ["stage"] })))
+      .toEqual([msg("applications-feed-restored", { stage: "Offer" })]);
+  });
+
   it("names a step by its words and what was done to it, over the one-step wording", () => {
     const step = (action: NonNullable<ActivityEvent["step"]>["action"]) =>
       eventChanges(event(1, { changed: ["steps", "next_action"], step: { id: 7, action, text: "Send the portfolio", kind: null, due: null } }));

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +7,9 @@ import { number } from "../../copy/format";
 import { MissionStateProvider, useMissionStats } from "../../context/MissionState";
 import { jobFixture, statsFixture } from "../../test/fixtures";
 import { msg } from "../../test/msg";
+import {
+  OLDER_WRITE_FAILED, REFUSED_MOVE, SENT_MOVE, WithRowStageMenu, landSentMove, rowMenuName,
+} from "../../test/rowStageMenu";
 import { ToastProvider } from "../../ui";
 import { PassedOverScreen } from "./PassedOverScreen";
 
@@ -78,8 +81,8 @@ function SavedCount() {
   return <p>Saved roles: {counts?.saved_total ?? "unknown"}</p>;
 }
 
-function renderPage() {
-  return render(
+function renderPage({ menus = false }: { menus?: boolean } = {}) {
+  const page = (
     <MemoryRouter initialEntries={["/top-picks/passed"]}>
       <MissionStateProvider>
         <ToastProvider>
@@ -87,8 +90,9 @@ function renderPage() {
           <PassedOverScreen />
         </ToastProvider>
       </MissionStateProvider>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+  return render(menus ? <WithRowStageMenu>{page}</WithRowStageMenu> : page);
 }
 
 /** The page's parts, by the name each is given. */
@@ -146,6 +150,122 @@ describe("PassedOverScreen", () => {
     expect(jobs).toHaveBeenCalledOnce();
     expect(rowTitles(close)).toEqual(titlesBefore);
     expect(screen.queryByText(msg("radar-save-failed", { title: "Group Product Manager, Enterprise" }))).toBeNull();
+  });
+
+  it("opens a saved role's stage menu from its star, past Considering too, and writes nothing until a stage is picked", async () => {
+    jobs.mockImplementation(async (filters) => {
+      const items = ROLES.filter((r) => filters.ids?.includes(r.id))
+        .map((r) => (r.id === 11 ? { ...r, is_favorite: true, pipeline_stage: "applied" as const } : r));
+      return { total: items.length, limit: 25, offset: 0, items };
+    });
+    renderPage({ menus: true });
+    const close = await screen.findByRole("region", { name: msg("picks-passed-close", { count: 4 }) });
+    const named = msg("applications-stage-star", { stage: "Applied" });
+    const star = within(close).getByRole("button", { name: named });
+    expect(star).toHaveAttribute("aria-expanded", "false");
+
+    await userEvent.click(star);
+    const menu = await screen.findByRole("dialog", { name: rowMenuName("Group Product Manager, Enterprise") });
+    expect(menu, "the row's own star opened it").toHaveAttribute("data-opened-by", named);
+    expect(star).toHaveAttribute("aria-expanded", "true");
+    expect(setFavorite).not.toHaveBeenCalled();
+    expect(screen.queryByRole("status"), "nothing was refused").toBeNull();
+
+    await userEvent.click(within(menu).getByRole("button", { name: msg("applications-menu-remove") }));
+    expect(star, "the row shows what the menu did").toHaveAccessibleName(msg("jobs-save"));
+    expect(star).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("shows the stage the server kept once a refused move reads the page again", async () => {
+    jobs.mockImplementation(async (filters) => {
+      const items = ROLES.filter((r) => filters.ids?.includes(r.id))
+        .map((r) => (r.id === 11 ? { ...r, is_favorite: true, pipeline_stage: "applied" as const } : r));
+      return { total: items.length, limit: 25, offset: 0, items };
+    });
+    renderPage({ menus: true });
+    const close = await screen.findByRole("region", { name: msg("picks-passed-close", { count: 4 }) });
+    await userEvent.click(within(close).getByRole("button", { name: msg("applications-stage-star", { stage: "Applied" }) }));
+    const menu = await screen.findByRole("dialog", { name: rowMenuName("Group Product Manager, Enterprise") });
+
+    await userEvent.click(within(menu).getByRole("button", { name: REFUSED_MOVE }));
+
+    await waitFor(() => expect(jobs).toHaveBeenCalledTimes(2));
+    expect(await within(close).findByRole("button", { name: msg("applications-stage-star", { stage: "Applied" }) }))
+      .toBeInTheDocument();
+    expect(within(close).queryByRole("button", { name: msg("applications-stage-star", { stage: "Researching" }) })).toBeNull();
+  });
+
+  /** Role 11 saved at Applied, its stage menu open on the page, and the
+   *  page's next read held until the case answers it. */
+  async function menuWithHeldRead() {
+    const read = (filters: Filters) => {
+      const items = ROLES.filter((r) => filters.ids?.includes(r.id))
+        .map((r) => (r.id === 11 ? { ...r, is_favorite: true, pipeline_stage: "applied" as const } : r));
+      return { total: items.length, limit: 25, offset: 0, items };
+    };
+    jobs.mockImplementation(async (filters) => read(filters));
+    let answer: (ok: boolean) => void = () => undefined;
+    renderPage({ menus: true });
+    const close = await screen.findByRole("region", { name: msg("picks-passed-close", { count: 4 }) });
+    jobs.mockImplementation((filters) => new Promise((resolve, reject) => {
+      answer = (ok) => (ok ? resolve(read(filters)) : reject(new Error("engine away")));
+    }));
+    await userEvent.click(within(close).getByRole("button", { name: msg("applications-stage-star", { stage: "Applied" }) }));
+    const menu = await screen.findByRole("dialog", { name: rowMenuName("Group Product Manager, Enterprise") });
+    return { close, menu, answer: async (ok: boolean) => act(async () => answer(ok)) };
+  }
+
+  it("keeps a newer paint of the role when the read a refused move asked for lands", async () => {
+    const { close, menu, answer } = await menuWithHeldRead();
+    await userEvent.click(within(menu).getByRole("button", { name: REFUSED_MOVE }));
+    await waitFor(() => expect(jobs).toHaveBeenCalledTimes(2));
+    await userEvent.click(within(menu).getByRole("button", { name: msg("applications-menu-remove") }));
+
+    await answer(true);
+
+    expect(within(close).queryByRole("button", { name: msg("applications-stage-star", { stage: "Applied" }) }),
+      "the removal painted after the refusal stands").toBeNull();
+    expect(within(close).queryByRole("button", { name: msg("applications-stage-star", { stage: "Researching" }) }))
+      .toBeNull();
+  });
+
+  it("keeps a move still being sent when an older write's failure reads the page again", async () => {
+    const { close, menu, answer } = await menuWithHeldRead();
+    await userEvent.click(within(menu).getByRole("button", { name: SENT_MOVE }));
+    await userEvent.click(within(menu).getByRole("button", { name: OLDER_WRITE_FAILED }));
+    await waitFor(() => expect(jobs).toHaveBeenCalledTimes(2));
+
+    await answer(true);
+
+    const interviewing = msg("applications-stage-star", { stage: "Interviewing" });
+    expect(within(close).getByRole("button", { name: interviewing }), "the read may predate the move in flight")
+      .toBeInTheDocument();
+    await act(async () => landSentMove());
+    expect(within(close).getByRole("button", { name: interviewing })).toBeInTheDocument();
+  });
+
+  it("keeps a move sent before an older write's failure when it lands while the read is out", async () => {
+    const { close, menu, answer } = await menuWithHeldRead();
+    await userEvent.click(within(menu).getByRole("button", { name: SENT_MOVE }));
+    await userEvent.click(within(menu).getByRole("button", { name: OLDER_WRITE_FAILED }));
+    await waitFor(() => expect(jobs).toHaveBeenCalledTimes(2));
+    await act(async () => landSentMove());
+
+    await answer(true);
+
+    expect(within(close).getByRole("button", { name: msg("applications-stage-star", { stage: "Interviewing" }) }),
+      "the read began before the move landed").toBeInTheDocument();
+  });
+
+  it("keeps the paint when the read a refused move asked for fails", async () => {
+    const { close, menu, answer } = await menuWithHeldRead();
+    await userEvent.click(within(menu).getByRole("button", { name: REFUSED_MOVE }));
+    await waitFor(() => expect(jobs).toHaveBeenCalledTimes(2));
+
+    await answer(false);
+
+    expect(within(close).getByRole("button", { name: msg("applications-stage-star", { stage: "Researching" }) }),
+      "nothing came back to replace it").toBeInTheDocument();
   });
 
   it("saves a role from the page, and puts the star back and says so when the save fails", async () => {

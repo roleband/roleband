@@ -28,6 +28,7 @@ from tracker.agents.role_documents import documents_of
 from tracker.db.models import (
     ENDED_STAGES,
     OWES_NOTHING,
+    PIPELINE_LEAVES,
     Favorite,
     Job,
     Pursuit,
@@ -35,6 +36,8 @@ from tracker.db.models import (
     PursuitEvent,
     PursuitInterview,
     PursuitStep,
+    shown_on_board,
+    stage_changes,
 )
 from tracker.db.queries.jobs import unfollowed_among
 from tracker.pay_disclosure import band_stated
@@ -147,22 +150,13 @@ async def pursuit_marks(
     return marks
 
 
-def _stage_changes():
-    """Events that put a pursuit into a stage: its creation, and every write
-    whose stage differs from the one before it."""
-    return or_(
-        PursuitEvent.event_type == "created",
-        PursuitEvent.from_stage.is_distinct_from(PursuitEvent.to_stage),
-    )
-
-
 async def board(session: AsyncSession, *, now: datetime, job_id: int | None = None) -> list[dict]:
     """Every application on the board, or the one for `job_id`."""
     on_board = union(select(Favorite.job_id), select(Pursuit.job_id)).subquery()
 
     last_change = (
         select(PursuitEvent.pursuit_id, PursuitEvent.created_at)
-        .where(_stage_changes())
+        .where(stage_changes())
         .ext(distinct_on(PursuitEvent.pursuit_id))
         .order_by(PursuitEvent.pursuit_id, PursuitEvent.created_at.desc(), PursuitEvent.id.desc())
         .subquery()
@@ -174,6 +168,8 @@ async def board(session: AsyncSession, *, now: datetime, job_id: int | None = No
         .where(
             PursuitEvent.from_stage.not_in(sorted(ENDED_STAGES)),
             PursuitEvent.to_stage.in_(sorted(ENDED_STAGES)),
+            # A restore puts an ended role back where it was, not into its ending.
+            PursuitEvent.event_type.not_in(sorted(PIPELINE_LEAVES)),
         )
         .ext(distinct_on(PursuitEvent.pursuit_id))
         .order_by(PursuitEvent.pursuit_id, PursuitEvent.created_at.desc(), PursuitEvent.id.desc())
@@ -303,7 +299,7 @@ async def application(session: AsyncSession, job_id: int, *, now: datetime) -> d
         # and came back to shows its return.
         entered = await session.execute(
             select(PursuitEvent.to_stage, func.max(PursuitEvent.created_at))
-            .where(PursuitEvent.pursuit_id == card["pursuit_id"], _stage_changes())
+            .where(PursuitEvent.pursuit_id == card["pursuit_id"], stage_changes())
             .group_by(PursuitEvent.to_stage)
         )
         reached = [{"stage": stage, "at": at} for stage, at in entered.all()]
@@ -498,14 +494,6 @@ def _event_documents(detail: dict) -> list[dict]:
     if not isinstance(told, list):
         return []
     return [{"kind": d["kind"], "action": d["action"], "filename": d["filename"]} for d in told]
-
-
-def shown_on_board():
-    """A pursuit the board shows: past Considering, or still starred."""
-    return or_(
-        Pursuit.stage != "saved",
-        exists().where(Favorite.job_id == Pursuit.job_id),
-    )
 
 
 async def calendar(session: AsyncSession, *, start: datetime, end: datetime) -> list[dict]:

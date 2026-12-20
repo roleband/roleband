@@ -112,8 +112,6 @@ class ErrorCode(StrEnum):
     NOTHING_TO_SEND = "nothing-to-send"
     # A send taken back while the role holds a new draft of a kind it sent.
     DRAFT_HELD = "draft-held"
-    # Unstarring a role past Considering: it is withdrawn instead.
-    APPLICATION_UNDER_WAY = "application-under-way"
     # The role's notes changed after the text a save started from; the
     # answer carries them as `current`, for the page to merge.
     NOTES_MOVED = "notes-moved"
