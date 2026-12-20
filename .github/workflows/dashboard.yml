@@ -46,6 +46,7 @@ jobs:
           PATHS: |
             dashboard/**
             backend/tracker/**
+            backend/tests/fixtures/filter_memory_keys.json
             backend/tests/fixtures/level_basis_gate.json
             backend/tests/fixtures/notification_keys.json
             docs/ui.md
