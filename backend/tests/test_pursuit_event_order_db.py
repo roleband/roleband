@@ -1,10 +1,11 @@
-"""A role's pursuit events read in the order they were committed.
+"""A role's pursuit events, and the comments beside them in its History, read
+in the order they were committed.
 
 Writes to one role are serialised by the role write lock, but a transaction
-can begin before another takes and releases that lock. An event stamped with
-its transaction's start would then read as older than the event that was
-committed before it, so a return would sort before the removal it answers: the
-stay closes early and the time away is lost. Real Postgres, two sessions.
+can begin before another takes and releases that lock. A row stamped with its
+transaction's start would then read as older than a row that was committed
+before it, so a return would sort before the removal it answers: the stay
+closes early and the time away is lost. Real Postgres, two sessions.
 """
 
 from __future__ import annotations
@@ -17,7 +18,9 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from tracker.agents import applications, pipeline_record
 from tracker.agents.pursuits import (
+    CommentWrite,
     PursuitUpdate,
+    add_comment,
     ensure_favorite,
     remove_from_pipeline,
     upsert_pursuit,
@@ -229,3 +232,46 @@ async def test_a_stage_entered_again_shows_its_latest_entry_by_id(db_session):
     assert card is not None
     reached = {r["stage"]: r["at"] for r in card["stages_reached"]}
     assert reached["researching"] == NOW + timedelta(hours=9)
+
+
+def _history_lines(history: list[dict] | None) -> list[tuple[str, str]]:
+    assert history is not None
+    return [(i["kind"], i["body"] if i["kind"] == "comment" else i["event_type"]) for i in history]
+
+
+async def test_a_first_comment_lists_above_the_creation_it_brought(db_session):
+    """A first comment on a saved role writes the pursuit's `created` event,
+    then the comment: the History, newest first, leads with the comment."""
+    job = await _a_job(db_session)
+    assert await ensure_favorite(db_session, job.id) is True
+    await db_session.commit()
+
+    await add_comment(db_session, job.id, CommentWrite(body="First thought"), actor="user")
+    await db_session.commit()
+
+    assert _history_lines(await applications.activity(db_session, job.id)) == [
+        ("comment", "First thought"),
+        ("event", "created"),
+    ]
+
+
+async def test_a_comment_that_began_before_a_move_lists_above_it(db_session):
+    """A comment's transaction can begin before another write moves the role
+    and commits; the comment, written after that commit, lists above it."""
+    job = await _a_job(db_session)
+    await upsert_pursuit(db_session, job.id, PursuitUpdate(stage="saved"), actor="user")
+    await db_session.commit()
+
+    factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
+    async with factory() as commenting, factory() as moving:
+        assert await commenting.get(Job, job.id) is not None
+        await upsert_pursuit(moving, job.id, PursuitUpdate(stage="researching"), actor="agent")
+        await moving.commit()
+        await add_comment(commenting, job.id, CommentWrite(body="Later thought"), actor="user")
+        await commenting.commit()
+
+    assert _history_lines(await applications.activity(db_session, job.id)) == [
+        ("comment", "Later thought"),
+        ("event", "updated"),
+        ("event", "created"),
+    ]

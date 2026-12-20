@@ -2159,7 +2159,7 @@
     "    actor VARCHAR(16) NOT NULL,",
     "    body TEXT NOT NULL,",
     "    source VARCHAR(16) DEFAULT 'app' NOT NULL,",
-    "    created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,",
+    "    created_at TIMESTAMP WITH TIME ZONE DEFAULT clock_timestamp() NOT NULL,",
     "    edited_at TIMESTAMP WITH TIME ZONE,",
     "    PRIMARY KEY (id),",
     "    CONSTRAINT ck_pursuit_comment_actor CHECK (actor IN ('user','agent')),",

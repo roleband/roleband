@@ -2053,8 +2053,10 @@ unless the system clock moves backwards. A read of one role's events orders by
 the board's last change, the stage a card last entered, the removal an Undo
 reads, a notes writing session. A stay whose stamps run backwards is left out of
 the funnel's time in stage. The History list, which also holds comments, sorts by
-time and breaks a tie by `id`; `backend/tests/test_pursuit_event_order_db.py`
-holds both.
+time and breaks a tie by `id`; a comment is stamped at its insert too, so it
+lists above the events written before it, the pursuit's creation its first
+comment brings included. `backend/tests/test_pursuit_event_order_db.py` holds
+these rules.
 The company reads (`companies.list`, `companies.get`, `companies.facts.list`,
 `companies.prices.get`, `agents/operations/companies.py`) and the posting
 relations (`opportunities.similar`, `opportunities.duplicates`,

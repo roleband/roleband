@@ -1679,8 +1679,11 @@ class PursuitComment(Base):
     actor: Mapped[str] = mapped_column(String(16))  # user | agent
     body: Mapped[str] = mapped_column(Text)
     source: Mapped[str] = mapped_column(String(16), server_default="app")
+    # Stamped at the insert, as `PursuitEvent.created_at` is: History lists
+    # comments and events by time, so a comment follows the events written
+    # before it, the pursuit's creation its first comment brings included.
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), index=True
+        DateTime(timezone=True), server_default=func.clock_timestamp(), index=True
     )
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
