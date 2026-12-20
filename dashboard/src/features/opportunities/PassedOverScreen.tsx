@@ -109,11 +109,13 @@ function PassedOverPage({ data, reread }: { data: PassedOverData; reread: () => 
   }, [rows, shown]);
   // A failed write reads the page again. The role's paint gives way to the
   // rows that read brings, unless the role was painted again since or one of
-  // its writes is still in flight (the answer may predate it); a read that
-  // fails leaves the data as it was, so the paint stays.
+  // its writes was in flight at either end of the read (the answer may
+  // predate it; that write's own outcome decides). A read that fails leaves
+  // the data as it was, so the paint stays.
   const awaitingRead = useRef(new Map<number, number>());
   const rereadRow = useCallback((jobId: number) => {
-    awaitingRead.current.set(jobId, paintSeq.current.get(jobId) ?? 0);
+    // The failed write has settled by now: one still in flight is newer.
+    if (!holdRead(jobId)) awaitingRead.current.set(jobId, paintSeq.current.get(jobId) ?? 0);
     reread();
   }, [reread]);
   useEffect(() => {

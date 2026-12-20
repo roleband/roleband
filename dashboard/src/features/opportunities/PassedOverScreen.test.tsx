@@ -244,6 +244,19 @@ describe("PassedOverScreen", () => {
     expect(within(close).getByRole("button", { name: interviewing })).toBeInTheDocument();
   });
 
+  it("keeps a move sent before an older write's failure when it lands while the read is out", async () => {
+    const { close, menu, answer } = await menuWithHeldRead();
+    await userEvent.click(within(menu).getByRole("button", { name: SENT_MOVE }));
+    await userEvent.click(within(menu).getByRole("button", { name: OLDER_WRITE_FAILED }));
+    await waitFor(() => expect(jobs).toHaveBeenCalledTimes(2));
+    await act(async () => landSentMove());
+
+    await answer(true);
+
+    expect(within(close).getByRole("button", { name: msg("applications-stage-star", { stage: "Interviewing" }) }),
+      "the read began before the move landed").toBeInTheDocument();
+  });
+
   it("keeps the paint when the read a refused move asked for fails", async () => {
     const { close, menu, answer } = await menuWithHeldRead();
     await userEvent.click(within(menu).getByRole("button", { name: REFUSED_MOVE }));
