@@ -26,7 +26,6 @@ a snapshot.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -40,11 +39,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.operations import cursor, vocabulary
 from tracker.agents.operations.descriptor import (
+    CODE,
+    CONTENT,
+    EVERY_TIER,
+    IDENTIFIER,
     DataClass,
     EngineEffects,
     OperationDescriptor,
     Shape,
     ToolTier,
+    json_size,
 )
 from tracker.agents.operations.envelope import NextAction, OperationError
 from tracker.analytics.posting_reality import NEW_LISTING_WINDOW
@@ -60,12 +64,8 @@ from tracker.db.queries.insights import (
 from tracker.platform.util import MAX_WINDOW_DAYS
 from tracker.schema import LevelBand
 
-_CODE: JsonDict = {"x-text": "code"}
-_IDENTIFIER: JsonDict = {"x-text": "identifier"}
-_CONTENT: JsonDict = {"x-text": "content"}
 _DIAGNOSTIC: JsonDict = {"x-text": "diagnostic"}
 
-_EVERY_TIER: tuple[ToolTier, ...] = ("small", "standard", "full")
 _LARGER_TIERS: tuple[ToolTier, ...] = ("standard", "full")
 
 #: The most an answer's data may take, by tool tier, in UTF-8 bytes of its
@@ -102,13 +102,13 @@ class CoverageHistory(Shape):
 
 
 class InsightsCoverage(Shape):
-    population: Population = Field(json_schema_extra=_CODE)
+    population: Population = Field(json_schema_extra=CODE)
     #: The companies side, disciplines, companies and places the read was
     #: narrowed to; an empty list narrows nothing.
-    side: Side = Field(json_schema_extra=_CODE)
-    families: list[str] = Field(json_schema_extra=_CODE)
-    companies: list[str] = Field(json_schema_extra=_IDENTIFIER)
-    places: list[str] = Field(json_schema_extra=_CODE)
+    side: Side = Field(json_schema_extra=CODE)
+    families: list[str] = Field(json_schema_extra=CODE)
+    companies: list[str] = Field(json_schema_extra=IDENTIFIER)
+    places: list[str] = Field(json_schema_extra=CODE)
     #: Companies the person hid or does not follow, left out of every figure;
     #: null for reference data, which reads no postings.
     off_board_companies: int | None
@@ -126,11 +126,11 @@ class InsightsPage(Shape):
     sequence in the order `lists` names them; `offset` is where this answer
     starts in it."""
 
-    lists: list[str] = Field(json_schema_extra=_CODE)
+    lists: list[str] = Field(json_schema_extra=CODE)
     offset: int = Field(ge=0)
     returned: int = Field(ge=0)
     total: int = Field(ge=0)
-    tier: ToolTier = Field(json_schema_extra=_CODE)
+    tier: ToolTier = Field(json_schema_extra=CODE)
     budget_bytes: int
     #: The call that reads on from where this answer stops; empty at the end.
     continue_with: list[NextAction] = Field(default_factory=list)
@@ -143,7 +143,6 @@ class _Answer(Shape):
 
 
 # --- inputs ------------------------------------------------------------------- #
-
 
 
 class _Scoped(Shape):
@@ -238,8 +237,8 @@ class InsightsOverviewKpis(Shape):
 
 
 class InsightsOverviewSkill(Shape):
-    term: str = Field(json_schema_extra=_CODE)
-    category: str = Field(json_schema_extra=_CODE)
+    term: str = Field(json_schema_extra=CODE)
+    category: str = Field(json_schema_extra=CODE)
     job_count: int
 
 
@@ -259,8 +258,8 @@ class InsightsHistory(_Answer):
 
 
 class InsightsDisclosedBand(Shape):
-    company: str = Field(json_schema_extra=_IDENTIFIER)
-    level_band: str = Field(json_schema_extra=_CODE)
+    company: str = Field(json_schema_extra=IDENTIFIER)
+    level_band: str = Field(json_schema_extra=CODE)
     low: int
     high: int
     reqs: int
@@ -270,7 +269,7 @@ class InsightsPostedLevel(Shape):
     """One level's posted yearly base pay in one country and currency. Below
     the minimums `enough` is false and the figures are null."""
 
-    level_band: str = Field(json_schema_extra=_CODE)
+    level_band: str = Field(json_schema_extra=CODE)
     ranges: int
     employers: int
     roles: int
@@ -294,8 +293,8 @@ class InsightsPostedCountryExclusions(Shape):
 
 
 class InsightsPostedCountry(Shape):
-    country: str = Field(json_schema_extra=_CODE)
-    currency: str | None = Field(json_schema_extra=_CODE)
+    country: str = Field(json_schema_extra=CODE)
+    currency: str | None = Field(json_schema_extra=CODE)
     ranges: int
     #: One of the person's places lies in this country.
     yours: bool
@@ -323,10 +322,10 @@ class InsightsPostedPay(Shape):
 
     min_employers: int
     min_ranges: int
-    default_country: str | None = Field(json_schema_extra=_CODE)
+    default_country: str | None = Field(json_schema_extra=CODE)
     countries: list[InsightsPostedCountry]
     excluded: InsightsPostedExclusions
-    your_levels: list[str] = Field(json_schema_extra=_CODE)
+    your_levels: list[str] = Field(json_schema_extra=CODE)
 
 
 class InsightsDisclosureCounts(Shape):
@@ -337,7 +336,7 @@ class InsightsDisclosureCounts(Shape):
 
 
 class InsightsDisclosureLevel(Shape):
-    level_band: str = Field(json_schema_extra=_CODE)
+    level_band: str = Field(json_schema_extra=CODE)
     open: int
     checked: int
     disclosed: int
@@ -365,7 +364,7 @@ class InsightsPayTableEstimate(Shape):
 
     low: int
     high: int
-    families: list[str] = Field(json_schema_extra=_CODE)
+    families: list[str] = Field(json_schema_extra=CODE)
 
 
 class InsightsPayTableTotal(Shape):
@@ -373,13 +372,13 @@ class InsightsPayTableTotal(Shape):
 
     low: int
     high: int
-    rung: str | None = Field(json_schema_extra=_CONTENT)
+    rung: str | None = Field(json_schema_extra=CONTENT)
 
 
 class InsightsPayTableEquity(Shape):
-    vehicle: str | None = Field(json_schema_extra=_CODE)
-    vesting: str | None = Field(json_schema_extra=_CONTENT)
-    rule: Literal["none", "employee_election"] | None = Field(json_schema_extra=_CODE)
+    vehicle: str | None = Field(json_schema_extra=CODE)
+    vesting: str | None = Field(json_schema_extra=CONTENT)
+    rule: Literal["none", "employee_election"] | None = Field(json_schema_extra=CODE)
 
 
 class InsightsPayTableRow(Shape):
@@ -387,36 +386,36 @@ class InsightsPayTableRow(Shape):
     `ranges` are what it posts; `estimate_base` and `estimate_total` are
     estimates, never stated pay."""
 
-    company: str = Field(json_schema_extra=_IDENTIFIER)
+    company: str = Field(json_schema_extra=IDENTIFIER)
     followed_as_set: bool
     open_roles: int
     posting: int
     checked: int
-    currency: str | None = Field(json_schema_extra=_CODE)
+    currency: str | None = Field(json_schema_extra=CODE)
     low: float | None
     high: float | None
     ranges: list[InsightsPayTableRange]
     other_currency: bool
     reason: (
         Literal["total", "unclear", "several_countries", "not_yearly", "placed_by_pay", "unread", "none"] | None
-    ) = Field(json_schema_extra=_CODE)
+    ) = Field(json_schema_extra=CODE)
     estimate_base: InsightsPayTableEstimate | None
     estimate_total: InsightsPayTableTotal | None
     equity: InsightsPayTableEquity | None
 
 
 class InsightsPayTableUnplaced(Shape):
-    company: str = Field(json_schema_extra=_IDENTIFIER)
+    company: str = Field(json_schema_extra=IDENTIFIER)
     roles: int
 
 
 class InsightsPayTableSkill(Shape):
-    term: str = Field(json_schema_extra=_CODE)
+    term: str = Field(json_schema_extra=CODE)
     roles: int
 
 
 class InsightsPayDiscipline(Shape):
-    family: str = Field(json_schema_extra=_CODE)
+    family: str = Field(json_schema_extra=CODE)
     picked: bool
     ranges: int
     employers: int
@@ -427,7 +426,7 @@ class InsightsPayDiscipline(Shape):
     mid_p25: float | None
     mid_p75: float | None
     top_share: float
-    withheld: Literal["too_few", "one_employer"] | None = Field(json_schema_extra=_CODE)
+    withheld: Literal["too_few", "one_employer"] | None = Field(json_schema_extra=CODE)
 
 
 class InsightsPayByDiscipline(Shape):
@@ -438,10 +437,10 @@ class InsightsPayByDiscipline(Shape):
 
 
 class InsightsPayTable(_Answer):
-    country: str = Field(json_schema_extra=_CODE)
-    level_band: str = Field(json_schema_extra=_CODE)
-    currency: str | None = Field(json_schema_extra=_CODE)
-    skill: str | None = Field(json_schema_extra=_CODE)
+    country: str = Field(json_schema_extra=CODE)
+    level_band: str = Field(json_schema_extra=CODE)
+    currency: str | None = Field(json_schema_extra=CODE)
+    skill: str | None = Field(json_schema_extra=CODE)
     #: Estimates exist for this country (US pay only).
     estimates: bool
     rows: list[InsightsPayTableRow]
@@ -460,9 +459,9 @@ class InsightsPartSources(Shape):
     """Where each part of a package comes from: what a posting states, what
     the company's rule sets, what was measured, or an estimate."""
 
-    base: PartSource = Field(json_schema_extra=_CODE)
-    bonus: PartSource = Field(json_schema_extra=_CODE)
-    equity: PartSource = Field(json_schema_extra=_CODE)
+    base: PartSource = Field(json_schema_extra=CODE)
+    bonus: PartSource = Field(json_schema_extra=CODE)
+    equity: PartSource = Field(json_schema_extra=CODE)
 
 
 class InsightsCompPackage(Shape):
@@ -476,7 +475,7 @@ class InsightsCompPackage(Shape):
 
 
 class InsightsTrajectoryPrivateCompany(Shape):
-    company: str = Field(json_schema_extra=_IDENTIFIER)
+    company: str = Field(json_schema_extra=IDENTIFIER)
     count: int
     median_tc: int
     base: int
@@ -484,32 +483,32 @@ class InsightsTrajectoryPrivateCompany(Shape):
     equity: int
     equity_pct: float
     sources: InsightsPartSources
-    equity_vehicle: str | None = Field(json_schema_extra=_CODE)
-    vesting: str | None = Field(json_schema_extra=_CONTENT)
+    equity_vehicle: str | None = Field(json_schema_extra=CODE)
+    vesting: str | None = Field(json_schema_extra=CONTENT)
 
 
 class InsightsTrajectoryPublicCompany(InsightsTrajectoryPrivateCompany):
-    ticker: str | None = Field(json_schema_extra=_IDENTIFIER)
+    ticker: str | None = Field(json_schema_extra=IDENTIFIER)
 
 
 class InsightsTrajectoryChoiceCompany(Shape):
-    company: str = Field(json_schema_extra=_IDENTIFIER)
-    ticker: str | None = Field(json_schema_extra=_IDENTIFIER)
+    company: str = Field(json_schema_extra=IDENTIFIER)
+    ticker: str | None = Field(json_schema_extra=IDENTIFIER)
     count: int
     median_tc: int
-    total_source: Literal["posted", "estimated", "mixed"] = Field(json_schema_extra=_CODE)
+    total_source: Literal["posted", "estimated", "mixed"] = Field(json_schema_extra=CODE)
 
 
 class InsightsTrajectorySetApart(Shape):
     reason: Literal[
         "not_us_pay", "level_unplaced", "base_only", "basis_unclear", "hourly", "monthly",
         "period_unclear", "total_compensation", "plugin_without_split", "plugin_not_covered",
-    ] = Field(json_schema_extra=_CODE)
+    ] = Field(json_schema_extra=CODE)
     count: int
 
 
 class InsightsTrajectory(_Answer):
-    currency: Literal["USD"] = Field(json_schema_extra=_CODE)
+    currency: Literal["USD"] = Field(json_schema_extra=CODE)
     overall: InsightsCompPackage | None
     public: list[InsightsTrajectoryPublicCompany]
     private: list[InsightsTrajectoryPrivateCompany]
@@ -519,19 +518,19 @@ class InsightsTrajectory(_Answer):
 
 class InsightsOfferQuote(Shape):
     price: float
-    as_of: str = Field(json_schema_extra=_IDENTIFIER)
+    as_of: str = Field(json_schema_extra=IDENTIFIER)
 
 
 class InsightsOfferTermsCompany(Shape):
     """The terms a company states for an offer; a term it does not state is null."""
 
-    company: str = Field(json_schema_extra=_IDENTIFIER)
+    company: str = Field(json_schema_extra=IDENTIFIER)
     listed: bool
-    ticker: str | None = Field(json_schema_extra=_IDENTIFIER)
-    equity_vehicle: str | None = Field(json_schema_extra=_CODE)
+    ticker: str | None = Field(json_schema_extra=IDENTIFIER)
+    equity_vehicle: str | None = Field(json_schema_extra=CODE)
     vesting: list[float] | None
-    vesting_stated_by: Literal["employer", "estimated"] | None = Field(json_schema_extra=_CODE)
-    bonus_rule: Literal["pct_of_base", "none"] | None = Field(json_schema_extra=_CODE)
+    vesting_stated_by: Literal["employer", "estimated"] | None = Field(json_schema_extra=CODE)
+    bonus_rule: Literal["pct_of_base", "none"] | None = Field(json_schema_extra=CODE)
     sign_on_bridges_vesting: bool
     quote: InsightsOfferQuote | None
 
@@ -545,8 +544,8 @@ class InsightsOfferTerms(_Answer):
 
 
 class InsightsLevelGuideEntry(Shape):
-    label: str = Field(json_schema_extra=_CONTENT)
-    spellings: list[str] = Field(json_schema_extra=_CONTENT)
+    label: str = Field(json_schema_extra=CONTENT)
+    spellings: list[str] = Field(json_schema_extra=CONTENT)
 
 
 class InsightsLevelGuideCell(Shape):
@@ -558,14 +557,14 @@ class InsightsLevelGuideCell(Shape):
 
 
 class InsightsLevelGuideCompany(Shape):
-    slug: str = Field(json_schema_extra=_IDENTIFIER)
+    slug: str = Field(json_schema_extra=IDENTIFIER)
     flat: bool
     levels: dict[str, InsightsLevelGuideCell]
 
 
 class InsightsLevelGuideUnguided(Shape):
-    slug: str = Field(json_schema_extra=_IDENTIFIER)
-    same_as: str | None = Field(json_schema_extra=_IDENTIFIER)
+    slug: str = Field(json_schema_extra=IDENTIFIER)
+    same_as: str | None = Field(json_schema_extra=IDENTIFIER)
 
 
 class InsightsLevels(_Answer):
@@ -578,7 +577,7 @@ class InsightsLevels(_Answer):
 
 
 class InsightsPayTrendPoint(Shape):
-    date: str = Field(json_schema_extra=_IDENTIFIER)
+    date: str = Field(json_schema_extra=IDENTIFIER)
     p25: float | None
     p50: float | None
     p75: float | None
@@ -586,7 +585,7 @@ class InsightsPayTrendPoint(Shape):
 
 
 class InsightsPayTrendSeries(Shape):
-    key: str = Field(json_schema_extra=_CODE)
+    key: str = Field(json_schema_extra=CODE)
     count: int
     points: list[InsightsPayTrendPoint]
 
@@ -605,15 +604,15 @@ class InsightsReferenceChange(Shape):
 
 
 class InsightsPayTrends(_Answer):
-    dim: Literal["overall", "company", "level", "family"] = Field(json_schema_extra=_CODE)
+    dim: Literal["overall", "company", "level", "family"] = Field(json_schema_extra=CODE)
     days: int
-    dates: list[str] = Field(json_schema_extra=_IDENTIFIER)
+    dates: list[str] = Field(json_schema_extra=IDENTIFIER)
     series: list[InsightsPayTrendSeries]
     reference_changes: list[InsightsReferenceChange]
 
 
 class InsightsDisclosureTrendPoint(Shape):
-    date: str = Field(json_schema_extra=_IDENTIFIER)
+    date: str = Field(json_schema_extra=IDENTIFIER)
     open: int
     checked: int
     disclosed: int
@@ -625,22 +624,22 @@ class InsightsDisclosureTrendPoint(Shape):
 
 
 class InsightsDisclosureTrendSeries(Shape):
-    key: str = Field(json_schema_extra=_CODE)
+    key: str = Field(json_schema_extra=CODE)
     checked: int
     disclosed: int
     points: list[InsightsDisclosureTrendPoint]
 
 
 class InsightsDisclosureCohort(Shape):
-    since: str = Field(json_schema_extra=_IDENTIFIER)
+    since: str = Field(json_schema_extra=IDENTIFIER)
     companies: int
 
 
 class InsightsDisclosureTrends(_Answer):
-    dim: Literal["overall", "company", "level"] = Field(json_schema_extra=_CODE)
+    dim: Literal["overall", "company", "level"] = Field(json_schema_extra=CODE)
     days: int
-    basis: Literal["base"] = Field(json_schema_extra=_CODE)
-    dates: list[str] = Field(json_schema_extra=_IDENTIFIER)
+    basis: Literal["base"] = Field(json_schema_extra=CODE)
+    dates: list[str] = Field(json_schema_extra=IDENTIFIER)
     series: list[InsightsDisclosureTrendSeries]
     cohort: InsightsDisclosureCohort | None
 
@@ -673,7 +672,7 @@ class InsightsVelocityAgingBand(Shape):
 
 
 class InsightsVelocityCompany(Shape):
-    company: str = Field(json_schema_extra=_IDENTIFIER)
+    company: str = Field(json_schema_extra=IDENTIFIER)
     open: int
     opened: int
     closed: int
@@ -692,19 +691,19 @@ class InsightsVelocity(_Answer):
 
 
 class InsightsHiringCompany(Shape):
-    company: str = Field(json_schema_extra=_IDENTIFIER)
+    company: str = Field(json_schema_extra=IDENTIFIER)
     open: int
     new: int
     closed: int
 
 
 class InsightsHiringCountry(Shape):
-    key: str = Field(json_schema_extra=_CODE)
+    key: str = Field(json_schema_extra=CODE)
     open: int
 
 
 class InsightsHiringRegion(Shape):
-    key: str = Field(json_schema_extra=_CODE)
+    key: str = Field(json_schema_extra=CODE)
     open: int
     #: Roles that name only the region, counted here and in no country.
     region_wide: int
@@ -724,8 +723,8 @@ class InsightsDemand(_Answer):
 
 
 class InsightsTopSkill(Shape):
-    term: str = Field(json_schema_extra=_CODE)
-    category: str = Field(json_schema_extra=_CODE)
+    term: str = Field(json_schema_extra=CODE)
+    category: str = Field(json_schema_extra=CODE)
     job_count: int
     share: float
     market_share: float
@@ -766,14 +765,14 @@ def _descriptor(
 INSIGHTS_OVERVIEW = _descriptor(
     "insights.overview",
     "Count the open roles, the roles that opened and came down in a window, and the skills most asked for.",
-    OverviewInput, InsightsOverview, tiers=_EVERY_TIER, examples=({"days": 90},),
+    OverviewInput, InsightsOverview, tiers=EVERY_TIER, examples=({"days": 90},),
     # The count of saved roles is the person's own.
     data_classes=("market_statistic", "private_pursuit"),
 )
 INSIGHTS_COMPENSATION = _descriptor(
     "insights.compensation",
     "Show the yearly base pay employers post per country and level, and how many open roles state pay.",
-    CompensationInput, InsightsCompensation, tiers=_EVERY_TIER, examples=({"side": "yours"},),
+    CompensationInput, InsightsCompensation, tiers=EVERY_TIER, examples=({"side": "yours"},),
 )
 INSIGHTS_PAY_TABLE = _descriptor(
     "insights.pay_table",
@@ -813,17 +812,17 @@ INSIGHTS_VELOCITY = _descriptor(
 INSIGHTS_HISTORY = _descriptor(
     "insights.history",
     "Say how far back the radar has read the companies in scope, which bounds every window.",
-    HistoryInput, InsightsHistory, tiers=_EVERY_TIER,
+    HistoryInput, InsightsHistory, tiers=EVERY_TIER,
 )
 INSIGHTS_DEMAND = _descriptor(
     "insights.demand",
     "Show where roles are open now, by company and place, and which opened and came down in the last days.",
-    DemandInput, InsightsDemand, tiers=_EVERY_TIER,
+    DemandInput, InsightsDemand, tiers=EVERY_TIER,
 )
 INSIGHTS_SKILLS = _descriptor(
     "insights.skills",
     "Rank the skills open roles ask for, in a slice against the whole market.",
-    SkillsInput, InsightsSkills, tiers=_EVERY_TIER, examples=({"limit": 10},),
+    SkillsInput, InsightsSkills, tiers=EVERY_TIER, examples=({"limit": 10},),
 )
 
 #: Where an answer's window comes from. `figures`: the `days` asked for and the
@@ -1006,10 +1005,6 @@ def _window(
 # --- the budget ------------------------------------------------------------------ #
 
 
-def _size(value: Any) -> int:
-    return len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode())
-
-
 def _lists(data: dict[str, Any], path: str) -> list[list[Any]]:
     """Every list `path` names in `data`, in order."""
     nodes: list[Any] = [data]
@@ -1034,7 +1029,7 @@ def fit(spec: InsightsRead, answer: BaseModel, params: BaseModel, *, workspace_i
     offset = cursor.decode(params.cursor, request=request)[0] if params.cursor is not None else 0
 
     data = answer.model_dump(mode="json")
-    if offset == 0 and _size(data) <= budget:
+    if offset == 0 and json_size(data) <= budget:
         # Whole, it needs no page block, so none is reserved for.
         return InsightsAnswer(answer, None, False)
     slots = [items for path in spec.paged for items in _lists(data, path)]
@@ -1072,19 +1067,19 @@ def fit(spec: InsightsRead, answer: BaseModel, params: BaseModel, *, workspace_i
         for slot, item in sequence[offset:end]:
             slots[slot].append(item)
         data["page"] = None if (block := page(offset, end)) is None else block.model_dump(mode="json")
-        return _size(data)
+        return json_size(data)
 
     # Each item costs at most its bytes and a comma, so this bound on a page's
     # size finds where it stops without rebuilding the answer at every item.
-    empty = filled(offset) - _size(data["page"])
+    empty = filled(offset) - json_size(data["page"])
     reach = [0]
     for _, item in sequence[offset:]:
-        reach.append(reach[-1] + _size(item) + 1)
+        reach.append(reach[-1] + json_size(item) + 1)
 
     def bound(end: int) -> int:
         block = page(offset, end)
         return empty + reach[end - offset] + (
-            _size(block.model_dump(mode="json")) if block is not None else 4
+            json_size(block.model_dump(mode="json")) if block is not None else 4
         )
 
     # The rest whole needs no cursor, so it may fit where a shorter page would

@@ -1,0 +1,18 @@
+{
+  "owes_nothing": ["declined", "rejected", "role_closed", "withdrawn"],
+  "offer_most": {"money_below": 1e13, "bonus_at_most": 1000, "vesting_at_most": 100},
+  "links": [
+    {"text": "https://meet.example.com/abc-defg", "ok": true},
+    {"text": "http://zoom.example.com/j/1", "ok": true},
+    {"text": "  https://example.com/a  ", "ok": true},
+    {"text": "HTTPS://Example.com/x", "ok": true},
+    {"text": "https:example.com", "ok": false},
+    {"text": "https:/example.com", "ok": false},
+    {"text": "https://", "ok": false},
+    {"text": "ftp://example.com/x", "ok": false},
+    {"text": "javascript:alert(1)", "ok": false},
+    {"text": "meet.google.com/abc", "ok": false},
+    {"text": "https://example.com/a\r\nATTENDEE:mailto:x@example.com", "ok": false},
+    {"text": "https://example.com/a\tb", "ok": false}
+  ]
+}

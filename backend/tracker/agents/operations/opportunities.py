@@ -24,24 +24,27 @@ statistics (the estimates and `evidence.estimate_sources`).
 
 from __future__ import annotations
 
-import json
 from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import Field, RootModel
-from pydantic.config import JsonDict
 from pydantic.experimental.missing_sentinel import MISSING
 from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.operations.descriptor import (
+    CODE,
+    CONTENT,
+    EVERY_TIER,
+    IDENTIFIER,
     DataClass,
     EngineEffects,
     OperationDescriptor,
     Shape,
     ToolTier,
+    json_size,
 )
 from tracker.agents.operations.envelope import NextAction, OperationError
 from tracker.agents.operations.pursuits import PURSUITS_GET, PursuitState, state_of
@@ -59,11 +62,6 @@ from tracker.db.queries.jobs import list_rows
 from tracker.db.queries.listing_history import listing_history
 from tracker.pay_disclosure import disclosure_known
 from tracker.pay_period import effective_period
-
-_CODE: JsonDict = {"x-text": "code"}
-_IDENTIFIER: JsonDict = {"x-text": "identifier"}
-_CONTENT: JsonDict = {"x-text": "content"}
-_EVERY_TIER: tuple[ToolTier, ...] = ("small", "standard", "full")
 
 View = Literal["summary", "detail", "evidence"]
 
@@ -83,8 +81,8 @@ class EstimatedTotalComp(Shape):
     low: int | None
     median: int | None
     high: int | None
-    currency: str = Field(json_schema_extra=_CODE)
-    provenance: str | None = Field(json_schema_extra=_CODE)
+    currency: str = Field(json_schema_extra=CODE)
+    provenance: str | None = Field(json_schema_extra=CODE)
 
 
 class EstimatedBase(Shape):
@@ -93,8 +91,8 @@ class EstimatedBase(Shape):
     low: int | None
     median: int | None
     high: int | None
-    currency: str = Field(json_schema_extra=_CODE)
-    provider: str | None = Field(json_schema_extra=_CODE)
+    currency: str = Field(json_schema_extra=CODE)
+    provider: str | None = Field(json_schema_extra=CODE)
     as_of: date | None
 
 
@@ -103,36 +101,36 @@ class EmployerStatedPay(Shape):
 
     low: int | None
     high: int | None
-    currency: str | None = Field(json_schema_extra=_CODE)
-    basis: str | None = Field(json_schema_extra=_CODE)
-    period: str | None = Field(json_schema_extra=_CODE)
+    currency: str | None = Field(json_schema_extra=CODE)
+    basis: str | None = Field(json_schema_extra=CODE)
+    period: str | None = Field(json_schema_extra=CODE)
     #: The posting's own words the band was read from.
-    snippet: str | None = Field(json_schema_extra=_CONTENT)
+    snippet: str | None = Field(json_schema_extra=CONTENT)
 
 
 class _Facts(Shape):
     """What every view of a posting carries."""
 
     id: int
-    company: str = Field(json_schema_extra=_IDENTIFIER)
-    title: str = Field(json_schema_extra=_CONTENT)
-    url: str = Field(json_schema_extra=_IDENTIFIER)
-    locations: list[str] = Field(json_schema_extra=_CONTENT)
-    workplace_type: str | None = Field(json_schema_extra=_CODE)
-    level_band: str | None = Field(json_schema_extra=_CODE)
-    family: str | None = Field(json_schema_extra=_CODE)
-    track: str | None = Field(json_schema_extra=_CODE)
-    status: str = Field(json_schema_extra=_CODE)
+    company: str = Field(json_schema_extra=IDENTIFIER)
+    title: str = Field(json_schema_extra=CONTENT)
+    url: str = Field(json_schema_extra=IDENTIFIER)
+    locations: list[str] = Field(json_schema_extra=CONTENT)
+    workplace_type: str | None = Field(json_schema_extra=CODE)
+    level_band: str | None = Field(json_schema_extra=CODE)
+    family: str | None = Field(json_schema_extra=CODE)
+    track: str | None = Field(json_schema_extra=CODE)
+    status: str = Field(json_schema_extra=CODE)
     first_seen: datetime | None
     #: The listing age every surface shows, from the earlier of the employer's
     #: date and RoleBand's first sighting; `listed_basis` says whose date it is.
     listed_since: datetime | None
     listed_days: int | None
-    listed_basis: str | None = Field(json_schema_extra=_CODE)
+    listed_basis: str | None = Field(json_schema_extra=CODE)
     #: What the estimate prices: `total`, or `base` when only the base is known.
     #: The three estimate keys are absent when the person does not share
     #: market statistics.
-    estimate_component: str | None | MISSING = Field(default=MISSING, json_schema_extra=_CODE)
+    estimate_component: str | None | MISSING = Field(default=MISSING, json_schema_extra=CODE)
     estimated_total_comp: EstimatedTotalComp | None | MISSING = MISSING
     estimated_base: EstimatedBase | None | MISSING = MISSING
     #: Null until the posting's text has been read for pay.
@@ -143,15 +141,15 @@ class _Facts(Shape):
 
 
 class OpportunitySummary(_Facts):
-    view: Literal["summary"] = Field(json_schema_extra=_CODE)
+    view: Literal["summary"] = Field(json_schema_extra=CODE)
     #: The read that adds the posting's text, the detail view; empty when it has none.
     continue_with: list[NextAction] = Field(default_factory=list)
 
 
 class PostingSection(Shape):
-    key: str = Field(json_schema_extra=_CODE)
-    title: str = Field(json_schema_extra=_CONTENT)
-    content: str = Field(json_schema_extra=_CONTENT)
+    key: str = Field(json_schema_extra=CODE)
+    title: str = Field(json_schema_extra=CONTENT)
+    content: str = Field(json_schema_extra=CONTENT)
 
 
 class Excerpt(Shape):
@@ -162,7 +160,7 @@ class Excerpt(Shape):
     the calls that read the rest, so nothing cut is out of reach."""
 
     truncated: Literal[True]
-    tier: ToolTier = Field(json_schema_extra=_CODE)
+    tier: ToolTier = Field(json_schema_extra=CODE)
     budget_bytes: int
     #: The size the full detail view would have taken.
     full_bytes: int
@@ -180,10 +178,10 @@ class Excerpt(Shape):
 
 
 class OpportunityDetail(_Facts):
-    view: Literal["detail"] = Field(json_schema_extra=_CODE)
-    department: str | None = Field(json_schema_extra=_CONTENT)
-    team: str | None = Field(json_schema_extra=_CONTENT)
-    description: str | None = Field(json_schema_extra=_CONTENT)
+    view: Literal["detail"] = Field(json_schema_extra=CODE)
+    department: str | None = Field(json_schema_extra=CONTENT)
+    team: str | None = Field(json_schema_extra=CONTENT)
+    description: str | None = Field(json_schema_extra=CONTENT)
     description_sections: list[PostingSection]
     #: Null when the whole description is here.
     excerpt: Excerpt | None
@@ -203,19 +201,19 @@ class PostingDates(Shape):
 
 
 class ProviderAnswer(Shape):
-    provider: str | None = Field(json_schema_extra=_CODE)
+    provider: str | None = Field(json_schema_extra=CODE)
     median: int | float | None
     low: int | float | None
     high: int | float | None
-    currency: str | None = Field(json_schema_extra=_CODE)
-    source: str | None = Field(json_schema_extra=_CODE)
+    currency: str | None = Field(json_schema_extra=CODE)
+    source: str | None = Field(json_schema_extra=CODE)
 
 
 class EstimateSource(Shape):
     """One pay source's estimate for this posting and the answers behind it.
     RoleBand's own data and a plugin's are separate sources, never mixed."""
 
-    source: str = Field(json_schema_extra=_CODE)
+    source: str = Field(json_schema_extra=CODE)
     estimated_at: datetime
     answers: list[ProviderAnswer]
 
@@ -227,7 +225,7 @@ class Evidence(Shape):
 
 
 class OpportunityEvidence(_Facts):
-    view: Literal["evidence"] = Field(json_schema_extra=_CODE)
+    view: Literal["evidence"] = Field(json_schema_extra=CODE)
     evidence: Evidence
 
 
@@ -257,7 +255,7 @@ class OpportunityHistoryInput(Shape):
 class HistoryHeadline(Shape):
     since: datetime
     days: int
-    basis: str = Field(json_schema_extra=_CODE)
+    basis: str = Field(json_schema_extra=CODE)
 
 
 class HistoryRoleAge(Shape):
@@ -270,23 +268,23 @@ class HistoryEvent(Shape):
     """One dated fact. Every key is sent; those a kind does not use are null."""
 
     at: datetime
-    kind: str = Field(json_schema_extra=_CODE)
+    kind: str = Field(json_schema_extra=CODE)
     from_at: datetime | None
     to_at: datetime | None
-    field: str | None = Field(json_schema_extra=_CODE)
+    field: str | None = Field(json_schema_extra=CODE)
     count: int | None
     job_id: int | None
-    req_id: str | None = Field(json_schema_extra=_IDENTIFIER)
-    title: str | None = Field(json_schema_extra=_CONTENT)
+    req_id: str | None = Field(json_schema_extra=IDENTIFIER)
+    title: str | None = Field(json_schema_extra=CONTENT)
     until: datetime | None
-    link: str | None = Field(json_schema_extra=_CODE)
+    link: str | None = Field(json_schema_extra=CODE)
 
 
 class HistoryUnconfirmed(Shape):
     link_id: int
     job_id: int
-    req_id: str | None = Field(json_schema_extra=_IDENTIFIER)
-    title: str = Field(json_schema_extra=_CONTENT)
+    req_id: str | None = Field(json_schema_extra=IDENTIFIER)
+    title: str = Field(json_schema_extra=CONTENT)
     listed_since: datetime
 
 
@@ -307,7 +305,7 @@ OPPORTUNITIES_GET = OperationDescriptor(
     access="read",
     idempotency="read",
     engine_effects=EngineEffects(),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("public_posting", "market_statistic", "private_pursuit"),
     examples=({"opportunity_id": 4821, "view": "detail"},),
 )
@@ -320,7 +318,7 @@ OPPORTUNITIES_HISTORY = OperationDescriptor(
     access="read",
     idempotency="read",
     engine_effects=EngineEffects(),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     # Whether a saved or pursued posting at a hidden company is found says
     # the person chose it, so the pursuits decide it while they are shared.
     data_classes=("public_posting", "private_pursuit"),
@@ -510,11 +508,6 @@ async def _evidence(session: AsyncSession, job: Job, *, estimates: bool) -> dict
     }
 
 
-def _size(value: object) -> int:
-    """UTF-8 bytes of `value` as the engine's JSON answer spells it."""
-    return len(json.dumps(value, ensure_ascii=False, separators=(",", ":"), default=str).encode())
-
-
 def bounded_detail(fields: dict[str, Any], *, tier: ToolTier, start: int | None = None) -> OpportunityDetail:
     """The detail view, whole when it fits the tier's budget, else a typed
     excerpt whose `continue_with` reads the rest. `start` reads the description
@@ -551,7 +544,7 @@ def bounded_detail(fields: dict[str, Any], *, tier: ToolTier, start: int | None 
     room = budget - len(shell.model_dump_json().encode())
     if notes and pursuit is not None and (room < 0 or start is not None):
         # A read from a point is for the description; the notes are read whole elsewhere.
-        kept_notes = "" if start is not None else _cut(notes, _size(notes) - 2 + room)
+        kept_notes = "" if start is not None else _cut(notes, json_size(notes) - 2 + room)
         shell = shell.model_copy(update={"pursuit": pursuit.model_copy(update={"notes": kept_notes})})
         excerpt = excerpt.model_copy(update={"kept_notes_chars": len(kept_notes)})
         # On a first read the notes' word-boundary slack is no room for a
@@ -597,7 +590,7 @@ def _cut(text: str, room: int) -> str:
     low, high = 0, len(text)
     while low < high:
         middle = (low + high + 1) // 2
-        if _size(text[:middle]) - 2 <= room:
+        if json_size(text[:middle]) - 2 <= room:
             low = middle
         else:
             high = middle - 1
@@ -638,7 +631,7 @@ class GetManyInput(Shape):
 class GetManyPage(Shape):
     #: Rows in this answer.
     count: int = Field(ge=0)
-    columns: list[str] = Field(json_schema_extra=_CODE)
+    columns: list[str] = Field(json_schema_extra=CODE)
     rows: list[PageRow] = Field(
         json_schema_extra={"x-text": "content"},
         description="One array per opportunity found, in the order asked, its values in the order `columns` names.",
@@ -657,7 +650,7 @@ OPPORTUNITIES_GET_MANY = OperationDescriptor(
     access="read",
     idempotency="read",
     engine_effects=EngineEffects(),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("public_posting", "market_statistic", "private_pursuit"),
     examples=({"ids": [4821, 4822, 4907]},),
 )
@@ -697,9 +690,9 @@ async def get_many(
     # Measured with the call that would read every row but the first, the
     # largest `continue_with` this answer can carry.
     widest = page.model_copy(update={"continue_with": read_rest(ordered[1:], params.tier)})
-    room = PAGE_BUDGET_BYTES[params.tier] - _size(widest.model_dump(mode="json"))
+    room = PAGE_BUDGET_BYTES[params.tier] - json_size(widest.model_dump(mode="json"))
     kept, cut = rows_within_budget(rows, room)
-    if room <= 0 or _size(kept[0]) + 1 > room:
+    if room <= 0 or json_size(kept[0]) + 1 > room:
         raise OperationError(
             "invalid_input",
             "These ids leave no room for a row in the tier's budget; pass fewer ids or a larger tier.",

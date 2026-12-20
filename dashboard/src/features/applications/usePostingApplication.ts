@@ -174,12 +174,16 @@ export function usePostingApplication(
   );
   // The posting painted the stage it asked for, and whether the role is on the
   // board follows that stage: a failed write reads back the one the server
-  // kept, or a role left unstarred would drop off the posting.
+  // kept, or a role left unstarred would drop off the posting. The role reads
+  // again too: a refusal such as a CV already held or sent means the page's
+  // copy of it is behind, and every retry would meet the same refusal.
   const failed = useCallback(
     (target: number) => {
-      if (openJob.current === target) rereadPosting();
+      if (openJob.current !== target) return;
+      rereadPosting();
+      void reread();
     },
-    [rereadPosting],
+    [rereadPosting, reread],
   );
   const { writeRole, write } = useRoleWrite({ show, failed });
   const move = useStageMove({ paint, refresh: reread, write });

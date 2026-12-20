@@ -1,6 +1,6 @@
 import { Button } from "../../ui/Button";
 import { useState } from "react";
-import { ProfileSuggestion, api } from "../../api";
+import { ApiError, ProfileSuggestion, api } from "../../api";
 import { errorText } from "../../api/errorText";
 import { commonTryAgain } from "../../copy/gen/common";
 import { sharedCountRole } from "../../copy/gen/shared";
@@ -59,6 +59,11 @@ export function basisClauses(suggestion: ProfileSuggestion): string[] {
   return clauses;
 }
 
+/** A suggestion answered already (here or in another window) or gone has
+ *  nothing left to answer. */
+const settled = (error: unknown) =>
+  error instanceof ApiError && (error.code === "suggestion-decided" || error.code === "suggestion-not-found");
+
 export function SuggestionInbox({ compact = false }: { compact?: boolean }) {
   const { applyServerDomains } = useScopeDraft();
   const loaded = useAsyncResource(() => api.profileSuggestions(), []);
@@ -93,7 +98,10 @@ export function SuggestionInbox({ compact = false }: { compact?: boolean }) {
           profileSuggestionsTurnedOnOnYourRadar({ choice: (suggestion.kind === "world_off") ? "yes" : "no", display: String(domainName(suggestion.world)), in_scope_changed: sharedCountRole({ count: result.in_scope_changed }) }),
         );
       })
-      .catch(() => setNotice(profileSuggestionsCouldNotApplyTheSuggestion()))
+      .catch((error: unknown) => {
+        if (settled(error)) remove(suggestion.id);
+        setNotice(errorText(error, profileSuggestionsCouldNotApplyTheSuggestion()));
+      })
       .finally(() => setBusy(null));
   };
 
@@ -101,7 +109,10 @@ export function SuggestionInbox({ compact = false }: { compact?: boolean }) {
     setBusy(suggestion.id);
     api.dismissProfileSuggestion(suggestion.id)
       .then(() => remove(suggestion.id))
-      .catch(() => setNotice(profileSuggestionsCouldNotDismissTheSuggestion()))
+      .catch((error: unknown) => {
+        if (settled(error)) remove(suggestion.id);
+        setNotice(errorText(error, profileSuggestionsCouldNotDismissTheSuggestion()));
+      })
       .finally(() => setBusy(null));
   };
 

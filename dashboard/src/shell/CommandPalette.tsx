@@ -33,6 +33,7 @@ import { useClearCompare } from "../patterns/compare/useClearCompare";
 import { Icon, type IconName } from "../ui/Icon";
 import { Kbd } from "../ui/Kbd";
 import { Overlay } from "../ui/Overlay";
+import { composing } from "../ui/composing";
 
 interface Command {
   id: string;
@@ -299,6 +300,7 @@ export function CommandPalette({
   useEffect(() => {
     if (!open) return;
     const handler = (e: KeyboardEvent) => {
+      if (composing(e)) return;
       if (e.key === "ArrowDown") {
         e.preventDefault();
         move(1);

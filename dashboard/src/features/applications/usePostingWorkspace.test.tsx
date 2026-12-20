@@ -68,6 +68,30 @@ describe("answering a proposed round", () => {
     expect(shown().interviews).toEqual([moved]);
   });
 
+  it("sends one answer for two quick presses", async () => {
+    let land: (value: Awaited<ReturnType<typeof api.acceptProposal>>) => void = () => undefined;
+    const accept = vi.spyOn(api, "acceptProposal").mockImplementation(() => new Promise((resolve) => { land = resolve; }));
+    const { hook, shown } = openRole();
+
+    act(() => hook.result.current.answerProposal(proposed, "accept"));
+    act(() => hook.result.current.answerProposal(proposed, "accept"));
+    act(() => land({ proposal: { ...proposed, status: "accepted" }, interview: added }));
+
+    await waitFor(() => expect(shown().proposals).toEqual([]));
+    expect(accept).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes a proposal already answered as done: it leaves the list and nothing says it failed", async () => {
+    vi.spyOn(api, "acceptProposal").mockRejectedValue(new ApiError("answered", 409, "proposal-answered"));
+    const { hook, application, shown } = openRole();
+
+    act(() => hook.result.current.answerProposal(proposed, "accept"));
+
+    await waitFor(() => expect(shown().proposals).toEqual([]));
+    expect(shown().interviews).toEqual([screenRound]);
+    expect(application.rereadRole).not.toHaveBeenCalled();
+  });
+
   it("keeps the proposal to answer again when the answer fails", async () => {
     vi.spyOn(api, "dismissProposal").mockRejectedValue(new ApiError("unavailable", 503));
     const { hook, application, shown } = openRole();

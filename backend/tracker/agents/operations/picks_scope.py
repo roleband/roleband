@@ -30,13 +30,13 @@ from datetime import UTC, datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
-from pydantic.config import JsonDict
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.activity import Changed, FieldChange, Said
 from tracker.agents.operations import vocabulary
 from tracker.agents.operations.descriptor import (
+    CODE,
     EngineEffects,
     NoInput,
     OperationDescriptor,
@@ -61,7 +61,6 @@ from tracker.taxonomy.role_rows import named_pairs
 from tracker.taxonomy.roles import all_slugs as all_family_slugs
 from tracker.taxonomy.tracks import all_track_slugs
 
-_CODE: JsonDict = {"x-text": "code"}
 _TIERS: tuple[ToolTier, ...] = ("standard", "full")
 #: The value that opens a filter to every value.
 ALL = "all"
@@ -77,27 +76,27 @@ FILTERS: tuple[Filter, ...] = ("roles", "levels", "places", "work_modes")
 class RoleChoice(Shape):
     """One kind of role the scope holds: a track, and the role families of it."""
 
-    track: str = Field(json_schema_extra=_CODE)
+    track: str = Field(json_schema_extra=CODE)
     #: Null holds every family of this kind, those added to the taxonomy later too.
-    families: list[str] | None = Field(json_schema_extra=_CODE)
+    families: list[str] | None = Field(json_schema_extra=CODE)
 
 
 class ScopeFilters(Shape):
     roles: list[RoleChoice]
     #: Level bands; `unstated` when a role that states no level passes.
-    levels: list[str] = Field(json_schema_extra=_CODE)
-    places: list[str] = Field(json_schema_extra=_CODE)
+    levels: list[str] = Field(json_schema_extra=CODE)
+    places: list[str] = Field(json_schema_extra=CODE)
     #: Null admits every work mode.
-    work_modes: list[str] | None = Field(json_schema_extra=_CODE)
+    work_modes: list[str] | None = Field(json_schema_extra=CODE)
 
 
 class CopiedAlong(Shape):
     """The Board's other filters, copied with the scope and applied as the
     Board applies them. Not changed through this operation."""
 
-    excepted_places: list[str] = Field(json_schema_extra=_CODE)
-    domains: list[str] = Field(json_schema_extra=_CODE)
-    excluded_domains: list[str] = Field(json_schema_extra=_CODE)
+    excepted_places: list[str] = Field(json_schema_extra=CODE)
+    domains: list[str] = Field(json_schema_extra=CODE)
+    excluded_domains: list[str] = Field(json_schema_extra=CODE)
 
 
 class ScopeCounts(Shape):
@@ -119,7 +118,7 @@ class ScopeCounts(Shape):
 class ScopeView(Shape):
     #: `board`: nothing is stored yet, so the scope is the Board's as it is
     #: now and follows it. `copied_from_board`: stored, and independent.
-    source: Literal["board", "copied_from_board"] = Field(json_schema_extra=_CODE)
+    source: Literal["board", "copied_from_board"] = Field(json_schema_extra=CODE)
     copied_at: datetime | None
     changed_at: datetime | None
     #: The revision a change names in `if_revision`; 0 while nothing is stored.
@@ -128,7 +127,7 @@ class ScopeView(Shape):
     copied_along: CopiedAlong
     #: The filters whose values differ from the Board's now: picks may come
     #: from roles the person does not browse, or the reverse.
-    board_differs: list[str] = Field(json_schema_extra=_CODE)
+    board_differs: list[str] = Field(json_schema_extra=CODE)
     counts: ScopeCounts
 
 
@@ -184,7 +183,7 @@ class ScopeChange(Shape):
     #: False for a dry run, and for a change that changed nothing.
     saved: bool
     #: The filters this change changes.
-    changed: list[str] = Field(json_schema_extra=_CODE)
+    changed: list[str] = Field(json_schema_extra=CODE)
     #: The scope after the change: as stored, or for a dry run as it would be.
     scope: ScopeView
     #: The counts before the change.

@@ -13,11 +13,13 @@ named, open a browser or the app). An export, for example, is an engine read plu
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
+from pydantic.config import JsonDict
 
 from tracker.agents.operations.outcomes import CONTRACT_VERSION
 
@@ -40,6 +42,26 @@ _DOTTED = re.compile(OPERATION_ID)
 #: The input field a write names the revision it read in (`--if-revision`).
 REVISION_FIELD = "if_revision"
 _VERSION = re.compile(r"^1\.[0-9]+$")
+
+#: A field's text class, as `x-text` in its schema (docs/copy.md, "text
+#: classes"): a code the client turns into words, third-party text shown as
+#: written, or an id, URL or path.
+CODE: JsonDict = {"x-text": "code"}
+CONTENT: JsonDict = {"x-text": "content"}
+IDENTIFIER: JsonDict = {"x-text": "identifier"}
+#: Every tool tier: an operation offered to assistants of any size.
+EVERY_TIER: tuple[ToolTier, ...] = ("small", "standard", "full")
+
+
+def json_size(value: object) -> int:
+    """UTF-8 bytes of `value` as the engine's JSON answer spells it: compact,
+    non-ASCII as written, a date or a decimal as its text."""
+    return len(json.dumps(value, ensure_ascii=False, separators=(",", ":"), default=str).encode())
+
+
+def model_size(value: BaseModel) -> int:
+    """UTF-8 bytes of a model as the engine's JSON answer spells it."""
+    return len(value.model_dump_json().encode())
 
 
 class Shape(BaseModel):

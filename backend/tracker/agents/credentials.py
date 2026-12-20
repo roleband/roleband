@@ -44,7 +44,6 @@ CredentialState = Literal["active", "pending", "revoked"]
 
 _ID = re.compile(r"[0-9a-f]{32}")
 _SECRET = re.compile(r"[0-9a-f]{64}")
-_HASH = _SECRET
 
 
 def hash_secret(secret: str) -> str:
@@ -55,10 +54,6 @@ def parse(value: str) -> tuple[str, str] | None:
     """The id and secret of a header value `<id>.<secret>`, or None when it is not one."""
     credential_id, _, secret = value.partition(".")
     return (credential_id, secret) if _ID.fullmatch(credential_id) and _SECRET.fullmatch(secret) else None
-
-
-def valid_registration(credential_id: str, secret_hash: str) -> bool:
-    return bool(_ID.fullmatch(credential_id) and _HASH.fullmatch(secret_hash))
 
 
 class CredentialRefused(Exception):

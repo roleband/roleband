@@ -4,8 +4,12 @@ import {intl} from "./core";
 
 
 
+/** Spaces a person may type between groups of digits. */
+const SPACE = /[ \u00a0\u2009\u202f]/;
+
 /** Read a number typed the way the region writes it ("250,000", "250 000",
- *  "1.234,5"). NaN when it is not one. */
+ *  "1.234,5"). NaN when it is not one. A region that groups with a space
+ *  (a no-break or a narrow one, which no keyboard types) takes any of them. */
 export function parseNumber(text: string): number {
   const nf = intl(Intl.NumberFormat, regionTag());
   const parts = nf.formatToParts(123456789.5);
@@ -20,7 +24,7 @@ export function parseNumber(text: string): number {
   if (negative) input = input.slice(minus.length);
   const fractions = input.split(decimal);
   if (fractions.length > 2 || (fractions.length === 2 && !/^\d+$/.test(fractions[1]))) return Number.NaN;
-  const groups = group ? fractions[0].split(group) : [fractions[0]];
+  const groups = group ? fractions[0].split(SPACE.test(group) ? SPACE : group) : [fractions[0]];
   if (groups.length > 1 && (groups[groups.length-1].length !== primary || groups[0].length < 1 || groups[0].length > secondary || groups.slice(1,-1).some(g => g.length !== secondary))) return Number.NaN;
   if (!groups.every(g => /^\d+$/.test(g)) && !(groups.length === 1 && groups[0] === "" && fractions.length === 2)) return Number.NaN;
   const value = Number(`${negative ? "-" : ""}${groups.join("") || "0"}${fractions.length === 2 ? `.${fractions[1]}` : ""}`);

@@ -17,11 +17,12 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
-from pydantic.config import JsonDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.activity import Changed, Said
 from tracker.agents.operations.descriptor import (
+    CODE,
+    CONTENT,
     EngineEffects,
     NoInput,
     OperationDescriptor,
@@ -33,8 +34,6 @@ from tracker.db.models import CandidateBackground, CandidateDocument
 from tracker.picks import background as store
 from tracker.picks.background import MAX_DOCUMENT_BYTES, DocumentError, Reading
 
-_CODE: JsonDict = {"x-text": "code"}
-_CONTENT: JsonDict = {"x-text": "content"}
 _TIERS: tuple[ToolTier, ...] = ("standard", "full")
 #: The most a document's request may weigh: its bytes in base64, and its name.
 MAX_DOCUMENT_BODY_BYTES = MAX_DOCUMENT_BYTES * 4 // 3 + 64 * 1024
@@ -42,8 +41,8 @@ MAX_DOCUMENT_BODY_BYTES = MAX_DOCUMENT_BYTES * 4 // 3 + 64 * 1024
 
 class StoredDocument(Shape):
     id: int
-    filename: str = Field(json_schema_extra=_CONTENT)
-    media_type: str = Field(json_schema_extra=_CODE)
+    filename: str = Field(json_schema_extra=CONTENT)
+    media_type: str = Field(json_schema_extra=CODE)
     size_bytes: int = Field(ge=0)
     added_at: datetime
 
@@ -54,7 +53,7 @@ class BackgroundView(Shape):
     version: int | None = None
     #: True once the person agreed to the reading.
     confirmed: bool = False
-    source: Literal["document", "spoken", "minimal"] | None = Field(default=None, json_schema_extra=_CODE)
+    source: Literal["document", "spoken", "minimal"] | None = Field(default=None, json_schema_extra=CODE)
     document: StoredDocument | None = None
     #: The reading, as `background.set` takes it.
     reading: dict[str, Any] | None = None

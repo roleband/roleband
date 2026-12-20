@@ -44,13 +44,15 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
-from pydantic.config import JsonDict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.activity import Changed, FieldChange, Said
 from tracker.agents.operations import cursor as page_cursor
 from tracker.agents.operations.descriptor import (
+    CODE,
+    CONTENT,
+    EVERY_TIER,
     DataClass,
     EngineEffects,
     OperationDescriptor,
@@ -83,9 +85,6 @@ from tracker.lineage.review import (
     lock_relationships,
 )
 
-_CODE: JsonDict = {"x-text": "code"}
-_CONTENT: JsonDict = {"x-text": "content"}
-_EVERY_TIER: tuple[ToolTier, ...] = ("small", "standard", "full")
 _ROWS = "One array per posting, its values in the order `columns` names."
 
 #: One pair, as the queue names it and a verdict takes it back.
@@ -126,13 +125,13 @@ class DuplicateQueueInput(Shape):
 class PairReason(Shape):
     """One reason the detector gives, as a code and its numbers (`lineage.reasons`)."""
 
-    code: str = Field(json_schema_extra=_CODE)
+    code: str = Field(json_schema_extra=CODE)
     params: dict[str, int | None]
 
 
 class PairPassage(Shape):
-    section: str = Field(json_schema_extra=_CONTENT)
-    text: str = Field(json_schema_extra=_CONTENT)
+    section: str = Field(json_schema_extra=CONTENT)
+    text: str = Field(json_schema_extra=CONTENT)
 
 
 class PairTextDifference(Shape):
@@ -150,14 +149,14 @@ class PairTextDifference(Shape):
 
 class DuplicatePair(Shape):
     #: The token a verdict names this pair by.
-    pair: str = Field(json_schema_extra=_CODE)
+    pair: str = Field(json_schema_extra=CODE)
     #: What the detector proposes: `same_opening` (a repost pair) or
     #: `two_openings` (a twin pair).
-    proposed: Literal["same_opening", "two_openings"] = Field(json_schema_extra=_CODE)
+    proposed: Literal["same_opening", "two_openings"] = Field(json_schema_extra=CODE)
     #: `yours` (it touches a role the person saved or pursues), `shown_twice`
     #: (suspected: the Board lists both postings) or `stacked` (the detector
     #: stacked them on its own).
-    step: Step = Field(json_schema_extra=_CODE)
+    step: Step = Field(json_schema_extra=CODE)
     #: The posting seen first, then the other; both are in `rows`.
     older: int
     newer: int
@@ -176,8 +175,8 @@ class DuplicateQueue(Shape):
     total: int = Field(ge=0)
     count: int = Field(ge=0)
     pairs: list[DuplicatePair]
-    columns: list[str] = Field(json_schema_extra=_CODE)
-    rows: list[PageRow] = Field(json_schema_extra=_CONTENT, description=_ROWS)
+    columns: list[str] = Field(json_schema_extra=CODE)
+    rows: list[PageRow] = Field(json_schema_extra=CONTENT, description=_ROWS)
     continue_with: list[NextAction]
 
 
@@ -221,14 +220,14 @@ Outcome = Literal["decided", "left_for_person", "refused"]
 
 
 class DuplicateVerdictItem(Shape):
-    pair: str = Field(json_schema_extra=_CODE)
-    verdict: Verdict = Field(json_schema_extra=_CODE)
-    outcome: Outcome = Field(json_schema_extra=_CODE)
+    pair: str = Field(json_schema_extra=CODE)
+    verdict: Verdict = Field(json_schema_extra=CODE)
+    outcome: Outcome = Field(json_schema_extra=CODE)
     #: Why an item was refused: `decided_by_person` or `not_found`.
-    refusal: str | None = Field(default=None, json_schema_extra=_CODE)
+    refusal: str | None = Field(default=None, json_schema_extra=CODE)
     #: The pair's status before and after, in the app's words.
-    before: str | None = Field(default=None, json_schema_extra=_CODE)
-    after: str | None = Field(default=None, json_schema_extra=_CODE)
+    before: str | None = Field(default=None, json_schema_extra=CODE)
+    after: str | None = Field(default=None, json_schema_extra=CODE)
 
 
 class DuplicateVerdictsResult(Shape):
@@ -251,7 +250,7 @@ DUPLICATES_QUEUE = OperationDescriptor(
     access="read",
     idempotency="read",
     engine_effects=EngineEffects(),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("public_posting", "market_statistic", "private_pursuit"),
     examples=({"limit": 10}, {"mine": True}),
 )
@@ -268,7 +267,7 @@ DUPLICATES_DECIDE = OperationDescriptor(
     action_group="tuning_radar",
     idempotency="required_key",
     engine_effects=EngineEffects(state_write=True),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     # Pursuits are declared so a saved posting at a hidden company counts as
     # visible only while the person shares them, as in the queue.
     data_classes=("public_posting", "private_pursuit"),

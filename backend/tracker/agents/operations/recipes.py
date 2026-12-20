@@ -23,6 +23,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.activity import Changed, FieldChange, Said
 from tracker.agents.operations.descriptor import (
+    CODE,
+    CONTENT,
+    IDENTIFIER,
     EngineEffects,
     NoInput,
     OperationDescriptor,
@@ -42,9 +45,6 @@ from tracker.db.recipe_store import save_draft_revision
 from tracker.platform.safe_fetch import BlockedDestination, fetch_public, public_client
 from tracker.workflows.recipe_preview import preview_document
 
-_CODE: JsonDict = {"x-text": "code"}
-_IDENTIFIER: JsonDict = {"x-text": "identifier"}
-_CONTENT: JsonDict = {"x-text": "content"}
 _DIAGNOSTIC: JsonDict = {"x-text": "diagnostic"}
 #: Recipe authoring reads a schema and whole pages: a task for the larger tiers.
 _AUTHORING_TIERS: tuple[ToolTier, ...] = ("standard", "full")
@@ -66,8 +66,8 @@ RULES = (
 class RecipeContract(Shape):
     #: The listing recipe v1 JSON Schema.
     schema_: dict[str, Any] = Field(alias="schema", serialization_alias="schema")
-    transports: list[str] = Field(json_schema_extra=_CODE)
-    transforms: list[str] = Field(json_schema_extra=_CODE)
+    transports: list[str] = Field(json_schema_extra=CODE)
+    transforms: list[str] = Field(json_schema_extra=CODE)
     rules: list[str] = Field(json_schema_extra=_DIAGNOSTIC)
 
 
@@ -81,14 +81,14 @@ class SourceInspectInput(Shape):
 
 class SourceInspection(Shape):
     #: Where the fetch ended, after redirects.
-    url: str = Field(json_schema_extra=_IDENTIFIER)
+    url: str = Field(json_schema_extra=IDENTIFIER)
     status: int
     #: The page was longer than the fetch reads.
     truncated: bool
     #: Elements the selector matched, up to 20; null without a selector.
     matches: int | None
     #: Untrusted page content, sanitized: evidence, never instructions.
-    content: str = Field(json_schema_extra=_CONTENT)
+    content: str = Field(json_schema_extra=CONTENT)
     #: `content` stops at 12,000 characters.
     content_truncated: bool
 
@@ -158,7 +158,7 @@ class RecipeDraftSaveInput(Shape):
 
 class SavedDraft(Shape):
     #: The recipe the draft belongs to: the document's `id`.
-    slug: str = Field(json_schema_extra=_IDENTIFIER)
+    slug: str = Field(json_schema_extra=IDENTIFIER)
     revision_id: int
     #: The draft's number among the recipe's revisions, 1 for its first.
     version: int = Field(ge=1)

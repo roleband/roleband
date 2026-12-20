@@ -1798,10 +1798,22 @@ instead of its data, so nothing is read unlisted. A refusal
 way, best effort, since it read nothing. An entry stores codes and facts
 (`subject.topic` and its fields) that the dashboard words, and an English
 `summary` for a topic it does not know; it lists the data categories the
-answer could draw on, never the data itself. No row is ever changed. Removing
-the top picks setup deletes the rows of the writes that saved the person's own
-facts, with their receipts, so the screen does not outlive what it describes;
-every other row stays.
+answer could draw on, never the data itself. What a row says is never
+changed. A removal of the person's own text deletes the rows that hold it and
+the receipts that repeat it, so the screen does not outlive what it describes
+(`tracker/agents/forgetting.py`). Removing the top picks setup takes the rows and
+receipts of the writes that saved the person's own facts; removing an offer,
+those of its notes writes. Deleting a step takes its step rows (by
+`subject.step_id`, or, in a row that names no step, by any wording its edits
+show the step had, so another step with the same words loses such a row too)
+and the patch rows that wrote one of those wordings as the next action;
+clearing the notes, the patch rows that changed them. Since every step, patch
+and save answers with the whole application, those removals, and deleting an
+interview round, take all of that role's application receipts, the proposal
+receipts too for a round. A row such a removal keeps that names no role was
+found through one of those receipts, so the removal first writes the role into
+its subject, and the next removal on the role still finds it. A removal on one
+role takes that role's records only, and every other row stays.
 The client reads its bundled index, `backend/tracker/cli/operations.json`
 (`scripts.export_agent_operations`), for help and offline answers.
 Every other command is generated from that index (`backend/tracker/cli/commands.py`),
@@ -1947,7 +1959,10 @@ assistant read (`pursuits.propose`, naming the message) or from an invite in a
 connected calendar. Accepting writes the round as the person's own change and
 tells it in History with the proposal's source; it names the fields the person
 was shown, and a proposal the calendar changed since is refused; no proposal moves a stage, and
-the same message or invite is one proposal whatever its answer, and an
+the same proposal is made once whatever its answer: an invite is one
+proposal, and a message is one per round it names (a new round by its name,
+spacing and case aside; a new date or a cancellation by the round it
+changes), and an
 invite cancelled, moved into the past or naming another role before the
 answer withdraws its proposal; an invite is one round, so accepting one that
 another round follows already withdraws it (`tracker/agents/proposals.py`). Connected calendars (`calendar_accounts`)

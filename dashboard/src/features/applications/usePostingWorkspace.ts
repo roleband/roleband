@@ -264,19 +264,30 @@ export function usePostingWorkspace(
     [card, stepWrite, paintDetail],
   );
 
+  /** The proposals whose answer is on its way: a second press waits for the first. */
+  const answering = useRef(new Set<number>());
+
   /** An answered proposal leaves the list, and the round it added or
    *  changed shows as the engine answered it, before the role reads again: a
    *  read that fails keeps the application last read. A proposal whose answer
-   *  failed stays, to be answered again. */
+   *  failed stays, to be answered again; one already answered (from another
+   *  window, or a press the page did not see land) leaves, and the role's
+   *  next read brings what that answer did. */
   const answerProposal = useCallback(
     (proposal: ApplicationProposal, answer: "accept" | "dismiss") => {
-      if (!card) return;
+      if (!card || answering.current.has(proposal.id)) return;
       const jobId = card.job_id;
+      answering.current.add(proposal.id);
       void stepWrite(async () => {
-        const answered = answer === "accept"
-          ? await api.acceptProposal(jobId, proposal.id, proposal.fields)
-          : await api.dismissProposal(jobId, proposal.id);
-        const round = answered.interview ?? null;
+        let round: ApplicationInterview | null = null;
+        try {
+          const answered = answer === "accept"
+            ? await api.acceptProposal(jobId, proposal.id, proposal.fields)
+            : await api.dismissProposal(jobId, proposal.id);
+          round = answered.interview ?? null;
+        } catch (error) {
+          if (!(error instanceof ApiError && error.code === "proposal-answered")) throw error;
+        }
         paintDetail((current) => {
           if (current.application.job_id !== jobId) return current;
           const interviews = round == null
@@ -286,7 +297,7 @@ export function usePostingWorkspace(
               : [...current.interviews, round];
           return { ...current, interviews, proposals: current.proposals.filter((one) => one.id !== proposal.id) };
         });
-      });
+      }).finally(() => answering.current.delete(proposal.id));
     },
     [card, stepWrite, paintDetail],
   );

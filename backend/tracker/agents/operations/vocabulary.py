@@ -30,12 +30,19 @@ from dataclasses import dataclass, field
 from typing import Literal, get_args
 
 from pydantic import Field
-from pydantic.config import JsonDict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.operations import cursor
-from tracker.agents.operations.descriptor import EngineEffects, OperationDescriptor, Shape, ToolTier
+from tracker.agents.operations.descriptor import (
+    CODE,
+    CONTENT,
+    EVERY_TIER,
+    IDENTIFIER,
+    EngineEffects,
+    OperationDescriptor,
+    Shape,
+)
 from tracker.agents.operations.envelope import NextAction, OperationError
 from tracker.company_store import OffBoardSlugs, off_board_company_slugs
 from tracker.db.models import Job, TrackedCompany
@@ -54,11 +61,6 @@ from tracker.taxonomy.locations import location_names
 from tracker.taxonomy.role_catalog import UNCLASSIFIED_KEY
 from tracker.taxonomy.roles import ROLE_GROUPS
 from tracker.taxonomy.tracks import TRACKS
-
-_CODE: JsonDict = {"x-text": "code"}
-_IDENTIFIER: JsonDict = {"x-text": "identifier"}
-_CONTENT: JsonDict = {"x-text": "content"}
-_EVERY_TIER: tuple[ToolTier, ...] = ("small", "standard", "full")
 
 #: Every closed vocabulary a search filters on. Each name is also the search
 #: filter's input field, so the lookup a failure names reads as its flag.
@@ -240,18 +242,18 @@ class VocabularyListInput(Shape):
 
 class VocabularyEntry(Shape):
     #: The value a search filter takes.
-    value: str = Field(json_schema_extra=_IDENTIFIER)
+    value: str = Field(json_schema_extra=IDENTIFIER)
     #: Its display name; null where the value has none of its own. A name
     #: another value also has is shown but not accepted: filter by `value`.
-    name: str | None = Field(json_schema_extra=_CONTENT)
+    name: str | None = Field(json_schema_extra=CONTENT)
     #: Other names the filter accepts for this value, such as "USA" or "Bay Area".
-    also: list[str] = Field(json_schema_extra=_CONTENT)
+    also: list[str] = Field(json_schema_extra=CONTENT)
     #: Open roles the Board lists under this value now.
     open_roles: int = Field(ge=0)
 
 
 class VocabularyPage(Shape):
-    kind: Kind = Field(json_schema_extra=_CODE)
+    kind: Kind = Field(json_schema_extra=CODE)
     #: Values matching the request, on every page together.
     total: int = Field(ge=0)
     count: int = Field(ge=0)
@@ -267,7 +269,7 @@ VOCABULARY_LIST = OperationDescriptor(
     access="read",
     idempotency="read",
     engine_effects=EngineEffects(),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     data_classes=("public_posting",),
     examples=({"kind": "location", "contains": "york"}, {"kind": "family"}),
 )

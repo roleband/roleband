@@ -42,7 +42,14 @@ from urllib.parse import urlsplit
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from tracker.agents.proposals import LINK_MAX, ProposalWrite, ProposedRound, propose, withdraw
+from tracker.agents.proposals import (
+    LINK_MAX,
+    ProposalWrite,
+    ProposedRound,
+    local_midnight,
+    propose,
+    withdraw,
+)
 from tracker.agents.pursuits import InterviewUpdate, record_round_change, update_interview
 from tracker.company_discovery import company_names
 from tracker.db.models import (
@@ -75,7 +82,10 @@ NAME_MIN = 3
 class CalendarEvent:
     """One event as a calendar reports it. `cancelled` is an event cancelled
     or deleted in the calendar; `uid` is its iCalendar UID where the provider
-    gives one; `organizer` the organizer's mail address."""
+    gives one; `organizer` the organizer's mail address. An all-day event
+    starts at its day's midnight in the person's zone, as a round is kept,
+    whatever instant the provider gives for the day: every comparison with a
+    round then reads one form."""
 
     event_ref: str
     version: str | None
@@ -86,6 +96,10 @@ class CalendarEvent:
     title: str = ""
     organizer: str | None = None
     link: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.all_day and self.start is not None:
+            object.__setattr__(self, "start", local_midnight(self.start))
 
 
 @dataclass(frozen=True)

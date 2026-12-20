@@ -33,13 +33,14 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
 from pydantic import Field, ValidationError
-from pydantic.config import JsonDict
 from sqlalchemy import not_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.operations import following, vocabulary
 from tracker.agents.operations import picks_scope as scope_ops
 from tracker.agents.operations.descriptor import (
+    CODE,
+    CONTENT,
     EngineEffects,
     NoInput,
     OperationDescriptor,
@@ -70,8 +71,6 @@ from tracker.picks.scope import WORK_MODES, PicksScope
 from tracker.schema import LEVEL_BAND_ORDER, UNPLACED_BASIS_VALUES
 from tracker.taxonomy.locations import LOCATION_GROUPS
 
-_CODE: JsonDict = {"x-text": "code"}
-_CONTENT: JsonDict = {"x-text": "content"}
 _TIERS: tuple[ToolTier, ...] = ("standard", "full")
 
 #: Roles the judge reads for each pick the budget asks for. Fewer, and a
@@ -97,13 +96,13 @@ class FilterExcludesWanted(_Issue):
     """The scope leaves out open roles the brief would accept. `affects` is
     how many more open roles the scope would let through with `values`."""
 
-    kind: Literal["filter_excludes_wanted"] = Field(json_schema_extra=_CODE)
-    filter: Filter = Field(json_schema_extra=_CODE)
+    kind: Literal["filter_excludes_wanted"] = Field(json_schema_extra=CODE)
+    filter: Filter = Field(json_schema_extra=CODE)
     #: The values outside the scope that the brief points at.
-    values: list[str] = Field(json_schema_extra=_CODE)
+    values: list[str] = Field(json_schema_extra=CODE)
     #: What in the brief points at them: rule ids, `baseline`, `targets`,
     #: pull ids, `examples`.
-    rests_on: list[str] = Field(json_schema_extra=_CODE)
+    rests_on: list[str] = Field(json_schema_extra=CODE)
     #: Up to three roles the change would let through; null while the
     #: person does not share postings.
     examples: list[int] | None = None
@@ -115,21 +114,21 @@ class RuleConflictsScope(_Issue):
     """A checked rule and the scope disagree: the rule rules out every role
     the filter lets through. `affects` is the open roles the rule rules out."""
 
-    kind: Literal["rule_conflicts_scope"] = Field(json_schema_extra=_CODE)
-    rule: str = Field(json_schema_extra=_CODE)
-    filter: Filter = Field(json_schema_extra=_CODE)
-    rule_values: list[str] = Field(json_schema_extra=_CODE)
-    scope_values: list[str] = Field(json_schema_extra=_CODE)
+    kind: Literal["rule_conflicts_scope"] = Field(json_schema_extra=CODE)
+    rule: str = Field(json_schema_extra=CODE)
+    filter: Filter = Field(json_schema_extra=CODE)
+    rule_values: list[str] = Field(json_schema_extra=CODE)
+    scope_values: list[str] = Field(json_schema_extra=CODE)
 
 
 class TargetNotFollowed(_Issue):
     """A company the brief targets that RoleBand does not scan. `affects` is
     its open roles RoleBand holds."""
 
-    kind: Literal["target_not_followed"] = Field(json_schema_extra=_CODE)
+    kind: Literal["target_not_followed"] = Field(json_schema_extra=CODE)
     #: The name as the brief gives it.
-    name: str = Field(json_schema_extra=_CONTENT)
-    company: str = Field(json_schema_extra=_CODE)
+    name: str = Field(json_schema_extra=CONTENT)
+    company: str = Field(json_schema_extra=CODE)
     #: False when RoleBand cannot read the company's careers site at all, so
     #: following it is refused.
     followable: bool
@@ -143,8 +142,8 @@ class CompanyUnresolved(_Issue):
     (`avoid_unresolved`) that names no company, or several, by its name or an
     alias. `candidates` are the nearest companies, to ask the person about."""
 
-    kind: Literal["target_unresolved", "avoid_unresolved"] = Field(json_schema_extra=_CODE)
-    name: str = Field(json_schema_extra=_CONTENT)
+    kind: Literal["target_unresolved", "avoid_unresolved"] = Field(json_schema_extra=CODE)
+    name: str = Field(json_schema_extra=CONTENT)
     #: Null while the person does not share postings and companies.
     candidates: list[FoundCompany] | None = None
 
@@ -154,17 +153,17 @@ class RuleCouldBeChecked(_Issue):
     `affects` is the open roles the check would rule out before any judge
     reads them. The person decides; the change is a `brief.patch` of the rule."""
 
-    kind: Literal["rule_could_be_checked"] = Field(json_schema_extra=_CODE)
-    rule: str = Field(json_schema_extra=_CODE)
-    text: str = Field(json_schema_extra=_CONTENT)
+    kind: Literal["rule_could_be_checked"] = Field(json_schema_extra=CODE)
+    rule: str = Field(json_schema_extra=CODE)
+    text: str = Field(json_schema_extra=CONTENT)
     #: The check, as a rule's `check` in `brief.patch` takes it.
     check: dict[str, Any]
 
 
 class Removal(Shape):
     #: A scope filter, or null when a rule removes them.
-    filter: Filter | None = Field(json_schema_extra=_CODE)
-    rule: str | None = Field(json_schema_extra=_CODE)
+    filter: Filter | None = Field(json_schema_extra=CODE)
+    rule: str | None = Field(json_schema_extra=CODE)
     #: Open roles opening that filter, or dropping that rule, would add.
     roles: int = Field(ge=0)
 
@@ -178,7 +177,7 @@ class LowVolume(_Issue):
     person will read at most, so falling short of it only means most periods
     hold fewer picks than that. Say what their bar leaves and let them decide."""
 
-    kind: Literal["low_volume"] = Field(json_schema_extra=_CODE)
+    kind: Literal["low_volume"] = Field(json_schema_extra=CODE)
     open_roles: int = Field(ge=0)
     #: Roles a week the scope and the checked rules leave over recent arrivals.
     new_per_week: int = Field(ge=0)
@@ -192,7 +191,7 @@ class LevelUnstatedDropped(_Issue):
     """The scope leaves out roles that state no level. `affects` is how many
     open roles it leaves out."""
 
-    kind: Literal["level_unstated_dropped"] = Field(json_schema_extra=_CODE)
+    kind: Literal["level_unstated_dropped"] = Field(json_schema_extra=CODE)
     fix: NextAction
 
 
@@ -214,13 +213,13 @@ class BoardDiffers(Shape):
     `filters`, so picks may come from roles the person does not browse, or
     the Board shows roles top picks does not read."""
 
-    kind: Literal["board_differs"] = Field(json_schema_extra=_CODE)
-    filters: list[str] = Field(json_schema_extra=_CODE)
+    kind: Literal["board_differs"] = Field(json_schema_extra=CODE)
+    filters: list[str] = Field(json_schema_extra=CODE)
 
 
 class PreflightResult(Shape):
     #: The brief read: `draft` during setup, else `active`; `none` before setup writes one.
-    brief: Literal["draft", "active", "none"] = Field(json_schema_extra=_CODE)
+    brief: Literal["draft", "active", "none"] = Field(json_schema_extra=CODE)
     #: The scope's revision, which a `fix` names in `if_revision`.
     scope_revision: int = Field(ge=0)
     counts: ScopeCounts

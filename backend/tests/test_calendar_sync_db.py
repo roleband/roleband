@@ -15,7 +15,8 @@ from __future__ import annotations
 import itertools
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 import pytest_asyncio
@@ -127,10 +128,12 @@ class StandInCalendar:
         """A change that is not the time: a new guest, a new description."""
         self._keep(self.events[ref].event)
 
-    def invite(self, ref: str, title: str, start: datetime, organizer: str, link: str | None = None) -> None:
+    def invite(
+        self, ref: str, title: str, start: datetime, organizer: str, link: str | None = None, *, all_day: bool = False,
+    ) -> None:
         self._keep(CalendarEvent(
             event_ref=ref, version=None, uid=f"{ref}@mail.example.test", start=start, title=title, organizer=organizer,
-            link=link,
+            link=link, all_day=all_day,
         ))
 
     def live(self) -> dict[str, CalendarEvent]:
@@ -516,6 +519,33 @@ async def test_an_invite_naming_one_roles_company_is_a_proposal_the_round_then_f
     assert datetime.fromisoformat(rounds["Onsite"]["scheduled_at"]) == NOW + timedelta(days=6)
     assert calendar.puts == [] and calendar.events["inv-1"].event.title == "Acme <> Sam: onsite loop"
     assert await _told(api_client, acme) == [("calendar", "dated", "Onsite"), ("calendar", "added", "Acme <> Sam: onsite loop")]
+
+
+async def test_an_all_day_invite_read_again_leaves_its_round_on_its_day(
+    api_client, db_session, acme, account, monkeypatch,
+):
+    # The provider gives the day as UTC midnight, and the person is west of UTC.
+    monkeypatch.setenv("TZ", "America/Los_Angeles")
+    await _interviewing(api_client, acme)
+    day = (NOW + timedelta(days=5)).date()
+    calendar = StandInCalendar()
+    calendar.invite(
+        "inv-1", "Acme <> Sam: onsite", datetime.combine(day, time(), tzinfo=UTC), "recruiting@acme.example",
+        all_day=True,
+    )
+    await _sync(db_session, account, calendar)
+    [proposal] = (await api_client.get(f"/api/applications/{acme}")).json()["proposals"]
+    accepted = await api_client.post(f"/api/jobs/{acme}/pursuit/proposals/{proposal['id']}/accept")
+    assert accepted.status_code == 200, accepted.text
+    await _sync(db_session, account, calendar)
+
+    calendar.touch("inv-1")
+    await _sync(db_session, account, calendar)
+
+    onsite = (await _rounds(api_client, acme))["Acme <> Sam: onsite"]
+    assert onsite["all_day"] is True
+    assert datetime.fromisoformat(onsite["scheduled_at"]).astimezone(ZoneInfo("America/Los_Angeles")).date() == day
+    assert await _told(api_client, acme) == [("calendar", "added", "Acme <> Sam: onsite")]
 
 
 async def test_a_dismissed_invite_leaves_the_pipeline_and_is_not_raised_again(api_client, db_session, acme, account):

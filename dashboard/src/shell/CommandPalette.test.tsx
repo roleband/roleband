@@ -129,6 +129,20 @@ describe("CommandPalette", () => {
     expect(mocks.setSearch).not.toHaveBeenCalled();
   });
 
+  it("the Enter that ends an input method's composition runs nothing, as WebKit sends it too", () => {
+    const p = renderPalette({ at: "/statistics/overview" });
+
+    p.type("comm");
+    fireEvent.keyDown(window, { key: "Enter", isComposing: true });
+    // WebKit's form of the same Enter: not composing by its flag, key code 229.
+    fireEvent.keyDown(window, { key: "Enter", keyCode: 229 });
+    expect(p.onCapture).not.toHaveBeenCalled();
+    expect(p.onClose).not.toHaveBeenCalled();
+
+    press("Enter");
+    expect(p.onCapture).toHaveBeenCalledExactlyOnceWith("comment");
+  });
+
   it("a whole command name typed out runs that command on Enter", () => {
     const p = renderPalette({ at: "/statistics/overview" });
 

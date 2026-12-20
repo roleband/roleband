@@ -1,4 +1,5 @@
 import { useEffect, useRef, type KeyboardEvent, type RefObject, type TextareaHTMLAttributes } from "react";
+import { composing } from "../../ui/composing";
 
 /** Sets the field's height to its text's, so the page scrolls, never the
  *  field. The height counts the field's edge, which `scrollHeight` leaves out. */
@@ -43,7 +44,7 @@ export function GrowField({ value, onChange, fieldRef, onKeyDown, lines = false,
     onKeyDown?.(event);
     if (event.defaultPrevented) return;
     const saves = lines ? event.metaKey || event.ctrlKey : !event.shiftKey;
-    if (event.key === "Enter" && saves && !event.nativeEvent.isComposing) {
+    if (event.key === "Enter" && saves && !composing(event.nativeEvent)) {
       event.preventDefault();
       event.currentTarget.form?.requestSubmit();
     }

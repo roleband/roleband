@@ -1,6 +1,6 @@
-import { FormEvent, useEffect, useId, useRef, useState } from "react";
+import { FormEvent, useId, useState } from "react";
 import type { ApplicationCard, KeptOffer, OfferWrite } from "../../api";
-import { number, numberInput, parseNumber } from "../../copy/format";
+import { numberInput } from "../../copy/format";
 import { companyName } from "../../format";
 import { currencyForPlaces } from "../../money";
 import { Button, Dialog, Select, Switch } from "../../ui";
@@ -27,8 +27,6 @@ import {
   offersFieldVehicle,
   offersFieldVesting,
   offersFieldVestingYear,
-  offersFigureInvalid,
-  offersFigureMost,
   offersSave,
   offersSaveFailed,
   offersUnitMoney,
@@ -38,6 +36,9 @@ import {
 } from "../../copy/gen/offers";
 import { DueField } from "./DueField";
 import { dayKey, fromDayKey } from "./monthGrid";
+import { type FigureKind, figureRefusal, offerFigure } from "../../offerFigure";
+import { useMountedRef } from "../../hooks/useMountedRef";
+import { draftGuard } from "./draftGuard";
 
 type Vehicle = "rsu" | "options";
 type Unit = "dollars" | "shares";
@@ -88,20 +89,6 @@ function fieldsOf(offer: KeptOffer | null, currency = "USD"): Fields {
   };
 }
 
-/** The most each kind of figure holds, as the engine keeps them: a sum
- *  below 10^13, a bonus up to 1,000% of base, a year vesting up to 100%. */
-const MOST = { money: 1e13, bonus: 1000, vesting: 100 } as const;
-type Kind = keyof typeof MOST;
-const fits = (value: number, kind: Kind): boolean => (kind === "money" ? value < MOST.money : value <= MOST[kind]);
-
-/** A typed figure: null when blank, NaN when it is not a number of 0 or more
- *  that the offer holds. */
-function figure(text: string, kind: Kind = "money"): number | null {
-  if (!text.trim()) return null;
-  const value = parseNumber(text);
-  return Number.isFinite(value) && value >= 0 && fits(value, kind) ? value : Number.NaN;
-}
-
 /** A share price is asked for shares, and for options to weigh their strike
  *  against; one typed before the grant changed to dollars of RSUs is left out. */
 const priceApplies = (fields: Fields): boolean => fields.unit === "shares" || fields.vehicle === "options";
@@ -122,8 +109,8 @@ export function offerFrom(fields: Fields, card: ApplicationCard, offer: KeptOffe
   // saving another term must not round the one or move the other.
   const opened = offer ? fieldsOf(offer) : null;
   const terms = offer?.terms;
-  const read = (text: string, was: string | undefined, value: number | null | undefined, kind: Kind = "money") =>
-    opened && text === was ? (value ?? null) : figure(text, kind);
+  const read = (text: string, was: string | undefined, value: number | null | undefined, kind: FigureKind = "money") =>
+    opened && text === was ? (value ?? null) : offerFigure(text, kind);
   const numbers = {
     base: read(fields.base, opened?.base, terms?.base),
     bonus: read(fields.bonus, opened?.bonus, terms?.bonus_pct, "bonus"),
@@ -183,38 +170,21 @@ export function OfferDialog({ card, offer, placeCountries, onCancel, onSubmit }:
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
-  const open = useRef(true);
-  useEffect(() => {
-    // Set again on mount: StrictMode runs the cleanup once before the form is used.
-    open.current = true;
-    return () => {
-      open.current = false;
-    };
-  }, []);
+  const open = useMountedRef();
   const ids = { start: useId(), expires: useId(), vesting: useId(), invalid: useId() };
   const invalidId = (field: string) => `${ids.invalid}-${field}`;
   const title = offer ? offersDialogEdit() : offersDialogNew();
   const set = <K extends keyof Fields>(key: K, value: Fields[K]) => setFields((was) => ({ ...was, [key]: value }));
 
-  const bad = (text: string, kind: Kind = "money") => tried && Number.isNaN(figure(text, kind));
-  /** Why a figure is refused: too large for what it is, or not a number. */
-  const why = (text: string, kind: Kind) => {
-    const value = parseNumber(text);
-    if (!Number.isFinite(value) || value < 0) return offersFigureInvalid();
-    return offersFigureMost({ most: number(kind === "money" ? MOST.money - 1 : MOST[kind]) });
-  };
-  const invalid = (field: string, text: string, kind: Kind = "money") => (
-    <p id={invalidId(field)} className="app-interview-error">{why(text, kind)}</p>
+  const bad = (text: string, kind: FigureKind = "money") => tried && Number.isNaN(offerFigure(text, kind));
+  const invalid = (field: string, text: string, kind: FigureKind = "money") => (
+    <p id={invalidId(field)} className="app-interview-error">{figureRefusal(text, kind)}</p>
   );
   const badCurrency = tried && !/^[A-Z]{3}$/.test(fields.currency.trim().toUpperCase());
 
-  // A form holding changes closes only by Cancel or Escape, never by a press
-  // outside; while its save is on its way nothing closes it, so a failure is
-  // said beside what was typed.
-  const changed = JSON.stringify(fields) !== JSON.stringify(opened);
-  const dismiss = () => {
-    if (!saving) onCancel();
-  };
+  const { dismiss, closeOnScrim } = draftGuard({
+    changed: JSON.stringify(fields) !== JSON.stringify(opened), saving, onClose: onCancel,
+  });
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -231,7 +201,7 @@ export function OfferDialog({ card, offer, placeCountries, onCancel, onSubmit }:
   };
 
   const money = (key: "base" | "grant" | "price" | "strike" | "bonus", label: string) => {
-    const kind: Kind = key === "bonus" ? "bonus" : "money";
+    const kind: FigureKind = key === "bonus" ? "bonus" : "money";
     return (
     <div className="app-interview-field app-offer-field">
       <label htmlFor={`app-offer-${key}`}>{label}</label>
@@ -249,7 +219,7 @@ export function OfferDialog({ card, offer, placeCountries, onCancel, onSubmit }:
   };
 
   return (
-    <Dialog isOpen onClose={dismiss} closeOnScrim={!changed && !saving} label={title} width={560} className="app-overlay app-interview-dialog app-offer-dialog">
+    <Dialog isOpen onClose={dismiss} closeOnScrim={closeOnScrim} label={title} width={560} className="app-overlay app-interview-dialog app-offer-dialog">
       <form className="ledger-form app-interview-form" onSubmit={(event) => void submit(event)} noValidate>
         <header className="app-interview-head">
           <h3>{title}</h3>

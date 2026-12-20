@@ -17,44 +17,42 @@ from datetime import datetime
 from typing import Any
 
 from pydantic import Field
-from pydantic.config import JsonDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.operations.descriptor import (
+    CODE,
+    EVERY_TIER,
+    IDENTIFIER,
     OPERATION_ID,
     DataClass,
     EngineEffects,
     OperationDescriptor,
     Shape,
-    ToolTier,
 )
 from tracker.agents.operations.envelope import NextAction, OperationError
 from tracker.agents.operations.policy import category_disabled
 from tracker.agents.receipts import ReceiptKey, find_own_receipt
 
-_CODE: JsonDict = {"x-text": "code"}
-_IDENTIFIER: JsonDict = {"x-text": "identifier"}
-_EVERY_TIER: tuple[ToolTier, ...] = ("small", "standard", "full")
 #: The form of a key the engine accepts on a write (`agent_operations._IDEMPOTENCY_KEY`).
 KEY_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}$"
 
 
 class ReceiptGetInput(Shape):
     operation: str = Field(
-        max_length=128, pattern=OPERATION_ID, json_schema_extra=_CODE,
+        max_length=128, pattern=OPERATION_ID, json_schema_extra=CODE,
         description="The write's operation id, such as pursuits.patch.",
     )
     key: str = Field(
-        pattern=KEY_PATTERN, json_schema_extra=_IDENTIFIER,
+        pattern=KEY_PATTERN, json_schema_extra=IDENTIFIER,
         description="The idempotency key the write was sent under: its meta.idempotency_key.",
     )
 
 
 class Receipt(Shape):
-    operation: str = Field(json_schema_extra=_CODE)
-    key: str = Field(json_schema_extra=_IDENTIFIER)
+    operation: str = Field(json_schema_extra=CODE)
+    key: str = Field(json_schema_extra=IDENTIFIER)
     #: The contract version the write's input and result belong to.
-    contract_version: str = Field(json_schema_extra=_CODE)
+    contract_version: str = Field(json_schema_extra=CODE)
     recorded_at: datetime
     #: The visible part of the committed result, in the write's result shape.
     result: dict[str, Any]
@@ -71,7 +69,7 @@ RECEIPTS_GET = OperationDescriptor(
     access="read",
     idempotency="read",
     engine_effects=EngineEffects(),
-    tool_tiers=_EVERY_TIER,
+    tool_tiers=EVERY_TIER,
     # A receipt holds its write's result: a recipe draft's, or a pursuit write's
     # with the posting it is about. Which of these a receipt may answer is
     # decided by its write's own categories (`receipt_of`).
