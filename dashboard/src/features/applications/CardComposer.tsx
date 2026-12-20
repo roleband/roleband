@@ -91,6 +91,7 @@ export function CardComposer({ card, kind, anchor, align = "start", onClose }: {
     <Popover
       isOpen={kind != null}
       onClose={dismiss}
+      closeOnScrim={text.trim() === "" && day === ""}
       anchor={anchor}
       align={align}
       label={kind === "step" ? applicationsComposerStep({ title: card.title }) : applicationsComposerComment({ title: card.title })}

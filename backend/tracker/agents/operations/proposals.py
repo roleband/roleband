@@ -3,10 +3,11 @@ interview rounds from a recruiter's mail it read.
 
 The proposal waits on the role's page until the person accepts or dismisses
 it; nothing changes before then, and no proposal moves a role's stage. The
-same message proposing the same kind of change on the same role is one
-proposal, whatever the person answered: a message read twice answers the
-proposal kept, with `created` false, and a dismissed one is never raised
-again (`tracker.agents.proposals`).
+same message proposing the same kind of change to the same round of a role
+is one proposal, whatever the person answered: a message read twice answers
+the proposal kept, with `created` false, a message moving two rounds is two
+proposals, and a dismissed one is never raised again
+(`tracker.agents.proposals`).
 """
 
 from __future__ import annotations
@@ -54,7 +55,7 @@ class ProposalAddInput(Shape):
     )
     message_id: str = Field(
         min_length=1, max_length=512,
-        description="The mail's own id (its Message-ID header, or the mail app's id for it): the same message is one proposal.",
+        description="The mail's own id (its Message-ID header, or the mail app's id for it): the same message is one proposal of each kind for each round.",
     )
     interview_id: int | None = Field(
         default=None, ge=1, description="The round a round_date or a round_cancel is about, from the pursuit's rounds (pursuits.get)."

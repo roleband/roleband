@@ -1,5 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApplicationInterview } from "../../api";
 import { applicationCardFixture } from "../../test/fixtures";
@@ -249,6 +250,37 @@ describe("optional", () => {
   });
 });
 
+describe("closing", () => {
+  it("stays open on a press outside once something is written, and closes on one when nothing changed", async () => {
+    const user = userEvent.setup();
+    const { dialog, onCancel } = open();
+    const outside = () => document.querySelector<HTMLElement>(".ui-overlay-scrim") as HTMLElement;
+
+    await user.click(within(dialog).getByRole("button", { name: msg("applications-interview-round-hiring-manager") }));
+    await user.click(outside());
+    expect(onCancel).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole("button", { name: msg("applications-interview-round-hiring-manager") }));
+    await user.click(outside());
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("cannot be closed while its save is on its way, and says a failure under StrictMode as in the app", async () => {
+    const user = userEvent.setup();
+    let land: (saved: boolean) => void = () => undefined;
+    const onSubmit = vi.fn(() => new Promise<boolean>((resolve) => { land = resolve; }));
+    const onCancel = vi.fn();
+    render(<StrictMode><InterviewDialog card={card} onSubmit={onSubmit} onCancel={onCancel} /></StrictMode>);
+    await user.click(add());
+
+    expect(screen.getByRole("button", { name: msg("applications-interview-cancel") })).toBeDisabled();
+    await user.keyboard("{Escape}");
+    expect(onCancel).not.toHaveBeenCalled();
+    land(false);
+    expect(await screen.findByRole("alert")).toHaveTextContent(msg("applications-interview-failed"));
+  });
+});
+
 describe("changing an interview", () => {
   const stored: ApplicationInterview = {
     id: 7, position: 2, label: "Panel", scheduled_at: new Date(2026, 11, 3, 16, 15).toISOString(), all_day: false,
@@ -306,6 +338,25 @@ describe("changing an interview", () => {
     expect(within(group).queryAllByRole("button", { pressed: true })).toHaveLength(0);
     await userEvent.click(screen.getByRole("button", { name: msg("applications-interview-edit-submit") }));
     expect(onSubmit.mock.calls[0][0]).toMatchObject({ label: msg("applications-interview-default-label") });
+  });
+
+  it("offers no Delete while a save is on its way, and offers it again once the save fails", async () => {
+    const user = userEvent.setup();
+    let land: (saved: boolean) => void = () => undefined;
+    const onSubmit = vi.fn(() => new Promise<boolean>((resolve) => { land = resolve; }));
+    const onDelete = vi.fn();
+    const { dialog } = open({ interview: stored, onSubmit, onDelete });
+    const remove = within(dialog).getByRole("button", { name: msg("applications-interview-delete") });
+
+    await user.click(within(dialog).getByRole("button", { name: msg("applications-interview-edit-submit") }));
+    expect(remove).toBeDisabled();
+    await user.click(remove);
+    expect(within(dialog).queryByRole("group", { name: msg("applications-interview-delete-confirm") })).toBeNull();
+
+    land(false);
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(msg("applications-interview-failed"));
+    expect(remove).toBeEnabled();
+    expect(onDelete).not.toHaveBeenCalled();
   });
 
   it("asks before deleting, and deletes only on the second answer", async () => {

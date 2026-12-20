@@ -39,7 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.operations.descriptor import DataClass, OperationDescriptor
 from tracker.agents.operations.policy import CATEGORY_NAMES, GROUP_NAMES
-from tracker.db.models import AgentActivity
+from tracker.db.models import AgentActivity, CommandReceipt
 
 ActivityKind = Literal["read", "change", "refused"]
 
@@ -213,8 +213,14 @@ def refused_entry(operation: str, code: str, category: str | None, *, group: str
     )
 
 
-async def forget(session: AsyncSession, operations: Collection[str]) -> int:
-    """Delete the Activity rows of `operations` and say how many went.
+async def forget(
+    session: AsyncSession, operations: Collection[str], *, opportunity_id: int | None = None,
+) -> int:
+    """Delete the Activity rows of `operations` and say how many went; with
+    `opportunity_id`, only the rows about that opportunity: those whose
+    subject names it, and those whose write's receipt answered for it. A row
+    whose subject does not name it is found only while that receipt is kept,
+    so this runs before `receipts.forget`.
 
     A change's row lists the values it wrote, before and after, so the rows of
     the writes that saved something about the person hold it too. When the
@@ -225,9 +231,16 @@ async def forget(session: AsyncSession, operations: Collection[str]) -> int:
     """
     if not operations:
         return 0
-    removed = await session.execute(
-        delete(AgentActivity).where(AgentActivity.operation.in_(list(operations)))
-    )
+    stmt = delete(AgentActivity).where(AgentActivity.operation.in_(list(operations)))
+    if opportunity_id is not None:
+        answered = select(CommandReceipt.id).where(
+            CommandReceipt.operation == AgentActivity.operation,
+            CommandReceipt.principal_id == AgentActivity.principal_id,
+            CommandReceipt.idempotency_key == AgentActivity.idempotency_key,
+            CommandReceipt.result["opportunity_id"].as_integer() == opportunity_id,
+        ).exists()
+        stmt = stmt.where(or_(AgentActivity.subject["opportunity_id"].as_integer() == opportunity_id, answered))
+    removed = await session.execute(stmt)
     return cast(CursorResult[Any], removed).rowcount or 0
 
 

@@ -46,5 +46,6 @@ launcher-reason-maintenance = El escaneo está en pausa por mantenimiento.
 launcher-reason-queued = La actualización está en espera y aún no ha empezado.
 # kind=sentence
 launcher-reason-provider = Algunos sitios de empleo pidieron reducir el ritmo. El escaneo continúa por sí solo.
+launcher-reason-provider-off = Algunos sitios de empleo están desactivados para el escaneo. Siguen así hasta que se vuelvan a activar.
 # kind=sentence
 launcher-reason-other = Abre Radar para ver qué está en espera.

@@ -13,6 +13,7 @@ from datetime import date
 
 from tracker.blueprint import BLUEPRINT
 from tracker.schema import LevelBand, LevelBasis
+from tracker.taxonomy.roles import all_slugs as all_family_slugs
 
 #: The provider value of the core's own dataset.
 BUILTIN = "builtin"
@@ -22,6 +23,23 @@ OUR_PAY_COUNTRY = "US"
 #: And the currency those figures are in. A rung a plugin publishes carries
 #: its own; nothing converts between them, so a reader compares within one.
 OUR_PAY_CURRENCY = "USD"
+
+
+def family_stamp(kind: str, family: str) -> str:
+    """The close of a provenance: what the figure is, and the job family it
+    was read for, which `stamped_family` reads back."""
+    return f"({kind}, {family})" if kind else f"({family})"
+
+
+def stamped_family(provenance: str | None) -> str | None:
+    """The job family a provenance says its figure was read for, or None
+    when it names none. A figure read for another family than the role's is
+    borrowed (`cross_family`): its family is the one record of that a stored
+    estimate keeps."""
+    if not provenance or not provenance.endswith(")") or "(" not in provenance:
+        return None
+    word = provenance[provenance.rfind("(") + 1:-1].rsplit(",", 1)[-1].strip()
+    return word if word in all_family_slugs() else None
 
 
 def company_name(slug: str) -> str:

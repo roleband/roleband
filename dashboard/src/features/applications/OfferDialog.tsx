@@ -178,7 +178,8 @@ export interface OfferDialogProps {
  *  Every figure is optional; one left blank is not given, never zero. */
 export function OfferDialog({ card, offer, placeCountries, onCancel, onSubmit }: OfferDialogProps) {
   const [now] = useState(() => new Date());
-  const [fields, setFields] = useState<Fields>(() => fieldsOf(offer, startCurrency(card, placeCountries)));
+  const [opened] = useState<Fields>(() => fieldsOf(offer, startCurrency(card, placeCountries)));
+  const [fields, setFields] = useState<Fields>(opened);
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -206,6 +207,14 @@ export function OfferDialog({ card, offer, placeCountries, onCancel, onSubmit }:
     <p id={invalidId(field)} className="app-interview-error">{why(text, kind)}</p>
   );
   const badCurrency = tried && !/^[A-Z]{3}$/.test(fields.currency.trim().toUpperCase());
+
+  // A form holding changes closes only by Cancel or Escape, never by a press
+  // outside; while its save is on its way nothing closes it, so a failure is
+  // said beside what was typed.
+  const changed = JSON.stringify(fields) !== JSON.stringify(opened);
+  const dismiss = () => {
+    if (!saving) onCancel();
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -240,7 +249,7 @@ export function OfferDialog({ card, offer, placeCountries, onCancel, onSubmit }:
   };
 
   return (
-    <Dialog isOpen onClose={onCancel} label={title} width={560} className="app-overlay app-interview-dialog app-offer-dialog">
+    <Dialog isOpen onClose={dismiss} closeOnScrim={!changed && !saving} label={title} width={560} className="app-overlay app-interview-dialog app-offer-dialog">
       <form className="ledger-form app-interview-form" onSubmit={(event) => void submit(event)} noValidate>
         <header className="app-interview-head">
           <h3>{title}</h3>
@@ -360,7 +369,7 @@ export function OfferDialog({ card, offer, placeCountries, onCancel, onSubmit }:
 
         <div className="app-interview-actions">
           {failed && <p className="app-interview-failed" role="alert">{offersSaveFailed()}</p>}
-          <Button variant="ghost" onClick={onCancel}>{offersCancel()}</Button>
+          <Button variant="ghost" onClick={dismiss} disabled={saving}>{offersCancel()}</Button>
           <Button variant="primary" type="submit" aria-disabled={saving || undefined} aria-busy={saving || undefined}>
             {offersSave()}
           </Button>

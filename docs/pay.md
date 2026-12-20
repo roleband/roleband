@@ -458,7 +458,7 @@ each compared on its own and never combined:
 | Evidence | What it is | Compared with | Not compared, and said so |
 |---|---|---|---|
 | `stated` | the band the posting states, as Job detail reads it | the offer's base, or its total for a band of total pay; for a band of total pay the posting calls on-target earnings (`names_on_target_earnings`, as Job detail names it), its base and target bonus, figure `on_target`, since equity is never in it | not read yet, none stated, another currency, a rate by the hour or the month, a band of no stated basis |
-| `estimated` | the shown source's estimate for the role's level, company and place | the offer's base against an estimated base, its total against an estimated total | no estimate, a level that is a guess (`UNPLACED_BASES`), another currency |
+| `estimated` | the shown source's estimate for the role's level, company and place | the offer's base against an estimated base, its total against an estimated total | no estimate, a level that is a guess (`UNPLACED_BASES`), a figure borrowed from another job family (`family_borrowed`: the family its provenance names is not the role's, so its ranges are shown and the offer is placed in neither), another currency |
 
 An offer missing the figure a comparison reads is `offer_figure_missing`, never
 zero, and a grant that cannot be valued (no price, strike, valuation or share

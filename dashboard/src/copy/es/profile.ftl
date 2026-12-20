@@ -339,6 +339,8 @@ profile-walk-continue = { $choice ->
 ## features/scope/walk/WhereStep.tsx
 profile-where-step-go-worldwide = Todo el mundo
 profile-where-step-nothing-called-try-a-city = No hay nada llamado “{ $query }”. Prueba con una ciudad o un país.
+profile-where-step-searching = Buscando lugares…
+profile-where-step-search-failed = No se pudo buscar en todos los lugares.
 profile-where-step-include-all = Incluir todo
 profile-where-step-nothing-called-in = No hay nada llamado “{ $inside }” en { $display }.
 profile-where-step-haven-t-been-scanned-for = { $count ->

@@ -30,6 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic.config import JsonDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tracker.comp_providers.base import stamped_family
 from tracker.db.models import Job, PursuitOffer
 from tracker.enrich.shown_estimate import shown_estimates, shown_source
 from tracker.pay_disclosure import band_stated, disclosure_known, names_on_target_earnings
@@ -54,7 +55,8 @@ StatedStatus = Literal[
     "offer_figure_missing",
 ]
 EstimatedStatus = Literal[
-    "compared", "no_role", "no_estimate", "level_unplaced", "currency_differs", "offer_figure_missing",
+    "compared", "no_role", "no_estimate", "level_unplaced", "family_borrowed", "currency_differs",
+    "offer_figure_missing",
 ]
 
 
@@ -120,7 +122,9 @@ class StatedEvidence(_Shape):
 
 class EstimatedEvidence(_Shape):
     """The shown source's estimate for the role's level, company and place,
-    and the offer against its base and its total."""
+    and the offer against its base and its total. An estimate read for
+    another job family than the role's (`family_borrowed`) keeps its ranges
+    and places the offer in neither."""
 
     status: EstimatedStatus = Field(json_schema_extra=_CODE)
     ref: str | None = Field(json_schema_extra=_IDENTIFIER)
@@ -367,6 +371,12 @@ def _estimated(job: Job | None, estimate: dict[str, Any] | None, source: str | N
         return _measure(figure, estimate.get(f"{prefix}low"), estimate.get(f"{prefix}median"),
                         estimate.get(f"{prefix}high"), offer_figure)
 
+    # Another family's figure (`cross_family`) is shown as its range and read
+    # against nothing: the person's offer is for a different job.
+    family = stamped_family(estimate.get("comp_provenance"))
+    if family is not None and family != job.family:
+        return EstimatedEvidence(status="family_borrowed", **facts, base=measured("base", "comp_base_", None),
+                                 total=measured("total", "comp_", None))
     same_currency = offer is not None and facts["currency"] == offer.currency
     base = measured("base", "comp_base_", offer.base if same_currency and offer else None)
     total = measured("total", "comp_", offer.total if same_currency and offer else None)

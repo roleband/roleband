@@ -2337,7 +2337,7 @@
     "    CONSTRAINT ck_pursuit_proposal_status CHECK (status IN ('pending','accepted','dismissed','withdrawn')),",
     "    CONSTRAINT ck_pursuit_proposal_resolved CHECK ((status = 'pending') = (resolved_at IS NULL)),",
     "    CONSTRAINT ck_pursuit_proposal_fields CHECK (jsonb_typeof(fields) = 'object'),",
-    "    CONSTRAINT uq_pursuit_proposal_source UNIQUE (pursuit_id, source, source_ref, kind),",
+    "    CONSTRAINT uq_pursuit_proposal_source UNIQUE NULLS NOT DISTINCT (pursuit_id, source, source_ref, kind, interview_id),",
     "    FOREIGN KEY(pursuit_id) REFERENCES pursuits (id) ON DELETE CASCADE,",
     "    FOREIGN KEY(interview_id) REFERENCES pursuit_interviews (id) ON DELETE CASCADE",
     ")"

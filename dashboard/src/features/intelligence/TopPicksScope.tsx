@@ -29,7 +29,9 @@ import {
   aiTopPicksCardScopeModeUnknown,
   aiTopPicksCardScopeModes,
   aiTopPicksCardScopeModesAny,
+  aiTopPicksCardScopeMore,
   aiTopPicksCardScopePlaces,
+  aiTopPicksCardScopePlacesAny,
   aiTopPicksCardScopeRoles,
   aiTopPicksScopeCountFailed,
   aiTopPicksScopeCounting,
@@ -41,6 +43,7 @@ import {
   aiTopPicksScopePlaceNone,
   aiTopPicksScopePlaceRemove,
   aiTopPicksScopePlaceSearch,
+  aiTopPicksScopePlacesMore,
   aiTopPicksScopeSaveFailed,
   aiTopPicksScopeSaved,
   aiTopPicksScopeUndoFailed,
@@ -55,6 +58,7 @@ import {
   changeOf,
   draftOf,
   emptied,
+  holdsEveryPlace,
   isEmptyChange,
   toggled,
   UNSTATED,
@@ -143,13 +147,18 @@ export function TopPicksScopeRow() {
   );
 }
 
+/** Past this many values a filter's summary names the rest by their count. */
+const SUMMARY_MOST = 12;
+/** Past this many places the dialog shows the rest on request. */
+const CHIPS_MOST = 24;
+
 /** The four filters, each a name over the values it holds. */
 function ScopeSummary({ read }: { read: PicksScopeRead }) {
   const { filters } = read.scope;
   const byPlace = useMemo(() => new Map(read.places.map((place) => [place.slug, place])), [read.places]);
   const roles = [...new Set(filters.roles.flatMap((role) =>
     role.families === null ? [trackName(role.track)] : role.families.map((family) => roleName(family))))];
-  const places = filters.places.map((slug) => {
+  const places = holdsEveryPlace(filters.places, read.places, read.scope.copied_along.excepted_places) ? [aiTopPicksCardScopePlacesAny()] : filters.places.map((slug) => {
     const place = byPlace.get(slug);
     return place ? placeName(place) : slug;
   });
@@ -166,7 +175,8 @@ function ScopeSummary({ read }: { read: PicksScopeRead }) {
           <dt>{name}</dt>
           <dd>
             <ul className="intel-scope-values">
-              {values.map((value) => <li key={value}>{value}</li>)}
+              {values.slice(0, SUMMARY_MOST).map((value, i) => <li key={`${i}:${value}`}>{value}</li>)}
+              {values.length > SUMMARY_MOST && <li>{aiTopPicksCardScopeMore({ count: values.length - SUMMARY_MOST })}</li>}
             </ul>
           </dd>
         </div>
@@ -435,6 +445,11 @@ function PlacesField({ read, draft, onChange, empty }: {
     [read.places],
   );
   const chosen = named.filter((place) => draft.places.has(place.slug));
+  // Every place is one chip, whose removal clears them all; a long list of
+  // chosen ones shows its first and the rest on request.
+  const every = holdsEveryPlace(draft.places, read.places, read.scope.copied_along.excepted_places);
+  const [whole, setWhole] = useState(false);
+  const shown = every ? [] : whole ? chosen : chosen.slice(0, CHIPS_MOST);
   const searching = query.trim() !== "";
   // Names that begin with what was typed first, then names that hold it,
   // each in catalog order.
@@ -457,7 +472,20 @@ function PlacesField({ read, draft, onChange, empty }: {
     <fieldset className="intel-scope-group">
       <legend className="ledger-form-group-label">{aiTopPicksCardScopePlaces()}</legend>
       <ul className="intel-scope-places">
-        {chosen.map((place) => (
+        {every && (
+          <li className="intel-scope-place">
+            {aiTopPicksCardScopePlacesAny()}
+            <Button
+              variant="icon"
+              size="sm"
+              aria-label={aiTopPicksScopePlaceRemove({ place: aiTopPicksCardScopePlacesAny() })}
+              onClick={() => onChange({ ...draft, places: new Set() })}
+            >
+              <Icon name="close" size={12} />
+            </Button>
+          </li>
+        )}
+        {shown.map((place) => (
           <li key={place.slug} className="intel-scope-place">
             {place.name}
             <Button
@@ -470,6 +498,13 @@ function PlacesField({ read, draft, onChange, empty }: {
             </Button>
           </li>
         ))}
+        {!every && shown.length < chosen.length && (
+          <li>
+            <Button variant="link" onClick={() => setWhole(true)}>
+              {aiTopPicksScopePlacesMore({ count: chosen.length - shown.length })}
+            </Button>
+          </li>
+        )}
       </ul>
       <SearchField
         ref={fieldRef}

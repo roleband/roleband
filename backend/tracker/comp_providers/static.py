@@ -19,6 +19,7 @@ from tracker.comp_providers.base import (
     CompEstimate,
     CompProvider,
     company_name,
+    family_stamp,
 )
 from tracker.levels.pay import level_label, seed_range
 from tracker.taxonomy.comp_families import REFERENCE_FAMILY
@@ -37,13 +38,13 @@ class StaticCompProvider(CompProvider):
         label = level_label(ctx.company, ctx.band)
         borrowed = ctx.family != REFERENCE_FAMILY
         # A borrowed answer names the family it read, as a stored row's does.
-        kind = f"built-in estimate, {REFERENCE_FAMILY}" if borrowed else "built-in estimate"
+        kind = family_stamp("built-in estimate", REFERENCE_FAMILY) if borrowed else "(built-in estimate)"
         return CompEstimate(
             median=median,
             low=low,
             high=high,
             currency="USD",
-            source=f"{company_name(ctx.company)} {label} ({kind})",
+            source=f"{company_name(ctx.company)} {label} {kind}",
             detail={"provider": self.name, "level": label, "family": REFERENCE_FAMILY, "borrowed": borrowed},
             provider=BUILTIN,
         )

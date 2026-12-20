@@ -22,7 +22,7 @@
   "reason-maintenance": "扫描因维护而暂停。",
   "reason-queued": "更新已排队，尚未开始。",
   "reason-provider": "部分招聘网站要求降低访问频率。扫描会自动继续。",
-  "reason-provider-off": "Some careers sites are switched off for scanning. They stay off until they are switched back on.",
+  "reason-provider-off": "部分招聘网站已关闭扫描。重新开启之前，它们会一直保持关闭。",
   "reason-other": "打开雷达，查看正在等待的事项。",
   "upgrade": "使用 git pull 更新你的源代码文件夹，然后重试。",
   "missing": "在你的源代码文件夹中运行一次 deploy/install.sh，然后重试。",

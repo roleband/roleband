@@ -154,7 +154,10 @@ async def _promote_picks(session: AsyncSession, limit: int) -> tuple[list[Job], 
         PostingInventory.company.notin_(sorted(hidden)),
     )
     rows = list(await session.scalars(stmt.limit(limit + 1)))
-    return await admit_from_inventory(session, rows[:limit], in_scope=False), len(rows) > limit
+    jobs = await admit_from_inventory(session, rows[:limit], in_scope=False)
+    # Estimated now, as the Board's admitted rows are.
+    await refresh_jobs(session, [job.id for job in jobs])
+    return jobs, len(rows) > limit
 
 
 async def run_lock_held(session: AsyncSession) -> bool:
@@ -204,11 +207,14 @@ async def promote_on_save(session: AsyncSession, *, wait_seconds: float = _LOCK_
 
 
 async def promote_picks_on_save(session: AsyncSession) -> None:
-    """Replay fresh Top picks postings without waiting behind a live scan."""
+    """Replay fresh Top picks postings without waiting behind a live scan.
+    Takes the scope projection's lock, as the Board's promotion does, so a
+    Board save cannot re-project while the rows are admitted."""
     if not get_settings().inventory_promotion_enabled or not await _try_run_lock(session, wait_seconds=0):
         return
     try:
         async with session.begin_nested():
+            await hold_scope_projection(session)
             await _promote_picks(session, PICKS_SAVE_LIMIT)
     except Exception:  # noqa: BLE001 - the scope save must still succeed
         logger.warning("Top picks promotion failed; the next run promotes", exc_info=True)

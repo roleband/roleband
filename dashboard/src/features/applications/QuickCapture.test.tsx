@@ -320,6 +320,33 @@ describe("QuickCapture: the words", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("keeps the window and the words on a press outside it, and closes on one with no words", async () => {
+    const user = userEvent.setup();
+    show("comment", "/company/openai/job/101");
+    const outside = () => document.querySelector<HTMLElement>(".ui-overlay-scrim");
+
+    const words = await screen.findByLabelText(msg("applications-capture-comment"));
+    await user.type(words, "The loop is four rounds, the last with the founder");
+    await user.click(outside() as HTMLElement);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(words).toHaveValue("The loop is four rounds, the last with the founder");
+
+    await user.clear(words);
+    await user.click(outside() as HTMLElement);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the window and a step's chosen due date on a press outside, before any words", async () => {
+    const user = userEvent.setup();
+    show("step", "/company/openai/job/101");
+    await screen.findByLabelText(msg("applications-capture-step"));
+
+    await user.click(dialog().getByRole("button", { name: msg("applications-capture-due-week") }));
+    expect(document.querySelector(".ui-overlay-scrim")).not.toBeNull();
+    await user.click(document.querySelector<HTMLElement>(".ui-overlay-scrim") as HTMLElement);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("holds the words still while the write is on its way", async () => {
     const user = userEvent.setup();
     let land: (value: never) => void = () => undefined;

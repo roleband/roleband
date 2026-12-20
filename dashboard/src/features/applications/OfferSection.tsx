@@ -7,6 +7,7 @@ import { Content } from "../../ui/Content";
 import {
   offersBase,
   offersBonus,
+  offersBonusShare,
   offersBonusValue,
   offersCompare,
   offersCompareNone,
@@ -87,7 +88,9 @@ function OfferTable({ offers, now }: { offers: readonly KeptOffer[]; now: Date }
       cell: (o) => {
         const amount = offerMoney(o.comparison.offer?.bonus, o.currency);
         const pct = bonusPct(o);
-        return <Cell main={amount && pct ? offersBonusValue({ amount, pct }) : offersNotGiven()} />;
+        // A percent typed without a base has no amount, and is shown alone.
+        const main = amount && pct ? offersBonusValue({ amount, pct }) : pct ? offersBonusShare({ pct }) : offersNotGiven();
+        return <Cell main={main} />;
       },
     },
     {

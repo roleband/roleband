@@ -207,8 +207,11 @@ async def execute_once(
     return Executed(result=result, replayed=False)
 
 
-async def forget(session: AsyncSession, operations: Collection[str]) -> int:
-    """Delete every receipt of `operations` and say how many went.
+async def forget(
+    session: AsyncSession, operations: Collection[str], *, opportunity_id: int | None = None,
+) -> int:
+    """Delete every receipt of `operations` and say how many went; with
+    `opportunity_id`, only those whose answer is about that opportunity.
 
     A receipt keeps its write's whole answer, so the receipt of a write that
     saved something about the person holds it too. When the person removes
@@ -216,5 +219,8 @@ async def forget(session: AsyncSession, operations: Collection[str]) -> int:
     write. Nothing else deletes a receipt."""
     if not operations:
         return 0
-    removed = await session.execute(delete(CommandReceipt).where(CommandReceipt.operation.in_(list(operations))))
+    stmt = delete(CommandReceipt).where(CommandReceipt.operation.in_(list(operations)))
+    if opportunity_id is not None:
+        stmt = stmt.where(CommandReceipt.result["opportunity_id"].as_integer() == opportunity_id)
+    removed = await session.execute(stmt)
     return cast(CursorResult[Any], removed).rowcount or 0

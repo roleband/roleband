@@ -268,15 +268,16 @@ async def read_document(
 async def discard_draft(
     session: AsyncSession, job_id: int, document_id: int, *, directory: Path | None = None,
 ) -> None:
-    """Delete one of the role's drafts, the file first, and tell History. A
-    copy that was sent is `DocumentSent`. The step a CV ticked stays ticked."""
+    """Delete one of the role's drafts and tell History; its file goes once
+    that commits, so a failure keeps the row and the file it finds. A copy
+    that was sent is `DocumentSent`. The step a CV ticked stays ticked."""
     await lock_role_writes(session, job_id)
     row = await document_on(session, job_id, document_id)
     if row.submission_id is not None:
         raise DocumentSent("the document went with an application")
-    ((directory or role_documents_dir()) / row.stored_name).unlink(missing_ok=True)
     await session.delete(row)
     await session.flush()
+    unlink_once_committed(session, (directory or role_documents_dir()) / row.stored_name)
     await record_document_change(session, job_id, [_change(row, "discarded")], actor="user")
 
 

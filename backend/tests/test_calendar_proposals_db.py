@@ -173,6 +173,7 @@ async def test_accepting_a_new_round_adds_it_last_and_tells_history_where_it_cam
     assert (await _detail(api_client, job))["proposals"] == []
     second = await _answer(api_client, job, proposed["data"]["id"], "accept")
     assert second.status_code == 409 and second.json()["detail"]["code"] == "proposal-answered"
+    assert second.json()["detail"]["message"] == "the proposal is accepted already"
 
 
 async def test_accepting_a_round_leaves_the_stage_where_the_person_put_it(api_client, db_session, roles):
@@ -188,6 +189,30 @@ async def test_accepting_a_round_leaves_the_stage_where_the_person_put_it(api_cl
     assert stage == "applied" and [r[0] for r in rounds] == ["Technical"]
     told = (await _history(api_client, job))[0]
     assert told["from_stage"] == told["to_stage"] == "applied" and told["interview"]["action"] == "added"
+
+
+async def test_one_message_moving_two_rounds_is_a_proposal_for_each(api_client, db_session, roles):
+    job, _ = roles
+    screen = await _interviewing(api_client, job)
+    response = await api_client.post(
+        f"/api/jobs/{job}/pursuit/interviews", json={"label": "Team", "scheduled_at": _iso(NOW + timedelta(days=4))}
+    )
+    team = response.json()["interview"]["id"]
+    mail = "<moves@mail.example.test>"
+
+    def moved(round_id: int, days: int) -> dict[str, Any]:
+        return {"kind": "round_date", "message_id": mail, "interview_id": round_id,
+                "date": {"scheduled_at": _iso(THURSDAY + timedelta(days=days))}}
+
+    _, first = await _propose(api_client, job, moved(screen, 1), 1)
+    _, second = await _propose(api_client, job, moved(team, 2), 2)
+    assert first["data"]["created"] is True and second["data"]["created"] is True
+    assert first["data"]["id"] != second["data"]["id"]
+    # Read again, each is the proposal kept, and a dismissed one stays dismissed.
+    await _answer(api_client, job, first["data"]["id"], "dismiss")
+    _, again = await _propose(api_client, job, moved(screen, 1), 3)
+    assert (again["data"]["id"], again["data"]["created"]) == (first["data"]["id"], False)
+    assert [p["id"] for p in (await _detail(api_client, job))["proposals"]] == [second["data"]["id"]]
 
 
 async def test_accepting_a_new_date_or_a_cancellation_changes_that_round_in_its_place(api_client, db_session, roles):

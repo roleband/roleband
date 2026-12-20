@@ -47,6 +47,8 @@ offers-starts = Starts
 offers-expires = Expires
 # kind=status note="A target bonus: $amount is the money, $pct the percent of base"
 offers-bonus-value = { $amount } ({ $pct }%)
+# kind=status note="A target bonus whose base is not given, so only its percent of base is known"
+offers-bonus-share = { $pct }% of base
 # kind=status note="An offer's equity that cannot be valued yet, and what it needs; $currency is the offer's currency, which the price per share is in"
 offers-equity-missing = { $what ->
     [price] Needs a price per share in { $currency }
@@ -118,6 +120,8 @@ offers-stated-missing = { $figure ->
 offers-estimated-none = There's no estimate for this role yet.
 # kind=sentence
 offers-estimated-unplaced = This role's level is a guess, so the estimate isn't compared.
+# kind=sentence note="The estimate is pay for another job family than this role's, such as engineering pay for a recruiter"
+offers-estimated-borrowed = This estimate is another discipline's pay, so it isn't compared.
 # kind=sentence note="$currency is the estimate's currency, $offer the offer's"
 offers-estimated-currency = The estimate is in { $currency } and this offer is in { $offer }, so they aren't compared.
 # kind=sentence note="In the column of the Stock tab's offer, which belongs to no role"

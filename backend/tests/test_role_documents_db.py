@@ -321,6 +321,30 @@ async def test_a_replacement_that_rolls_back_keeps_the_draft_it_would_replace(db
     assert [(r.id, r.filename) for r in rows] == [(first_id, "cv.pdf")]
 
 
+async def test_a_discard_that_rolls_back_keeps_the_draft_and_its_file(db_session, roles, folder):
+    job, _ = roles
+    await upsert_pursuit(db_session, job, PursuitUpdate(stage="researching"), actor="user")
+    await db_session.commit()
+    draft = await role_documents.attach_document(
+        db_session, job, role_documents.DocumentWrite(
+            kind="cv", filename="cv.pdf", content_base64=base64.b64encode(CV_ONE).decode()), now=NOW,
+    )
+    await db_session.commit()
+    draft_id, stored = draft.id, draft.stored_name
+
+    await role_documents.discard_draft(db_session, job, draft_id)
+    await db_session.rollback()
+
+    # The person's only copy is still on disk, and the row still finds it.
+    assert (folder / stored).read_bytes() == CV_ONE
+    assert [r.id for r in (await db_session.scalars(select(PursuitDocument))).all()] == [draft_id]
+    # Committed, the discard takes both.
+    await role_documents.discard_draft(db_session, job, draft_id)
+    await db_session.commit()
+    assert not (folder / stored).exists()
+    assert (await db_session.scalars(select(PursuitDocument))).all() == []
+
+
 async def test_a_replaced_file_that_will_not_go_leaves_the_replacement_kept(
     api_client, db_session, roles, folder, monkeypatch,
 ):

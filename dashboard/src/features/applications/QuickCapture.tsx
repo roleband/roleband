@@ -230,7 +230,7 @@ export function QuickCapture({ kind, onClose }: { kind: CaptureKind; onClose: ()
   const failure = failed && <p className="ledger-form-error" role="alert">{applicationsCaptureFailed()}</p>;
 
   const frame = (body: ReactNode) => (
-    <Dialog isOpen onClose={dismiss} label={title} size="medium" className="app-overlay capture">
+    <Dialog isOpen onClose={dismiss} label={title} size="medium" className="app-overlay capture" closeOnScrim={text.trim() === "" && day === ""}>
       {body}
     </Dialog>
   );

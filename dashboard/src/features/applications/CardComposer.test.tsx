@@ -62,6 +62,42 @@ describe("a card's captures", () => {
     expect(rows[2]).toContain(msg("taxonomy-stage-saved"));
   });
 
+  it("keeps the composer and its words on a press outside, and closes on one with no words", async () => {
+    const user = userEvent.setup();
+    board();
+
+    await user.click(menuOf("Product Lead"));
+    await user.keyboard("c");
+    const label = msg("applications-composer-comment", { title: "Product Lead" });
+    const outside = () => screen.queryByRole("button", { name: msg("ui-close-label", { label }) });
+    const words = within(screen.getByRole("dialog", { name: label })).getByLabelText(msg("applications-capture-comment"));
+    await user.type(words, "The recruiter prefers mornings");
+    expect(outside()).not.toBeInTheDocument();
+    await user.click(screen.getByRole("textbox", { name: "Search the board" }));
+    expect(screen.getByRole("dialog", { name: label })).toBeInTheDocument();
+    expect(words).toHaveValue("The recruiter prefers mornings");
+
+    await user.clear(words);
+    await user.click(outside() as HTMLElement);
+    expect(screen.queryByRole("dialog", { name: label })).not.toBeInTheDocument();
+  });
+
+  it("keeps a step's chosen due date on a press outside, before any words", async () => {
+    const user = userEvent.setup();
+    board();
+
+    await user.click(menuOf("Product Lead"));
+    await user.keyboard("n");
+    const label = msg("applications-composer-step", { title: "Product Lead" });
+    const composer = screen.getByRole("dialog", { name: label });
+    const week = within(composer).getByRole("button", { name: msg("applications-capture-due-week") });
+    await user.click(week);
+    expect(screen.queryByRole("button", { name: msg("ui-close-label", { label }) })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("textbox", { name: "Search the board" }));
+    expect(screen.getByRole("dialog", { name: label })).toBeInTheDocument();
+    expect(week).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("N opens the composer for that card, and Cmd and Enter writes the step on that role", async () => {
     const user = userEvent.setup();
     board();

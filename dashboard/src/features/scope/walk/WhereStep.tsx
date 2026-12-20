@@ -42,10 +42,26 @@ import {
   profileWhereStepPlaces,
   profileWhereStepRemove,
   profileWhereStepReplacesThePlacesYouVe,
+  profileWhereStepSearchFailed,
+  profileWhereStepSearching,
   profileWhereStepYourBases,
 } from "../../../copy/gen/profile";
 import { Msg } from "../../../ui/Msg";
 import { placeName } from "../../../copy/vocab";
+
+/** A name as the place search matches it: without case or accents. */
+const folded = (name: string) => name.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
+
+/** What an earlier answer found that still holds the query typed since. */
+function carried(found: Found, needle: string): Found {
+  const holds = (...names: (string | null | undefined)[]) =>
+    names.some((name) => name != null && folded(name).includes(folded(needle)));
+  return {
+    query: needle,
+    places: found.places.filter((place) => holds(place.display, place.matched_by)),
+    unions: found.unions.filter((union) => holds(union.display)),
+  };
+}
 
 /** Past this many places inside, the chooser gets its own filter. */
 const CHOOSER_FILTER_AT = 12;
@@ -96,6 +112,8 @@ export function WhereStep() {
   const { catalog, selectedLocations, selectedExcepted, replacePlaces, learnPlaces, refreshing, refreshInventory } = useScopeDraft();
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<Found | null>(null);
+  // The query whose search failed: its catalog places stand alone, said so.
+  const [failed, setFailed] = useState<string | null>(null);
   // The highlight follows a row's key, not its place, so results that arrive
   // late keep it on the row the arrows reached; none is the first row.
   const [cursor, setCursor] = useState<string | null>(null);
@@ -124,8 +142,13 @@ export function WhereStep() {
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       api.searchPlaces(needle, PLACE_RESULTS, controller.signal)
-        .then((result) => setFound({ query: needle, places: result.places, unions: result.unions }))
-        .catch(() => {});
+        .then((result) => {
+          setFound({ query: needle, places: result.places, unions: result.unions });
+          setFailed(null);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setFailed(needle);
+        });
     }, PLACE_SEARCH_DELAY_MS);
     return () => {
       window.clearTimeout(timer);
@@ -148,7 +171,13 @@ export function WhereStep() {
   };
   const anywhere = bases.some((base) => base.slug === ANYWHERE);
   const catalogTree = locationTree(listed);
-  const remote = found && found.query === query.trim() ? found : null;
+  const needle = query.trim();
+  // The search for this query is on its way: until it answers, the places the
+  // last answer found that still hold what is typed stay, so a city does not
+  // leave the list at each key, and nothing is said to be missing yet.
+  const asking = needle.length >= 2 && found?.query !== needle && failed !== needle;
+  const remote = found && found.query === needle ? found
+    : asking && found ? carried(found, needle) : null;
   /* A place the catalog does not list (a city) becomes a node here, with the
      coverage of the nearest place above it that the catalog does list. */
   const nodeFor = (place: PlaceResult): ScopeLocation => {
@@ -343,6 +372,8 @@ export function WhereStep() {
               value={query}
               onChange={(next) => {
                 setQuery(next);
+                // Typing again is a new attempt, even at the words that failed.
+                setFailed(null);
                 setCursor(null);
                 setShut(false);
               }}
@@ -350,10 +381,17 @@ export function WhereStep() {
               {...pickListField(pickList)}
             />
             <PickLayer open={searching && !shut} onClose={() => setShut(true)} field={field} label={profileWhereStepPlaces()}>
+              {failed === needle && (
+                <p className="ui-picklist-none" role="alert">{profileWhereStepSearchFailed()}</p>
+              )}
               {offers.length === 0 ? (
-                <p className="ui-picklist-none" role="status">
-                  <Msg of={profileWhereStepNothingCalledTryACity} elems={{ query: query.trim() }} />
-                </p>
+                failed === needle ? null : (
+                  <p className="ui-picklist-none" role="status">
+                    {asking ? profileWhereStepSearching() : (
+                      <Msg of={profileWhereStepNothingCalledTryACity} elems={{ query: needle }} />
+                    )}
+                  </p>
+                )
               ) : (
                 <PickList {...pickList} label={profileWhereStepPlaces()}>
                   {(offer) => (

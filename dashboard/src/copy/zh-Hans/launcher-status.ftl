@@ -46,5 +46,6 @@ launcher-reason-maintenance = 扫描因维护而暂停。
 launcher-reason-queued = 更新已排队，尚未开始。
 # kind=sentence
 launcher-reason-provider = 部分招聘网站要求降低访问频率。扫描会自动继续。
+launcher-reason-provider-off = 部分招聘网站已关闭扫描。重新开启之前，它们会一直保持关闭。
 # kind=sentence
 launcher-reason-other = 打开雷达，查看正在等待的事项。
