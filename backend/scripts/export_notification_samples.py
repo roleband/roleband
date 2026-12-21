@@ -101,6 +101,7 @@ TIMED_OUT = _recorded({**empty_stats(), "errors": ["ConnectTimeout (no detail)"]
 ELSEWHERE = _recorded({**empty_stats(), "errors": ["BlockedDestination: URL is outside the tenant's host"]})
 REFUSED = _recorded({**empty_stats(), "errors": ["HTTPStatusError: Client error '403 Forbidden'"]})
 NOT_FOUND = _recorded({**empty_stats(), "errors": ["HTTPStatusError: Client error '404 Not Found'"]})
+BLOCKED = _recorded({**empty_stats(), "blocked": True, "errors": ["CircuitOpenError: uniform 403"]})
 UNREACHABLE = _recorded({**empty_stats(), "errors": ["ConnectError: connection refused on port 443"]})
 
 
@@ -292,6 +293,10 @@ def cases() -> Iterator[tuple[str, ClassifiedNotif | None]]:
         _run({"meta": NOT_FOUND, "apple": NOT_FOUND, "anthropic": UNREACHABLE, "stripe": OK}),
         names=NAMES,
     )
+    yield "problems-refused-outright", classify_sync_result(
+        _run({"meta": BLOCKED, "stripe": OK}), names=NAMES
+    )
+    yield "failed-refused-outright", classify_sync_result(_run({"meta": BLOCKED}), names=NAMES)
     yield "problems-past-four", classify_sync_result(
         _run({"stripe": OK, **{c: TIMED_OUT for c in ("a1", "b2", "c3", "d4", "e5")}}), names=NAMES
     )

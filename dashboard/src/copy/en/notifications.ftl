@@ -626,6 +626,11 @@ notif-kept-last-seen = { $count ->
     [one] Its roles stay as last seen, and the next scan tries again.
    *[other] Their roles stay as last seen, and the next scan tries again.
 }
+# kind=notification note="Said instead of notif-kept-last-seen when a company refused the scan outright, which the next scan does not retry at once."
+notif-kept-last-seen-held = { $count ->
+    [one] Its roles stay as last seen.
+   *[other] Their roles stay as last seen.
+}
 # kind=notification
 notif-next-scan-retries = The next scan tries again.
 # kind=notification

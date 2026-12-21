@@ -1852,6 +1852,54 @@
   "title": "Couldn't scan Meta, Apple and Anthropic"
  },
  {
+  "body": "Meta refused the scan. Its roles stay as last seen.",
+  "case": "problems-refused-outright",
+  "say": {
+   "body": [
+    {
+     "k": "notif-reason-refused",
+     "p": {
+      "count": 1,
+      "sources": "Meta"
+     }
+    },
+    {
+     "k": "notif-kept-last-seen-held",
+     "p": {
+      "count": 1
+     }
+    }
+   ],
+   "title": {
+    "k": "notif-scan-not-scanned",
+    "p": {
+     "companies": "Meta"
+    }
+   }
+  },
+  "title": "Couldn't scan Meta"
+ },
+ {
+  "body": "Meta refused the scan.",
+  "case": "failed-refused-outright",
+  "say": {
+   "body": [
+    {
+     "k": "notif-reason-refused",
+     "p": {
+      "count": 1,
+      "sources": "Meta"
+     }
+    }
+   ],
+   "title": {
+    "k": "notif-scan-failed",
+    "p": {}
+   }
+  },
+  "title": "Couldn't scan, nothing was updated"
+ },
+ {
   "body": "A1, B2, C3, D4 and 1 more didn't answer in time. Their roles stay as last seen, and the next scan tries again.",
   "case": "problems-past-four",
   "say": {

@@ -69,3 +69,5 @@
   font-size: var(--app-type-label);
   overflow-wrap: anywhere;
 }
+
+.notif-diag-failure { margin-bottom: var(--app-space-2); }

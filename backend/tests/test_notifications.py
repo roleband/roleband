@@ -1053,7 +1053,10 @@ def test_past_three_companies_the_title_counts_and_the_body_names():
     [
         ({"errors": ["ReadTimeout: timed out"]}, "timeout"),
         ({"errors": ["connect timeout"]}, "timeout"),
-        ({"errors": ["BlockedDestination: more than 5 redirects"]}, "elsewhere"),
+        ({"errors": ["BlockedDestination: URL is outside the sitemap's origin"]}, "elsewhere"),
+        # A redirect chain the guard cannot follow is not a link elsewhere.
+        ({"errors": ["BlockedDestination: more than 5 redirects"]}, "unreadable"),
+        ({"errors": ["BlockedDestination: redirect without a Location"]}, "unreadable"),
         ({"errors": ["HTTPStatusError: Client error '403 Forbidden'"]}, "refused"),
         ({"errors": ["HTTPStatusError: Client error '429 Too Many Requests'"]}, "refused"),
         ({"errors": ["HTTPStatusError: Client error '404 Not Found'"]}, "not_found"),
@@ -1074,3 +1077,27 @@ def test_a_drift_status_is_the_reason_when_no_error_text_was_recorded():
     drift = [{"source": "ashby:amigo", "message": "non-200 job board", "context": {"status": 503}}]
     assert run_result.problem_reason(_recorded(empty_stats()), drift) == "server_error"
     assert run_result.problem_reason(None) == "partial", "named by drift alone: its listing answered"
+
+
+def test_a_company_refused_outright_is_not_promised_a_retry():
+    """`blocked` is not retryable: the scan that finishes a full read leaves it out."""
+    blocked = _recorded({**empty_stats(), "blocked": True, "errors": ["CircuitOpenError: uniform 403"]})
+    notif = classify_sync_result(_partial_run({"apple": _OK, "acme": blocked}), names={"acme": "Acme"})
+    assert notif is not None
+    assert notif.body == "Acme refused the scan. Its roles stay as last seen."
+
+    # The control: a plain 403 is a failed read, which the next scan retries.
+    refused = _failed("HTTPStatusError: Client error '403 Forbidden'")
+    notif = classify_sync_result(_partial_run({"apple": _OK, "acme": refused}), names={"acme": "Acme"})
+    assert notif is not None and notif.body.endswith("Its roles stay as last seen, and the next scan tries again.")
+
+
+def test_a_company_our_lost_connection_cut_before_it_answered_is_not_counted_as_scanned():
+    offline = _recorded({**empty_stats(), "offline": True, "errors": ["ConnectError: [Errno 8] nodename"]})
+    assert classify_source_outcome(offline) is SourceOutcome.SUSPENDED, "the shape the count must not read as a scan"
+    empty = _recorded({**empty_stats(), "empty_proven": True}, list_complete=True)
+    notif = classify_sync_result(
+        _partial_run({"apple": _OK, "acme": _failed("HTTPError: 500"), "openai": offline, "quiet": empty})
+    )
+    assert notif is not None
+    assert notif.meta["diagnostics"]["companies"] == {"read": 2, "total": 4}, "apple and the empty board"

@@ -285,7 +285,9 @@ def problem_reason(stats: object, drift: list[dict] | None = None) -> str:
     )
     if "timeout" in text.lower() or "timed out" in text.lower():
         return "timeout"
-    if "BlockedDestination" in text:
+    # A guarded fetch refuses a URL off the board's own host, and also a
+    # redirect chain it cannot follow; only the first is "links elsewhere".
+    if "BlockedDestination" in text and "outside" in text:
         return "elsewhere"
     if "ConnectError" in text:
         return "unreachable"
@@ -333,9 +335,23 @@ def _problem_title_say(reasons: Mapping[str, str], label: Callable[[str], str]) 
     return S.say(key, companies=companies)
 
 
-def _next_scan_say(reasons: Mapping[str, str]) -> S.Say:
+def _retried(run: ScrapeRun, reasons: Mapping[str, str]) -> bool:
+    """Whether the next scan tries every named company again. A refusal the
+    breaker recognised (`blocked`) is not in `RETRYABLE`, so the scan that
+    picks up the rest of a full read leaves it out: no promise for it."""
+    per_source = run.per_source or {}
+    return not any(
+        isinstance(per_source.get(slug), dict) and classify_source_outcome(per_source[slug]) is SourceOutcome.BLOCKED
+        for slug in reasons
+    )
+
+
+def _next_scan_say(run: ScrapeRun, reasons: Mapping[str, str]) -> list[S.Say]:
     unread = sum(1 for reason in reasons.values() if reason != "partial")
-    return S.say("notif-kept-last-seen", count=unread) if unread else S.say("notif-next-scan-retries")
+    retried = _retried(run, reasons)
+    if unread:
+        return [S.say("notif-kept-last-seen" if retried else "notif-kept-last-seen-held", count=unread)]
+    return [S.say("notif-next-scan-retries")] if retried else []
 
 
 #: Keys in a per-source stats dict that are counters, not diagnostic payload.
@@ -413,7 +429,11 @@ def run_diagnostics(
     read = sum(
         1
         for source, stats in per_source.items()
-        if isinstance(stats, dict) and source not in problems and classify_source_outcome(stats) in USABLE
+        if isinstance(stats, dict)
+        and source not in problems
+        and classify_source_outcome(stats) in USABLE
+        # Cut by our lost connection before it answered: not read.
+        and not (stats.get("offline") and not int(stats.get("scanned") or 0))
     )
     return {
         "run_id": run.id,
@@ -621,7 +641,7 @@ def classify_sync_result(
         meta["sync_state"] = "failed"
         # Named by company with why; the run's notes only when no company is at fault.
         cause_say: list[S.Say | str] = (
-            [*_reason_say(reasons, label), S.say("notif-next-scan-retries")]
+            [*_reason_say(reasons, label), *([S.say("notif-next-scan-retries")] if _retried(run, reasons) else [])]
             if reasons
             else [S.say("notif-problems-at", affected=run.notes or S.say("notif-run-failed"))]
         )
@@ -670,7 +690,7 @@ def classify_sync_result(
             _problem_title_say(reasons, label),
             *_reason_say(reasons, label),
             *([S.say("notif-asleep", duration=S.duration(max(suspended.values())))] if suspended else []),
-            _next_scan_say(reasons),
+            *_next_scan_say(run, reasons),
             *(unfinished_say if unfinished.named else []),
         )
         return ClassifiedNotif(

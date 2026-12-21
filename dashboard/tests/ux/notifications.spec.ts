@@ -588,8 +588,10 @@ test("a drag across a scan's details copies each company with its reason and err
   const copied = (await page.evaluate(() => window.getSelection()?.toString() ?? "")).replace(/\s+/g, " ").trim();
   await page.mouse.up();
 
-  expect(copied).toBe(
-    "Scanned 143 of 145 companies. AMD Didn't answer in time ConnectTimeout (no detail) "
-    + "GitHub Careers page links outside its own site BlockedDestination: URL is outside the tenant's host",
-  );
+  expect(copied).toBe([
+    msg("notifications-notif-diagnostics-companies-read", { read: 143, total: 145 }),
+    "AMD", msg("notifications-notif-diagnostics-reason", { reason: "timeout" }), "ConnectTimeout (no detail)",
+    "GitHub", msg("notifications-notif-diagnostics-reason", { reason: "elsewhere" }),
+    "BlockedDestination: URL is outside the tenant's host",
+  ].join(" "));
 });

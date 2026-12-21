@@ -3,9 +3,10 @@ import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { notifDetailText, notifSummaryText, parseDiagnostics } from "./NotifDiagnostics";
+import { NotifDiagnostics, notifDetailText, notifSummaryText, parseDiagnostics } from "./NotifDiagnostics";
 import { NotificationScreen } from "../NotificationScreen";
 import type { Notification, NotificationList } from "../../../api";
+import { msg } from "../../../test/msg";
 
 // The center reads its filters from the URL, so every render needs a router.
 const render = (ui: ReactElement) => rtlRender(<MemoryRouter>{ui}</MemoryRouter>);
@@ -93,6 +94,11 @@ describe("parseDiagnostics", () => {
     expect(parseDiagnostics(undefined)).toBeNull();
   });
 
+  it("reads an older drift-only source that recorded no errors field", () => {
+    const d = parseDiagnostics({ diagnostics: { sources: [{ source: "apple", drift_count: 1 }] } })!;
+    expect(d.problems).toEqual([{ source: "apple", name: "apple", reason: null, errors: [], drift: [] }]);
+  });
+
   it("survives malformed meta rather than crashing the notification list", () => {
     // meta is untyped JSONB; a malformed or partial row must not take the page down.
     expect(parseDiagnostics({ diagnostics: "nope" })).toBeNull();
@@ -103,7 +109,7 @@ describe("parseDiagnostics", () => {
     expect(partial!.run_id).toBeNull();
     expect(partial!.companies).toBeNull();
     expect(partial!.problems).toEqual([
-      { source: "apple", name: "apple", reason: null, errors: ["unknown error", "unknown error"], drift: [] },
+      { source: "apple", name: "apple", reason: null, errors: [msg("notifications-notif-diagnostics-unknown-error"), msg("notifications-notif-diagnostics-unknown-error")], drift: [] },
     ]);
   });
 
@@ -115,7 +121,9 @@ describe("parseDiagnostics", () => {
 
   it("reads a row an older build wrote: its troubled sources by slug, without a reason", () => {
     const d = parseDiagnostics({ diagnostics: LEGACY_DIAGNOSTICS })!;
-    expect(d.companies).toEqual({ read: 1, total: 2 });
+    // Its `sources_ok` counted a company skipped without an error as fine,
+    // so it is no count of companies scanned.
+    expect(d.companies).toBeNull();
     expect(d.problems).toEqual([
       {
         source: "apple",
@@ -141,9 +149,9 @@ describe("copy text", () => {
   it("detail text names each company with its reason and the run's own error text", () => {
     const text = notifDetailText(warningNotif);
     expect(text).toContain("Run #492 (partial)");
-    expect(text).toContain("Scanned 143 of 145 companies.");
-    expect(text).toContain("AMD (amd): Didn't answer in time\n  ConnectTimeout (no detail)");
-    expect(text).toContain("GitHub (github): Careers page links outside its own site");
+    expect(text).toContain(msg("notifications-notif-diagnostics-companies-read", { read: 143, total: 145 }));
+    expect(text).toContain(`AMD (amd): ${msg("notifications-notif-diagnostics-reason", { reason: "timeout" })}\n  ConnectTimeout (no detail)`);
+    expect(text).toContain(`GitHub (github): ${msg("notifications-notif-diagnostics-reason", { reason: "elsewhere" })}`);
     expect(text).toContain("  listing stopped (status=302 req=a1b2)");
   });
 
@@ -156,9 +164,30 @@ describe("copy text", () => {
 
   it("detail text of an older row keeps the slug and its drift context", () => {
     const text = notifDetailText({ ...warningNotif, meta: { diagnostics: LEGACY_DIAGNOSTICS } });
-    expect(text).toContain("Scanned 1 of 2 companies.");
+    expect(text).not.toContain(msg("notifications-notif-diagnostics-companies-read", { read: 1, total: 2 }));
     expect(text).toContain("\napple\n  detail access blocked (status=401)");
     expect(text).not.toContain("google");
+  });
+
+  it("a step that failed after the scan is in the details, before any company", () => {
+    const failed = {
+      ...warningNotif,
+      meta: { failure: "RuntimeError: embed", diagnostics: { ...DIAGNOSTICS, problems: [] } },
+    };
+    expect(parseDiagnostics(failed.meta)!.failure).toBe("RuntimeError: embed");
+    const text = notifDetailText(failed);
+    expect(text).toContain("Run #492 (partial)");
+    expect(text.indexOf("RuntimeError: embed")).toBeLessThan(
+      text.indexOf(msg("notifications-notif-diagnostics-companies-read", { read: 143, total: 145 })),
+    );
+    expect(text).not.toContain("demand slices");
+  });
+
+  it("the panel shows a failed step's error with no company listed", () => {
+    const diag = parseDiagnostics({ failure: "RuntimeError: embed", diagnostics: { ...DIAGNOSTICS, problems: [] } })!;
+    rtlRender(<NotifDiagnostics diag={diag} />);
+    expect(screen.getByText("RuntimeError: embed")).toBeInTheDocument();
+    expect(screen.queryByRole("listitem")).not.toBeInTheDocument();
   });
 
   it("detail text degrades to the summary when there are no diagnostics", () => {
@@ -239,12 +268,14 @@ describe("NotificationScreen diagnostics disclosure", () => {
     await user.click(screen.getByRole("button", { name: "Show details" }));
 
     const panel = await screen.findByRole("region", { name: /Details for/ });
-    expect(within(panel).getByText("Scanned 143 of 145 companies.")).toBeInTheDocument();
+    expect(within(panel).getByText(msg("notifications-notif-diagnostics-companies-read", { read: 143, total: 145 }))).toBeInTheDocument();
     const items = within(panel).getAllByRole("listitem");
     expect(items.map((li) => within(li).getByText(/^(AMD|GitHub)$/).textContent)).toEqual(["AMD", "GitHub"]);
-    expect(within(items[0]).getByText("Didn't answer in time")).toBeInTheDocument();
+    expect(within(items[0]).getByText(msg("notifications-notif-diagnostics-reason", { reason: "timeout" }))).toBeInTheDocument();
+    // A company's name is its own text, never translated.
+    expect(within(items[0]).getByText("AMD")).toHaveAttribute("translate", "no");
     expect(within(items[0]).getByText("ConnectTimeout (no detail)")).toBeInTheDocument();
-    expect(within(items[1]).getByText("Careers page links outside its own site")).toBeInTheDocument();
+    expect(within(items[1]).getByText(msg("notifications-notif-diagnostics-reason", { reason: "elsewhere" }))).toBeInTheDocument();
     expect(within(items[1]).getByText("listing stopped (status=302 req=a1b2)")).toBeInTheDocument();
     // Companies that scanned cleanly are counted, never listed; no run table.
     expect(within(panel).queryByText("assystem")).not.toBeInTheDocument();
@@ -276,7 +307,7 @@ describe("NotificationScreen diagnostics disclosure", () => {
 
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     const copied = writeText.mock.calls[0][0];
-    expect(copied).toContain("AMD (amd): Didn't answer in time");
+    expect(copied).toContain(`AMD (amd): ${msg("notifications-notif-diagnostics-reason", { reason: "timeout" })}`);
     expect(copied).toContain("BlockedDestination: URL is outside the tenant's host");
   });
 

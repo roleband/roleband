@@ -14,6 +14,7 @@ import {
   notificationsNotifDiagnosticsYourBrowserBlockedClipboardAccess,
 } from "../../../copy/gen/notifications";
 import { notificationText } from "../../../api/notificationText";
+import { Content, Diagnostic } from "../../../ui/Content";
 
 /**
  * Notification diagnostics: the expanded, copy-pasteable view of a problem event.
@@ -23,7 +24,9 @@ import { notificationText } from "../../../api/notificationText";
  * The panel names only those companies; the copied text adds the run's id and
  * the raw errors for a report. Meta is untyped JSONB, so parsing is defensive:
  * a row written by an older build has no `problems`, and its sources with
- * errors or drift stand in for them, by slug and without a reason.
+ * errors or drift stand in for them, by slug and without a reason. Such a
+ * row carries no count of companies scanned: its `sources_ok` counted a
+ * company skipped without an error as fine, so it is not shown as one.
  */
 
 export interface DriftRow {
@@ -49,6 +52,8 @@ export interface Diagnostics {
   /** Companies read and in the run; null when the row does not say. */
   companies: { read: number; total: number } | null;
   problems: ProblemRow[];
+  /** The error of a step after the scan (`meta.failure`), as raised. */
+  failure: string | null;
 }
 
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
@@ -78,7 +83,7 @@ function legacyProblems(d: Record<string, unknown>): ProblemRow[] {
         source,
         name: source,
         reason: null,
-        errors: (s.errors as unknown[]).map(String),
+        errors: (Array.isArray(s.errors) ? s.errors : []).map(String),
         drift: drift.filter((row) => driftCompany(row) === source),
       };
     });
@@ -103,12 +108,7 @@ export function parseDiagnostics(meta: Record<string, unknown> | null | undefine
       })
     : legacyProblems(d);
 
-  const totals = record(d.totals) ? d.totals : {};
-  const companies = record(d.companies)
-    ? { read: num(d.companies.read), total: num(d.companies.total) }
-    : typeof totals.sources_total === "number"
-      ? { read: num(totals.sources_ok), total: num(totals.sources_total) }
-      : null;
+  const companies = record(d.companies) ? { read: num(d.companies.read), total: num(d.companies.total) } : null;
 
   return {
     run_id: typeof d.run_id === "number" ? d.run_id : null,
@@ -117,6 +117,7 @@ export function parseDiagnostics(meta: Record<string, unknown> | null | undefine
     duration_seconds: typeof d.duration_seconds === "number" ? d.duration_seconds : null,
     companies,
     problems,
+    failure: str(meta?.failure),
   };
 }
 
@@ -168,6 +169,7 @@ export function notifDetailText(n: Notification): string {
       d.duration_seconds,
     )) }),
   );
+  if (d.failure) lines.push(d.failure);
   if (d.companies) lines.push(notificationsNotifDiagnosticsCompaniesRead(d.companies));
   for (const p of d.problems) {
     const who = p.name === p.source ? p.source : `${p.name} (${p.source})`;
@@ -261,6 +263,11 @@ export function CopyButton({
 export function NotifDiagnostics({ diag }: { diag: Diagnostics }) {
   return (
     <div className="notif-diag">
+      {diag.failure && (
+        <code className="notif-diag-ctx notif-diag-failure mono">
+          <Diagnostic text={diag.failure} />
+        </code>
+      )}
       {diag.companies && diag.companies.total > 0 && (
         <p className="notif-diag-count">{notificationsNotifDiagnosticsCompaniesRead(diag.companies)}</p>
       )}
@@ -270,12 +277,12 @@ export function NotifDiagnostics({ diag }: { diag: Diagnostics }) {
             const raw = rawLines(p);
             return (
               <li key={p.source} className={p.reason === "partial" ? "warn" : "bad"}>
-                <span className="notif-diag-source">{p.name}</span>
+                <Content text={p.name} className="notif-diag-source" />
                 <span className="notif-diag-msg">
                   {p.reason && <span className="notif-diag-reason">{notificationsNotifDiagnosticsReason({ reason: p.reason })}</span>}
                   {raw.map((line, i) => (
                     <code key={i} className="notif-diag-ctx mono">
-                      {line}
+                      <Diagnostic text={line} />
                     </code>
                   ))}
                 </span>
