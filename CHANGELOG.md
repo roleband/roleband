@@ -6,6 +6,47 @@ Notable changes to RoleBand, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.5.0]
+
+Pipeline follows an application from the first send to the offer, and your
+assistant can work in it with you.
+
+- **Offers.** An application at Offer or Accepted holds its offer: base,
+  bonus, equity, sign-on, start date and the day to decide by, with your
+  negotiation notes beside the figures. Each offer is read against the pay the
+  posting states and the pay estimated for the role, an OTE band reads as base
+  and bonus, and a second offer can sit beside it. Your assistant can read an
+  offer and draft its notes. An offer you kept on the Stock tab moves to its
+  application when it matches exactly one, and otherwise stays on the Stock tab.
+- **Interviews.** A role's rounds are a sequence, each with its own
+  preparation, and a round can wait for its date. The next round leads, later
+  ones are a line, and rounds that are over fold away. When your assistant
+  reads a recruiter's mail it can propose a new round or a new date, and you
+  accept or dismiss it on the role's page.
+- **CV and cover letter.** A role keeps a cover letter beside its CV, and every
+  send keeps the exact CV and letter that went. Document history lists each
+  send, newest first, and your assistant can read what a role sent.
+- **Moving through Pipeline.** Quick capture adds a next step, a comment or a
+  saved role from the command palette or a card's menu. This week says what
+  moved, what is waiting and what is due, and its counts filter the board.
+  Stage opens its menu in place on a role's page, Remove from pipeline works at
+  every stage with Undo, and Insights gains a Pipeline tab: how far your
+  applications got and how long each stage took.
+- **Your assistant.** Each connected app calls with a credential of its own,
+  so Activity names the app behind every change and Revoke access stops one app
+  alone. Your assistant can tune the Board's filters for you, and the
+  `roleband` command comes with a guide.
+- **Radar and Top picks.** A filter change keeps the list and glides into the
+  new one, a role you hide is hidden rather than "not for me", More filters
+  rests closed, and Location chooses from one list with every match in reach.
+  Top picks collects its own postings, and where its checks look changes from
+  Settings > AI.
+- **Pay.** Designers and recruiters read their own family's figure, and posted
+  ranges cover the companies in the directory too.
+- **Smaller things.** When a careers site holds scans back, Schedule says so
+  once per site; the Mac menu bar panel closes on a click elsewhere; histories
+  read in runs of one day; a draft you are typing survives a click outside.
+
 ## [0.4.1]
 
 The Pipeline board shows the roles you are considering, and two fixes to
