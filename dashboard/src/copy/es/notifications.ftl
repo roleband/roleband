@@ -64,31 +64,9 @@ notifications-notification-screen-loading = Cargando las notificaciones…
 notifications-notification-screen-load-failed = No se pudieron cargar las notificaciones
 notifications-notification-screen-refresh-failed = No se pudieron actualizar las notificaciones. Se muestra el último resultado.
 
-## features/notifications/diagnostics/NotifDiagnostics.tsx
-notifications-notif-diagnostics-run = Ejecución
-notifications-notif-diagnostics-status = Estado
-notifications-notif-diagnostics-duration = Duración
-notifications-notif-diagnostics-sources-ok = Fuentes correctas
-notifications-notif-diagnostics-errors = Errores ({ $length })
-notifications-notif-diagnostics-drift-alerts = Alertas de desviación ({ $length })
-notifications-notif-diagnostics-per-source = Por fuente
-notifications-notif-diagnostics-source = Fuente
-notifications-notif-diagnostics-scanned = Escaneados
-notifications-notif-diagnostics-kept = Conservados
-notifications-notif-diagnostics-new = Nuevos
-notifications-notif-diagnostics-closed = Cerrados
-notifications-notif-diagnostics-took = Tardó
-notifications-notif-diagnostics-error = error
-notifications-notif-diagnostics-drift = { $drift_count } desviaciones
-notifications-notif-diagnostics-ok = ok
 notifications-notif-diagnostics-drift-recorded = desviación registrada
 notifications-notif-diagnostics-unknown-error = error desconocido
 notifications-notif-diagnostics-run-started-took = Ejecución #{ $value } ({ $value2 }) · inicio { $value3 } · duración { $duration_seconds }
-notifications-notif-diagnostics-errors-2 = Errores ({ $length }):
-notifications-notif-diagnostics-drift-alerts-2 = Alertas de desviación ({ $length }):
-notifications-notif-diagnostics-per-source-2 = Por fuente:
-notifications-notif-diagnostics-source-scanned-kept-new-closed = fuente | escaneados | conservados | nuevos | cerrados | duración | estado
-notifications-notif-diagnostics-notes = Notas: { $notes }
 notifications-notif-diagnostics-copy-blocked = { $choice ->
     [yes] Copiado
    *[no] Copia bloqueada
