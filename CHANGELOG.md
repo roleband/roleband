@@ -16,8 +16,10 @@ assistant can work in it with you.
   negotiation notes beside the figures. Each offer is read against the pay the
   posting states and the pay estimated for the role, an OTE band reads as base
   and bonus, and a second offer can sit beside it. Your assistant can read an
-  offer and draft its notes. An offer you kept on the Stock tab moves to its
-  application when it matches exactly one, and otherwise stays on the Stock tab.
+  offer and draft its notes. An offer you kept on the Stock tab moves to the
+  application it was started from: the only one at that company and title, or,
+  among several, the one at Offer or Accepted. When none fits, it stays on the
+  Stock tab.
 - **Interviews.** A role's rounds are a sequence, each with its own
   preparation, and a round can wait for its date. The next round leads, later
   ones are a line, and rounds that are over fold away. When your assistant
