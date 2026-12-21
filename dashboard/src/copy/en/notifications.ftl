@@ -98,54 +98,28 @@ notifications-notification-screen-load-failed = Couldn't load notifications
 notifications-notification-screen-refresh-failed = Couldn't update notifications. Showing the last result.
 
 ## features/notifications/diagnostics/NotifDiagnostics.tsx
-# kind=label wording=as-is
-notifications-notif-diagnostics-run = Run
-# kind=label wording=as-is
-notifications-notif-diagnostics-status = Status
-# kind=label wording=as-is
-notifications-notif-diagnostics-duration = Duration
-# kind=label wording=as-is
-notifications-notif-diagnostics-sources-ok = Sources OK
-# kind=heading wording=as-is
-notifications-notif-diagnostics-errors = Errors ({ $length })
-# kind=heading wording=as-is
-notifications-notif-diagnostics-drift-alerts = Drift alerts ({ $length })
-# kind=heading wording=as-is
-notifications-notif-diagnostics-per-source = Per-source
-# kind=label wording=as-is
-notifications-notif-diagnostics-source = Source
-# kind=label wording=as-is
-notifications-notif-diagnostics-scanned = Scanned
-# kind=label wording=as-is
-notifications-notif-diagnostics-kept = Kept
-# kind=label wording=as-is
-notifications-notif-diagnostics-new = New
-# kind=label wording=as-is
-notifications-notif-diagnostics-closed = Closed
-# kind=label wording=as-is
-notifications-notif-diagnostics-took = Took
-# kind=label wording=as-is
-notifications-notif-diagnostics-error = error
-# kind=label wording=as-is
-notifications-notif-diagnostics-drift = { $drift_count } drift
-# kind=label wording=as-is
-notifications-notif-diagnostics-ok = ok
+# kind=sentence
+notifications-notif-diagnostics-companies-read = { $total ->
+    [one] Scanned { $read } of { $total } company.
+   *[other] Scanned { $read } of { $total } companies.
+}
+# kind=status note="Why one company was not scanned in full, beside its name."
+notifications-notif-diagnostics-reason = { $reason ->
+    [timeout] Didn't answer in time
+    [refused] Refused the scan
+    [not_found] Careers page wasn't found
+    [elsewhere] Careers page links outside its own site
+    [server_error] Careers page answered with an error
+    [unreachable] Careers page isn't loading
+    [partial] Some roles couldn't be read
+   *[unreadable] Careers page couldn't be read
+}
 # kind=label wording=as-is
 notifications-notif-diagnostics-drift-recorded = drift recorded
 # kind=label wording=as-is
 notifications-notif-diagnostics-unknown-error = unknown error
 # kind=toast wording=as-is
 notifications-notif-diagnostics-run-started-took = Run #{ $value } ({ $value2 }) · started { $value3 } · took { $duration_seconds }
-# kind=toast wording=as-is
-notifications-notif-diagnostics-errors-2 = Errors ({ $length }):
-# kind=toast wording=as-is
-notifications-notif-diagnostics-drift-alerts-2 = Drift alerts ({ $length }):
-# kind=toast wording=as-is
-notifications-notif-diagnostics-per-source-2 = Per-source:
-# kind=toast wording=as-is
-notifications-notif-diagnostics-source-scanned-kept-new-closed = source | scanned | kept | new | closed | took | status
-# kind=toast wording=as-is
-notifications-notif-diagnostics-notes = Notes: { $notes }
 # kind=label wording=as-is
 notifications-notif-diagnostics-copy-blocked = { $choice ->
     [yes] Copied
@@ -392,7 +366,7 @@ notifications-category-reposted = Reposted
 notifications-category-long-open = Long-open
 # kind=label wording=as-is
 notifications-category-changed = Changed
-# kind=label wording=as-is same-as=notifications-notif-diagnostics-closed
+# kind=label wording=as-is
 notifications-category-closed = Closed
 # kind=label note="The filter for notifications about roles the person's assistant picked"
 notifications-category-top-picks = Top picks
@@ -604,6 +578,56 @@ notif-every-source-delivered = Every company was scanned, but a step after the s
 notif-data-saved = What the scan found is saved.
 # kind=notification wording=as-is
 notif-scan-problems = Scan finished with problems
+# kind=notification note="A list of two to four company names: the first ones comma-joined, then the last."
+notif-names-list = { $lead } and { $last }
+# kind=notification
+notif-scan-not-scanned = Couldn't scan { $companies }
+# kind=notification
+notif-scan-partly-read = Couldn't fully scan { $companies }
+# kind=notification note="The careers site took too long to answer."
+notif-reason-timeout = { $count ->
+    [one] { $sources } didn't answer in time.
+   *[other] { $sources } didn't answer in time.
+}
+# kind=notification note="The careers site answered with a refusal (forbidden, too many requests, a bot wall)."
+notif-reason-refused = { $count ->
+    [one] { $sources } refused the scan.
+   *[other] { $sources } refused the scan.
+}
+# kind=notification
+notif-reason-not-found = { $count ->
+    [one] { $sources }'s careers page wasn't found.
+   *[other] The careers pages of { $sources } weren't found.
+}
+# kind=notification note="The careers page sends the scan to an address outside the company's own careers site, which scans do not follow."
+notif-reason-elsewhere = { $count ->
+    [one] { $sources }'s careers page links outside its own site.
+   *[other] The careers pages of { $sources } link outside their own sites.
+}
+# kind=notification
+notif-reason-server-error = { $count ->
+    [one] { $sources }'s careers page answered with an error.
+   *[other] The careers pages of { $sources } answered with an error.
+}
+# kind=notification
+notif-reason-unreachable = { $count ->
+    [one] { $sources }'s careers page isn't loading.
+   *[other] The careers pages of { $sources } aren't loading.
+}
+# kind=notification
+notif-reason-unreadable = { $count ->
+    [one] { $sources }'s careers page couldn't be read.
+   *[other] The careers pages of { $sources } couldn't be read.
+}
+# kind=notification note="The scan read the careers page, but not all of it."
+notif-reason-partial = Some roles at { $sources } couldn't be read.
+# kind=notification
+notif-kept-last-seen = { $count ->
+    [one] Its roles stay as last seen, and the next scan tries again.
+   *[other] Their roles stay as last seen, and the next scan tries again.
+}
+# kind=notification
+notif-next-scan-retries = The next scan tries again.
 # kind=notification
 notif-asleep = Your computer slept for { $duration } during the scan, which can cut a company's scan short.
 # kind=notification

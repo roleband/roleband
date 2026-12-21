@@ -8,6 +8,7 @@ and return a `ClassifiedNotif`, and `store` persists it.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -15,6 +16,7 @@ from datetime import UTC, datetime
 from tracker.connectors.recipes.outcome import (
     CLEAN,
     STOPPED_BY_USER_NOTE,
+    USABLE,
     SourceOutcome,
     board_missing,
     classify_source_outcome,
@@ -23,8 +25,6 @@ from tracker.db.models import ScrapeRun
 from tracker.notifications import say as S
 from tracker.notifications.events import ClassifiedNotif, _said
 from tracker.notifications.render import (
-    _fmt_time,
-    _source_summary,
     affected_slugs,
     company_namer,
 )
@@ -248,6 +248,96 @@ def _unfinished_say(unfinished: _Unfinished, label: Callable[[str], str]) -> lis
     return out
 
 
+#: Why a company was not scanned in full, in the words a person can act on,
+#: in the order a row says them. The run's own error text stays in the
+#: details, for a report.
+_REASON_KEYS = {
+    "timeout": "notif-reason-timeout",
+    "refused": "notif-reason-refused",
+    "not_found": "notif-reason-not-found",
+    "elsewhere": "notif-reason-elsewhere",
+    "server_error": "notif-reason-server-error",
+    "unreachable": "notif-reason-unreachable",
+    "unreadable": "notif-reason-unreadable",
+    "partial": "notif-reason-partial",
+}
+
+_HTTP_STATUS = re.compile(r"\b([45]\d\d)\b")
+
+
+def problem_reason(stats: object, drift: list[dict] | None = None) -> str:
+    """The `_REASON_KEYS` code for one company the run names as a problem.
+
+    A company that yielded roles was read in part, whatever failed after.
+    Transport failures are read before any status code, because their text
+    can carry a port ("443") that reads as one. A drift alert's status counts
+    as the company's answer when it recorded no error text of its own.
+    """
+    if not isinstance(stats, Mapping):
+        # Named only by a drift alert: its listing answered.
+        return "partial"
+    if int(stats.get("scanned") or 0) > 0:
+        return "partial"
+    if classify_source_outcome(stats) is SourceOutcome.BLOCKED:
+        return "refused"
+    text = " ".join(str(error) for error in stats.get("errors") or []) or " ".join(
+        f"{row['message']} {row['context'].get('status', '')}" for row in drift or []
+    )
+    if "timeout" in text.lower() or "timed out" in text.lower():
+        return "timeout"
+    if "BlockedDestination" in text:
+        return "elsewhere"
+    if "ConnectError" in text:
+        return "unreachable"
+    status = _HTTP_STATUS.search(text)
+    if status:
+        code = int(status.group(1))
+        if code in (401, 403, 429):
+            return "refused"
+        if code in (404, 410):
+            return "not_found"
+        if code >= 500:
+            return "server_error"
+    return "unreadable"
+
+
+def _reasons(run: ScrapeRun, slugs: list[str], drift: list[dict]) -> dict[str, str]:
+    per_source = run.per_source or {}
+    return {
+        slug: problem_reason(per_source.get(slug), [row for row in drift if _drift_company(row["source"]) == slug])
+        for slug in slugs
+    }
+
+
+def _reason_say(reasons: Mapping[str, str], label: Callable[[str], str]) -> list[S.Say]:
+    """One sentence per reason, naming its companies."""
+    out: list[S.Say] = []
+    for reason, key in _REASON_KEYS.items():
+        names = [label(slug) for slug, said in reasons.items() if said == reason]
+        if not names:
+            continue
+        params: dict = {"sources": S.listing(names)}
+        if reason != "partial":
+            params["count"] = len(names)
+        out.append(S.say(key, **params))
+    return out
+
+
+def _problem_title_say(reasons: Mapping[str, str], label: Callable[[str], str]) -> S.Say:
+    """The companies by name up to three, a count past that."""
+    slugs = list(reasons)
+    if not slugs:
+        return S.say("notif-scan-problems")
+    companies = S.listing([label(slug) for slug in slugs]) if len(slugs) <= 3 else S.companies(len(slugs))
+    key = "notif-scan-partly-read" if "partial" in reasons.values() else "notif-scan-not-scanned"
+    return S.say(key, companies=companies)
+
+
+def _next_scan_say(reasons: Mapping[str, str]) -> S.Say:
+    unread = sum(1 for reason in reasons.values() if reason != "partial")
+    return S.say("notif-kept-last-seen", count=unread) if unread else S.say("notif-next-scan-retries")
+
+
 #: Keys in a per-source stats dict that are counters, not diagnostic payload.
 _SOURCE_COUNTERS = ("scanned", "kept", "new", "closed")
 
@@ -305,14 +395,26 @@ def _source_rows(run: ScrapeRun) -> list[dict]:
     return rows
 
 
-def run_diagnostics(run: ScrapeRun) -> dict:
+def run_diagnostics(
+    run: ScrapeRun, *, problems: Mapping[str, str] | None = None, names: Mapping[str, str] | None = None
+) -> dict:
     """Structured, copy-pasteable debugging payload for a scrape run.
 
-    This is what the notification center expands into. It is deliberately a
-    superset of the summary line: the summary says *that* something went wrong,
-    this says *where*, *how often*, and *with what status code*.
+    This is what the notification center expands into. `problems` (slug ->
+    `problem_reason`) are the companies the row names, in its order: the panel
+    lists only them, by name, each with its reason and the run's own error
+    text. `companies` counts the ones read (an outcome in `USABLE`, not named).
     """
     sources = _source_rows(run)
+    problems = problems or {}
+    label = company_namer(names)
+    drift = _drift_rows(run)
+    per_source = run.per_source or {}
+    read = sum(
+        1
+        for source, stats in per_source.items()
+        if isinstance(stats, dict) and source not in problems and classify_source_outcome(stats) in USABLE
+    )
     return {
         "run_id": run.id,
         "run_status": run.status,
@@ -326,8 +428,21 @@ def run_diagnostics(run: ScrapeRun) -> dict:
             "sources_ok": sum(1 for r in sources if not r["errors"] and not r["drift_count"]),
             "sources_total": len(sources),
         },
+        "companies": {"read": read, "total": len(per_source)},
+        "problems": [
+            {
+                "source": slug,
+                "name": label(slug),
+                "reason": reason,
+                "errors": [str(e) for e in ((per_source.get(slug) or {}).get("errors") or [])]
+                if isinstance(per_source.get(slug), dict)
+                else [],
+                "drift": [row for row in drift if _drift_company(row["source"]) == slug],
+            }
+            for slug, reason in problems.items()
+        ],
         "sources": sources,
-        "drift": _drift_rows(run),
+        "drift": drift,
         "errors": [
             {"source": source, "error": error}
             for source, errors in _read_sources(run).errors.items()
@@ -414,14 +529,13 @@ def classify_sync_result(
     suspended = run_sources.suspended
     label = company_namer(names)
     skipped, updated = _source_totals(run)
-    finished_at = _fmt_time(run.finished_at or datetime.now(UTC))
     unfinished_say = _unfinished_say(unfinished, label)
-    summary_say = (
-        S.say("notif-scan-summary-skipped", found=run.jobs_seen, created=run.jobs_new, updated=updated, skipped=skipped)
-        if skipped
-        else S.say("notif-scan-summary", found=run.jobs_seen, created=run.jobs_new, updated=updated)
-    )
-    finished_say = S.say("notif-finished-at", at=finished_at, duration=S.duration(_duration_seconds(run)))
+    # The companies the row names, each with why: error sources first, then
+    # the other problem sources, then each drifting company once.
+    at_fault = [*error_sources, *(source for source in problems if source not in error_sources)]
+    reasons = _reasons(run, affected_slugs(at_fault, problem_drift), problem_drift)
+    # No clock time and no counts in the words: the feed shows when the row
+    # was written in the reader's own time, and a run's counters are not news.
     meta = {
         "sync_state": "success",
         "started_at": run.started_at.isoformat() if run.started_at else None,
@@ -441,7 +555,7 @@ def classify_sync_result(
         "drift_alerts": run.drift_alerts or [],
     }
     if has_errors or drift_count:
-        meta["diagnostics"] = run_diagnostics(run)
+        meta["diagnostics"] = run_diagnostics(run, problems=reasons, names=names)
 
     # The person pressed Stop scan (`POST /api/sync/cancel`). Their own act is
     # never a failure: the record keeps `error` when nothing was saved
@@ -457,19 +571,17 @@ def classify_sync_result(
         if not read:
             body_say: list = [S.say("notif-stopped-before-any")]
         else:
-            pass
             body_say = [S.say("notif-stopped-after", companies=S.companies(len(read)))]
         troubled = has_errors or bool(drift_count)
         if troubled:
-            at_fault = [*error_sources, *(source for source in problems if source not in error_sources)]
-            body_say.append(S.say("notif-problems-at", affected=S.affected(affected_slugs(at_fault, problem_drift), label)))
+            body_say.extend(_reason_say(reasons, label))
+            if failure and not reasons:
+                body_say.append(S.say("notif-post-pass-unfinished"))
         if read and run.status != "error":
             # `partial` is `cancelled_run_status` finding a usable read saved.
             body_say.append(S.say("notif-read-saved"))
         if unfinished.named:
             body_say.extend(unfinished_say)
-        if read:
-            body_say.append(summary_say)
         meta["sync_state"] = "warning" if troubled else "partial"
         meta["say"] = _said(S.say("notif-scan-stopped"), *body_say)
         return ClassifiedNotif(
@@ -487,7 +599,7 @@ def classify_sync_result(
         if not unfinished.named:
             return None
         meta["sync_state"] = "partial"
-        meta["say"] = _said(_unfinished_title_say(unfinished), finished_say, *unfinished_say, summary_say)
+        meta["say"] = _said(_unfinished_title_say(unfinished), *unfinished_say)
         return ClassifiedNotif(
             priority="low",
             category=SYNC_UNFINISHED,
@@ -507,26 +619,16 @@ def classify_sync_result(
     told_only = bool(sources) and sources <= told | ours
     if run.status == "error" and not has_success and not told_only:
         meta["sync_state"] = "failed"
-        # Named by company; the run's notes only when no company is at fault.
-        named = error_sources or problems
-        detail_say: S.Say | str
-        if source_errors:
-            detail = "; ".join(
-                f"{label(source)}: {errors[0]}" for source, errors in source_errors.items() if errors
-            )
-            detail_say = detail  # each company's own error text, as the run recorded it
-        elif named:
-            detail = _source_summary([label(source) for source in named])
-            detail_say = S.sources([label(source) for source in named])
-        else:
-            detail = run.notes or "run failed"
-            detail_say = run.notes or S.say("notif-run-failed")
+        # Named by company with why; the run's notes only when no company is at fault.
+        cause_say: list[S.Say | str] = (
+            [*_reason_say(reasons, label), S.say("notif-next-scan-retries")]
+            if reasons
+            else [S.say("notif-problems-at", affected=run.notes or S.say("notif-run-failed"))]
+        )
         meta["say"] = _said(
             S.say("notif-scan-failed"),
-            S.say("notif-failed-at", at=finished_at, duration=S.duration(_duration_seconds(run))),
-            S.say("notif-problems-at", affected=detail_say),
+            *cause_say,
             *(unfinished_say if unfinished.named else []),
-            summary_say,
         )
         return ClassifiedNotif(
             priority="high",
@@ -548,9 +650,7 @@ def classify_sync_result(
             if unfinished.named
             else [S.say("notif-every-source-delivered")]
         )
-        meta["say"] = _said(
-            S.say("notif-scan-derivation-failed"), finished_say, *delivered_say, S.say("notif-data-saved"), summary_say
-        )
+        meta["say"] = _said(S.say("notif-scan-derivation-failed"), *delivered_say, S.say("notif-data-saved"))
         return ClassifiedNotif(
             priority="normal",
             category="sync_warning",
@@ -559,7 +659,6 @@ def classify_sync_result(
 
     if has_errors or drift_count:
         meta["sync_state"] = "warning"
-        at_fault = [*error_sources, *(source for source in problems if source not in error_sources)]
         if failure:
             meta["failure"] = failure
         # Name the cause when it was ours. A host suspension ends a source's
@@ -568,12 +667,11 @@ def classify_sync_result(
         # the adapter. The sources are still named: the listing
         # really is incomplete and closure really was suppressed for them.
         meta["say"] = _said(
-            S.say("notif-scan-problems"),
-            finished_say,
+            _problem_title_say(reasons, label),
+            *_reason_say(reasons, label),
             *([S.say("notif-asleep", duration=S.duration(max(suspended.values())))] if suspended else []),
-            S.say("notif-problems-at", affected=S.affected(affected_slugs(at_fault, problem_drift), label)),
+            _next_scan_say(reasons),
             *(unfinished_say if unfinished.named else []),
-            summary_say,
         )
         return ClassifiedNotif(
             priority="normal",

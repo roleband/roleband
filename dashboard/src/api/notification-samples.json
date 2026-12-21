@@ -1087,7 +1087,7 @@
   "title": "Scan stopped"
  },
  {
-  "body": "You stopped it after it scanned 2 companies. Problems at: Google DeepMind. What it found is saved. Meta wasn't reached before the scan's time limit. Its postings stay as last seen until the next scan. Roles: 120 found · 4 added · 36 seen again or closed",
+  "body": "You stopped it after it scanned 2 companies. Google DeepMind's careers page answered with an error. What it found is saved. Meta wasn't reached before the scan's time limit. Its postings stay as last seen until the next scan.",
   "case": "stopped-with-a-problem",
   "say": {
    "body": [
@@ -1103,9 +1103,10 @@
      }
     },
     {
-     "k": "notif-problems-at",
+     "k": "notif-reason-server-error",
      "p": {
-      "affected": "Google DeepMind"
+      "count": 1,
+      "sources": "Google DeepMind"
      }
     },
     {
@@ -1118,14 +1119,6 @@
       "count": 1,
       "sources": "Meta"
      }
-    },
-    {
-     "k": "notif-scan-summary",
-     "p": {
-      "created": 4,
-      "found": 120,
-      "updated": 36
-     }
     }
    ],
    "title": {
@@ -1136,7 +1129,7 @@
   "title": "Scan stopped"
  },
  {
-  "body": "You stopped it after it scanned 1 company. What it found is saved. Roles: 120 found · 4 added · 36 seen again or closed",
+  "body": "You stopped it after it scanned 1 company. What it found is saved.",
   "case": "stopped-clean",
   "say": {
    "body": [
@@ -1154,14 +1147,6 @@
     {
      "k": "notif-read-saved",
      "p": {}
-    },
-    {
-     "k": "notif-scan-summary",
-     "p": {
-      "created": 4,
-      "found": 120,
-      "updated": 36
-     }
     }
    ],
    "title": {
@@ -1172,7 +1157,7 @@
   "title": "Scan stopped"
  },
  {
-  "body": "You stopped it after it scanned 1 company. Problems at: no single company. What it found is saved. Roles: 120 found · 4 added · 36 seen again or closed · 31 skipped or unchanged",
+  "body": "You stopped it after it scanned 1 company. A step after the scan didn't finish. The error is in the details. What it found is saved.",
   "case": "stopped-at-a-failed-pass",
   "say": {
    "body": [
@@ -1188,26 +1173,12 @@
      }
     },
     {
-     "k": "notif-problems-at",
-     "p": {
-      "affected": {
-       "k": "notif-affected-none",
-       "p": {}
-      }
-     }
+     "k": "notif-post-pass-unfinished",
+     "p": {}
     },
     {
      "k": "notif-read-saved",
      "p": {}
-    },
-    {
-     "k": "notif-scan-summary-skipped",
-     "p": {
-      "created": 4,
-      "found": 120,
-      "skipped": 31,
-      "updated": 36
-     }
     }
    ],
    "title": {
@@ -1218,35 +1189,15 @@
   "title": "Scan stopped"
  },
  {
-  "body": "Finished at 2026-09-27 08:00 UTC after 45s. Meta wasn't reached before the scan's time limit. Its postings stay as last seen until the next scan. Roles: 120 found · 4 added · 36 seen again or closed",
+  "body": "Meta wasn't reached before the scan's time limit. Its postings stay as last seen until the next scan.",
   "case": "unfinished-u",
   "say": {
    "body": [
-    {
-     "k": "notif-finished-at",
-     "p": {
-      "at": "2026-09-27 08:00 UTC",
-      "duration": {
-       "k": "notif-duration-seconds",
-       "p": {
-        "s": 45
-       }
-      }
-     }
-    },
     {
      "k": "notif-unreached",
      "p": {
       "count": 1,
       "sources": "Meta"
-     }
-    },
-    {
-     "k": "notif-scan-summary",
-     "p": {
-      "created": 4,
-      "found": 120,
-      "updated": 36
      }
     }
    ],
@@ -1265,35 +1216,15 @@
   "title": "Scan ran out of time before 1 company"
  },
  {
-  "body": "Finished at 2026-09-27 08:00 UTC after 45s. Couldn't scan OpenAI: no internet connection. The next scan tries again. Roles: 120 found · 4 added · 36 seen again or closed",
+  "body": "Couldn't scan OpenAI: no internet connection. The next scan tries again.",
   "case": "unfinished-o",
   "say": {
    "body": [
-    {
-     "k": "notif-finished-at",
-     "p": {
-      "at": "2026-09-27 08:00 UTC",
-      "duration": {
-       "k": "notif-duration-seconds",
-       "p": {
-        "s": 45
-       }
-      }
-     }
-    },
     {
      "k": "notif-offline",
      "p": {
       "count": 1,
       "sources": "OpenAI"
-     }
-    },
-    {
-     "k": "notif-scan-summary",
-     "p": {
-      "created": 4,
-      "found": 120,
-      "updated": 36
      }
     }
    ],
@@ -1312,34 +1243,14 @@
   "title": "Scan lost its internet connection at 1 company"
  },
  {
-  "body": "Finished at 2026-09-27 08:00 UTC after 45s. Stopped at the scan's time limit: Google DeepMind. What was found is saved, and postings there stay as last seen. Roles: 120 found · 4 added · 76 seen again or closed",
+  "body": "Stopped at the scan's time limit: Google DeepMind. What was found is saved, and postings there stay as last seen.",
   "case": "unfinished-c",
   "say": {
    "body": [
     {
-     "k": "notif-finished-at",
-     "p": {
-      "at": "2026-09-27 08:00 UTC",
-      "duration": {
-       "k": "notif-duration-seconds",
-       "p": {
-        "s": 45
-       }
-      }
-     }
-    },
-    {
      "k": "notif-cut-short",
      "p": {
       "sources": "Google DeepMind"
-     }
-    },
-    {
-     "k": "notif-scan-summary",
-     "p": {
-      "created": 4,
-      "found": 120,
-      "updated": 76
      }
     }
    ],
@@ -1358,22 +1269,10 @@
   "title": "Scan only partly covered 1 company"
  },
  {
-  "body": "Finished at 2026-09-27 08:00 UTC after 45s. Meta wasn't reached before the scan's time limit. Its postings stay as last seen until the next scan. Couldn't scan OpenAI: no internet connection. The next scan tries again. Roles: 120 found · 4 added · 36 seen again or closed",
+  "body": "Meta wasn't reached before the scan's time limit. Its postings stay as last seen until the next scan. Couldn't scan OpenAI: no internet connection. The next scan tries again.",
   "case": "unfinished-uo",
   "say": {
    "body": [
-    {
-     "k": "notif-finished-at",
-     "p": {
-      "at": "2026-09-27 08:00 UTC",
-      "duration": {
-       "k": "notif-duration-seconds",
-       "p": {
-        "s": 45
-       }
-      }
-     }
-    },
     {
      "k": "notif-unreached",
      "p": {
@@ -1386,14 +1285,6 @@
      "p": {
       "count": 1,
       "sources": "OpenAI"
-     }
-    },
-    {
-     "k": "notif-scan-summary",
-     "p": {
-      "created": 4,
-      "found": 120,
-      "updated": 36
      }
     }
    ],
@@ -1418,22 +1309,10 @@
   "title": "Scan ran out of time before 1 company and lost its internet connection at 1 company"
  },
  {
-  "body": "Finished at 2026-09-27 08:00 UTC after 45s. Meta wasn't reached before the scan's time limit. Its postings stay as last seen until the next scan. Stopped at the scan's time limit: Google DeepMind. What was found is saved, and postings there stay as last seen. Roles: 120 found · 4 added · 76 seen again or closed",
+  "body": "Meta wasn't reached before the scan's time limit. Its postings stay as last seen until the next scan. Stopped at the scan's time limit: Google DeepMind. What was found is saved, and postings there stay as last seen.",
   "case": "unfinished-uc",
   "say": {
    "body": [
-    {
-     "k": "notif-finished-at",
-     "p": {
-      "at": "2026-09-27 08:00 UTC",
-      "duration": {
-       "k": "notif-duration-seconds",
-       "p": {
-        "s": 45
-       }
-      }
-     }
-    },
     {
      "k": "notif-unreached",
      "p": {
@@ -1445,14 +1324,6 @@
      "k": "notif-cut-short",
      "p": {
       "sources": "Google DeepMind"
-     }
-    },
-    {
-     "k": "notif-scan-summary",
-     "p": {
-      "created": 4,
-      "found": 120,
-      "updated": 76
      }
     }
    ],
@@ -1472,22 +1343,10 @@
   "title": "Scan ran out of time before 1 company and only partly covered 1 more"
  },
  {
-  "body": "Finished at 2026-09-27 08:00 UTC after 45s. Couldn't scan OpenAI: no internet connection. The next scan tries again. Stopped at the scan's time limit: Google DeepMind. What was found is saved, and postings there stay as last seen. Roles: 120 found · 4 added · 76 seen again or closed",
+  "body": "Couldn't scan OpenAI: no internet connection. The next scan tries again. Stopped at the scan's time limit: Google DeepMind. What was found is saved, and postings there stay as last seen.",
   "case": "unfinished-oc",
   "say": {
    "body": [
-    {
-     "k": "notif-finished-at",
-     "p": {
-      "at": "2026-09-27 08:00 UTC",
-      "duration": {
-       "k": "notif-duration-seconds",
-       "p": {
-        "s": 45
-       }
-      }
-     }
-    },
     {
      "k": "notif-offline",
      "p": {
@@ -1499,14 +1358,6 @@
      "k": "notif-cut-short",
      "p": {
       "sources": "Google DeepMind"
-     }
-    },
-    {
-     "k": "notif-scan-summary",
-     "p": {
-      "created": 4,
-      "found": 120,
-      "updated": 76
      }
     }
    ],
@@ -1526,22 +1377,10 @@
   "title": "Scan lost its internet connection at 1 company and only partly covered 1 more"
  },
  {
-  "body": "Finished at 2026-09-27 08:00 UTC after 45s. Meta wasn't reached before the scan's time limit. Its postings stay as last seen until the next scan. Couldn't scan OpenAI: no internet connection. The next scan tries again. Stopped at the scan's time limit: Google DeepMind. What was found is saved, and postings there stay as last seen. Roles: 120 found · 4 added · 76 seen again or closed",
+  "body": "Meta wasn't reached before the scan's time limit. Its postings stay as last seen until the next scan. Couldn't scan OpenAI: no internet connection. The next scan tries again. Stopped at the scan's time limit: Google DeepMind. What was found is saved, and postings there stay as last seen.",
   "case": "unfinished-uoc",
   "say": {
    "body": [
-    {
-     "k": "notif-finished-at",
-     "p": {
-      "at": "2026-09-27 08:00 UTC",
-      "duration": {
-       "k": "notif-duration-seconds",
-       "p": {
-        "s": 45
-       }
-      }
-     }
-    },
     {
      "k": "notif-unreached",
      "p": {
@@ -1560,14 +1399,6 @@
      "k": "notif-cut-short",
      "p": {
       "sources": "Google DeepMind"
-     }
-    },
-    {
-     "k": "notif-scan-summary",
-     "p": {
-      "created": 4,
-      "found": 120,
-      "updated": 76
      }
     }
    ],
@@ -1593,23 +1424,10 @@
   "title": "Scan ran out of time before 1 company, lost its internet connection at 1 company and only partly covered 1 more"
  },
  {
-  "body": "Finished at 2026-09-27 09:35 UTC after 1h 35m. Meta, OpenAI weren't reached before the scan's time limit. Their postings stay as last seen until the next scan. Couldn't scan Anthropic, Apple: no internet connection. The next scan tries again. Roles: 120 found · 4 added · 36 seen again or closed",
+  "body": "Meta, OpenAI weren't reached before the scan's time limit. Their postings stay as last seen until the next scan. Couldn't scan Anthropic, Apple: no internet connection. The next scan tries again.",
   "case": "unfinished-several-each",
   "say": {
    "body": [
-    {
-     "k": "notif-finished-at",
-     "p": {
-      "at": "2026-09-27 09:35 UTC",
-      "duration": {
-       "k": "notif-duration-hours",
-       "p": {
-        "h": 1,
-        "m": 35
-       }
-      }
-     }
-    },
     {
      "k": "notif-unreached",
      "p": {
@@ -1622,14 +1440,6 @@
      "p": {
       "count": 2,
       "sources": "Anthropic, Apple"
-     }
-    },
-    {
-     "k": "notif-scan-summary",
-     "p": {
-      "created": 4,
-      "found": 120,
-      "updated": 36
      }
     }
    ],
@@ -1654,23 +1464,10 @@
   "title": "Scan ran out of time before 2 companies and lost its internet connection at 2 companies"
  },
  {
-  "body": "Finished at 2026-09-27 08:40 UTC after 40m 0s. A1, B2, C3, D4 and 2 more weren't reached before the scan's time limit. Their postings stay as last seen until the next scan. Roles: 120 found · 4 added · 36 seen again or closed",
+  "body": "A1, B2, C3, D4 and 2 more weren't reached before the scan's time limit. Their postings stay as last seen until the next scan.",
   "case": "unfinished-past-four",
   "say": {
    "body": [
-    {
-     "k": "notif-finished-at",
-     "p": {
-      "at": "2026-09-27 08:40 UTC",
-      "duration": {
-       "k": "notif-duration-minutes",
-       "p": {
-        "m": 40,
-        "s": 0
-       }
-      }
-     }
-    },
     {
      "k": "notif-unreached",
      "p": {
@@ -1682,14 +1479,6 @@
         "names": "A1, B2, C3, D4"
        }
       }
-     }
-    },
-    {
-     "k": "notif-scan-summary",
-     "p": {
-      "created": 4,
-      "found": 120,
-      "updated": 36
      }
     }
    ],
@@ -1708,35 +1497,20 @@
   "title": "Scan ran out of time before 6 companies"
  },
  {
-  "body": "Failed at 2026-09-27 08:00 UTC after 12s. Problems at: Google DeepMind: HTTPError: 500. Roles: 120 found · 4 added · 0 seen again or closed",
+  "body": "Google DeepMind's careers page answered with an error. The next scan tries again.",
   "case": "failed-with-errors",
   "say": {
    "body": [
     {
-     "k": "notif-failed-at",
+     "k": "notif-reason-server-error",
      "p": {
-      "at": "2026-09-27 08:00 UTC",
-      "duration": {
-       "k": "notif-duration-seconds",
-       "p": {
-        "s": 12
-       }
-      }
+      "count": 1,
+      "sources": "Google DeepMind"
      }
     },
     {
-     "k": "notif-problems-at",
-     "p": {
-      "affected": "Google DeepMind: HTTPError: 500"
-     }
-    },
-    {
-     "k": "notif-scan-summary",
-     "p": {
-      "created": 4,
-      "found": 120,
-      "updated": 0
-     }
+     "k": "notif-next-scan-retries",
+     "p": {}
     }
    ],
    "title": {
@@ -1747,36 +1521,26 @@
   "title": "Couldn't scan, nothing was updated"
  },
  {
-  "body": "Failed at 2026-09-27 08:40 UTC after 40m 0s. Problems at: Google DeepMind, Stripe. Roles: 0 found · 0 added · 0 seen again or closed",
+  "body": "The careers pages of Google DeepMind and Stripe couldn't be read. The next scan tries again.",
   "case": "failed-named",
   "say": {
    "body": [
     {
-     "k": "notif-failed-at",
+     "k": "notif-reason-unreadable",
      "p": {
-      "at": "2026-09-27 08:40 UTC",
-      "duration": {
-       "k": "notif-duration-minutes",
+      "count": 2,
+      "sources": {
+       "k": "notif-names-list",
        "p": {
-        "m": 40,
-        "s": 0
+        "last": "Stripe",
+        "lead": "Google DeepMind"
        }
       }
      }
     },
     {
-     "k": "notif-problems-at",
-     "p": {
-      "affected": "Google DeepMind, Stripe"
-     }
-    },
-    {
-     "k": "notif-scan-summary",
-     "p": {
-      "created": 0,
-      "found": 0,
-      "updated": 0
-     }
+     "k": "notif-next-scan-retries",
+     "p": {}
     }
    ],
    "title": {
@@ -1787,33 +1551,15 @@
   "title": "Couldn't scan, nothing was updated"
  },
  {
-  "body": "Failed at 2026-09-27 08:40 UTC after unknown duration. Problems at: database is locked. Roles: 120 found · 4 added · 0 seen again or closed",
+  "body": "Problems at: database is locked.",
   "case": "failed-with-notes",
   "say": {
    "body": [
-    {
-     "k": "notif-failed-at",
-     "p": {
-      "at": "2026-09-27 08:40 UTC",
-      "duration": {
-       "k": "notif-duration-unknown",
-       "p": {}
-      }
-     }
-    },
     {
      "k": "notif-problems-at",
      "p": {
       "affected": "database is locked"
      }
-    },
-    {
-     "k": "notif-scan-summary",
-     "p": {
-      "created": 4,
-      "found": 120,
-      "updated": 0
-     }
     }
    ],
    "title": {
@@ -1824,23 +1570,10 @@
   "title": "Couldn't scan, nothing was updated"
  },
  {
-  "body": "Failed at 2026-09-27 08:40 UTC after 40m 0s. Problems at: scan failed. Roles: 120 found · 4 added · 0 seen again or closed",
+  "body": "Problems at: scan failed.",
   "case": "failed-unexplained",
   "say": {
    "body": [
-    {
-     "k": "notif-failed-at",
-     "p": {
-      "at": "2026-09-27 08:40 UTC",
-      "duration": {
-       "k": "notif-duration-minutes",
-       "p": {
-        "m": 40,
-        "s": 0
-       }
-      }
-     }
-    },
     {
      "k": "notif-problems-at",
      "p": {
@@ -1849,14 +1582,6 @@
        "p": {}
       }
      }
-    },
-    {
-     "k": "notif-scan-summary",
-     "p": {
-      "created": 4,
-      "found": 120,
-      "updated": 0
-     }
     }
    ],
    "title": {
@@ -1867,23 +1592,10 @@
   "title": "Couldn't scan, nothing was updated"
  },
  {
-  "body": "Finished at 2026-09-27 08:40 UTC after 40m 0s. Every company was scanned, but a step after the scan didn't finish. The error is in the details. What the scan found is saved. Roles: 120 found · 4 added · 36 seen again or closed · 31 skipped or unchanged",
+  "body": "Every company was scanned, but a step after the scan didn't finish. The error is in the details. What the scan found is saved.",
   "case": "derivation-failed",
   "say": {
    "body": [
-    {
-     "k": "notif-finished-at",
-     "p": {
-      "at": "2026-09-27 08:40 UTC",
-      "duration": {
-       "k": "notif-duration-minutes",
-       "p": {
-        "m": 40,
-        "s": 0
-       }
-      }
-     }
-    },
     {
      "k": "notif-every-source-delivered",
      "p": {}
@@ -1891,15 +1603,6 @@
     {
      "k": "notif-data-saved",
      "p": {}
-    },
-    {
-     "k": "notif-scan-summary-skipped",
-     "p": {
-      "created": 4,
-      "found": 120,
-      "skipped": 31,
-      "updated": 36
-     }
     }
    ],
    "title": {
@@ -1910,23 +1613,10 @@
   "title": "Scan finished, but a step after it didn't"
  },
  {
-  "body": "Finished at 2026-09-27 08:40 UTC after 40m 0s. A step after the scan didn't finish. The error is in the details. Meta wasn't reached before the scan's time limit. Its postings stay as last seen until the next scan. What the scan found is saved. Roles: 120 found · 4 added · 36 seen again or closed",
+  "body": "A step after the scan didn't finish. The error is in the details. Meta wasn't reached before the scan's time limit. Its postings stay as last seen until the next scan. What the scan found is saved.",
   "case": "derivation-failed-and-unfinished",
   "say": {
    "body": [
-    {
-     "k": "notif-finished-at",
-     "p": {
-      "at": "2026-09-27 08:40 UTC",
-      "duration": {
-       "k": "notif-duration-minutes",
-       "p": {
-        "m": 40,
-        "s": 0
-       }
-      }
-     }
-    },
     {
      "k": "notif-post-pass-unfinished",
      "p": {}
@@ -1941,14 +1631,6 @@
     {
      "k": "notif-data-saved",
      "p": {}
-    },
-    {
-     "k": "notif-scan-summary",
-     "p": {
-      "created": 4,
-      "found": 120,
-      "updated": 36
-     }
     }
    ],
    "title": {
@@ -1959,21 +1641,14 @@
   "title": "Scan finished, but a step after it didn't"
  },
  {
-  "body": "Finished at 2026-09-27 10:05 UTC after 2h 5m. Your computer slept for 16m 27s during the scan, which can cut a company's scan short. Problems at: Microsoft. Roles: 120 found · 4 added · 78 seen again or closed",
+  "body": "Some roles at Microsoft couldn't be read. Your computer slept for 16m 27s during the scan, which can cut a company's scan short. The next scan tries again.",
   "case": "problems-while-asleep",
   "say": {
    "body": [
     {
-     "k": "notif-finished-at",
+     "k": "notif-reason-partial",
      "p": {
-      "at": "2026-09-27 10:05 UTC",
-      "duration": {
-       "k": "notif-duration-hours",
-       "p": {
-        "h": 2,
-        "m": 5
-       }
-      }
+      "sources": "Microsoft"
      }
     },
     {
@@ -1989,50 +1664,33 @@
      }
     },
     {
-     "k": "notif-problems-at",
-     "p": {
-      "affected": "Microsoft"
-     }
-    },
-    {
-     "k": "notif-scan-summary",
-     "p": {
-      "created": 4,
-      "found": 120,
-      "updated": 78
-     }
+     "k": "notif-next-scan-retries",
+     "p": {}
     }
    ],
    "title": {
-    "k": "notif-scan-problems",
-    "p": {}
+    "k": "notif-scan-partly-read",
+    "p": {
+     "companies": "Microsoft"
+    }
    }
   },
-  "title": "Scan finished with problems"
+  "title": "Couldn't fully scan Microsoft"
  },
  {
-  "body": "Finished at 2026-09-27 08:40 UTC after 40m 0s. Problems at: Google DeepMind. Meta wasn't reached before the scan's time limit. Its postings stay as last seen until the next scan. Roles: 120 found · 4 added · 38 seen again or closed",
+  "body": "Some roles at Google DeepMind couldn't be read. The next scan tries again. Meta wasn't reached before the scan's time limit. Its postings stay as last seen until the next scan.",
   "case": "problems-and-unfinished",
   "say": {
    "body": [
     {
-     "k": "notif-finished-at",
+     "k": "notif-reason-partial",
      "p": {
-      "at": "2026-09-27 08:40 UTC",
-      "duration": {
-       "k": "notif-duration-minutes",
-       "p": {
-        "m": 40,
-        "s": 0
-       }
-      }
+      "sources": "Google DeepMind"
      }
     },
     {
-     "k": "notif-problems-at",
-     "p": {
-      "affected": "Google DeepMind"
-     }
+     "k": "notif-next-scan-retries",
+     "p": {}
     },
     {
      "k": "notif-unreached",
@@ -2040,13 +1698,230 @@
       "count": 1,
       "sources": "Meta"
      }
+    }
+   ],
+   "title": {
+    "k": "notif-scan-partly-read",
+    "p": {
+     "companies": "Google DeepMind"
+    }
+   }
+  },
+  "title": "Couldn't fully scan Google DeepMind"
+ },
+ {
+  "body": "AMD didn't answer in time. GitHub's careers page links outside its own site. Their roles stay as last seen, and the next scan tries again.",
+  "case": "problems-at-two-of-many",
+  "say": {
+   "body": [
+    {
+     "k": "notif-reason-timeout",
+     "p": {
+      "count": 1,
+      "sources": "AMD"
+     }
+    },
+    {
+     "k": "notif-reason-elsewhere",
+     "p": {
+      "count": 1,
+      "sources": "GitHub"
+     }
+    },
+    {
+     "k": "notif-kept-last-seen",
+     "p": {
+      "count": 2
+     }
+    }
+   ],
+   "title": {
+    "k": "notif-scan-not-scanned",
+    "p": {
+     "companies": {
+      "k": "notif-names-list",
+      "p": {
+       "last": "GitHub",
+       "lead": "AMD"
+      }
+     }
+    }
+   }
+  },
+  "title": "Couldn't scan AMD and GitHub"
+ },
+ {
+  "body": "Meta refused the scan. Apple's careers page wasn't found. OpenAI's careers page answered with an error. Anthropic's careers page isn't loading. Their roles stay as last seen, and the next scan tries again.",
+  "case": "problems-each-reason",
+  "say": {
+   "body": [
+    {
+     "k": "notif-reason-refused",
+     "p": {
+      "count": 1,
+      "sources": "Meta"
+     }
+    },
+    {
+     "k": "notif-reason-not-found",
+     "p": {
+      "count": 1,
+      "sources": "Apple"
+     }
+    },
+    {
+     "k": "notif-reason-server-error",
+     "p": {
+      "count": 1,
+      "sources": "OpenAI"
+     }
+    },
+    {
+     "k": "notif-reason-unreachable",
+     "p": {
+      "count": 1,
+      "sources": "Anthropic"
+     }
+    },
+    {
+     "k": "notif-kept-last-seen",
+     "p": {
+      "count": 4
+     }
+    }
+   ],
+   "title": {
+    "k": "notif-scan-not-scanned",
+    "p": {
+     "companies": {
+      "k": "notif-companies",
+      "p": {
+       "count": 4
+      }
+     }
+    }
+   }
+  },
+  "title": "Couldn't scan 4 companies"
+ },
+ {
+  "body": "The careers pages of Meta and Apple weren't found. Anthropic's careers page isn't loading. Their roles stay as last seen, and the next scan tries again.",
+  "case": "problems-at-two-alike",
+  "say": {
+   "body": [
+    {
+     "k": "notif-reason-not-found",
+     "p": {
+      "count": 2,
+      "sources": {
+       "k": "notif-names-list",
+       "p": {
+        "last": "Apple",
+        "lead": "Meta"
+       }
+      }
+     }
+    },
+    {
+     "k": "notif-reason-unreachable",
+     "p": {
+      "count": 1,
+      "sources": "Anthropic"
+     }
+    },
+    {
+     "k": "notif-kept-last-seen",
+     "p": {
+      "count": 3
+     }
+    }
+   ],
+   "title": {
+    "k": "notif-scan-not-scanned",
+    "p": {
+     "companies": {
+      "k": "notif-names-list",
+      "p": {
+       "last": "Anthropic",
+       "lead": "Meta, Apple"
+      }
+     }
+    }
+   }
+  },
+  "title": "Couldn't scan Meta, Apple and Anthropic"
+ },
+ {
+  "body": "A1, B2, C3, D4 and 1 more didn't answer in time. Their roles stay as last seen, and the next scan tries again.",
+  "case": "problems-past-four",
+  "say": {
+   "body": [
+    {
+     "k": "notif-reason-timeout",
+     "p": {
+      "count": 5,
+      "sources": {
+       "k": "notif-sources-more",
+       "p": {
+        "more": 1,
+        "names": "A1, B2, C3, D4"
+       }
+      }
+     }
+    },
+    {
+     "k": "notif-kept-last-seen",
+     "p": {
+      "count": 5
+     }
+    }
+   ],
+   "title": {
+    "k": "notif-scan-not-scanned",
+    "p": {
+     "companies": {
+      "k": "notif-companies",
+      "p": {
+       "count": 5
+      }
+     }
+    }
+   }
+  },
+  "title": "Couldn't scan 5 companies"
+ },
+ {
+  "body": "Finished at 2026-09-27 08:00 UTC after 45s. Problems at: no single company. Roles: 120 found · 4 added · 36 seen again or closed",
+  "case": "stored-problems",
+  "say": {
+   "body": [
+    {
+     "k": "notif-finished-at",
+     "p": {
+      "at": "2026-09-27 08:00 UTC",
+      "duration": {
+       "k": "notif-duration-seconds",
+       "p": {
+        "s": 45
+       }
+      }
+     }
+    },
+    {
+     "k": "notif-problems-at",
+     "p": {
+      "affected": {
+       "k": "notif-affected-none",
+       "p": {}
+      }
+     }
     },
     {
      "k": "notif-scan-summary",
      "p": {
       "created": 4,
       "found": 120,
-      "updated": 38
+      "updated": 36
      }
     }
    ],
@@ -2058,43 +1933,86 @@
   "title": "Scan finished with problems"
  },
  {
-  "body": "Finished at 2026-09-27 08:40 UTC after 40m 0s. Problems at: Stripe. Roles: 120 found · 4 added · 38 seen again or closed",
-  "case": "problems-from-drift",
+  "body": "Failed at 2026-09-27 08:40 UTC after unknown duration.",
+  "case": "stored-failed-unknown-duration",
   "say": {
    "body": [
     {
-     "k": "notif-finished-at",
+     "k": "notif-failed-at",
      "p": {
       "at": "2026-09-27 08:40 UTC",
       "duration": {
-       "k": "notif-duration-minutes",
+       "k": "notif-duration-unknown",
+       "p": {}
+      }
+     }
+    }
+   ],
+   "title": {
+    "k": "notif-scan-failed",
+    "p": {}
+   }
+  },
+  "title": "Couldn't scan, nothing was updated"
+ },
+ {
+  "body": "Failed at 2026-09-27 09:35 UTC after 1h 35m. Roles: 120 found · 4 added · 36 seen again or closed · 31 skipped or unchanged",
+  "case": "stored-failed",
+  "say": {
+   "body": [
+    {
+     "k": "notif-failed-at",
+     "p": {
+      "at": "2026-09-27 09:35 UTC",
+      "duration": {
+       "k": "notif-duration-hours",
        "p": {
-        "m": 40,
-        "s": 0
+        "h": 1,
+        "m": 35
        }
       }
      }
     },
     {
-     "k": "notif-problems-at",
-     "p": {
-      "affected": "Stripe"
-     }
-    },
-    {
-     "k": "notif-scan-summary",
+     "k": "notif-scan-summary-skipped",
      "p": {
       "created": 4,
       "found": 120,
-      "updated": 38
+      "skipped": 31,
+      "updated": 36
      }
     }
    ],
    "title": {
-    "k": "notif-scan-problems",
+    "k": "notif-scan-failed",
     "p": {}
    }
   },
-  "title": "Scan finished with problems"
+  "title": "Couldn't scan, nothing was updated"
+ },
+ {
+  "body": "Some roles at Stripe couldn't be read. The next scan tries again.",
+  "case": "problems-from-drift",
+  "say": {
+   "body": [
+    {
+     "k": "notif-reason-partial",
+     "p": {
+      "sources": "Stripe"
+     }
+    },
+    {
+     "k": "notif-next-scan-retries",
+     "p": {}
+    }
+   ],
+   "title": {
+    "k": "notif-scan-partly-read",
+    "p": {
+     "companies": "Stripe"
+    }
+   }
+  },
+  "title": "Couldn't fully scan Stripe"
  }
 ]

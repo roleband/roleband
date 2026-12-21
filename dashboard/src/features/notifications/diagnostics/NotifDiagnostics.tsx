@@ -1,48 +1,29 @@
 import { Button } from "../../../ui/Button";
 import { useCallback, useState } from "react";
 import { Notification } from "../../../api";
-import { Badge, Icon } from "../../../ui";
+import { Icon } from "../../../ui";
 import "./diagnostics.css";
 import {
-  notificationsNotifDiagnosticsClosed,
+  notificationsNotifDiagnosticsCompaniesRead,
   notificationsNotifDiagnosticsCopyBlocked,
-  notificationsNotifDiagnosticsDrift,
-  notificationsNotifDiagnosticsDriftAlerts,
-  notificationsNotifDiagnosticsDriftAlerts2,
   notificationsNotifDiagnosticsDriftRecorded,
-  notificationsNotifDiagnosticsDuration,
-  notificationsNotifDiagnosticsError,
-  notificationsNotifDiagnosticsErrors,
-  notificationsNotifDiagnosticsErrors2,
-  notificationsNotifDiagnosticsKept,
-  notificationsNotifDiagnosticsNew,
-  notificationsNotifDiagnosticsNotes,
-  notificationsNotifDiagnosticsOk,
-  notificationsNotifDiagnosticsPerSource,
-  notificationsNotifDiagnosticsPerSource2,
-  notificationsNotifDiagnosticsRun,
+  notificationsNotifDiagnosticsReason,
   notificationsNotifDiagnosticsRunStartedTook,
-  notificationsNotifDiagnosticsScanned,
-  notificationsNotifDiagnosticsSource,
-  notificationsNotifDiagnosticsSourceScannedKeptNewClosed,
-  notificationsNotifDiagnosticsSourcesOk,
-  notificationsNotifDiagnosticsStatus,
   notificationsNotifDiagnosticsText,
-  notificationsNotifDiagnosticsTook,
   notificationsNotifDiagnosticsUnknownError,
   notificationsNotifDiagnosticsYourBrowserBlockedClipboardAccess,
 } from "../../../copy/gen/notifications";
-import { Msg } from "../../../ui/Msg";
 import { notificationText } from "../../../api/notificationText";
 
 /**
  * Notification diagnostics: the expanded, copy-pasteable view of a problem event.
  *
- * The backend records *where* a run hurt (per-source counters, drift alerts
- * with their status codes / req ids, source errors) in `notification.meta.diagnostics`.
- * This module is the read model for it: parse defensively (meta is untyped JSONB and
- * a row may lack the block), render it, and serialize it to text a user can paste
- * into a bug report.
+ * The backend records which companies a run could not scan in full, each with
+ * its reason and the run's own error text, in `notification.meta.diagnostics`.
+ * The panel names only those companies; the copied text adds the run's id and
+ * the raw errors for a report. Meta is untyped JSONB, so parsing is defensive:
+ * a row written by an older build has no `problems`, and its sources with
+ * errors or drift stand in for them, by slug and without a reason.
  */
 
 export interface DriftRow {
@@ -51,82 +32,91 @@ export interface DriftRow {
   context: Record<string, unknown>;
 }
 
-export interface SourceRow {
+export interface ProblemRow {
   source: string;
-  scanned: number;
-  kept: number;
-  new: number;
-  closed: number;
+  name: string;
+  /** A `problem_reason` code, or null on a row an older build wrote. */
+  reason: string | null;
   errors: string[];
-  drift_count: number;
-  duration_seconds: number | null;
+  drift: DriftRow[];
 }
 
 export interface Diagnostics {
   run_id: number | null;
   run_status: string | null;
   started_at: string | null;
-  finished_at: string | null;
   duration_seconds: number | null;
-  totals: Record<string, number>;
-  sources: SourceRow[];
-  drift: DriftRow[];
-  errors: { source: string; error: string }[];
-  notes: string | null;
+  /** Companies read and in the run; null when the row does not say. */
+  companies: { read: number; total: number } | null;
+  problems: ProblemRow[];
 }
 
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
+const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+function parseDrift(raw: unknown): DriftRow[] {
+  return (Array.isArray(raw) ? raw : []).filter(record).map((x) => ({
+    source: str(x.source) ?? "unknown",
+    message: str(x.message) ?? notificationsNotifDiagnosticsDriftRecorded(),
+    context: record(x.context) ? x.context : {},
+  }));
+}
+
+/** Drift alerts are `{adapter}:{company}`; the company is after the colon. */
+const driftCompany = (row: DriftRow): string => row.source.split(":").pop() ?? row.source;
+
+/** A row an older build wrote: its sources with errors or drift, by slug. */
+function legacyProblems(d: Record<string, unknown>): ProblemRow[] {
+  const drift = parseDrift(d.drift);
+  return (Array.isArray(d.sources) ? d.sources : [])
+    .filter(record)
+    .filter((s) => (Array.isArray(s.errors) && s.errors.length > 0) || num(s.drift_count) > 0)
+    .map((s) => {
+      const source = str(s.source) ?? "unknown";
+      return {
+        source,
+        name: source,
+        reason: null,
+        errors: (s.errors as unknown[]).map(String),
+        drift: drift.filter((row) => driftCompany(row) === source),
+      };
+    });
+}
 
 /** Parse `meta.diagnostics`. Returns null when absent (healthy runs, rows without the block). */
 export function parseDiagnostics(meta: Record<string, unknown> | null | undefined): Diagnostics | null {
   const raw = meta?.diagnostics;
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const d = raw as Record<string, unknown>;
+  if (!record(raw)) return null;
+  const d = raw;
 
-  const sources: SourceRow[] = (Array.isArray(d.sources) ? d.sources : [])
-    .filter((s): s is Record<string, unknown> => !!s && typeof s === "object")
-    .map((s) => ({
-      source: str(s.source) ?? "unknown",
-      scanned: num(s.scanned),
-      kept: num(s.kept),
-      new: num(s.new),
-      closed: num(s.closed),
-      errors: (Array.isArray(s.errors) ? s.errors : []).map(String),
-      drift_count: num(s.drift_count),
-      duration_seconds: typeof s.duration_seconds === "number" ? s.duration_seconds : null,
-    }));
+  const problems: ProblemRow[] = Array.isArray(d.problems)
+    ? d.problems.filter(record).map((p) => {
+        const source = str(p.source) ?? "unknown";
+        return {
+          source,
+          name: str(p.name) ?? source,
+          reason: str(p.reason),
+          errors: (Array.isArray(p.errors) ? p.errors : []).map((e) => (typeof e === "string" && e ? e : notificationsNotifDiagnosticsUnknownError())),
+          drift: parseDrift(p.drift),
+        };
+      })
+    : legacyProblems(d);
 
-  const drift: DriftRow[] = (Array.isArray(d.drift) ? d.drift : [])
-    .filter((x): x is Record<string, unknown> => !!x && typeof x === "object")
-    .map((x) => ({
-      source: str(x.source) ?? "unknown",
-      message: str(x.message) ?? notificationsNotifDiagnosticsDriftRecorded(),
-      context: x.context && typeof x.context === "object" ? (x.context as Record<string, unknown>) : {},
-    }));
-
-  const errors = (Array.isArray(d.errors) ? d.errors : [])
-    .filter((x): x is Record<string, unknown> => !!x && typeof x === "object")
-    .map((x) => ({ source: str(x.source) ?? "unknown", error: str(x.error) ?? notificationsNotifDiagnosticsUnknownError() }));
-
-  const totals: Record<string, number> = {};
-  if (d.totals && typeof d.totals === "object") {
-    for (const [k, v] of Object.entries(d.totals as Record<string, unknown>)) {
-      if (typeof v === "number") totals[k] = v;
-    }
-  }
+  const totals = record(d.totals) ? d.totals : {};
+  const companies = record(d.companies)
+    ? { read: num(d.companies.read), total: num(d.companies.total) }
+    : typeof totals.sources_total === "number"
+      ? { read: num(totals.sources_ok), total: num(totals.sources_total) }
+      : null;
 
   return {
     run_id: typeof d.run_id === "number" ? d.run_id : null,
     run_status: str(d.run_status),
     started_at: str(d.started_at),
-    finished_at: str(d.finished_at),
     duration_seconds: typeof d.duration_seconds === "number" ? d.duration_seconds : null,
-    totals,
-    sources,
-    drift,
-    errors,
-    notes: str(d.notes),
+    companies,
+    problems,
   };
 }
 
@@ -144,6 +134,17 @@ function fmtContext(context: Record<string, unknown>): string {
     .join(" ");
 }
 
+/** The run's own text for one company: its errors, then its drift alerts with their context. */
+function rawLines(p: ProblemRow): string[] {
+  return [
+    ...p.errors,
+    ...p.drift.map((row) => {
+      const ctx = fmtContext(row.context);
+      return `${row.message}${ctx ? ` (${ctx})` : ""}`;
+    }),
+  ];
+}
+
 /** The short text: exactly what the collapsed row shows. */
 export function notifSummaryText(n: Notification): string {
   const text = notificationText(n);
@@ -153,7 +154,9 @@ export function notifSummaryText(n: Notification): string {
   return lines.join("\n");
 }
 
-/** The long text: summary plus the full diagnostics, ready to paste into an issue. */
+/** The long text: summary, the run, and each company not scanned in full with
+ *  the run's own error text, ready to paste into an issue. Companies that
+ *  scanned cleanly are counted, never listed. */
 export function notifDetailText(n: Notification): string {
   const d = parseDiagnostics(n.meta);
   const lines = [notifSummaryText(n)];
@@ -165,33 +168,12 @@ export function notifDetailText(n: Notification): string {
       d.duration_seconds,
     )) }),
   );
-  const totals = Object.entries(d.totals);
-  if (totals.length) lines.push(totals.map(([k, v]) => `${k}=${v}`).join(" "));
-
-  if (d.errors.length) {
-    lines.push("", notificationsNotifDiagnosticsErrors2({ length: d.errors.length }));
-    for (const e of d.errors) lines.push(`  [${e.source}] ${e.error}`);
+  if (d.companies) lines.push(notificationsNotifDiagnosticsCompaniesRead(d.companies));
+  for (const p of d.problems) {
+    const who = p.name === p.source ? p.source : `${p.name} (${p.source})`;
+    lines.push("", p.reason ? `${who}: ${notificationsNotifDiagnosticsReason({ reason: p.reason })}` : who);
+    for (const line of rawLines(p)) lines.push(`  ${line}`);
   }
-  if (d.drift.length) {
-    lines.push("", notificationsNotifDiagnosticsDriftAlerts2({ length: d.drift.length }));
-    for (const row of d.drift) {
-      const ctx = fmtContext(row.context);
-      lines.push(`  [${row.source}] ${row.message}${ctx ? ` (${ctx})` : ""}`);
-    }
-  }
-  if (d.sources.length) {
-    lines.push("", notificationsNotifDiagnosticsPerSource2());
-    lines.push(("  " + notificationsNotifDiagnosticsSourceScannedKeptNewClosed()));
-    for (const s of d.sources) {
-      const status = s.errors.length ? `ERROR: ${s.errors[0]}` : s.drift_count ? /* not copy: diagnostics, English by design */ `${s.drift_count} drift` : "ok";
-      lines.push(
-        `  ${s.source} | ${s.scanned} | ${s.kept} | ${s.new} | ${s.closed} | ${fmtDuration(
-          s.duration_seconds,
-        )} | ${status}`,
-      );
-    }
-  }
-  if (d.notes) lines.push("", notificationsNotifDiagnosticsNotes({ notes: String(d.notes) }));
   return lines.join("\n");
 }
 
@@ -274,112 +256,34 @@ export function CopyButton({
   );
 }
 
-/** The expanded panel body: errors first, then drift, then the per-source table. */
+/** The expanded panel body: how many companies were scanned, then each one
+ *  that wasn't scanned in full, by name, with why and the run's own text. */
 export function NotifDiagnostics({ diag }: { diag: Diagnostics }) {
   return (
     <div className="notif-diag">
-      <dl className="notif-diag-meta">
-        <div>
-          <dt className="eyebrow">{notificationsNotifDiagnosticsRun()}</dt>
-          <dd className="mono">#{diag.run_id ?? "?"}</dd>
-        </div>
-        <div>
-          <dt className="eyebrow">{notificationsNotifDiagnosticsStatus()}</dt>
-          <dd className="mono">{diag.run_status ?? "?"}</dd>
-        </div>
-        <div>
-          <dt className="eyebrow">{notificationsNotifDiagnosticsDuration()}</dt>
-          <dd className="mono">{fmtDuration(diag.duration_seconds)}</dd>
-        </div>
-        <div>
-          <dt className="eyebrow">{notificationsNotifDiagnosticsSourcesOk()}</dt>
-          <dd className="mono">
-            {diag.totals.sources_ok ?? 0}/{diag.totals.sources_total ?? diag.sources.length}
-          </dd>
-        </div>
-      </dl>
-
-      {diag.errors.length > 0 && (
-        <section className="notif-diag-block">
-          <h4 className="eyebrow"><Msg of={notificationsNotifDiagnosticsErrors} elems={{ length: diag.errors.length }} /></h4>
-          <ul className="notif-diag-list">
-            {diag.errors.map((e, i) => (
-              <li key={`${e.source}-${i}`} className="bad">
-                <span className="notif-diag-source mono">{e.source}</span>
-                <span className="notif-diag-msg">{e.error}</span>
+      {diag.companies && diag.companies.total > 0 && (
+        <p className="notif-diag-count">{notificationsNotifDiagnosticsCompaniesRead(diag.companies)}</p>
+      )}
+      {diag.problems.length > 0 && (
+        <ul className="notif-diag-list">
+          {diag.problems.map((p) => {
+            const raw = rawLines(p);
+            return (
+              <li key={p.source} className={p.reason === "partial" ? "warn" : "bad"}>
+                <span className="notif-diag-source">{p.name}</span>
+                <span className="notif-diag-msg">
+                  {p.reason && <span className="notif-diag-reason">{notificationsNotifDiagnosticsReason({ reason: p.reason })}</span>}
+                  {raw.map((line, i) => (
+                    <code key={i} className="notif-diag-ctx mono">
+                      {line}
+                    </code>
+                  ))}
+                </span>
               </li>
-            ))}
-          </ul>
-        </section>
+            );
+          })}
+        </ul>
       )}
-
-      {diag.drift.length > 0 && (
-        <section className="notif-diag-block">
-          <h4 className="eyebrow"><Msg of={notificationsNotifDiagnosticsDriftAlerts} elems={{ length: diag.drift.length }} /></h4>
-          <ul className="notif-diag-list">
-            {diag.drift.map((row, i) => {
-              const ctx = fmtContext(row.context);
-              return (
-                <li key={`${row.source}-${i}`} className="warn">
-                  <span className="notif-diag-source mono">{row.source}</span>
-                  <span className="notif-diag-msg">
-                    {row.message}
-                    {/* A real space, not a margin: a copy joins inline pieces with nothing. */}
-                    {ctx && " "}
-                    {ctx && <code className="notif-diag-ctx mono">{ctx}</code>}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
-
-      {diag.sources.length > 0 && (
-        <section className="notif-diag-block">
-          <h4 className="eyebrow">{notificationsNotifDiagnosticsPerSource()}</h4>
-          <div className="notif-diag-scroll">
-            <table className="notif-diag-table">
-              <thead>
-                <tr>
-                  <th scope="col" className="eyebrow">{notificationsNotifDiagnosticsSource()}</th>
-                  <th scope="col" className="eyebrow">{notificationsNotifDiagnosticsScanned()}</th>
-                  <th scope="col" className="eyebrow">{notificationsNotifDiagnosticsKept()}</th>
-                  <th scope="col" className="eyebrow">{notificationsNotifDiagnosticsNew()}</th>
-                  <th scope="col" className="eyebrow">{notificationsNotifDiagnosticsClosed()}</th>
-                  <th scope="col" className="eyebrow">{notificationsNotifDiagnosticsTook()}</th>
-                  <th scope="col" className="eyebrow">{notificationsNotifDiagnosticsStatus()}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {diag.sources.map((s) => (
-                  <tr key={s.source} className={s.errors.length ? "bad" : s.drift_count ? "warn" : ""}>
-                    <th scope="row" className="mono">
-                      {s.source}
-                    </th>
-                    <td className="mono">{s.scanned}</td>
-                    <td className="mono">{s.kept}</td>
-                    <td className="mono">{s.new}</td>
-                    <td className="mono">{s.closed}</td>
-                    <td className="mono">{fmtDuration(s.duration_seconds)}</td>
-                    <td>
-                      {s.errors.length ? (
-                        <Badge tone="danger" size="sm" copyable>{notificationsNotifDiagnosticsError()}</Badge>
-                      ) : s.drift_count ? (
-                        <Badge tone="warning" size="sm" copyable><Msg of={notificationsNotifDiagnosticsDrift} elems={{ drift_count: s.drift_count }} /></Badge>
-                      ) : (
-                        <Badge tone="success" size="sm" copyable>{notificationsNotifDiagnosticsOk()}</Badge>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
-
-      {diag.notes && <p className="notif-diag-notes">{diag.notes}</p>}
     </div>
   );
 }

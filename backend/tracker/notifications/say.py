@@ -81,6 +81,16 @@ def sources(names: list[str]) -> Say | str:
     return say("notif-sources-more", names=", ".join(names[:4]), more=len(names) - 4)
 
 
+def listing(names: list[str]) -> Say | str:
+    """Names as a sentence lists them: "AMD", "AMD and GitHub", "A, B, C and D",
+    then "+N more" past four as `sources` says it."""
+    if len(names) <= 1:
+        return names[0] if names else say("notif-sources-all")
+    if len(names) <= 4:
+        return say("notif-names-list", lead=", ".join(names[:-1]), last=names[-1])
+    return sources(names)
+
+
 def affected(slugs: list[str], label: Callable[[str], str]) -> Say | str:
     """`_affected_summary` once its slugs are gathered: nothing at fault is said."""
     if not slugs:

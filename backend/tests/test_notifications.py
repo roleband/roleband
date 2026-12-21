@@ -30,6 +30,7 @@ from tracker.notifications import (
     classify_sync_result,
     classify_sync_started,
     fit_label,
+    run_result,
 )
 from tracker.workflows.collection import collect_source
 from tracker.workflows.collection_types import deferred_collection, empty_stats
@@ -441,15 +442,16 @@ def test_a_note_on_a_clean_read_is_not_a_problem():
 
 
 def test_problems_are_named_by_company_never_by_provider():
-    """The alert is `{adapter}:{company}`; the body read "Problems at: Oracle"."""
+    """The alert is `{adapter}:{company}`; naming the adapter would read "Oracle"."""
     drift = [{"source": "oracle:fortinet", "message": "non-200 search", "status": 500}]
     notif = classify_sync_result(
         _fortinet_run("partial", {"fortinet": _DEGRADED, "legora": _OK}, drift),
         names={"fortinet": "Fortinet"},
     )
     assert notif is not None and notif.category == "sync_warning"
-    assert "Problems at: Fortinet." in notif.body
-    assert "Oracle" not in notif.body
+    assert notif.title == "Couldn't fully scan Fortinet"
+    assert "Some roles at Fortinet couldn't be read." in notif.body
+    assert "Oracle" not in f"{notif.title} {notif.body}"
 
 
 def test_a_board_gone_from_its_address_rings_no_scan_notification():
@@ -465,8 +467,8 @@ def test_a_board_gone_from_its_address_rings_no_scan_notification():
         _fortinet_run("partial", {"amigo": _GONE, "fortinet": _DEGRADED, "legora": _OK}, drift),
         names={"amigo": "Amigo", "fortinet": "Fortinet"},
     )
-    assert mixed is not None and "Problems at: Fortinet." in mixed.body
-    assert "Amigo" not in mixed.body
+    assert mixed is not None and mixed.title == "Couldn't fully scan Fortinet"
+    assert "Amigo" not in f"{mixed.title} {mixed.body}"
 
     # The control: the same read answering 503 is a failed scan, named by
     # company and never by the run's notes.
@@ -474,14 +476,14 @@ def test_a_board_gone_from_its_address_rings_no_scan_notification():
     down.notes = "amigo=failed; 12526 demand slices"
     failed = classify_sync_result(down, names={"amigo": "Amigo"})
     assert failed is not None and failed.category == "sync_failed"
-    assert "Problems at: Amigo." in failed.body
+    assert failed.body == "Amigo's careers page answered with an error. The next scan tries again."
     assert "demand slices" not in failed.body
 
 
 def test_a_board_coverage_tells_is_never_named_even_with_errors_recorded():
     """One set of told sources for every part of the result: a moved board that
     also recorded an error is named neither as a problem nor in the failure's
-    detail, which quotes each named company's own error."""
+    reasons, which read each named company's own error."""
     gone = {**_GONE, "errors": ["non-200 job board: 404"]}
     down = {**_DOWN, "errors": ["connect timeout"]}
     notif = classify_sync_result(
@@ -489,7 +491,7 @@ def test_a_board_coverage_tells_is_never_named_even_with_errors_recorded():
         names={"amigo": "Amigo", "fortinet": "Fortinet"},
     )
     assert notif is not None and notif.category == "sync_failed"
-    assert "Fortinet: connect timeout" in notif.body
+    assert notif.body == "Fortinet didn't answer in time. The next scan tries again."
     assert "Amigo" not in notif.body and "404" not in notif.body
     assert notif.meta["error_sources"] == ["fortinet"]
     assert list(notif.meta["source_errors"]) == ["fortinet"]
@@ -574,11 +576,13 @@ def test_sync_failed_notification_reports_affected_source_and_error_detail():
     assert notif.meta["sync_state"] == "failed"
     assert notif.meta["error_sources"] == ["google"]
     assert notif.meta["source_errors"] == {"google": ["TimeoutError"]}
-    assert "Problems at: Google: TimeoutError" in notif.body
+    # The reason in words; the run's own error text stays in the details.
+    assert notif.body == "Google didn't answer in time. The next scan tries again."
+    assert notif.meta["diagnostics"]["problems"][0]["errors"] == ["TimeoutError"]
 
 
 def test_problems_name_each_company_as_the_user_tracks_it():
-    """"Problems at:" names each company by display name, never by slug
+    """A row names each company by display name, never by slug
     ("google-deepmind"), as the sentence after it does."""
     broken = _recorded({**empty_stats(), "errors": ["HTTPError: 500"]})
     names = {"google-deepmind": "Google DeepMind", "meta": "Meta Platforms"}
@@ -586,12 +590,13 @@ def test_problems_name_each_company_as_the_user_tracks_it():
         _partial_run({"google-deepmind": broken, "meta": _UNREACHED, "apple": _OK}), names=names
     )
     assert warned is not None
-    assert "Problems at: Google DeepMind." in warned.body
-    assert "google-deepmind" not in warned.body
+    assert warned.title == "Couldn't scan Google DeepMind"
+    assert "Google DeepMind's careers page answered with an error." in warned.body
+    assert "google-deepmind" not in f"{warned.title} {warned.body}"
 
     failed = classify_sync_result(_partial_run({"google-deepmind": broken}), names=names)
     assert failed is not None and failed.category == "sync_failed"
-    assert "Problems at: Google DeepMind: HTTPError: 500." in failed.body
+    assert failed.body == "Google DeepMind's careers page answered with an error. The next scan tries again."
 
 
 def test_degraded_run_writes_one_row_not_two():
@@ -753,7 +758,7 @@ def test_the_same_failure_while_the_network_answered_is_the_companys():
     notif = classify_sync_result(_partial_run({"apple": _OK, "acme": failed}))
 
     assert notif is not None
-    assert notif.title == "Scan finished with problems" and "Acme" in notif.body
+    assert notif.title == "Couldn't fully scan Acme" and "Some roles at Acme couldn't be read." in notif.body
     assert "internet connection" not in notif.body
 
 
@@ -806,7 +811,7 @@ async def test_a_policy_refusal_is_not_a_timeout_and_says_nothing(monkeypatch):
     broken = _recorded({**empty_stats(), "errors": ["HTTPError: 500"]})
     notif = classify_sync_result(_partial_run({"apple": broken, "nvidia": refused, "google": _OK}))
     assert notif is not None
-    assert "Problems at: Apple." in notif.body
+    assert notif.title == "Couldn't scan Apple"
     assert "nvidia" not in notif.body.lower() and "reached before" not in notif.body
 
 
@@ -819,8 +824,8 @@ async def test_a_connector_this_build_lacks_stays_a_problem():
 
     notif = classify_sync_result(_partial_run({"apple": _OK, "ghostco": ghost}))
     assert notif is not None
-    assert (notif.category, notif.title) == ("sync_warning", "Scan finished with problems")
-    assert "Problems at: Ghostco." in notif.body
+    assert (notif.category, notif.title) == ("sync_warning", "Couldn't scan Ghostco")
+    assert "Ghostco's careers page couldn't be read." in notif.body
     assert "reached before" not in notif.body
 
 
@@ -829,8 +834,8 @@ def test_a_real_problem_keeps_its_warning_and_also_names_who_was_not_reached():
     notif = classify_sync_result(_partial_run({"apple": broken, "meta": _UNREACHED, "google": _OK}))
 
     assert notif is not None
-    assert (notif.priority, notif.category, notif.title) == ("normal", "sync_warning", "Scan finished with problems")
-    assert "Problems at: Apple." in notif.body, "meta is not a problem, only not reached"
+    assert (notif.priority, notif.category, notif.title) == ("normal", "sync_warning", "Couldn't scan Apple")
+    assert "Meta" not in notif.title, "meta is not a problem, only not reached"
     assert "Meta wasn't reached before the scan's time limit." in notif.body
     assert notif.meta["error_sources"] == ["apple"]
 
@@ -985,7 +990,9 @@ def test_a_scan_stopped_after_a_company_failed_names_the_problem_but_not_a_faile
     notif = classify_sync_result(run)
     assert notif is not None
     assert (notif.category, notif.priority, notif.title) == ("sync_warning", "normal", "Scan stopped")
-    assert notif.body.startswith("You stopped it after it scanned 1 company. Problems at: Jane Street.")
+    assert notif.body.startswith(
+        "You stopped it after it scanned 1 company. Jane Street's careers page answered with an error."
+    )
     assert "What was read is saved" not in notif.body, "nothing usable was read"
 
 
@@ -1002,3 +1009,68 @@ def test_a_genuine_failure_is_still_a_failed_scan():
     assert (notif.category, notif.priority, notif.title) == (
         "sync_failed", "high", "Couldn't scan, nothing was updated",
     )
+
+
+def _failed(error: str) -> dict:
+    return _recorded({**empty_stats(), "errors": [error]})
+
+
+def test_two_companies_unscanned_among_many_are_named_with_why_and_nothing_else():
+    """The row a person reads: who wasn't scanned, why, and what happens next.
+    No server clock, no duration, no run counters."""
+    per_source = {f"company-{i}": _OK for i in range(40)}
+    per_source["amd"] = _failed("ConnectTimeout (no detail)")
+    per_source["github"] = _failed("BlockedDestination: URL is outside the tenant's host")
+    notif = classify_sync_result(_partial_run(per_source), names={"amd": "AMD", "github": "GitHub"})
+
+    assert notif is not None and (notif.category, notif.priority) == ("sync_warning", "normal")
+    assert notif.title == "Couldn't scan AMD and GitHub"
+    assert notif.body == (
+        "AMD didn't answer in time. GitHub's careers page links outside its own site. "
+        "Their roles stay as last seen, and the next scan tries again."
+    )
+    for gone in ("UTC", "Finished at", "Roles:", "found", "seen again"):
+        assert gone not in notif.body
+
+    diagnostics = notif.meta["diagnostics"]
+    assert diagnostics["companies"] == {"read": 40, "total": 42}
+    assert [(p["source"], p["name"], p["reason"], p["errors"]) for p in diagnostics["problems"]] == [
+        ("amd", "AMD", "timeout", ["ConnectTimeout (no detail)"]),
+        ("github", "GitHub", "elsewhere", ["BlockedDestination: URL is outside the tenant's host"]),
+    ]
+
+
+def test_past_three_companies_the_title_counts_and_the_body_names():
+    per_source = {"apple": _OK, **{c: _failed("HTTPError: 503") for c in ("a", "b", "c", "d")}}
+    notif = classify_sync_result(_partial_run(per_source), names={c: c.upper() for c in "abcd"})
+    assert notif is not None
+    assert notif.title == "Couldn't scan 4 companies"
+    assert notif.body.startswith("The careers pages of A, B, C and D answered with an error.")
+
+
+@pytest.mark.parametrize(
+    ("stats", "reason"),
+    [
+        ({"errors": ["ReadTimeout: timed out"]}, "timeout"),
+        ({"errors": ["connect timeout"]}, "timeout"),
+        ({"errors": ["BlockedDestination: more than 5 redirects"]}, "elsewhere"),
+        ({"errors": ["HTTPStatusError: Client error '403 Forbidden'"]}, "refused"),
+        ({"errors": ["HTTPStatusError: Client error '429 Too Many Requests'"]}, "refused"),
+        ({"errors": ["HTTPStatusError: Client error '404 Not Found'"]}, "not_found"),
+        ({"errors": ["HTTPError: 500"]}, "server_error"),
+        # A port in a transport error is not a status code.
+        ({"errors": ["ConnectError: connection refused on port 443"]}, "unreachable"),
+        ({"errors": ["ValueError: unexpected payload"]}, "unreadable"),
+        ({"errors": []}, "unreadable"),
+        # Roles were read before it failed: read in part, whatever the error.
+        ({"scanned": 12, "errors": ["ReadTimeout: timed out"]}, "partial"),
+    ],
+)
+def test_each_failure_reads_as_one_reason(stats, reason):
+    assert run_result.problem_reason(_recorded({**empty_stats(), **stats})) == reason
+
+
+def test_a_drift_status_is_the_reason_when_no_error_text_was_recorded():
+    drift = [{"source": "ashby:amigo", "message": "non-200 job board", "context": {"status": 503}}]
+    assert run_result.problem_reason(_recorded(empty_stats()), drift) == "server_error"
+    assert run_result.problem_reason(None) == "partial", "named by drift alone: its listing answered"

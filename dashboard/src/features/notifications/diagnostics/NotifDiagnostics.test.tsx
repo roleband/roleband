@@ -10,43 +10,64 @@ import type { Notification, NotificationList } from "../../../api";
 // The center reads its filters from the URL, so every render needs a router.
 const render = (ui: ReactElement) => rtlRender(<MemoryRouter>{ui}</MemoryRouter>);
 
-/** One degraded source: Apple's search healthy, its detail endpoint 401, one drift alert. */
+/** The run a person reads about: AMD timed out, GitHub's page links elsewhere,
+ *  143 other companies scanned. As `run_diagnostics` writes it. */
 const DIAGNOSTICS = {
-  run_id: 20,
-  run_status: "ok",
-  started_at: "2026-07-14T14:00:00+00:00",
-  finished_at: "2026-07-14T14:08:00+00:00",
-  duration_seconds: 480,
-  totals: { jobs_seen: 749, jobs_new: 10, jobs_closed: 5, sources_ok: 1, sources_total: 2 },
-  sources: [
-    { source: "apple", scanned: 2442, kept: 389, new: 4, closed: 1, errors: [], drift_count: 1, duration_seconds: 244 },
-    { source: "google", scanned: 553, kept: 191, new: 6, closed: 4, errors: [], drift_count: 0, duration_seconds: 61 },
-  ],
-  drift: [
+  run_id: 492,
+  run_status: "partial",
+  started_at: "2026-12-21T06:01:43+00:00",
+  finished_at: "2026-12-21T06:08:56+00:00",
+  duration_seconds: 433,
+  totals: { jobs_seen: 14, jobs_new: 2, jobs_closed: 0, sources_ok: 143, sources_total: 145 },
+  companies: { read: 143, total: 145 },
+  problems: [
+    { source: "amd", name: "AMD", reason: "timeout", errors: ["ConnectTimeout (no detail)"], drift: [] },
     {
-      source: "apple:apple",
-      message: "detail access blocked after CSRF refresh; hydration disabled for run",
-      context: { status: 401, req: "200672287-0836" },
+      source: "github",
+      name: "GitHub",
+      reason: "elsewhere",
+      errors: ["BlockedDestination: URL is outside the tenant's host"],
+      drift: [{ source: "sitemap:github", message: "listing stopped", context: { status: 302, req: "a1b2" } }],
     },
   ],
+  sources: [
+    { source: "amd", scanned: 0, kept: 0, new: 0, closed: 0, errors: ["ConnectTimeout (no detail)"], drift_count: 0, duration_seconds: 90 },
+    { source: "assystem", scanned: 1001, kept: 2, new: 1, closed: 0, errors: [], drift_count: 0, duration_seconds: 104 },
+  ],
+  drift: [],
   errors: [],
-  notes: null,
+  notes: "amd=failed, github=failed; 2269 demand slices",
 };
 
 const warningNotif: Notification = {
   id: 11,
-  created_at: "2026-07-14T14:08:35Z",
+  created_at: "2026-12-21T06:08:56Z",
   priority: "normal",
   category: "sync_warning",
-  title: "Sync completed with warnings",
-  body: "Finished at 2026-07-14 14:08 UTC after 8m 0s. Affected source: apple. 749 found / 10 created",
+  title: "Couldn't scan AMD and GitHub",
+  body: "AMD didn't answer in time. GitHub's careers page links outside its own site. Their roles stay as last seen, and the next scan tries again.",
   job_id: null,
   company: null,
-  run_id: 20,
+  run_id: 492,
   source_type: "run",
   read_at: null,
   dismissed_at: null,
   meta: { sync_state: "warning", diagnostics: DIAGNOSTICS },
+};
+
+/** A row an older build wrote: no `problems`, a per-source table instead. */
+const LEGACY_DIAGNOSTICS = {
+  run_id: 20,
+  run_status: "ok",
+  started_at: "2026-07-14T14:00:00+00:00",
+  duration_seconds: 480,
+  totals: { jobs_seen: 749, sources_ok: 1, sources_total: 2 },
+  sources: [
+    { source: "apple", scanned: 2442, kept: 389, errors: [], drift_count: 1 },
+    { source: "google", scanned: 553, kept: 191, errors: [], drift_count: 0 },
+  ],
+  drift: [{ source: "apple:apple", message: "detail access blocked", context: { status: 401 } }],
+  errors: [],
 };
 
 const plainNotif: Notification = {
@@ -77,39 +98,67 @@ describe("parseDiagnostics", () => {
     expect(parseDiagnostics({ diagnostics: "nope" })).toBeNull();
     expect(parseDiagnostics({ diagnostics: [] })).toBeNull();
 
-    const partial = parseDiagnostics({ diagnostics: { sources: [{ source: "apple" }], drift: [null, 3] } });
+    const partial = parseDiagnostics({ diagnostics: { problems: [{ source: "apple", errors: [7, ""] }, null, 3] } });
     expect(partial).not.toBeNull();
     expect(partial!.run_id).toBeNull();
-    expect(partial!.sources[0]).toMatchObject({ source: "apple", scanned: 0, kept: 0 });
-    expect(partial!.drift).toEqual([]);
+    expect(partial!.companies).toBeNull();
+    expect(partial!.problems).toEqual([
+      { source: "apple", name: "apple", reason: null, errors: ["unknown error", "unknown error"], drift: [] },
+    ]);
   });
 
-  it("keeps the drift context that makes an alert debuggable", () => {
+  it("names only the companies the row names, each with its reason", () => {
     const d = parseDiagnostics(warningNotif.meta)!;
-    expect(d.drift[0].context).toEqual({ status: 401, req: "200672287-0836" });
-    expect(d.sources.map((s) => s.source)).toEqual(["apple", "google"]);
+    expect(d.companies).toEqual({ read: 143, total: 145 });
+    expect(d.problems.map((p) => [p.name, p.reason])).toEqual([["AMD", "timeout"], ["GitHub", "elsewhere"]]);
+  });
+
+  it("reads a row an older build wrote: its troubled sources by slug, without a reason", () => {
+    const d = parseDiagnostics({ diagnostics: LEGACY_DIAGNOSTICS })!;
+    expect(d.companies).toEqual({ read: 1, total: 2 });
+    expect(d.problems).toEqual([
+      {
+        source: "apple",
+        name: "apple",
+        reason: null,
+        errors: [],
+        drift: [{ source: "apple:apple", message: "detail access blocked", context: { status: 401 } }],
+      },
+    ]);
   });
 });
 
 describe("copy text", () => {
   it("summary text is the short form: title, body, and provenance", () => {
     const text = notifSummaryText(warningNotif);
-    expect(text).toContain("Sync completed with warnings");
-    expect(text).toContain("Affected source: apple");
+    expect(text).toContain("Couldn't scan AMD and GitHub");
+    expect(text).toContain("AMD didn't answer in time.");
     expect(text).toContain("sync_warning");
-    // The short form must NOT drag in the whole diagnostics payload.
-    expect(text).not.toContain("200672287-0836");
+    // The short form must NOT drag in the run's own error text.
+    expect(text).not.toContain("ConnectTimeout");
   });
 
-  it("detail text carries the status code, req id, and per-source table", () => {
+  it("detail text names each company with its reason and the run's own error text", () => {
     const text = notifDetailText(warningNotif);
-    expect(text).toContain("Sync completed with warnings");
-    expect(text).toContain("Run #20");
-    expect(text).toContain("status=401");
-    expect(text).toContain("req=200672287-0836");
-    expect(text).toContain("hydration disabled for run");
-    expect(text).toContain("apple | 2442 | 389");
-    expect(text).toContain("1 drift");
+    expect(text).toContain("Run #492 (partial)");
+    expect(text).toContain("Scanned 143 of 145 companies.");
+    expect(text).toContain("AMD (amd): Didn't answer in time\n  ConnectTimeout (no detail)");
+    expect(text).toContain("GitHub (github): Careers page links outside its own site");
+    expect(text).toContain("  listing stopped (status=302 req=a1b2)");
+  });
+
+  it("detail text lists no company that scanned cleanly, and no run notes", () => {
+    const text = notifDetailText(warningNotif);
+    expect(text).not.toContain("assystem");
+    expect(text).not.toContain("| scanned |");
+    expect(text).not.toContain("demand slices");
+  });
+
+  it("detail text of an older row keeps the slug and its drift context", () => {
+    const text = notifDetailText({ ...warningNotif, meta: { diagnostics: LEGACY_DIAGNOSTICS } });
+    expect(text).toContain("Scanned 1 of 2 companies.");
+    expect(text).toContain("\napple\n  detail access blocked (status=401)");
+    expect(text).not.toContain("google");
   });
 
   it("detail text degrades to the summary when there are no diagnostics", () => {
@@ -172,77 +221,63 @@ describe("NotificationScreen diagnostics disclosure", () => {
 
   it("hides diagnostics until the user asks for them", async () => {
     render(<NotificationScreen />);
-    await screen.findByText("Sync completed with warnings");
+    await screen.findByText("Couldn't scan AMD and GitHub");
 
     const toggle = screen.getByRole("button", { name: "Show details" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByText(/hydration disabled for run/)).not.toBeInTheDocument();
+    expect(screen.queryByText("ConnectTimeout (no detail)")).not.toBeInTheDocument();
 
     // A notification with nothing to expand gets no disclosure control.
     expect(screen.getAllByRole("button", { name: /Show details/ })).toHaveLength(1);
   });
 
-  it("expands into the per-source table and the drift status code", async () => {
+  it("expands into the companies not scanned, by name, with why", async () => {
     const user = setupUser();
     render(<NotificationScreen />);
-    await screen.findByText("Sync completed with warnings");
+    await screen.findByText("Couldn't scan AMD and GitHub");
 
     await user.click(screen.getByRole("button", { name: "Show details" }));
 
-    expect(await screen.findByText(/hydration disabled for run/)).toBeInTheDocument();
-    expect(screen.getByText(/status=401 req=200672287-0836/)).toBeInTheDocument();
-    // The per-source table names the healthy sources too, so the user can see
-    // that Apple alone was degraded and the run was otherwise fine.
-    expect(screen.getByRole("row", { name: /apple 2442 389/ })).toBeInTheDocument();
-    expect(screen.getByRole("row", { name: /google 553 191/ })).toBeInTheDocument();
+    const panel = await screen.findByRole("region", { name: /Details for/ });
+    expect(within(panel).getByText("Scanned 143 of 145 companies.")).toBeInTheDocument();
+    const items = within(panel).getAllByRole("listitem");
+    expect(items.map((li) => within(li).getByText(/^(AMD|GitHub)$/).textContent)).toEqual(["AMD", "GitHub"]);
+    expect(within(items[0]).getByText("Didn't answer in time")).toBeInTheDocument();
+    expect(within(items[0]).getByText("ConnectTimeout (no detail)")).toBeInTheDocument();
+    expect(within(items[1]).getByText("Careers page links outside its own site")).toBeInTheDocument();
+    expect(within(items[1]).getByText("listing stopped (status=302 req=a1b2)")).toBeInTheDocument();
+    // Companies that scanned cleanly are counted, never listed; no run table.
+    expect(within(panel).queryByText("assystem")).not.toBeInTheDocument();
+    expect(within(panel).queryByRole("table")).not.toBeInTheDocument();
+    expect(within(panel).queryByText(/demand slices/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Hide details" })).toHaveAttribute("aria-expanded", "true");
-  });
-
-  it("a copied report keeps its drift context apart and each source's status", async () => {
-    /* A copy joins adjacent inline elements with nothing, so the message and
-       its context chip need a real space between them, or they paste as
-       "…for runstatus=401". A status badge is chrome unless it says it is a
-       row's fact; without the mark a pasted row loses its status. */
-    const user = setupUser();
-    render(<NotificationScreen />);
-    await screen.findByText("Sync completed with warnings");
-    await user.click(screen.getByRole("button", { name: "Show details" }));
-
-    const context = await screen.findByText(/status=401 req=200672287-0836/);
-    expect(context.parentElement!.textContent).toBe(
-      "detail access blocked after CSRF refresh; hydration disabled for run status=401 req=200672287-0836",
-    );
-    for (const [row, status] of [[/apple 2442 389/, "1 drift"], [/google 553 191/, "ok"]] as const) {
-      const badge = within(screen.getByRole("row", { name: row })).getByText(status);
-      expect(badge, `the ${status} badge stays out of a copied row`).toHaveAttribute("data-selection", "content");
-    }
   });
 
   it("copies the short text from the collapsed row", async () => {
     const user = setupUser();
     render(<NotificationScreen />);
-    await screen.findByText("Sync completed with warnings");
+    await screen.findByText("Couldn't scan AMD and GitHub");
 
     await user.click(screen.getAllByRole("button", { name: "Copy notification text" })[0]);
 
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     const copied = writeText.mock.calls[0][0];
-    expect(copied).toContain("Sync completed with warnings");
-    expect(copied).not.toContain("200672287-0836");
+    expect(copied).toContain("Couldn't scan AMD and GitHub");
+    expect(copied).not.toContain("ConnectTimeout");
   });
 
   it("copies the full diagnostics from the expanded panel", async () => {
     const user = setupUser();
     render(<NotificationScreen />);
-    await screen.findByText("Sync completed with warnings");
+    await screen.findByText("Couldn't scan AMD and GitHub");
 
     await user.click(screen.getByRole("button", { name: "Show details" }));
     await user.click(screen.getByRole("button", { name: "Copy full details" }));
 
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     const copied = writeText.mock.calls[0][0];
-    expect(copied).toContain("status=401");
-    expect(copied).toContain("apple | 2442 | 389");
+    expect(copied).toContain("AMD (amd): Didn't answer in time");
+    expect(copied).toContain("BlockedDestination: URL is outside the tenant's host");
   });
 
   it("says so when the browser blocks the clipboard instead of claiming success", async () => {
@@ -254,7 +289,7 @@ describe("NotificationScreen diagnostics disclosure", () => {
     const exec = stubExecCommand(false);
 
     render(<NotificationScreen />);
-    await screen.findByText("Sync completed with warnings");
+    await screen.findByText("Couldn't scan AMD and GitHub");
     await user.click(screen.getByRole("button", { name: "Show details" }));
     await user.click(screen.getByRole("button", { name: "Copy summary" }));
 
@@ -269,7 +304,7 @@ describe("NotificationScreen diagnostics disclosure", () => {
     const exec = stubExecCommand(true);
 
     render(<NotificationScreen />);
-    await screen.findByText("Sync completed with warnings");
+    await screen.findByText("Couldn't scan AMD and GitHub");
     await user.click(screen.getByRole("button", { name: "Show details" }));
     await user.click(screen.getByRole("button", { name: "Copy full details" }));
 
@@ -280,11 +315,11 @@ describe("NotificationScreen diagnostics disclosure", () => {
   it("clicking a run notification expands it instead of navigating nowhere", async () => {
     const user = setupUser();
     render(<NotificationScreen />);
-    const row = await screen.findByText("Sync completed with warnings");
+    const row = await screen.findByText("Couldn't scan AMD and GitHub");
 
     await user.click(row);
 
-    expect(await screen.findByText(/hydration disabled for run/)).toBeInTheDocument();
+    expect(await screen.findByText("ConnectTimeout (no detail)")).toBeInTheDocument();
     expect(openJob).not.toHaveBeenCalled();
   });
 

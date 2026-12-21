@@ -62,31 +62,9 @@ notifications-notification-screen-loading = 正在加载通知…
 notifications-notification-screen-load-failed = 无法加载通知
 notifications-notification-screen-refresh-failed = 无法更新通知。显示的是上一次的结果。
 
-## features/notifications/diagnostics/NotifDiagnostics.tsx
-notifications-notif-diagnostics-run = 运行
-notifications-notif-diagnostics-status = 状态
-notifications-notif-diagnostics-duration = 时长
-notifications-notif-diagnostics-sources-ok = 正常来源
-notifications-notif-diagnostics-errors = 错误（{ $length }）
-notifications-notif-diagnostics-drift-alerts = 偏移警报（{ $length }）
-notifications-notif-diagnostics-per-source = 按来源
-notifications-notif-diagnostics-source = 来源
-notifications-notif-diagnostics-scanned = 已扫描
-notifications-notif-diagnostics-kept = 保留
-notifications-notif-diagnostics-new = 新增
-notifications-notif-diagnostics-closed = 已关闭
-notifications-notif-diagnostics-took = 耗时
-notifications-notif-diagnostics-error = 错误
-notifications-notif-diagnostics-drift = { $drift_count } 处偏移
-notifications-notif-diagnostics-ok = 正常
 notifications-notif-diagnostics-drift-recorded = 已记录偏移
 notifications-notif-diagnostics-unknown-error = 未知错误
 notifications-notif-diagnostics-run-started-took = 运行 #{ $value }（{ $value2 }）· 开始于 { $value3 } · 耗时 { $duration_seconds }
-notifications-notif-diagnostics-errors-2 = 错误（{ $length }）：
-notifications-notif-diagnostics-drift-alerts-2 = 偏移警报（{ $length }）：
-notifications-notif-diagnostics-per-source-2 = 按来源：
-notifications-notif-diagnostics-source-scanned-kept-new-closed = 来源 | 已扫描 | 保留 | 新增 | 已关闭 | 耗时 | 状态
-notifications-notif-diagnostics-notes = 备注：{ $notes }
 notifications-notif-diagnostics-copy-blocked = { $choice ->
     [yes] 已复制
    *[no] 复制被阻止

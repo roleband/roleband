@@ -10,28 +10,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-.notif-diag-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--app-space-4);
-  margin: 0 0 var(--app-space-3);
-}
-
-.notif-diag-meta div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.notif-diag-meta dd {
-  margin: 0;
-  color: var(--app-text);
+.notif-diag-count {
+  margin: 0 0 var(--app-space-2);
+  color: var(--app-text-muted);
   font-size: var(--app-type-meta);
-  font-weight: var(--app-weight-name);
 }
-
-.notif-diag-block { margin-top: var(--app-space-3); }
-.notif-diag-block h4 { margin: 0 0 var(--app-space-1); }
 
 .notif-diag-list {
   list-style: none;
@@ -68,7 +51,13 @@
   font-size: var(--app-type-meta);
   line-height: 1.45;
   overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--app-space-1);
 }
+
+.notif-diag-reason { color: var(--app-text); }
 
 .notif-diag-ctx {
   display: inline-block;
@@ -78,46 +67,5 @@
   color: var(--app-text-muted);
   font-family: var(--app-font-mono);
   font-size: var(--app-type-label);
+  overflow-wrap: anywhere;
 }
-
-.notif-diag-scroll { overflow-x: auto; }
-
-.notif-diag-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--app-type-meta);
-}
-
-.notif-diag-table th {
-  padding: var(--app-space-1) var(--app-space-2);
-  text-align: left;
-}
-
-.notif-diag-table td {
-  padding: var(--app-space-2);
-  border-top: 1px solid var(--app-border);
-}
-
-.notif-diag-table th.num,
-.notif-diag-table td.num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-/* A row head names a source in the body face, over the `.mono` it carries. */
-.notif-diag-table th[scope="row"] {
-  color: var(--app-text);
-  font-family: var(--app-font-sans);
-  font-size: var(--app-type-meta);
-  font-weight: var(--app-weight-name);
-}
-
-.notif-diag-table tr.warn th[scope="row"] { color: var(--app-warning); }
-.notif-diag-table tr.bad th[scope="row"] { color: var(--app-danger); }
-
-.notif-diag-notes {
-  margin: var(--app-space-3) 0 0;
-  color: var(--app-text-muted);
-  font-size: var(--app-type-meta);
-}
-

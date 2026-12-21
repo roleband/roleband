@@ -33,9 +33,10 @@ from tracker.connectors.recipes.outcome import (
     run_status_for,
 )
 from tracker.notifications import coverage
+from tracker.notifications import say as S
 from tracker.notifications.coverage import classify_coverage, classify_coverage_outage
 from tracker.notifications.digest import DigestMatch, classify_daily_digest
-from tracker.notifications.events import ClassifiedNotif, classify_event
+from tracker.notifications.events import ClassifiedNotif, _said, classify_event
 from tracker.notifications.offer_expiry import classify_offer_expiry
 from tracker.notifications.pursuit_due import classify_pursuit_due, classify_pursuit_quiet
 from tracker.notifications.run_result import classify_sync_result, classify_sync_started
@@ -96,6 +97,17 @@ BROKEN = _recorded({**empty_stats(), "errors": ["HTTPError: 500"]})
 DEGRADED = _recorded({**empty_stats(), "scanned": 400, "kept": 2, "listing_invalidated": True})
 #: A board that answered nothing usable and recorded no error text.
 DOWN = _recorded({**empty_stats(), "listing_invalidated": True})
+TIMED_OUT = _recorded({**empty_stats(), "errors": ["ConnectTimeout (no detail)"]})
+ELSEWHERE = _recorded({**empty_stats(), "errors": ["BlockedDestination: URL is outside the tenant's host"]})
+REFUSED = _recorded({**empty_stats(), "errors": ["HTTPStatusError: Client error '403 Forbidden'"]})
+NOT_FOUND = _recorded({**empty_stats(), "errors": ["HTTPStatusError: Client error '404 Not Found'"]})
+UNREACHABLE = _recorded({**empty_stats(), "errors": ["ConnectError: connection refused on port 443"]})
+
+
+def _stored(title: S.Say, *body: S.Say | str) -> ClassifiedNotif:
+    """A row as an older build wrote it: its keys still render, though no
+    branch says them any more."""
+    return ClassifiedNotif(priority="normal", category="sync_warning", meta={"say": _said(title, *body)})
 
 
 def _run(per_source: dict, *, minutes: float = 40, status: str | None = None, **over) -> Any:
@@ -267,6 +279,35 @@ def cases() -> Iterator[tuple[str, ClassifiedNotif | None]]:
     )
     yield "problems-and-unfinished", classify_sync_result(
         _run({"google-deepmind": DEGRADED, "stripe": OK, "meta": UNREACHED}), names=NAMES
+    )
+    yield "problems-at-two-of-many", classify_sync_result(
+        _run({"amd": TIMED_OUT, "github": ELSEWHERE, "stripe": OK, "openai": OK}, minutes=7),
+        names={**NAMES, "amd": "AMD", "github": "GitHub"},
+    )
+    yield "problems-each-reason", classify_sync_result(
+        _run({"meta": REFUSED, "apple": NOT_FOUND, "anthropic": UNREACHABLE, "openai": BROKEN, "stripe": OK}),
+        names=NAMES,
+    )
+    yield "problems-at-two-alike", classify_sync_result(
+        _run({"meta": NOT_FOUND, "apple": NOT_FOUND, "anthropic": UNREACHABLE, "stripe": OK}),
+        names=NAMES,
+    )
+    yield "problems-past-four", classify_sync_result(
+        _run({"stripe": OK, **{c: TIMED_OUT for c in ("a1", "b2", "c3", "d4", "e5")}}), names=NAMES
+    )
+    yield "stored-problems", _stored(
+        S.say("notif-scan-problems"),
+        S.say("notif-finished-at", at="2026-09-27 08:00 UTC", duration=S.duration(45)),
+        S.say("notif-problems-at", affected=S.say("notif-affected-none")),
+        S.say("notif-scan-summary", found=120, created=4, updated=36),
+    )
+    yield "stored-failed-unknown-duration", _stored(
+        S.say("notif-scan-failed"), S.say("notif-failed-at", at="2026-09-27 08:40 UTC", duration=S.duration(None))
+    )
+    yield "stored-failed", _stored(
+        S.say("notif-scan-failed"),
+        S.say("notif-failed-at", at="2026-09-27 09:35 UTC", duration=S.duration(5700)),
+        S.say("notif-scan-summary-skipped", found=120, created=4, updated=36, skipped=31),
     )
     yield "problems-from-drift", classify_sync_result(
         _run({"stripe": DEGRADED, "openai": OK},

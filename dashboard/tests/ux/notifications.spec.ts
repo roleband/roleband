@@ -538,27 +538,26 @@ test("a running scan's details name the phase and each count in the small label 
   await expect(rolesFound).not.toContainText("312");
 });
 
-test("a drag across a scan's diagnostics copies the report with its heads", async ({ page, isMobile }) => {
-  /* People paste this report into a bug report or a support message. Its
-     heads (Run, Status, the block names, the table's column heads) are what
-     make "#20 ok 8m 0s" mean something, and in Chromium a drag that starts on
-     unselectable text selects nothing at all, so the heads stay selectable
-     on the shared label (docs/ui.md, "Text selection"). */
+test("a drag across a scan's details copies each company with its reason and error", async ({ page, isMobile }) => {
+  /* People paste this into a bug report or a support message. In Chromium a
+     drag that starts on unselectable text selects nothing at all, and pieces
+     laid side by side can paste run together ("in timeConnectTimeout"), so
+     the copy must keep each name, reason and error apart (docs/ui.md, "Text
+     selection"). */
   test.skip(isMobile, "a pointer drag; the desktop project covers it");
   const warning = {
-    id: 11, created_at: "2026-07-14T14:08:35Z", priority: "normal", category: "sync_warning",
-    title: "Sync completed with warnings", body: "Affected source: apple", job_id: null, company: null,
-    run_id: 20, source_type: "run", read_at: "2026-07-14T15:00:00Z", dismissed_at: null,
+    id: 11, created_at: "2026-12-21T06:08:56Z", priority: "normal", category: "sync_warning",
+    title: "Couldn't scan AMD and GitHub", body: "AMD didn't answer in time.", job_id: null, company: null,
+    run_id: 492, source_type: "run", read_at: "2026-12-21T07:00:00Z", dismissed_at: null,
     meta: { sync_state: "warning", diagnostics: {
-      run_id: 20, run_status: "ok", started_at: "2026-07-14T14:00:00+00:00",
-      finished_at: "2026-07-14T14:08:00+00:00", duration_seconds: 480,
-      totals: { sources_ok: 1, sources_total: 2 },
-      sources: [
-        { source: "apple", scanned: 2442, kept: 389, new: 4, closed: 1, errors: [], drift_count: 1, duration_seconds: 244 },
-        { source: "google", scanned: 553, kept: 191, new: 6, closed: 4, errors: [], drift_count: 0, duration_seconds: 61 },
+      run_id: 492, run_status: "partial", started_at: "2026-12-21T06:01:43+00:00", duration_seconds: 433,
+      companies: { read: 143, total: 145 },
+      problems: [
+        { source: "amd", name: "AMD", reason: "timeout", errors: ["ConnectTimeout (no detail)"], drift: [] },
+        { source: "github", name: "GitHub", reason: "elsewhere",
+          errors: ["BlockedDestination: URL is outside the tenant's host"], drift: [] },
       ],
-      drift: [{ source: "apple", message: "4 postings", context: { company: "acme" } }],
-      errors: [], notes: null,
+      sources: [], drift: [], errors: [], notes: null,
     } },
   };
   await mockGet(page, "/api/notifications?**", (route) => route.fulfill({ json: {
@@ -567,8 +566,9 @@ test("a drag across a scan's diagnostics copies the report with its heads", asyn
   await page.goto("/notifications");
   await page.getByRole("button", { name: msg("notifications-notification-row-show-details", { choice: "no" }) }).click();
   const details = page.getByRole("region", { name: msg("notifications-notification-row-details-for", { title: warning.title }) });
-  const table = details.getByRole("table");
-  await expect(table).toBeVisible();
+  const count = details.getByText(msg("notifications-notif-diagnostics-companies-read", { read: 143, total: 145 }), { exact: true });
+  await expect(count).toBeVisible();
+  await expect(details.getByRole("table")).toHaveCount(0);
   await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
 
   /* A point on an element's own text, not the empty space around it. */
@@ -579,8 +579,8 @@ test("a drag across a scan's diagnostics copies the report with its heads", asyn
     const rect = at === "start" ? rects[0] : rects[rects.length - 1];
     return { x: at === "start" ? rect.left + 2 : rect.right - 1, y: rect.top + rect.height / 2 };
   }, edge);
-  const from = await onText(details.getByText(msg("notifications-notif-diagnostics-run"), { exact: true }), "start");
-  const to = await onText(table.getByRole("row").last().getByText(msg("notifications-notif-diagnostics-ok"), { exact: true }), "end");
+  const from = await onText(count, "start");
+  const to = await onText(details.getByText("BlockedDestination: URL is outside the tenant's host", { exact: true }), "end");
   await page.evaluate(() => window.getSelection()?.removeAllRanges());
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
@@ -588,9 +588,8 @@ test("a drag across a scan's diagnostics copies the report with its heads", asyn
   const copied = (await page.evaluate(() => window.getSelection()?.toString() ?? "")).replace(/\s+/g, " ").trim();
   await page.mouse.up();
 
-  // Labels are uppercased by CSS, and a copy carries that case.
-  expect(copied).toMatch(/^Run #20 Status ok Duration 8m 0s Sources OK 1\/2 /i);
-  expect(copied).toMatch(/\bDrift alerts \(1\) apple 4 postings company=acme\b/i);
-  expect(copied).toMatch(/\bPer-source Source Scanned Kept New Closed Took Status apple 2442 389 4 1 4m 4s 1 drift\b/i);
-  expect(copied).toMatch(/\bgoogle 553 191 6 4 1m 1s ok$/i);
+  expect(copied).toBe(
+    "Scanned 143 of 145 companies. AMD Didn't answer in time ConnectTimeout (no detail) "
+    + "GitHub Careers page links outside its own site BlockedDestination: URL is outside the tenant's host",
+  );
 });

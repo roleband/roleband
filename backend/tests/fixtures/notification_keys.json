@@ -125,12 +125,20 @@
   "stage",
   "title"
  ],
+ "notif-kept-last-seen": [
+  "count"
+ ],
  "notif-listed": [
   "company"
  ],
  "notif-listed-again": [
   "company"
  ],
+ "notif-names-list": [
+  "last",
+  "lead"
+ ],
+ "notif-next-scan-retries": [],
  "notif-no-next-action": [],
  "notif-offer-expired": [],
  "notif-offer-expired-body": [
@@ -179,6 +187,37 @@
   "affected"
  ],
  "notif-read-saved": [],
+ "notif-reason-elsewhere": [
+  "count",
+  "sources"
+ ],
+ "notif-reason-not-found": [
+  "count",
+  "sources"
+ ],
+ "notif-reason-partial": [
+  "sources"
+ ],
+ "notif-reason-refused": [
+  "count",
+  "sources"
+ ],
+ "notif-reason-server-error": [
+  "count",
+  "sources"
+ ],
+ "notif-reason-timeout": [
+  "count",
+  "sources"
+ ],
+ "notif-reason-unreachable": [
+  "count",
+  "sources"
+ ],
+ "notif-reason-unreadable": [
+  "count",
+  "sources"
+ ],
  "notif-reposted": [
   "company"
  ],
@@ -194,6 +233,12 @@
  ],
  "notif-scan-derivation-failed": [],
  "notif-scan-failed": [],
+ "notif-scan-not-scanned": [
+  "companies"
+ ],
+ "notif-scan-partly-read": [
+  "companies"
+ ],
  "notif-scan-problems": [],
  "notif-scan-started": [],
  "notif-scan-started-all-body": [
