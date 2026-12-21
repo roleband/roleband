@@ -663,10 +663,13 @@ def pytest_stall_report(item) -> list[str]:  # noqa: ARG001 - hook signature
     # The URL is spelled for asyncpg, which names libpq's `sslmode` option `ssl` (`embedded_db`).
     query = {("sslmode" if key == "ssl" else key): value for key, value in base.query.items()}
     dsn = base.set(drivername="postgresql", database=_DB_NAME, query=query).render_as_string(hide_password=False)
-    with psycopg2.connect(dsn, connect_timeout=5, options="-c statement_timeout=5000") as conn, conn.cursor() as cur:
-        cur.execute(_SESSIONS)
-        rows = cur.fetchall()
-    conn.close()
+    conn = psycopg2.connect(dsn, connect_timeout=5, options="-c statement_timeout=5000")
+    try:
+        with conn.cursor() as cur:
+            cur.execute(_SESSIONS)
+            rows = cur.fetchall()
+    finally:
+        conn.close()
     lines = [f"{len(rows)} other session(s) on {_DB_NAME} (pid, state, wait, blocked by, seconds in query, query):"]
     lines.extend(f"  {pid} {state} {kind}:{event} {blockers} {seconds}s {query!r}"
                  for pid, state, kind, event, blockers, seconds, query in rows)

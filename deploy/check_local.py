@@ -366,9 +366,9 @@ def windows_tests(backend: Path, lane: str, part: str | None = None) -> list[str
 #: A Windows test still running after this many seconds prints its name, every thread, what each asyncio
 #: task awaits and its database's sessions into the step log, and runs on (`--stall-seconds`).
 STALL_DUMP_SECONDS = 120
-#: A Windows test still running after this many seconds prints the same and its worker ends, so the run
-#: fails naming it rather than waiting for the job's limit (`--hang-seconds`). The slowest test on any
-#: lane takes about a minute.
+#: A Windows test still running after this many seconds prints every thread's stack and its worker ends,
+#: so the run fails naming it rather than waiting for the job's limit (`--hang-seconds`). The slowest test
+#: on any lane takes about a minute.
 HANG_SECONDS = 300
 
 
