@@ -638,6 +638,44 @@ def pytest_unconfigure(config):
         pass
 
 
+#: Every other session on this process's scratch database, and what it waits for.
+_SESSIONS = (
+    "SELECT pid, state, wait_event_type, wait_event, pg_blocking_pids(pid),"
+    " round(extract(epoch FROM now() - query_start)), left(query, 300)"
+    " FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() ORDER BY pid"
+)
+
+
+# Optional: a run from beside `tests/` alone has no watchdog to declare the hook.
+@pytest.hookimpl(optionalhook=True)
+def pytest_stall_report(item) -> list[str]:  # noqa: ARG001 - hook signature
+    """The scratch database's sessions, for the watchdog's report (`conftest.py` beside `tests/`).
+
+    A test waiting on Postgres shows only the event loop's poll on its own side: this says whether
+    a session is waiting on a lock and which one holds it, or idle with no answer coming. Read on a
+    connection of its own through libpq, outside the stalled event loop.
+    """
+    base = _resolved_base
+    if not _ready or base is None:
+        return ["no scratch database to read"]
+    import psycopg2
+
+    # The URL is spelled for asyncpg, which names libpq's `sslmode` option `ssl` (`embedded_db`).
+    query = {("sslmode" if key == "ssl" else key): value for key, value in base.query.items()}
+    dsn = base.set(drivername="postgresql", database=_DB_NAME, query=query).render_as_string(hide_password=False)
+    conn = psycopg2.connect(dsn, connect_timeout=5, options="-c statement_timeout=5000")
+    try:
+        with conn.cursor() as cur:
+            cur.execute(_SESSIONS)
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    lines = [f"{len(rows)} other session(s) on {_DB_NAME} (pid, state, wait, blocked by, seconds in query, query):"]
+    lines.extend(f"  {pid} {state} {kind}:{event} {blockers} {seconds}s {query!r}"
+                 for pid, state, kind, event, blockers, seconds, query in rows)
+    return lines
+
+
 def pytest_collection_modifyitems(items):
     """Mark the tests a pull request runs whatever it changes, and those a documentation-only
     pull request runs (`tests/repo_wide.py`)."""

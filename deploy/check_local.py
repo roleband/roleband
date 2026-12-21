@@ -363,15 +363,23 @@ def windows_tests(backend: Path, lane: str, part: str | None = None) -> list[str
     return [f"tests/{name}" for name in sorted(files)]
 
 
-#: A Windows test still running after this many seconds prints every thread's stack into the step log
-#: and runs on, so a wait that stalls names where it waits.
+#: A Windows test still running after this many seconds prints its name, every thread, what each asyncio
+#: task awaits and its database's sessions into the step log, and runs on (`--stall-seconds`).
 STALL_DUMP_SECONDS = 120
+#: A Windows test still running after this many seconds prints every thread's stack and its worker ends,
+#: so the run fails naming it rather than waiting for the job's limit (`--hang-seconds`). The slowest test
+#: on any lane takes about a minute.
+HANG_SECONDS = 300
 
 
 def windows_pytest(python: str, output: Path, workers: int, selection: list[str]) -> list[str]:
-    """The pytest command of a Windows lane, reporting into `output`."""
+    """The pytest command of a Windows lane, reporting into `output`.
+
+    A worker that ends is not replaced: the run stops and reports the test it was running as
+    failed, where a replacement worker would rerun its queue and could stall the same way.
+    """
     return [python, "-m", "pytest", "-n", str(workers), "-q", "-rs", "-p", "no:cacheprovider", "--durations=20",
-            "-o", f"faulthandler_timeout={STALL_DUMP_SECONDS}",
+            f"--stall-seconds={STALL_DUMP_SECONDS}", f"--hang-seconds={HANG_SECONDS}", "--max-worker-restart=0",
             f"--basetemp={output / 't'}", f"--junitxml={output / 'pytest.xml'}", *selection]
 
 

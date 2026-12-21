@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -124,20 +125,113 @@ def test_a_windows_suite_shard_cuts_the_suite_lane_selection(tmp_path):
             runner.windows_tests(tmp_path, lane, "1/2")
 
 
+def _run_as_the_windows_lane(tmp_path, monkeypatch, test_text: str, *, stall: float, hang: float,
+                             timeout: float) -> tuple[subprocess.CompletedProcess, str]:
+    """`test_text` run by the Windows lanes' pytest command, as they run it: xdist workers, beside
+    the backend's own root conftest, which carries the watchdog that command turns on."""
+    (tmp_path / "test_lane.py").write_text(test_text)
+    shutil.copy(SCRIPT.parents[1] / "backend" / "conftest.py", tmp_path / "conftest.py")
+    monkeypatch.setattr(runner, "STALL_DUMP_SECONDS", stall)
+    monkeypatch.setattr(runner, "HANG_SECONDS", hang)
+    (tmp_path / "report").mkdir()
+    argv = runner.windows_pytest(sys.executable, tmp_path / "report", 1, ["test_lane.py"])
+    env = {key: value for key, value in os.environ.items() if not key.startswith("PYTEST_")}
+    done = subprocess.run(argv, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=timeout)
+    return done, done.stdout + done.stderr
+
+
 @pytest.mark.parametrize(("stall", "dumped"), [(1, True), (30, False)])
 def test_a_stalled_windows_test_prints_where_it_waits_and_runs_on(tmp_path, monkeypatch, stall, dumped):
-    """The Windows lanes' pytest command, run as they run it (xdist workers): a test past the stall limit
-    prints its own frame into the log the step keeps, and still passes; one inside the limit prints nothing."""
-    (tmp_path / "test_stall.py").write_text(
-        "import time\n\n\ndef test_waits_on_a_server_that_never_answers():\n    time.sleep(2.5)\n")
-    monkeypatch.setattr(runner, "STALL_DUMP_SECONDS", stall)
-    (tmp_path / "report").mkdir()
-    argv = runner.windows_pytest(sys.executable, tmp_path / "report", 1, ["test_stall.py"])
-    env = {key: value for key, value in os.environ.items() if not key.startswith("PYTEST_")}
-    done = subprocess.run(argv, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=120)
-    log = done.stdout + done.stderr
+    """A test past the stall limit prints its name and its own frame into the log the step keeps,
+    and still passes; one inside the limit prints nothing."""
+    done, log = _run_as_the_windows_lane(
+        tmp_path, monkeypatch,
+        "import time\n\n\ndef test_waits_on_a_server_that_never_answers():\n    time.sleep(2.5)\n",
+        stall=stall, hang=60, timeout=120)
     assert done.returncode == 0, log
     assert ("in test_waits_on_a_server_that_never_answers" in log) is dumped, log
+    assert ("+++ test_lane.py::test_waits_on_a_server_that_never_answers has run for" in log) is dumped, log
+    assert "Timeout (" not in log, log
+
+
+HANGING_COROUTINE = """\
+import asyncio
+
+import pytest
+
+
+async def a_reply_that_never_comes():
+    await asyncio.get_running_loop().create_future()
+
+
+@pytest.mark.asyncio
+async def test_awaits_a_reply_that_never_comes():
+    await a_reply_that_never_comes()
+
+
+def test_queued_behind_it():
+    pass
+"""
+
+#: A C call that holds the GIL for ever: no Python thread runs again, a watchdog's included.
+HOLDING_THE_GIL = """\
+import re
+
+
+def test_holds_the_gil_and_never_returns():
+    re.match(r"(a+)+$", "a" * 64 + "b")
+
+
+def test_queued_behind_it():
+    pass
+"""
+
+
+def test_a_hung_windows_test_fails_the_run_by_name_instead_of_waiting_for_the_job_limit(tmp_path, monkeypatch):
+    """A coroutine awaiting a future nothing will resolve leaves the main thread idle in the event
+    loop's poll, which names neither the test nor the wait. Past the stall limit the report names
+    both; past the hang limit the worker ends, and the run stops at once, failed, with the test
+    reported as the one that crashed: it does not start a replacement worker to rerun the queue
+    behind it."""
+    started = time.monotonic()
+    done, log = _run_as_the_windows_lane(tmp_path, monkeypatch, HANGING_COROUTINE, stall=1, hang=3, timeout=90)
+    assert time.monotonic() - started < 60, log
+    assert done.returncode != 0, log
+    assert re.search(r"\+\+\+ test_lane\.py::test_awaits_a_reply_that_never_comes has run for \d+s; "
+                     r"its process ends at 3s \+\+\+", log), log
+    # The awaited chain reaches the helper the test waits in, which no thread dump shows.
+    assert "in a_reply_that_never_comes" in log, log
+    assert "wait_for=<Future pending" in log, log
+    assert "Timeout (0:00:03)!" in log, log
+    assert "crashed while running 'test_lane.py::test_awaits_a_reply_that_never_comes'" in log, log
+    junit = (tmp_path / "report" / "pytest.xml").read_text()
+    assert "crashed while running 'test_lane.py::test_awaits_a_reply_that_never_comes'</error>" in junit, junit
+    # A replacement worker would have run the queue behind the crash.
+    assert "test_queued_behind_it" not in junit, junit
+
+
+def test_a_test_holding_the_gil_for_ever_still_ends_at_the_hang_limit(tmp_path, monkeypatch):
+    """A Python timer never runs again once a C call holds the GIL, so it can neither report nor end
+    the process; the hang limit ends it anyway, with every thread's stack, and the run fails by name."""
+    started = time.monotonic()
+    done, log = _run_as_the_windows_lane(tmp_path, monkeypatch, HOLDING_THE_GIL, stall=1, hang=3, timeout=90)
+    assert time.monotonic() - started < 60, log
+    assert done.returncode != 0, log
+    assert "Timeout (0:00:03)!" in log and "in test_holds_the_gil_and_never_returns" in log, log
+    assert "crashed while running 'test_lane.py::test_holds_the_gil_and_never_returns'" in log, log
+    assert "test_queued_behind_it" not in (tmp_path / "report" / "pytest.xml").read_text()
+
+
+@pytest.mark.parametrize("option", ["--hang-seconds=nan", "--stall-seconds=inf", "--hang-seconds=-1"])
+def test_a_watchdog_limit_that_is_not_a_count_of_seconds_is_refused(tmp_path, option):
+    """`nan` passes a `< 0` check and then arms nothing: a run would go unguarded while asking for a guard."""
+    (tmp_path / "test_nothing.py").write_text("def test_nothing():\n    pass\n")
+    shutil.copy(SCRIPT.parents[1] / "backend" / "conftest.py", tmp_path / "conftest.py")
+    env = {key: value for key, value in os.environ.items() if not key.startswith("PYTEST_")}
+    done = subprocess.run([sys.executable, "-m", "pytest", "-p", "no:cacheprovider", option, "test_nothing.py"],
+                          cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60)
+    assert done.returncode == pytest.ExitCode.USAGE_ERROR, done.stdout + done.stderr
+    assert "take a count of seconds" in done.stderr, done.stderr
 
 
 @pytest.mark.parametrize("value", ["0/4", "5/4", "4", "a/4", "1/", "-1/4"])
