@@ -72,7 +72,7 @@ import {
   settingsScheduleSectionNextScans,
   settingsScheduleSectionNextScans2,
   settingsScheduleSectionNoScans,
-  settingsScheduleSectionNoScansNextAt,
+  settingsScheduleSectionNoScansNext,
   settingsScheduleSectionNoTimeSet,
   settingsScheduleSectionNonAuthoritative,
   settingsScheduleSectionNotAvailable,
@@ -677,8 +677,11 @@ function ScheduleStudio({
               </div>
               {plan.upcoming.length === 0 ? (
                 <p className="schedule-plan-learned">
-                  {plan.next_at
-                    ? settingsScheduleSectionNoScansNextAt({ when: `${date(plan.next_at, "weekday")}, ${formatTime(plan.next_at)}` })
+                  {plan.next_run
+                    ? settingsScheduleSectionNoScansNext({
+                      state: plan.next_run.on_wake ? "wake" : "planned",
+                      when: `${date(plan.next_run.at, "weekday")}, ${formatTime(plan.next_run.at)}`,
+                    })
                     : settingsScheduleSectionNoScans()}
                 </p>
               ) : <div className={`schedule-upcoming-list${held ? " held" : ""}`} role="list" aria-label={settingsScheduleSectionNextScans2()}>

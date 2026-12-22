@@ -105,6 +105,21 @@ describe("Toast", () => {
     expect(screen.queryByText("Removed")).toBeNull();
   });
 
+  it("counts again when the control that held the focus is gone", () => {
+    render(
+      <ToastProvider>
+        <Trigger label="Remove" options={{ text: "Removed", key: "remove", action: { label: "Undo", onClick: () => {} } }} />
+        <Trigger label="Done" options={{ text: "Put back", key: "remove" }} />
+      </ToastProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    act(() => screen.getByRole("button", { name: "Undo" }).focus());
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    act(() => vi.advanceTimersByTime(6000));
+    expect(screen.queryByText("Put back")).toBeNull();
+  });
+
   it("keeps an error until it is dismissed, and says so as an alert", () => {
     render(
       <ToastProvider>

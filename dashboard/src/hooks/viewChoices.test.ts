@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { fakeViewChoiceServer } from "../test/viewChoicesServer";
-import { listChange } from "./listChange";
 import { changeViewChoice, forgetViewChoices, setViewChoice, viewChoice, viewChoicesNow } from "./viewChoices";
 import { heldViewChoices, readViewChoices } from "./viewChoicesRead";
 
@@ -139,8 +138,11 @@ describe("a change that builds on what was saved", () => {
     expect(server.saved()).toEqual({ [HIDDEN]: [] });
   });
 
-  it("carries a list's own difference onto another list", () => {
-    expect(listChange(["a", "b"], ["b", "c"])(["a", "x"])).toEqual(["x", "c"]);
+  it("is said as not saved when the whole new value could not be", async () => {
+    const change = changeViewChoice(HIDDEN, add("offer"));
+    server.save.mockRejectedValue(new Error("offline"));
+    void setViewChoice(HIDDEN, []);
+    expect(await change).toBe(false);
   });
 });
 
@@ -218,5 +220,20 @@ describe("choices this browser still holds", () => {
     expect(server.save).not.toHaveBeenCalled();
     expect(viewChoicesNow()).toEqual({});
     expect(localStorage.length).toBe(0);
+  });
+
+  it("are what a change made before the read is made to, and stay in the browser until it is saved", async () => {
+    localStorage.setItem("roleband.pipeline-hidden-columns", JSON.stringify(["offer"]));
+    const hide = (saved: unknown) => [...((saved as string[] | undefined) ?? ["decided"]), "closed"];
+    server.save.mockRejectedValueOnce(new Error("offline"));
+    expect(await changeViewChoice("pipeline.board-hidden", hide)).toBe(false);
+    await settle();
+    expect(localStorage.getItem("roleband.pipeline-hidden-columns"), "not saved: the copy stays").not.toBeNull();
+
+    server = fakeViewChoiceServer();
+    expect(await changeViewChoice("pipeline.board-hidden", hide)).toBe(true);
+    await settle();
+    expect(server.saved()).toEqual({ "pipeline.board-hidden": ["offer", "closed"] });
+    expect(localStorage.getItem("roleband.pipeline-hidden-columns")).toBeNull();
   });
 });

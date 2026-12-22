@@ -6,8 +6,7 @@
 
 import { STAGE_LABEL } from "../../copy/vocabulary";
 import { applicationsColumnClosed, applicationsColumnDecided } from "../../copy/gen/applications";
-import { listChange } from "../../hooks/listChange";
-import { changeViewChoice, viewChoice } from "../../hooks/viewChoices";
+import { changeViewChoice, setViewChoice, viewChoice } from "../../hooks/viewChoices";
 import { COLUMNS, type ColumnId } from "./board";
 
 const CHOICE = "pipeline.board-hidden";
@@ -40,12 +39,14 @@ function hiddenIn(saved: unknown): ColumnId[] {
   return hidden.length === IDS.length ? [] : hidden;
 }
 
-/** Hides and shows what differs between the columns hidden on screen and
- *  `next`, on the columns saved as hidden. */
-export function writeHiddenColumns(next: readonly ColumnId[]): void {
-  const change = listChange(readHiddenColumns(), next);
+/** Hides a column or shows it again. The last one shown stays, counted among
+ *  the columns saved: those drawn may be the first ones, not yet the person's. */
+export function hideColumn(column: ColumnId, hide: boolean): void {
   void changeViewChoice(CHOICE, (saved) => {
-    const hidden = change(hiddenIn(saved));
-    return IDS.filter((id) => hidden.includes(id));
+    const was = hiddenIn(saved);
+    const next = IDS.filter((id) => (id === column ? hide : was.includes(id)));
+    return next.length === IDS.length ? was : next;
   });
 }
+
+export const showAllColumns = (): void => void setViewChoice(CHOICE, []);

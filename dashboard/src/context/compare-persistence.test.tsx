@@ -148,6 +148,23 @@ describe("what a write-behind cache gets wrong", () => {
     expect(vi.mocked(api.setCompareSelection).mock.calls).toEqual([["radar", [1, 2, 9]]]);
   });
 
+  it.each([
+    ["a clear", () => verbs.clearCompare(), ""],
+    ["a replacement", () => verbs.setCompare([9, 10]), "9,10"],
+    ["a pick taken back", async () => { verbs.toggleCompare(9); verbs.toggleCompare(10); verbs.toggleCompare(9); }, "1,10"],
+  ])("does %s to the stored selection its first read could not bring", async (_name, act_, expected) => {
+    vi.mocked(api.compareSelection).mockResolvedValue({ job_ids: [1] })
+      .mockRejectedValueOnce(new Error("offline")).mockRejectedValueOnce(new Error("offline"));
+    mount();
+    await waitFor(() => expect(screen.getByTestId("hydrated").textContent).toBe("true"));
+
+    await act(async () => { await act_(); });
+
+    await waitFor(() => expect(vi.mocked(api.setCompareSelection)).toHaveBeenCalled());
+    expect(ids()).toBe(expected);
+    expect(vi.mocked(api.setCompareSelection).mock.lastCall![1].join(",")).toBe(expected);
+  });
+
   it("writes nothing over a selection it still cannot read, and says it is unsaved", async () => {
     vi.mocked(api.compareSelection).mockRejectedValue(new Error("offline"));
     mount();

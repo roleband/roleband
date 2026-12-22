@@ -5,6 +5,7 @@ import { api, type CompanyPrices, type SystemStatus } from "../../api";
 import { statsFixture, statusFixture } from "../../test/fixtures";
 import { MissionStateProvider } from "../../context/MissionState";
 import { SyncStateProvider } from "../../context/SyncState";
+import { msg } from "../../test/msg";
 import { StockPricePanel } from "./StockPricePanel";
 
 /* An open profile shows what the prices job just stored: the end of its run
@@ -88,14 +89,13 @@ it("never names the old range's move by the range just picked", async () => {
   render(panel("acme"));
   await flush();
   const move = () => screen.getByTestId("stock-range-move").textContent;
-  const threeMonths = move();
-  expect(threeMonths).toContain("10.0%");
+  const threeMonths = msg("profiles-stock-price-panel-range-move", { move: "+10.0%", range: "m3" });
+  expect(move()).toBe(threeMonths);
   fireEvent.click(screen.getByRole("button", { name: "1Y" }));
   await flush();
   expect(move(), "still the 3 month move, named so").toBe(threeMonths);
   await act(async () => answer(priced("acme", "1y", [100, 150])));
-  expect(move()).toContain("50.0%");
-  expect(move()).not.toBe(threeMonths);
+  expect(move()).toBe(msg("profiles-stock-price-panel-range-move", { move: "+50.0%", range: "y1" }));
 });
 
 it("shows no move for a range that could not be read, and lets another be picked", async () => {

@@ -1,4 +1,3 @@
-import { listChange } from "../../hooks/listChange";
 import { useViewChoices } from "../../hooks/viewChoices";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
@@ -56,7 +55,7 @@ import {
   ALWAYS_SHOWN,
   DEFAULT_LAYOUT,
   FIRST_ORDER,
-  moveColumn,
+  placeColumn,
   placedBand,
   readListLayout,
   readSort,
@@ -397,10 +396,7 @@ export function ListView({ board, now }: {
 
   const dnd = useReorder<ListColumn>({
     axis: "x",
-    onPlace: (column, over, side) => {
-      const before = side === "before" ? over : shown[shown.indexOf(over) + 1] ?? null;
-      changeListLayout((was) => ({ ...was, order: moveColumn(was.order, column, before) }));
-    },
+    onPlace: (column, over, side) => changeListLayout((was) => ({ ...was, order: placeColumn(was, column, over, side) })),
   });
 
   const head = (column: ListColumn, index: number) => {
@@ -446,10 +442,10 @@ export function ListView({ board, now }: {
         columns={{
           all: layout.order.filter((column) => column !== ALWAYS_SHOWN).map((column) => ({ id: column, name: HEAD[column].name() })),
           hidden: layout.hidden,
-          onHidden: (hidden) => {
-            const change = listChange(layout.hidden, hidden);
-            changeListLayout((was) => ({ ...was, hidden: change(was.hidden) }));
-          },
+          onHide: (column, hide) => changeListLayout((was) => ({
+            ...was, hidden: hide ? [...was.hidden, column] : was.hidden.filter((one) => one !== column),
+          })),
+          onShowAll: () => changeListLayout((was) => ({ ...was, hidden: [] })),
           anchored: true,
           onReset: resetListLayout,
           asFirst,

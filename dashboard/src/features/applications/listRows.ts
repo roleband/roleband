@@ -79,6 +79,12 @@ export function moveColumn(order: readonly ListColumn[], column: ListColumn, bef
   return rest;
 }
 
+/** The order with `column` on `side` of `over`, past any hidden after it. */
+export function placeColumn(layout: ListLayout, column: ListColumn, over: ListColumn, side: "before" | "after"): ListColumn[] {
+  const shown = layout.order.filter((one) => !layout.hidden.includes(one));
+  return moveColumn(layout.order, column, side === "before" ? over : shown[shown.indexOf(over) + 1] ?? null);
+}
+
 /** The order with `column` one place along among the SHOWN columns: a hidden
  *  column between two shown ones is not a step the reader can see. */
 export function stepColumn(layout: ListLayout, column: ListColumn, by: -1 | 1): ListColumn[] {

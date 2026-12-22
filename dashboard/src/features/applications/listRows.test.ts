@@ -6,6 +6,7 @@ import { fakeViewChoiceServer } from "../../test/viewChoicesServer";
 import {
   DEFAULT_LAYOUT,
   moveColumn,
+  placeColumn,
   placedBand,
   changeListLayout,
   readListLayout,
@@ -14,6 +15,7 @@ import {
   stepColumn,
   writeSort,
   yearlyBase,
+  type ListColumn,
   type ListRow,
 } from "./listRows";
 
@@ -181,6 +183,13 @@ describe("the columns' layout kept with the person's settings", () => {
 });
 
 describe("moving a column", () => {
+  it("lands beside the column it was dropped on, in whichever order that is", () => {
+    const saved = { order: ["pay", "role", "location", "level", "posting"] as ListColumn[], hidden: ["location"] as ListColumn[] };
+    expect(placeColumn(saved, "posting", "role", "after")).toEqual(["pay", "role", "location", "posting", "level"]);
+    expect(placeColumn(saved, "posting", "role", "before")).toEqual(["pay", "posting", "role", "location", "level"]);
+    expect(placeColumn(saved, "pay", "posting", "after")).toEqual(["role", "location", "level", "posting", "pay"]);
+  });
+
   const order = ["role", "level", "pay", "location"] as const;
 
   it("puts it before the column it is dropped on, or last", () => {

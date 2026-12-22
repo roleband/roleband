@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { readViewChoices } from "../../hooks/viewChoicesRead";
 import { fakeViewChoiceServer } from "../../test/viewChoicesServer";
-import { readHiddenColumns, writeHiddenColumns } from "./columnView";
+import { hideColumn, readHiddenColumns, showAllColumns } from "./columnView";
 
 /* Hidden columns are one of the person's view choices, saved with their
  * settings: kept in board order, never all of them, and until chosen, or when
@@ -19,7 +19,8 @@ const settle = () => new Promise((done) => setTimeout(done, 0));
 
 describe("hidden columns", () => {
   it("come back in board order, saved with the person's settings", async () => {
-    writeHiddenColumns(["closed", "saved"]);
+    hideColumn("decided", false);
+    hideColumn("saved", true);
     expect(readHiddenColumns()).toEqual(["saved", "closed"]);
     await settle();
     expect(server.saved()).toEqual({ "pipeline.board-hidden": ["saved", "closed"] });
@@ -29,19 +30,22 @@ describe("hidden columns", () => {
     fakeViewChoiceServer({ "pipeline.board-hidden": ["decided", "networking", "nonsense"] });
     await readViewChoices();
     expect(readHiddenColumns()).toEqual(["decided"]);
-    writeHiddenColumns(["saved", "researching", "applied", "interviewing", "offer", "decided", "closed"]);
-    expect(readHiddenColumns()).toEqual([]);
+    for (const id of ["saved", "researching", "applied", "interviewing", "offer"] as const) hideColumn(id, true);
+    const six = ["saved", "researching", "applied", "interviewing", "offer", "decided"];
+    expect(readHiddenColumns()).toEqual(six);
+    hideColumn("closed", true);
+    expect(readHiddenColumns(), "the last one shown stays").toEqual(six);
   });
 
   it("start with Considering shown and Decided and Closed hidden, until the person chooses", () => {
     expect(readHiddenColumns()).toEqual(["decided", "closed"]);
-    writeHiddenColumns([]);
+    showAllColumns();
     expect(readHiddenColumns()).toEqual([]);
-    writeHiddenColumns(["decided"]);
+    hideColumn("decided", true);
     expect(readHiddenColumns()).toEqual(["decided"]);
     // Hiding Considering is still the person's to choose.
-    writeHiddenColumns(["saved"]);
-    expect(readHiddenColumns()).toEqual(["saved"]);
+    hideColumn("saved", true);
+    expect(readHiddenColumns()).toEqual(["saved", "decided"]);
   });
 
   it("are not saved over the person's own while those cannot be read", async () => {
@@ -49,10 +53,24 @@ describe("hidden columns", () => {
     server.read.mockRejectedValue(new Error("offline"));
     readHiddenColumns();
     await settle();
-    writeHiddenColumns(["saved", "decided", "closed"]);
+    hideColumn("saved", true);
     await settle();
     expect(readHiddenColumns(), "hidden on this page").toEqual(["saved", "decided", "closed"]);
     expect(server.saved()).toEqual({ "pipeline.board-hidden": ["offer"] });
+  });
+
+  it("are changed from what the person saved when that is read late", async () => {
+    const all = ["researching", "applied", "interviewing", "offer", "decided", "closed"];
+    server = fakeViewChoiceServer({ "pipeline.board-hidden": all });
+    hideColumn("saved", true);
+    await settle();
+    expect(readHiddenColumns(), "Considering is the last one shown there").toEqual(all);
+
+    server = fakeViewChoiceServer({ "pipeline.board-hidden": ["offer"] });
+    showAllColumns();
+    await settle();
+    expect(readHiddenColumns()).toEqual([]);
+    expect(server.saved()).toEqual({ "pipeline.board-hidden": [] });
   });
 
   it("hide the starting columns when what was saved is not a list of columns", async () => {

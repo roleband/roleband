@@ -192,7 +192,7 @@ describe("VelocityPanel", () => {
     await activate("zh-Hans");
     try {
       render(<VelocityPanel days={0} />);
-      expect(await screen.findByText("12 天")).toBeInTheDocument();
+      expect(await screen.findByText(msg("insights-funnel-days", { days: 12 }))).toBeInTheDocument();
       expect(document.body.textContent).not.toMatch(/\dd/);
     } finally {
       await activate("en");

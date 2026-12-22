@@ -613,7 +613,12 @@ def project_upcoming(
             at = rules.next_allowed(moved)
         ready = rules.next_ready_start(max(now, upcoming[-1].at if upcoming else now))
         ready_by = False
-        if ready is not None and ready <= at and not rules.ready_served(full, ready):
+        # A ready-by scan early in a scan day would start the evening before; on a
+        # day off nothing starts, so the day's first scan is the ordinary one.
+        if (
+            ready is not None and ready <= at and rules.scan_day(ready)
+            and not rules.ready_served(full, ready)
+        ):
             at, on_wake, ready_by = max(ready, now), False, True
         if at >= end:
             break
@@ -918,6 +923,18 @@ def plan_upcoming(
     )
 
 
+def _upcoming_payload(run: UpcomingRun) -> dict:
+    return {
+        "at": run.at,
+        "kind": run.kind,
+        "seconds": run.seconds,
+        "estimated": run.estimated,
+        "on_wake": run.on_wake,
+        "running": run.running,
+        "ready_by": run.ready_by,
+    }
+
+
 def plan_payload(
     context: PlanContext,
     *,
@@ -989,19 +1006,8 @@ def plan_payload(
             "outcome": last.outcome,
         },
         "last_full_at": last_full_at(context.runs, now),
-        "upcoming": [
-            {
-                "at": run.at,
-                "kind": run.kind,
-                "seconds": run.seconds,
-                "estimated": run.estimated,
-                "on_wake": run.on_wake,
-                "running": run.running,
-                "ready_by": run.ready_by,
-            }
-            for run in upcoming
-        ],
-        "next_at": after[0].at if after else None,
+        "upcoming": [_upcoming_payload(run) for run in upcoming],
+        "next_run": _upcoming_payload(after[0]) if after else None,
         "usual": {
             "timezone": usual.timezone,
             "observed_days": usual.observed_days,

@@ -84,6 +84,13 @@ const layoutIn = (stage: WorkspaceStage, stored: unknown): Layout => {
 
 const choiceName = (stage: WorkspaceStage) => `workspace.${stage}`;
 
+/** The layout with `section` hidden too, or as it was when that would hide the
+ *  last block shown. */
+export const withHidden = (was: Layout, section: WorkspaceSection): Layout =>
+  was.order.some((one) => one !== section && !was.hidden.includes(one))
+    ? { ...was, hidden: [...was.hidden, section] }
+    : was;
+
 /** Changes one stage's layout: shown at once, then saved. False when the
  *  save failed; the change still holds until the page is reloaded. */
 export function saveLayout(stage: WorkspaceStage, change: (was: Layout) => Layout): Promise<boolean> {

@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SyncSchedule } from "../../api";
 import { activate } from "../../copy/activate";
-import { list } from "../../copy/format";
+import { date, list, timestamp } from "../../copy/format";
 import { msg } from "../../test/msg";
 import { schedulePlanFixture } from "../../test/fixtures";
 import { api } from "../../api";
@@ -1181,15 +1181,20 @@ describe("ScheduleSection under the schedule plan", () => {
   });
 
   it("names the next scan when the day ahead holds none, and never leaves the list blank", async () => {
-    vi.mocked(api.schedule).mockResolvedValue(planned({ upcoming: [], next_at: "2026-07-20T09:00:00Z" }));
-    const { unmount } = render(<ScheduleSection />);
-    expect(await screen.findByText(/^No scans in the next 24 hours\. The next one is Mon, Jul 20, \d\d:\d\d\.$/)).toBeInTheDocument();
-    expect(screen.queryByRole("list", { name: "Next scans" })).toBeNull();
-    unmount();
-
-    vi.mocked(api.schedule).mockResolvedValue(planned({ upcoming: [], next_at: null }));
-    render(<ScheduleSection />);
-    expect(await screen.findByText("No scans in the next 24 hours.")).toBeInTheDocument();
+    const at = "2026-07-20T09:00:00Z";
+    const run = { at, kind: "quick" as const, seconds: 600, estimated: true, on_wake: false, running: false, ready_by: false };
+    const when = `${date(at, "weekday")}, ${timestamp(new Date(at), { hour: "2-digit", minute: "2-digit", hour12: false })}`;
+    for (const [next_run, sentence] of [
+      [run, msg("settings-schedule-section-no-scans-next", { state: "planned", when })],
+      [{ ...run, on_wake: true }, msg("settings-schedule-section-no-scans-next", { state: "wake", when })],
+      [null, msg("settings-schedule-section-no-scans")],
+    ] as const) {
+      vi.mocked(api.schedule).mockResolvedValue(planned({ upcoming: [], next_run }));
+      const { unmount } = render(<ScheduleSection />);
+      expect(await screen.findByText(sentence)).toBeInTheDocument();
+      expect(screen.queryByRole("list", { name: msg("settings-schedule-section-next-scans-2") })).toBeNull();
+      unmount();
+    }
   });
 
   it("keeps the last scan day switched on", async () => {

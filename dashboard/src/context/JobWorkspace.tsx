@@ -15,6 +15,9 @@ const COMPARE_CAP = 3;
 const sameOrder = (a: readonly number[], b: readonly number[]) =>
   a.length === b.length && a.every((id, i) => id === b[i]);
 
+/** What a gesture does to a selection, whichever selection it is made to. */
+type CompareChange = (ids: number[]) => number[];
+
 const SCOPES: readonly CompareScope[] = ["radar", "pipeline"];
 
 /** One value per list screen. */
@@ -153,9 +156,12 @@ export function JobWorkspaceProvider({ children }: { children: React.ReactNode }
   // stored set.
   const touchedRef = useRef<PerScope<boolean>>(perScope(() => false));
 
-  // Screens whose stored selection could not be read. A write replaces the
-  // whole set, so one from such a screen reads it first and adds to it.
+  // Screens whose stored selection could not be read, and what was done on a
+  // screen before its stored selection was known. A write replaces the whole
+  // set, so one from an unread screen reads it first and does the same to it.
   const unreadRef = useRef<PerScope<boolean>>(perScope(() => false));
+  const knownRef = useRef<PerScope<boolean>>(perScope(() => false));
+  const pendingRef = useRef<PerScope<CompareChange[]>>(perScope(() => []));
 
   const show = useCallback((at: CompareScope, ids: number[]) => {
     compareRef.current[at] = ids;
@@ -173,17 +179,16 @@ export function JobWorkspaceProvider({ children }: { children: React.ReactNode }
         let send = desiredRef.current[at];
         desiredRef.current[at] = null;
         try {
-          if (unreadRef.current[at]) {
+          if (unreadRef.current[at] && !knownRef.current[at]) {
             const { job_ids: kept } = await shellApi.compareSelection(at);
-            unreadRef.current[at] = false;
-            // What is on screen now holds every pick made meanwhile. Past the
-            // cap the newest picks stay, being the ones the person just made.
-            const picked = compareRef.current[at];
-            send = [...kept.filter((id) => !picked.includes(id)), ...picked].slice(-COMPARE_CAP);
+            knownRef.current[at] = true;
+            send = pendingRef.current[at].reduce((ids, change) => change(ids), kept);
             desiredRef.current[at] = null;
             show(at, send);
           }
           const stored = await shellApi.setCompareSelection(at, send);
+          knownRef.current[at] = true;
+          pendingRef.current[at] = [];
           markFailed(at, false);
           // The response is authoritative — it has dropped ids past the cap and
           // ids whose job is gone. Adopt it only when nothing newer is queued;
@@ -211,8 +216,10 @@ export function JobWorkspaceProvider({ children }: { children: React.ReactNode }
    *  persist behind it. The gesture is hover-speed and must not wait on a
    *  round trip. */
   const applyCompare = useCallback(
-    (next: number[]) => {
+    (change: CompareChange) => {
       const at = scopeRef.current;
+      const next = change(compareRef.current[at]);
+      if (!knownRef.current[at]) pendingRef.current[at].push(change);
       touchedRef.current[at] = true;
       show(at, next);
       desiredRef.current[at] = next;
@@ -229,6 +236,7 @@ export function JobWorkspaceProvider({ children }: { children: React.ReactNode }
         .compareSelection(at)
         .then((stored) => {
           if (!live || touchedRef.current[at]) return;
+          knownRef.current[at] = true;
           // Clamped: a selection stored under an older, larger cap must not
           // come back over it. The store clamps too — this is the client
           // refusing to render more columns than the screen has.
@@ -253,9 +261,10 @@ export function JobWorkspaceProvider({ children }: { children: React.ReactNode }
     (id: number) => {
       const current = compareRef.current[scopeRef.current];
       if (current.includes(id)) {
-        applyCompare(current.filter((existing) => existing !== id));
+        applyCompare((ids) => ids.filter((existing) => existing !== id));
       } else if (current.length < COMPARE_CAP) {
-        applyCompare([...current, id]);
+        // Past the cap the newest pick stays, being the one just made.
+        applyCompare((ids) => (ids.includes(id) ? ids : [...ids, id].slice(-COMPARE_CAP)));
       }
       // At the cap an unselected row changes nothing, so it writes nothing.
     },
@@ -263,19 +272,18 @@ export function JobWorkspaceProvider({ children }: { children: React.ReactNode }
   );
 
   const setCompare = useCallback(
-    (ids: number[]) => applyCompare(ids.slice(0, COMPARE_CAP)),
+    (ids: number[]) => applyCompare(() => ids.slice(0, COMPARE_CAP)),
     [applyCompare],
   );
 
-  const clearCompare = useCallback(() => applyCompare([]), [applyCompare]);
+  const clearCompare = useCallback(() => applyCompare(() => []), [applyCompare]);
 
   const dropCompare = useCallback(
     (ids: number[]) => {
       if (ids.length === 0) return;
       const gone = new Set(ids);
       const current = compareRef.current[scopeRef.current];
-      const next = current.filter((id) => !gone.has(id));
-      if (next.length !== current.length) applyCompare(next);
+      if (current.some((id) => gone.has(id))) applyCompare((ids) => ids.filter((id) => !gone.has(id)));
     },
     [applyCompare],
   );

@@ -529,7 +529,7 @@ export function schedulePlanFixture(overrides: Partial<SchedulePlan> = {}): Sche
     last_run: null,
     last_full_at: null,
     upcoming: [],
-    next_at: null,
+    next_run: null,
     usual: {
       timezone: "UTC",
       observed_days: 14,

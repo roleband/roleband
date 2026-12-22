@@ -1,5 +1,5 @@
 import { uiDismiss } from "../copy/gen/ui";
-import { ReactNode, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useInRouterContext, useScreenKey } from "../routing/screen";
 import { Button } from "./Button";
 import { ABOVE_COVER } from "./Overlay";
@@ -94,6 +94,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   /* id -> how long it stays once let go, and what is on it now. */
   const durations = useRef(new Map<string, number>());
   const holds = useRef(new Map<string, Set<Hold>>());
+  const nodes = useRef(new Map<string, HTMLElement>());
+  /* The ids on screen, oldest first: past MAX_LIVE the oldest leaves. */
+  const live = useRef<string[]>([]);
   /* id -> the screen it was raised on, and the screen the reader is on now.
      Refs, not state: nothing renders from either, and the toast that reads
      `screen` reads it from an event, long after the render that set it. */
@@ -102,21 +105,25 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const seq = useRef(0);
   const inRouter = useInRouterContext();
 
-  const dismiss = useCallback((id: string) => {
-    const timer = timers.current.get(id);
-    if (timer !== undefined) window.clearTimeout(timer);
+  /** Drops everything kept about a toast that is leaving. */
+  const forget = useCallback((id: string) => {
+    window.clearTimeout(timers.current.get(id));
     timers.current.delete(id);
     durations.current.delete(id);
     holds.current.delete(id);
     origin.current.delete(id);
-    setItems((current) => current.filter((item) => item.id !== id));
+    live.current = live.current.filter((one) => one !== id);
   }, []);
+
+  const dismiss = useCallback((id: string) => {
+    forget(id);
+    setItems((current) => current.filter((item) => item.id !== id));
+  }, [forget]);
 
   /** Starts the count for a toast that times out and that nothing is on. */
   const count = useCallback(
     (id: string) => {
-      const running = timers.current.get(id);
-      if (running !== undefined) window.clearTimeout(running);
+      window.clearTimeout(timers.current.get(id));
       timers.current.delete(id);
       const duration = durations.current.get(id);
       if (duration === undefined || holds.current.get(id)?.size) return;
@@ -125,13 +132,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     [dismiss],
   );
 
-  const hold = (id: string, by: Hold, on: boolean) => {
+  const hold = useCallback((id: string, by: Hold, on: boolean) => {
     const held = holds.current.get(id) ?? new Set<Hold>();
     if (on) held.add(by);
     else held.delete(by);
     holds.current.set(id, held);
     count(id);
-  };
+  }, [count]);
 
   const enterScreen = useCallback(
     (next: string) => {
@@ -146,6 +153,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     (options: ToastOptions) => {
       const id = options.key ?? `toast-${++seq.current}`;
       if (screen.current !== null) origin.current.set(id, screen.current);
+      live.current = [...live.current.filter((one) => one !== id), id];
+      live.current.slice(0, -MAX_LIVE).forEach(forget);
       setItems((current) => [...current.filter((item) => item.id !== id), { ...options, id }].slice(-MAX_LIVE));
       const duration =
         options.duration !== undefined
@@ -160,14 +169,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       count(id);
       return id;
     },
-    [count],
+    [count, forget],
   );
 
-  // A toast pushed out by newer ones leaves with no event to let go of it.
-  useEffect(() => {
-    const shown = new Set(items.map((item) => item.id));
-    for (const id of [...holds.current.keys()]) if (!shown.has(id)) holds.current.delete(id);
-  }, [items]);
+  // A focused control that is gone, replaced or moved in the page, leaves
+  // without a blur: its toast is let go here.
+  useLayoutEffect(() => {
+    for (const [id, held] of holds.current) {
+      if (held.has("focus") && !nodes.current.get(id)?.contains(document.activeElement)) hold(id, "focus", false);
+    }
+  }, [items, hold]);
 
   useEffect(() => {
     const live = timers.current;
@@ -197,6 +208,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           return (
             <div
               key={item.id}
+              ref={(node) => {
+                if (node) nodes.current.set(item.id, node);
+                else nodes.current.delete(item.id);
+              }}
               className={`ui-toast${error ? " ui-toast-error" : ""}`}
               role={error ? "alert" : "status"}
               onPointerEnter={() => hold(item.id, "pointer", true)}

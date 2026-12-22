@@ -549,11 +549,11 @@ async def test_a_day_with_nothing_planned_names_the_scan_after_it(api_client, no
 
     body = (await api_client.get("/api/schedule", params={"tz": "UTC"})).json()["plan"]
     assert body["upcoming"] == []
-    assert datetime.fromisoformat(body["next_at"]).date() == on.date()
+    assert datetime.fromisoformat(body["next_run"]["at"]).date() == on.date()
 
     await api_client.put("/api/schedule/plan", json={"days": list(range(7))}, params={"tz": "UTC"})
     body = (await api_client.get("/api/schedule", params={"tz": "UTC"})).json()["plan"]
-    assert body["upcoming"] and body["next_at"] is None
+    assert body["upcoming"] and body["next_run"] is None
 
 
 @pytest.mark.asyncio
@@ -623,6 +623,16 @@ def test_a_day_off_runs_nothing_and_the_next_scan_day_starts_with_a_full_read():
     first = upcoming[0]
     assert first.at.astimezone(STOCKHOLM).strftime("%a %H:%M") == "Thu 09:00"
     assert first.kind == FULL
+
+
+def test_a_ready_by_scan_is_never_drawn_on_the_day_off_before_it():
+    # Done by 00:30 on Mondays only: the 40 minute read would start on Sunday.
+    rules = plan.rules_for(repeat=REPEAT, full_after=FULL_AFTER, zone=STOCKHOLM, days=[0],
+                           ready_by_minute=30, full_seconds=40 * 60)
+    upcoming = project_upcoming([run(FULL, 3)], now=NOW, rules=rules, turned_on=None,
+                                usual=OFFICE, on_now=True, horizon=plan.NEXT_RUN_HORIZON)
+    assert upcoming
+    assert {one.at.astimezone(STOCKHOLM).strftime("%a") for one in upcoming} == {"Mon"}
 
 
 def test_ready_by_starts_the_daily_full_read_so_it_is_done_in_time():

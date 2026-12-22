@@ -15,7 +15,7 @@ import {
 import { ApplicationTile } from "./ApplicationTile";
 import { useBoardTravel } from "./boardTravel";
 import { COLUMNS, byStage, type ColumnDef, type ColumnId } from "./board";
-import { columnName, readHiddenColumns, writeHiddenColumns } from "./columnView";
+import { columnName, hideColumn, readHiddenColumns, showAllColumns } from "./columnView";
 import { VIEW_FILTERS, isFiltering, matches, quickCounts } from "./filters";
 import { beside, useFocusAfter } from "./focusAfter";
 import { NoMatches, PipelineEmpty } from "./PipelineEmpty";
@@ -162,7 +162,7 @@ export function BoardView({ board, now }: {
     const here = scroller.current?.querySelector(`[data-drop-column="${column}"]`);
     const fallback = beside(here, sections, ".app-column-menu");
     focusAfter(() => fallback ?? document.querySelector<HTMLElement>(".app-pipeline-toolbar .app-columns-button"));
-    writeHiddenColumns([...hidden, column]);
+    hideColumn(column, true);
   };
 
   const { ask, dialog } = useStageAsk(moveKeepingFocus);
@@ -188,7 +188,8 @@ export function BoardView({ board, now }: {
         columns={{
           all: COLUMNS.map((column) => ({ id: column.id, name: columnName(column.id), count: columnTotal(column) })),
           hidden,
-          onHidden: writeHiddenColumns,
+          onHide: hideColumn,
+          onShowAll: showAllColumns,
         }}
       />
       <AsyncBoundary
