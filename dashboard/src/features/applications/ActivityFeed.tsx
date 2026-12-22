@@ -45,6 +45,7 @@ import {
   type JumpKind,
 } from "./activity";
 import { columnAround, useRowMotion } from "./rowMotion";
+import { useUnsavedWords } from "./unsavedWords";
 
 /** How long a jump's entry wears its ring; `app-feed-landed` fades over the same span. */
 const LANDED_MS = 2400;
@@ -115,6 +116,8 @@ function RunChanges({ events, open, onFound, now }: {
 }
 
 export interface ActivityFeedProps {
+  /** The role: a comment typed and not posted waits under it. */
+  jobId: number;
   items: readonly ActivityItem[];
   /** Set when the feed could not be read: said in place of the feed, never
    *  as an empty one, with `onRetry` to read it again. */
@@ -137,11 +140,9 @@ export interface ActivityFeedProps {
  *  divider that stays at the top while its entries pass, and opens a menu
  *  that jumps to another month or to a moment of the application. Nothing is
  *  held back, so the browser's own find reaches every entry. */
-export function ActivityFeed({ items, failed, onRetry, detail, now, onAdd, onEdit, onDelete }: ActivityFeedProps) {
-  const [draft, setDraft] = useState("");
-  const [sending, setSending] = useState(false);
-  // Read by the handler, not the render: two quick Enters see one post.
-  const posting = useRef(false);
+export function ActivityFeed({ jobId, items, failed, onRetry, detail, now, onAdd, onEdit, onDelete }: ActivityFeedProps) {
+  const comment = useUnsavedWords<string>(`comment:${jobId}`);
+  const draft = comment.words ?? "";
   // The ids of the changes in every run the reader opened.
   const [opened, setOpened] = useState<ReadonlySet<number>>(new Set());
   const months = feedMonths(items);
@@ -197,17 +198,9 @@ export function ActivityFeed({ items, failed, onRetry, detail, now, onAdd, onEdi
     };
   }, [landing]);
 
-  const submit = async (event: FormEvent) => {
+  const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!draft.trim() || posting.current) return;
-    posting.current = true;
-    setSending(true);
-    try {
-      if (await onAdd(draft)) setDraft("");
-    } finally {
-      posting.current = false;
-      setSending(false);
-    }
+    if (draft.trim()) void comment.send(onAdd);
   };
   const toggleRun = (events: readonly ActivityEvent[], open: boolean) => setOpened((was) => {
     const next = new Set(was);
@@ -220,7 +213,7 @@ export function ActivityFeed({ items, failed, onRetry, detail, now, onAdd, onEdi
 
   const entries = (month: (typeof months)[number]) => month.entries.map((entry) => {
     if (entry.kind === "comment") {
-      return <CommentItem key={`comment-${entry.comment.id}`} comment={entry.comment} now={now} onEdit={onEdit} onDelete={onDelete} />;
+      return <CommentItem key={`comment-${entry.comment.id}`} jobId={jobId} comment={entry.comment} now={now} onEdit={onEdit} onDelete={onDelete} />;
     }
     if (entry.events.length === 1) return <EventLine key={`event-${entry.events[0].id}`} event={entry.events[0]} now={now} />;
     const open = runOpened(entry.events, opened);
@@ -265,10 +258,10 @@ export function ActivityFeed({ items, failed, onRetry, detail, now, onAdd, onEdi
           rows={1}
           maxLength={20_000}
           value={draft}
-          onChange={setDraft}
+          onChange={(text) => comment.type(text || null)}
         />
         {draft.trim() && (
-          <Button variant="primary" size="sm" type="submit" disabled={sending}>
+          <Button variant="primary" size="sm" type="submit" disabled={comment.saving}>
             {applicationsCommentSubmit()}
           </Button>
         )}
@@ -339,29 +332,29 @@ export function ActivityFeed({ items, failed, onRetry, detail, now, onAdd, onEdi
   );
 }
 
-function CommentItem({ comment, now, onEdit, onDelete }: {
+function CommentItem({ jobId, comment, now, onEdit, onDelete }: {
+  jobId: number;
   comment: ActivityComment;
   now: Date;
   onEdit: (id: number, body: string) => Promise<boolean>;
   onDelete: (id: number) => Promise<boolean>;
 }) {
-  const [editing, setEditing] = useState<string | null>(null);
+  const edit = useUnsavedWords<string>(`comment:${jobId}:${comment.id}`);
+  const [open, setOpen] = useState(false);
+  // Words typed and not saved yet hold the edit open as the feed comes back
+  // to the page. It takes the keyboard only when the person opens it.
+  const editing = edit.words ?? (open ? comment.body : null);
   const [confirming, setConfirming] = useState(false);
-  const field = useFocusWhen<HTMLTextAreaElement>(editing != null);
+  const field = useFocusWhen<HTMLTextAreaElement>(open);
   const editButton = useRef<HTMLButtonElement>(null);
   const focusAfter = useFocusAfter();
-  const saving = useRef(false);
-  // Moves on each time the edit opens or closes: a save that lands after the
-  // edit was left and opened again closes nothing.
-  const session = useRef(0);
-  const open = () => {
-    session.current += 1;
-    setEditing(comment.body);
+  const shut = () => {
+    focusAfter(() => editButton.current);
+    setOpen(false);
   };
   const close = () => {
-    session.current += 1;
-    focusAfter(() => editButton.current);
-    setEditing(null);
+    shut();
+    edit.type(null);
   };
   // While an edit or its delete question is open, Escape leaves just that,
   // and the posting under it stays.
@@ -370,16 +363,11 @@ function CommentItem({ comment, now, onEdit, onDelete }: {
   // An agent's comment is the agent's record: the person reads it, and does not rewrite it.
   const own = comment.actor === "user";
 
-  const save = async (event: FormEvent) => {
+  const save = (event: FormEvent) => {
     event.preventDefault();
-    if (editing == null || !editing.trim() || saving.current) return;
-    saving.current = true;
-    const mine = session.current;
-    try {
-      if ((await onEdit(comment.id, editing)) && session.current === mine) close();
-    } finally {
-      saving.current = false;
-    }
+    if (!editing?.trim()) return;
+    edit.type(editing);
+    void edit.send((body) => onEdit(comment.id, body), shut);
   };
 
   return (
@@ -393,7 +381,7 @@ function CommentItem({ comment, now, onEdit, onDelete }: {
         <span className="app-tile-spacer" />
         {own && editing == null && (
           <>
-            <Button ref={editButton} variant="icon" size="sm" className="app-row-tool" aria-label={applicationsCommentEdit()} onClick={open}>
+            <Button ref={editButton} variant="icon" size="sm" className="app-row-tool" aria-label={applicationsCommentEdit()} onClick={() => setOpen(true)}>
               <Icon name="edit" size={14} />
             </Button>
             <Button variant="icon" size="sm" className="app-row-tool" aria-label={applicationsCommentDeleteLabel()} onClick={() => setConfirming(true)}>
@@ -410,7 +398,7 @@ function CommentItem({ comment, now, onEdit, onDelete }: {
             rows={3}
             maxLength={20_000}
             value={editing}
-            onChange={setEditing}
+            onChange={edit.type}
           />
           <div className="app-next-actions">
             <Button variant="ghost" size="sm" onClick={close}>{applicationsInterviewCancel()}</Button>

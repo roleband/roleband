@@ -978,6 +978,183 @@ describe("an edit that is open", () => {
   });
 });
 
+/* The Workspace leaves the page whenever the person looks at the Posting tab,
+ * opens another role or goes back, and a slow or failed save can outlast it. */
+describe("words typed and not saved yet", () => {
+  const mine = (id: number, body: string): ActivityItem => ({
+    kind: "comment", id, created_at: "2026-11-04T10:00:00Z", actor: "user", source: "app", body, edited_at: null,
+  });
+  const composer = () => within(activity()).getAllByRole("textbox", { name: msg("applications-comment-label") })[0];
+  const commentEdit = () => within(activity()).queryAllByRole("textbox", { name: msg("applications-comment-label") })[1];
+  const openCommentEdit = () => userEvent.click(within(activity()).getByRole("button", { name: msg("applications-comment-edit") }));
+  const addLine = () => screen.getByRole("textbox", { name: msg("applications-ws-next-add") });
+  const stepEdit = (step: string) => screen.queryByRole("textbox", { name: msg("applications-ws-next-edit", { step }) });
+  const openStepEdit = (step: string) =>
+    userEvent.click(screen.getByRole("button", { name: msg("applications-ws-next-edit", { step }) }));
+  const held = () => {
+    let land!: (saved: boolean) => void;
+    const save = vi.fn(() => new Promise<boolean>((resolve) => { land = resolve; }));
+    return { save, land: (saved: boolean) => act(async () => land(saved)) };
+  };
+
+  it("keeps a comment and a next step while the Workspace is away, for their own role alone", async () => {
+    const first = renderWorkspace();
+    await userEvent.type(composer(), "The recruiter said the team is remote");
+    await userEvent.type(addLine(), "Ask about the on-call rota");
+    first.unmount();
+
+    const other = renderWorkspace({ job_id: 202 });
+    expect(composer()).toHaveValue("");
+    expect(addLine()).toHaveValue("");
+    other.unmount();
+
+    renderWorkspace();
+    expect(composer()).toHaveValue("The recruiter said the team is remote");
+    expect(addLine()).toHaveValue("Ask about the on-call rota");
+    expect(handlers.onAddComment).not.toHaveBeenCalled();
+    await userEvent.type(composer(), "{Enter}");
+    expect(handlers.onAddComment).toHaveBeenCalledExactlyOnceWith("The recruiter said the team is remote");
+  });
+
+  it("keeps a next step's day with its words", async () => {
+    const first = renderWorkspace();
+    await userEvent.type(addLine(), "Send the deck");
+    await userEvent.click(screen.getByText(msg("applications-ws-next-due"), { selector: "label" }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: msg("applications-ws-next-due") }))
+      .getByRole("button", { name: formatDate(new Date(2026, 10, 25), "weekday") }));
+    first.unmount();
+
+    renderWorkspace();
+    await userEvent.type(addLine(), "{Enter}");
+    expect(handlers.onAddStep).toHaveBeenCalledExactlyOnceWith("Send the deck", dueFromDay("2026-11-25"));
+  });
+
+  it("holds an edit open where it was left, without taking the keyboard, and Cancel leaves nothing behind", async () => {
+    items = [mine(8, "Sent the portfolio."), ...items];
+    const card = { steps: [stepFixture({ id: 11, text: "Send the portfolio", due: null })] };
+    const first = renderWorkspace(card);
+    await openCommentEdit();
+    await userEvent.type(commentEdit(), " They liked it.");
+    await openStepEdit("Send the portfolio");
+    await userEvent.type(stepEdit("Send the portfolio")!, " today");
+    first.unmount();
+
+    const second = renderWorkspace(card);
+    expect(commentEdit()).toHaveValue("Sent the portfolio. They liked it.");
+    expect(stepEdit("Send the portfolio")).toHaveValue("Send the portfolio today");
+    expect(document.body, "coming back moves no focus").toHaveFocus();
+    for (const cancel of screen.getAllByRole("button", { name: msg("applications-interview-cancel") })) await userEvent.click(cancel);
+    second.unmount();
+
+    renderWorkspace(card);
+    expect(commentEdit()).toBeUndefined();
+    expect(stepEdit("Send the portfolio")).toBeNull();
+    expect(within(activity()).getByText("Sent the portfolio.")).toBeInTheDocument();
+  });
+
+  it("opens nothing on return for an edit left with nothing typed, so it never holds words changed since", async () => {
+    items = [mine(8, "Sent the portfolio."), ...items];
+    const first = renderWorkspace({ steps: [stepFixture({ id: 11, text: "Send the portfolio", due: null })] });
+    await openCommentEdit();
+    await openStepEdit("Send the portfolio");
+    first.unmount();
+
+    renderWorkspace({ steps: [stepFixture({ id: 11, text: "Send the portfolio and the deck", due: null })] });
+    expect(commentEdit()).toBeUndefined();
+    expect(stepEdit("Send the portfolio and the deck")).toBeNull();
+    expect(screen.getByText("Send the portfolio and the deck")).toBeInTheDocument();
+  });
+
+  it("saves an edit with nothing typed in it, and closes it", async () => {
+    renderWorkspace({ steps: [stepFixture({ id: 11, text: "Send the portfolio", due: null })] });
+    await openStepEdit("Send the portfolio");
+    await userEvent.type(stepEdit("Send the portfolio")!, "{Enter}");
+    await waitFor(() => expect(stepEdit("Send the portfolio")).toBeNull());
+    expect(handlers.onEditStep).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps what was typed into a step's edit when another step's edit is opened", async () => {
+    renderWorkspace({ steps: [
+      stepFixture({ id: 11, text: "Send the portfolio", due: null }),
+      stepFixture({ id: 12, text: "Ask Sam about the team", due: null }),
+      stepFixture({ id: 13, text: "Book the travel", due: null }),
+    ] });
+    await openStepEdit("Send the portfolio");
+    await userEvent.type(stepEdit("Send the portfolio")!, " today");
+
+    await openStepEdit("Ask Sam about the team");
+    expect(stepEdit("Send the portfolio")).toHaveValue("Send the portfolio today");
+
+    // The control: an edit with nothing typed in it still makes way.
+    await openStepEdit("Book the travel");
+    expect(stepEdit("Ask Sam about the team")).toBeNull();
+    expect(stepEdit("Book the travel")).toHaveFocus();
+  });
+
+  it("keeps what was typed into a comment, new or edited, while its save was out", async () => {
+    items = [mine(8, "Sent the portfolio."), ...items];
+    const adding = held();
+    const editing = held();
+    handlers.onAddComment = adding.save;
+    handlers.onEditComment = editing.save;
+    renderWorkspace();
+    await openCommentEdit();
+    await userEvent.type(commentEdit(), " They liked it.{Enter}");
+    await userEvent.type(commentEdit(), " A lot.");
+    await userEvent.type(composer(), "Called Sam{Enter}");
+    await userEvent.type(composer(), " about pay");
+
+    await editing.land(true);
+    expect(commentEdit()).toHaveValue("Sent the portfolio. They liked it. A lot.");
+    await adding.land(true);
+    expect(composer()).toHaveValue("Called Sam about pay");
+  });
+
+  it("posts a comment once when the person leaves while it saves, and is empty once it has landed", async () => {
+    const adding = held();
+    handlers.onAddComment = adding.save;
+    const first = renderWorkspace();
+    await userEvent.type(composer(), "Called Sam{Enter}");
+    first.unmount();
+
+    renderWorkspace();
+    await userEvent.type(composer(), "{Enter}");
+    expect(adding.save, "the comment on its way is not sent again").toHaveBeenCalledTimes(1);
+
+    await adding.land(true);
+    expect(composer()).toHaveValue("");
+  });
+
+  it("closes an edit whose save lands after the person left and came back", async () => {
+    const editing = held();
+    handlers.onEditStep = editing.save;
+    const card = { steps: [stepFixture({ id: 11, text: "Send the portfolio", due: null })] };
+    const first = renderWorkspace(card);
+    await openStepEdit("Send the portfolio");
+    await userEvent.type(stepEdit("Send the portfolio")!, " today{Enter}");
+    first.unmount();
+
+    renderWorkspace(card);
+    expect(stepEdit("Send the portfolio")).toHaveValue("Send the portfolio today");
+    await editing.land(true);
+    expect(stepEdit("Send the portfolio")).toBeNull();
+  });
+
+  it("has a comment to try again when its save fails after the person left", async () => {
+    const adding = held();
+    handlers.onAddComment = adding.save;
+    const first = renderWorkspace();
+    await userEvent.type(composer(), "Called Sam{Enter}");
+    first.unmount();
+    await adding.land(false);
+
+    renderWorkspace();
+    expect(composer()).toHaveValue("Called Sam");
+    await userEvent.type(composer(), "{Enter}");
+    expect(adding.save).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("the interviews block", () => {
   const interview = (id: number, label: string, at: Date, all_day: boolean) => ({
     id, position: id, label, scheduled_at: at.toISOString(), all_day, format: null, link: null, notes: null, outcome: null,

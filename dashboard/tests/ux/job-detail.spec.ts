@@ -1978,6 +1978,41 @@ test("a press on the loading notes is let go when the person goes on to write el
   await expect(comment).toHaveValue("Called back");
 });
 
+/* The Workspace leaves the page with its tab: what was typed in it is the only
+   copy until it is saved. */
+test("words typed in the Workspace and not saved are there after a look at the posting, and save from there", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones are not supported");
+  const posted: unknown[] = [];
+  await mockApi(page, "POST", "/api/jobs/303/pursuit/comments", (route, request) => {
+    posted.push(request.postDataJSON());
+    return route.fulfill({ status: 503, json: { detail: "busy" } });
+  });
+  const { panel } = await openWorkspace(page, { card: { steps: [stepFixture({ id: 41, text: "Send the portfolio", due: null })] } });
+  const comment = panel.getByRole("textbox", { name: msg("applications-comment-label") });
+  const step = panel.getByRole("textbox", { name: msg("applications-ws-next-add") });
+  const edit = panel.getByRole("textbox", { name: msg("applications-ws-next-edit", { step: "Send the portfolio" }) });
+  await comment.fill("The recruiter said the team is remote");
+  await step.fill("Ask about the on-call rota");
+  await panel.getByRole("button", { name: msg("applications-ws-next-edit", { step: "Send the portfolio" }) }).click();
+  await expect(edit).toBeFocused();
+  await edit.fill("Send the portfolio today");
+
+  await panel.getByRole("tab", { name: msg("role-job-detail-tab-posting") }).click();
+  await expect(panel.locator(".app-ws")).toHaveCount(0);
+  const back = panel.getByRole("tab", { name: msg("role-job-detail-tab-workspace") });
+  await back.click();
+
+  await expect(comment).toHaveValue("The recruiter said the team is remote");
+  await expect(step).toHaveValue("Ask about the on-call rota");
+  await expect(edit).toHaveValue("Send the portfolio today");
+  await expect(back, "the keyboard stays on the tab that was pressed").toBeFocused();
+
+  await comment.press("Enter");
+  await expect.poll(() => posted).toEqual([{ body: "The recruiter said the team is remote" }]);
+  await expect(page.getByText(msg("applications-comment-failed"))).toBeVisible();
+  await expect(comment, "a comment that did not save stays").toHaveValue("The recruiter said the team is remote");
+});
+
 /* The bar is placed over the selection's start. In a drag upward that is
    where the pointer is, so a bar shown while the button is still down comes
    up under the pointer, and the selection stops on it. */

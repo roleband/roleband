@@ -234,6 +234,69 @@ describe("a card's captures", () => {
     expect(within(composer).getByLabelText(msg("applications-capture-comment"))).toBeEnabled();
   });
 
+  it("has the words of a step that failed after the next composer opened, to try again", async () => {
+    const user = userEvent.setup();
+    let fail: () => void = () => {};
+    vi.mocked(api.addStep).mockReturnValueOnce(new Promise((_, reject) => { fail = () => reject(new Error("offline")); }));
+    board();
+    await user.click(menuOf("Product Lead"));
+    await user.keyboard("n");
+    await user.type(screen.getByLabelText(msg("applications-capture-step")), "Send the deck");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    await user.click(menuOf("Product Lead"));
+    await user.keyboard("c");
+    fail();
+    await waitFor(() => expect(document.body).toHaveTextContent(msg("applications-capture-failed-on", { title: "Product Lead" })));
+    await user.keyboard("{Escape}");
+
+    await user.click(menuOf("Product Lead"));
+    await user.keyboard("n");
+    expect(screen.getByLabelText(msg("applications-capture-step"))).toHaveValue("Send the deck");
+  });
+
+  it("keeps the words when the board leaves under the composer, and Escape drops them", async () => {
+    const user = userEvent.setup();
+    const first = board();
+    await user.click(menuOf("Product Lead"));
+    await user.keyboard("c");
+    await user.type(screen.getByLabelText(msg("applications-capture-comment")), "Four rounds");
+    first.unmount();
+
+    board();
+    await user.click(menuOf("Staff PM, Payments"));
+    await user.keyboard("c");
+    expect(screen.getByLabelText(msg("applications-capture-comment")), "another role's composer").toHaveValue("");
+    await user.keyboard("{Escape}");
+    await user.click(menuOf("Product Lead"));
+    await user.keyboard("c");
+    expect(screen.getByLabelText(msg("applications-capture-comment"))).toHaveValue("Four rounds");
+
+    await user.keyboard("{Escape}");
+    await user.click(menuOf("Product Lead"));
+    await user.keyboard("c");
+    expect(screen.getByLabelText(msg("applications-capture-comment"))).toHaveValue("");
+  });
+
+  it("says a comment did not save when its board left before the save failed", async () => {
+    const user = userEvent.setup();
+    let fail: () => void = () => {};
+    vi.mocked(api.addComment).mockReturnValueOnce(new Promise((_, reject) => { fail = () => reject(new Error("offline")); }));
+    const page = (shown: boolean) => (
+      <MemoryRouter>
+        <ToastProvider>{shown && <ApplicationTile card={figma} now={now} onMove={vi.fn()} onRemove={vi.fn()} />}</ToastProvider>
+      </MemoryRouter>
+    );
+    const view = render(page(true));
+    await user.click(menuOf("Product Lead"));
+    await user.keyboard("c");
+    await user.type(screen.getByLabelText(msg("applications-capture-comment")), "Four rounds");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    view.rerender(page(false));
+    fail();
+
+    await waitFor(() => expect(document.body).toHaveTextContent(msg("applications-capture-failed-on", { title: "Product Lead" })));
+  });
+
   it("names the role it writes on, its own card's and no other", async () => {
     const user = userEvent.setup();
     board();

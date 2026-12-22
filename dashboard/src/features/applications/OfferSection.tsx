@@ -2,7 +2,9 @@ import { Fragment, useCallback, useEffect, useId, useRef, useState, type ReactNo
 import { api, type ApplicationCard, type KeptOffer, type OfferWrite } from "../../api";
 import { errorText } from "../../api/errorText";
 import { calendarDay, date as formatDate } from "../../copy/format";
-import { Button, ResourceLoadState, Select } from "../../ui";
+import { applicationsCaptureFailedOn } from "../../copy/gen/applications";
+import { useWriteQueue } from "../../hooks/useWriteQueue";
+import { Button, Msg, ResourceLoadState, Select, useToast } from "../../ui";
 import { Content } from "../../ui/Content";
 import {
   offersBase,
@@ -57,6 +59,7 @@ import {
   statedFigure,
   statedWhy,
 } from "./offerView";
+import { useUnsavedWords } from "./unsavedWords";
 
 type Measure = NonNullable<KeptOffer["comparison"]["stated"]["measure"]>;
 
@@ -204,7 +207,9 @@ export function OfferSection({ card, now }: { card: ApplicationCard; now: Date }
   const [loadFailed, setLoadFailed] = useState(false);
   const [editing, setEditing] = useState(false);
   const [beside, setBeside] = useState("");
-  const [notes, setNotes] = useState<string | null>(null);
+  const { type: typeNotes, send: sendNotes, words: notes } = useUnsavedWords<string>(`offer-notes:${card.job_id}`);
+  const { keyed } = useWriteQueue("offer-notes");
+  const { toast } = useToast();
   const [said, setSaid] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
   const notesId = useId();
@@ -219,9 +224,12 @@ export function OfferSection({ card, now }: { card: ApplicationCard; now: Date }
       setLoadFailed(true);
     }
   }, []);
+  // Notes typed on the last visit can still be saving: the offer is read once
+  // they are, with the notes and the revision that save left.
+  const queue = String(card.job_id);
   useEffect(() => {
-    void load();
-  }, [load]);
+    void keyed(queue, load);
+  }, [keyed, queue, load]);
 
   const mine = offers?.find((o) => o.role?.job_id === card.job_id) ?? null;
   const stock = offers?.find((o) => o.role == null) ?? null;
@@ -248,42 +256,48 @@ export function OfferSection({ card, now }: { card: ApplicationCard; now: Date }
     }
   };
 
-  // The offer and the notes as they stand now. A save reads them here, not
-  // from the render that started it: one that waits on the save before it,
-  // or runs as the section leaves, sends the revision that save returned.
-  const latest = useRef({ mine, notes });
-  latest.current = { mine, notes };
-  const writeNotes = async () => {
-    const { mine: offer, notes: typed } = latest.current;
-    if (!offer || typed == null || typed === (offer.notes ?? "")) return;
+  // The offer as it stands now. A save reads it here, not from the render that
+  // started it: one that waits on the save before it, or runs as the section
+  // leaves, sends the revision that save returned.
+  const latest = useRef(mine);
+  latest.current = mine;
+  const gone = useRef(false);
+  const writeNotes = async (typed: string): Promise<boolean> => {
+    const offer = latest.current;
+    if (!offer) return false;
+    if (typed === (offer.notes ?? "")) return true;
     try {
       const { offer: saved } = await api.updateOffer(card.job_id, { revision: offer.revision, notes: typed || null });
-      const now = latest.current.notes;
-      latest.current = { mine: saved, notes: now === typed ? null : now };
+      latest.current = saved;
       replace(saved);
-      // Text typed while this save was under way stays, for the next one.
-      setNotes((current) => (current === typed ? null : current));
       setSaid(null);
+      return true;
     } catch (error) {
-      await failedWith(error, offersNotesFailed());
+      // The block that would say so has left: the role is named instead, and
+      // the notes wait for the next visit.
+      if (gone.current) toast({ key: "offer-notes", tone: "error", text: <Msg of={applicationsCaptureFailedOn} elems={{ title: <Content text={card.title} /> }} /> });
+      else await failedWith(error, offersNotesFailed());
+      return false;
     }
   };
   // Leaving the notes for Edit starts their save on blur; the form opens on
   // the offer that save returns, or it would send the notes it read before.
-  // Saves run one after another.
-  const notesSave = useRef<Promise<void>>(Promise.resolve());
-  const saveNotes = () => {
-    notesSave.current = notesSave.current.then(writeNotes);
-    return notesSave.current;
-  };
+  // Saves run one after another, across visits too.
+  const saveNotes = () => keyed(queue, () => sendNotes(writeNotes));
   // The page can close with the notes box still focused (another role
   // opened, the cover closed), and a box that goes away is not blurred:
   // notes typed and not yet saved are saved as the section leaves.
   const leaving = useRef(saveNotes);
   leaving.current = saveNotes;
-  useEffect(() => () => void leaving.current(), []);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      void leaving.current();
+    };
+  }, []);
   const edit = async () => {
-    await notesSave.current;
+    await keyed(queue, async () => {});
     setEditing(true);
   };
 
@@ -295,7 +309,7 @@ export function OfferSection({ card, now }: { card: ApplicationCard; now: Date }
       // Gone from the list now: a reload that fails must not bring it back.
       setOffers((was) => (was ?? []).filter((o) => o.id !== mine.id));
       setBeside("");
-      setNotes(null);
+      typeNotes(null);
       setSaid(null);
       await load();
     } catch (error) {
@@ -372,7 +386,7 @@ export function OfferSection({ card, now }: { card: ApplicationCard; now: Date }
               maxLength={20_000}
               placeholder={offersNotesHint()}
               value={shownNotes}
-              onChange={(event) => setNotes(event.target.value)}
+              onChange={(event) => typeNotes(event.target.value)}
               onBlur={() => void saveNotes()}
             />
           </div>
