@@ -1244,7 +1244,8 @@ demand, pay metrics, prices, tuning. Order matters (the fingerprint gates
 embeddings and pay extraction). Each entry says whether it runs on capped or
 discovery scans and whether its failure is fatal. A long run also runs the
 discovery passes between companies, every `scan_refresh_minutes`, over the rows
-written since the last refresh (`run_refresh_passes`). The whole-corpus passes
+written since the last refresh (`run_refresh_passes`), on a session of their own:
+one that fails costs neither the scan nor the rows its writer holds. The whole-corpus passes
 wait for the end of the run, where every pass runs over all the run's rows. One entry, `prices`, is
 `scheduled`: a pipeline run skips it, and the supervisor's `prices` job runs it
 through `run_scheduled_pass`, which records it as a pipeline run would. It is

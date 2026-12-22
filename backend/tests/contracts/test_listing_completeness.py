@@ -13,10 +13,14 @@ pin the rule itself, and that every counted listing goes through it.
 from __future__ import annotations
 
 import inspect
+import re
+from pathlib import Path
 
 import pytest
 
+import tracker.connectors
 from tracker.connectors import ADAPTER_REGISTRY, build_adapter
+from tracker.schema import dedupe_key_for
 
 ADAPTER_NAMES = sorted(ADAPTER_REGISTRY)
 
@@ -42,6 +46,34 @@ def _reads_a_declared_total(name: str) -> bool:
     """The adapter hands a count to the paging loop, so a count is what it
     believes sizes its board."""
     return "declared_total" in inspect.getsource(ADAPTER_REGISTRY[name])
+
+
+# --------------------------------------------------------------------------- #
+# A row that names its requisition is present, under the key closure reads
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize("name", ADAPTER_NAMES)
+def test_an_unusable_row_is_recorded_under_the_key_closure_compares(name):
+    adapter = _adapter(name)
+
+    adapter.observe_unusable("R-1", "no title")
+
+    assert adapter.drift.present_only == {dedupe_key_for(adapter.company, "R-1")}
+    assert adapter.drift.listing_complete
+
+
+def test_a_connector_records_presence_only_through_the_helper_that_keys_it():
+    """`drift.observe_present` takes whatever key it is given, and a bare
+    requisition id matches no stored posting: two scans that cannot read the
+    page then close a posting its board still lists."""
+    root = Path(tracker.connectors.__file__).parent
+    callers = {
+        path.relative_to(root).as_posix()
+        for path in root.rglob("*.py")
+        if re.search(r"\.observe_present\(", path.read_text(encoding="utf-8"))
+    }
+    assert callers == {"listing/base.py"}, "call `self.observe_unusable(req_id, ...)` instead"
 
 
 # --------------------------------------------------------------------------- #
