@@ -581,7 +581,12 @@ async def test_a_notice_that_cannot_be_written_costs_the_scan_nothing_and_is_tol
     gone = await _about_to_close(db_session, board)
     tried: list[int] = []
 
-    async def broken(session, run_id, **_kwargs):
+    announce = pipeline.announce_run_events
+
+    async def broken(session, run_id, **kwargs):
+        # The real notices, then a database error in the same savepoint: what it
+        # had written is taken back with it, and the mark it returns is lost.
+        await announce(session, run_id, **kwargs)
         tried.append(run_id)
         await session.execute(text("SELECT no_such_column FROM notifications"))
 

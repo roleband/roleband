@@ -462,6 +462,7 @@ export function useBoardController({
       // Among the hidden roles, the row on screen is the hidden one.
       const drawn = (hidden: boolean) => hidden === Boolean(job.is_dismissed);
       return {
+        jobId: job.id,
         hide: () => api.dismissJob(job.id, reason),
         restore: () => api.undismissJob(job.id),
         show: (hidden) => {

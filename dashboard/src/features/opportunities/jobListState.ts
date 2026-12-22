@@ -12,15 +12,18 @@ export function patchJob(list: JobList, id: number, patch: Partial<Job>): JobLis
 /** Where a row sat: before this row (null = it was last) of this section. */
 export interface Seam {
   beforeId: number | null;
+  /** The row above it, for when the one below has left too; absent for the
+   *  section's first row. */
+  afterId?: number;
   section: "items" | "related_items";
 }
 
-/** The seam a row will leave: the id of the row after it, in its section. */
+/** The seam a row will leave: the ids of the rows beside it, in its section. */
 export function seamFor(list: JobList | null, id: number): Seam {
   for (const section of ["items", "related_items"] as const) {
     const rows = list?.[section] ?? [];
     const i = rows.findIndex((job) => job.id === id);
-    if (i !== -1) return { section, beforeId: rows[i + 1]?.id ?? null };
+    if (i !== -1) return { section, beforeId: rows[i + 1]?.id ?? null, afterId: rows[i - 1]?.id };
   }
   return { section: "items", beforeId: null };
 }
@@ -54,12 +57,15 @@ export function removeJob(list: JobList, id: number): JobList {
 
 /** `removeJob` taken back: the row at its seam, counted again in the section
  * and group it left. A list that already holds the row is left alone. */
-export function putBackJob(list: JobList, job: Job, { section, beforeId }: Seam): JobList {
+export function putBackJob(list: JobList, job: Job, { section, beforeId, afterId }: Seam): JobList {
   const rows = list[section] ?? [];
   if (rows.some((row) => row.id === job.id)) return list;
-  const at = beforeId === null ? -1 : rows.findIndex((row) => row.id === beforeId);
+  const below = beforeId === null ? rows.length : rows.findIndex((row) => row.id === beforeId);
+  const above = afterId === undefined ? -1 : rows.findIndex((row) => row.id === afterId);
+  // With neither neighbour left it goes last, unless it was the first.
+  const at = below !== -1 ? below : above !== -1 ? above + 1 : afterId === undefined ? 0 : rows.length;
   const next = [...rows];
-  next.splice(at === -1 ? rows.length : at, 0, { ...job, posting_reality: job.posting_reality ?? null });
+  next.splice(at, 0, { ...job, posting_reality: job.posting_reality ?? null });
   if (section === "related_items") {
     return { ...list, related_items: next, related_total: list.related_total != null ? list.related_total + 1 : list.related_total };
   }

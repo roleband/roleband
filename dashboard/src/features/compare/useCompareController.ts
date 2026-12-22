@@ -133,6 +133,7 @@ export function useCompareController() {
       // Undo; either one refused, the comparison is as it was.
       const move = () => toggleCompare(job.id);
       hide({
+        jobId: job.id,
         hide: () => api.dismissJob(job.id),
         restore: () => api.undismissJob(job.id),
         show: move,

@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import { api, type ApplicationBoard, type ApplicationCard, type ApplicationCardInterview, type ApplicationStep, type InterviewUpdate } from "../../api";
 import { useJobWorkspace } from "../../context/JobWorkspace";
 import { useSaveCommand } from "../../context/useSaveCommand";
@@ -84,6 +84,20 @@ export function useBoardController({ said }: { said?: (title: string, stage: Sta
     [mutate],
   );
 
+  const cards = useRef<readonly ApplicationCard[]>([]);
+  cards.current = board.data?.applications ?? [];
+  /** `drop` taken back, from what the screen held: the server that refused the
+   *  write may refuse the read that follows too. */
+  const putBack = useCallback(
+    (card: ApplicationCard, at: number) => mutate((current) => {
+      if (!current || current.applications.some((other) => other.job_id === card.job_id)) return current;
+      const applications = [...current.applications];
+      applications.splice(at === -1 ? applications.length : at, 0, card);
+      return { applications };
+    }),
+    [mutate],
+  );
+
   /** A next step is done: its row leaves Up next, and the card's next step
    *  is the soonest of the rest. Undo opens it again. */
   const finishStep = useCallback(
@@ -160,11 +174,13 @@ export function useBoardController({ said }: { said?: (title: string, stage: Sta
   const dismiss = useCallback(
     (card: ApplicationCard) => {
       const { job_id: jobId, title } = card;
+      const at = cards.current.findIndex((shown) => shown.job_id === jobId);
       hide({
+        jobId,
         hide: async () => {
           const { outcome } = await saveRole({
             jobId, was: true, next: false,
-            show: (on) => { if (!on) drop(jobId); },
+            show: (on) => (on ? putBack(card, at) : drop(jobId)),
             send: async () => {
               await api.dismissJob(jobId);
               try {
@@ -197,7 +213,7 @@ export function useBoardController({ said }: { said?: (title: string, stage: Sta
         failed: { hide: applicationsChangeFailed({ title }), restore: applicationsUndoFailed({ title }) },
       });
     },
-    [drop, hide, reread, saveRole],
+    [drop, hide, putBack, reread, saveRole],
   );
 
   return {

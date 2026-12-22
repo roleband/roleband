@@ -838,7 +838,8 @@ confirmation step for actions that cannot be undone.
 Hiding a role and bringing it back is one command on every list
 (`patterns/jobs/useHideRole.ts`): a refused write is said and the role is drawn
 as it was, and a hidden role always leaves something to press, a refused Undo
-included. A screen brings its writes, its drawing and its words.
+included. One role's writes go in the order they were pressed, and only the
+newest draws and speaks. A screen brings its writes, its drawing and its words.
 
 ## Text selection
 

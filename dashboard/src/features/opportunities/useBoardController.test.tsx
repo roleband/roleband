@@ -279,6 +279,29 @@ describe("Board controller behavior", () => {
     expect(result.current.list?.related_total).toBe(three.related_total);
   });
 
+  it("puts a row back beside the neighbour that is left when the one after it was hidden too", async () => {
+    const [row] = direct.related_items;
+    const four = { ...direct, related_items: [301, 302, 303, 304].map((id) => ({ ...row, id })) };
+    vi.mocked(api.jobs).mockResolvedValue(four);
+    const answers = new Map<number, ReturnType<typeof deferred<DismissResult>>>();
+    vi.spyOn(api, "dismissJob").mockImplementation((id) => {
+      const answer = deferred<DismissResult>();
+      answers.set(id, answer);
+      return answer.promise;
+    });
+    const { result } = renderHook(() => useBoardController(lens));
+    await waitFor(() => expect(result.current.list).toEqual(four));
+    vi.mocked(api.jobs).mockRejectedValue(new Error("offline"));
+    const ids = () => result.current.list?.related_items?.map((job) => job.id);
+    // The second row and the first, each with the row after it hidden next.
+    for (const id of [302, 303]) await act(async () => result.current.dismiss({ ...row, id }));
+    await act(async () => answers.get(302)!.reject(new Error("offline")));
+    expect(ids()).toEqual([301, 302, 304]);
+    for (const id of [301, 302]) await act(async () => result.current.dismiss({ ...row, id }));
+    await act(async () => answers.get(301)!.reject(new Error("offline")));
+    expect(ids()).toEqual([301, 304]);
+  });
+
   it("does not put a role back into a list asked for since", async () => {
     const pending = deferred<DismissResult>();
     vi.spyOn(api, "dismissJob").mockReturnValue(pending.promise);

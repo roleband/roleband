@@ -1080,6 +1080,16 @@ describe("the board's writes", () => {
     expect(api.undismissJob, "what was done is taken back").toHaveBeenCalledWith(considering.job_id);
   });
 
+  it("puts the card back in its place after a failed Hide, though the board cannot be read either", async () => {
+    vi.mocked(api.dismissJob).mockRejectedValue(new Error("offline"));
+    const { result } = await renderBoard();
+    const before = result.current.cards.map((card) => card.job_id);
+    vi.mocked(api.applications).mockRejectedValue(new Error("offline"));
+    act(() => result.current.dismiss(result.current.cards.find((card) => card.job_id === applied.job_id)!));
+    expect(await screen.findByText(msg("applications-change-failed", { title: applied.title }))).toBeInTheDocument();
+    expect(result.current.cards.map((card) => card.job_id)).toEqual(before);
+  });
+
   it("dismisses the posting again when Undo cannot star the role back, so it is not left unstarred and undismissed", async () => {
     vi.mocked(api.dismissJob).mockResolvedValue({} as Awaited<ReturnType<typeof api.dismissJob>>);
     vi.mocked(api.undismissJob).mockResolvedValue({} as Awaited<ReturnType<typeof api.undismissJob>>);
@@ -1095,8 +1105,10 @@ describe("the board's writes", () => {
     // The card is off the board, so the message holds the only way back.
     vi.mocked(api.setFavorite).mockResolvedValueOnce({ job_id: 1, is_favorite: true });
     await userEvent.click(await screen.findByRole("button", { name: msg("applications-move-undo") }));
-    await waitFor(() => expect(api.undismissJob).toHaveBeenCalledTimes(2));
+    // The third write: the refused Undo sent the same words as its second.
+    await waitFor(() => expect(api.setFavorite).toHaveBeenCalledTimes(3));
     expect(api.setFavorite).toHaveBeenLastCalledWith(considering.job_id, true, { restore: true });
+    expect(api.undismissJob).toHaveBeenCalledTimes(2);
   });
 });
 
