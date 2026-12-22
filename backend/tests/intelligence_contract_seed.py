@@ -449,7 +449,7 @@ async def seed_fit(session: AsyncSession, *, today: datetime) -> SeededFit:
     dim = get_settings().embedding_dim
     tier = provision.resolve_tier()
     session.add(AppSetting(key=PERSONA_PROFILE_KEY, value={"intent_statement": INTENT_STATEMENT}))
-    await store_vector(session, INTENT_STATEMENT, [1.0] + [0.0] * (dim - 1))
+    await store_vector(session, INTENT_STATEMENT, [1.0] + [0.0] * (dim - 1), tier)
 
     older = today - timedelta(days=3)
     spread = [

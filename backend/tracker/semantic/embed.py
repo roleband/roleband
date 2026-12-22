@@ -108,17 +108,25 @@ async def embed_query(text: str) -> list[float]:
     are not provisioned yet this returns [] — search degrades to lexical, the
     board never blanks. Tests patch this to avoid loading the model.
     """
+    return (await embed_query_with_tier(text))[0]
+
+
+async def embed_query_with_tier(text: str) -> tuple[list[float], str | None]:
+    """`embed_query`, with the tier of the encoder that made the vector, for a
+    caller that stores it: the active tier can change while the text encodes,
+    and a vector labelled with the new one would be compared across the seam."""
     from fastapi.concurrency import run_in_threadpool
 
     if not text or not text.strip():
-        return []
+        return [], None
 
-    def _encode() -> list[float]:
+    def _encode() -> tuple[list[float], str | None]:
         try:
-            return get_model().encode([text], kind="query")[0]
+            model = get_model()
+            return model.encode([text], kind="query")[0], model.tier
         except provision.ModelNotReady:
             logger.warning("embedding model not provisioned; query runs lexical-only")
-            return []
+            return [], None
 
     return await run_in_threadpool(_encode)
 

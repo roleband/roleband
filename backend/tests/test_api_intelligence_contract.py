@@ -580,7 +580,7 @@ async def test_a_band_the_posting_does_not_state_is_rejected(api_client, db_sess
 async def test_without_an_intent_the_board_is_counted_but_not_ranked(api_client, db_session, machine):
     today = await db_session.scalar(select(func.now()))
     seeded = await seed_fit(db_session, today=today)
-    await store_vector(db_session, "", [])
+    await store_vector(db_session, "", [], None)
     await db_session.commit()
     body = await _call(api_client, "GET", "/api/intelligence/fit")
     assert list(body) == _fields(contract.IntelligenceFitResponse)

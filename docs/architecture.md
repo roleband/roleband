@@ -1338,11 +1338,12 @@ embeddings and similarity are post-passes.
 have one reader and writer, `backend/tracker/semantic/aim.py`. The sentence is
 kept with the person's levels whether or not the model is ready; the vector is
 derived, in a record of its own that names the sentence, model and tier it was
-made from, and ranks only while all three still hold. A sentence without a
-current vector gets one when the model loads at startup, in the next scan's
+made from, and ranks only while all three still hold (a record older than tiers
+names none, and counts as made at the active one). A sentence without a current
+vector gets one when the model loads at startup, in the next scan's
 embedding pass, or first thing in a re-embed after a tier switch.
 
-**No automatic pass calls a model.** Pay extraction is a deterministic scanner
+**No automatic pass calls a language model.** Pay extraction is a deterministic scanner
 (`backend/tracker/intelligence_runtime/disclosed_comp.py`); the relevance
 advisory compares embeddings in-process. Model backends are optional: local
 OpenAI-compatible profiles (`backend/tracker/local_llm/`, loopback only) and

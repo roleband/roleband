@@ -515,7 +515,7 @@ async def test_queryless_best_match_leaves_the_profile_statement_out_without_the
         return [row[columns.index("id")] for row in rows]
 
     without_statement = await order()
-    await store_vector(workspace, "Lead product for developer tools", aim)
+    await store_vector(workspace, "Lead product for developer tools", aim, None)
     await workspace.commit()
     with_statement = await order()
     await _choose(workspace, candidate="not_shared")

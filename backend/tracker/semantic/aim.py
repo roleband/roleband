@@ -24,7 +24,7 @@ from tracker.config import get_settings
 from tracker.db.models import AppSetting
 from tracker.scope import first_setup
 from tracker.semantic import provision
-from tracker.semantic.embed import embed_query
+from tracker.semantic.embed import embed_query_with_tier
 from tracker.settings_store import (
     PERSONA_PROFILE_KEY,
     get_persona_profile,
@@ -90,9 +90,9 @@ async def save_aim(session: AsyncSession, sentence: str) -> str:
         await set_persona_profile(session, {**profile, "intent_statement": sentence})
     if not sentence:
         if (await session.get(AppSetting, VECTOR_KEY)) is not None:
-            await store_vector(session, "", [])
+            await store_vector(session, "", [], None)
     elif sentence != before.sentence or before.vector is None:
-        await store_vector(session, sentence, await embed_query(sentence))
+        await store_vector(session, sentence, *await embed_query_with_tier(sentence))
     return sentence
 
 
@@ -106,24 +106,25 @@ async def refresh_aim_vector(session: AsyncSession) -> bool:
     sentence = aim.sentence
     if not sentence or aim.vector is not None:
         return False
-    vector = await embed_query(sentence)
+    vector, tier = await embed_query_with_tier(sentence)
     if not vector:
         return False
     # Encoding takes a moment, and the person may have saved other words in it.
     await first_setup.lock(session)
     if await read_aim(session) != sentence:
         return False
-    await store_vector(session, sentence, vector)
+    await store_vector(session, sentence, vector, tier)
     logger.info("embedded the aim sentence")
     return True
 
 
-async def store_vector(session: AsyncSession, sentence: str, vector: list[float]) -> None:
-    """Write the vector record; without a sentence or a vector it is emptied."""
+async def store_vector(session: AsyncSession, sentence: str, vector: list[float], tier: str | None) -> None:
+    """Write the vector record; without a sentence or a vector it is emptied.
+    `tier` is the encoder's own, never the active one read afterwards."""
     value = {
         "statement": sentence,
         "model": get_settings().embedding_model,
-        "tier": _active_tier(),
+        "tier": tier,
         "vector": vector,
     } if sentence and vector else {}
     await set_setting_dict(session, VECTOR_KEY, value)
@@ -146,8 +147,10 @@ def _current_vector(record: dict) -> list[float] | None:
 
 def _active_tier() -> str | None:
     """The tier the encoder would load now, or None if unknowable: reading a
-    setting must not fail because the tier decision file cannot be read."""
+    setting must not fail because the tier decision file cannot be read, nor
+    make the decision, which `resolve_tier` would write."""
     try:
-        return provision.resolve_tier()
+        decided = provision.read_decision()
+        return decided["tier"] if decided else provision.would_resolve(None)
     except Exception:  # noqa: BLE001 - observational only; never blocks a settings read
         return None

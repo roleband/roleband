@@ -158,12 +158,12 @@ def test_a_save_embeds_the_intent_statement_once_and_clears_on_removal(monkeypat
 
     embeds: list[str] = []
 
-    async def fake_embed(text: str) -> list[float]:
+    async def fake_embed(text: str) -> tuple[list[float], str]:
         embeds.append(text)
-        return [0.25, 0.75]
+        return [0.25, 0.75], provision.resolve_tier()
 
     _no_recompute(monkeypatch)
-    monkeypatch.setattr(aim, "embed_query", fake_embed)
+    monkeypatch.setattr(aim, "embed_query_with_tier", fake_embed)
 
     session = _Session()
     payload = dict(
@@ -214,13 +214,13 @@ def test_put_intent_saves_the_statement_alone_and_never_touches_scope(monkeypatc
 
     embeds: list[str] = []
 
-    async def fake_embed(text: str) -> list[float]:
+    async def fake_embed(text: str) -> tuple[list[float], str]:
         embeds.append(text)
-        return [0.5, 0.5]
+        return [0.5, 0.5], provision.resolve_tier()
 
     monkeypatch.setattr(settings_router, "apply_saved_scope_to_jobs", fail_apply)
     monkeypatch.setattr(settings_router, "_board_count", _board_count)
-    monkeypatch.setattr(aim, "embed_query", fake_embed)
+    monkeypatch.setattr(aim, "embed_query_with_tier", fake_embed)
 
     persona = {
         "experience_stage": "staff", "target_stage": "principal",
@@ -276,13 +276,13 @@ def test_put_settings_carries_the_intent_statement_without_touching_axes(monkeyp
 
     embeds: list[str] = []
 
-    async def fake_embed(text: str) -> list[float]:
+    async def fake_embed(text: str) -> tuple[list[float], str]:
         embeds.append(text)
-        return [0.1, 0.9]
+        return [0.1, 0.9], provision.resolve_tier()
 
     monkeypatch.setattr(settings_router, "apply_saved_scope_to_jobs", fake_apply)
     monkeypatch.setattr(settings_router, "_board_count", _board_count)
-    monkeypatch.setattr(aim, "embed_query", fake_embed)
+    monkeypatch.setattr(aim, "embed_query_with_tier", fake_embed)
 
     session = _Session({
         "persona_profile": {

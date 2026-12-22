@@ -28,6 +28,7 @@ class _Model:
 
     def __init__(self) -> None:
         self.ready = False
+        self.tier = provision.resolve_tier()
         self.encoded: list[str] = []
 
     def load(self):
@@ -97,8 +98,12 @@ def _record(sentence: str, *, tier: str | None = None) -> AppSetting:
     })
 
 
+def _other_tier_of(tier: str) -> str:
+    return "int8" if tier == "fp32" else "fp32"
+
+
 def _other_tier() -> str:
-    return "int8" if provision.resolve_tier() == "fp32" else "fp32"
+    return _other_tier_of(provision.resolve_tier())
 
 
 async def test_a_sentence_saved_before_the_model_is_ready_ranks_once_it_loads(api_client, role, model):
@@ -209,11 +214,48 @@ async def test_words_saved_while_a_vector_is_being_made_are_not_overwritten(
         if sentence == OLD_AIM:
             async with scratch_scope() as other:
                 await aim.save_aim(other, AIM)
-        return _vector()
+        return _vector(), provision.resolve_tier()
 
-    monkeypatch.setattr(aim, "embed_query", encode)
+    monkeypatch.setattr(aim, "embed_query_with_tier", encode)
 
     assert await aim.refresh_aim_vector(db_session) is False
     await db_session.commit()
     assert await aim.read_aim(db_session) == AIM
     assert await aim.aim_vector(db_session) == _vector()
+
+
+@pytest.mark.parametrize("save", [True, False])
+async def test_a_vector_made_as_the_tier_switches_is_not_taken_for_one_of_the_new_tier(
+    db_session, model, monkeypatch, save,
+):
+    """The person picks the other model size while the sentence is encoding."""
+    model.ready = True
+    encode = model.encode
+
+    def switched(texts, *, kind):
+        vectors = encode(texts, kind=kind)
+        monkeypatch.setattr(provision, "read_decision", lambda: {"tier": _other_tier_of(model.tier)})
+        return vectors
+
+    monkeypatch.setattr(model, "encode", switched)
+    if save:
+        await aim.save_aim(db_session, AIM)
+    else:
+        db_session.add(AppSetting(key="persona_profile", value={"intent_statement": AIM}))
+        await db_session.commit()
+        await aim.refresh_aim_vector(db_session)
+    await db_session.commit()
+
+    assert model.encoded == [AIM]
+    assert await aim.aim_vector(db_session) is None, "it is ranked by only in the space it was made in"
+
+
+async def test_reading_the_vector_decides_no_tier(db_session, monkeypatch, tmp_path):
+    db_session.add(_record(AIM))
+    await db_session.commit()
+    decision = tmp_path / "provision.json"
+    monkeypatch.setattr(provision, "_decision_path", lambda: decision)
+
+    await aim.aim_vector(db_session)
+
+    assert not decision.exists()
