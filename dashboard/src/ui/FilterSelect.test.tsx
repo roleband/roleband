@@ -178,6 +178,48 @@ describe("FilterSelect", () => {
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
+  describe.each([
+    { kind: "with a search", searchable: true },
+    { kind: "without a search", searchable: false },
+  ])("$kind, gives focus back to its button", ({ searchable }) => {
+    const openByKeyboard = async () => {
+      const trigger = screen.getByRole("button", { name: msg("shared-filter-select-filter-by", { label: "company" }) });
+      await userEvent.tab();
+      expect(trigger).toHaveFocus();
+      await userEvent.keyboard("{Enter}");
+      expect(screen.getByRole(searchable ? "combobox" : "listbox")).toHaveFocus();
+      return trigger;
+    };
+
+    it("on Escape", async () => {
+      render(<Controlled searchable={searchable} />);
+      const trigger = await openByKeyboard();
+      await userEvent.keyboard("{Escape}");
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+      expect(trigger).toHaveFocus();
+    });
+
+    it("on choosing the one option it takes", async () => {
+      const spy = vi.fn();
+      render(<Controlled multiple={false} searchable={searchable} spy={spy} />);
+      const trigger = await openByKeyboard();
+      await userEvent.keyboard("{ArrowDown}{Enter}");
+      expect(spy).toHaveBeenLastCalledWith(["anthropic"]);
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+      expect(trigger).toHaveFocus();
+    });
+  });
+
+  it("moves the keyboard to a list whose options arrive while it is open", async () => {
+    const picker = (options: FilterSelectOption[]) => (
+      <FilterSelect label="Company" options={options} selected={[]} onChange={() => {}} />
+    );
+    const { rerender } = render(picker([]));
+    await userEvent.click(screen.getByRole("button", { name: msg("shared-filter-select-filter-by", { label: "company" }) }));
+    rerender(picker(OPTIONS));
+    expect(screen.getByRole("listbox")).toHaveFocus();
+  });
+
   it("Clear empties the selection", async () => {
     const spy = vi.fn();
     render(<Controlled initial={["google", "netflix"]} spy={spy} />);

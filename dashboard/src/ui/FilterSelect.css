@@ -59,12 +59,11 @@
   max-height: 46vh;
   overflow-y: auto;
 }
-/* Without a search box the list itself is the Tab stop (tabIndex 0). The one
-   ring, inside, since the popover clips. */
-.ui-filterselect-list:focus-visible {
-  outline: var(--app-ring-width) solid var(--app-action);
-  outline-offset: calc(-1 * var(--app-ring-offset));
-}
+/* Without a search box the list itself holds focus while the arrows move
+   through it; the option they are on wears the ring instead (below), so the
+   list draws none. `[tabindex]` outweighs shell.css's ring whatever order the
+   sheets load in. */
+.ui-filterselect-list[tabindex]:focus-visible { outline: none; }
 .ui-filterselect-empty {
   padding: 10px 6px;
   color: var(--app-text-faint);

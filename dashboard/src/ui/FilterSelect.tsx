@@ -1,4 +1,4 @@
-import { ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { SearchField } from "./SearchField";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
@@ -65,14 +65,8 @@ export function FilterSelect({
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const id = useId();
   const listId = `${id}-list`;
-  // The list holds focus when there is no search box. A callback ref runs
-  // before the overlay's own focus effect, which then leaves it there.
-  const focusList = useCallback(
-    (list: HTMLDivElement | null) => {
-      if (list && !searchable) list.focus();
-    },
-    [searchable],
-  );
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -86,6 +80,33 @@ export function FilterSelect({
   useEffect(() => {
     setActive((a) => Math.max(0, Math.min(a, visible.length - 1)));
   }, [visible.length]);
+
+  // The search box takes focus, or the list when there is none. Here, in this
+  // component's effect, and not by `autoFocus` or a callback ref: the
+  // overlay's effect runs before this one and notes the focused element as
+  // the one to hand focus back to on close, which has to be the button. A
+  // list whose options arrive while it is open takes focus as it is drawn.
+  const listed = visible.length > 0;
+  useEffect(() => {
+    if (open) (searchRef.current ?? listRef.current)?.focus();
+  }, [open, listed]);
+
+  // The active option wears the ring, so it stays in sight as the arrows move
+  // it past the edge of a list that scrolls.
+  useEffect(() => {
+    if (open) document.getElementById(`${id}-opt-${active}`)?.scrollIntoView?.({ block: "nearest" });
+  }, [open, active, id]);
+
+  /* An option takes the highlight only when the pointer has MOVED over it:
+     arrowing scrolls options under a resting pointer, which the browser
+     reports as the pointer entering them, and Enter would then act on an
+     option the keyboard never reached. */
+  const pointerAt = useRef<{ x: number; y: number } | null>(null);
+  const moved = (event: { clientX: number; clientY: number }) => {
+    const last = pointerAt.current;
+    pointerAt.current = { x: event.clientX, y: event.clientY };
+    return last !== null && (last.x !== event.clientX || last.y !== event.clientY);
+  };
 
   const close = () => {
     setOpen(false);
@@ -166,9 +187,9 @@ export function FilterSelect({
           </div>
           {searchable && (
             <SearchField
+              ref={searchRef}
               size="sm"
               className="ui-filterselect-search"
-              autoFocus
               label={sharedFilterSelectSearch({ label: String(label.toLowerCase()) })}
               placeholder={sharedFilterSelectSearch2({ label: String(label.toLowerCase()) })}
               value={query}
@@ -186,7 +207,7 @@ export function FilterSelect({
             <div className="ui-filterselect-empty" role="status">{emptyText}</div>
           ) : (
             <div
-              ref={focusList}
+              ref={listRef}
               id={listId}
               className="ui-filterselect-list"
               role="listbox"
@@ -207,7 +228,9 @@ export function FilterSelect({
                     aria-selected={isSelected}
                     className={`ui-filterselect-option${i === active ? " ui-cursor" : ""}`}
                     onClick={() => toggleValue(option.value)}
-                    onMouseEnter={() => setActive(i)}
+                    onMouseMove={(event) => {
+                      if (moved(event)) setActive(i);
+                    }}
                   >
                     {renderOption ? (
                       renderOption(option, isSelected)
