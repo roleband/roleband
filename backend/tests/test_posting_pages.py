@@ -342,15 +342,14 @@ def test_several_tiers_or_a_band_already_read_from_the_text_are_left_alone():
     assert not band_from_page(job)
 
 
-def test_a_page_band_quotes_nothing_and_rounds_as_the_text_pass_does():
+def test_a_page_band_quotes_nothing_and_keeps_its_cents():
     """The page states numbers in a field. A snippet is shown as the employer's
-    words, so none is written; and "$15.65" is stored as 15, as the text pass
-    stores it, never displayed as 16 beside a stored 15."""
+    words, so none is written; and "$15.65" is stored as the text pass stores it."""
     job = _row()
     hourly = pay_tiers([{"title": "Base Pay:", "min_cents": 1565, "max_cents": 2050,
                          "currency_type": "USD"}], NOW)
     assert apply_page(job, PostingPage(_read_form(), hourly))
-    assert (job.disclosed_base_min, job.disclosed_base_max, job.disclosed_pay_period) == (15, 20, "hour")
+    assert (job.disclosed_base_min, job.disclosed_base_max, job.disclosed_pay_period) == (15.65, 20.5, "hour")
     assert job.disclosed_snippet is None
     assert band_from_page(job)
 

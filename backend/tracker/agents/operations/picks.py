@@ -54,6 +54,7 @@ from tracker.agents.operations.policy import category_disabled
 from tracker.db.models import Favorite, Job, JobFeedback, PickBrief, PickRun, ScrapeRun
 from tracker.db.queries.companies import display_names
 from tracker.db.queries.jobs import apply_job_filters
+from tracker.pay_numbers import Amount
 from tracker.picks import background, mode, queue, runs, verdicts
 from tracker.picks import brief as briefs
 from tracker.picks import scope as scope_store
@@ -280,8 +281,8 @@ class PicksStatus(Shape):
 class StatedPay(Shape):
     """The employer's own figures, as the posting states them."""
 
-    base_min: int | None
-    base_max: int | None
+    base_min: Amount | None
+    base_max: Amount | None
     currency: str | None = Field(json_schema_extra=CODE)
     #: `base`, `total` or `unclear`.
     basis: str | None = Field(json_schema_extra=CODE)

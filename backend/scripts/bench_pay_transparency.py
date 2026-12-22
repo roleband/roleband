@@ -55,6 +55,7 @@ import random
 import re
 import sys
 import time
+from decimal import Decimal
 
 import httpx
 from sqlalchemy import text
@@ -63,6 +64,7 @@ from tracker.company_catalog import CATALOG
 from tracker.config import get_settings
 from tracker.connectors.listing.greenhouse import BOARD_TOKENS
 from tracker.db.session import session_scope
+from tracker.pay_numbers import exact
 from tracker.source_policy import collection_access
 
 _ADAPTER = "greenhouse"
@@ -142,7 +144,7 @@ def classify_coverage(pay_ranges: list | None, content: str | None) -> str:
 def classify_value(stored: tuple[int | None, int | None], pay_ranges: list | None) -> str:
     """Does the employer's own range agree with the band we already store?
 
-    Compared on whole dollars against the FIRST tier only, and a multi-tier
+    Compared to the cent against the FIRST tier only, and a multi-tier
     posting is never collapsed into an invented span. `differ` is
     therefore conservative in the direction that matters: it can under-report a
     disagreement, never invent one.
@@ -152,8 +154,8 @@ def classify_value(stored: tuple[int | None, int | None], pay_ranges: list | Non
     tier = pay_ranges[0]
     low = tier.get("min_cents")
     high = tier.get("max_cents")
-    source = (low // 100 if isinstance(low, int) else None,
-              high // 100 if isinstance(high, int) else None)
+    source = (exact(Decimal(low) / 100) if isinstance(low, int) else None,
+              exact(Decimal(high) / 100) if isinstance(high, int) else None)
     return AGREE if source == stored else DIFFER
 
 
@@ -242,7 +244,7 @@ async def stored_bands(limit: int, rng: random.Random) -> list[dict]:
               AND j.disclosed_base_min IS NOT NULL
         """), {"adapter": _ADAPTER})).all()
     picked = rng.sample(list(rows), min(limit, len(rows)))
-    return [{"company": r.company, "req_id": r.req_id, "stored": (r.lo, r.hi)} for r in picked]
+    return [{"company": r.company, "req_id": r.req_id, "stored": tuple(None if end is None else exact(end) for end in (r.lo, r.hi))} for r in picked]
 
 
 async def measure_value(fetch: Fetcher, tenants: dict[str, str], rows: list[dict]) -> dict:

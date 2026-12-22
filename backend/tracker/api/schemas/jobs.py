@@ -36,6 +36,7 @@ from pydantic.json_schema import SkipJsonSchema
 from tracker.api.schemas.base import Built, Stored
 from tracker.api.schemas.companies import SectionSource
 from tracker.api.schemas.text_class import text
+from tracker.pay_numbers import Amount
 from tracker.schema import PostingPageOutcome, PostingTextOutcome
 
 # --- vocabularies --------------------------------------------------------- #
@@ -74,8 +75,8 @@ ListingBasis = Literal["employer", "sighting"]
 class PostedBase(Built):
     """A posted base range, in its own currency and period, never converted."""
 
-    min: int | None
-    max: int | None
+    min: Amount | None
+    max: Amount | None
     currency: str
     period: Literal["year", "hour", "month"]
 
@@ -270,8 +271,8 @@ class DisclosedComp(Built):
     stored or the text pass has read the posting."""
 
     disclosed: bool
-    base_min: int | None
-    base_max: int | None
+    base_min: Amount | None
+    base_max: Amount | None
     currency: str | None
     pay_basis: str | None
     pay_period: str | None
@@ -326,8 +327,8 @@ class CompSource(Stored):
 
 
 class CompRange(Built):
-    low: int
-    high: int
+    low: Amount
+    high: Amount
 
 
 class CompComponent(Built):
@@ -338,8 +339,8 @@ class CompComponent(Built):
 
 
 class CompTotal(Built):
-    low: int
-    high: int
+    low: Amount
+    high: Amount
     provenance: CompProvenance
 
 

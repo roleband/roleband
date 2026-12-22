@@ -47,6 +47,7 @@ from tracker.api.schemas.jobs import JobDetailRow, JobRow
 from tracker.api.schemas.local_models import LocalModelMetrics, LocalModelProvider
 from tracker.api.schemas.text_class import text
 from tracker.intelligence.duplicate_review import DuplicateAssessment
+from tracker.pay_numbers import Amount
 
 #: The status a verdict leaves on the link it was given for.
 VerdictStatus = Literal["confirmed", "rejected", "pending"]
@@ -135,8 +136,8 @@ class OptionalTextChange(Built):
 class BandChange(Built):
     """A stated base band as `[min, max]`, either end unknown; null when none was stated."""
 
-    from_: list[int | None] | None = Field(alias="from")
-    to: list[int | None] | None
+    from_: list[Amount | None] | None = Field(alias="from")
+    to: list[Amount | None] | None
     currency: str | None
 
 
@@ -416,8 +417,8 @@ class PlaceSetStatedPay(Built):
     """The pay band a posting states, as the posting states it: a set's
     postings may state different bands for different places."""
 
-    low: int | None
-    high: int | None
+    low: Amount | None
+    high: Amount | None
     currency: str | None = Field(json_schema_extra=text("code"))
     period: str | None = Field(json_schema_extra=text("code"))
 

@@ -10,8 +10,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from tracker.pay_numbers import Amount
 
-def _band(member: Any) -> list[int] | None:
+
+def _band(member: Any) -> list[Amount | None] | None:
     lo = getattr(member, "disclosed_base_min", None)
     hi = getattr(member, "disclosed_base_max", None)
     if lo is None and hi is None:

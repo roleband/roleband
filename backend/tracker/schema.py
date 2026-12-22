@@ -13,6 +13,8 @@ from datetime import date, datetime
 from enum import Enum
 from typing import Literal
 
+from tracker.pay_numbers import Amount
+
 
 class LevelBand(str, Enum):
     """Career stages — a full-market ladder where every rung is first-class.
@@ -136,8 +138,8 @@ class JobDescriptionSection:
 class SourceDisclosedComp:
     """Structured pay stated by the source API, pre-AI."""
 
-    base_min: int | None = None
-    base_max: int | None = None
+    base_min: Amount | None = None
+    base_max: Amount | None = None
     currency: str | None = None
     pay_basis: str = "unclear"  # base|total|unclear
     pay_period: str = "unclear"  # year|month|hour|unclear (pay_period.PayPeriod)

@@ -61,6 +61,7 @@ from tracker.db.models import Favorite, Job, JobCompEstimate, Pursuit, TrackedCo
 from tracker.db.queries.jobs import list_rows
 from tracker.db.queries.listing_history import listing_history
 from tracker.pay_disclosure import disclosure_known
+from tracker.pay_numbers import Amount
 from tracker.pay_period import effective_period
 
 View = Literal["summary", "detail", "evidence"]
@@ -99,8 +100,8 @@ class EstimatedBase(Shape):
 class EmployerStatedPay(Shape):
     """The pay band the posting itself states; null bounds when it states none."""
 
-    low: int | None
-    high: int | None
+    low: Amount | None
+    high: Amount | None
     currency: str | None = Field(json_schema_extra=CODE)
     basis: str | None = Field(json_schema_extra=CODE)
     period: str | None = Field(json_schema_extra=CODE)

@@ -45,6 +45,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from tracker.enrich.classify import first_place
+from tracker.pay_numbers import Amount, as_quoted
 
 #: Strongest first. A writer may replace a band at or below its own rank.
 PRECEDENCE: dict[str, int] = {"connector": 3, "text": 2, "page": 1}
@@ -97,11 +98,9 @@ class BandChange:
     @property
     def moved(self) -> bool:
         """Did the stated figures change? Only the bounds count as a move: a
-        re-read that settles a basis or a period restates the same pay."""
-        return (self.before.get("disclosed_base_min"), self.before.get("disclosed_base_max")) != (
-            self.after.get("disclosed_base_min"),
-            self.after.get("disclosed_base_max"),
-        )
+        re-read that settles a basis or a period restates the same pay, and so
+        does one that adds the cents the earlier band's own quote states."""
+        return _stated_bounds(self.before) != _stated_bounds(self.after)
 
     @property
     def had_band(self) -> bool:
@@ -119,10 +118,20 @@ class BandChange:
         return {"from": _event_side(self.before), "to": _event_side(self.after)}
 
 
+def _stated_bounds(band: dict[str, Any]) -> tuple[Amount | None, Amount | None]:
+    """The two amounts a band states: its quote's, where it was stored cut to
+    whole units."""
+    low, high = as_quoted(
+        (band.get("disclosed_base_min"), band.get("disclosed_base_max")), band.get("disclosed_snippet"),
+    )
+    return low, high
+
+
 def _event_side(band: dict[str, Any]) -> dict[str, Any]:
+    low, high = _stated_bounds(band)
     return {
-        "min": band.get("disclosed_base_min"),
-        "max": band.get("disclosed_base_max"),
+        "min": low,
+        "max": high,
         "currency": band.get("disclosed_currency"),
         "period": band.get("disclosed_pay_period"),
     }

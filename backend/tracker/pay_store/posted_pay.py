@@ -48,9 +48,10 @@ def build(postings: Iterable[Mapping], companies: frozenset[str] | set[str], as_
             dropped["not annual USD base"] += 1
             continue
         low, high = row.get("disclosed_base_min"), row.get("disclosed_base_max")
-        if not isinstance(low, int) or not isinstance(high, int) or not 0 < low <= high:
+        if not isinstance(low, (int, float)) or not isinstance(high, (int, float)) or not 0 < low <= high:
             dropped["no valid complete range"] += 1
             continue
+        low, high = int(low), int(high)  # the dataset keeps whole units
         if effective_period("year", low, high, "USD") != "year":
             dropped["not annual USD base"] += 1
             continue

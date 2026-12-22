@@ -113,6 +113,7 @@ from tracker.db.models import (
     ScrapeSourceRun,
     shown_on_board,
 )
+from tracker.pay_numbers import Amount, exact
 
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 100
@@ -207,8 +208,8 @@ class ChangesListInput(Shape):
 class StatedBand(Shape):
     """One side of a stated-pay change: the employer's base band as stated."""
 
-    low: int | None
-    high: int | None
+    low: Amount | None
+    high: Amount | None
     currency: str | None = Field(json_schema_extra=CODE)
     period: str | None = Field(json_schema_extra=CODE)
 
@@ -579,11 +580,11 @@ def _lifecycle_event(event: JobLifecycleEvent, company: str, lineage_role: str |
 def _band(side: Any) -> StatedBand:
     side = side if isinstance(side, dict) else {}
 
-    def whole(value: Any) -> int | None:
-        return round(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
+    def amount(value: Any) -> Amount | None:
+        return exact(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
 
     return StatedBand(
-        low=whole(side.get("min")), high=whole(side.get("max")),
+        low=amount(side.get("min")), high=amount(side.get("max")),
         currency=side.get("currency") if isinstance(side.get("currency"), str) else None,
         period=side.get("period") if isinstance(side.get("period"), str) else None,
     )

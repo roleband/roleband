@@ -661,7 +661,7 @@ async def _pass_pay_periods(ctx: PostPassContext) -> None:
     """Rewrite stored pay periods the period rule shows to be wrong:
     pure derivation over stored text, touching only rows whose period
     contradicts their amount, so once caught up it writes nothing."""
-    ctx.results["pay_periods"] = await correct_pay_periods(ctx.session)
+    ctx.results["pay_periods"] = await correct_pay_periods(ctx.session, page_band)
 
 
 async def _pass_posting_pages(ctx: PostPassContext) -> None:

@@ -36,7 +36,14 @@ from sqlalchemy.orm import aliased
 
 from tracker.config import get_settings
 from tracker.db.ids import among
-from tracker.db.models import Job, JobLineage, JobLineageLink, JobPlaceSetMember, JobTwinLink
+from tracker.db.models import (
+    Job,
+    JobLineage,
+    JobLineageLink,
+    JobPlaceSetMember,
+    JobTwinLink,
+    PayAmount,
+)
 from tracker.lineage.content_diff import signature_jaccard
 from tracker.lineage.decision_history import merge_history, without_history
 from tracker.lineage.lock import LINEAGE_LOCK_KEY
@@ -296,7 +303,7 @@ async def fetch_candidates(
                 ORDER BY n.embedding <=> j.embedding
                 LIMIT :k
                 """
-            ),
+            ).columns(disclosed_base_min=PayAmount, disclosed_base_max=PayAmount),
             {"job_id": job.id, "k": k},
         )
     ).all()
@@ -449,7 +456,8 @@ def lineage_input_key():
         Job.title, Job.family, Job.level_band,
         func.array_to_string(Job.locations, "\x1e"),
         func.array_to_string(Job.location_groups, "\x1e"),
-        cast(Job.disclosed_base_min, Text), cast(Job.disclosed_base_max, Text),
+        # Without trailing zeros, a whole amount reads as the same text it always has.
+        cast(func.trim_scale(Job.disclosed_base_min), Text), cast(func.trim_scale(Job.disclosed_base_max), Text),
         Job.disclosed_currency, Job.disclosed_pay_period,
         cast(place_set, Text),
     ]

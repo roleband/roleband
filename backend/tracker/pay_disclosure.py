@@ -27,7 +27,15 @@ from typing import Literal, NamedTuple
 
 from pydantic import BaseModel, Field, PrivateAttr
 
-from tracker.pay_numbers import AMOUNT, CURRENCY_CODE, NUM_RE, explicit_amount, number_readings
+from tracker.pay_numbers import (
+    AMOUNT,
+    CURRENCY_CODE,
+    NUM_RE,
+    Amount,
+    explicit_amount,
+    number_readings,
+    scaled,
+)
 from tracker.pay_period import PayPeriod, attached_words, decide_period, size_classes
 from tracker.taxonomy.roles import sells
 
@@ -79,8 +87,8 @@ class PayBasis(str, Enum):
 
 class DisclosedComp(BaseModel):
     disclosed: bool = False
-    base_min: int | None = Field(default=None, ge=0, le=MAX_COMP)
-    base_max: int | None = Field(default=None, ge=0, le=MAX_COMP)
+    base_min: Amount | None = Field(default=None, ge=0, le=MAX_COMP)
+    base_max: Amount | None = Field(default=None, ge=0, le=MAX_COMP)
     currency: str | None = Field(default=None, max_length=8)
     pay_basis: PayBasis = PayBasis.unclear
     pay_period: PayPeriod = PayPeriod.unclear
@@ -514,8 +522,8 @@ _MAX_BAND_RATIO = 10  # real bands are usually under 3x; 10x is generous
 class _Reading(NamedTuple):
     """What one regex candidate says before it is grounded."""
 
-    low: int
-    high: int
+    low: Amount
+    high: Amount
     currency: str | None
     period: PayPeriod
     #: Yearly by an agreeing word, or by a size that can only be yearly. Such
@@ -534,7 +542,7 @@ class _Reading(NamedTuple):
 _GROUPED_RE = re.compile(r"\d{1,3}(?:,\d{2,3})*,\d{3}")
 
 
-def _bound(raw: str, suffix: str | None) -> int | None:
+def _bound(raw: str, suffix: str | None) -> Amount | None:
     """One bound's amount, or None for an amount written with a broken comma
     group. A k or m that would lift a number already written in thousands
     past any pay ("$174,000K/year") repeats the thousands: the amount is the
@@ -620,7 +628,7 @@ def _read_candidate(match: re.Match, pay_text: str) -> _Reading | None:
     return _Reading(low, high, currency, period, salary)
 
 
-def _locate_figure(description_text: str, amount: int) -> tuple[int, int] | None:
+def _locate_figure(description_text: str, amount: Amount) -> tuple[int, int] | None:
     """Where the posting states `amount` AS PAY, for a band of one amount.
 
     `locate_pay_span` grounds a band by its two bounds, and the tightest span
@@ -876,33 +884,32 @@ _BASIS_MAX = 1200
 _SHARED_K_AHEAD_RE = re.compile(r"\s*+(?:[-–—]|\bto\b)\s*+[$£€]?\s*+\d{1,3}(?:\.\d+)?\s*+[kK](?![A-Za-z])")
 
 
-def _number_positions(text: str) -> list[tuple[int, int, int]]:
-    """(value, start, end) for every number in `text`, including k/m scaling."""
-    found: list[tuple[int, int, int]] = []
+def _number_positions(text: str) -> list[tuple[Amount, int, int]]:
+    """(value, start, end) for every number in `text`, including k/m scaling.
+    A number with cents is also found by its whole part, which is what a band
+    kept in whole units holds."""
+    found: list[tuple[Amount, int, int]] = []
     text = text or ""
     for m in NUM_RE.finditer(text):
         raw, suffix = m.group(1), (m.group(2) or "").lower()
         if not suffix and _SHARED_K_AHEAD_RE.match(text, m.end()):
             suffix = "k"
-        values: set[int] = set()
+        values: set[Amount] = set()
         for value in number_readings(raw, suffix):
-            values.add(int(value))
-            if suffix == "k":
-                values.add(int(value * 1_000))
-            elif suffix == "m":
-                values.add(int(value * 1_000_000))
+            for amount in {scaled(value, None), scaled(value, suffix)}:
+                values.update((amount, int(amount)))
         for v in values:
             found.append((v, m.start(), m.end()))
     return found
 
 
-def locate_pay_span(description_text: str, bounds: list[int]) -> tuple[int, int] | None:
+def locate_pay_span(description_text: str, bounds: list[Amount]) -> tuple[int, int] | None:
     """Return `(start, end)` offsets of the tightest span of `description_text` that
     states every bound, else None. See `find_pay_span` for the grounding rationale."""
     if not description_text or not bounds:
         return None
 
-    positions: dict[int, list[tuple[int, int]]] = {}
+    positions: dict[Amount, list[tuple[int, int]]] = {}
     for value, start, end in _number_positions(description_text):
         positions.setdefault(value, []).append((start, end))
     if any(b not in positions for b in bounds):
@@ -917,7 +924,7 @@ def locate_pay_span(description_text: str, bounds: list[int]) -> tuple[int, int]
     return best
 
 
-def find_pay_span(description_text: str, bounds: list[int]) -> str | None:
+def find_pay_span(description_text: str, bounds: list[Amount]) -> str | None:
     """Return a VERBATIM span of the posting that states every bound, else None.
 
     This is the grounding gate. We do not trust the model's own snippet: it has been
@@ -1102,7 +1109,7 @@ _NOT_ON_TARGET_RE = re.compile(
 )
 
 
-def names_on_target_earnings(description_text: str | None, bounds: list[int]) -> bool:
+def names_on_target_earnings(description_text: str | None, bounds: list[Amount]) -> bool:
     """True when the text around the band at `bounds` calls it on-target earnings,
     in a sentence with no condition on either side of the name ("for sales
     roles, the OTE range...", "(on-target earnings for sales roles only)").
@@ -1149,7 +1156,7 @@ def _names_band(sentence: str, band: str) -> bool:
     return False
 
 
-def derive_pay_basis(description_text: str, bounds: list[int]) -> PayBasis:
+def derive_pay_basis(description_text: str, bounds: list[Amount]) -> PayBasis:
     """Derive pay_basis from the posting text around the located band.
 
     Precedence: an unconditional inclusive marker wins (the posting says the range
@@ -1294,7 +1301,7 @@ def names_salary(description_text: str | None, bounds: Sequence[int | None]) -> 
     return _names_salary_at(text, _locate(text, bounds))
 
 
-def _locate(text: str, bounds: Sequence[int | None]) -> tuple[int, int] | None:
+def _locate(text: str, bounds: Sequence[Amount | None]) -> tuple[int, int] | None:
     stated = [b for b in bounds if b is not None]
     return locate_pay_span(text, stated) if stated else None
 

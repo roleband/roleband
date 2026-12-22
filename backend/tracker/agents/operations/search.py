@@ -471,7 +471,7 @@ def stated_pay(job: Job) -> str | None:
     """The employer's band as one row value; see `SearchRow`."""
     if not disclosure_known(job.structured_at, job.disclosed_base_min, job.disclosed_base_max):
         return None
-    low, high = _whole(job.disclosed_base_min), _whole(job.disclosed_base_max)
+    low, high = job.disclosed_base_min, job.disclosed_base_max
     if low is None and high is None:
         return "none"
     band = f"{low}-{high}" if low is not None and high is not None else f"{low}+" if low is not None else f"up to {high}"
@@ -493,10 +493,6 @@ def estimated_pay(job: Job) -> str | None:
     else:
         return None
     return " ".join(part for part in (str(round(median)), job.comp_currency, of) if part)
-
-
-def _whole(value: float | int | None) -> int | None:
-    return None if value is None else round(value)
 
 
 #: The shortest a cut text cell becomes: enough to recognise the posting by.

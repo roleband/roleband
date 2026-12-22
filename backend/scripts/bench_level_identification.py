@@ -370,7 +370,9 @@ async def capture(database: str, *, allow_live: bool) -> dict[str, object]:
                 j.family,j.track,j.raw_level,j.level_band,j.level_basis,j.level_confidence,
                 j.status,j.in_scope,j.locations,j.location_groups,j.location_cities,j.required_years,
                 j.cluster_id,j.first_seen,j.first_posted_at,j.posted_at,j.last_seen,
-                j.disclosed_base_min,j.disclosed_base_max,j.disclosed_currency,j.disclosed_pay_basis,
+                trunc(j.disclosed_base_min)::bigint as disclosed_base_min,
+                trunc(j.disclosed_base_max)::bigint as disclosed_base_max,
+                j.disclosed_currency,j.disclosed_pay_basis,
                 j.disclosed_pay_period,j.disclosed_source,j.disclosed_confidence,
                 j.embedding is not null as has_embedding,
                 case when p.status='auto' then p.set_id end as place_set_id

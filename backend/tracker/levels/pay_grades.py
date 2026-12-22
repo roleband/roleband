@@ -47,6 +47,7 @@ from tracker.levels.atlas import PAY_BANDS as PAY_BANDS_TABLE
 from tracker.levels.atlas import PAY_GRADES as PAY_GRADES_TABLE
 from tracker.levels.atlas import read_rows
 from tracker.levels.ladder import lineage
+from tracker.pay_numbers import Amount
 from tracker.schema import LevelBand
 
 PAY_BANDS_CSV = PAY_BANDS_TABLE.path
@@ -154,7 +155,7 @@ def _shares_a_bound(rows: tuple[PayGrade, ...], base_min: int, base_max: int) ->
 
 
 def grade_for_pay(
-    company: str, family: str | None, base_min: int, base_max: int, year: int,
+    company: str, family: str | None, base_min: Amount, base_max: Amount, year: int,
 ) -> PayGrade | None:
     """The measured grade of this posted range, or None. A child company
     (google-deepmind) reads its parent's ranges when it has none of its own.
@@ -164,6 +165,8 @@ def grade_for_pay(
     """
     if family is None:
         return None
+    # The measured ranges are kept in whole units.
+    base_min, base_max = int(base_min), int(base_max)
     for slug in lineage(company):
         grade = _INDEX.get((slug, family, base_min, base_max, year))
         if grade is not None:

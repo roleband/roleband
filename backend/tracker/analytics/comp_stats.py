@@ -213,7 +213,7 @@ def build_posted_pay(
         if effective_period(period, lo, hi, currency) != "year":
             leave_out("not_yearly", country)
             continue
-        lo, hi = int(lo), int(hi)
+        lo, hi = round(lo), round(hi)
         if country is None:
             excluded["no_country"] += 1
             excluded["without_country"] += 1
@@ -394,7 +394,7 @@ def build_disclosure_snapshot_rows(rows: Sequence[tuple]) -> list[dict]:
         cell["roles"] += 1
         cell["checked"] += int(checked)
         if cell_basis and lo is not None and hi is not None and not not_yearly_usd(lo, hi, currency, period):
-            lo, hi = int(lo), int(hi)
+            lo, hi = round(lo), round(hi)
             if lo >= DISCLOSED_FLOOR and hi >= lo:
                 cell["bands"][(lo, hi)] = cell["bands"].get((lo, hi), 0) + 1
 

@@ -134,7 +134,7 @@ def test_a_small_amount_with_no_unit_is_not_pay():
 
 def test_a_small_amount_with_its_unit_is_that_rate():
     band = _band("The base pay range for this role is between $59.49 and $89.84/hr, and more")
-    assert (band.base_min, band.base_max) == (59, 89)
+    assert (band.base_min, band.base_max) == (59.49, 89.84)
     assert band.pay_period is PayPeriod.hour
 
 

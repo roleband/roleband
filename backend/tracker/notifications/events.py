@@ -60,13 +60,17 @@ def _disclosed_change(detail: dict) -> tuple[dict | None, dict | None]:
     return (before if isinstance(before, dict) else None, after if isinstance(after, dict) else None)
 
 
-def _band_midpoint(band: dict | None) -> int | None:
-    """Midpoint of a posted band, for direction only. None when unusable."""
+def _band_midpoint(band: dict | None) -> float | None:
+    """Midpoint of a posted band, for direction only. None when unusable.
+    A yearly one is in whole units: no one hears of a salary moved by cents."""
     if not band:
         return None
     low, high = band.get("min"), band.get("max")
     values = [v for v in (low, high) if isinstance(v, (int, float))]
-    return int(sum(values) / len(values)) if values else None
+    if not values:
+        return None
+    middle = sum(values) / len(values)
+    return int(middle) if _terms(band)[1] == "year" else middle
 
 
 def _band_bounds(band: dict | None) -> frozenset[str]:
@@ -79,7 +83,7 @@ def _band_bounds(band: dict | None) -> frozenset[str]:
 
 def _comparable_midpoints(
     before: dict | None, after: dict | None
-) -> tuple[int | None, int | None]:
+) -> tuple[float | None, float | None]:
     """Midpoints, but only when the two bands disclose the SAME bounds.
 
     `_band_midpoint` averages whatever is present, so a source that drops `max`
