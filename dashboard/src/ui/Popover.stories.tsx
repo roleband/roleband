@@ -4,13 +4,15 @@ import { Popover } from "./Popover";
 import { Button } from "./Button";
 
 /* A panel attached to the thing that opened it. It needs a real element to
- * hang from, so every story here holds a ref to its own trigger. */
+ * hang from, so every story here holds a ref to its own trigger. Each arrives
+ * open: its panel is opened once the story has mounted. */
 
 const meta = {
   title: "Primitives/Popover",
   component: Popover,
   tags: ["autodocs"],
   args: { isOpen: false, onClose: () => {}, anchor: null, label: "Pay filter", children: null },
+  play: ({ canvas, userEvent }) => userEvent.click(canvas.getByRole("button")),
 } satisfies Meta<typeof Popover>;
 
 export default meta;
@@ -28,14 +30,14 @@ function Live({ align }: { align?: "start" | "end" }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [open, setOpen] = useState(false);
   return (
-    <>
+    <div style={{ display: "flex", justifyContent: align === "end" ? "flex-end" : "flex-start" }}>
       <Button ref={setAnchor} variant="primary" onClick={() => setOpen((was) => !was)}>
         Pay {align === "end" ? "(end)" : "(start)"}
       </Button>
       <Popover isOpen={open} onClose={() => setOpen(false)} anchor={anchor} label="Pay filter" align={align}>
         {panel}
       </Popover>
-    </>
+    </div>
   );
 }
 
@@ -77,4 +79,7 @@ function OnHover() {
   );
 }
 
-export const HoverCard: Story = { render: () => <OnHover /> };
+export const HoverCard: Story = {
+  render: () => <OnHover />,
+  play: ({ canvas, userEvent }) => userEvent.hover(canvas.getByRole("button")),
+};

@@ -218,6 +218,11 @@ Three switches in its toolbar are the reason to open it rather than the app:
 value the live document resolves it to. The names are read from the sheet and
 the values from the document, so the page cannot drift from either.
 
+A story about something that opens opens it in its `play` step, which Storybook
+runs once the story has mounted and both checks below wait for. Opened while it
+mounts instead, a panel can be placed before the page has its margin and stand
+off its anchor.
+
 A story lives beside its component, like its test: `Button.stories.tsx` next to
 `Button.tsx`. It is a place to LOOK at a component, not a place a contract
 lives. Behaviour stays in `*.test.tsx`, the look stays in the component's sheet
@@ -229,12 +234,13 @@ and reaches no translator (`scripts/copy/extract.mjs`).
 Two checks hold the workbench in CI, and neither needs Storybook's own runner.
 `src/test/stories.test.tsx`, inside `npm run test:unit`, renders every story
 under the real preview and fails when a primitive the tier exports has no
-stories beside it. The `workbench` job of `dashboard.yml` builds the static
-copy, which is the only check that it still builds, and then runs
-`tests/workbench/a11y.spec.ts`: the app's own axe scanner over every story in
-both themes, one primitive at a time. Run it with
-`npm run build-storybook && npm run test:workbench`; it is Chromium only, so it
-runs on macOS without the Docker browsers.
+stories beside it, or when a class its sheet styles is drawn by no story. The
+`workbench` job of `dashboard.yml` builds the static copy, which is the only
+check that it still builds, and then runs `tests/workbench/a11y.spec.ts`: the
+app's own axe scanner over every story in both themes, one primitive at a time.
+Run it with `npm run build-storybook && npm run test:workbench`. It is Chromium
+only, so on macOS it needs no Docker browsers, but it does need Playwright's own
+Chromium, installed once with `npx playwright install chromium`.
 
 ## 6. Four recipes
 

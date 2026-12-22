@@ -516,11 +516,12 @@ describe("the board filter register", () => {
     const user = userEvent.setup();
     renderFilters({ facets: manyCompanies(9) });
     await openGroup(user, "Company");
-    const more = screen.getByRole("button", { name: "Show all company" });
-    expect(more).toHaveTextContent("+ 6 more");
+    // Named by the words on it, so saying them presses it.
+    const more = screen.getByRole("button", { name: msg("shared-filter-rail-more", { hidden: 6 }) });
+    expect(more).toHaveAccessibleDescription(msg("shared-filter-rail-show-all", { title: "company" }));
     await user.click(more);
     expect(screen.getByLabelText("Synth Co 8")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Show all company" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /more$/ })).toBeNull();
   });
 
   it("grows the fold rather than hiding a chosen row", () => {

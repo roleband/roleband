@@ -174,54 +174,59 @@ export function FilterSelect({
               value={query}
               onChange={setQuery}
               role="combobox"
-              aria-expanded
-              aria-controls={listId}
+              // With no option the list is not drawn, so the search names none.
+              aria-expanded={visible.length > 0}
+              aria-controls={visible.length > 0 ? listId : undefined}
               aria-autocomplete="list"
               aria-activedescendant={activeId}
             />
           )}
-          <div
-            ref={focusList}
-            id={listId}
-            className="ui-filterselect-list"
-            role="listbox"
-            aria-label={sharedFilterSelectOptions({ label: String(label) })}
-            aria-multiselectable={multiple || undefined}
-            aria-activedescendant={searchable ? undefined : activeId}
-            tabIndex={searchable ? undefined : 0}
-          >
-            {visible.length === 0 && <div className="ui-filterselect-empty">{emptyText}</div>}
-            {visible.map((option, i) => {
-              const isSelected = selected.includes(option.value);
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  id={`${id}-opt-${i}`}
-                  role="option"
-                  tabIndex={-1}
-                  aria-selected={isSelected}
-                  className={`ui-filterselect-option${i === active ? " ui-cursor" : ""}`}
-                  onClick={() => toggleValue(option.value)}
-                  onMouseEnter={() => setActive(i)}
-                >
-                  {renderOption ? (
-                    renderOption(option, isSelected)
-                  ) : (
-                    <>
-                      <span className="ui-filterselect-mark" aria-hidden="true">
-                        {isSelected && <Icon name="check" size={12} />}
-                      </span>
-                      <span className="ui-filterselect-label">{option.label}</span>
-                      {option.count != null && (
-                        <span className="ui-filterselect-count">{option.count}</span>
-                      )}
-                    </>
-                  )}
-                </button>
-              );
-            })}
-          </div>
+          {/* No options, no list: a listbox needs an option. */}
+          {visible.length === 0 ? (
+            <div className="ui-filterselect-empty" role="status">{emptyText}</div>
+          ) : (
+            <div
+              ref={focusList}
+              id={listId}
+              className="ui-filterselect-list"
+              role="listbox"
+              aria-label={sharedFilterSelectOptions({ label: String(label) })}
+              aria-multiselectable={multiple || undefined}
+              aria-activedescendant={searchable ? undefined : activeId}
+              tabIndex={searchable ? undefined : 0}
+            >
+              {visible.map((option, i) => {
+                const isSelected = selected.includes(option.value);
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    id={`${id}-opt-${i}`}
+                    role="option"
+                    tabIndex={-1}
+                    aria-selected={isSelected}
+                    className={`ui-filterselect-option${i === active ? " ui-cursor" : ""}`}
+                    onClick={() => toggleValue(option.value)}
+                    onMouseEnter={() => setActive(i)}
+                  >
+                    {renderOption ? (
+                      renderOption(option, isSelected)
+                    ) : (
+                      <>
+                        <span className="ui-filterselect-mark" aria-hidden="true">
+                          {isSelected && <Icon name="check" size={12} />}
+                        </span>
+                        <span className="ui-filterselect-label">{option.label}</span>
+                        {option.count != null && (
+                          <span className="ui-filterselect-count">{option.count}</span>
+                        )}
+                      </>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </Popover>
     </>

@@ -262,7 +262,9 @@ export function FacetGroup({
         <Button
           variant="link"
           className="ui-btn-quiet filter-more"
-          aria-label={sharedFilterRailShowAll({ title: String(title.toLowerCase()) })}
+          // A description, not the name: the name is the words on screen, which
+          // is what a person using speech control says.
+          aria-description={sharedFilterRailShowAll({ title: String(title.toLowerCase()) })}
           onClick={() => setUnfolded(true)}
         >
           <Msg of={sharedFilterRailMore} elems={{ hidden: hidden }} />

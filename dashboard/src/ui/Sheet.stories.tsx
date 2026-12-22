@@ -5,13 +5,15 @@ import { Button } from "./Button";
 
 /* A panel docked to an edge of the viewport. Same overlay contract as a
  * dialog; the question it answers is which edge, and how it behaves when the
- * frame is narrow. */
+ * frame is narrow. Each story arrives open: its sheet is opened once the story
+ * has mounted. */
 
 const meta = {
   title: "Primitives/Sheet",
   component: Sheet,
   tags: ["autodocs"],
   args: { isOpen: true, onClose: () => {}, label: "Filters", children: null },
+  play: ({ canvas, userEvent }) => userEvent.click(canvas.getByRole("button")),
 } satisfies Meta<typeof Sheet>;
 
 export default meta;
@@ -40,17 +42,3 @@ function Live({ side }: { side?: "right" | "left" | "bottom" }) {
 export const Right: Story = { render: () => <Live /> };
 export const Left: Story = { render: () => <Live side="left" /> };
 export const Bottom: Story = { render: () => <Live side="bottom" /> };
-
-/** Open on arrival. It still closes, for the reason the Docs page gives every
- *  such story: its stories render inline, and a modal nothing dismisses would
- *  hold focus and scroll until the page was reloaded. */
-function OpenOnArrival() {
-  const [open, setOpen] = useState(true);
-  return (
-    <Sheet isOpen={open} onClose={() => setOpen(false)} label="Filters">
-      {body}
-    </Sheet>
-  );
-}
-
-export const Open: Story = { render: () => <OpenOnArrival /> };

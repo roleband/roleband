@@ -30,7 +30,7 @@ type Story = StoryObj<typeof meta>;
 export const WithALink: Story = {
   render: () => (
     <p style={{ color: "var(--app-text)" }}>
-      <Msg of={english} args={{ count: 42 }} elems={{ link: <RouterLink to="/saved" variant="link">Saved</RouterLink> }} />
+      <Msg of={english} args={{ count: 42 }} elems={{ link: <RouterLink to="/" variant="link">Radar</RouterLink> }} />
     </p>
   ),
 };
@@ -39,7 +39,7 @@ export const WithALink: Story = {
 export const AnotherWordOrder: Story = {
   render: () => (
     <p style={{ color: "var(--app-text)" }}>
-      <Msg of={reordered} args={{ count: 42 }} elems={{ link: <RouterLink to="/saved" variant="link">Saved</RouterLink> }} />
+      <Msg of={reordered} args={{ count: 42 }} elems={{ link: <RouterLink to="/" variant="link">Radar</RouterLink> }} />
     </p>
   ),
 };
@@ -48,7 +48,7 @@ export const AnotherWordOrder: Story = {
 export const ANumber: Story = {
   render: () => (
     <p style={{ color: "var(--app-text)" }}>
-      <Msg of={english} elems={{ link: <RouterLink to="/saved" variant="link">Saved</RouterLink>, count: 1234567 }} />
+      <Msg of={english} elems={{ link: <RouterLink to="/" variant="link">Radar</RouterLink>, count: 1234567 }} />
     </p>
   ),
 };

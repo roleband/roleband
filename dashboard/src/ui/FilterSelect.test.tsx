@@ -147,7 +147,35 @@ describe("FilterSelect", () => {
     await userEvent.clear(search);
     await userEvent.type(search, "zzz");
     expect(screen.queryAllByRole("option")).toHaveLength(0);
-    expect(screen.getByText("No options match.")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(msg("shared-filter-rail-no-options-match"));
+  });
+
+  it("draws no list when nothing matches, and its search names none until something does", async () => {
+    render(<Controlled searchable />);
+    await userEvent.click(screen.getByRole("button", { name: msg("shared-filter-select-filter-by", { label: "company" }) }));
+    const search = screen.getByRole("combobox");
+    await userEvent.type(search, "zzz");
+    // A listbox with no option in it is an accessibility fault.
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(search).toHaveAttribute("aria-expanded", "false");
+    expect(search).not.toHaveAttribute("aria-controls");
+    expect(search).not.toHaveAttribute("aria-activedescendant");
+
+    await userEvent.clear(search);
+    expect(search).toHaveFocus();
+    expect(search).toHaveAttribute("aria-expanded", "true");
+    expect(search).toHaveAttribute("aria-controls", screen.getByRole("listbox").id);
+    expect(search).toHaveAttribute("aria-activedescendant", screen.getByRole("option", { name: /Google/ }).id);
+  });
+
+  it("with no options at all, opens on the empty line and keeps the keyboard in the panel", async () => {
+    render(<FilterSelect label="Company" options={[]} selected={[]} onChange={() => {}} emptyText="No companies yet." />);
+    await userEvent.click(screen.getByRole("button", { name: msg("shared-filter-select-filter-by", { label: "company" }) }));
+    expect(screen.getByRole("status")).toHaveTextContent("No companies yet.");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: msg("shared-filter-select-filter", { label: "Company" }) })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
   it("Clear empties the selection", async () => {

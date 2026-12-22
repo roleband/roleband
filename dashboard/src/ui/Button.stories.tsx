@@ -1,10 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Button, type ButtonSize, type ButtonVariant } from "./Button";
+import { Icon } from "./Icon";
 
 /* The workbench entry for THE app button. `Button.test.tsx` holds its
  * behaviour; these stories hold the states a reader has to look at to judge:
- * every variant beside its siblings, the size scale, and the two states a
- * screen-local class is most likely to forget. */
+ * every variant beside its siblings, the size scale, the modifiers a variant
+ * takes, and the states a screen-local class is most likely to forget. */
 
 const VARIANTS: ButtonVariant[] = ["primary", "ghost", "icon", "link", "danger"];
 const SIZES: ButtonSize[] = ["sm", "md", "lg"];
@@ -78,6 +79,65 @@ export const Disabled: Story = {
           {variant === "icon" ? "↻" : variant}
         </Button>
       ))}
+    </div>
+  ),
+};
+
+/** The modifiers, each a class on the variant it refines and beside that
+ *  variant at rest. `strong` states a toolbar's action; `bar` is a control its
+ *  place already marks, and `bare` drops its fill too; `square` is an icon with
+ *  the ghost's edge; `quiet` is an aside beside content; `tick` finishes
+ *  something, and shows its check under the pointer; `tile` is a full-width
+ *  opener with a line under its name. */
+export const Modifiers: Story = {
+  render: () => (
+    <div style={{ display: "grid", gap: "var(--app-space-4)", maxWidth: "560px" }}>
+      <div style={row}>
+        <Button size="sm">ghost</Button>
+        <Button size="sm" className="ui-btn-strong">strong</Button>
+        <Button size="sm" className="ui-btn-bar">bar</Button>
+        <Button size="sm" className="ui-btn-bar ui-btn-bare">bar, bare</Button>
+        <Button size="sm" className="ui-btn-square" aria-label="square" title="square"><Icon name="gear" size={14} /></Button>
+      </div>
+      <div style={row}>
+        <Button variant="link">link</Button>
+        <Button variant="link" className="ui-btn-quiet">quiet</Button>
+      </div>
+      <div style={row}>
+        <Button variant="icon" size="sm" aria-label="icon" title="icon"><Icon name="check" size={14} /></Button>
+        <Button variant="icon" size="sm" className="ui-btn-tick" aria-label="tick" title="tick"><Icon name="check" size={12} /></Button>
+      </div>
+      <Button size="lg" className="ui-btn-strong ui-btn-tile">
+        <Icon name="sliders" size={20} />
+        <span className="ui-btn-tile-copy">
+          <span className="ui-btn-tile-title">tile</span>
+          <span className="ui-btn-tile-description">A line that says what it opens.</span>
+        </span>
+        <Icon name="chevronDown" />
+      </Button>
+    </div>
+  ),
+};
+
+/** Currently on, spelled by the ARIA state and never by a class: a mode that
+ *  is pressed, a menu that is open, the current one of a set. `data-chosen` is
+ *  the same paint for a menu button that stands for a choice already made, such
+ *  as a saved role's star, which has no pressed state to carry. */
+export const On: Story = {
+  render: () => (
+    <div style={{ display: "grid", gap: "var(--app-space-4)" }}>
+      <div style={row}>
+        <Button size="sm" aria-pressed>ghost, pressed</Button>
+        <Button size="sm" className="ui-btn-strong" aria-current="true">strong, current</Button>
+        <Button size="sm" className="ui-btn-bar" aria-pressed>bar, pressed</Button>
+        <Button size="sm" className="ui-btn-bar ui-btn-bare" aria-pressed>bar, bare, pressed</Button>
+      </div>
+      <div style={row}>
+        <Button variant="icon" size="sm" aria-pressed aria-label="icon, pressed" title="icon, pressed"><Icon name="star" size={14} filled /></Button>
+        <Button variant="icon" size="sm" aria-expanded aria-label="icon, open" title="icon, open"><Icon name="more" size={16} /></Button>
+        <Button variant="icon" size="sm" data-chosen="" aria-label="icon, chosen" title="icon, chosen"><Icon name="star" size={14} filled /></Button>
+        <Button variant="icon" size="sm" className="ui-btn-tick" aria-pressed aria-label="tick, pressed" title="tick, pressed"><Icon name="check" size={12} /></Button>
+      </div>
     </div>
   ),
 };

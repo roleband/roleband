@@ -94,6 +94,15 @@ const named = (violations: ScanResult["violations"]) =>
 
 test.use({ contextOptions: { reducedMotion: "reduce" } });
 
+/* What Storybook last said about a finished story, on the channel its own
+   panels listen to; nothing until the first one finishes. */
+type Finished = { storyId: string; status: string };
+const finished = (page: Page) => page.evaluate(() => {
+  const channel = (window as unknown as { __STORYBOOK_ADDONS_CHANNEL__?: { last(event: string): Finished[] | undefined } })
+    .__STORYBOOK_ADDONS_CHANNEL__;
+  return channel?.last("storyFinished")?.[0];
+});
+
 const STORIES = stories();
 
 for (const theme of ["dark", "light"] as const) {
@@ -120,6 +129,10 @@ for (const theme of ["dark", "light"] as const) {
          preview's toast host is always one of them, portal or not. */
       await expect(page.locator("body")).toHaveClass(/\bsb-show-main\b/);
       await expect(page.locator("body")).not.toHaveClass(/\bsb-show-errordisplay\b/);
+      /* A story about something that opens opens it after it has rendered, in
+         its `play` step: a scan before that ends reads a closed button and
+         passes. A step that failed is an error here, and shows nowhere else. */
+      await expect.poll(() => finished(page)).toMatchObject({ storyId: story.id, status: "success" });
       await page.evaluate(async () => {
         await document.fonts.ready;
         await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));

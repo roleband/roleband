@@ -16,6 +16,9 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
+/** Opens the list of times once the story has mounted. */
+const opens: Story["play"] = ({ canvas, userEvent }) => userEvent.click(canvas.getByRole("button"));
+
 function Live({ hint, framed }: { hint?: boolean; framed?: boolean }) {
   const [minute, setMinute] = useState<number>(6 * 60 + 15);
   return (
@@ -32,11 +35,11 @@ function Live({ hint, framed }: { hint?: boolean; framed?: boolean }) {
   );
 }
 
-/** Type into it, or open the list. */
-export const Working: Story = { render: () => <Live framed /> };
+/** Pick from the list, or close it and type. */
+export const Working: Story = { render: () => <Live framed />, play: opens };
 
 /** A note beside each time in the list. */
-export const Hinted: Story = { render: () => <Live hint framed /> };
+export const Hinted: Story = { render: () => <Live hint framed />, play: opens };
 
 /** Unframed, for a row that is the control. */
 export const Unframed: Story = { render: () => <Live /> };

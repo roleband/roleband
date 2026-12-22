@@ -18,14 +18,15 @@ type Story = StoryObj<typeof meta>;
 export const Page: Story = {};
 
 /** The two marks a page can carry in its corner, and the corner action that
- *  appears under the pointer. */
+ *  appears under the pointer. `note` says what the mark means, on hover and to
+ *  a screen reader: a mark never comes without it. */
 export const Marks: Story = {
   render: (args) => (
     <div style={{ display: "flex", gap: "var(--app-space-4)" }}>
       <FilePage {...args} />
-      <FilePage {...args} mark="ready" />
-      <FilePage {...args} mark="sent" />
-      <FilePage {...args} mark="ready" corner={{ label: "Download the CV", onPress: () => {} }} />
+      <FilePage {...args} mark="ready" note="Ready to send" />
+      <FilePage {...args} mark="sent" note="Sent" />
+      <FilePage {...args} mark="ready" note="Ready to send" corner={{ label: "Download the CV", onPress: () => {} }} />
     </div>
   ),
 };

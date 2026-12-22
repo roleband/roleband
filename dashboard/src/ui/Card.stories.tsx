@@ -49,10 +49,10 @@ export const Rows: Story = {
           toggle={(slot) => <Switch {...slot} checked onChange={() => {}} label="Daily scan" />}
         />
         <CardRow
-          title="Deep scan"
-          description="Reads each posting in full. Slower, and kinder to a board that rate-limits."
+          title="Full scan"
+          description="Reads each company's whole careers page and can close roles that are gone."
           facts="Last run 3 days ago"
-          toggle={(slot) => <Switch {...slot} checked={false} onChange={() => {}} label="Deep scan" />}
+          toggle={(slot) => <Switch {...slot} checked={false} onChange={() => {}} label="Full scan" />}
         />
         <CardRow
           title="Scan now"
@@ -71,7 +71,7 @@ export const RowTones: Story = {
     children: (
       <>
         <CardRow title="Plain" description="No wash." />
-        <CardRow title="Action" description="A gold selection wash." tone="action" />
+        <CardRow title="Action" description="The selection wash: gold in the dark theme, blue in the light one." tone="action" />
         <CardRow title="Info" description="A live-activity wash." tone="info" />
       </>
     ),
