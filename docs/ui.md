@@ -1158,7 +1158,8 @@ Until then the others keep their own `width` and markup.
   while it differs from how it opened); while its save is on its way nothing
   closes it, so a failure is said beside what was typed. Another capture
   chosen from the palette leaves such a window as it is, and replaces only
-  an untouched one.
+  an untouched one. A field that is part of a page has no such hold, so its
+  words wait for it instead ([Fields on a role](#fields-on-a-role)).
 - **One question per window.** A second question is a second step in the same
   frame. A window on the standard opens at a fixed distance from the top of
   the screen, not in its middle, so a step that changes its height keeps its
@@ -1191,6 +1192,29 @@ Until then the others keep their own `width` and markup.
     carries no `aria-label` of its own: a name that differs from the visible
     text fails axe's label-content-name-mismatch and leaves a voice user
     saying words that are not on screen.
+
+### Fields on a role
+
+What a person types on a role outlives the field it was typed in. A comment, a
+next step, either one's edit, the offer's notes and a card's composer keep
+their words by role and field (`features/applications/unsavedWords.ts`), and a
+new field of this kind uses it too.
+
+- **Leaving keeps the words.** Another tab, another role, Back, or a second
+  composer opened over the first: the words are there on return, and an edit
+  they were typed in is open again without taking the keyboard. They last
+  until the app's page closes. An edit with nothing typed in it is closed.
+- **Cancel drops them, and Escape in an edit or a composer does the same**,
+  because the person chose to. Escape in a line that adds (a comment, a step)
+  leaves the role as Back does, so those words stay.
+- **A save clears only what it sent.** Words typed while it was on its way
+  stay for the next save, and one save of a field runs at a time, also when
+  the person left and came back meanwhile.
+- **A save that fails keeps the words**, and says so: the offer's notes and a
+  card's composer beside the words while they are in sight, and every other
+  field, or one that has gone, in a toast.
+- **A save that lands late moves no one.** Its edit closes, and the keyboard
+  stays in the field the person has gone on to.
 
 ### Keys
 
@@ -1228,8 +1252,8 @@ Until then the others keep their own `width` and markup.
   comment; while it is open, `n` and `c` choose them. Each opens a composer
   attached to the role (`features/applications/CardComposer.tsx`): the field,
   a due day for a step, and the primary. Cmd or Ctrl and Enter saves and the
-  role reads again in place; Escape closes. A posting's own stage menu does
-  not offer them: its Workspace holds the same fields.
+  role reads again in place; Escape closes and drops the words. A posting's own
+  stage menu does not offer them: its Workspace holds the same fields.
 - A single-letter key ignores presses with a modifier and presses inside a
   text field. Review's verdict keys also step aside while a modal is open,
   because a stray press there would record a decision.

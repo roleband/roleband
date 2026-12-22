@@ -258,6 +258,53 @@ describe("OfferSection", () => {
     await waitFor(() => expect(api.updateOffer).toHaveBeenCalledExactlyOnceWith(101, { revision: 3, notes: "Ask about the refresh" }));
   });
 
+  it("names the role and keeps the notes when the save on leaving fails, and saves them on the next visit", async () => {
+    vi.mocked(api.updateOffer).mockRejectedValueOnce(new Error("offline"));
+    const page = (shown: boolean) => <ToastProvider>{shown && <OfferSection card={card} now={NOW} />}</ToastProvider>;
+    const view = render(page(true));
+    const notes = await screen.findByRole("textbox", { name: msg("offers-notes") });
+    await userEvent.clear(notes);
+    await userEvent.type(notes, "Ask about the refresh");
+    view.rerender(page(false));
+
+    await waitFor(() =>
+      expect(document.body).toHaveTextContent(msg("applications-capture-failed-on", { title: "Staff Product Manager" })));
+
+    vi.mocked(api.updateOffer).mockResolvedValueOnce({ offer: kept({ revision: 4, notes: "Ask about the refresh" }) });
+    view.rerender(page(true));
+    const back = await screen.findByRole("textbox", { name: msg("offers-notes") });
+    expect(back).toHaveValue("Ask about the refresh");
+    await userEvent.click(back);
+    await userEvent.tab();
+    await waitFor(() => expect(api.updateOffer).toHaveBeenLastCalledWith(101, { revision: 3, notes: "Ask about the refresh" }));
+  });
+
+  it("reads the offer only once the last visit's notes are saved, so they are shown and saved over", async () => {
+    let answer!: (value: { offer: KeptOffer }) => void;
+    vi.mocked(api.updateOffer).mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    const first = renderOffer();
+    const notes = await screen.findByRole("textbox", { name: msg("offers-notes") });
+    await userEvent.clear(notes);
+    await userEvent.type(notes, "A");
+    first.unmount();
+    await waitFor(() => expect(api.updateOffer).toHaveBeenCalledTimes(1));
+
+    const saved = kept({ revision: 4, notes: "A" });
+    vi.mocked(api.offers).mockClear();
+    renderOffer();
+    await Promise.resolve();
+    expect(api.offers).not.toHaveBeenCalled();
+    vi.mocked(api.offers).mockResolvedValue({ offers: [saved], place_countries: [] });
+    vi.mocked(api.updateOffer).mockResolvedValueOnce({ offer: kept({ revision: 5, notes: "A, then B" }) });
+    answer({ offer: saved });
+
+    const back = await screen.findByRole("textbox", { name: msg("offers-notes") });
+    expect(back).toHaveValue("A");
+    await userEvent.type(back, ", then B");
+    await userEvent.tab();
+    await waitFor(() => expect(api.updateOffer).toHaveBeenLastCalledWith(101, { revision: 4, notes: "A, then B" }));
+  });
+
   it("names each role in the compare menu, so two offers at one company stay apart", async () => {
     const second = kept({ id: 3, revision: 1, role: { job_id: 303, company: "northwind", title: "Principal Product Manager", stage: "offer" } });
     vi.mocked(api.offers).mockResolvedValue({ offers: [kept(), second, contoso], place_countries: [] });

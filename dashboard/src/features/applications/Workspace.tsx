@@ -202,6 +202,7 @@ export function Workspace(props: WorkspaceProps) {
     ),
     next: () => (
       <NextSteps
+        jobId={card.job_id}
         steps={card.steps}
         done={detail.done_steps}
         now={now}
@@ -219,6 +220,7 @@ export function Workspace(props: WorkspaceProps) {
     ),
     activity: () => (
       <ActivityFeed
+        jobId={card.job_id}
         items={activity}
         failed={props.activityFailed}
         onRetry={props.onRetryActivity}

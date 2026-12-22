@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
 import type { ApplicationStep } from "../../api";
 import { date as formatDate } from "../../copy/format";
 import { recordDay } from "./recordDays";
@@ -18,66 +18,60 @@ import {
 import { dueOfStep } from "./board";
 import { DueBadge } from "./DueBadge";
 import { DueField } from "./DueField";
-import { useFocusAfter } from "./focusAfter";
+import { keyboardIsIn, useFocusAfter } from "./focusAfter";
 import { GrowField } from "./GrowField";
 import { dayKey, dueFromDay } from "./monthGrid";
 import { FoldedRows } from "./FoldedRows";
 import { columnAround, useRowMotion, type RowMotion } from "./rowMotion";
 import { stepWords } from "./stepWords";
+import { dropUnsavedWords, useUnsavedWords, type UnsavedWords } from "./unsavedWords";
 
-function StepForm({ id, text: initialText, day: initialDay, now, placeholder, label, focusFirst, onSave, onSaved, onCancel, onRemove }: {
-  /** The words field's id, for a label beside the form. */
-  id?: string;
+/** What a step's form holds: its words, and its day as "YYYY-MM-DD" or "". */
+interface StepDraft {
   text: string;
   day: string;
+}
+
+const NOTHING_TYPED: StepDraft = { text: "", day: "" };
+
+/** Where a step's edit keeps its unsaved words. */
+const editField = (jobId: number, step: ApplicationStep) => `step:${jobId}:${step.id}`;
+
+function StepForm({ id, draft, initial = NOTHING_TYPED, now, placeholder, label, focusFirst, onSave, onSaved, onCancel, onRemove }: {
+  /** The words field's id, for a label beside the form. */
+  id?: string;
+  draft: UnsavedWords<StepDraft>;
+  /** What the form shows until something is typed in it: an edit's step. */
+  initial?: StepDraft;
   now: Date;
   placeholder?: string;
   label: string;
   focusFirst: boolean;
   onSave: (text: string, day: string) => Promise<boolean>;
-  /** An edit's close, once its save landed with nothing typed since; without
-   *  it the form is the add line, which clears instead. */
-  onSaved?: () => void;
+  /** Runs as an edit closes, once its save landed with nothing typed since:
+   *  `here` while the keyboard has not gone elsewhere. */
+  onSaved?: (here: boolean) => void;
+  /** An edit's way out; without it the form is the add line. */
   onCancel?: () => void;
   /** Takes the step off the list with nothing kept: for one added by mistake. */
   onRemove?: () => void;
 }) {
-  const [text, setText] = useState(initialText);
-  const [day, setDay] = useState(initialDay);
-  const [saving, setSaving] = useState(false);
-  // Read by the handler, not the render: two quick Enters save once.
-  const inFlight = useRef(false);
-  // What the fields hold now, for a save that lands after more was typed.
-  const typed = useRef({ text, day });
-  typed.current = { text, day };
+  const { text, day } = draft.words ?? initial;
+  // An add line left empty holds nothing; an edit stays open without words.
+  const type = (next: StepDraft) => draft.type(onCancel || next.text || next.day ? next : null);
   const field = useRef<HTMLTextAreaElement>(null);
+  const form = useRef<HTMLFormElement>(null);
   const dueId = useId();
 
   useEffect(() => {
     if (focusFirst) field.current?.focus();
   }, [focusFirst]);
 
-  const submit = async (event: FormEvent) => {
+  const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!text.trim() || inFlight.current) return;
-    inFlight.current = true;
-    setSaving(true);
-    const sent = { text, day };
-    try {
-      const saved = await onSave(text.trim(), day);
-      // What was typed while it saved stays, for the next save: the add line
-      // clears and an edit closes only when nothing was.
-      if (saved && typed.current.text === sent.text && typed.current.day === sent.day) {
-        if (onSaved) onSaved();
-        else {
-          setText("");
-          setDay("");
-        }
-      }
-    } finally {
-      inFlight.current = false;
-      setSaving(false);
-    }
+    if (!text.trim()) return;
+    type({ text, day });
+    void draft.send((sent) => onSave(sent.text.trim(), sent.day), () => onSaved?.(keyboardIsIn(form.current)));
   };
   // While an edit is open, Escape leaves it as it was, and the posting under
   // it stays.
@@ -86,7 +80,7 @@ function StepForm({ id, text: initialText, day: initialDay, now, placeholder, la
   // The words take the whole width and grow with what is typed; the day and
   // the buttons wait on the line below.
   return (
-    <form className="app-ws-step-form" onSubmit={submit}>
+    <form className="app-ws-step-form" onSubmit={submit} ref={form}>
       <GrowField
         id={id}
         fieldRef={field}
@@ -96,16 +90,16 @@ function StepForm({ id, text: initialText, day: initialDay, now, placeholder, la
         rows={1}
         maxLength={2_000}
         value={text}
-        onChange={setText}
+        onChange={(words) => type({ text: words, day })}
       />
       {/* An edit always offers its way out, whatever is typed. */}
       {(text.trim() || day || onCancel) && (
         <div className="app-ws-step-actions">
-          <DueField id={dueId} day={day} onDay={setDay} now={now} />
+          <DueField id={dueId} day={day} onDay={(next) => type({ text, day: next })} now={now} />
           <span className="app-tile-spacer" />
           {onRemove && <Button variant="ghost" size="sm" onClick={onRemove}>{applicationsWsNextRemove()}</Button>}
           {onCancel && <Button variant="ghost" size="sm" onClick={onCancel}>{applicationsInterviewCancel()}</Button>}
-          <Button variant="ghost" size="sm" className="ui-btn-strong" type="submit" disabled={!text.trim() || saving}>
+          <Button variant="ghost" size="sm" className="ui-btn-strong" type="submit" disabled={!text.trim() || draft.saving}>
             {applicationsNextSave()}
           </Button>
         </div>
@@ -122,7 +116,7 @@ function StepForm({ id, text: initialText, day: initialDay, now, placeholder, la
 function StepRow({ step, now, editRef, onFinish, onEdit, onTailor }: {
   step: ApplicationStep;
   now: Date;
-  editRef: (button: HTMLButtonElement | null) => void;
+  editRef: RefObject<HTMLButtonElement | null>;
   onFinish: () => void;
   onEdit: () => void;
   onTailor?: (at: HTMLElement) => void;
@@ -158,6 +152,61 @@ function StepRow({ step, now, editRef, onFinish, onEdit, onTailor }: {
         <Icon name="edit" size={14} />
       </Button>
     </div>
+  );
+}
+
+/** One open step: its row, or the form that changes it in place. */
+function OpenStep({ jobId, step, now, open, onOpen, onEdit, onFinish, onRemove, onTailor, outside }: {
+  jobId: number;
+  step: ApplicationStep;
+  now: Date;
+  /** The person opened this step's edit. Words typed and not saved yet hold
+   *  it open too, as the steps come back to the page or another edit opens. */
+  open: boolean;
+  onOpen: (open: boolean) => void;
+  onEdit: (step: ApplicationStep, text: string, due: string | null) => Promise<boolean>;
+  onFinish: () => void;
+  onRemove: () => void;
+  onTailor?: (at: HTMLElement) => void;
+  /** Where the keyboard goes when the step has left the list as its edit closes. */
+  outside: () => HTMLElement | null;
+}) {
+  const draft = useUnsavedWords<StepDraft>(editField(jobId, step));
+  const editButton = useRef<HTMLButtonElement | null>(null);
+  const focusAfter = useFocusAfter();
+  const shut = (here: boolean) => {
+    if (here) focusAfter(() => editButton.current ?? outside());
+    onOpen(false);
+  };
+  if (!open && draft.words == null) {
+    return (
+      <StepRow
+        step={step}
+        now={now}
+        editRef={editButton}
+        onFinish={onFinish}
+        onEdit={() => onOpen(true)}
+        onTailor={onTailor}
+      />
+    );
+  }
+  return (
+    <StepForm
+      draft={draft}
+      initial={{ text: stepWords(step), day: step.due ? dayKey(new Date(step.due)) : "" }}
+      now={now}
+      label={applicationsWsNextEdit({ step: stepWords(step) })}
+      focusFirst={open}
+      // The engine's step keeps its kind while its words stand as
+      // shown: only new words make it the person's own.
+      onSave={(text, day) => onEdit(step, text === stepWords(step) ? step.text : text, day ? dueFromDay(day) : null)}
+      onSaved={shut}
+      onCancel={() => {
+        shut(true);
+        draft.type(null);
+      }}
+      onRemove={onRemove}
+    />
   );
 }
 
@@ -286,10 +335,13 @@ function DoneSteps({ done, now, onReopen, onRemove, outside, motion, openRow }: 
 }
 
 /** Every open next step, soonest first, steps with no day last in the order
- *  added; one at a time is changed in place. The line under the last is where
- *  the next one is typed. A ticked step moves to the done steps folded under
+ *  added; one at a time is changed in place, and one holding words not saved
+ *  yet stays open beside it. The line under the last is where the next one is
+ *  typed. A ticked step moves to the done steps folded under
  *  it, where its tick opens it again and its delete takes it off for good. */
-export function NextSteps({ steps, done, now, onAdd, onEdit, onFinish, onReopen, onRemove, onTailor }: {
+export function NextSteps({ jobId, steps, done, now, onAdd, onEdit, onFinish, onReopen, onRemove, onTailor }: {
+  /** The role: a step typed and not saved waits under it. */
+  jobId: number;
   steps: readonly ApplicationStep[];
   done: readonly ApplicationStep[];
   now: Date;
@@ -301,15 +353,9 @@ export function NextSteps({ steps, done, now, onAdd, onEdit, onFinish, onReopen,
   /** Hands the role to the person's assistant, from the Tailor your CV step. */
   onTailor?: (at: HTMLElement) => void;
 }) {
-  // The step whose edit is open, and which opening of it: an edit left and
-  // opened again is a new session, which a save sent from the old one never
-  // closes.
-  const [editing, setEditing] = useState<{ id: number; session: number } | null>(null);
-  const sessions = useRef(0);
-  // Read when a save lands: the person may have left that edit for another.
-  const editingNow = useRef(editing);
-  editingNow.current = editing;
-  const edits = useRef(new Map<number, HTMLButtonElement>());
+  const adding = useUnsavedWords<StepDraft>(`step:${jobId}`);
+  // The step whose edit the person opened last.
+  const [editing, setEditing] = useState<number | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const ghosts = useRef<HTMLDivElement>(null);
   const openList = useRef<HTMLUListElement>(null);
@@ -338,18 +384,6 @@ export function NextSteps({ steps, done, now, onAdd, onEdit, onFinish, onReopen,
     return () =>
       (neighbour && box.current?.querySelector<HTMLElement>(`[data-step-id="${neighbour.id}"] .ui-btn-tick`)) || addField();
   };
-  const open = (step: ApplicationStep) => {
-    sessions.current += 1;
-    setEditing({ id: step.id, session: sessions.current });
-  };
-  /** Closes the step's edit, if it is still the one open (and, given a
-   *  session, still that opening of it). */
-  const close = (step: ApplicationStep, session?: number) => {
-    const now = editingNow.current;
-    if (now?.id !== step.id || (session != null && now.session !== session)) return;
-    focusAfter(() => edits.current.get(step.id) ?? addField());
-    setEditing(null);
-  };
 
   return (
     <div className="app-ws-steps" ref={box}>
@@ -357,41 +391,27 @@ export function NextSteps({ steps, done, now, onAdd, onEdit, onFinish, onReopen,
         <ul className="app-ws-step-list" ref={openList}>
           {steps.map((step) => (
             <li key={step.id} data-step-id={step.id}>
-              {editing?.id === step.id ? (
-                <StepForm
-                  text={stepWords(step)}
-                  day={step.due ? dayKey(new Date(step.due)) : ""}
-                  now={now}
-                  label={applicationsWsNextEdit({ step: stepWords(step) })}
-                  focusFirst
-                  // The engine's step keeps its kind while its words stand as
-                  // shown: only new words make it the person's own.
-                  onSave={(text, day) => onEdit(step, text === stepWords(step) ? step.text : text, day ? dueFromDay(day) : null)}
-                  onSaved={() => close(step, editing.session)}
-                  onCancel={() => close(step)}
-                  onRemove={async () => {
-                    focusAfter(nextFocus(step));
-                    if (await onRemove(step)) setEditing((shown) => (shown?.id === step.id ? null : shown));
-                  }}
-                />
-              ) : (
-                <StepRow
-                  step={step}
-                  now={now}
-                  editRef={(button) => {
-                    if (button) edits.current.set(step.id, button);
-                    else edits.current.delete(step.id);
-                  }}
-                  onFinish={() => {
-                    focusAfter(nextFocus(step));
-                    const row = openRow(step);
-                    if (row) rows.finish(row, () => openRow(step));
-                    onFinish(step);
-                  }}
-                  onEdit={() => open(step)}
-                  onTailor={onTailor}
-                />
-              )}
+              <OpenStep
+                jobId={jobId}
+                step={step}
+                now={now}
+                open={editing === step.id}
+                // A close leaves an edit opened since on another step alone.
+                onOpen={(open) => setEditing((was) => (open ? step.id : was === step.id ? null : was))}
+                onEdit={onEdit}
+                onFinish={() => {
+                  focusAfter(nextFocus(step));
+                  const row = openRow(step);
+                  if (row) rows.finish(row, () => openRow(step));
+                  onFinish(step);
+                }}
+                onRemove={async () => {
+                  focusAfter(nextFocus(step));
+                  if (await onRemove(step)) dropUnsavedWords(editField(jobId, step));
+                }}
+                onTailor={onTailor}
+                outside={addField}
+              />
             </li>
           ))}
         </ul>
@@ -405,8 +425,7 @@ export function NextSteps({ steps, done, now, onAdd, onEdit, onFinish, onReopen,
         </label>
         <StepForm
           id={addId}
-          text=""
-          day=""
+          draft={adding}
           now={now}
           placeholder={applicationsWsNextAdd()}
           label={applicationsWsNextAdd()}

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, vi } from "vitest";
 import { resetRoleSaves } from "../hooks/useRoleSaves";
 import { resetWriteQueues } from "../hooks/useWriteQueue";
 import { forgetKeptAnswers } from "../api/keptAnswers";
+import { forgetUnsavedWords } from "../features/applications/unsavedWords";
 import { forgetProfileDraft } from "../features/scope/profileDraftStash";
 import { setCompanyNames } from "../format";
 
@@ -51,6 +52,8 @@ if (typeof window !== "undefined") {
 afterEach(() => {
   cleanup();
   forgetProfileDraft();
+  // Words a test typed and left unsaved wait for their field to come back.
+  forgetUnsavedWords();
   // The tracked-name table is module state, set before render.
   setCompanyNames({});
 });

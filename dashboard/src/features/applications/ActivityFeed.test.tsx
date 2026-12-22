@@ -21,7 +21,7 @@ const comment = (id: number): ActivityItem => ({
 
 function showHistory(items: ActivityItem[]) {
   render(
-    <ActivityFeed items={items} detail={{ stages_reached: [], interviews: [] }} now={NOW}
+    <ActivityFeed jobId={101} items={items} detail={{ stages_reached: [], interviews: [] }} now={NOW}
                   onAdd={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} />,
   );
 }

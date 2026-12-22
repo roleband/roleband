@@ -34,6 +34,13 @@ export function useFocusAfter(): (target: FocusTarget) => void {
   }, []);
 }
 
+/** Whether the keyboard is still in `form`, or nowhere: a save that lands late
+ *  hands focus on only then, never out of a field the person has gone on to. */
+export function keyboardIsIn(form: Element | null): boolean {
+  const at = document.activeElement;
+  return at == null || at === document.body || (form?.contains(at) ?? false);
+}
+
 /** The `control` inside the item after `item` among `items`, else the one
  *  before it: the neighbour that takes focus when `item` leaves. Read it
  *  before the change, while `item` is still on the page. */
