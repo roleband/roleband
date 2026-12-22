@@ -302,6 +302,7 @@ describe("a hidden pick", () => {
     const reads = listReads().length;
     await userEvent.click(within(rowOf("Principal Engineer, Payments")).getByRole("button", { name: msg("picks-removed-put-back-name", { title: "Principal Engineer, Payments" }) }));
 
+    expect(await screen.findByRole("alert")).toHaveTextContent(msg("radar-restore-failed", { title: "Principal Engineer, Payments" }));
     await waitFor(() => expect(listReads().length).toBeGreaterThan(reads));
     expect(await screen.findByText("Principal Engineer, Payments")).toBeVisible();
   });

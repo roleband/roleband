@@ -7,6 +7,7 @@ import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { usePayCoverage } from "../../payCoverage";
 import { useClearCompare } from "../../patterns/compare/useClearCompare";
 import { useRowStageMenu, type RowPaint } from "../../patterns/jobs/rowStageMenu";
+import { useHideRole } from "../../patterns/jobs/useHideRole";
 import { useToast } from "../../ui";
 import {
   compareUseCompareControllerCouldNotHide,
@@ -30,6 +31,7 @@ export function useCompareController() {
   const { toggleCompare, openJob } = useJobActions();
   const { toast } = useToast();
   const saveRole = useSaveCommand();
+  const { hide } = useHideRole("compare");
   const ids = [...compareIds];
 
   // Below two roles there is no comparison to fetch. `useAsyncResource` keys on
@@ -126,37 +128,23 @@ export function useCompareController() {
    *  Undo brings it back to both. Two writes, one gesture, one way back. */
   const dismiss = useCallback(
     (job: Job) => {
-      toggleCompare(job.id);
-      // Both halves of Undo move together: the role
-      // comes back into the comparison at once, and if the radar refuses it
-      // leaves again, with Undo offered once more.
-      const undo = () => {
-        toggleCompare(job.id);
-        api.undismissJob(job.id).catch(() => {
-          toggleCompare(job.id);
-          toast({
-            key: "compare",
-            text: compareUseCompareControllerCouldnTRestore({ title: String(job.title) }),
-            tone: "error",
-            action: { label: compareUseCompareControllerUndo(), onClick: undo },
-          });
-        });
-      };
-      api
-        .dismissJob(job.id)
-        .then(() => {
-          toast({
-            key: "compare",
-            text: compareUseCompareControllerHidden({ title: String(job.title) }),
-            action: { label: compareUseCompareControllerUndo(), onClick: undo },
-          });
-        })
-        .catch(() => {
-          toggleCompare(job.id);
-          toast({ key: "compare", text: compareUseCompareControllerCouldNotHide({ title: String(job.title) }), tone: "error" });
-        });
+      const title = String(job.title);
+      // The role leaves the comparison with the write and comes back with
+      // Undo; either one refused, the comparison is as it was.
+      const move = () => toggleCompare(job.id);
+      hide({
+        jobId: job.id,
+        hide: () => api.dismissJob(job.id),
+        restore: () => api.undismissJob(job.id),
+        show: move,
+        back: { text: compareUseCompareControllerHidden({ title }), undo: compareUseCompareControllerUndo() },
+        failed: {
+          hide: compareUseCompareControllerCouldNotHide({ title }),
+          restore: compareUseCompareControllerCouldnTRestore({ title }),
+        },
+      });
     },
-    [toggleCompare, toast],
+    [toggleCompare, hide],
   );
 
   // Shared with the command palette, so the two cannot drift.

@@ -244,6 +244,94 @@ describe("Board controller behavior", () => {
     expect(result.current.dismissal).toBeNull();
   });
 
+  /* A Hide or Restore that did not land says so and puts the row back where
+     it was, from what the screen already holds: the server that refused the
+     write may refuse the read too, and the row must not wait on it. */
+  it.each([
+    ["exact", () => direct.items[0]],
+    ["related", () => direct.related_items[0]],
+  ] as const)("says a failed Hide of a %s role and puts its row back, though the list cannot be read either", async (_section, pick) => {
+    vi.spyOn(api, "dismissJob").mockRejectedValue(new Error("offline"));
+    toasts.toast.mockClear();
+    const { result } = renderHook(() => useBoardController(lens));
+    await waitFor(() => expect(result.current.list).toEqual(direct));
+    vi.mocked(api.jobs).mockRejectedValue(new Error("offline"));
+    const job = pick();
+    await act(async () => result.current.dismiss(job));
+    expect(toasts.toast).toHaveBeenCalledWith(
+      expect.objectContaining({ text: msg("radar-hide-failed", { title: job.title }), tone: "error" }),
+    );
+    await waitFor(() => expect(listCalls()).toBe(2));
+    expect(result.current.list).toEqual(direct);
+    expect(result.current.dismissal).toBeNull();
+  });
+
+  it("puts a row back between its neighbours", async () => {
+    const [middle] = direct.related_items;
+    const three = { ...direct, related_items: [{ ...middle, id: 301 }, middle, { ...middle, id: 303 }] };
+    vi.mocked(api.jobs).mockResolvedValue(three);
+    vi.spyOn(api, "dismissJob").mockRejectedValue(new Error("offline"));
+    const { result } = renderHook(() => useBoardController(lens));
+    await waitFor(() => expect(result.current.list).toEqual(three));
+    vi.mocked(api.jobs).mockRejectedValue(new Error("offline"));
+    await act(async () => result.current.dismiss(middle));
+    expect(result.current.list?.related_items?.map((row) => row.id)).toEqual([301, middle.id, 303]);
+    expect(result.current.list?.related_total).toBe(three.related_total);
+  });
+
+  it("puts a row back beside the neighbour that is left when the one after it was hidden too", async () => {
+    const [row] = direct.related_items;
+    const four = { ...direct, related_items: [301, 302, 303, 304].map((id) => ({ ...row, id })) };
+    vi.mocked(api.jobs).mockResolvedValue(four);
+    const answers = new Map<number, ReturnType<typeof deferred<DismissResult>>>();
+    vi.spyOn(api, "dismissJob").mockImplementation((id) => {
+      const answer = deferred<DismissResult>();
+      answers.set(id, answer);
+      return answer.promise;
+    });
+    const { result } = renderHook(() => useBoardController(lens));
+    await waitFor(() => expect(result.current.list).toEqual(four));
+    vi.mocked(api.jobs).mockRejectedValue(new Error("offline"));
+    const ids = () => result.current.list?.related_items?.map((job) => job.id);
+    // The second row and the first, each with the row after it hidden next.
+    for (const id of [302, 303]) await act(async () => result.current.dismiss({ ...row, id }));
+    await act(async () => answers.get(302)!.reject(new Error("offline")));
+    expect(ids()).toEqual([301, 302, 304]);
+    for (const id of [301, 302]) await act(async () => result.current.dismiss({ ...row, id }));
+    await act(async () => answers.get(301)!.reject(new Error("offline")));
+    expect(ids()).toEqual([301, 304]);
+  });
+
+  it("does not put a role back into a list asked for since", async () => {
+    const pending = deferred<DismissResult>();
+    vi.spyOn(api, "dismissJob").mockReturnValue(pending.promise);
+    const { result } = renderHook(() => useBoardController(lens));
+    await waitFor(() => expect(result.current.list).toEqual(direct));
+    act(() => result.current.dismiss(jobFixture));
+    const other = { ...direct, items: [], total: 0 };
+    vi.mocked(api.jobs).mockResolvedValue(other);
+    act(() => result.current.updateFilters({ level_band: ["L7"] }));
+    await waitFor(() => expect(result.current.list).toEqual(other));
+    vi.mocked(api.jobs).mockRejectedValue(new Error("offline"));
+    await act(async () => pending.reject(new Error("offline")));
+    expect(result.current.list?.items).toEqual([]);
+  });
+
+  it("says a failed Restore from Hidden and keeps the role in the list", async () => {
+    const hidden = { ...direct, items: [{ ...jobFixture, is_dismissed: true }] };
+    vi.mocked(api.jobs).mockResolvedValue(hidden);
+    vi.spyOn(api, "undismissJob").mockRejectedValue(new Error("offline"));
+    toasts.toast.mockClear();
+    const { result } = renderHook(() => useBoardController({ ...lens, mode: "dismissed" }));
+    await waitFor(() => expect(result.current.list).toEqual(hidden));
+    vi.mocked(api.jobs).mockRejectedValue(new Error("offline"));
+    await act(async () => result.current.dismiss(hidden.items[0]));
+    expect(toasts.toast).toHaveBeenCalledWith(
+      expect.objectContaining({ text: msg("radar-restore-failed", { title: jobFixture.title }), tone: "error" }),
+    );
+    expect(result.current.list).toEqual(hidden);
+  });
+
   /* The way back: ONE dismissal at a time, for DISMISS_TTL_MS. It
      records WHERE the row was — before the row that followed it, in its
      section — so the list can seam it and the pill can be level with it. A
@@ -274,25 +362,33 @@ describe("Board controller behavior", () => {
     // Clearing the pill before the request, with a rejection going nowhere,
     // would leave the role hidden with no way back.
     vi.spyOn(api, "dismissJob").mockResolvedValue(dismissal);
+    const landing = deferred<never>();
     const undo = vi.spyOn(api, "undismissJob")
       .mockRejectedValueOnce(new Error("offline"))
-      .mockResolvedValueOnce(undefined as never);
+      .mockReturnValueOnce(landing.promise);
     toasts.toast.mockClear();
     const { result } = renderHook(() => useBoardController(lens));
     await waitFor(() => expect(result.current.list).toEqual(direct));
     await act(async () => result.current.dismiss(jobFixture));
 
+    // Neither the write nor a read gets through: the role is still hidden.
+    vi.mocked(api.jobs).mockRejectedValue(new Error("offline"));
     await act(async () => result.current.undoDismiss(jobFixture));
     expect(result.current.dismissal).toEqual({ job: jobFixture, section: "items", beforeId: null });
+    expect(result.current.list).toMatchObject({ items: [], total: 0 });
     expect(toasts.toast).toHaveBeenCalledWith(
       expect.objectContaining({ text: msg("radar-restore-failed", { title: jobFixture.title }), tone: "error" }),
     );
-    expect(listCalls()).toBe(1);
 
+    vi.mocked(api.jobs).mockResolvedValue(direct);
+    const read = listCalls();
     await act(async () => result.current.undoDismiss(jobFixture));
     expect(result.current.dismissal).toBeNull();
     expect(undo).toHaveBeenCalledTimes(2);
-    await waitFor(() => expect(listCalls()).toBe(2));
+    expect(result.current.list, "back in its place before the write lands").toEqual(direct);
+    expect(listCalls(), "a read now could be answered from before the write").toBe(read);
+    await act(async () => landing.resolve(undefined as never));
+    await waitFor(() => expect(listCalls()).toBe(read + 1));
   });
 
   it("takes the way back away on its own after DISMISS_TTL_MS, and a new dismissal restarts the clock", async () => {

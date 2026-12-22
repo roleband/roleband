@@ -197,6 +197,48 @@ describe("SetupCompanies", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("waits for the wider set to be saved before it starts", async () => {
+    let land!: (status: CompanyDirectoryStatus) => void;
+    vi.mocked(api.followCompanyDirectory).mockReturnValue(new Promise((resolve) => { land = resolve; }));
+    renderStep();
+    await screen.findByText("Apple");
+    await choose("Plus other companies");
+    await start();
+    await userEvent.click(within(await screen.findByRole("dialog"))
+      .getByRole("button", { name: msg("companies-follow-copy-follow-every-company") }));
+    await waitFor(() => expect(api.followCompanyDirectory).toHaveBeenCalledWith(true));
+
+    expect(onStart).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: msg("companies-setup-start", { choice: "yes" }) })).toBeDisabled();
+    land({ ...DIRECTORY, following: true, since: "2026-10-27T08:00:00Z" });
+    await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
+  });
+
+  it("stays on the step and says so when the wider set could not be followed, and Start tries it again", async () => {
+    let refuse!: (reason: Error) => void;
+    vi.mocked(api.followCompanyDirectory).mockReturnValueOnce(new Promise((_, reject) => { refuse = reject; }));
+    renderStep();
+    await screen.findByText("Apple");
+    await choose("Plus other companies");
+    const answerYes = async () => {
+      await start();
+      await userEvent.click(within(await screen.findByRole("dialog"))
+        .getByRole("button", { name: msg("companies-follow-copy-follow-every-company") }));
+    };
+    await answerYes();
+    await waitFor(() => expect(api.followCompanyDirectory).toHaveBeenCalledTimes(1));
+    refuse(new Error("offline"));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      msg("companies-data-wider-market-failed", { direction: "start" }),
+    );
+    expect(onStart).not.toHaveBeenCalled();
+
+    await answerYes();
+    await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
+    expect(api.followCompanyDirectory).toHaveBeenCalledTimes(2);
+  });
+
   it("a cancelled every-company question follows nothing, starts no scan and stays on the step", async () => {
     renderStep();
     await screen.findByText("Apple");
