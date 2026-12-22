@@ -111,7 +111,13 @@ _PERIOD_UNITS: tuple[tuple[PayPeriod, re.Pattern[str]], ...] = (
     # `/hr` is not a substring of "hour": without it "$59.49 and $89.84/hr"
     # reads as a fifty-nine dollar salary.
     (PayPeriod.hour, _words(r"\bper\s+(?:hour|hr)\b|\ban?\s+hour\b|/\s*(?:hr|hour)\b")),
-    (PayPeriod.month, _words(r"\bper\s+(?:month|mo)\b|\ba\s+month\b|/\s*(?:mo|month)\b")),
+    # "monthly salary" and "8,000 monthly" name the unit: beside the word
+    # "salary", a bare "monthly" would lean one way and "salary" the other.
+    (PayPeriod.month, _words(
+        r"\bper\s+(?:month|mo)\b|\ba\s+month\b|/\s*(?:mo|month)\b"
+        r"|\bmonthly\s+(?:(?:base|gross|starting)\s+)?(?:salary|pay|rate|wage|compensation)\b"
+        r"|(?<=\d)\s*(?:[a-z]{3}\s+)?monthly\b"
+    )),
     (PayPeriod.year, _words(r"\bper\s+(?:year|annum|yr)\b|\ba\s+year\b|/\s*(?:yr|year|annum)\b|\bannually\b")),
     # A day or a week is a unit we name but never show, so it reads `unclear`:
     # it must CONTRADICT the size rather than go unread, or "$600 - $800 per

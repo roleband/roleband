@@ -1,0 +1,104 @@
+"""How employers write money, and what kind of pay they call it.
+
+One definition (`pay_numbers`) serves every band pattern and the prefilter, so a
+way of writing money is read everywhere or nowhere. Each case is a posting's own
+wording, or the smallest edit of one; the controls are the shapes beside it that
+must keep their reading.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from tracker.intelligence.prefilter import has_pay_pattern
+from tracker.pay_disclosure import extract_grounded_band
+
+
+def _read(text: str) -> tuple | None:
+    # The prefilter runs first in the pass: a band it misses is never read.
+    band = extract_grounded_band(text, text)
+    if not band.disclosed:
+        return None
+    assert has_pay_pattern(text)
+    return band.base_min, band.base_max, band.currency, band.pay_period.value
+
+
+@pytest.mark.parametrize(("text", "band"), [
+    ("Rémunération : 66 000€ à 85 000€ brut annuel (fixe) + variable", (66_000, 85_000, "EUR", "year")),
+    ("Gehalt: 60.000 € - 80.000 € pro Jahr", (60_000, 80_000, "EUR", "year")),
+    ("EUR 60.000 bis EUR 80.000", (60_000, 80_000, "EUR", "year")),
+    ("Base Salary Range 425\u00a0000 zł—510\u00a0000 zł PLN", (425_000, 510_000, "PLN", "year")),
+    ("Salary: CHF 120'000 - CHF 140\u2019000 per year", (120_000, 140_000, "CHF", "year")),
+    ("Salaire : 60 - 85 K€", (60_000, 85_000, "EUR", "year")),
+    ("Salary range ₹25,00,000 - ₹40,00,000", (2_500_000, 4_000_000, "INR", "year")),
+    ("Compensation R$240K - R$350K BRL per year", (240_000, 350_000, "BRL", "year")),
+    ("Salary: ¥8,000,000 - ¥12,000,000 per year", (8_000_000, 12_000_000, "JPY", "year")),
+    ("Salary: ¥300,000 - ¥400,000 CNY per year", (300_000, 400_000, "CNY", "year")),
+    ("Salary: 66 000,50 € - 85 000,00 € per year", (66_000.5, 85_000, "EUR", "year")),
+])
+def test_a_band_is_read_however_its_country_writes_it(text, band):
+    assert _read(text) == band
+
+
+@pytest.mark.parametrize(("text", "currency"), [
+    ("Canada: $204000 - $209000 (CAD) + 20% bonus target", "CAD"),
+    ("Pay range (CAD): $140,000 - $160,000 per year", "CAD"),
+    ("Pay range (in AUD) $140,000 - $160,000 per year", "AUD"),
+    ("Salary: AU$140,000 - AU$160,000 per year", "AUD"),
+    ("Zone A: CA$142,000 - CA$190,000", "CAD"),
+    # "a" is an article here, not Australia.
+    ("We offer a $150,000 - $200,000 salary per year", "USD"),
+    ("Toronto, Canada. Salary: $140,000 - $160,000 per year", "USD"),
+])
+def test_a_dollar_is_whose_the_posting_says(text, currency):
+    assert _read(text)[2] == currency
+
+
+@pytest.mark.parametrize(("text", "band"), [
+    ("Monthly salary: SGD 6,000 - 8,000", (6_000, 8_000, "SGD", "month")),
+    ("The gross monthly salary for this position ranges from 7,133€ to 10,033€", (7_133, 10_033, "EUR", "month")),
+    ("Salary range: SGD 18,000 - 24,000 monthly", (18_000, 24_000, "SGD", "month")),
+    # Paid monthly, stated by the year.
+    ("Salary: $120,000 - $150,000, paid monthly", (120_000, 150_000, "USD", "year")),
+    ("Annual salary: $90,000 - $120,000. Monthly wellness allowance.", (90_000, 120_000, "USD", "year")),
+])
+def test_monthly_names_the_unit_only_of_its_own_amount(text, band):
+    assert _read(text) == band
+
+
+@pytest.mark.parametrize(("text", "band"), [
+    ("Your base rate is 284.63 SEK/hour", (284.63, 284.63, "SEK", "hour")),
+    ("The estimated base salary range for this position is 300,000 USD per year", (300_000, 300_000, "USD", "year")),
+    ("Earn up to 500 SEK/hour", None),
+    ("The base salary band for this role is grade 7 of 12", None),
+])
+def test_one_figure_is_read_with_a_code_as_with_a_sign(text, band):
+    assert _read(text) == band
+
+
+@pytest.mark.parametrize("text", [
+    "You will lead a team of 100 200 people in 2 offices",
+    "Offices at 10 000 Main Street and 12 000 Oak Avenue",
+    "Founded in 2019 with 1 500 customers and 3 000 partners",
+    "Call 030 123 456 - 030 123 789",
+])
+def test_numbers_that_are_no_money_state_no_pay(text):
+    assert _read(text) is None
+
+
+# --- base or on-target
+
+
+@pytest.mark.parametrize(("text", "basis"), [
+    ("Base salary range: $150,000 - $190,000. OTE range: $300,000 - $380,000.", "base"),
+    ("Base salary range: $150,000 - $190,000. This role is not eligible for OTE.", "base"),
+    ("The typical starting salary range for this role is:\n$138,200 — $218,600 USD\n"
+     "The typical starting On-Target Earnings (OTE) range for this role is:\n$184,200 — $291,400 USD", "unclear"),
+    # The controls: the name is this band's, in its own spelling or another.
+    ("The OTE Range is $220,000 - $290,000 for this role.", "total"),
+    ("Pay Range (OTE Pay): $220,000 - $330,000", "total"),
+    ("Compensation $150K - $200K USD per year. The estimated annual OTE for this role is $150,000 - $200,000.", "total"),
+    ("Full-Time: $210,000 - $250,000 On Target Earnings annually.", "total"),
+])
+def test_on_target_names_only_its_own_figure(text, basis):
+    assert extract_grounded_band(text, text).pay_basis.value == basis

@@ -11,15 +11,16 @@ from __future__ import annotations
 
 import re
 
-from tracker.pay_numbers import CURRENCY_CODE
+from tracker.pay_numbers import CURRENCY_CODE, SIGN, TRAILING_SIGN
 
-# A currency-ish signal: a symbol next to digits, a NNN,NNN group, an "NNNk"
+# A currency-ish signal: a sign on either side of digits, a NNN,NNN group, an "NNNk"
 # figure, or an ISO currency code. The codes are the parser's own
 # (`pay_numbers.CURRENCY_CODE`): a code the parser reads but this signal
 # misses would mark a posting stating "SEK 900000 - 1200000" processed with no
 # band before the parser could read it.
 _MONEY_RE = re.compile(
-    r"[$£€]\s?\d"
+    SIGN + r"\s?\d"
+    r"|\d\s?" + TRAILING_SIGN +
     r"|(?<!\d)\d{2,3},\d{3}(?!\d)"
     r"|\b\d{2,3}\s?[kK]\b"
     r"|" + CURRENCY_CODE,

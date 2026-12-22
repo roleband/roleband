@@ -37,11 +37,19 @@ def per_year(rate: Amount, periods: int) -> int:
     Multiplied exactly and rounded once, at the end."""
     return int((Decimal(str(rate)) * periods).quantize(Decimal(1), ROUND_HALF_UP))
 
-#: One written number: digits and comma groups, then dot groups of exactly
-#: three digits (European thousands, "104.800", "1.250.000"), then at most one
-#: decimal part. A looser `(?:\.\d+)*` would read a date ("01.10.2024") as
-#: ONE number that has no value, which `explicit_amount` cannot read.
-AMOUNT = r"\d[\d,]*(?:\.\d{3}(?!\d))*(?:\.\d+)?"
+#: What parts thousands beside a comma and a dot: a space, plain or unbreakable
+#: ("66 000 €"), or an apostrophe ("CHF 120'000").
+_GROUP_MARK = "[ \xa0\u202f'\u2019]"
+
+#: One written number. Either groups of exactly three digits after a space or an
+#: apostrophe, or digits and comma groups, then dot groups of exactly three
+#: digits (European thousands, "104.800", "1.250.000"); then at most one decimal
+#: part. A looser `(?:\.\d+)*` would read a date ("01.10.2024") as ONE number
+#: that has no value, which `explicit_amount` cannot read.
+AMOUNT = (
+    r"(?:(?<!\d)(?<!\d[.,])\d{1,3}(?:" + _GROUP_MARK + r"\d{3}(?!\d|,\d{3}))+(?:[.,]\d{2}(?!\d))?"
+    r"|\d[\d,]*(?:\.\d{3}(?!\d))*(?:\.\d+)?)"
+)
 
 # Numbers written in a pay snippet, including k/m shorthand ("$180K" -> 180 and
 # 180000), so we can check the model's bounds against what the text actually says.
@@ -56,11 +64,15 @@ NUM_RE = re.compile(r"(" + AMOUNT + r")\s*([kKmM](?![A-Za-z]))?")
 #: Read as a decimal, "€104.800—€165.700 EUR" would be a €104 salary. Only
 #: without a comma and without a k/m suffix ("$1.250M" is
 #: 1.25 million), and no pay is written to three decimal places.
+_GROUP_MARK_RE = re.compile(_GROUP_MARK)
 _DOTTED_THOUSANDS_RE = re.compile(r"\d{1,3}(?:\.\d{3})+")
 
 
 def number_readings(raw: str, suffix: str | None = None) -> list[Decimal]:
     """Every value `raw` can mean, the thousands reading first."""
+    if _GROUP_MARK_RE.search(raw):
+        # A comma after such groups is the decimal one: "66 000,50".
+        return [Decimal(_GROUP_MARK_RE.sub("", raw).replace(",", "."))]
     readings: list[Decimal] = []
     if not suffix and "," not in raw and _DOTTED_THOUSANDS_RE.fullmatch(raw):
         readings.append(Decimal(raw.replace(".", "")))
@@ -88,6 +100,25 @@ USD_PER_UNIT: dict[str, float] = {
 #: because the pass's pre-filter must admit every code this parser reads
 #: (`intelligence.prefilter`).
 CURRENCY_CODE = r"(?<![A-Za-z])(?:" + "|".join(sorted(USD_PER_UNIT)) + r")(?![A-Za-z])"
+
+#: The signs an amount is written with, and the currency each names. A yen sign
+#: is also a yuan's: a code beside it decides, as beside a dollar.
+SIGN_CURRENCIES = {"$": "USD", "£": "GBP", "€": "EUR", "₹": "INR", "¥": "JPY", "₩": "KRW", "₪": "ILS"}
+SIGNS = "".join(SIGN_CURRENCIES)
+SIGN = f"[{SIGNS}]"
+
+#: What a country writes before its dollar or real, and the currency that makes
+#: it. Longest first, so "AU$" is not read as "U$" after an "A".
+SIGN_PREFIX_CURRENCIES = {
+    "CDN": "CAD", "US": "USD", "CA": "CAD", "AU": "AUD", "NZ": "NZD", "HK": "HKD", "SG": "SGD", "MX": "MXN",
+    "C": "CAD", "A": "AUD", "S": "SGD", "R": "BRL",
+}
+SIGN_PREFIX = "(?:" + "|".join(SIGN_PREFIX_CURRENCIES) + ")"
+
+#: A sign written after its amount ("66 000€", "250 000 zł"). A dollar is not
+#: one: what follows an amount and starts with a dollar is the next amount.
+TRAILING_SIGN_CURRENCIES = {"€": "EUR", "£": "GBP", "₹": "INR", "₪": "ILS", "zł": "PLN"}
+TRAILING_SIGN = r"(?:[€£₹₪](?!\s?\d)|zł(?![a-ząćęłńóśźż]))"
 
 
 _SUFFIX_SCALE = {"k": 1_000, "m": 1_000_000}
