@@ -9,9 +9,9 @@ import { useRoleLink } from "./roleLink";
 
 const card = (job_id: number, company = "acme", stage: "saved" | "applied" = "applied") => ({ job_id, company, stage });
 
-function link() {
+function link(at: string | { pathname: string; state: unknown } = "/pipeline/board") {
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <MemoryRouter initialEntries={["/pipeline/board"]}>{children}</MemoryRouter>
+    <MemoryRouter initialEntries={[at]}>{children}</MemoryRouter>
   );
   return renderHook(() => useRoleLink(), { wrapper }).result.current;
 }
@@ -31,5 +31,17 @@ describe("a role's link from a pipeline view", () => {
 
   it("takes the tab it is asked for", () => {
     expect(link()(card(1, "a", "applied"), "posting").to.search).toBe("?tab=posting");
+  });
+});
+
+describe("a role's link from another role", () => {
+  it("takes the place of a role that is the page itself, stacking nothing on it", () => {
+    expect(link("/company/acme/job/1")(card(2)).state).toEqual({ steppedFrom: "posting" });
+  });
+
+  it("keeps the view under a role that covers it", () => {
+    const behind = { pathname: "/pipeline/board" };
+    const to = link({ pathname: "/company/acme/job/1", state: { backgroundLocation: behind } })(card(2));
+    expect(to.state).toEqual({ backgroundLocation: behind });
   });
 });

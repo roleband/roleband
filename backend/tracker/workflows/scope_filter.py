@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tracker.company_store import off_board_company_slugs
 from tracker.db.queries.scope import load_scope_exclusions
 from tracker.enrich.enricher import Annotation, ScopeFilter, passes_filters
+from tracker.lineage.moved import LeftBehind
 from tracker.picks.scope import for_collection
 from tracker.schema import WorkplaceType
 from tracker.settings_store import (
@@ -72,14 +73,20 @@ def picks_for(picks: PicksCollectionFilter | None, company: str) -> PicksCollect
     return None if picks is None or company in picks.hidden else picks
 
 
-def listing_places(board: ScopeFilter, picks: PicksCollectionFilter | None) -> frozenset[str]:
-    """The places a listing read is asked to cover: the board's, and the top
-    picks' when their scope reads the company (`picks_for`). The one reading of
+_NOTHING_LEFT = LeftBehind()
+
+
+def listing_places(
+    board: ScopeFilter, picks: PicksCollectionFilter | None, left_behind: LeftBehind = _NOTHING_LEFT
+) -> frozenset[str]:
+    """The places a listing read is asked to cover: the board's, those of the
+    tracked roles the company's last board left behind, and the top picks' when
+    their scope reads the company (`picks_for`). The one reading of
     it, for the read (`collection`) and for whoever must know what a read
     covers without making one (`posting_checks`)."""
     if picks is None:
-        return board.enabled_locations
-    return board.enabled_locations | picks.scope.enabled_locations
+        return board.enabled_locations | left_behind.places
+    return board.enabled_locations | left_behind.places | picks.scope.enabled_locations
 
 
 async def load_picks_collection_filter(session: AsyncSession, board: ScopeFilter) -> PicksCollectionFilter | None:

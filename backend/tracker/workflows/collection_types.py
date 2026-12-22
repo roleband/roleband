@@ -17,6 +17,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, NotRequired, TypedDict
 
 from tracker.enrich.inventory import InventoryRow
+from tracker.lineage.moved import LeftBehind
 from tracker.schema import EnrichedJob
 from tracker.taxonomy.role_catalog import CatalogTallies
 
@@ -202,8 +203,9 @@ class SourceLookups:
     ``source_budget``: its learned per-query page ceilings and time budget,
     None where the adapter's own constant and the run's ceiling stand.
     ``existing_open_keys``: the discovery frontier, the keys it holds open.
-    ``left_behind``: the titles of the tracked roles its last board left
-    behind, kept whatever the scope says (`lineage.moved`).
+    ``left_behind``: the tracked roles its last board left behind, whose titles
+    are kept and whose places are asked for whatever the scope says
+    (`lineage.moved`).
     """
 
     fresh_description_keys: frozenset[str] = frozenset()
@@ -212,7 +214,7 @@ class SourceLookups:
     page_budgets: Mapping[str, int] | None = None
     source_budget: float | None = None
     existing_open_keys: frozenset[str] = frozenset()
-    left_behind: frozenset[str] = frozenset()
+    left_behind: LeftBehind = LeftBehind()
 
 
 @dataclass(frozen=True)
@@ -245,7 +247,7 @@ class RunLookups:
     source_budgets: Mapping[str, float] = field(default_factory=dict)
     existing_open_keys: Mapping[str, frozenset[str]] = field(default_factory=dict)
     costs: Mapping[str, SourceCost] = field(default_factory=dict)
-    left_behind: Mapping[str, frozenset[str]] = field(default_factory=dict)
+    left_behind: Mapping[str, LeftBehind] = field(default_factory=dict)
 
     def for_company(self, slug: str) -> SourceLookups:
         return SourceLookups(
@@ -257,7 +259,7 @@ class RunLookups:
             page_budgets=self.page_budgets.get(slug),
             source_budget=self.source_budgets.get(slug),
             existing_open_keys=self.existing_open_keys.get(slug, frozenset()),
-            left_behind=self.left_behind.get(slug, frozenset()),
+            left_behind=self.left_behind.get(slug, LeftBehind()),
         )
 
 

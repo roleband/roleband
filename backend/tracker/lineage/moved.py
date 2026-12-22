@@ -7,7 +7,7 @@ close them, though the role may still be up. Two readers need to know better:
 - the scan, which keeps only postings inside the person's scope. A role the
   person tracks can lie outside it (they changed their places since), and then
   its new posting would never be stored, nor linked. `load_left_behind` names
-  the titles to keep whatever the scope says;
+  the titles to keep, and the places to ask for, whatever the scope says;
 - whatever tells the person a role closed. `moved_to` says where it is now.
 
 Whether a new posting IS the old role is duplicate detection's decision
@@ -25,6 +25,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.lineage.normalize import normalize_title, title_key
+from tracker.lineage.pairs import TWIN_SAYS_NOT_ONE_OPENING_SQL
 
 #: The postings every one of whose boards has retired, with the time the last
 #: one did. A posting with no record of its board is left out: nothing says
@@ -40,6 +41,17 @@ _LEFT_BEHIND = """
 
 
 @dataclass(frozen=True)
+class LeftBehind:
+    """The tracked roles one company left on a retired board."""
+
+    #: Their `title_key`s.
+    titles: frozenset[str] = frozenset()
+    #: Their location groups, for a source that lists only the places it is
+    #: asked about: outside the person's places it would never be asked.
+    places: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
 class MovedTo:
     """The open posting a role continues as on its company's new board."""
 
@@ -50,28 +62,29 @@ class MovedTo:
 
 
 async def load_left_behind(
-    session: AsyncSession, tracked: Collection[int], companies: Collection[str]
-) -> dict[str, frozenset[str]]:
-    """The titles (`title_key`) of the tracked roles each company left behind
-    on a retired board: {company: titles}. A role that had closed before its
-    board retired did not move."""
-    if not tracked or not companies:
+    session: AsyncSession, tracked: Collection[int], companies: Collection[str] | None = None
+) -> dict[str, LeftBehind]:
+    """What each company left behind of the tracked roles, by company; every
+    company when `companies` is None. A role that had closed before its board
+    retired did not move."""
+    if not tracked or (companies is not None and not companies):
         return {}
     rows = await session.execute(
         text(f"""
             WITH left_behind AS ({_LEFT_BEHIND})
-            SELECT j.company, j.title, j.locations
+            SELECT j.company, j.title, j.locations, j.location_groups
               FROM left_behind o JOIN jobs j ON j.id = o.job_id
-             WHERE j.company = ANY(:companies)
+             WHERE (CAST(:companies AS text[]) IS NULL OR j.company = ANY(:companies))
                AND (j.status = 'open' OR j.closed_at >= o.retired_at)
         """),
-        {"ids": sorted(tracked), "companies": sorted(companies)},
+        {"ids": sorted(tracked), "companies": None if companies is None else sorted(companies)},
     )
-    out: dict[str, set[str]] = {}
-    for company, title, locations in rows.all():
+    out: dict[str, LeftBehind] = {}
+    for company, title, locations, groups in rows.all():
         if key := title_key(title, locations or []):
-            out.setdefault(company, set()).add(key)
-    return {company: frozenset(keys) for company, keys in out.items()}
+            held = out.get(company, LeftBehind())
+            out[company] = LeftBehind(held.titles | {key}, held.places | set(groups or []))
+    return out
 
 
 def _same_title(old: str, old_places: list[str] | None, new: str, new_places: list[str] | None) -> bool:
@@ -95,7 +108,11 @@ async def moved_to(session: AsyncSession, job_ids: Collection[int]) -> dict[int,
                    n.locations AS new_locations,
                    coalesce(j.lineage_id = n.lineage_id, false) AS linked,
                    coalesce(l.confidence = 'suspected' AND l.status = 'pending', false) AS suspected,
-                   coalesce(l.status = 'rejected', false) AS rejected
+                   coalesce(l.status = 'rejected', false) OR EXISTS (
+                       SELECT 1 FROM job_twin_link t
+                        WHERE ((t.job_a_id = j.id AND t.job_b_id = n.id)
+                               OR (t.job_a_id = n.id AND t.job_b_id = j.id))
+                          AND {TWIN_SAYS_NOT_ONE_OPENING_SQL}) AS rejected
               FROM left_behind o
               JOIN jobs j ON j.id = o.job_id
               JOIN jobs n ON n.company = j.company AND n.id <> j.id

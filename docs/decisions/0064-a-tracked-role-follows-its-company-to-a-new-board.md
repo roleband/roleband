@@ -17,7 +17,9 @@ closing for a role that was still up.
   last board left behind**, whatever the scope and its exclusions say
   (`lineage.moved.load_left_behind`, `SourceLookups.left_behind`). Its scope
   flag stays what the scope says, so the Board does not change. A role that had
-  closed before the board retired did not move, and is not looked for.
+  closed before the board retired did not move, and is not looked for. A source
+  that lists one place at a time is asked for that role's places too
+  (`listing_places`), or its new posting would never be read.
 - **Whether the two are one role stays duplicate detection's decision.** There
   is no second matching rule.
 - **A linked role reads as moved, not closed.** The pipeline names the new

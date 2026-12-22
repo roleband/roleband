@@ -246,7 +246,7 @@ async def collect_source(
         # A tracked role its company's last board left behind, listed again:
         # stored whatever the scope and its exclusions say, for the lineage
         # pass to judge. Its scope flag stays what the scope says.
-        relisted = title_key(raw.title, raw.locations) in lookups.left_behind
+        relisted = title_key(raw.title, raw.locations) in lookups.left_behind.titles
         # Read before deciding: a posting
         # that fails the scope only on a level we GUESSED from its title (none
         # stated, "Product Manager", "Engineering Manager") is read in full
@@ -308,7 +308,7 @@ async def collect_source(
         if reread is not ann or raw.workplace_type != work_mode:
             ann = reread
             note_inventory()
-            in_scope = passes_filters(ann, scope)
+            in_scope = passes_filters(ann, scope) and not excluded
             scope_by_key[key] = in_scope
             if not (in_scope or relisted) and not (picks is not None and picks.admits(ann, raw.workplace_type)):
                 stats["kept"] -= 1
@@ -346,7 +346,7 @@ async def collect_source(
             deadline=deadline,
             page_budgets=lookups.page_budgets,
             discovery=scan_mode is ScanMode.DISCOVERY,
-            location_groups=listing_places(scope, picks),
+            location_groups=listing_places(scope, picks, lookups.left_behind),
             # The frontier: rows we already hold open. A discovery probe pages
             # until it reaches them, so how deep it reads follows how much the
             # board moved rather than a constant. Empty/absent outside discovery,

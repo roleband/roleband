@@ -852,7 +852,7 @@ test("a role its company took to a new careers page says so, and opens the new p
 
   await page.goto("/pipeline/board");
   const tile = page.locator('.app-tile[data-job-id="202"]');
-  await expect(tile).toContainText(msg("applications-card-posting-moved"));
+  await expect(tile.getByText(msg("applications-card-posting-moved"))).toBeVisible();
   await expect(tile).not.toContainText(msg("applications-card-posting-closed"));
 
   await page.goto("/company/stripe/job/202?tab=workspace");

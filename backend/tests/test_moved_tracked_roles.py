@@ -28,6 +28,7 @@ from tracker.db.models import (
     Favorite,
     Job,
     JobLineageLink,
+    JobTwinLink,
     Notification,
     SourceBinding,
     TrackedCompany,
@@ -61,6 +62,9 @@ def board(scratch_scope, monkeypatch):
 
     class Listing(BaseAdapter):
         async def fetch(self):
+            # A source with a manifest lists only the places it is asked about.
+            if self.location_queries is not None and not self.planned_location_terms():
+                return
             for req_id, title in listed.items():
                 yield RawJob(
                     company="hex", req_id=req_id, title=title, url=f"https://jobs.example.test/hex/{req_id}",
@@ -93,6 +97,7 @@ def board(scratch_scope, monkeypatch):
         listed.update(roles)
         return await pipeline.run_pipeline(companies=["hex"], hydrate=False)
 
+    scan.adapter = Listing
     yield scan
     network.assert_not_awaited()
 
@@ -168,6 +173,15 @@ async def test_a_tracked_role_outside_the_places_is_found_on_the_new_board(db_se
     assert "closed" not in await _categories(db_session), "the role is up; its old page closing is no news"
 
 
+async def test_a_source_that_lists_by_place_is_asked_for_the_role_it_left(db_session, monkeypatch, board):
+    await _leave_for_a_new_board(db_session, board, track=True)
+    monkeypatch.setattr(board.adapter, "location_queries", {"united_states": ["United States"]})
+
+    await board({"as-1": TITLE, "as-2": OTHER})
+
+    assert set(await _held(db_session)) == {"gh-1", "as-1"}, "asked for the role's places, not only the person's"
+
+
 async def test_a_role_nobody_tracks_is_not_kept(db_session, board):
     await _leave_for_a_new_board(db_session, board, track=False)
 
@@ -232,9 +246,17 @@ async def test_a_pair_the_person_said_is_not_one_role_is_not_offered_again(db_se
     assert await moved_to(db_session, [old.id]) == {}
 
 
+async def test_a_twin_the_person_called_a_different_role_is_not_offered(db_session):
+    old, new = await _pair(db_session)
+    db_session.add(JobTwinLink(job_a_id=old.id, job_b_id=new.id, method="title", confidence="suspected",
+                               status="rejected", detector_version="test", evidence={"review_outcome": "different"}))
+    await db_session.commit()
+    assert await moved_to(db_session, [old.id]) == {}
+
+
 async def test_only_roles_left_behind_by_a_move_are_kept(db_session):
     old, _new = await _pair(db_session)
     kept = await load_left_behind(db_session, {old.id}, {"hex"})
-    assert set(kept) == {"hex"} and len(kept["hex"]) == 1
+    assert set(kept) == {"hex"} and len(kept["hex"].titles) == 1
     assert await load_left_behind(db_session, {old.id}, {"figma"}) == {}
     assert await load_left_behind(db_session, set(), {"hex"}) == {}

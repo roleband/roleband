@@ -1,6 +1,6 @@
 import { useLocation } from "react-router-dom";
 import type { ApplicationCard } from "../../api";
-import { coverBackground, positionPath } from "../../routing/paths";
+import { coverBackground, positionKey, positionPath } from "../../routing/paths";
 import { boardStage } from "./board";
 
 export type RoleTab = "posting" | "workspace";
@@ -18,11 +18,16 @@ export function roleAddress(id: number | string, companySlug?: string | null): s
 
 /** The way to a role from a pipeline view: its posting, opened over the view
  *  so Back returns to the view as it was left. The tab is in the address, so
- *  the link names it. */
+ *  the link names it. From a role that is the page itself, the next one takes
+ *  its place as the page (docs/ui.md, Cover), as `openJob` does. */
 export function useRoleLink() {
   const location = useLocation();
+  const covering = (location.state as { backgroundLocation?: unknown } | null)?.backgroundLocation != null;
+  const state = !covering && positionKey(location.pathname)
+    ? { steppedFrom: "posting" }
+    : { backgroundLocation: coverBackground(location) };
   return (card: Pick<ApplicationCard, "job_id" | "company" | "stage">, tab: RoleTab = firstTab(card)) => ({
     to: { pathname: positionPath(card.company, card.job_id), search: `?tab=${tab}` },
-    state: { backgroundLocation: coverBackground(location) },
+    state,
   });
 }

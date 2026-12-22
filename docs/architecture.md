@@ -1020,7 +1020,9 @@ gates or demotes is rejected or waits for review as any other.
 
 A role the person tracks is kept from the new board by its title, inside their
 scope or not (`lineage.moved`), so it can be linked to its old posting, and the
-pipeline says it moved instead of reporting the old posting's closing
+pipeline says it moved instead of reporting the old posting's closing. An
+unlinked posting of the same title reads as a possible move, and the closing
+still notifies
 ([0064](decisions/0064-a-tracked-role-follows-its-company-to-a-new-board.md)).
 
 ### Table ownership
