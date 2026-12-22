@@ -27,12 +27,12 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
 import httpx
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from tests.barriers import until_waiting
@@ -40,7 +40,15 @@ from tests.picks_scope_contract_seed import ok_data, patch_scope, seed_roles
 from tracker.config import COMPANIES, get_settings
 from tracker.connectors import ADAPTER_REGISTRY, BaseAdapter
 from tracker.connectors.recipes.outcome import SourceOutcome, run_status_for
-from tracker.db.models import Job, PostingInventory, ScrapeRun, ScrapeSourceRun
+from tracker.db.models import (
+    Favorite,
+    Job,
+    JobLifecycleEvent,
+    Notification,
+    PostingInventory,
+    ScrapeRun,
+    ScrapeSourceRun,
+)
 from tracker.health import REFRESHED_STATUSES
 from tracker.platform.locks import advisory_lock_held
 from tracker.schema import RawJob, WorkplaceType
@@ -483,6 +491,105 @@ async def test_a_finished_company_is_recorded_while_another_is_still_read(db_ses
         run_task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await run_task
+
+
+# What happened to a saved role is told in the commit that records it, so no way a
+# scan ends can leave it recorded and untold.
+
+
+async def _save(db_session, req_id: str) -> int:
+    job_id = await db_session.scalar(select(Job.id).where(Job.req_id == req_id))
+    db_session.add(Favorite(job_id=job_id))
+    await db_session.commit()
+    return job_id
+
+
+async def _told(db_session) -> list[tuple[str, int]]:
+    """Every per-role notice, as another reader sees it."""
+    factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
+    async with factory() as reader:
+        rows = await reader.execute(
+            select(Notification.category, Notification.job_id)
+            .where(Notification.source_type == "event").order_by(Notification.id)
+        )
+        return [(category, job_id) for category, job_id in rows]
+
+
+async def _about_to_close(db_session, board) -> int:
+    """A saved Apple role one more full read without it will close."""
+    board.plans.update(apple=(["seen", "gone"], "complete"), amazon=(["a1"], "complete"))
+    await pipeline.run_pipeline(companies=["apple", "amazon"], hydrate=False)
+    job_id = await _save(db_session, "gone")
+    board.plans["apple"] = (["seen"], "complete")
+    await pipeline.run_pipeline(companies=["apple"], hydrate=False)
+    await db_session.execute(
+        update(Job).where(Job.absent_since.isnot(None)).values(absent_since=Job.absent_since - timedelta(hours=21))
+    )
+    await db_session.commit()
+    assert await _told(db_session) == []
+    return job_id
+
+
+async def _stop_when(db_session, board, companies: list[str], query, *, until) -> None:
+    """Run a scan that hangs in one company, and end it once `query` shows what
+    the test is about: a Stop, a crash and a shutdown all end it here."""
+    run_task = asyncio.create_task(pipeline.run_pipeline(companies=companies, hydrate=False))
+    try:
+        await asyncio.wait_for(board.hanging.wait(), timeout=PLANTED_POINT_WAIT)
+        await _poll(db_session, query, until=until)
+    finally:
+        run_task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await run_task
+
+
+async def test_a_saved_role_that_closed_is_told_though_the_scan_is_stopped_before_its_end(db_session, board):
+    gone = await _about_to_close(db_session, board)
+    board.plans["amazon"] = (["a1"], "hang")
+    await _stop_when(
+        db_session, board, ["apple", "amazon"], select(Job.id).where(Job.status == "closed"), until=lambda ids: ids == [gone],
+    )
+    assert await _told(db_session) == [("closed", gone)]
+
+    board.plans["amazon"] = (["a1"], "complete")
+    await pipeline.run_pipeline(companies=["apple", "amazon"], hydrate=False)
+    assert await _told(db_session) == [("closed", gone)], "the next scan tells it again"
+
+
+async def test_a_saved_roles_change_is_told_though_the_scan_stops_inside_its_company(db_session, board):
+    """Rows are committed while their company is still being read, and what
+    changed in them with them."""
+    board.plans["apple"] = (["one"], "complete")
+    await pipeline.run_pipeline(companies=["apple"], hydrate=False)
+    changed = await _save(db_session, "one")
+    board.facts["one"] = {"title": "Principal Product Manager"}
+    board.plans["apple"] = (["one"], "hang")
+    await _stop_when(
+        db_session, board, ["apple"],
+        select(JobLifecycleEvent.job_id).where(JobLifecycleEvent.event_type == "changed"), until=lambda ids: ids == [changed],
+    )
+    assert await _told(db_session) == [("changed", changed)]
+
+
+async def test_a_scan_that_finishes_tells_each_event_once(db_session, board):
+    gone = await _about_to_close(db_session, board)
+    await pipeline.run_pipeline(companies=["apple", "amazon"], hydrate=False)
+    assert await _told(db_session) == [("closed", gone)]
+
+
+async def test_a_notice_that_cannot_be_written_costs_the_scan_nothing_and_is_told_at_its_end(db_session, board, monkeypatch):
+    gone = await _about_to_close(db_session, board)
+    tried: list[int] = []
+
+    async def broken(session, run_id, **_kwargs):
+        tried.append(run_id)
+        await session.execute(text("SELECT no_such_column FROM notifications"))
+
+    monkeypatch.setattr(pipeline, "announce_run_events", broken)
+    result = await pipeline.run_pipeline(companies=["apple", "amazon"], hydrate=False)
+    assert tried, "the control: the notice was tried during the scan"
+    assert (result["status"], result["closed"]) == ("ok", 1)
+    assert await _told(db_session) == [("closed", gone)]
 
 
 async def test_a_writer_failure_stops_the_collection_and_fails_the_run(db_session, board, monkeypatch):

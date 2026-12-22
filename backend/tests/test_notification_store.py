@@ -26,6 +26,7 @@ from tracker.db.models import (
     TrackedCompany,
 )
 from tracker.notifications import (
+    announce_run_events,
     generate_notifications,
     generate_pursuit_due_notifications,
     generate_sync_started_notification,
@@ -133,6 +134,29 @@ async def test_saved_role_closure_does_notify(db_session):
     ).one()
     assert row.priority == "high"
     assert row.job_id == job.id
+
+
+async def test_an_event_told_during_the_scan_is_not_told_again_in_other_words(db_session):
+    """The end of a run reads its events once more, and by then a role can read
+    differently: here it has become a long-open one, whose changes have a
+    category of their own."""
+    run = await _run(db_session)
+    job = await _job(db_session, title="Saved PM")
+    db_session.add(Favorite(job_id=job.id))
+    first = await _event(db_session, run, job, "changed", {"title": {}})
+    assert await announce_run_events(db_session, run.id, after=0) == first.id
+    assert await _categories(db_session) == {"changed": 1}
+    # Nothing new since: nothing read again, and the place to read from stays.
+    assert await announce_run_events(db_session, run.id, after=first.id) == first.id
+
+    job.total_days_open = 400
+    later = await _event(db_session, run, job, "changed", {"team": {}})
+    await generate_notifications(db_session, run, include_run=False)
+
+    rows = (await db_session.execute(
+        select(Notification.source_id, Notification.category).where(Notification.source_type == "event").order_by(Notification.id)
+    )).all()
+    assert [tuple(row) for row in rows] == [(first.id, "changed"), (later.id, "long_open_update")]
 
 
 async def test_pursued_role_is_tracked_even_without_a_favorite(db_session):

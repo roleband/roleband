@@ -35,6 +35,10 @@ holds no session; the heartbeat writes through its own short-lived sessions.
    rows it wrote or flagged onto the scope saved now, so a save made during
    the run is never undone by it. `upsert_job` re-reads a held
    row's `source_facts` under a row lock before merging into it.
+   What it recorded about a tracked role is notified in the same commit
+   (`announce_run_events`), in a savepoint: a cancelled or killed run has told
+   everything it saved, and a notice that fails waits for step 6 instead of
+   costing the rows.
    A writer failure cancels the collection and propagates to step 7; whatever
    it committed before stays committed.
 5. COMMIT per post-pass in `run_post_passes`, plus one per derivation-state
@@ -63,7 +67,7 @@ from collections.abc import Awaitable, Callable, Collection
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.comp_providers.static import StaticCompProvider
@@ -78,7 +82,7 @@ from tracker.company_store import (
 from tracker.config import Settings, get_settings
 from tracker.connectors.recipes.outcome import SourceOutcome, classify_source_outcome
 from tracker.db.binding import get_active_binding
-from tracker.db.models import ScrapeRun, SourceBinding, SyncScheduleState
+from tracker.db.models import JobLifecycleEvent, ScrapeRun, SourceBinding, SyncScheduleState
 from tracker.db.recipe_store import attach_recipe_plans
 from tracker.db.repo import (
     hold_scope_projection,
@@ -92,7 +96,11 @@ from tracker.db.repo import (
 from tracker.db.session import session_scope
 from tracker.enrich.comp import CompResolver, EstimateSet
 from tracker.health import RunScope
-from tracker.notifications import generate_sync_started_notification, update_sync_progress
+from tracker.notifications import (
+    announce_run_events,
+    generate_sync_started_notification,
+    update_sync_progress,
+)
 from tracker.platform.heartbeat import heartbeat_loop
 from tracker.platform.locks import release_dedicated_advisory_lock, take_dedicated_advisory_lock
 from tracker.platform.os_process import current_run_group
@@ -287,7 +295,10 @@ class _RunWriter:
         on_recorded: SourceRecordedHook | None = None,
         asked: asyncio.Queue[AskedCompany] | None = None,
         retries: Collection[str] = (),
+        last_event_id: int = 0,
     ) -> None:
+        # The newest lifecycle event whose notice is written.
+        self._announced = last_event_id
         self._on_recorded = on_recorded
         self._retries = frozenset(retries)
         self._settings = settings
@@ -449,12 +460,28 @@ class _RunWriter:
 
     async def _commit(self) -> None:
         """Re-project the rows this transaction wrote onto the scope saved now,
-        then commit, which ends the hold."""
+        notify what it recorded about tracked roles, then commit, which ends
+        the hold."""
         if self._projected:
             await recompute_saved_scope(self._session, job_ids=sorted(self._projected))
+        await self._announce()
         await self._session.commit()
         self._scope_held = False
         self._projected.clear()
+
+    async def _announce(self) -> None:
+        """A failed notice never costs the rows: the savepoint takes back only
+        its own writes, the events stay unannounced, and the next commit or the
+        end of the run tells them."""
+        # The run's own writes go out here, not at the savepoint: a row that
+        # cannot be written fails the run as itself, and `scrape_runs` is
+        # written before `notifications` (the lock order in `finish`).
+        await self._session.flush()
+        try:
+            async with self._session.begin_nested():
+                self._announced = await announce_run_events(self._session, self._run.id, after=self._announced)
+        except Exception:  # noqa: BLE001 - the end of the run tells what this could not
+            logger.warning("notices for run %s wait for its next commit", self._run.id, exc_info=True)
 
     async def _write(self, company: str, rows: list) -> None:
         written = self._written.setdefault(company, set())
@@ -759,6 +786,7 @@ async def run_pipeline(
                 on_recorded=on_source_recorded,
                 asked=asked,
                 retries=retries,
+                last_event_id=await session.scalar(select(func.max(JobLifecycleEvent.id))) or 0,
             )
             collections = await _collect_into(
                 writer,

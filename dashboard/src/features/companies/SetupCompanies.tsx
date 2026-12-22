@@ -67,7 +67,7 @@ function namedRow(company: NamedCompany, known: readonly CompanyDiscoveryCompany
 }
 
 function SetupCompaniesBody({ footClassName, saving, onBack, onStart, keptChoice, onChoice, named = [] }: SetupCompaniesProps) {
-  const { resource, listAction, requestListAction, requestEverything, toggleCompany, busy, failures } = useCompanies();
+  const { resource, listAction, requestListAction, requestEverything, toggleCompany, writing, failures } = useCompanies();
   const { status } = useCompanyDirectory();
   const [chosen, setChosen] = useState<Choice>(() => (keptChoice && CHOICES.includes(keptChoice) ? keptChoice as Choice : "curated"));
   // Which question is open: the set's, or one named company's agreement.
@@ -106,7 +106,7 @@ function SetupCompaniesBody({ footClassName, saving, onBack, onStart, keptChoice
   };
 
   useEffect(() => {
-    if (!finishing || busy.size > 0) return;
+    if (!finishing || writing) return;
     const fresh = failures.filter((failure) => !before.current.has(failure));
     setFinishing(false);
     if (fresh.length > 0) {
@@ -114,7 +114,7 @@ function SetupCompaniesBody({ footClassName, saving, onBack, onStart, keptChoice
       return;
     }
     void onStart();
-  }, [finishing, busy, failures, onStart]);
+  }, [finishing, writing, failures, onStart]);
 
   // Those that need no agreement are followed at once; each that does is
   // asked about in turn, and Start goes on once the last is answered and
@@ -237,7 +237,7 @@ function SetupCompaniesBody({ footClassName, saving, onBack, onStart, keptChoice
           onClick={start}
           disabled={saving || asking !== null || finishing || (named.length > 0 && !state)}
         >
-          {companiesSetupStart({ choice: saving ? "yes" : "no" })}
+          {companiesSetupStart({ choice: saving || finishing ? "yes" : "no" })}
         </Button>
       </footer>
       <FollowConfirmDialog onAnswered={answered} />

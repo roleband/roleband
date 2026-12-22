@@ -1,6 +1,7 @@
 import {
   radarExcludeDone,
   radarExcludeFailed,
+  radarHideFailed,
   radarRestoreFailed,
   radarSaveFailed,
   radarUnsaveFailed,
@@ -17,7 +18,8 @@ import { useRoleSaves } from "../../hooks/useRoleSaves";
 import { useRememberedState } from "../../hooks/useFilterMemory";
 import { useBoardBaseline } from "./useBoardBaseline";
 import { useRowStageMenu, type RowPaint } from "../../patterns/jobs/rowStageMenu";
-import { patchJob, removeJob } from "./jobListState";
+import { useHideRole, type HideableRole } from "../../patterns/jobs/useHideRole";
+import { patchJob, putBackJob, removeJob, seamFor, type Seam } from "./jobListState";
 import {
   BOARD_MEMORY_SCOPE,
   BOARD_MEMORY_SHAPE,
@@ -29,11 +31,8 @@ import {
   type BoardMode,
 } from "./filters";
 
-export interface BoardDismissal {
+export interface BoardDismissal extends Seam {
   job: Job;
-  /** Where the row was: before this row (null = it was last) of this section. */
-  beforeId: number | null;
-  section: "items" | "related_items";
 }
 
 /** How long the way back stays in the margin. Undo is for an accident, and
@@ -47,16 +46,6 @@ export interface ExclusionOffer {
   company: string;
   kind: "team" | "department";
   value: string;
-}
-
-/** The seam a row will leave: the id of the row after it, in its section. */
-function seamFor(list: JobListData | null, id: number): Pick<BoardDismissal, "beforeId" | "section"> {
-  for (const section of ["items", "related_items"] as const) {
-    const rows = list?.[section] ?? [];
-    const i = rows.findIndex((job) => job.id === id);
-    if (i !== -1) return { section, beforeId: rows[i + 1]?.id ?? null };
-  }
-  return { section: "items", beforeId: null };
 }
 
 export interface CompanyLens {
@@ -463,56 +452,57 @@ export function useBoardController({
     [clearTtl]
   );
 
+  const { hide, restore } = useHideRole("board");
+  /** One row's Hide and Restore (patterns/jobs/useHideRole). `seam` is where
+   *  the row sat; it goes back there only while the list it left is the one
+   *  asked for, since a list asked for later is its own answer. */
+  const hideable = useCallback(
+    (job: Job, seam: Seam, reason?: string | null): HideableRole => {
+      const { request } = asked.current;
+      // Among the hidden roles, the row on screen is the hidden one.
+      const drawn = (hidden: boolean) => hidden === Boolean(job.is_dismissed);
+      return {
+        hide: () => api.dismissJob(job.id, reason),
+        restore: () => api.undismissJob(job.id),
+        show: (hidden) => {
+          if (!drawn(hidden)) mutateList((prev) => (prev ? removeJob(prev, job.id) : prev));
+          else if (asked.current.request === request && !staleNow.current) {
+            mutateList((prev) => (prev ? putBackJob(prev, job, seam) : prev));
+          }
+        },
+        landed: (hidden) => {
+          invalidateBaseline();
+          void refreshFacets({ preserveData: true });
+          if (drawn(hidden)) void refreshList({ preserveData: true });
+        },
+        refused: () => void refreshList({ preserveData: true }),
+        back: job.is_dismissed ? undefined : () => { if (mounted.current) offerWayBack({ job, ...seam }); },
+        failed: { hide: radarHideFailed({ title: job.title }), restore: radarRestoreFailed({ title: job.title }) },
+      };
+    },
+    [mutateList, invalidateBaseline, refreshFacets, refreshList, offerWayBack]
+  );
+
   /** Hide, or Restore while Showing is Hidden. `reason` is the code the
    *  person chose for why, when the screen asked. */
   const dismiss = useCallback(
     (job: Job, reason?: string | null) => {
       if (staleNow.current) return;
-      if (job.is_dismissed) {
-        // Hidden: the same button restores.
-        mutateList((prev) => (prev ? removeJob(prev, job.id) : prev));
-        api.undismissJob(job.id).then(() => {
-          invalidateBaseline();
-          void refreshFacets({ preserveData: true });
-        }).catch(retryList);
-        return;
-      }
-      const seam = seamFor(list, job.id);
-      mutateList((prev) => (prev ? removeJob(prev, job.id) : prev));
-      api
-        .dismissJob(job.id, reason)
-        .then(() => {
-          invalidateBaseline();
-          void refreshFacets({ preserveData: true });
-          if (!mounted.current) return;
-          offerWayBack({ job, ...seam });
-        })
-        .catch(() => retryList());
+      const role = hideable(job, seamFor(list, job.id), reason);
+      if (job.is_dismissed) restore(role);
+      else hide(role);
     },
-    [list, mutateList, retryList, invalidateBaseline, refreshFacets, offerWayBack]
+    [list, hideable, hide, restore]
   );
 
   const undoDismiss = useCallback(
     (job: Job) => {
+      if (dismissal?.job.id !== job.id) return;
       clearTtl();
-      const offered = dismissal?.job.id === job.id ? dismissal : null;
-      setDismissal((prev) => (prev?.job.id === job.id ? null : prev));
-      api
-        .undismissJob(job.id)
-        .then(() => {
-          invalidateBaseline();
-          void refreshFacets({ preserveData: true });
-          void refreshList({ preserveData: true });
-        })
-        .catch(() => {
-          // The role is still hidden: put its way back where it was, with a
-          // fresh clock, and say the restore did not happen. Cleared and
-          // unhandled, the role would stay hidden with nothing to try again.
-          if (mounted.current && offered) offerWayBack(offered);
-          toast({ key: "board", text: radarRestoreFailed({ title: job.title }), tone: "error" });
-        });
+      setDismissal(null);
+      restore(hideable(job, dismissal));
     },
-    [dismissal, refreshList, refreshFacets, invalidateBaseline, clearTtl, offerWayBack, toast]
+    [dismissal, hideable, restore, clearTtl]
   );
 
   const excludeVocabulary = useCallback(

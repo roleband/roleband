@@ -835,6 +835,11 @@ A destructive action takes effect at once and offers Undo in a toast:
 stay, and leaving the screen dismisses its toasts. Keep `danger` and any
 confirmation step for actions that cannot be undone.
 
+Hiding a role and bringing it back is one command on every list
+(`patterns/jobs/useHideRole.ts`): a refused write is said and the role is drawn
+as it was, and a hidden role always leaves something to press, a refused Undo
+included. A screen brings its writes, its drawing and its words.
+
 ## Text selection
 
 A control's label is not prose and does not belong in a reader's clipboard.

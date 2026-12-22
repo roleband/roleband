@@ -1091,6 +1091,12 @@ describe("the board's writes", () => {
     expect(await screen.findByText(msg("applications-undo-failed", { title: considering.title }))).toBeInTheDocument();
     expect(api.dismissJob, "dismissed once, and again after the failed Undo").toHaveBeenCalledTimes(2);
     expect(api.undismissJob).toHaveBeenCalledTimes(1);
+
+    // The card is off the board, so the message holds the only way back.
+    vi.mocked(api.setFavorite).mockResolvedValueOnce({ job_id: 1, is_favorite: true });
+    await userEvent.click(await screen.findByRole("button", { name: msg("applications-move-undo") }));
+    await waitFor(() => expect(api.undismissJob).toHaveBeenCalledTimes(2));
+    expect(api.setFavorite).toHaveBeenLastCalledWith(considering.job_id, true, { restore: true });
   });
 });
 

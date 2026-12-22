@@ -9,6 +9,22 @@ export function patchJob(list: JobList, id: number, patch: Partial<Job>): JobLis
   };
 }
 
+/** Where a row sat: before this row (null = it was last) of this section. */
+export interface Seam {
+  beforeId: number | null;
+  section: "items" | "related_items";
+}
+
+/** The seam a row will leave: the id of the row after it, in its section. */
+export function seamFor(list: JobList | null, id: number): Seam {
+  for (const section of ["items", "related_items"] as const) {
+    const rows = list?.[section] ?? [];
+    const i = rows.findIndex((job) => job.id === id);
+    if (i !== -1) return { section, beforeId: rows[i + 1]?.id ?? null };
+  }
+  return { section: "items", beforeId: null };
+}
+
 /** A level the Board places: anything but "none" (states no level) and
  * "unmapped" (states one we cannot place). A null basis is placed by its band. */
 function isPlaced(job: Job): boolean {
@@ -33,5 +49,24 @@ export function removeJob(list: JobList, id: number): JobList {
       ? Math.max(0, list.placed_total - 1) : list.placed_total,
     related_total: related && list.related_total != null
       ? Math.max(0, list.related_total - 1) : list.related_total,
+  };
+}
+
+/** `removeJob` taken back: the row at its seam, counted again in the section
+ * and group it left. A list that already holds the row is left alone. */
+export function putBackJob(list: JobList, job: Job, { section, beforeId }: Seam): JobList {
+  const rows = list[section] ?? [];
+  if (rows.some((row) => row.id === job.id)) return list;
+  const at = beforeId === null ? -1 : rows.findIndex((row) => row.id === beforeId);
+  const next = [...rows];
+  next.splice(at === -1 ? rows.length : at, 0, { ...job, posting_reality: job.posting_reality ?? null });
+  if (section === "related_items") {
+    return { ...list, related_items: next, related_total: list.related_total != null ? list.related_total + 1 : list.related_total };
+  }
+  return {
+    ...list,
+    items: next,
+    total: list.total + 1,
+    placed_total: list.placed_total != null && isPlaced(job) ? list.placed_total + 1 : list.placed_total,
   };
 }
