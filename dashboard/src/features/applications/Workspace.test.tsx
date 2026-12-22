@@ -1091,6 +1091,47 @@ describe("words typed and not saved yet", () => {
     expect(stepEdit("Book the travel")).toHaveFocus();
   });
 
+  it("leaves the keyboard in the edit the person went on to when an earlier one's save lands", async () => {
+    items = [mine(8, "Sent the portfolio."), ...items];
+    const step = held();
+    const comment = held();
+    handlers.onEditStep = step.save;
+    handlers.onEditComment = comment.save;
+    renderWorkspace({ steps: [
+      stepFixture({ id: 11, text: "Send the portfolio", due: null }),
+      stepFixture({ id: 12, text: "Ask Sam about the team", due: null }),
+    ] });
+    await openCommentEdit();
+    await userEvent.type(commentEdit(), " They liked it.{Enter}");
+    await openStepEdit("Send the portfolio");
+    await userEvent.type(stepEdit("Send the portfolio")!, " today{Enter}");
+    await openStepEdit("Ask Sam about the team");
+
+    await step.land(true);
+    expect(stepEdit("Send the portfolio")).toBeNull();
+    expect(stepEdit("Ask Sam about the team")).toHaveFocus();
+    await comment.land(true);
+    expect(commentEdit()).toBeUndefined();
+    expect(stepEdit("Ask Sam about the team")).toHaveFocus();
+  });
+
+  it("sends an edit cancelled and written again only once the save before it has settled", async () => {
+    const saving = held();
+    handlers.onEditStep = saving.save;
+    renderWorkspace({ steps: [stepFixture({ id: 11, text: "Send the portfolio", due: null })] });
+    await openStepEdit("Send the portfolio");
+    await userEvent.type(stepEdit("Send the portfolio")!, " today{Enter}");
+    await userEvent.click(screen.getByRole("button", { name: msg("applications-interview-cancel") }));
+    await openStepEdit("Send the portfolio");
+    await userEvent.type(stepEdit("Send the portfolio")!, " by Friday{Enter}");
+    expect(saving.save, "two saves in the air could land in either order").toHaveBeenCalledTimes(1);
+
+    await saving.land(true);
+    expect(stepEdit("Send the portfolio")).toHaveValue("Send the portfolio by Friday");
+    await userEvent.type(stepEdit("Send the portfolio")!, "{Enter}");
+    expect(saving.save).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps what was typed into a comment, new or edited, while its save was out", async () => {
     items = [mine(8, "Sent the portfolio."), ...items];
     const adding = held();

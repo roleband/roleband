@@ -18,7 +18,7 @@ import {
 import { dueOfStep } from "./board";
 import { DueBadge } from "./DueBadge";
 import { DueField } from "./DueField";
-import { useFocusAfter } from "./focusAfter";
+import { keyboardIsIn, useFocusAfter } from "./focusAfter";
 import { GrowField } from "./GrowField";
 import { dayKey, dueFromDay } from "./monthGrid";
 import { FoldedRows } from "./FoldedRows";
@@ -48,8 +48,9 @@ function StepForm({ id, draft, initial = NOTHING_TYPED, now, placeholder, label,
   label: string;
   focusFirst: boolean;
   onSave: (text: string, day: string) => Promise<boolean>;
-  /** Runs as an edit closes, once its save landed with nothing typed since. */
-  onSaved?: () => void;
+  /** Runs as an edit closes, once its save landed with nothing typed since:
+   *  `here` while the keyboard has not gone elsewhere. */
+  onSaved?: (here: boolean) => void;
   /** An edit's way out; without it the form is the add line. */
   onCancel?: () => void;
   /** Takes the step off the list with nothing kept: for one added by mistake. */
@@ -59,6 +60,7 @@ function StepForm({ id, draft, initial = NOTHING_TYPED, now, placeholder, label,
   // An add line left empty holds nothing; an edit stays open without words.
   const type = (next: StepDraft) => draft.type(onCancel || next.text || next.day ? next : null);
   const field = useRef<HTMLTextAreaElement>(null);
+  const form = useRef<HTMLFormElement>(null);
   const dueId = useId();
 
   useEffect(() => {
@@ -69,7 +71,7 @@ function StepForm({ id, draft, initial = NOTHING_TYPED, now, placeholder, label,
     event.preventDefault();
     if (!text.trim()) return;
     type({ text, day });
-    void draft.send((sent) => onSave(sent.text.trim(), sent.day), onSaved);
+    void draft.send((sent) => onSave(sent.text.trim(), sent.day), () => onSaved?.(keyboardIsIn(form.current)));
   };
   // While an edit is open, Escape leaves it as it was, and the posting under
   // it stays.
@@ -78,7 +80,7 @@ function StepForm({ id, draft, initial = NOTHING_TYPED, now, placeholder, label,
   // The words take the whole width and grow with what is typed; the day and
   // the buttons wait on the line below.
   return (
-    <form className="app-ws-step-form" onSubmit={submit}>
+    <form className="app-ws-step-form" onSubmit={submit} ref={form}>
       <GrowField
         id={id}
         fieldRef={field}
@@ -172,8 +174,8 @@ function OpenStep({ jobId, step, now, open, onOpen, onEdit, onFinish, onRemove, 
   const draft = useUnsavedWords<StepDraft>(editField(jobId, step));
   const editButton = useRef<HTMLButtonElement | null>(null);
   const focusAfter = useFocusAfter();
-  const shut = () => {
-    focusAfter(() => editButton.current ?? outside());
+  const shut = (here: boolean) => {
+    if (here) focusAfter(() => editButton.current ?? outside());
     onOpen(false);
   };
   if (!open && draft.words == null) {
@@ -200,7 +202,7 @@ function OpenStep({ jobId, step, now, open, onOpen, onEdit, onFinish, onRemove, 
       onSave={(text, day) => onEdit(step, text === stepWords(step) ? step.text : text, day ? dueFromDay(day) : null)}
       onSaved={shut}
       onCancel={() => {
-        shut();
+        shut(true);
         draft.type(null);
       }}
       onRemove={onRemove}

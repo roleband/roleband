@@ -32,7 +32,7 @@ import {
   applicationsFeedJumpOffer,
   applicationsFeedJumpRecent,
 } from "../../copy/gen/applications";
-import { useFocusAfter, useFocusWhen } from "./focusAfter";
+import { keyboardIsIn, useFocusAfter, useFocusWhen } from "./focusAfter";
 import { GrowField } from "./GrowField";
 import {
   eventChanges,
@@ -348,12 +348,13 @@ function CommentItem({ jobId, comment, now, onEdit, onDelete }: {
   const field = useFocusWhen<HTMLTextAreaElement>(open);
   const editButton = useRef<HTMLButtonElement>(null);
   const focusAfter = useFocusAfter();
-  const shut = () => {
-    focusAfter(() => editButton.current);
+  const form = useRef<HTMLFormElement>(null);
+  const shut = (here: boolean) => {
+    if (here) focusAfter(() => editButton.current);
     setOpen(false);
   };
   const close = () => {
-    shut();
+    shut(true);
     edit.type(null);
   };
   // While an edit or its delete question is open, Escape leaves just that,
@@ -367,7 +368,7 @@ function CommentItem({ jobId, comment, now, onEdit, onDelete }: {
     event.preventDefault();
     if (!editing?.trim()) return;
     edit.type(editing);
-    void edit.send((body) => onEdit(comment.id, body), shut);
+    void edit.send((body) => onEdit(comment.id, body), () => shut(keyboardIsIn(form.current)));
   };
 
   return (
@@ -391,7 +392,7 @@ function CommentItem({ jobId, comment, now, onEdit, onDelete }: {
         )}
       </div>
       {editing != null ? (
-        <form className="app-composer" onSubmit={save}>
+        <form className="app-composer" onSubmit={save} ref={form}>
           <GrowField
             aria-label={applicationsCommentLabel()}
             fieldRef={field}
@@ -402,7 +403,7 @@ function CommentItem({ jobId, comment, now, onEdit, onDelete }: {
           />
           <div className="app-next-actions">
             <Button variant="ghost" size="sm" onClick={close}>{applicationsInterviewCancel()}</Button>
-            <Button variant="ghost" size="sm" className="ui-btn-strong" type="submit">{applicationsCommentSave()}</Button>
+            <Button variant="ghost" size="sm" className="ui-btn-strong" type="submit" disabled={edit.saving}>{applicationsCommentSave()}</Button>
           </div>
         </form>
       ) : (

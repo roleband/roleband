@@ -1204,12 +1204,17 @@ new field of this kind uses it too.
   composer opened over the first: the words are there on return, and an edit
   they were typed in is open again without taking the keyboard. They last
   until the app's page closes. An edit with nothing typed in it is closed.
-- **Cancel and Escape drop them**, because the person chose to.
+- **Cancel drops them, and Escape in an edit or a composer does the same**,
+  because the person chose to. Escape in a line that adds (a comment, a step)
+  leaves the role as Back does, so those words stay.
 - **A save clears only what it sent.** Words typed while it was on its way
   stay for the next save, and one save of a field runs at a time, also when
   the person left and came back meanwhile.
-- **A save that fails keeps the words**, and says so where the person is now:
-  in the field's block while it is in sight, else in a toast.
+- **A save that fails keeps the words**, and says so: the offer's notes and a
+  card's composer beside the words while they are in sight, and every other
+  field, or one that has gone, in a toast.
+- **A save that lands late moves no one.** Its edit closes, and the keyboard
+  stays in the field the person has gone on to.
 
 ### Keys
 
