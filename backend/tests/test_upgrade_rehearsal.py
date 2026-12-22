@@ -36,7 +36,9 @@ HASHED: tuple[tuple[str, tuple[str, ...], str], ...] = (
         "jobs",
         (
             "company", "req_id", "dedupe_key", "title", "url", "status", "level_band",
-            "posted_at", "first_posted_at", "disclosed_base_min", "disclosed_base_max",
+            # By value: the amounts gain decimal places, and 180000.00 is 180000.
+            "posted_at", "first_posted_at", "trim_scale(disclosed_base_min::numeric)",
+            "trim_scale(disclosed_base_max::numeric)",
             "disclosed_currency", "disclosed_source",
         ),
         "id",
