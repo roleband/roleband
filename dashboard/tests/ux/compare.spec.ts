@@ -57,10 +57,20 @@ test.beforeEach(async ({ page }) => {
 const row = (page: import("./fixtures").Page, title: string) =>
   page.getByRole("article").filter({ hasText: title });
 
+/** Selects three roles and waits until all three are stored. The app shows a
+ *  pick at once and saves behind it, one write at a time, so a page loaded
+ *  straight after the last click can leave before its write is sent. */
 async function selectThree(page: import("./fixtures").Page) {
-  for (const job of ROLES.slice(0, 3)) {
+  const picked = ROLES.slice(0, 3);
+  const stored = page.waitForResponse((response) => {
+    const request = response.request();
+    return request.method() === "PUT" && new URL(request.url()).pathname === "/api/compare-selection"
+      && (request.postDataJSON() as { job_ids: number[] }).job_ids.length === picked.length;
+  });
+  for (const job of picked) {
     await row(page, job.title).getByRole("button", { name: msg("jobs-compare") }).click();
   }
+  await stored;
 }
 
 test("the comparison holds three roles, and the fourth row says why it cannot join", async ({ page }) => {
