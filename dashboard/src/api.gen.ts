@@ -5479,6 +5479,7 @@ export interface components {
             last_activity_at: string | null;
             /** Level Band */
             level_band: string | null;
+            moved_to: components["schemas"]["ApplicationMovedTo"] | null;
             /** Next Action */
             next_action: string | null;
             /** Next Action Due */
@@ -5735,6 +5736,16 @@ export interface components {
         /** ApplicationInterviewResponse */
         ApplicationInterviewResponse: {
             interview: components["schemas"]["ApplicationInterview"];
+        };
+        /**
+         * ApplicationMovedTo
+         * @description The open posting a role continues as on its company's new careers page.
+         */
+        ApplicationMovedTo: {
+            /** Certain */
+            certain: boolean;
+            /** Job Id */
+            job_id: number;
         };
         /** ApplicationOfferResponse */
         ApplicationOfferResponse: {
@@ -6054,6 +6065,8 @@ export interface components {
             last_activity_at: string | null;
             /** Level Band */
             level_band?: string | null;
+            /** Moved To */
+            moved_to?: components["schemas"]["BoardMovedTo"] | null;
             /** Next Action */
             next_action: string | null;
             /** Next Action Due */
@@ -6098,6 +6111,16 @@ export interface components {
              * @constant
              */
             kind: "board_differs";
+        };
+        /**
+         * BoardMovedTo
+         * @description The open posting a role continues as on its company's new careers page.
+         */
+        BoardMovedTo: {
+            /** Certain */
+            certain: boolean;
+            /** Job Id */
+            job_id: number;
         };
         /** BoardNextInterview */
         BoardNextInterview: {

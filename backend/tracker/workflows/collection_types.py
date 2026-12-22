@@ -202,6 +202,8 @@ class SourceLookups:
     ``source_budget``: its learned per-query page ceilings and time budget,
     None where the adapter's own constant and the run's ceiling stand.
     ``existing_open_keys``: the discovery frontier, the keys it holds open.
+    ``left_behind``: the titles of the tracked roles its last board left
+    behind, kept whatever the scope says (`lineage.moved`).
     """
 
     fresh_description_keys: frozenset[str] = frozenset()
@@ -210,6 +212,7 @@ class SourceLookups:
     page_budgets: Mapping[str, int] | None = None
     source_budget: float | None = None
     existing_open_keys: frozenset[str] = frozenset()
+    left_behind: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -229,7 +232,8 @@ class RunLookups:
     Read once per run (`pipeline.run_pipeline`), so the hot path never queries
     per job; each company is collected with its own share (`for_company`).
     The loaders: `repo.load_fresh_description_keys`, `repo.load_known_places`,
-    `repo.load_held_dates`, `repo.load_open_keys` (discovery only) and
+    `repo.load_held_dates`, `repo.load_open_keys` (discovery only),
+    `lineage.moved.load_left_behind` and
     `tuning_pass.load_page_budgets`, `load_source_budgets`, `load_source_costs`.
     ``costs`` orders the run's lanes (`collection.collector_lanes`).
     """
@@ -241,6 +245,7 @@ class RunLookups:
     source_budgets: Mapping[str, float] = field(default_factory=dict)
     existing_open_keys: Mapping[str, frozenset[str]] = field(default_factory=dict)
     costs: Mapping[str, SourceCost] = field(default_factory=dict)
+    left_behind: Mapping[str, frozenset[str]] = field(default_factory=dict)
 
     def for_company(self, slug: str) -> SourceLookups:
         return SourceLookups(
@@ -252,6 +257,7 @@ class RunLookups:
             page_budgets=self.page_budgets.get(slug),
             source_budget=self.source_budgets.get(slug),
             existing_open_keys=self.existing_open_keys.get(slug, frozenset()),
+            left_behind=self.left_behind.get(slug, frozenset()),
         )
 
 

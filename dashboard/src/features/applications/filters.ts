@@ -10,6 +10,7 @@
 import type { ApplicationCard } from "../../api";
 import { companyName } from "../../format";
 import { dayOffset, dueOf, dueState, isStale, needsNextStep, owesNothing, stepDue } from "./board";
+import { cardNoticeKind } from "./postingNotice";
 import { priorityOf } from "./priority";
 
 export const QUICK_FILTERS = [
@@ -72,7 +73,7 @@ export function matchesQuick(card: ApplicationCard, filter: QuickFilter, now: Da
     case "high_priority":
       return ["urgent", "high"].includes(priorityOf(card));
     case "posting_closed":
-      return card.posting_status === "closed";
+      return cardNoticeKind(card) === "closed";
   }
 }
 

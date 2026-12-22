@@ -12,6 +12,7 @@ from sqlalchemy.orm import load_only
 
 from tracker.db.models import Job, JobLifecycleEvent, Notification, ScrapeRun, TrackedCompany
 from tracker.db.queries.companies import display_names
+from tracker.lineage.moved import moved_to
 from tracker.lineage.place_sets import still_listed_elsewhere
 from tracker.notifications.channels import deliver
 from tracker.notifications.coverage import generate_coverage_notifications
@@ -204,12 +205,16 @@ async def _notify_events(
     ).all()
     # A tracked posting that closed while its role stays listed at other places
     # is not a closed role. Asked once for the closings read.
-    elsewhere = await still_listed_elsewhere(
-        session,
-        (job.id for event, job in rows if event.event_type == "closed" and job.id in tracked),
-    )
+    closing = {job.id for event, job in rows if event.event_type == "closed" and job.id in tracked}
+    elsewhere = await still_listed_elsewhere(session, closing)
+    # Nor is one that moved with its company to another board: its new posting
+    # rang when it was linked, and the old one closing is no news. A role that
+    # only may have moved still rings.
+    moved = {job_id for job_id, to in (await moved_to(session, closing)).items() if to.certain}
     attempted = 0
     for event, job in rows:
+        if event.event_type == "closed" and job.id in moved:
+            continue
         classified = classify_event(
             event.event_type,
             event.detail or {},

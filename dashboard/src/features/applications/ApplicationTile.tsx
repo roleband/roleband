@@ -12,6 +12,8 @@ import {
   applicationsCardDayTime,
   applicationsCardGoneQuiet,
   applicationsCardPostingClosed,
+  applicationsCardPostingMaybeMoved,
+  applicationsCardPostingMoved,
   applicationsCardPriority,
   applicationsCardRoundPast,
   applicationsRoundNoDate,
@@ -128,11 +130,16 @@ export function ApplicationTile({ card, now, onMove, onRemove, drag, dragged, ma
   const role = useRoleLink();
   const company = companyName(card.company);
   const ending = endingName(card);
-  const closed = cardNoticeKind(card) === "closed";
+  const mark = cardNoticeKind(card);
+  const closed = mark === "closed";
+  // A role its company took to a new careers page is still up: a quiet word,
+  // not the closing's alarm.
+  const moved = mark === "moved" ? applicationsCardPostingMoved()
+    : mark === "maybe_moved" ? applicationsCardPostingMaybeMoved() : null;
   // A role at a company the person stopped following reads as listed only
   // because nothing has checked it since; the card says so where it would
   // otherwise say nothing.
-  const unscanned = cardNoticeKind(card) === "unscanned";
+  const unscanned = mark === "unscanned";
   const level = priorityOf(card);
 
   /* A drag surface (src/ui/dragSurface.ts): a drag that starts on the card
@@ -181,6 +188,7 @@ export function ApplicationTile({ card, now, onMove, onRemove, drag, dragged, ma
           <span className="app-tile-facts">
             {leadOf(card, now)}
             {closed && <Badge tone="danger" variant="tint" size="sm">{applicationsCardPostingClosed()}</Badge>}
+            {moved && <Badge tone="neutral" variant="soft" shape="tag">{moved}</Badge>}
             {unscanned && <Badge tone="neutral" variant="soft" shape="tag">{jobsUnfollowedBadge()}</Badge>}
           </span>
           {level !== "none" && (
@@ -192,6 +200,9 @@ export function ApplicationTile({ card, now, onMove, onRemove, drag, dragged, ma
       )}
       {!isMoving(card) && closed && (
         <Badge tone="danger" variant="tint" size="sm">{applicationsCardPostingClosed()}</Badge>
+      )}
+      {!isMoving(card) && moved && (
+        <Badge tone="neutral" variant="soft" shape="tag">{moved}</Badge>
       )}
       {!isMoving(card) && unscanned && (
         <Badge tone="neutral" variant="soft" shape="tag">{jobsUnfollowedBadge()}</Badge>

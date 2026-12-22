@@ -1,7 +1,8 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { applicationDetailFixture, jobDetailFixture } from "../../test/fixtures";
+import { applicationCardFixture, applicationDetailFixture, jobDetailFixture } from "../../test/fixtures";
 import { msg } from "../../test/msg";
 import { fakeViewChoiceServer } from "../../test/viewChoicesServer";
 import PostingWorkspace from "./PostingWorkspace";
@@ -58,7 +59,7 @@ function renderTab(
     lifecycle: [{ event_type: "reopened", at: REPOSTED_AT, detail: {} }],
     ...job,
   });
-  return render(<PostingWorkspace job={posting} onShowPosting={vi.fn()} {...workspace} />);
+  return render(<PostingWorkspace job={posting} onShowPosting={vi.fn()} {...workspace} />, { wrapper: MemoryRouter });
 }
 
 beforeEach(() => {
@@ -87,6 +88,31 @@ describe("a closed posting", () => {
 
     expect(closedLine("9 days ago")).not.toBeNull();
     expect(repostedLine(), "a reposting line beside a closing is noise").toBeNull();
+  });
+});
+
+describe("a role its company took to a new careers page", () => {
+  const movedTo = (certain: boolean) => applicationDetailFixture({
+    application: applicationCardFixture({ job_id: 101, company: "openai", moved_to: { job_id: 202, certain } }),
+  });
+
+  it("opens the new posting instead of reporting a closing", async () => {
+    const { answer } = slowServer({});
+    renderTab({ status: "closed", closed_at: "2026-11-25T09:00:00Z" }, movedTo(true));
+    await answer();
+
+    expect(screen.getByRole("status")).toHaveTextContent(msg("applications-posting-moved"));
+    expect(closedLine("9 days ago")).toBeNull();
+    expect(screen.getByRole("link", { name: msg("applications-open-moved") }).getAttribute("href")).toContain("202");
+  });
+
+  it("says it may have moved when only the title matches, and still offers the page", async () => {
+    const { answer } = slowServer({});
+    renderTab({ status: "closed", closed_at: "2026-11-25T09:00:00Z" }, movedTo(false));
+    await answer();
+
+    expect(screen.getByRole("status")).toHaveTextContent(msg("applications-posting-moved-unsure"));
+    expect(screen.getByRole("link", { name: msg("applications-open-moved") })).toBeInTheDocument();
   });
 });
 

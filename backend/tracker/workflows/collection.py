@@ -41,6 +41,7 @@ from tracker.enrich.enricher import (
 )
 from tracker.enrich.inventory import InventoryRow, inventory_row
 from tracker.enrich.level_mapper import LevelReading, level_awaits_read
+from tracker.lineage.normalize import title_key
 from tracker.platform.breaker import CircuitOpenError
 from tracker.platform.clock import (
     BOUNDED,
@@ -242,6 +243,10 @@ async def collect_source(
         excluded = rule_excluded(raw, scope.company_exclusions)
         in_scope = passes_filters(ann, scope) and not excluded
         in_picks = picks is not None and not excluded and picks.admits(ann, raw.workplace_type)
+        # A tracked role its company's last board left behind, listed again:
+        # stored whatever the scope and its exclusions say, for the lineage
+        # pass to judge. Its scope flag stays what the scope says.
+        relisted = title_key(raw.title, raw.locations) in lookups.left_behind
         # Read before deciding: a posting
         # that fails the scope only on a level we GUESSED from its title (none
         # stated, "Product Manager", "Engineering Manager") is read in full
@@ -254,13 +259,13 @@ async def collect_source(
             raw, LevelReading(ann.band, ann.confidence, ann.basis), ann.family
         )
         board_needs_level = may_move_level and passes_filters_but_level(ann, scope)
-        picks_needs_detail = not (in_scope or in_picks) and picks is not None and (
+        picks_needs_detail = not (in_scope or in_picks or relisted) and picks is not None and (
             (may_move_level and passes_filters_but_level(ann, picks.scope))
             or (raw.workplace_type == WorkplaceType.UNKNOWN and passes_filters(ann, picks.scope))
         )
         read_for_scope = False
         if (
-            not (in_scope or in_picks) and not excluded and network and hydrate
+            not (in_scope or in_picks or relisted) and not excluded and network and hydrate
             and key not in lookups.fresh_description_keys
             and not (scan_mode is ScanMode.DISCOVERY and key in lookups.existing_open_keys)
             and (board_needs_level or picks_needs_detail)
@@ -273,7 +278,7 @@ async def collect_source(
                 in_scope = passes_filters(ann, scope)
                 in_picks = picks is not None and picks.admits(ann, raw.workplace_type)
         scope_by_key[key] = in_scope
-        if not (in_scope or in_picks):
+        if not (in_scope or in_picks or relisted):
             if held is not None or lookups.held_dates is None:
                 held_reads[key] = inventory_row(raw, ann)
             return
@@ -305,7 +310,7 @@ async def collect_source(
             note_inventory()
             in_scope = passes_filters(ann, scope)
             scope_by_key[key] = in_scope
-            if not in_scope and not (picks is not None and picks.admits(ann, raw.workplace_type)):
+            if not (in_scope or relisted) and not (picks is not None and picks.admits(ann, raw.workplace_type)):
                 stats["kept"] -= 1
                 if held is not None or lookups.held_dates is None:
                     held_reads[key] = inventory_row(raw, ann)

@@ -842,6 +842,25 @@ test("This week gives each move its day and time, newest first, on one line", as
    listing the role. It is a fact about the posting, so it stands on the role's
    page wherever the role is in the pipeline, and no move and no click can
    take it away. */
+test("a role its company took to a new careers page says so, and opens the new posting", async ({ page }) => {
+  const old = applicationCardFixture({
+    job_id: 202, pursuit_id: 20, stage: "applied", title: "Principal Engineering Manager",
+    company: "stripe", posting_status: "closed", moved_to: { job_id: 303, certain: true },
+  });
+  const relisted = applicationCardFixture({ job_id: 303, title: "Principal Engineering Manager", company: "stripe" });
+  await installPipeline(page, [old, relisted]);
+
+  await page.goto("/pipeline/board");
+  const tile = page.locator('.app-tile[data-job-id="202"]');
+  await expect(tile).toContainText(msg("applications-card-posting-moved"));
+  await expect(tile).not.toContainText(msg("applications-card-posting-closed"));
+
+  await page.goto("/company/stripe/job/202?tab=workspace");
+  await expect(posting(page).getByText(msg("applications-posting-moved"))).toBeVisible();
+  await posting(page).getByRole("link", { name: msg("applications-open-moved") }).click();
+  await expect(page).toHaveURL(/\/job\/303\?tab=posting/);
+});
+
 test("a closed posting says so on the role's page, and keeps saying it after the stage moves", async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 10, 4, 10, 0));
   const closed = applicationCardFixture({

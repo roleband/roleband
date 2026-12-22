@@ -101,6 +101,8 @@ applications-card-round-past = { $label }, { $day }
 applications-card-ask-outcome = ¿Cómo te fue?
 
 applications-card-posting-closed = Oferta cerrada
+applications-card-posting-moved = Trasladada
+applications-card-posting-maybe-moved = Quizá trasladada
 
 applications-card-priority = Prioridad: { $level }
 
@@ -342,6 +344,9 @@ applications-change-failed = No se pudo guardar ese cambio en { $title }. Intén
 applications-posting-closed = La oferta cerró { $ago }.
 
 applications-posting-closed-undated = La oferta está cerrada.
+applications-posting-moved = Esta oferta pasó a la nueva página de empleo de la empresa.
+applications-posting-moved-unsure = Es posible que esta oferta haya pasado a la nueva página de empleo de la empresa.
+applications-open-moved = Abrir la oferta nueva
 
 applications-crossing-reopened = { $days ->
     [0] La oferta se republicó el mismo día que enviaste tu candidatura.

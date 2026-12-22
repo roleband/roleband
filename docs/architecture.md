@@ -1018,6 +1018,11 @@ duplicate, and it links on its own when it passes the ordinary scoring rules
 (`lineage.score.score_pair`), so the role keeps its history. A pair the scoring
 gates or demotes is rejected or waits for review as any other.
 
+A role the person tracks is kept from the new board by its title, inside their
+scope or not (`lineage.moved`), so it can be linked to its old posting, and the
+pipeline says it moved instead of reporting the old posting's closing
+([0064](decisions/0064-a-tracked-role-follows-its-company-to-a-new-board.md)).
+
 ### Table ownership
 
 **Table ownership.** Every table is claimed once in

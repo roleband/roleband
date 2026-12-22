@@ -8,13 +8,22 @@ import { daysAgo } from "../../copy/format";
 import {
   applicationsPostingClosed,
   applicationsPostingClosedUndated,
+  applicationsPostingMoved,
+  applicationsPostingMovedUnsure,
 } from "../../copy/gen/applications";
 import { unfollowedSentence } from "../../patterns/jobs/unfollowed";
 import { dayOffset } from "./board";
 
-/** `closed`: the employer stopped listing the posting. `unscanned`: nobody
- *  checks it any more, so its state is as old as its last sighting. */
-export type NoticeKind = "closed" | "unscanned";
+/** `closed`: the employer stopped listing the posting. `moved`: the company
+ *  changed careers pages and lists the role on the new one; `maybe_moved`: a
+ *  role of the same title is there, which may be this one. `unscanned`:
+ *  nobody checks the posting any more, so its state is as old as its last
+ *  sighting. */
+export type NoticeKind = "closed" | "moved" | "maybe_moved" | "unscanned";
+
+type MovedTo = ApplicationCard["moved_to"];
+
+const movedKind = (to: NonNullable<MovedTo>): NoticeKind => (to.certain ? "moved" : "maybe_moved");
 
 export interface PostingNotice {
   kind: NoticeKind;
@@ -28,12 +37,19 @@ type Posting = Pick<Job | JobDetail, "company" | "status" | "last_seen"> &
  * The one line the posting's state earns, or null while it is listed and
  * checked.
  *
- * A closing leads: it is the fact that decides whether the role is still
+ * A move leads: the old posting closes because the company left that page,
+ * which says nothing about the role. Then a closing: it is the fact that decides whether the role is still
  * there. A posting at a company the person no longer follows reads as open
  * only because nothing has looked since they stopped, so it says that
  * instead of letting the stale state stand unqualified.
  */
-export function postingNotice(posting: Posting, now: Date): PostingNotice | null {
+export function postingNotice(posting: Posting, now: Date, movedTo: MovedTo = null): PostingNotice | null {
+  if (movedTo) {
+    return {
+      kind: movedKind(movedTo),
+      text: movedTo.certain ? applicationsPostingMoved() : applicationsPostingMovedUnsure(),
+    };
+  }
   if (posting.status === "closed") {
     const at = posting.closed_at ? new Date(posting.closed_at) : null;
     return {
@@ -59,8 +75,9 @@ export function postingNotice(posting: Posting, now: Date): PostingNotice | null
  * never also carries an age, nor orders by one it hides.
  */
 export function cardNoticeKind(
-  card: Pick<ApplicationCard, "posting_status" | "company_unfollowed">,
+  card: Pick<ApplicationCard, "posting_status" | "company_unfollowed" | "moved_to">,
 ): NoticeKind | null {
+  if (card.moved_to) return movedKind(card.moved_to);
   if (card.posting_status === "closed") return "closed";
   return card.company_unfollowed ? "unscanned" : null;
 }
