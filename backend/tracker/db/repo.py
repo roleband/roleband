@@ -213,7 +213,8 @@ async def load_company_jobs(session: AsyncSession, company: str) -> dict[str, Jo
     The two vectors stay unloaded: the write path never reads them, and a
     reader that did would fail at once (raiseload) rather than load them lazily
     under the async session. The description stays loaded: the writer
-    compares a new read against it.
+    compares a new read against it. A row the session already holds takes the
+    values stored now, which another session may have written.
     """
     rows = (
         await session.scalars(
@@ -222,6 +223,7 @@ async def load_company_jobs(session: AsyncSession, company: str) -> dict[str, Jo
             .options(
                 defer(Job.embedding, raiseload=True), defer(Job.search_vector, raiseload=True)
             )
+            .execution_options(populate_existing=True)
         )
     ).all()
     existing = {job.dedupe_key: job for job in rows}

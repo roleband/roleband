@@ -26,8 +26,10 @@ from tracker.connectors import build_adapter
 from tracker.connectors.extract.payload import job_posting
 from tracker.connectors.listing.radancy import posting_id, sitemap_links, sitemap_url
 from tracker.connectors.listing.sitemap_board import places_of
+from tracker.connectors.runtime.context import RuntimeContext
 from tracker.platform.ratelimit import RateLimiter
-from tracker.schema import EmploymentType
+from tracker.platform.safe_fetch import BlockedDestination
+from tracker.schema import EmploymentType, dedupe_key_for
 
 FIX = Path(__file__).parent / "fixtures/listings/radancy"
 SITEMAP = json.loads((FIX / "page1.json").read_text())["html"]
@@ -118,7 +120,8 @@ async def test_the_hiring_manager_and_the_grade_never_reach_a_posting():
 @pytest.mark.asyncio
 async def test_a_listed_id_that_will_not_read_is_kept_present():
     """The id was listed, so closure must not close it — only this run's copy
-    is missing."""
+    is missing. Closure compares keys, so what the board listed is the keys of
+    the postings built and of the pages that would not read, together."""
     # A posting page that carries no JSON-LD reads exactly like a
     # transient failure does: the id is present, the row is not built.
     adapter, _ = _adapter({URLS[1]: httpx.Response(200, text="<html><body>maintenance</body></html>")})
@@ -126,7 +129,26 @@ async def test_a_listed_id_that_will_not_read_is_kept_present():
 
     assert len(jobs) == 3
     assert adapter.drift.listing_complete, "the board was enumerated; one page failed"
-    assert posting_id(URLS[1]) in adapter.drift.present_only
+    assert {job.dedupe_key() for job in jobs} | adapter.drift.present_only == {
+        dedupe_key_for("arm", posting_id(url)) for url in URLS
+    }
+
+
+@pytest.mark.asyncio
+async def test_a_listed_id_whose_page_we_may_not_ask_is_kept_present(monkeypatch):
+    fetch = RuntimeContext.fetch
+
+    async def refuse_one(self, request):
+        if request.url == URLS[1]:
+            raise BlockedDestination("not a public address")
+        return await fetch(self, request)
+
+    monkeypatch.setattr(RuntimeContext, "fetch", refuse_one)
+    adapter, _ = _adapter()
+    jobs = await _jobs(adapter)
+
+    assert len(jobs) == 3 and not adapter.drift.listing_complete
+    assert adapter.drift.present_only == {dedupe_key_for("arm", posting_id(URLS[1]))}
 
 
 @pytest.mark.asyncio
@@ -135,7 +157,7 @@ async def test_a_posting_gone_since_the_sitemap_is_not_a_loss():
     jobs = await _jobs(adapter)
 
     assert len(jobs) == 3 and adapter.drift.listing_complete
-    assert posting_id(URLS[2]) not in adapter.drift.present_only
+    assert adapter.drift.present_only == set()
 
 
 @pytest.mark.asyncio

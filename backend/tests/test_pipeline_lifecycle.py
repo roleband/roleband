@@ -40,7 +40,7 @@ from tests.picks_scope_contract_seed import ok_data, patch_scope, seed_roles
 from tracker.config import COMPANIES, get_settings
 from tracker.connectors import ADAPTER_REGISTRY, BaseAdapter
 from tracker.connectors.recipes.outcome import SourceOutcome, run_status_for
-from tracker.db.models import Job, PostingInventory, ScrapeRun, ScrapeSourceRun
+from tracker.db.models import DerivationState, Job, PostingInventory, ScrapeRun, ScrapeSourceRun
 from tracker.health import REFRESHED_STATUSES
 from tracker.platform.locks import advisory_lock_held
 from tracker.schema import RawJob, WorkplaceType
@@ -48,6 +48,9 @@ from tracker.settings_store import update_top_picks_settings
 from tracker.workflows import pipeline, post_passes, run_persistence
 
 pytestmark = pytest.mark.asyncio
+
+#: The table as shipped; the `board` fixture cuts it down.
+_EVERY_PASS = post_passes.POST_PASSES
 
 
 def posting(company: str, req_id: str) -> RawJob:
@@ -85,6 +88,8 @@ class Board:
         # "gated" plans wait here before listing anything (`waiting` says so).
         self.waiting = asyncio.Event()
         self.gate = asyncio.Event()
+        # The one posting a listing waits before, after yielding those above it.
+        self.held_back: str | None = None
         self.heartbeats: list[asyncio.Task] = []
         self.resolvers: list = []
         # Per req_id: `RawJob` fields this run's listing states instead.
@@ -109,11 +114,16 @@ def board(scratch_scope, monkeypatch):
         async def fetch(self):
             state.locations_asked.append(self._enabled_locations)
             keys, behaviour = state.plans[self.company]
+            if behaviour == "after-the-held-back":
+                await state.waiting.wait()
             if behaviour.startswith("gated"):
                 state.waiting.set()
                 await state.gate.wait()
                 behaviour = behaviour.removeprefix("gated-")
             for key in keys:
+                if key == state.held_back:
+                    state.waiting.set()
+                    await state.gate.wait()
                 raw = posting(self.company, key)
                 for name, value in state.facts.get(key, {}).items():
                     setattr(raw, name, value)
@@ -575,6 +585,77 @@ async def test_a_long_run_makes_what_it_has_read_searchable_before_it_ends(db_se
         run_task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await run_task
+
+
+@pytest.mark.parametrize("refresh_minutes", [
+    pytest.param(0, id="between_companies"),
+    pytest.param(1_000, id="at_the_end"),
+])
+async def test_a_step_that_fails_costs_neither_the_scan_nor_the_steps_after_it(
+    db_session, board, monkeypatch, refresh_minutes
+):
+    """A step the run can do without fails on a database error. Every company
+    is still read and recorded, and the pay step after it still runs."""
+    async def broken(ctx) -> None:
+        await ctx.session.execute(text("SELECT no_such_column"))
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "scraper_max_concurrent_sources", 1)
+    monkeypatch.setattr(settings, "scan_refresh_minutes", refresh_minutes)
+    pay = next(p for p in _EVERY_PASS if p.name == "disclosed_comp")
+    monkeypatch.setattr(post_passes, "POST_PASSES", (
+        post_passes.PostPass("skills_requirements", broken, discovery_ok=True), pay,
+    ))
+    board.plans["amazon"] = (["one"], "complete")
+    board.plans["apple"] = (["a1"], "complete")
+
+    result = await pipeline.run_pipeline(companies=["apple", "amazon"], hydrate=False)
+
+    assert result["status"] == "ok"
+    jobs = (await db_session.execute(select(Job.company, Job.req_id))).all()
+    assert sorted(map(tuple, jobs)) == [("amazon", "one"), ("apple", "a1")]
+    run = (await db_session.scalars(select(ScrapeRun))).one()
+    assert {company: entry["outcome"] for company, entry in run.per_source.items()} == {
+        "apple": "ok", "amazon": "ok",
+    }
+    assert "exception" not in (run.notes or "")
+    steps = dict((await db_session.execute(select(DerivationState.name, DerivationState.last_status))).all())
+    assert steps == {"skills_requirements": "error", "disclosed_comp": "ok"}
+
+
+async def test_a_listing_is_compared_with_what_a_step_wrote_while_it_was_read(db_session, board, monkeypatch):
+    """A refresh rewrites a posting of a company the run is still reading. The
+    listing, read after it, is the newer word: the writer must see the rewrite
+    to know the listing differs from it."""
+    settings = get_settings()
+    monkeypatch.setattr(settings, "scraper_max_concurrent_sources", 2)
+    board.plans["amazon"] = (["first", "later"], "complete")
+    board.facts["later"] = {"department": "Payments"}
+    await pipeline.run_pipeline(companies=["amazon"], hydrate=False)
+
+    async def rewrite(ctx) -> None:
+        # Once: the pass runs again after each company and at the end.
+        if not board.gate.is_set():
+            await ctx.session.execute(
+                text("UPDATE jobs SET department = 'Rewritten' WHERE req_id = 'later'")
+            )
+            board.gate.set()
+
+    monkeypatch.setattr(settings, "scan_refresh_minutes", 0)
+    monkeypatch.setattr(post_passes, "POST_PASSES", (
+        post_passes.PostPass("skills_requirements", rewrite, discovery_ok=True),
+    ))
+    # Amazon's first posting is with the writer before Apple is let go, so the
+    # refresh after Apple runs while the writer holds Amazon's rows.
+    board.held_back = "later"
+    board.plans["apple"] = (["a1"], "after-the-held-back")
+
+    await asyncio.wait_for(
+        pipeline.run_pipeline(companies=["apple", "amazon"], hydrate=False), timeout=DRAIN_END_WAIT
+    )
+
+    assert board.gate.is_set(), "no refresh ran while amazon was read"
+    assert await db_session.scalar(select(Job.department).where(Job.req_id == "later")) == "Payments"
 
 
 async def test_a_company_asked_for_during_a_run_is_read_next(db_session, board, monkeypatch):

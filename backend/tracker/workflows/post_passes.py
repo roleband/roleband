@@ -38,7 +38,7 @@ from tracker.connectors import (
 from tracker.content import fingerprint_content
 from tracker.db.ids import among
 from tracker.db.inventory_store import reclassify_inventory_if_changed
-from tracker.db.models import DerivationState, Job, ScrapeRun
+from tracker.db.models import DerivationState, Job
 from tracker.db.queries.scope import unplaced_level_expr
 from tracker.db.repo import (
     fill_blank_description,
@@ -101,8 +101,10 @@ class PostPassContext:
     per_source: dict[str, SourceStats]
     settings: Settings
     max_list: int | None
-    #: The run these passes belong to, for a pass that records history.
-    run: ScrapeRun | None = None
+    #: The run these passes belong to, for a pass that records history. The id,
+    #: never the row: a failed pass rolls the session back, which expires the
+    #: row, and reading it afterwards would fail the passes after it.
+    run_id: int | None = None
     scan_mode: ScanMode = ScanMode.RECONCILE
     results: dict[str, Any] = field(default_factory=dict)
 
@@ -606,14 +608,13 @@ async def _pass_disclosed_comp(ctx: PostPassContext) -> dict:
     # no provider, so no host can fail to run it; the standalone
     # backfill CLI remains for bulk catch-up.
     cap = ctx.settings.intelligence_max_per_run
-    run_id = ctx.run.id if ctx.run is not None else None
     touched = await extract_disclosed_comp(
         ctx.session,
         ctx.touched_ids,
         cap=cap,
         # A row whose text states no band keeps the one its page stated.
         page_band=page_band,
-        run_id=run_id,
+        run_id=ctx.run_id,
     )
     # A budget of its own, after the touched rows: what this run's rows owe
     # can never use it up, so the backlog moves forward every run.
@@ -621,7 +622,7 @@ async def _pass_disclosed_comp(ctx: PostPassContext) -> dict:
         ctx.session,
         await backlog_ids(ctx.session, limit=cap),
         page_band=page_band,
-        run_id=run_id,
+        run_id=ctx.run_id,
     )
     # A connector's band is never handed to the text pass above, so a change to
     # the basis rules reaches it only here.
@@ -914,7 +915,8 @@ async def run_refresh_passes(ctx: PostPassContext) -> None:
     before the run ends. The whole-corpus passes (duplicates, metrics,
     tuning) wait for the end, where every pass runs again over all
     the run's rows. None is fatal here: the end of the run is where a failure
-    fails it."""
+    fails it. `ctx.session` is one the run's writer does not hold: a failure
+    here rolls it back, which expires every row it has loaded."""
     await _run_passes(ctx, refresh=True)
 
 
