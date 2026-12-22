@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useState, type ReactNode } from "react";
 import type { ApplicationInterview, InterviewWrite, Job } from "../../api";
+import { useViewChoicesAnswered } from "../../hooks/viewChoices";
 import { applicationsWsLoadFailed } from "../../copy/gen/applications";
 import type { StageSlug } from "../../copy/vocabulary";
 import { AsyncBoundary } from "../../ui";
@@ -9,11 +10,11 @@ import { PostingStage, type StageMenuAt } from "./PostingStage";
 import type { RoleTab } from "./roleLink";
 import { usePostingApplication } from "./usePostingApplication";
 import { loadNotesEditor } from "./notesEditorChunk";
+import { loadPostingWorkspace, postingWorkspaceNow } from "./postingWorkspaceChunk";
 import { usePostingWorkspace } from "./usePostingWorkspace";
 import { notesToStartFrom } from "./interviewWords";
 
 const InterviewDialog = lazy(() => import("./InterviewDialogLazy"));
-const PostingWorkspace = lazy(() => import("./PostingWorkspace"));
 
 /** The stages before the person has applied: the employer's page is still
  *  where they apply. */
@@ -58,6 +59,32 @@ function useStateForJob<T>(jobId: number | null): [T | null, (value: T | null) =
     [jobId],
   );
   return [held && held.jobId === jobId ? held.value : null, set];
+}
+
+/** The Workspace's page, or null until its chunk is here. It is asked for as
+ *  soon as the role is `wanted` to have one, while the posting is read, and
+ *  again when the Workspace is `showing`: a chunk that did not load then is
+ *  the page's failure to report, as any is. */
+function usePostingWorkspacePage(wanted: boolean, showing: boolean) {
+  const [Page, setPage] = useState(postingWorkspaceNow);
+  const [failed, setFailed] = useState<unknown>(null);
+  useEffect(() => {
+    if (!wanted || Page) return;
+    let waiting = true;
+    loadPostingWorkspace().then(
+      (loaded) => {
+        if (waiting) setPage(() => loaded);
+      },
+      (error: unknown) => {
+        if (waiting && showing) setFailed(error ?? new Error("the workspace did not load"));
+      },
+    );
+    return () => {
+      waiting = false;
+    };
+  }, [wanted, showing, Page]);
+  if (showing && failed) throw failed;
+  return Page;
 }
 
 /** A typed key belongs to the field it is typed into, and while a dialog is
@@ -116,6 +143,14 @@ export function usePostingPipeline(
   useEffect(() => {
     if (inPipeline) void loadNotesEditor().catch(() => undefined);
   }, [inPipeline]);
+  const WorkspacePage = usePostingWorkspacePage(inPipeline, tab === "workspace");
+  const arranged = useViewChoicesAnswered();
+  // The Workspace's blocks lead the side column, over the Pipeline section
+  // and the documents. Drawn before them, the section would be pushed down as
+  // they arrive, and a press aimed at it would land on what took its place:
+  // it waits for all the blocks wait for, and is drawn with them. A read that
+  // failed brings no blocks, so nothing is waited for.
+  const blocksComing = tab === "workspace" && (detail ? !(WorkspacePage && arranged) : application.load.loading);
   const jobId = job?.id ?? null;
   const [stageOpenAt, setStageOpenAt] = useStateForJob<StageMenuAt>(jobId);
   const [stageRow, setStageRow] = useState<HTMLButtonElement | null>(null);
@@ -155,9 +190,9 @@ export function usePostingPipeline(
   const waiting = <div className="jd-workspace-wait" aria-hidden="true" />;
   const workspace = tab === "workspace" && card && job && (
     <AsyncBoundary resource={application.load} failed={applicationsWsLoadFailed()} skeleton={waiting} empty={waiting}>
-      {() => detail && (
-        <Suspense fallback={waiting}>
-          <PostingWorkspace
+      {() => detail && (WorkspacePage
+        ? (
+          <WorkspacePage
             job={job}
             onShowPosting={() => onTab("posting")}
             card={card}
@@ -185,8 +220,8 @@ export function usePostingPipeline(
             onDeleteComment={actions.deleteComment}
             side={beside}
           />
-        </Suspense>
-      )}
+        )
+        : waiting)}
     </AsyncBoundary>
   );
 
@@ -196,18 +231,20 @@ export function usePostingPipeline(
       : null,
     section: card && (
       <>
-        <PipelineSection
-          card={card}
-          history={history}
-          now={now}
-          column={column}
-          workspace={tab === "workspace"}
-          stageOpen={stageOpenAt === "row"}
-          onStage={() => setStageOpenAt(stageOpenAt === "row" ? null : "row")}
-          stageRef={setStageRow}
-          onPriority={(priority) => void actions.setPriority(priority)}
-        />
-        {tab === "workspace" && detail && (
+        {!blocksComing && (
+          <PipelineSection
+            card={card}
+            history={history}
+            now={now}
+            column={column}
+            workspace={tab === "workspace"}
+            stageOpen={stageOpenAt === "row"}
+            onStage={() => setStageOpenAt(stageOpenAt === "row" ? null : "row")}
+            stageRef={setStageRow}
+            onPriority={(priority) => void actions.setPriority(priority)}
+          />
+        )}
+        {tab === "workspace" && !blocksComing && detail && (
           <DocumentsSection
             key={card.job_id}
             jobId={card.job_id}
