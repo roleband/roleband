@@ -339,12 +339,12 @@ async def test_the_queue_reads_the_closest_fit_first_and_a_role_with_no_embeddin
     intent = [1.0] + [0.0] * (dim - 1)
 
     async def stored(_session):
-        return {"vector": intent}
+        return intent
 
     async def composed(_session, statement):
         return statement
 
-    monkeypatch.setattr(queue, "get_intent_embedding", stored)
+    monkeypatch.setattr(queue, "aim_vector", stored)
     monkeypatch.setattr(queue, "build_intent_vector", composed)
     board[closest].embedding = intent
     board[furthest].embedding = [0.0, 1.0] + [0.0] * (dim - 2)

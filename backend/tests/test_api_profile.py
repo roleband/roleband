@@ -17,7 +17,7 @@ from tracker.db.models import AppSetting
 from tracker.scope.axes import ScopeInputError
 from tracker.scope.axes import derive_stage_span as _derive_stage_span
 from tracker.scope.promotion import PromotionResult
-from tracker.semantic import provision
+from tracker.semantic import aim, provision
 
 # Every test here reaches code that starts or signals a process on this
 # machine, so none of them may.
@@ -46,6 +46,11 @@ class _Session:
         assert model is AppSetting
         value = self.rows.get(key)
         return AppSetting(key=key, value=value) if value is not None else None
+
+    async def scalars(self, stmt):
+        # The one read of several rows: the aim sentence and its vector.
+        (keys,) = stmt.compile().params.values()
+        return [AppSetting(key=key, value=self.rows[key]) for key in keys if key in self.rows]
 
     async def execute(self, stmt, params=None):
         # A Board save first waits for any first setup under way.
@@ -158,7 +163,7 @@ def test_a_save_embeds_the_intent_statement_once_and_clears_on_removal(monkeypat
         return [0.25, 0.75]
 
     _no_recompute(monkeypatch)
-    monkeypatch.setattr(settings_router, "embed_query", fake_embed)
+    monkeypatch.setattr(aim, "embed_query", fake_embed)
 
     session = _Session()
     payload = dict(
@@ -215,7 +220,7 @@ def test_put_intent_saves_the_statement_alone_and_never_touches_scope(monkeypatc
 
     monkeypatch.setattr(settings_router, "apply_saved_scope_to_jobs", fail_apply)
     monkeypatch.setattr(settings_router, "_board_count", _board_count)
-    monkeypatch.setattr(settings_router, "embed_query", fake_embed)
+    monkeypatch.setattr(aim, "embed_query", fake_embed)
 
     persona = {
         "experience_stage": "staff", "target_stage": "principal",
@@ -277,7 +282,7 @@ def test_put_settings_carries_the_intent_statement_without_touching_axes(monkeyp
 
     monkeypatch.setattr(settings_router, "apply_saved_scope_to_jobs", fake_apply)
     monkeypatch.setattr(settings_router, "_board_count", _board_count)
-    monkeypatch.setattr(settings_router, "embed_query", fake_embed)
+    monkeypatch.setattr(aim, "embed_query", fake_embed)
 
     session = _Session({
         "persona_profile": {

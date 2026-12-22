@@ -188,6 +188,11 @@ async def _warm_model() -> None:
     except Exception:  # noqa: BLE001 — observability only
         logger.warning("could not record embedding provenance", exc_info=True)
 
+    try:
+        await _embed_aim()
+    except Exception:  # noqa: BLE001 — the next scan's embedding pass does it
+        logger.warning("could not embed the aim sentence", exc_info=True)
+
 
 async def _reconcile_tier() -> str:
     """Apply the shared tier choice to this checkout before provisioning."""
@@ -196,6 +201,15 @@ async def _reconcile_tier() -> str:
 
     async with session_scope() as session:
         return await reconcile_tier(session)
+
+
+async def _embed_aim() -> None:
+    """Rank by a sentence the person saved while the model was downloading."""
+    from tracker.db.session import session_scope
+    from tracker.semantic.aim import refresh_aim_vector
+
+    async with session_scope() as session:
+        await refresh_aim_vector(session)
 
 
 async def _record_provenance() -> None:

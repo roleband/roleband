@@ -118,14 +118,13 @@ from tracker.search.fit import (
     fit_bands,
     histogram_stmt,
 )
-from tracker.semantic import matching
+from tracker.semantic import aim, matching
+from tracker.semantic.aim import aim_vector
 from tracker.semantic.intent import build_intent_vector
 from tracker.semantic.matching import matching_state
 from tracker.settings_store import (
     get_ai_egress_enabled,
     get_apple_fm_enabled,
-    get_intent_embedding,
-    get_persona_profile,
     set_ai_egress_enabled,
     set_apple_fm_enabled,
 )
@@ -736,8 +735,8 @@ async def intelligence_fit(session: SessionDep, hidden: OffBoardDep) -> dict:
         or 0
     )
 
-    persona = await get_persona_profile(session)
-    intent_statement = str((persona or {}).get("intent_statement") or "") or None
+    stated = await aim.read(session)
+    intent_statement = stated.sentence or None
 
     embedded_today = (
         await session.scalar(
@@ -751,8 +750,7 @@ async def intelligence_fit(session: SessionDep, hidden: OffBoardDep) -> dict:
         apply_job_filters(select(func.max(Job.embedded_at)).select_from(Job), params)
     )
 
-    stored = await get_intent_embedding(session)
-    intent_vec = await build_intent_vector(session, stored["vector"] if stored else None)
+    intent_vec = await build_intent_vector(session, stated.vector)
 
     if intent_vec is None:
         return {
@@ -799,8 +797,7 @@ async def intelligence_fit_band(
     if band not in BAND_KEYS:
         raise api_error(404, ErrorCode.FIT_BAND_NOT_FOUND, "unknown fit band")
     limit = max(1, min(limit, 12))
-    stored = await get_intent_embedding(session)
-    intent_vec = await build_intent_vector(session, stored["vector"] if stored else None)
+    intent_vec = await build_intent_vector(session, await aim_vector(session))
     if intent_vec is None:
         return {"band": band, "items": []}
     params = {"status": "open", "hidden": hidden}

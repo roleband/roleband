@@ -37,6 +37,7 @@ from tracker.api.routers import settings as settings_router
 from tracker.api.schemas import scope as contract
 from tracker.db.models import Job, RoleCatalog
 from tracker.levels import LEVELS
+from tracker.semantic import aim
 from tracker.taxonomy.domains import all_slugs as all_domain_slugs
 from tracker.taxonomy.locations import LOCATION_GROUPS
 
@@ -69,7 +70,7 @@ async def seeded(db_session, monkeypatch) -> SeededScope:
     async def no_model(_text):
         return [0.25, 0.5]  # no model weights in tests: a fixed vector stands in
 
-    monkeypatch.setattr(settings_router, "embed_query", no_model)
+    monkeypatch.setattr(aim, "embed_query", no_model)
     return await seed_scope_contract(db_session)
 
 

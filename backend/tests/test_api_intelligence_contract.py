@@ -62,8 +62,8 @@ from tracker.pay_disclosure import DisclosedComp
 from tracker.search import fit
 from tracker.semantic import matching as matching_policy
 from tracker.semantic import provision
+from tracker.semantic.aim import store_vector
 from tracker.semantic.manifest import spec_for
-from tracker.settings_store import set_intent_embedding
 
 # Every test here reaches code that starts or signals a process on this
 # machine, so none of them may.
@@ -580,7 +580,7 @@ async def test_a_band_the_posting_does_not_state_is_rejected(api_client, db_sess
 async def test_without_an_intent_the_board_is_counted_but_not_ranked(api_client, db_session, machine):
     today = await db_session.scalar(select(func.now()))
     seeded = await seed_fit(db_session, today=today)
-    await set_intent_embedding(db_session, "", [])
+    await store_vector(db_session, "", [])
     await db_session.commit()
     body = await _call(api_client, "GET", "/api/intelligence/fit")
     assert list(body) == _fields(contract.IntelligenceFitResponse)

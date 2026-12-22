@@ -23,7 +23,7 @@ boundaries and nothing above them:
   `LocalLLMProvider` and `test_connection` run for real, on a fixed clock.
 
 The seeds use the real stores: local and cloud profiles, `record_embed_measurement`,
-`set_intent_embedding` and `log_ai_task`. Only the model-connection seeds carry an
+`store_vector` and `log_ai_task`. Only the model-connection seeds carry an
 API key, and it is not a real one.
 """
 
@@ -63,11 +63,11 @@ from tracker.intelligence_runtime.local_profiles import select_profile, set_enab
 from tracker.intelligence_runtime.telemetry import log_ai_task
 from tracker.local_llm.models import LocalLLMParameters, LocalLLMProfile, LocalLLMProfileInput
 from tracker.semantic import provision
+from tracker.semantic.aim import store_vector
 from tracker.settings_store import (
     PERSONA_PROFILE_KEY,
     record_embed_measurement,
     set_ai_egress_enabled,
-    set_intent_embedding,
 )
 
 RAM_32_GIB = 32 * 2**30
@@ -449,7 +449,7 @@ async def seed_fit(session: AsyncSession, *, today: datetime) -> SeededFit:
     dim = get_settings().embedding_dim
     tier = provision.resolve_tier()
     session.add(AppSetting(key=PERSONA_PROFILE_KEY, value={"intent_statement": INTENT_STATEMENT}))
-    await set_intent_embedding(session, INTENT_STATEMENT, [1.0] + [0.0] * (dim - 1))
+    await store_vector(session, INTENT_STATEMENT, [1.0] + [0.0] * (dim - 1))
 
     older = today - timedelta(days=3)
     spread = [

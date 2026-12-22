@@ -4310,8 +4310,8 @@ export interface paths {
          * @description Save the aim sentence alone (Settings > Intelligence > Fit ranking).
          *
          *     A ranking signal, never a scope axis: nothing is recomputed, no role enters
-         *     or leaves the radar. Embeds once when the text changed; "" clears both the
-         *     stored vector and the persona copy.
+         *     or leaves the radar. Kept whether or not the ranking model is ready; ""
+         *     clears it and stops it ranking.
          */
         put: operations["put_intent_statement_ep_api_settings_intent_put"];
         post?: never;
