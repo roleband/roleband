@@ -12,6 +12,7 @@ from tracker.connectors.detail.base import (
     scan_pay,
     with_scanned_pay,
 )
+from tracker.pay_disclosure import states_several_bands
 from tracker.platform.util import html_to_text
 from tracker.schema import JobDescriptionSection, SourceDisclosedComp
 
@@ -27,8 +28,10 @@ def one_band(full_text: str) -> tuple[JobDescriptionSection | None, SourceDisclo
 
     A tenant that prints one range per place (PayPal names a city before each)
     is left to the text pass, which picks the band for the posting's place;
-    this reader knows no place and would take the first range."""
-    if len({match.group(0) for match in PAY_RANGE_RE.finditer(full_text)}) > 1:
+    this reader knows no place and would take the first range. Counted with the
+    scanner's own patterns too: it reads ways of writing money that
+    `PAY_RANGE_RE` does not ("CHF 120'000 - CHF 140'000")."""
+    if len({match.group(0) for match in PAY_RANGE_RE.finditer(full_text)}) > 1 or states_several_bands(full_text):
         return None, None
     return scan_pay(full_text)
 

@@ -115,7 +115,8 @@ and only reports what the posting literally says.
   posting did not change since its last read, a band that re-read changes is
   rewritten without a `changed` event: the reader moved, not the posting, so no
   saved role is told its pay moved. A posting whose text or first place also
-  changed records the event as usual.
+  changed records the event as usual. A connector that scans the text records
+  none where the old and the new text both state the old and the new figures.
 
 **Who may write a band.** Three sources state one, and `correct_pay_periods`
 corrects one; `db/pay_band.py` holds the rule all of them apply.

@@ -35,6 +35,12 @@ def _read(text: str) -> tuple | None:
     ("Salary: ¥8,000,000 - ¥12,000,000 per year", (8_000_000, 12_000_000, "JPY", "year")),
     ("Salary: ¥300,000 - ¥400,000 CNY per year", (300_000, 400_000, "CNY", "year")),
     ("Salary: 66 000,50 € - 85 000,00 € per year", (66_000.5, 85_000, "EUR", "year")),
+    # A run of spaces before the sign, as a flattened table leaves it.
+    ("Gehalt: 60.000  € - 80.000  €", (60_000, 80_000, "EUR", "year")),
+    # A k written once, whatever stands between it and the low amount.
+    ("Salary: $140 - $160K", (140_000, 160_000, "USD", "year")),
+    ("Salary: AU$140 - AU$160K", (140_000, 160_000, "AUD", "year")),
+    ("Salary: 60 € bis 80K €", (60_000, 80_000, "EUR", "year")),
 ])
 def test_a_band_is_read_however_its_country_writes_it(text, band):
     assert _read(text) == band
@@ -43,6 +49,8 @@ def test_a_band_is_read_however_its_country_writes_it(text, band):
 @pytest.mark.parametrize(("text", "currency"), [
     ("Canada: $204000 - $209000 (CAD) + 20% bonus target", "CAD"),
     ("Pay range (CAD): $140,000 - $160,000 per year", "CAD"),
+    ("Pay range (CAD): $140,000", "CAD"),
+    ("Base salary (CAD) is $140,000 per year", "CAD"),
     ("Pay range (in AUD) $140,000 - $160,000 per year", "AUD"),
     ("Salary: AU$140,000 - AU$160,000 per year", "AUD"),
     ("Zone A: CA$142,000 - CA$190,000", "CAD"),
@@ -58,6 +66,11 @@ def test_a_dollar_is_whose_the_posting_says(text, currency):
     ("Monthly salary: SGD 6,000 - 8,000", (6_000, 8_000, "SGD", "month")),
     ("The gross monthly salary for this position ranges from 7,133€ to 10,033€", (7_133, 10_033, "EUR", "month")),
     ("Salary range: SGD 18,000 - 24,000 monthly", (18_000, 24_000, "SGD", "month")),
+    ("Salary range: 18k - 24k SGD monthly", (18_000, 24_000, "SGD", "month")),
+    # Another amount's "monthly" says nothing about this one.
+    ("Annual salary: $18,000 - $24,000 plus $500 monthly allowance.", (18_000, 24_000, "USD", "year")),
+    ("Annual salary: $18,000 - $24,000 plus $500 monthly pay supplement.", (18_000, 24_000, "USD", "year")),
+    ("Annual salary: USD 18,000 - 24,000 plus 500 monthly.", (18_000, 24_000, "USD", "year")),
     # Paid monthly, stated by the year.
     ("Salary: $120,000 - $150,000, paid monthly", (120_000, 150_000, "USD", "year")),
     ("Annual salary: $90,000 - $120,000. Monthly wellness allowance.", (90_000, 120_000, "USD", "year")),
@@ -94,6 +107,9 @@ def test_numbers_that_are_no_money_state_no_pay(text):
     ("Base salary range: $150,000 - $190,000. This role is not eligible for OTE.", "base"),
     ("The typical starting salary range for this role is:\n$138,200 — $218,600 USD\n"
      "The typical starting On-Target Earnings (OTE) range for this role is:\n$184,200 — $291,400 USD", "unclear"),
+    # The same figures but for the cents are another band.
+    ("Base salary: $100,000 - $120,000. OTE: $100,000.00 - $120,000.50.", "base"),
+    ("Base salary: $100,000 - $120,000. OTE: $100,000 - $120,000.50.", "base"),
     # The controls: the name is this band's, in its own spelling or another.
     ("The OTE Range is $220,000 - $290,000 for this role.", "total"),
     ("Pay Range (OTE Pay): $220,000 - $330,000", "total"),
@@ -101,4 +117,6 @@ def test_numbers_that_are_no_money_state_no_pay(text):
     ("Full-Time: $210,000 - $250,000 On Target Earnings annually.", "total"),
 ])
 def test_on_target_names_only_its_own_figure(text, basis):
-    assert extract_grounded_band(text, text).pay_basis.value == basis
+    band = extract_grounded_band(text, text)
+    assert band.disclosed
+    assert band.pay_basis.value == basis

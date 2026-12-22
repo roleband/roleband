@@ -19,8 +19,8 @@ from tracker.pay_numbers import CURRENCY_CODE, SIGN, TRAILING_SIGN
 # misses would mark a posting stating "SEK 900000 - 1200000" processed with no
 # band before the parser could read it.
 _MONEY_RE = re.compile(
-    SIGN + r"\s?\d"
-    r"|\d\s?" + TRAILING_SIGN +
+    SIGN + r"\s*+\d"
+    r"|\d\s*+(?:[kKmM]\s*+)?" + TRAILING_SIGN +
     r"|(?<!\d)\d{2,3},\d{3}(?!\d)"
     r"|\b\d{2,3}\s?[kK]\b"
     r"|" + CURRENCY_CODE,

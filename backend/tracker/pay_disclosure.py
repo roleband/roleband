@@ -598,7 +598,11 @@ _LABEL_CURRENCY_PAD = 20
 
 
 def _label_currency(pay_text: str, match: re.Match) -> str | None:
-    named = _LABEL_CURRENCY_RE.search(_sentence_lead(pay_text, match, _LABEL_CURRENCY_PAD))
+    """The code in the label of `match`, which stands before the match or, for
+    a pattern that opens on its label, inside it."""
+    lead = _sentence_lead(pay_text, match, _LABEL_CURRENCY_PAD)
+    inside = pay_text[match.start() : match.start("symbol")] if match["symbol"] else ""
+    named = _LABEL_CURRENCY_RE.search(lead) or _LABEL_CURRENCY_RE.search(inside)
     return named["code"].upper() if named else None
 
 
@@ -804,6 +808,26 @@ def _named_places(label: str, places_in: PlaceReader) -> frozenset[str]:
     return frozenset(found)
 
 
+def _readings(pay_text: str) -> list[tuple[_Reading, re.Match]]:
+    """Every candidate `pay_text` states as pay, unranked and not yet grounded."""
+    return [
+        (reading, match)
+        for pattern in _BAND_PATTERNS
+        for match in pattern.finditer(pay_text or "")
+        if _has_currency_evidence(match)
+        and not _names_other_money(pay_text, match)
+        and not _label_names_other_money(pay_text, match)
+        and (not _one_bound(match) or _figure_states_pay(pay_text, match))
+        and (reading := _read_candidate(match, pay_text)) is not None
+    ]
+
+
+def states_several_bands(pay_text: str) -> bool:
+    """Does `pay_text` state two different ranges `extract_grounded_band` could
+    take? A reader that knows no place cannot tell which is the posting's."""
+    return len({(reading.low, reading.high) for reading, match in _readings(pay_text) if not _one_bound(match)}) > 1
+
+
 def extract_grounded_band(
     pay_text: str,
     description_text: str,
@@ -849,16 +873,7 @@ def extract_grounded_band(
     own label names that place is taken, if exactly one does. Without a place,
     or when no band or two name it, the order above decides.
     """
-    readings = [
-        (reading, match)
-        for pattern in _BAND_PATTERNS
-        for match in pattern.finditer(pay_text or "")
-        if _has_currency_evidence(match)
-        and not _names_other_money(pay_text, match)
-        and not _label_names_other_money(pay_text, match)
-        and (not _one_bound(match) or _figure_states_pay(pay_text, match))
-        and (reading := _read_candidate(match, pay_text)) is not None
-    ]
+    readings = _readings(pay_text)
     # Stable sort: among equally-ranked candidates the earliest wins.
     # Grounding is the
     # expensive step, so it runs in rank order and stops at the first band.
@@ -922,18 +937,24 @@ _BASIS_MAX = 1200
 
 
 #: The high amount of a range that writes its "k" once, on that amount
-#: ("$245-$280K"): the low before it is in thousands too (`_read_candidate`).
+#: ("$245-$280K", "AU$140 - AU$160K", "60 € bis 80K €"): the low before it is in
+#: thousands too (`_read_candidate`). What may stand between the two amounts is
+#: what `_EXPLICIT_BAND_RE` lets stand there.
 #: Every run of whitespace is taken possessively (`\s*+`, as the band patterns
 #: above take theirs): nothing after a run is whitespace, so giving one back can
 #: never help a match, and a run that leads nowhere is then read once instead of
 #: at every split of itself.
-_SHARED_K_AHEAD_RE = re.compile(r"\s*+" + _JOINS + r"\s*+" + SIGN + r"?\s*+\d{1,3}(?:\.\d+)?\s*+[kK](?![A-Za-z])")
+_SHARED_K_AHEAD_RE = re.compile(
+    _after("low_sign", "low_currency") + _PER_PERIOD + r"\s*+" + _JOINS + r"\s*+"
+    r"(?:" + CURRENCY_CODE + r"\s*+)?(?:" + _sign() + r")?\s*+\d{1,3}(?:\.\d+)?\s*+k(?![A-Za-z])",
+    re.IGNORECASE,
+)
 
 
-def _number_positions(text: str) -> list[tuple[Amount, int, int]]:
+def _number_positions(text: str, *, whole_parts: bool = True) -> list[tuple[Amount, int, int]]:
     """(value, start, end) for every number in `text`, including k/m scaling.
-    A number with cents is also found by its whole part, which is what a band
-    kept in whole units holds."""
+    With `whole_parts`, a number with cents is also found by its whole part,
+    which is what a band kept in whole units holds."""
     found: list[tuple[Amount, int, int]] = []
     text = text or ""
     for m in NUM_RE.finditer(text):
@@ -943,20 +964,23 @@ def _number_positions(text: str) -> list[tuple[Amount, int, int]]:
         values: set[Amount] = set()
         for value in number_readings(raw, suffix):
             for amount in {scaled(value, None), scaled(value, suffix)}:
-                values.update((amount, int(amount)))
+                values.update((amount, int(amount)) if whole_parts else (amount,))
         for v in values:
             found.append((v, m.start(), m.end()))
     return found
 
 
-def locate_pay_span(description_text: str, bounds: list[Amount]) -> tuple[int, int] | None:
+def locate_pay_span(
+    description_text: str, bounds: list[Amount], *, whole_parts: bool = True
+) -> tuple[int, int] | None:
     """Return `(start, end)` offsets of the tightest span of `description_text` that
-    states every bound, else None. See `find_pay_span` for the grounding rationale."""
+    states every bound, else None. See `find_pay_span` for the grounding rationale,
+    and `_number_positions` for `whole_parts`."""
     if not description_text or not bounds:
         return None
 
     positions: dict[Amount, list[tuple[int, int]]] = {}
-    for value, start, end in _number_positions(description_text):
+    for value, start, end in _number_positions(description_text, whole_parts=whole_parts):
         positions.setdefault(value, []).append((start, end))
     if any(b not in positions for b in bounds):
         return None
@@ -1179,17 +1203,16 @@ def names_on_target_earnings(description_text: str | None, bounds: list[Amount])
 
 def _band_in(sentence: str, band: str) -> tuple[int, int] | None:
     """Where `sentence` states the two amounts of the band written `band`, in
-    whatever spelling: "$150,000 - $200,000" is "$150K - $200K"."""
-    if (at := sentence.find(band)) != -1:
-        return at, at + len(band)
-    numbers = _number_positions(band)
+    whatever spelling: "$150,000 - $200,000" is "$150K - $200K". To the cent:
+    "$100,000 - $120,000.50" is another band than "$100,000 - $120,000"."""
+    numbers = _number_positions(band, whole_parts=False)
     if not numbers:
         return None
     first, last = min(start for _, start, _ in numbers), max(start for _, start, _ in numbers)
     # The scaled reading of each end is its largest.
     low = max(value for value, start, _ in numbers if start == first)
     high = max(value for value, start, _ in numbers if start == last)
-    return locate_pay_span(sentence, [low, high])
+    return locate_pay_span(sentence, [low, high], whole_parts=False)
 
 
 def _names_band(sentence: str, band: str) -> bool:

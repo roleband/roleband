@@ -45,6 +45,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from tracker.enrich.classify import first_place
+from tracker.pay_disclosure import locate_pay_span
 from tracker.pay_numbers import Amount, as_quoted
 
 #: Strongest first. A writer may replace a band at or below its own rank.
@@ -116,6 +117,20 @@ class BandChange:
         """The `disclosed_base` lifecycle detail, in the shape the feed reads:
         each side's bounds with the currency and period they are stated in."""
         return {"from": _event_side(self.before), "to": _event_side(self.after)}
+
+
+def posting_kept_its_pay(change: BandChange, before_text: str | None, after_text: str | None) -> bool:
+    """Do both texts of a posting state both sides of `change`? Then the reader
+    chose another of the posting's own figures and the employer edited none: no
+    raise or cut for anyone to hear of. For a band read from the text."""
+    sides = [
+        [end for end in (side["min"], side["max"]) if end is not None]
+        for side in change.event_detail().values()
+    ]
+    return all(
+        locate_pay_span(text or "", bounds) is not None
+        for text in (before_text, after_text) for bounds in sides if bounds
+    )
 
 
 def _stated_bounds(band: dict[str, Any]) -> tuple[Amount | None, Amount | None]:
