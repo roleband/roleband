@@ -91,6 +91,14 @@ def test_rows_sort_by_the_middle_of_the_posted_range_never_its_top():
     assert [r["company"] for r in out["rows"]] == ["adyen", "microsoft"]
 
 
+def test_a_low_salary_is_still_the_company_s_posted_pay():
+    [shop] = table([role("shop", 42_000, 48_000)])["rows"]
+    assert (shop["low"], shop["high"]) == (42_000, 48_000)
+    # The control: a placeholder is no pay at any size.
+    [blank] = table([role("blank", 1, 2)])["rows"]
+    assert blank["low"] is None
+
+
 def test_an_estimate_never_fills_the_posted_cell_nor_sorts_among_posted_pay():
     out = table(
         [role("okta", 150_000, 170_000), role("servicenow")],

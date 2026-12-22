@@ -47,6 +47,7 @@ from tracker.db.pay_band import (
     BandChange,
     apply_band,
     pay_place_key,
+    posting_kept_its_pay,
 )
 from tracker.db.queries.runs import committed_per_source_expr, stale_run_where
 from tracker.db.queries.scope import job_scope_expr, load_scope_exclusions
@@ -517,8 +518,13 @@ async def upsert_job(
                 with_for_update=True,
             )
         reopened = job.status == "closed"
+        text_before = job.description_text
         band = _apply_fields(job, e, keep_comp=_deferred(e))
-        if band is not None and band.moved and band.had_band:
+        # A band scanned from the posting's text can move because the scanner
+        # changed. The text pass records no such move, and neither does this.
+        if band is not None and band.moved and band.had_band and not (
+            e.raw.pay_looked and posting_kept_its_pay(band, text_before, job.description_text)
+        ):
             changes["disclosed_base"] = band.event_detail()
         # The employer moved its date. Recorded, because `posted_at`
         # is overwritten and `first_posted_at` keeps only the earliest: the

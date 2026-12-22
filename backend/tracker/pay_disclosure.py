@@ -31,6 +31,13 @@ from tracker.pay_numbers import (
     AMOUNT,
     CURRENCY_CODE,
     NUM_RE,
+    SIGN,
+    SIGN_CURRENCIES,
+    SIGN_PREFIX,
+    SIGN_PREFIX_CURRENCIES,
+    SIGNS,
+    TRAILING_SIGN,
+    TRAILING_SIGN_CURRENCIES,
     Amount,
     explicit_amount,
     number_readings,
@@ -53,7 +60,7 @@ MAX_COMP = 100_000_000  # sanity ceiling (whole currency units / year)
 #: number per run. A band a connector read from a structured field
 #: is never re-read (`jobs.disclosed_source`). Independent of the experimental
 #: prompt's `intelligence.prompts.PROMPT_VERSION`, which does not extract.
-PAY_PARSER_VERSION = "pay_parser/2026-11-13.2"
+PAY_PARSER_VERSION = "pay_parser/2026-12-22.1"
 
 
 #: The periods a list row writes a posted base range with. An unclear period
@@ -140,8 +147,30 @@ class DisclosedComp(BaseModel):
 # The country must be a token of its own: without the lookbehind, the "s" of
 # "is $184,050" reads as Singapore and the band comes back SGD.
 # Nor may a line break part it from its sign: "Zone A\n$190,000" is a zone.
-_DOLLAR_PREFIX = r"(?:(?<![A-Za-z])(?:US|CA|C|A|NZ|HK|S)[ \xa0]?)?"
-_MONEY_AHEAD = r"(?=" + _DOLLAR_PREFIX + r"[$£€])"
+# In capitals, whatever the pattern around it: "a $150,000 salary" is no
+# Australian one.
+_COUNTRY = r"(?-i:" + SIGN_PREFIX + r")"
+_MONEY_AHEAD = r"(?=(?:(?<![A-Za-z])" + _COUNTRY + r"[ \xa0]?)?" + SIGN + r")"
+
+
+def _sign(end: str = "") -> str:
+    """The sign before an amount with its country, as `end`'s own groups."""
+    return (
+        r"(?:(?<![A-Za-z])(?P<" + end + r"prefix>" + _COUNTRY + r")[ \xa0]?)?(?P<" + end + r"symbol>" + SIGN + r")"
+    )
+
+
+def _after(sign: str, code: str, space: str = r"\s") -> str:
+    """What may follow an amount: its sign, then its code, bare or in brackets
+    ("66 000€", "160,000 USD", "$160,000 (CAD)")."""
+    return (
+        r"(?:" + space + r"*+(?P<" + sign + r">" + TRAILING_SIGN + r"))?"
+        r"(?:" + space + r"*+\(?(?P<" + code + r">" + CURRENCY_CODE + r")\)?)?"
+    )
+
+
+# What joins the two amounts of a range.
+_JOINS = r"(?:[-–—]|to\b|and\b|bis\b|à)"
 # An optional piece carries its own leading whitespace, `(?:\s*X)?`, never
 # `\s*X?\s*`: two `\s*` beside an absent piece can split one run of spaces
 # every possible way, and a run that leads nowhere then costs cubic time.
@@ -169,16 +198,17 @@ _EXPLICIT_BAND_RE = re.compile(
     r"(?!(?<=\s)\s)"
     # A code before the low amount, Workday's and SAP's "USD 150,000 - 200,000".
     r"(?:(?P<lead_currency>" + CURRENCY_CODE + r")\s*+)?"
-    r"(?:(?<![A-Za-z])(?P<prefix>US|CA|C|A|NZ|HK|S)[ \xa0]?)?(?P<symbol>[$£€])?\s*"
+    r"(?:" + _sign() + r")?\s*"
     r"(?P<low>" + AMOUNT + r")(?:\s*(?P<low_suffix>[kKmM](?![A-Za-z])))?"
-    r"(?:\s*(?P<low_currency>" + CURRENCY_CODE + r"))?" + _PER_PERIOD +
-    r"(?:\s*(?:[-–—]|to\b|and\b)\s*|" + _NO_SEPARATOR + r")"
+    + _after("low_sign", "low_currency") + _PER_PERIOD +
+    r"(?:\s*" + _JOINS + r"\s*|" + _NO_SEPARATOR + r")"
     # The code repeated before the high amount: "USD $160,200 - USD $425,000",
     # "EUR 133,600 - EUR 160,320".
     r"(?:(?P<high_lead_currency>" + CURRENCY_CODE + r")\s*+)?"
-    r"(?:(?:(?<![A-Za-z])(?P<high_prefix>US|CA|C|A|NZ|HK|S)[ \xa0]?)?(?P<high_symbol>[$£€])\s*)?"
-    r"(?P<high>" + AMOUNT + r")\s*(?P<high_suffix>[kKmM](?![A-Za-z]))?" + _PER_PERIOD +
-    r"(?:\s*(?P<currency>" + CURRENCY_CODE + r"))?",
+    r"(?:" + _sign("high_") + r"\s*)?"
+    r"(?P<high>" + AMOUNT + r")\s*(?P<high_suffix>[kKmM](?![A-Za-z]))?"
+    r"(?:\s*+(?P<high_sign>" + TRAILING_SIGN + r"))?" + _PER_PERIOD +
+    r"(?:\s*+\(?(?P<currency>" + CURRENCY_CODE + r")\)?)?",
     re.IGNORECASE,
 )
 
@@ -201,13 +231,14 @@ _EXPLICIT_BAND_RE = re.compile(
 #:     salary in our lowest geographic market] to $184,000 [maximum ...]
 _FROM_UP_TO_RE = re.compile(
     r"\b(?:from|(?P<between>between))\s+"
-    r"(?:(?<![A-Za-z])(?P<prefix>US|CA|C|A|NZ|HK|S)[ \xa0]?)?(?P<symbol>[$£€])\s*"
+    + _sign() + r"\s*"
     r"(?P<low>" + AMOUNT + r")(?:\s*(?P<low_suffix>[kKmM](?![A-Za-z])))?"
     r"\s*(?:(?P<low_currency>" + CURRENCY_CODE + r")" + _PER_PERIOD + r"|/\s*" + _PERIOD_WORD + r")?"
-    r"[^\d$£€.;!?\n]{0,80}?\b(?:(?:up\s+)?to|(?(between)and|(?!)))\s+"
-    r"(?:(?<![A-Za-z])(?P<high_prefix>US|CA|C|A|NZ|HK|S)[ \xa0]?)?(?P<high_symbol>[$£€])\s*"
-    r"(?P<high>" + AMOUNT + r")\s*(?P<high_suffix>[kKmM](?![A-Za-z]))?" + _PER_PERIOD +
-    r"(?:\s*(?P<currency>" + CURRENCY_CODE + r"))?",
+    r"[^\d" + SIGNS + r".;!?\n]{0,80}?\b(?:(?:up\s+)?to|(?(between)and|(?!)))\s+"
+    + _sign("high_") + r"\s*"
+    r"(?P<high>" + AMOUNT + r")\s*(?P<high_suffix>[kKmM](?![A-Za-z]))?"
+    r"(?:\s*+(?P<high_sign>" + TRAILING_SIGN + r"))?" + _PER_PERIOD +
+    r"(?:\s*+\(?(?P<currency>" + CURRENCY_CODE + r")\)?)?",
     re.IGNORECASE,
 )
 
@@ -221,14 +252,15 @@ _FROM_UP_TO_RE = re.compile(
 #: "minimum of 5 years" never reaches a figure. Grounding still demands both
 #: amounts within one short span.
 _MIN_MAX_RE = re.compile(
-    r"\bmin(?:imum)?\b[^\d$£€\n]{0,80}?"
-    r"(?:(?<![A-Za-z])(?P<prefix>US|CA|C|A|NZ|HK|S)[ \xa0]?)?(?P<symbol>[$£€])\s*"
+    r"\bmin(?:imum)?\b[^\d" + SIGNS + r"\n]{0,80}?"
+    + _sign() + r"\s*"
     r"(?P<low>" + AMOUNT + r")(?:\s*(?P<low_suffix>[kKmM](?![A-Za-z])))?"
-    r"(?:\s*(?P<low_currency>" + CURRENCY_CODE + r"))?" + _PER_PERIOD +
-    r"[^\d$£€\n]{0,80}?\bmax(?:imum)?\b[^\d$£€\n]{0,80}?"
-    r"(?:(?<![A-Za-z])(?P<high_prefix>US|CA|C|A|NZ|HK|S)[ \xa0]?)?(?P<high_symbol>[$£€])\s*"
-    r"(?P<high>" + AMOUNT + r")\s*(?P<high_suffix>[kKmM](?![A-Za-z]))?" + _PER_PERIOD +
-    r"(?:\s*(?P<currency>" + CURRENCY_CODE + r"))?",
+    + _after("low_sign", "low_currency") + _PER_PERIOD +
+    r"[^\d" + SIGNS + r"\n]{0,80}?\bmax(?:imum)?\b[^\d" + SIGNS + r"\n]{0,80}?"
+    + _sign("high_") + r"\s*"
+    r"(?P<high>" + AMOUNT + r")\s*(?P<high_suffix>[kKmM](?![A-Za-z]))?"
+    r"(?:\s*+(?P<high_sign>" + TRAILING_SIGN + r"))?" + _PER_PERIOD +
+    r"(?:\s*+\(?(?P<currency>" + CURRENCY_CODE + r")\)?)?",
     re.IGNORECASE,
 )
 
@@ -263,17 +295,19 @@ def _pay_label(space: str) -> str:
     it reads can sit on the line below the amount."""
     return (
         r"(?:base" + space + r"++)?(?:salar(?:y|ies)|compensation|wages?|"
-        r"pay(?:" + space + r"++(?:range|rate|scale))?)"
+        r"pay(?:" + space + r"++(?:range|rate|scale))?|(?<=base" + space + r")rate)"
     )
 
 
 _PAY_LABEL = _pay_label(r"\s")
 _LABELLED_FIGURE_RE = re.compile(
-    r"\b(?P<label>" + _PAY_LABEL + r")\b(?P<gap>[^\d$£€.;!?\n]{0,60}?)"
-    r"(?:(?<![A-Za-z])(?P<prefix>US|CA|C|A|NZ|HK|S)[ \xa0]?)?(?P<symbol>[$£€])\s*+"
+    r"\b(?P<label>" + _PAY_LABEL + r")\b(?P<gap>[^\d" + SIGNS + r".;!?\n]{0,60}?)"
+    # A code may stand where a sign would: "Your base rate is 284.63 SEK/hour".
+    # An amount with neither is refused after the match (`_has_currency_evidence`).
+    r"(?:(?P<lead_currency>" + CURRENCY_CODE + r")\s*+)?(?:" + _sign() + r"\s*+)?"
     r"(?P<low>" + AMOUNT + r")(?:\s*+(?P<low_suffix>[kKmM](?![A-Za-z])))?"
-    r"(?:\s*+(?P<low_currency>" + CURRENCY_CODE + r"))?" + _PER_PERIOD +
-    r"(?:\s*+(?P<currency>" + CURRENCY_CODE + r"))?",
+    + _after("low_sign", "low_currency") + _PER_PERIOD +
+    r"(?:\s*+\(?(?P<currency>" + CURRENCY_CODE + r")\)?)?",
     re.IGNORECASE,
 )
 
@@ -288,11 +322,11 @@ _H_PERIOD = (
     + _PERIOD_WORD + r"|(?:annually|yearly|monthly|hourly)(?![A-Za-z])))?"
 )
 _FIGURE_LABELLED_RE = re.compile(
-    r"(?:(?<![A-Za-z])(?P<prefix>US|CA|C|A|NZ|HK|S)[ \xa0]?)?(?P<symbol>[$£€])" + _H_SPACE + r"*+"
+    _sign() + _H_SPACE + r"*+"
     r"(?P<low>" + AMOUNT + r")(?:" + _H_SPACE + r"*+(?P<low_suffix>[kKmM](?![A-Za-z])))?"
-    r"(?:" + _H_SPACE + r"*+(?P<low_currency>" + CURRENCY_CODE + r"))?" + _H_PERIOD +
-    r"(?:" + _H_SPACE + r"*+(?P<currency>" + CURRENCY_CODE + r"))?"
-    r"(?P<gap>[^\d$£€.;!?\n]{0,20}?)\b"
+    + _after("low_sign", "low_currency", _H_SPACE) + _H_PERIOD +
+    r"(?:" + _H_SPACE + r"*+\(?(?P<currency>" + CURRENCY_CODE + r")\)?)?"
+    r"(?P<gap>[^\d" + SIGNS + r".;!?\n]{0,20}?)\b"
     r"(?P<label>(?:annual(?:ly)?" + _H_SPACE + r"++|yearly" + _H_SPACE + r"++)?"
     + _pay_label(_H_SPACE) + r")\b",
     re.IGNORECASE,
@@ -302,13 +336,6 @@ _FIGURE_LABELLED_RE = re.compile(
 _BAND_PATTERNS = (
     _EXPLICIT_BAND_RE, _FROM_UP_TO_RE, _MIN_MAX_RE, _LABELLED_FIGURE_RE, _FIGURE_LABELLED_RE,
 )
-
-#: A dollar sign with a country in front of it is not a US dollar. Read from
-#: either number's prefix — a band writes it on both ("CA$142,000 - CA$190,000")
-#: or only on the first.
-_DOLLAR_CURRENCIES = {"US": "USD", "CA": "CAD", "C": "CAD", "A": "AUD", "NZ": "NZD", "HK": "HKD", "S": "SGD"}
-_SIGN_CURRENCIES = {"£": "GBP", "€": "EUR"}
-
 
 def _has_currency_evidence(match: re.Match) -> bool:
     """Is this candidate money at all, rather than any two numbers with a dash?
@@ -322,6 +349,7 @@ def _has_currency_evidence(match: re.Match) -> bool:
     return bool(
         groups["symbol"] or groups["low_currency"] or groups["currency"]
         or groups.get("lead_currency") or groups.get("high_lead_currency") or groups.get("high_symbol")
+        or groups.get("low_sign") or groups.get("high_sign")
     )
 
 
@@ -445,8 +473,8 @@ _ONE_SIDED_PAD = 40
 #: role or 1m for the lead role"). "401k" is the retirement plan, not an
 #: amount, and it sits beside a salary in every other posting.
 _OTHER_AMOUNT_RE = re.compile(
-    r"[$£€]\s*\d|\d{1,3},\d{3}|\d{4,}"
-    r"|(?<!\d)(?!401\s*\(?[kK])\d{1,3}(?:\.\d+)?\s*+[kKmM](?![A-Za-z])"
+    SIGN + r"\s*\d|\d{1,3},\d{3}|\d{4,}|\d\s?" + TRAILING_SIGN
+    + r"|(?<!\d)(?!401\s*\(?[kK])\d{1,3}(?:\.\d+)?\s*+[kKmM](?![A-Za-z])"
 )
 #: Words that open a bound AFTER the amount: "$120,000 minimum", "$120,000 or
 #: more", "$120,000 and above". "plus" is not one of them, because "$200,000,
@@ -552,7 +580,7 @@ def _bound(raw: str, suffix: str | None) -> Amount | None:
     # monthly") with the digits; it is punctuation, not a group. A doubled
     # comma ("$200,,000") loses no digit and reads as one.
     whole = re.sub(r",+", ",", raw.split(".", 1)[0]).rstrip(",")
-    if "," in whole and not _GROUPED_RE.fullmatch(whole):
+    if "," in whole and whole.replace(",", "").isdigit() and not _GROUPED_RE.fullmatch(whole):
         return None
     value = explicit_amount(raw, suffix)
     if suffix and value is not None and value > MAX_COMP:
@@ -560,6 +588,22 @@ def _bound(raw: str, suffix: str | None) -> Amount | None:
         if plain is not None and plain >= 1_000:
             return plain
     return value
+
+
+#: The currency a label states in brackets right before its amount.
+_LABEL_CURRENCY_RE = re.compile(
+    r"\((?:in\s+)?(?P<code>" + CURRENCY_CODE + r")\)\s*(?:is\s*)?[:\-–—]?\s*$", re.IGNORECASE
+)
+_LABEL_CURRENCY_PAD = 20
+
+
+def _label_currency(pay_text: str, match: re.Match) -> str | None:
+    """The code in the label of `match`, which stands before the match or, for
+    a pattern that opens on its label, inside it."""
+    lead = _sentence_lead(pay_text, match, _LABEL_CURRENCY_PAD)
+    inside = pay_text[match.start() : match.start("symbol")] if match["symbol"] else ""
+    named = _LABEL_CURRENCY_RE.search(lead) or _LABEL_CURRENCY_RE.search(inside)
+    return named["code"].upper() if named else None
 
 
 def _read_candidate(match: re.Match, pay_text: str) -> _Reading | None:
@@ -602,9 +646,15 @@ def _read_candidate(match: re.Match, pay_text: str) -> _Reading | None:
     # prefix on BOTH dollar signs, naming two ("CA$150,000 - US$180,000"), does
     # when no code settles it. A prefix sits on its sign's line: a letter on the
     # line above ("Zone A\n$190,000") is a label.
-    named = codes | {_SIGN_CURRENCIES[sign] for sign in (groups.get("symbol"), groups.get("high_symbol")) if sign in _SIGN_CURRENCIES}
+    # A yen sign names a currency no more surely than a dollar does: it is a
+    # yuan's too.
+    symbols = [sign for sign in (groups.get("symbol"), groups.get("high_symbol")) if sign]
+    trailing = {
+        TRAILING_SIGN_CURRENCIES[sign.lower()] for sign in (groups.get("low_sign"), groups.get("high_sign")) if sign
+    }
+    named = codes | trailing | {SIGN_CURRENCIES[sign] for sign in symbols if sign not in "$¥"}
     dollar_prefixes = {
-        _DOLLAR_CURRENCIES[sign_prefix.upper()]
+        SIGN_PREFIX_CURRENCIES[sign_prefix]
         for sign_prefix in (groups.get("prefix"), groups.get("high_prefix"))
         if sign_prefix
     }
@@ -612,13 +662,13 @@ def _read_candidate(match: re.Match, pay_text: str) -> _Reading | None:
     if len(named) > 1 or (not codes and both_prefixed and len(dollar_prefixes) > 1):
         # Two bounds in two currencies are two figures, not one band.
         return None
-    explicit_currency = next(iter(codes), None)
-    prefix = (groups.get("prefix") or groups.get("high_prefix") or "").upper()
-    symbol = groups.get("symbol") or groups.get("high_symbol") or ""
-    symbol_currency = {"$": "USD", "£": "GBP", "€": "EUR"}.get(symbol)
-    if symbol_currency == "USD" and prefix:
-        symbol_currency = _DOLLAR_CURRENCIES.get(prefix, "USD")
-    currency = (explicit_currency or symbol_currency or "").upper() or None
+    prefix = groups.get("prefix") or groups.get("high_prefix")
+    symbol_currency = SIGN_CURRENCIES[symbols[0]] if symbols else next(iter(trailing), None)
+    if symbol_currency == "USD":
+        # A bare dollar is the label's, where the label says whose: "Pay range
+        # (CAD): $140,000 - $160,000".
+        symbol_currency = SIGN_PREFIX_CURRENCIES[prefix] if prefix else _label_currency(pay_text, match) or "USD"
+    currency = next(iter(codes), None) or symbol_currency
     sizes = size_classes(low, high, currency)
     words = attached_words(pay_text, match.start(), match.end())
     period = decide_period(sizes, words)
@@ -758,6 +808,26 @@ def _named_places(label: str, places_in: PlaceReader) -> frozenset[str]:
     return frozenset(found)
 
 
+def _readings(pay_text: str) -> list[tuple[_Reading, re.Match]]:
+    """Every candidate `pay_text` states as pay, unranked and not yet grounded."""
+    return [
+        (reading, match)
+        for pattern in _BAND_PATTERNS
+        for match in pattern.finditer(pay_text or "")
+        if _has_currency_evidence(match)
+        and not _names_other_money(pay_text, match)
+        and not _label_names_other_money(pay_text, match)
+        and (not _one_bound(match) or _figure_states_pay(pay_text, match))
+        and (reading := _read_candidate(match, pay_text)) is not None
+    ]
+
+
+def states_several_bands(pay_text: str) -> bool:
+    """Does `pay_text` state two different ranges `extract_grounded_band` could
+    take? A reader that knows no place cannot tell which is the posting's."""
+    return len({(reading.low, reading.high) for reading, match in _readings(pay_text) if not _one_bound(match)}) > 1
+
+
 def extract_grounded_band(
     pay_text: str,
     description_text: str,
@@ -803,16 +873,7 @@ def extract_grounded_band(
     own label names that place is taken, if exactly one does. Without a place,
     or when no band or two name it, the order above decides.
     """
-    readings = [
-        (reading, match)
-        for pattern in _BAND_PATTERNS
-        for match in pattern.finditer(pay_text or "")
-        if _has_currency_evidence(match)
-        and not _names_other_money(pay_text, match)
-        and not _label_names_other_money(pay_text, match)
-        and (not _one_bound(match) or _figure_states_pay(pay_text, match))
-        and (reading := _read_candidate(match, pay_text)) is not None
-    ]
+    readings = _readings(pay_text)
     # Stable sort: among equally-ranked candidates the earliest wins.
     # Grounding is the
     # expensive step, so it runs in rank order and stops at the first band.
@@ -876,18 +937,24 @@ _BASIS_MAX = 1200
 
 
 #: The high amount of a range that writes its "k" once, on that amount
-#: ("$245-$280K"): the low before it is in thousands too (`_read_candidate`).
+#: ("$245-$280K", "AU$140 - AU$160K", "60 € bis 80K €"): the low before it is in
+#: thousands too (`_read_candidate`). What may stand between the two amounts is
+#: what `_EXPLICIT_BAND_RE` lets stand there.
 #: Every run of whitespace is taken possessively (`\s*+`, as the band patterns
 #: above take theirs): nothing after a run is whitespace, so giving one back can
 #: never help a match, and a run that leads nowhere is then read once instead of
 #: at every split of itself.
-_SHARED_K_AHEAD_RE = re.compile(r"\s*+(?:[-–—]|\bto\b)\s*+[$£€]?\s*+\d{1,3}(?:\.\d+)?\s*+[kK](?![A-Za-z])")
+_SHARED_K_AHEAD_RE = re.compile(
+    _after("low_sign", "low_currency") + _PER_PERIOD + r"\s*+" + _JOINS + r"\s*+"
+    r"(?:" + CURRENCY_CODE + r"\s*+)?(?:" + _sign() + r")?\s*+\d{1,3}(?:\.\d+)?\s*+k(?![A-Za-z])",
+    re.IGNORECASE,
+)
 
 
-def _number_positions(text: str) -> list[tuple[Amount, int, int]]:
+def _number_positions(text: str, *, whole_parts: bool = True) -> list[tuple[Amount, int, int]]:
     """(value, start, end) for every number in `text`, including k/m scaling.
-    A number with cents is also found by its whole part, which is what a band
-    kept in whole units holds."""
+    With `whole_parts`, a number with cents is also found by its whole part,
+    which is what a band kept in whole units holds."""
     found: list[tuple[Amount, int, int]] = []
     text = text or ""
     for m in NUM_RE.finditer(text):
@@ -897,20 +964,23 @@ def _number_positions(text: str) -> list[tuple[Amount, int, int]]:
         values: set[Amount] = set()
         for value in number_readings(raw, suffix):
             for amount in {scaled(value, None), scaled(value, suffix)}:
-                values.update((amount, int(amount)))
+                values.update((amount, int(amount)) if whole_parts else (amount,))
         for v in values:
             found.append((v, m.start(), m.end()))
     return found
 
 
-def locate_pay_span(description_text: str, bounds: list[Amount]) -> tuple[int, int] | None:
+def locate_pay_span(
+    description_text: str, bounds: list[Amount], *, whole_parts: bool = True
+) -> tuple[int, int] | None:
     """Return `(start, end)` offsets of the tightest span of `description_text` that
-    states every bound, else None. See `find_pay_span` for the grounding rationale."""
+    states every bound, else None. See `find_pay_span` for the grounding rationale,
+    and `_number_positions` for `whole_parts`."""
     if not description_text or not bounds:
         return None
 
     positions: dict[Amount, list[tuple[int, int]]] = {}
-    for value, start, end in _number_positions(description_text):
+    for value, start, end in _number_positions(description_text, whole_parts=whole_parts):
         positions.setdefault(value, []).append((start, end))
     if any(b not in positions for b in bounds):
         return None
@@ -959,15 +1029,13 @@ _SENTENCE_RE = re.compile(r"(?<=[.!?;:\n])\s+")
 # be inclusive of several career levels", "objectives inclusive of quality, yield, and
 # cost". Each can sit in the same block as a real base band, so without the component
 # requirement a wider window turns a correct `base` into `total`.
-_INCLUSIVE_RE = re.compile(
+_BUNDLED_RE = re.compile(
     r"\brange\s+(?:also\s+)?includes\b[^.]{0,60}"
     r"\b(?:bonus|equity|stock|commission|incentive|variable|benefits|target)\b"
     r"|\bincludes\s+both\b"
     # Not after "not": Lyft's "base pay range ... not inclusive of potential equity
     # offering, bonus or benefits" says the opposite (`_ADDITIVE_RE` reads it).
     r"|(?<!\bnot\s)\binclusive\s+of\b[^.]{0,60}\b(?:bonus|equity|stock|commission|incentive|variable)\b"
-    r"|\bon[-\s]target\s+earnings\b"
-    r"|\bOTE\b"
     r"|\btotal\s+(?:target\s+)?(?:cash\s+)?compensation\s+range\b",
     re.I,
 )
@@ -1100,10 +1168,13 @@ def _fires_unconditionally(pattern: re.Pattern[str], context: str) -> bool:
 # The posting names the band on-target earnings: the base plus the commission a
 # seller is paid at target. Equity is never part of it.
 _ON_TARGET_RE = re.compile(r"\bon[-\s]target\s+earnings\b|\bOTE\b", re.I)
+# Any word that makes a range more than a salary, for a reader that asks only
+# whether one is there.
+_INCLUSIVE_RE = re.compile(f"{_BUNDLED_RE.pattern}|{_ON_TARGET_RE.pattern}", re.I)
 # The name denied ("not OTE", "non-OTE", "excluding on-target earnings") says
 # what the band is not.
 _NOT_ON_TARGET_RE = re.compile(
-    r"\b(?:not|no|non|excluding|excludes|without)[-\s]+(?:an?\s+|the\s+)?"
+    r"\b(?:not|no|non|excluding|excludes|without)[-\s]+(?:(?:an?|the|any)\s+|(?:eligible|commissionable)\s+for\s+(?:an?\s+|the\s+)?)?"
     r"(?:on[-\s]target\s+earnings|OTE)\b",
     re.I,
 )
@@ -1130,13 +1201,26 @@ def names_on_target_earnings(description_text: str | None, bounds: list[Amount])
     )
 
 
+def _band_in(sentence: str, band: str) -> tuple[int, int] | None:
+    """Where `sentence` states the two amounts of the band written `band`, in
+    whatever spelling: "$150,000 - $200,000" is "$150K - $200K". To the cent:
+    "$100,000 - $120,000.50" is another band than "$100,000 - $120,000"."""
+    numbers = _number_positions(band, whole_parts=False)
+    if not numbers:
+        return None
+    first, last = min(start for _, start, _ in numbers), max(start for _, start, _ in numbers)
+    # The scaled reading of each end is its largest.
+    low = max(value for value, start, _ in numbers if start == first)
+    high = max(value for value, start, _ in numbers if start == last)
+    return locate_pay_span(sentence, [low, high], whole_parts=False)
+
+
 def _names_band(sentence: str, band: str) -> bool:
     """Whether an on-target name in `sentence` belongs to `band`: the band is
     the figure nearest the name, or the sentence states no figure at all (a
     heading over the band). Denied names are blanked first, keeping offsets."""
     text = _NOT_ON_TARGET_RE.sub(lambda m: " " * len(m.group()), sentence)
-    at = text.find(band)
-    own = (at, at + len(band)) if at != -1 else None
+    own = _band_in(text, band)
     others = [
         (m.start(), m.end()) for m in _OTHER_AMOUNT_RE.finditer(text)
         if own is None or not (m.start() < own[1] and m.end() > own[0])
@@ -1173,11 +1257,42 @@ def basis_at(description_text: str, span: tuple[int, int]) -> PayBasis:
     lo, hi = span
     context = basis_context(description_text, span)
     election_context = description_text[max(0, lo - 700) : min(len(description_text), hi + 300)]
-    return _basis_of(context, election_context)
+    return _basis_of(context, election_context, description_text[lo:hi])
 
 
-def _basis_of(context: str, election_context: str) -> PayBasis:
-    if _fires_unconditionally(_INCLUSIVE_RE, context):
+#: Statements, for a reader that must keep a label with its figure: neither the
+#: colon after "Base salary range:" nor a line break before its amounts ends one.
+_STATEMENT_RE = re.compile(
+    r"(?<=[.!?;])\s+|\s*\n\s*(?=[^\s\d" + SIGNS + r"])(?!" + CURRENCY_CODE + r")"
+)
+
+
+def _on_target(context: str, band: str | None) -> bool:
+    """Does `context` say its pay is on-target earnings? With a `band`, only
+    where the name is that band's (`_names_band`), and never for one its own
+    sentence calls base salary: "Base salary range: $150,000 - $190,000. OTE
+    range: $300,000 - $380,000" states two figures. A name denied ("not eligible
+    for OTE") says what the pay is not."""
+    if _ON_TARGET_RE.search(context) is None:
+        return False
+    if band is None:
+        return _fires_unconditionally(_ON_TARGET_RE, _NOT_ON_TARGET_RE.sub(" ", context))
+    statements = _STATEMENT_RE.split(context)
+    called_base = any(_band_in(one, band) and _BASEWORD_RE.search(one) for one in statements)
+    for sentence in statements:
+        named = _ON_TARGET_RE.search(_NOT_ON_TARGET_RE.sub(lambda m: " " * len(m.group()), sentence))
+        if named is None or (called_base and _band_in(sentence, band) is None):
+            continue
+        guard = _CONDITIONAL_RE.search(sentence)
+        if (guard is None or guard.start() >= named.start()) and _names_band(sentence, band):
+            return True
+    return False
+
+
+def _basis_of(context: str, election_context: str, band: str | None = None) -> PayBasis:
+    """The basis `context` states, for the band written `band` in it, or for the
+    whole of it where a label is the context."""
+    if _fires_unconditionally(_BUNDLED_RE, context) or _on_target(context, band):
         return PayBasis.total
     if _EMPLOYEE_ELECTION_RE.search(election_context):
         return PayBasis.total
