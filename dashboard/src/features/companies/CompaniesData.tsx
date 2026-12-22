@@ -188,6 +188,9 @@ export interface CompaniesContextValue {
    *  it there. Counted by the queue, so neither writer can re-arm a row the
    *  other still holds. */
   busy: ReadonlySet<string>;
+  /** Any write outstanding, one that belongs to no row included: following
+   *  the wider set, or adding a company by its link. */
+  writing: boolean;
   /** Write failures, one per subject. NOT one slot: the writes are keyed, so
    *  the failures are too, or any other row's write erases a message that is
    *  the only account of what happened to this one. */
@@ -479,7 +482,7 @@ export function CompaniesDataProvider({ children }: { children: ReactNode }) {
    * queue object's identity tracks `busy`/`writing`, so depending on the object
    * would hand every verb below a new identity on every write — and an unstable
    * verb is what the memoized context value exists to avoid. */
-  const { exclusive: writeExclusive, keyed: writeKeyed, busy } = useWriteQueue("companies-register");
+  const { exclusive: writeExclusive, keyed: writeKeyed, busy, writing } = useWriteQueue("companies-register");
 
   const state = resource.data;
   const chosen = useMemo(() => {
@@ -1190,6 +1193,7 @@ export function CompaniesDataProvider({ children }: { children: ReactNode }) {
       sourceStatus,
       sectorNames,
       busy,
+      writing,
       failures,
       alerts,
       query: shownQuery,
@@ -1224,7 +1228,7 @@ export function CompaniesDataProvider({ children }: { children: ReactNode }) {
     }),
     [
       resource, counts, chosen, groups, summary, state, openRoles, sourceStatus,
-      sectorNames, busy, failures, alerts, shownQuery, needle, directorySearch,
+      sectorNames, busy, writing, failures, alerts, shownQuery, needle, directorySearch,
       trackedOnly, registerEmpty,
       showPlanned, focusedSector, focusSector, scrollTarget, clearScrollTarget,
       toggleCompany, toggleSector, toggleVisible, toggleKeepScanning, addByUrl, syncable, retryable,

@@ -6,7 +6,7 @@ import json
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, exists, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
@@ -173,8 +173,13 @@ async def _notify_events(
 ) -> int:
     """Classify the lifecycle events `selector` picks, and write a notification
     for each one a tracked role earns. The one place an event becomes a row,
-    whichever way it was reached: a scan run's events (`generate_notifications`)
+    whichever way it was reached: a scan run's events as it saves them
+    (`announce_run_events`) and once more at its end (`generate_notifications`),
     or the sweep's events no run saw (`notify_sweep_events`).
+
+    An event is told once. One that has a row is left out here, not to the
+    insert's own conflict: that includes the category, and a role can cross
+    into another one (long open) between the two reads of a run.
 
     Per-role events are for tracked roles only (`classify_event`), so only
     theirs load, with only the columns a notification names: a first scan
@@ -186,7 +191,13 @@ async def _notify_events(
         await session.execute(
             select(JobLifecycleEvent, Job)
             .join(Job, Job.id == JobLifecycleEvent.job_id)
-            .where(selector, JobLifecycleEvent.job_id.in_(sorted(tracked)))
+            .where(
+                selector,
+                JobLifecycleEvent.job_id.in_(sorted(tracked)),
+                ~exists().where(
+                    Notification.source_type == "event", Notification.source_id == JobLifecycleEvent.id
+                ),
+            )
             .options(load_only(Job.id, Job.company, Job.title, Job.total_days_open, Job.lineage_role))
             .order_by(JobLifecycleEvent.id.asc())
         )
@@ -232,6 +243,24 @@ async def _notify_events(
             },
         )
     return attempted
+
+
+async def announce_run_events(session: AsyncSession, run_id: int, *, after: int) -> int:
+    """Notify the events a scan wrote after event `after`, inside the
+    transaction that wrote them, so a scan that never reaches its end has told
+    what it saved. Returns the id to pass as `after` next time.
+
+    Called before every commit of a scan's writer, so with nothing new it is
+    one read of the ids past `after`.
+    """
+    fresh = (JobLifecycleEvent.id > after) & (JobLifecycleEvent.run_id == run_id)
+    latest = await session.scalar(select(func.max(JobLifecycleEvent.id)).where(fresh))
+    if latest is None:
+        return after
+    await _notify_events(
+        session, fresh, tracked=await tracked_job_ids(session), names=await display_names(session), run_id=run_id
+    )
+    return latest
 
 
 async def notify_sweep_events(
@@ -294,6 +323,9 @@ async def generate_notifications(
     # Every row this pass writes names a company as the user follows it
     # (`tracked_company.display`), read once for the whole pass.
     names = await display_names(session)
+    # What the writer has not told already (`announce_run_events`): events of
+    # the post-passes, and of roles that became tracked since, by a save or by
+    # the lineage pass linking a repost to the role it succeeds.
     attempted = await _notify_events(
         session, JobLifecycleEvent.run_id == run.id, tracked=tracked, names=names, run_id=run.id
     )

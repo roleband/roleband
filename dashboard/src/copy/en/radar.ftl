@@ -84,6 +84,8 @@ radar-save-failed = Couldn't save { $title }. Try again.
 # kind=toast
 radar-unsave-failed = Couldn't remove { $title } from your pipeline. Try again.
 # kind=toast
+radar-hide-failed = Couldn't hide { $title }. Try again.
+# kind=toast
 radar-restore-failed = Couldn't restore { $title }. Try again.
 # kind=toast note="$value is the employer's own team or department name"
 radar-exclude-done = { $count ->

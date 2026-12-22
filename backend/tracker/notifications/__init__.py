@@ -32,6 +32,7 @@ from tracker.notifications.run_result import (
     run_diagnostics,
 )
 from tracker.notifications.store import (
+    announce_run_events,
     generate_notifications,
     generate_sync_result_notification,
     generate_sync_started_notification,
@@ -46,6 +47,7 @@ __all__ = [
     "ClassifiedNotif",
     "DigestMatch",
     "JobLike",
+    "announce_run_events",
     "classify_coverage",
     "classify_daily_digest",
     "classify_event",

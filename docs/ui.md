@@ -836,6 +836,12 @@ but wait while the pointer or the focus is on them, so Undo never goes while
 someone reaches for it; errors stay, and leaving the screen dismisses its toasts. Keep `danger` and any
 confirmation step for actions that cannot be undone.
 
+Hiding a role and bringing it back is one command on every list
+(`patterns/jobs/useHideRole.ts`): a refused write is said and the role is drawn
+as it was, and a hidden role always leaves something to press, a refused Undo
+included. One role's writes go in the order they were pressed, and only the
+newest draws and speaks. A screen brings its writes, its drawing and its words.
+
 ## Text selection
 
 A control's label is not prose and does not belong in a reader's clipboard.

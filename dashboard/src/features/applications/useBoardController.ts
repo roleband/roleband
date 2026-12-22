@@ -1,10 +1,11 @@
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import { api, type ApplicationBoard, type ApplicationCard, type ApplicationCardInterview, type ApplicationStep, type InterviewUpdate } from "../../api";
 import { useJobWorkspace } from "../../context/JobWorkspace";
 import { useSaveCommand } from "../../context/useSaveCommand";
 import type { StageSlug } from "../../copy/vocabulary";
 import { useAsyncResource, useRefetchOn } from "../../hooks/useAsyncResource";
 import { holdRead } from "../../hooks/useRoleSaves";
+import { useHideRole } from "../../patterns/jobs/useHideRole";
 import { useToast } from "../../ui";
 import {
   applicationsChangeFailed,
@@ -42,6 +43,7 @@ export function useBoardController({ said }: { said?: (title: string, stage: Sta
   const { favVersion } = useJobWorkspace();
   const { toast } = useToast();
   const saveRole = useSaveCommand();
+  const { hide } = useHideRole("applications");
 
   // A read answered while a write to any role is in flight may undo what the
   // board painted for it: that role's last write reads the board again.
@@ -78,6 +80,20 @@ export function useBoardController({ said }: { said?: (title: string, stage: Sta
   const drop = useCallback(
     (jobId: number) => mutate((current) => current && {
       applications: current.applications.filter((other) => other.job_id !== jobId),
+    }),
+    [mutate],
+  );
+
+  const cards = useRef<readonly ApplicationCard[]>([]);
+  cards.current = board.data?.applications ?? [];
+  /** `drop` taken back, from what the screen held: the server that refused the
+   *  write may refuse the read that follows too. */
+  const putBack = useCallback(
+    (card: ApplicationCard, at: number) => mutate((current) => {
+      if (!current || current.applications.some((other) => other.job_id === card.job_id)) return current;
+      const applications = [...current.applications];
+      applications.splice(at === -1 ? applications.length : at, 0, card);
+      return { applications };
     }),
     [mutate],
   );
@@ -158,51 +174,46 @@ export function useBoardController({ said }: { said?: (title: string, stage: Sta
   const dismiss = useCallback(
     (card: ApplicationCard) => {
       const { job_id: jobId, title } = card;
-      saveRole({
-        jobId, was: true, next: false,
-        show: (on) => (on ? void reread() : drop(jobId)),
-        send: async () => {
-          await api.dismissJob(jobId);
-          try {
-            await api.setFavorite(jobId, false);
-          } catch (error) {
-            await api.undismissJob(jobId).catch(() => undefined);
-            throw error;
-          }
-        },
-      })
-        .then(({ outcome }) => {
-          if (outcome !== "saved") return;
-          toast({
-            key: "applications",
-            text: applicationsListHidden({ title }),
-            action: {
-              label: applicationsMoveUndo(),
-              onClick: () => {
-                saveRole({
-                  jobId, was: false, next: true, show: () => undefined,
-                  send: async () => {
-                    await api.undismissJob(jobId);
-                    try {
-                      await api.setFavorite(jobId, true, { restore: true });
-                    } catch (error) {
-                      await api.dismissJob(jobId).catch(() => undefined);
-                      throw error;
-                    }
-                  },
-                }).catch(() => {
-                  toast({ key: "applications", tone: "error", text: applicationsUndoFailed({ title }) });
-                  return reread();
-                });
-              },
+      const at = cards.current.findIndex((shown) => shown.job_id === jobId);
+      hide({
+        jobId,
+        hide: async () => {
+          const { outcome } = await saveRole({
+            jobId, was: true, next: false,
+            show: (on) => (on ? putBack(card, at) : drop(jobId)),
+            send: async () => {
+              await api.dismissJob(jobId);
+              try {
+                await api.setFavorite(jobId, false);
+              } catch (error) {
+                await api.undismissJob(jobId).catch(() => undefined);
+                throw error;
+              }
             },
           });
-        })
-        .catch(() => {
-          toast({ key: "applications", tone: "error", text: applicationsChangeFailed({ title }) });
-        });
+          return outcome;
+        },
+        restore: async () => {
+          const { outcome } = await saveRole({
+            jobId, was: false, next: true, show: () => undefined,
+            send: async () => {
+              await api.undismissJob(jobId);
+              try {
+                await api.setFavorite(jobId, true, { restore: true });
+              } catch (error) {
+                await api.dismissJob(jobId).catch(() => undefined);
+                throw error;
+              }
+            },
+          });
+          return outcome;
+        },
+        refused: () => void reread(),
+        back: { text: applicationsListHidden({ title }), undo: applicationsMoveUndo() },
+        failed: { hide: applicationsChangeFailed({ title }), restore: applicationsUndoFailed({ title }) },
+      });
     },
-    [drop, reread, saveRole, toast],
+    [drop, hide, putBack, reread, saveRole],
   );
 
   return {
