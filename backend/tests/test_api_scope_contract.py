@@ -37,6 +37,7 @@ from tracker.api.routers import settings as settings_router
 from tracker.api.schemas import scope as contract
 from tracker.db.models import Job, RoleCatalog
 from tracker.levels import LEVELS
+from tracker.semantic import aim, provision
 from tracker.taxonomy.domains import all_slugs as all_domain_slugs
 from tracker.taxonomy.locations import LOCATION_GROUPS
 
@@ -67,9 +68,9 @@ def test_location_kind_is_the_set_the_taxonomy_uses():
 @pytest_asyncio.fixture
 async def seeded(db_session, monkeypatch) -> SeededScope:
     async def no_model(_text):
-        return [0.25, 0.5]  # no model weights in tests: a fixed vector stands in
+        return [0.25, 0.5], provision.resolve_tier()  # no model weights in tests: a fixed vector stands in
 
-    monkeypatch.setattr(settings_router, "embed_query", no_model)
+    monkeypatch.setattr(aim, "embed_query_with_tier", no_model)
     return await seed_scope_contract(db_session)
 
 

@@ -67,9 +67,9 @@ from tracker.pay_disclosure import disclosure_known
 from tracker.pay_period import effective_period
 from tracker.platform.util import MAX_WINDOW_DAYS
 from tracker.search.best_match import intent_ranking, relevance_search
+from tracker.semantic.aim import aim_vector
 from tracker.semantic.embed import embed_query
 from tracker.semantic.intent import build_intent_vector, combine_intent_vector
-from tracker.settings_store import get_intent_embedding
 
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 100
@@ -349,8 +349,7 @@ async def _ordered(
     if sort == "best_match" and query:
         return await _best_match(session, board, query, offset=offset, limit=limit, exact_seen=exact_seen)
     if sort == "best_match" and (from_profile or from_taste):
-        stored = await get_intent_embedding(session) if from_profile else None
-        vector = stored["vector"] if stored else None
+        vector = await aim_vector(session) if from_profile else None
         # The taste centroids come from saved, pursued and dismissed roles.
         intent = await build_intent_vector(session, vector) if from_taste else combine_intent_vector(vector, [], [])
         if intent is not None:

@@ -64,11 +64,12 @@
     {
       "module": "src/hooks/viewChoices.ts",
       "exports": [
+        "changeViewChoice",
         "useViewChoicesAnswered",
         "viewChoice",
         "viewChoicesNow"
       ],
-      "why": "the side bar lists the places the person chose (Settings › Preferences), so the shell holds the one view-choice store; every screen reads its own choices from that same store, and a change made on a screen reaches the side bar at once."
+      "why": "the side bar lists the places the person chose (Settings › Preferences), so the shell holds the one view-choice store; every screen reads its own choices from that same store, and a change made on a screen reaches the side bar at once. A change waiting for that store's read waits inside it."
     },
     {
       "module": "src/diagnostics/sharingAnswered.ts",

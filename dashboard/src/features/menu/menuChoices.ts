@@ -7,7 +7,7 @@ import {
   newUnseen,
   ORDER_CHOICE,
 } from "../../hooks/sideBar";
-import { setViewChoice, viewChoicesNow } from "../../hooks/viewChoices";
+import { changeViewChoice, setViewChoice, viewChoicesNow } from "../../hooks/viewChoices";
 
 /* The writes only the Features page makes. The side bar reads the same
  * choices through `hooks/sideBar.ts`, which the app shell loads at startup;
@@ -43,7 +43,9 @@ export async function restoreDefaultMenu(catalog: readonly MenuEntry[] = MENU): 
 export function markNewSeen(catalog: readonly MenuEntry[] = MENU): void {
   const choices = viewChoicesNow();
   if (!newUnseen(choices, catalog)) return;
-  const stored = choices[NEW_SEEN_CHOICE];
-  const before = Array.isArray(stored) ? stored.filter((id): id is string => typeof id === "string") : [];
-  void setViewChoice(NEW_SEEN_CHOICE, [...new Set([...before, ...newTagged(choices, catalog)])]);
+  const seen = newTagged(choices, catalog);
+  void changeViewChoice(NEW_SEEN_CHOICE, (stored) => {
+    const before = Array.isArray(stored) ? stored.filter((id): id is string => typeof id === "string") : [];
+    return [...new Set([...before, ...seen])];
+  });
 }

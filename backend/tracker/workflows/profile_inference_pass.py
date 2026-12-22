@@ -31,7 +31,8 @@ from tracker.db.models import (
     Pursuit,
     TrackedCompany,
 )
-from tracker.settings_store import get_enabled_domains, get_persona_profile
+from tracker.semantic.aim import read_aim
+from tracker.settings_store import get_enabled_domains
 from tracker.taxonomy.domains import match_domains
 from tracker.user_profile.background import EXPERIENCE
 from tracker.user_profile.inference import WorldSignals, suggest_worlds
@@ -83,8 +84,6 @@ async def load_world_signals(session: AsyncSession) -> WorldSignals:
         entry = COMPANY_DISCOVERY.get(slug)
         if entry is not None:
             sectors.extend(entry.sectors)
-    persona = await get_persona_profile(session)
-    intent = str((persona or {}).get("intent_statement") or "")
     # Active background experiences: each entry votes once per world its
     # title/summary names, through the same lexicon the classifier uses.
     background: Counter[str] = Counter()
@@ -106,7 +105,7 @@ async def load_world_signals(session: AsyncSession) -> WorldSignals:
         dismissed_wrong_domain=dict(wrong),
         dismissed_other=dict(other),
         tracked_sectors=tuple(sectors),
-        intent_statement=intent,
+        intent_statement=await read_aim(session),
         background=dict(background),
     )
 

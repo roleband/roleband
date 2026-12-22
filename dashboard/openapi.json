@@ -41988,6 +41988,16 @@
       "title": "Mains Only",
       "type": "boolean"
      },
+     "next_run": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ScheduleUpcomingRun"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "paused_until": {
       "anyOf": [
        {
@@ -42104,6 +42114,7 @@
      "last_run",
      "last_full_at",
      "upcoming",
+     "next_run",
      "usual"
     ],
     "title": "SchedulePlanPayload",
@@ -64502,7 +64513,7 @@
   },
   "/api/settings/intent": {
    "put": {
-    "description": "Save the aim sentence alone (Settings > Intelligence > Fit ranking).\n\nA ranking signal, never a scope axis: nothing is recomputed, no role enters\nor leaves the radar. Embeds once when the text changed; \"\" clears both the\nstored vector and the persona copy.",
+    "description": "Save the aim sentence alone (Settings > Intelligence > Fit ranking).\n\nA ranking signal, never a scope axis: nothing is recomputed, no role enters\nor leaves the radar. Kept whether or not the ranking model is ready; \"\"\nclears it and stops it ranking.",
     "operationId": "put_intent_statement_ep_api_settings_intent_put",
     "requestBody": {
      "content": {

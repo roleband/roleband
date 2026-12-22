@@ -383,6 +383,7 @@ files = [
     "tracker/lineage/pairs.py",
     "tracker/scope/axes.py",
     "tracker/workflows/post_passes.py",
+    "tracker/semantic/aim.py",
     # The levels_backfill pass and its stored-row reading
     "tracker/workflows/relevel.py",
     "tracker/connectors/recipes/outcome.py",

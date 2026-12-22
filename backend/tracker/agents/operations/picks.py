@@ -73,11 +73,11 @@ from tracker.picks.verdicts import (
 from tracker.platform.local_zone import local_zone
 from tracker.schema import UNPLACED_BASIS_VALUES
 from tracker.scope import first_setup as first_setup_store
+from tracker.semantic.aim import read_aim
 from tracker.settings_store import (
     DAILY_CAP_MAX,
     TopPicksSettings,
     get_pay_floor,
-    get_persona_profile,
     get_top_picks_settings,
 )
 from tracker.taxonomy.role_answers import projection
@@ -813,9 +813,7 @@ async def status(session: AsyncSession, *, pursuits: bool, now: datetime | None 
     newest = await runs.newest_routine_run(session)
     progress = setup_steps.progress((await setup_steps.stored(session, mode_on=settings.state == "on")).facts)
     stands = await mode.standing(session, settings, active, now)
-    persona = await get_persona_profile(session) or {}
     floor = await get_pay_floor(session)
-    aim = persona.get("intent_statement")
     looking = picks_scope.filters_of(scope := await scope_store.read(session))
     known = Known(
         scope=KnownScope(
@@ -826,7 +824,7 @@ async def status(session: AsyncSession, *, pursuits: bool, now: datetime | None 
             source=scope.source,
         ),
         pay_floor=KnownPay(amount=floor["amount"], currency=floor["currency"]) if floor else None,
-        aim=aim if isinstance(aim, str) and aim.strip() else None,
+        aim=await read_aim(session) or None,
         has_background=reading is not None,
         background_confirmed=reading is not None and reading.confirmed_at is not None,
         first_setup=_from_first_setup(await first_setup_store.read(session)),

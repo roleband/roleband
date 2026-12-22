@@ -553,6 +553,11 @@ def _next_on(at: datetime, usual: UsualHours, zone: ZoneInfo) -> tuple[datetime,
     return at, False
 
 
+#: How far ahead the first run is looked for when the day ahead holds none:
+#: past a week with one scan day.
+NEXT_RUN_HORIZON = timedelta(days=9)
+
+
 def project_upcoming(
     runs: Sequence[PlanRunView],
     *,
@@ -608,7 +613,12 @@ def project_upcoming(
             at = rules.next_allowed(moved)
         ready = rules.next_ready_start(max(now, upcoming[-1].at if upcoming else now))
         ready_by = False
-        if ready is not None and ready <= at and not rules.ready_served(full, ready):
+        # A ready-by scan early in a scan day would start the evening before; on a
+        # day off nothing starts, so the day's first scan is the ordinary one.
+        if (
+            ready is not None and ready <= at and rules.scan_day(ready)
+            and not rules.ready_served(full, ready)
+        ):
             at, on_wake, ready_by = max(ready, now), False, True
         if at >= end:
             break
@@ -897,8 +907,9 @@ def decide(
 
 def plan_upcoming(
     context: PlanContext, *, now: datetime, choices: SchedulePlanSettings, settings: Settings,
+    horizon: timedelta = timedelta(hours=24),
 ) -> tuple[PlanRules, list[UpcomingRun]]:
-    """The plan's rules and its runs over the next day, as `plan_payload` serves them."""
+    """The plan's rules and its runs over `horizon`, a day as `plan_payload` serves them."""
     rules, rules_usual = context_rules(context, now=now, choices=choices, settings=settings)
     on_now = bool(context.stretches and context.stretches[-1][1] + SAMPLE_JOIN_GAP >= now)
     return rules, project_upcoming(
@@ -908,7 +919,20 @@ def plan_upcoming(
         turned_on=_turned_on(context, now=now, settings=settings),
         usual=rules_usual,
         on_now=on_now,
+        horizon=horizon,
     )
+
+
+def _upcoming_payload(run: UpcomingRun) -> dict:
+    return {
+        "at": run.at,
+        "kind": run.kind,
+        "seconds": run.seconds,
+        "estimated": run.estimated,
+        "on_wake": run.on_wake,
+        "running": run.running,
+        "ready_by": run.ready_by,
+    }
 
 
 def plan_payload(
@@ -929,6 +953,10 @@ def plan_payload(
     `zone` is the zone the screen asked in, for the usual hours it shows; the
     rules run in the zone the choices were made in (`plan_zone`)."""
     rules, upcoming = plan_upcoming(context, now=now, choices=choices, settings=settings)
+    # A day with nothing planned still names the scan that ends the wait.
+    after = [] if upcoming else plan_upcoming(
+        context, now=now, choices=choices, settings=settings, horizon=NEXT_RUN_HORIZON,
+    )[1]
     usual = usual_hours(context.stretches, now=now, zone=zone)
     on_now = bool(context.stretches and context.stretches[-1][1] + SAMPLE_JOIN_GAP >= now)
     effective = _effective_runs(context.runs)
@@ -978,18 +1006,8 @@ def plan_payload(
             "outcome": last.outcome,
         },
         "last_full_at": last_full_at(context.runs, now),
-        "upcoming": [
-            {
-                "at": run.at,
-                "kind": run.kind,
-                "seconds": run.seconds,
-                "estimated": run.estimated,
-                "on_wake": run.on_wake,
-                "running": run.running,
-                "ready_by": run.ready_by,
-            }
-            for run in upcoming
-        ],
+        "upcoming": [_upcoming_payload(run) for run in upcoming],
+        "next_run": _upcoming_payload(after[0]) if after else None,
         "usual": {
             "timezone": usual.timezone,
             "observed_days": usual.observed_days,

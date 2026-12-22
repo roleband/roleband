@@ -426,11 +426,21 @@ none of it. The files the app writes outside it are the `roleband` command in
 which names the engine's port: after a move or a port change each stays stale
 until the app starts again. Database and secret-key overrides exist for isolated tests. Packaged
 supervision has no git activation, source preflight or dashboard build; schema
-compatibility still gates database jobs. Its backup job uses the runtime's
-Python and matching Postgres client tools, verifies the whole archive before
-publishing it, keeps 14 daily archives and every monthly one, and refuses an
-empty replacement while earlier archives exist. Startup only checks that
-`pg_trgm` is available.
+compatibility still gates database jobs. Startup only checks that `pg_trgm` is
+available.
+
+Every logical backup is one function (`backend/tracker/platform/backups.py`): the
+nightly `backup` job, `deploy/backup_db.sh` by hand, and the one the packaged Mac
+engine takes before a migration (Windows takes a
+[checkpoint](decisions/0008-windows-pre-migration-checkpoints.md) instead). It uses
+the bundled Postgres client tools on the database the app reads, verifies the whole
+archive before publishing it, and keeps 14 daily archives and every monthly one. A
+database with no postings is refused while an archive is of one that had some, so a
+cluster that was silently recreated cannot push out the good ones; an install that has found
+none yet is backed up like any other. The backup before a migration is never
+refused, and of an emptied database it removes nothing, so an update can always go
+through. Each run clears the partial files an interrupted one left, once they are older than
+any backup still running could be (an hour).
 
 The app and a source installation share `~/.roleband/db`, so a cluster names its
 maker: before creating one, packaged mode writes `db.owner.json` containing
@@ -689,8 +699,9 @@ image or replaces an app or database.
   folder.
 - The two newest verified managed backups are kept. Older managed copies retire
   only while that pair is intact. Unknown archives and backups of failed
-  transactions are kept. A cleanup failure keeps extra backups and never undoes
-  a healthy update.
+  transactions are kept; a copy that was cut off before it was verified is
+  removed by the rollback, or by the next update. A cleanup failure keeps extra
+  backups and never undoes a healthy update.
 - The journal covers process interruption, not storage loss, and does not
   replace independent backups.
 
@@ -741,8 +752,10 @@ dispatching twice.
 - **Logs** are `data/logs/<job>.log`, `api.log` and `supervisor.log`, plus
   `data/alerts.log` and the embedded Postgres server's `log`, each cut at 10 MB
   with one rotated copy. A run whose log has rotated since it started says so
-  (`job_runs.log_rotated`). `deploy/backup_db.sh` reports by exit code alone; the
-  health job raises the backup alert from the failed run.
+  (`job_runs.log_rotated`). A log that cannot be rotated, on a full disk for
+  example, stays as it is and is tried again; it never ends the supervisor. The
+  backup job reports by exit code alone; the health job raises the backup alert
+  from the failed run.
 - **Liveness.** The supervisor is a single point of failure, so it stays thin (no
   models, no web server of its own): the service manager restarts it, a stall
   thread ends it when a task stops beating, and `/api/status.jobs` reports
@@ -1335,7 +1348,16 @@ CPU), downloaded once from a pinned revision and checked against our sha256 per
 file (`backend/tracker/semantic/manifest.py`). Vectors live in pgvector;
 embeddings and similarity are post-passes.
 
-**No automatic pass calls a model.** Pay extraction is a deterministic scanner
+**The aim sentence** (Settings > Intelligence) and the vector that ranks by it
+have one reader and writer, `backend/tracker/semantic/aim.py`. The sentence is
+kept with the person's levels whether or not the model is ready; the vector is
+derived, in a record of its own that names the sentence, model and tier it was
+made from, and ranks only while all three still hold (a record older than tiers
+names none, and counts as made at the active one). A sentence without a current
+vector gets one when the model loads at startup, in the next scan's
+embedding pass, or first thing in a re-embed after a tier switch.
+
+**No automatic pass calls a language model.** Pay extraction is a deterministic scanner
 (`backend/tracker/intelligence_runtime/disclosed_comp.py`); the relevance
 advisory compares embeddings in-process. Model backends are optional: local
 OpenAI-compatible profiles (`backend/tracker/local_llm/`, loopback only) and
@@ -2035,7 +2057,11 @@ How the person arranges the screens (the Workspace's blocks per stage, the
 Pipeline's columns, crossings dismissed, folded sections, the Insights view,
 each screen's filters) is kept in `app_settings`, one row per view choice, not
 in the browser ([0027](decisions/0027-view-choices-in-local-database.md));
-`backend/tests/test_view_choices.py` holds it. A screen's filters are saved
+`backend/tests/test_view_choices.py` holds it. A change that builds on the saved
+value (a column hidden, an order moved in) goes through `changeViewChoice`
+(`dashboard/src/hooks/viewChoices.ts`): while the saved choices are unread it
+shows on the page and is made to the saved value once a read answers, so
+defaults never replace what the person saved. A screen's filters are saved
 only under a key the server lists (`FILTER_KEYS`); the list is shared with the
 dashboard in `backend/tests/fixtures/filter_memory_keys.json`, so a screen that
 remembers its filters adds its key there and on the server in one change

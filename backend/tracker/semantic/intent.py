@@ -11,10 +11,9 @@ fall back to their non-intent behavior.
 
 Ranking-only by design: the deterministic scope tiers own
 the hard in/out decision, and this vector only reorders what they admit. The
-statement embedding is computed once at profile save and passed IN by the
-caller (settings_store owns its storage; the layer contract keeps this module
-from importing it) — only the centroids are read here, live, because favorites
-and dismissals change at interaction time, not scrape time.
+statement's vector is `aim.py`'s and passed IN by the caller — only the
+centroids are read here, live, because favorites and dismissals change at
+interaction time, not scrape time.
 """
 
 from __future__ import annotations
@@ -98,8 +97,7 @@ async def build_intent_vector(
 ) -> list[float] | None:
     """Compose the standing intent vector from live feedback centroids.
 
-    `statement` is the stored statement embedding (or None) — the caller reads
-    it from settings_store and passes it in.
+    `statement` is what `aim.aim_vector` answers (or None).
     """
     positive = [list(v) for v in (await session.scalars(positive_embeddings_stmt())).all()]
     negative = [list(v) for v in (await session.scalars(negative_embeddings_stmt())).all()]

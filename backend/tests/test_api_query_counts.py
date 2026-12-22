@@ -184,7 +184,7 @@ async def test_the_intent_ranked_list_stays_within_its_budget(
     async def intent_vector(_session, _stored):
         return [0.01] * get_settings().embedding_dim
 
-    monkeypatch.setattr(jobs_router, "get_intent_embedding", no_statement)
+    monkeypatch.setattr(jobs_router, "aim_vector", no_statement)
     monkeypatch.setattr(jobs_router, "build_intent_vector", intent_vector)
 
     count, body = await _measure(api_client, db_session.bind, "/api/jobs?sort=relevance")

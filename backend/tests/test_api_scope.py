@@ -537,6 +537,11 @@ class _PersonaPutSession(_PutSession):
             return AppSetting(key=key, value=self.persona)
         return None
 
+    async def scalars(self, stmt):
+        # The one read of several rows: the aim sentence and its vector.
+        persona = await self.get(AppSetting, "persona_profile")
+        return [persona] if persona is not None else []
+
 
 def _persona_put(session, monkeypatch, **payload_fields):
     written = []

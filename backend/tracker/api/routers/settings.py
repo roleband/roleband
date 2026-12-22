@@ -42,7 +42,6 @@ from tracker.company_store import off_board_company_slugs
 from tracker.config import get_settings
 from tracker.db.inventory_store import retention_counts
 from tracker.db.models import (
-    AppSetting,
     CompanyScopeRule,
     TrackedCompany,
 )
@@ -58,9 +57,8 @@ from tracker.scope.places import search_places
 from tracker.scope.preview import preview_save
 from tracker.scope.projection import recompute_saved_scope
 from tracker.scope.promotion import PromotionResult
-from tracker.semantic.embed import embed_query
+from tracker.semantic.aim import read_aim, save_aim
 from tracker.settings_store import (
-    INTENT_EMBEDDING_KEY,
     RETENTION_CHOICES,
     RETENTION_DEFAULT_DAYS,
     get_enabled_bands,
@@ -71,7 +69,6 @@ from tracker.settings_store import (
     get_excluded_domains,
     get_excluded_locations,
     get_include_unstated_level,
-    get_intent_embedding,
     get_locale,
     get_persona_profile,
     get_retention_days,
@@ -80,7 +77,6 @@ from tracker.settings_store import (
     get_view_choices,
     has_levels,
     scope_configured,
-    set_intent_embedding,
     set_locale,
     set_persona_profile,
     set_retention_days,
@@ -259,35 +255,6 @@ class SettingsPayload(BaseModel):
     target_stage: str | None = None
 
 
-async def _save_intent_statement(session: AsyncSession, statement: str) -> str:
-    """Embed the intent statement ONCE at save into the standing vector
-    — queries then rank against the stored vector without
-    touching the model. Skips when the text is unchanged and the stored vector
-    is current, so a routine scope tweak never pays a model load. An empty
-    statement clears the record."""
-    statement = statement.strip()
-    stored = await get_intent_embedding(session)
-    if statement != (stored["statement"] if stored else ""):
-        vector = (await embed_query(statement)) if statement else []
-        await set_intent_embedding(session, statement, vector)
-    return statement
-
-
-async def _current_intent_statement(session: AsyncSession) -> str:
-    """The statement as stored: the persona's copy, falling back to the
-    embedding record for a profile-less (raw fine-tune only) install."""
-    profile = await get_persona_profile(session)
-    if profile is not None and isinstance(profile.get("intent_statement"), str):
-        if profile["intent_statement"]:
-            return str(profile["intent_statement"])
-    row = await session.get(AppSetting, INTENT_EMBEDDING_KEY)
-    if row is not None and isinstance(row.value, dict) and isinstance(
-        row.value.get("statement"), str
-    ):
-        return str(row.value["statement"])
-    return ""
-
-
 class IntentStatementPayload(BaseModel):
     intent_statement: str
 
@@ -297,12 +264,9 @@ async def put_intent_statement_ep(payload: IntentStatementPayload, session: Sess
     """Save the aim sentence alone (Settings > Intelligence > Fit ranking).
 
     A ranking signal, never a scope axis: nothing is recomputed, no role enters
-    or leaves the radar. Embeds once when the text changed; "" clears both the
-    stored vector and the persona copy."""
-    statement = await _save_intent_statement(session, payload.intent_statement)
-    profile = await get_persona_profile(session)
-    if profile is not None and profile.get("intent_statement") != statement:
-        await set_persona_profile(session, {**profile, "intent_statement": statement})
+    or leaves the radar. Kept whether or not the ranking model is ready; ""
+    clears it and stops it ranking."""
+    statement = await save_aim(session, payload.intent_statement)
     await session.commit()
     return {"intent_statement": statement}
 
@@ -384,29 +348,20 @@ async def write_board_scope(session: AsyncSession, payload: SettingsPayload) -> 
     by hand and a start never interleave."""
     await first_setup_store.lock(session)
     saved = await _write_scope_axes(session, payload)
-    # Every persona passenger this endpoint carries, collected and written ONCE:
-    # one read and one write of the persona row, whichever passengers came.
-    persona_updates: dict[str, object] = {}
+    # The persona is the levels and the aim sentence, nothing else: the scope
+    # lives in its own keys.
     if payload.intent_statement is not None:
-        persona_updates["intent_statement"] = await _save_intent_statement(
-            session, payload.intent_statement
-        )
+        await save_aim(session, payload.intent_statement)
     if saved.stages is not None:
-        persona_updates["experience_stage"], persona_updates["target_stage"] = saved.stages
-    if persona_updates:
-        # The persona is the levels and the aim sentence, nothing else
-        # (this is the one save path; the scope lives in its own keys). The
-        # first save with both levels creates it; an intent-only save on an
-        # install without one keeps the embedding record, which ranking reads.
         profile = await get_persona_profile(session)
-        if profile is None and saved.stages is not None:
-            await set_persona_profile(session, {
-                "intent_statement": await _current_intent_statement(session), **persona_updates,
-            })
-        elif profile is not None and any(
-            profile.get(field) != value for field, value in persona_updates.items()
-        ):
-            await set_persona_profile(session, {**profile, **persona_updates})
+        experience, target = saved.stages
+        placed = {
+            **(profile or {}),
+            "experience_stage": experience, "target_stage": target,
+            "intent_statement": await read_aim(session),
+        }
+        if placed != profile:
+            await set_persona_profile(session, placed)
     axes, keywords = saved.gate()
     in_scope_changed = await apply_saved_scope_to_jobs(session, *axes, **keywords)
     # Postings a sync already read that the saved scope now keeps,
@@ -482,14 +437,11 @@ async def preview_scope_ep(payload: SettingsPayload, session: SessionDep) -> dic
 async def get_profile_ep(session: SessionDep) -> dict:
     profile = await get_persona_profile(session)
     configured = await scope_configured(session)
-    # Display source for the intent line: the persona's copy, falling back to
-    # the embedding record for a profile-less (raw fine-tune only) install.
-    intent_statement = await _current_intent_statement(session)
     return {
         # A persona holding only the aim sentence names no levels: no profile yet.
         "profile": profile if has_levels(profile) else None,
         "scope_configured": configured,
-        "intent_statement": intent_statement,
+        "intent_statement": await read_aim(session),
     }
 
 

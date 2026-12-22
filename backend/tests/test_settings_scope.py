@@ -14,7 +14,6 @@ from tracker.config import all_location_group_slugs, default_enabled_location_gr
 from tracker.db.models import AppSetting
 from tracker.db.queries.scope import job_scope_expr
 from tracker.levels import all_band_slugs, default_enabled_bands
-from tracker.semantic import provision
 from tracker.taxonomy.domains import all_slugs as all_domain_slugs
 from tracker.taxonomy.roles import all_slugs, default_enabled_slugs
 from tracker.taxonomy.tracks import all_track_slugs, default_enabled_tracks
@@ -230,98 +229,6 @@ def test_job_scope_expression_applies_learned_company_exclusions():
     )
     assert "jobs.company" not in clean
     assert "NOT (" not in clean
-
-
-# --------------------------------------------------------------------------- #
-# Intent-statement embedding record
-# --------------------------------------------------------------------------- #
-
-
-def test_intent_embedding_absent_or_malformed_reads_as_none():
-    key = settings_store.INTENT_EMBEDDING_KEY
-    assert asyncio.run(settings_store.get_intent_embedding(FakeSession(key))) is None
-    # Cleared record ({}), blank statement, and a non-numeric vector all read
-    # as absent rather than raising.
-    for value in (
-        {},
-        {"statement": "  ", "model": "all-MiniLM-L6-v2", "vector": [0.1]},
-        {"statement": "ai leadership", "model": "all-MiniLM-L6-v2", "vector": ["x"]},
-        {"statement": "ai leadership", "model": "all-MiniLM-L6-v2", "vector": []},
-    ):
-        session = FakeSession(key, _Row(value))
-        assert asyncio.run(settings_store.get_intent_embedding(session)) is None
-
-
-def test_intent_embedding_from_a_different_model_reads_as_none():
-    # A statement vector from an old model lives in a different space than
-    # jobs.embedding — serving it would rank against noise. Stale = absent.
-    session = FakeSession(
-        settings_store.INTENT_EMBEDDING_KEY,
-        _Row({"statement": "ai leadership", "model": "some-old-model", "vector": [0.1, 0.2]}),
-    )
-    assert asyncio.run(settings_store.get_intent_embedding(session)) is None
-
-
-def test_intent_embedding_from_a_different_tier_reads_as_none():
-    """fp32 and int8 are the same model in *nearly* the same space. After a
-    tier switch the corpus is re-embedded, so a statement
-    vector from the old artifact would rank against a seam — stale = absent,
-    the same contract a model change already had."""
-    from tracker.config import get_settings
-
-    other = "int8" if provision.resolve_tier() == "fp32" else "fp32"
-    session = FakeSession(
-        settings_store.INTENT_EMBEDDING_KEY,
-        _Row({
-            "statement": "ai leadership",
-            "model": get_settings().embedding_model,
-            "tier": other,
-            "vector": [0.1, 0.2],
-        }),
-    )
-    assert asyncio.run(settings_store.get_intent_embedding(session)) is None
-
-
-def test_intent_embedding_without_a_tier_still_reads(monkeypatch):
-    """Older records carry no tier and were produced at whatever
-    the machine auto-detected. Gating them out would silently drop direction
-    ranking for every existing user at upgrade — a missing tier matches."""
-    from tracker.config import get_settings
-
-    session = FakeSession(
-        settings_store.INTENT_EMBEDDING_KEY,
-        _Row({
-            "statement": "ai leadership",
-            "model": get_settings().embedding_model,
-            "vector": [0.1, 0.2],
-        }),
-    )
-    assert asyncio.run(settings_store.get_intent_embedding(session)) is not None
-
-
-def test_intent_embedding_round_trip_and_empty_statement_clears():
-    from tracker.config import get_settings
-
-    model = get_settings().embedding_model
-    tier = provision.resolve_tier()
-    session = FakeSession(settings_store.INTENT_EMBEDDING_KEY)
-    asyncio.run(settings_store.set_intent_embedding(session, " ai leadership ", [0.5, 0.5]))
-    (stmt,) = session.executed
-    value = stmt.compile().params["value"]
-    assert value == {
-        "statement": "ai leadership", "model": model, "tier": tier, "vector": [0.5, 0.5],
-    }
-
-    good = FakeSession(settings_store.INTENT_EMBEDDING_KEY, _Row(value))
-    assert asyncio.run(settings_store.get_intent_embedding(good)) == {
-        "statement": "ai leadership", "model": model, "vector": [0.5, 0.5],
-    }
-
-    # Removing the statement clears the record (stored as {}, reads as None).
-    clearing = FakeSession(settings_store.INTENT_EMBEDDING_KEY)
-    asyncio.run(settings_store.set_intent_embedding(clearing, "", []))
-    (clear_stmt,) = clearing.executed
-    assert clear_stmt.compile().params["value"] == {}
 
 
 # --------------------------------------------------------------------------- #

@@ -107,6 +107,8 @@ shared-filter-rail-select-all-2 = Select all { $title }
 shared-filter-select-clear = Clear
 # kind=label wording=as-is
 shared-filter-select-filter-by = Filter by { $label }
+# kind=aria note="The same button while filters are on; its text shows the count alone: Company · 2"
+shared-filter-select-filter-by-count = Filter by { $label }, { $count } selected
 # kind=label wording=as-is same-as=shared-filter-rail-search
 shared-filter-select-search = Search { $label }
 # kind=sentence same-as=shared-filter-rail-search-2

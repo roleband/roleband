@@ -3,7 +3,7 @@ import { viewChoicesNow } from "../../hooks/viewChoices";
 import { readViewChoices } from "../../hooks/viewChoicesRead";
 import { applicationCardFixture } from "../../test/fixtures";
 import { fakeViewChoiceServer } from "../../test/viewChoicesServer";
-import { hiddenSections, layoutOf, saveLayout, sectionOrder, standsBeside, workspaceStage } from "./workspaceSections";
+import { hiddenSections, layoutOf, saveLayout, sectionOrder, standsBeside, withHidden, workspaceStage } from "./workspaceSections";
 
 /* What the person did to a stage's Workspace (blocks moved, blocks hidden)
  * is one of their view choices, saved with their settings: it comes back on
@@ -103,5 +103,11 @@ describe("the layout kept with the person's settings", () => {
     expect(await saveLayout("offer", (was) => ({ ...was, hidden: ["activity"] }))).toBe(false);
     expect(layoutOf("offer", viewChoicesNow()).hidden).toEqual(["activity"]);
     expect(server.saved()).toEqual({});
+  });
+
+  it("never hides the last block of a layout that was read late", async () => {
+    const server = fakeViewChoiceServer({ "workspace.applied": { hidden: ["notes", "activity"], order: ["next", "notes", "activity"] } });
+    expect(await saveLayout("applied", (was) => withHidden(was, "next"))).toBe(true);
+    expect(server.saved()).toEqual({ "workspace.applied": { hidden: ["notes", "activity"], order: ["next", "notes", "activity"] } });
   });
 });

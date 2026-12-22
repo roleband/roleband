@@ -146,11 +146,12 @@ async def health() -> dict[str, Any]:
 
 
 async def backup() -> dict[str, Any]:
+    """Every backup is this one: the nightly job's and `deploy/backup_db.sh`'s."""
     from tracker.config import get_settings
     from tracker.platform.backups import dump_database
     from tracker.platform.paths import DATA_DIR
 
-    server = await asyncio.to_thread(get_settings().ensure_embedded_server)
+    server = await asyncio.to_thread(get_settings().database_server)
     archive = await asyncio.to_thread(dump_database, server, DATA_DIR / "backups")
     return {"archive": str(archive)}
 

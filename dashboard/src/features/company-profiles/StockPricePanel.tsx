@@ -49,7 +49,7 @@ const signed = (value: number, options: Intl.NumberFormatOptions) => number(valu
 // what to do, and the range control is gone: it would choose between nothings.
 export function StockPricePanel({ slug, ticker }: { slug: string; ticker?: string | null }) {
   const [range, setRange] = useState<Range>("3m");
-  const [data, setData] = useState<CompanyPrices | null>(null);
+  const [answer, setAnswer] = useState<CompanyPrices | null>(null);
   const [failed, setFailed] = useState(false);
   // The prices job's run ended: what it stored is shown without a reload.
   const pricesVersion = usePricesVersion();
@@ -59,13 +59,17 @@ export function StockPricePanel({ slug, ticker }: { slug: string; ticker?: strin
     setFailed(false);
     api
       .companyPrices(slug, range)
-      .then((d) => alive && setData(d))
+      .then((d) => alive && setAnswer(d))
       .catch(() => alive && setFailed(true));
     return () => {
       alive = false;
     };
   }, [slug, range, pricesVersion]);
 
+  // The last answer stays drawn while another range is read, named by its own
+  // range, never the one just picked. Another company's is never drawn.
+  const data = answer?.slug === slug ? answer : null;
+  const shownRange = RANGES.find((r) => r === data?.range) ?? range;
   const bars = useMemo(() => data?.bars ?? [], [data]);
   const currency = data?.latest?.currency || data?.currency || "USD";
   // The move across the visible window (first vs last close): the line's colour and its label.
@@ -156,11 +160,11 @@ export function StockPricePanel({ slug, ticker }: { slug: string; ticker?: strin
             </span>
           )}
           <span className="prof-price-asof">{profilesStockPricePanelClose({ date: String(calendarDay(latest.as_of)) })}</span>
-          {rangeMove != null && (
+          {rangeMove != null && !failed && (
             <span className={`prof-price-range co-change-${rangeDir}`} data-testid="stock-range-move">
               {profilesStockPricePanelRangeMove({
                 move: String(signed(rangeMove, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 })),
-                range: RANGE_KEY[range],
+                range: RANGE_KEY[shownRange],
               })}
             </span>
           )}
@@ -195,8 +199,8 @@ export function StockPricePanel({ slug, ticker }: { slug: string; ticker?: strin
         </div>
       ) : (
         <EChart
-          ariaLabel={profilesStockPricePanelStockPrice2({ slug: String(companyName(slug)), range: String(range) })}
-          summary={profilesStockPricePanelDailyClosesOverLatestUnknown({ choice: (latest) ? "yes" : "no", length: bars.length, range: String(range), toFixed: (latest) ? String(latest.price.toFixed(2)) : "" })}
+          ariaLabel={profilesStockPricePanelStockPrice2({ slug: String(companyName(slug)), range: String(shownRange) })}
+          summary={profilesStockPricePanelDailyClosesOverLatestUnknown({ choice: (latest) ? "yes" : "no", length: bars.length, range: String(shownRange), toFixed: (latest) ? String(latest.price.toFixed(2)) : "" })}
           height={220}
           option={option}
         />

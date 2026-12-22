@@ -17,6 +17,7 @@ from tracker.api.routers.jobs import list_jobs
 from tracker.config import get_settings
 from tracker.db.models import AppSetting
 from tracker.search.best_match import intent_ranked_stmt, why_world
+from tracker.semantic.aim import VECTOR_KEY
 
 
 def _sql(stmt) -> str:
@@ -72,6 +73,8 @@ class _Session:
 
     async def scalars(self, stmt):
         sql = _sql(stmt)
+        if "FROM app_settings" in sql:  # the aim sentence and its vector
+            return [] if self.intent_value is None else [AppSetting(key=VECTOR_KEY, value=self.intent_value)]
         # The two centroid reads are the only queries that predicate on the
         # embedding column itself (the ranking must never — that's the test).
         if "jobs.embedding IS NOT NULL" in sql:

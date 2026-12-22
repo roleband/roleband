@@ -110,7 +110,7 @@ def _intent(monkeypatch, vector: list[float] | None) -> None:
     async def intent_vector(_session, _stored):
         return vector
 
-    monkeypatch.setattr(jobs_router, "get_intent_embedding", no_statement)
+    monkeypatch.setattr(jobs_router, "aim_vector", no_statement)
     monkeypatch.setattr(jobs_router, "build_intent_vector", intent_vector)
 
 

@@ -230,6 +230,24 @@ class EmbeddedServer:
         return _tool(self.bin_dir, name)
 
 
+@dataclass(frozen=True)
+class ExternalServer:
+    """A server someone else runs, reached with the bundled client tools: the only
+    Postgres client binaries this host is guaranteed to have."""
+
+    url: str  # libpq URI, pointing at the database the app reads
+
+    @property
+    def bin_dir(self) -> Path:
+        return bundled_bin_dir()
+
+    def dsn(self) -> str:
+        return self.url
+
+    def tool(self, name: str) -> Path:
+        return _tool(self.bin_dir, name)
+
+
 def asyncpg_arguments(url: URL) -> dict:
     """Driver arguments for direct clients of the configured SQLAlchemy URL."""
     arguments = {

@@ -5,7 +5,7 @@
  * Workspace. */
 
 import type { ApplicationCard } from "../../api";
-import { setViewChoice, viewChoicesNow } from "../../hooks/viewChoices";
+import { changeViewChoice } from "../../hooks/viewChoices";
 import { boardStage, isMoving } from "./board";
 
 export type WorkspaceSection = "interviews" | "next" | "notes" | "activity" | "offer";
@@ -71,8 +71,10 @@ export function sectionOrder(stage: WorkspaceStage, stored?: { order?: readonly 
 }
 
 /** A stage's layout as the person last left it, from their view choices. */
-export const layoutOf = (stage: WorkspaceStage, choices: Record<string, unknown>): Layout => {
-  const stored = choices[choiceName(stage)];
+export const layoutOf = (stage: WorkspaceStage, choices: Record<string, unknown>): Layout =>
+  layoutIn(stage, choices[choiceName(stage)]);
+
+const layoutIn = (stage: WorkspaceStage, stored: unknown): Layout => {
   const kept = stored && typeof stored === "object" ? (stored as { hidden?: unknown; order?: unknown }) : undefined;
   return {
     hidden: hiddenSections(stage, { hidden: Array.isArray(kept?.hidden) ? kept.hidden : undefined }),
@@ -82,8 +84,15 @@ export const layoutOf = (stage: WorkspaceStage, choices: Record<string, unknown>
 
 const choiceName = (stage: WorkspaceStage) => `workspace.${stage}`;
 
+/** The layout with `section` hidden too, or as it was when that would hide the
+ *  last block shown. */
+export const withHidden = (was: Layout, section: WorkspaceSection): Layout =>
+  was.order.some((one) => one !== section && !was.hidden.includes(one))
+    ? { ...was, hidden: [...was.hidden, section] }
+    : was;
+
 /** Changes one stage's layout: shown at once, then saved. False when the
  *  save failed; the change still holds until the page is reloaded. */
 export function saveLayout(stage: WorkspaceStage, change: (was: Layout) => Layout): Promise<boolean> {
-  return setViewChoice(choiceName(stage), change(layoutOf(stage, viewChoicesNow())));
+  return changeViewChoice(choiceName(stage), (saved) => change(layoutIn(stage, saved)));
 }

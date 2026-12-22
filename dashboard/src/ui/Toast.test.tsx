@@ -62,6 +62,64 @@ describe("Toast", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("waits while the focus or the pointer is on it, then counts afresh", () => {
+    render(
+      <ToastProvider>
+        <Trigger options={{ text: "Removed", action: { label: "Undo", onClick: () => {} } }} />
+      </ToastProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Do it" }));
+    act(() => vi.advanceTimersByTime(7000));
+    act(() => screen.getByRole("button", { name: "Undo" }).focus());
+    act(() => vi.advanceTimersByTime(20_000));
+    expect(screen.getByRole("button", { name: "Undo" })).toHaveFocus();
+    // On to the other control of the same toast: still inside.
+    act(() => screen.getByRole("button", { name: "Dismiss" }).focus());
+    act(() => vi.advanceTimersByTime(20_000));
+    // The pointer holds it too, after the focus has gone.
+    fireEvent.pointerEnter(screen.getByRole("status"));
+    act(() => screen.getByRole("button", { name: "Do it" }).focus());
+    act(() => vi.advanceTimersByTime(20_000));
+    expect(screen.getByRole("status")).toBeInTheDocument();
+
+    fireEvent.pointerLeave(screen.getByRole("status"));
+    act(() => vi.advanceTimersByTime(7999));
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("counts for a toast that comes back after newer ones pushed it out from under the pointer", () => {
+    render(
+      <ToastProvider>
+        <Trigger label="Remove" options={{ text: "Removed", key: "remove" }} />
+        <Trigger label="Other" options={{ text: "Other", duration: null }} />
+      </ToastProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    fireEvent.pointerEnter(screen.getByText("Removed").closest("[role=status]")!);
+    for (let i = 0; i < 3; i += 1) fireEvent.click(screen.getByRole("button", { name: "Other" }));
+    expect(screen.queryByText("Removed")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    act(() => vi.advanceTimersByTime(6000));
+    expect(screen.queryByText("Removed")).toBeNull();
+  });
+
+  it("counts again when the control that held the focus is gone", () => {
+    render(
+      <ToastProvider>
+        <Trigger label="Remove" options={{ text: "Removed", key: "remove", action: { label: "Undo", onClick: () => {} } }} />
+        <Trigger label="Done" options={{ text: "Put back", key: "remove" }} />
+      </ToastProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    act(() => screen.getByRole("button", { name: "Undo" }).focus());
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    act(() => vi.advanceTimersByTime(6000));
+    expect(screen.queryByText("Put back")).toBeNull();
+  });
+
   it("keeps an error until it is dismissed, and says so as an alert", () => {
     render(
       <ToastProvider>

@@ -9,6 +9,7 @@ import {
   sharedFilterSelectClear,
   sharedFilterSelectFilter,
   sharedFilterSelectFilterBy,
+  sharedFilterSelectFilterByCount,
   sharedFilterSelectOptions,
   sharedFilterSelectSearch,
   sharedFilterSelectSearch2,
@@ -123,6 +124,7 @@ export function FilterSelect({
     }
   };
 
+  const inSentence = String(label.toLowerCase());
   const triggerText = selected.length === 0 ? label : `${label} · ${selected.length}`;
   const activeId = visible.length ? `${id}-opt-${active}` : undefined;
 
@@ -136,7 +138,11 @@ export function FilterSelect({
         }${className ? ` ${className}` : ""}`}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={sharedFilterSelectFilterBy({ label: String(label.toLowerCase()) })}
+        aria-label={
+          selected.length === 0
+            ? sharedFilterSelectFilterBy({ label: inSentence })
+            : sharedFilterSelectFilterByCount({ label: inSentence, count: selected.length })
+        }
         onClick={() => (open ? close() : setOpen(true))}
       >
         {icon}

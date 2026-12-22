@@ -227,7 +227,7 @@ async def test_an_intent_ranked_list_adds_ranked_by_and_the_why(api_client, seed
     async def intent_vector(_session, _stored):
         return [0.01] * get_settings().embedding_dim
 
-    monkeypatch.setattr(jobs_router, "get_intent_embedding", no_statement)
+    monkeypatch.setattr(jobs_router, "aim_vector", no_statement)
     monkeypatch.setattr(jobs_router, "build_intent_vector", intent_vector)
 
     body = (await api_client.get("/api/jobs?sort=relevance")).json()

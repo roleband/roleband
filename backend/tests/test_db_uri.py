@@ -6,11 +6,10 @@ start a server — the embedded branch is exercised by the lifecycle tests.
 
 from __future__ import annotations
 
-from types import SimpleNamespace
-
 import pytest
 
 from scripts import db_uri
+from tracker.config import Settings
 
 
 class TestWithDatabase:
@@ -49,11 +48,7 @@ class TestExternalResolution:
     """With an override set, resolution is pure string work — no server."""
 
     def _settings(self):
-        return SimpleNamespace(
-            database_url_override="postgresql+asyncpg://u:p@ext:5432/other",
-            db_embedded=True,
-            sync_database_url="postgresql+psycopg2://u:p@ext:5432/other",
-        )
+        return Settings(ROLEBAND_DATABASE_URL="postgresql+asyncpg://u:p@ext:5432/other", postgres_db="roleband")
 
     def test_dsn_strips_the_driver_suffix(self, monkeypatch, capsys):
         monkeypatch.setattr(db_uri, "get_settings", self._settings)
@@ -68,8 +63,7 @@ class TestExternalResolution:
     def test_database_names_the_database_in_the_apps_dsn(self, monkeypatch, capsys):
         # `restore_db.sh` asks this whether a target is live; the
         # name comes from the URL the app connects with, not `postgres_db`.
-        settings = SimpleNamespace(**vars(self._settings()), postgres_db="roleband")
-        monkeypatch.setattr(db_uri, "get_settings", lambda: settings)
+        monkeypatch.setattr(db_uri, "get_settings", self._settings)
         assert db_uri.main(["db_uri", "database"]) == 0
         assert capsys.readouterr().out.strip() == "other"
 
