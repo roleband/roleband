@@ -18,7 +18,6 @@ from statistics import median
 from typing import NamedTuple
 
 from tracker.analytics.comp_stats import (
-    DISCLOSED_FLOOR,
     POSTED_MIN_EMPLOYERS,
     POSTED_MIN_RANGES,
     level_figure,
@@ -96,8 +95,6 @@ def _read_range(role: TableRole, country: str, currency: str | None) -> tuple:
         return ("reason", NOT_YEARLY)
     # The table compares yearly salaries, in whole units.
     lo, hi = round(role.base_min), round(role.base_max)
-    if cur == "USD" and lo < DISCLOSED_FLOOR:
-        return ("none",)
     # The role lists a place in `country`; any other pay country means it
     # names places in several, and its range may be for any of them.
     if pay_country(role.places) != country:

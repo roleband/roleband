@@ -85,6 +85,26 @@ def test_a_posting_that_states_a_band_per_place_leaves_the_band_to_the_text_pass
     assert "$116,500.00 - $173,250.00" in text and "$100,500.00 - $149,600.00" in text
 
 
+@pytest.mark.parametrize("ranges", [
+    ("$150,000 - $180,000", "$120,000 - $140,000"),
+    ("CHF 150'000 - CHF 180'000", "CHF 120'000 - CHF 140'000"),
+    ("66 000€ à 85 000€", "50 000€ à 60 000€"),
+])
+def test_two_ranges_are_left_to_the_text_pass_however_they_are_written(ranges):
+    connector = get_detail_connector("acme", "eightfold")
+    both, one = (
+        connector.parse_payload({"job_description": "".join(f"<p>{line}</p>" for line in lines)})
+        for lines in (
+            (f"Salary range in Zurich: {ranges[0]}", f"Salary range in Geneva: {ranges[1]}"),
+            (f"Salary range in Zurich: {ranges[0]}",),
+        )
+    )
+
+    assert both.complete and both.source_disclosed_comp is None
+    # The control: alone, the first range is a band this reader takes.
+    assert one.source_disclosed_comp is not None
+
+
 def test_a_tenant_page_with_no_bold_headings_is_one_section_not_drift():
     job = RawJob(company="boston-consulting-group", req_id="1", title="Consultant",
                  url="https://example.test/1", description_html="<p>Advise clients.</p>")

@@ -419,6 +419,53 @@ async def test_a_connector_clears_its_own_band_only_when_a_full_read_looked_and_
         assert (job.disclosed_base_min, job.disclosed_base_max, job.disclosed_source) == (184_000, 287_500, owner)
 
 
+_TWO_FIGURES = "<p>Base salary is $150,000. Pay across the team is CHF 140'000 - CHF 180'000.</p>"
+
+
+@pytest.mark.parametrize(
+    ("text", "looked", "recorded"),
+    [
+        # Both figures stood in the posting all along: the scanner took another.
+        (_TWO_FIGURES, True, False),
+        (_TWO_FIGURES + "<p>We added a gym.</p>", True, False),
+        # The employer edited its pay.
+        ("<p>Base salary is CHF 140'000 - CHF 180'000.</p>", True, True),
+        # A structured field that moved is the employer's own act.
+        (_TWO_FIGURES, False, True),
+    ],
+    ids=["same_text", "other_words_edited", "pay_edited", "structured_field"],
+)
+@pytest.mark.asyncio
+async def test_a_scanned_band_that_moves_is_history_only_when_the_posting_s_pay_was_edited(text, looked, recorded):
+    raw = RawJob(
+        company="nvidia", req_id="JR200100", title="Senior Software Engineer",
+        url="https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/JR200100",
+        locations=["Santa Clara, CA"], description_html=_TWO_FIGURES, pay_looked=looked,
+        source_disclosed_comp=SourceDisclosedComp(
+            base_min=150_000, base_max=150_000, currency="USD", pay_basis="base", pay_period="year",
+        ),
+    )
+    enriched = EnrichedJob(
+        raw=raw, level_band=LevelBand.SENIOR, level_confidence=LevelConfidence.CONFIRMED,
+        family="swe", location_groups=["silicon_valley"],
+    )
+    session = FakeSession()
+    job, _ = await upsert_job(session, _run(), enriched, existing={})
+
+    raw.description_html = text
+    raw.source_disclosed_comp = SourceDisclosedComp(
+        base_min=140_000, base_max=180_000, currency="CHF", pay_basis="base", pay_period="year",
+    )
+    job, _ = await upsert_job(session, _run(), enriched, existing={job.dedupe_key: job})
+
+    assert (job.disclosed_base_min, job.disclosed_base_max) == (140_000, 180_000)
+    moves = [
+        row for row in session.added
+        if isinstance(row, JobLifecycleEvent) and "disclosed_base" in (row.detail or {})
+    ]
+    assert bool(moves) is recorded
+
+
 @pytest.mark.asyncio
 async def test_a_detail_dated_posting_keeps_its_date_until_a_read_restates_it():
     """KPMG, SuccessFactors, Avature, SmartRecruiters' page route: the listing

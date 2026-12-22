@@ -63,6 +63,15 @@ and only reports what the posting literally says.
   `pay_numbers.per_year`, rounded once, at the end. What compares yearly
   salaries with each other (the pay table, posted pay, the measured grades)
   reads them in whole units.
+- **How money is written** is defined once, in `pay_numbers`: the thousands
+  marks (comma, dot, space, apostrophe: "150,000", "60.000", "66 000",
+  "120'000"), the signs before or after an amount ("€60.000", "66 000€",
+  "250 000 zł"), the country before a dollar ("CA$", "AU$", in capitals, so "a
+  $150,000 salary" is no Australian one) and the codes. Every band pattern and
+  the prefilter are built from it. A bare "$" is US dollars unless a code sits
+  beside it or in its label: "$140,000 - $160,000 (CAD)", "Pay range (CAD):
+  $140,000". A posting's country never decides: most Canadian postings with a
+  bare "$" are US and Canada roles paid in US dollars.
 - **Bounds**: a band is two amounts in one currency, and its code or symbol
   may sit on either amount or both ("USD $160,200.00 - USD $425,000.00").
   A k written once on the high amount scales a bare low under a thousand
@@ -71,6 +80,10 @@ and only reports what the posting literally says.
   Two currencies are two figures, never one band. An amount with a broken
   comma group ("$290,00", "$215,0000") is a typo and bounds nothing, so the
   next stated band is read instead.
+- **On-target earnings** make a band total only where the name is that band's:
+  the nearest figure to it, in whatever spelling. "Base salary range: $150,000 -
+  $190,000. OTE range: $300,000 - $380,000" states a base and another figure,
+  and "not eligible for OTE" names nothing.
 - **One amount**: a figure the posting states once ("The base salary for this
   role is $150,000 per year", "Base Salary: $200,000", "$75,000 Annual
   Salary") bounds the band at that figure both ends, and every reader shows
@@ -102,7 +115,8 @@ and only reports what the posting literally says.
   posting did not change since its last read, a band that re-read changes is
   rewritten without a `changed` event: the reader moved, not the posting, so no
   saved role is told its pay moved. A posting whose text or first place also
-  changed records the event as usual.
+  changed records the event as usual. A connector that scans the text records
+  none where the old and the new text both state the old and the new figures.
 
 **Who may write a band.** Three sources state one, and `correct_pay_periods`
 corrects one; `db/pay_band.py` holds the rule all of them apply.

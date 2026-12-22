@@ -13,7 +13,7 @@ import re
 from collections.abc import Sequence
 from enum import Enum
 
-from tracker.pay_numbers import USD_PER_UNIT
+from tracker.pay_numbers import CURRENCY_CODE, SIGN, TRAILING_SIGN, USD_PER_UNIT
 
 
 class PayPeriod(str, Enum):
@@ -111,7 +111,13 @@ _PERIOD_UNITS: tuple[tuple[PayPeriod, re.Pattern[str]], ...] = (
     # `/hr` is not a substring of "hour": without it "$59.49 and $89.84/hr"
     # reads as a fifty-nine dollar salary.
     (PayPeriod.hour, _words(r"\bper\s+(?:hour|hr)\b|\ban?\s+hour\b|/\s*(?:hr|hour)\b")),
-    (PayPeriod.month, _words(r"\bper\s+(?:month|mo)\b|\ba\s+month\b|/\s*(?:mo|month)\b")),
+    # "monthly salary" names the unit: beside the word "salary", a bare
+    # "monthly" would lean one way and "salary" the other. "8,000 monthly" does
+    # too, for its own amount only (`attached_words`).
+    (PayPeriod.month, _words(
+        r"\bper\s+(?:month|mo)\b|\ba\s+month\b|/\s*(?:mo|month)\b"
+        r"|\bmonthly\s+(?:(?:base|gross|starting)\s+)?(?:salary|pay|rate|wage|compensation)\b"
+    )),
     (PayPeriod.year, _words(r"\bper\s+(?:year|annum|yr)\b|\ba\s+year\b|/\s*(?:yr|year|annum)\b|\bannually\b")),
     # A day or a week is a unit we name but never show, so it reads `unclear`:
     # it must CONTRADICT the size rather than go unread, or "$600 - $800 per
@@ -176,6 +182,16 @@ def period_words(text: str) -> PayPeriod | None:
 _SENTENCE_END_RE = re.compile(r"[.!?](?=\s|$)")
 
 
+#: "monthly" right after the amount, its k, sign or code between them or not
+#: ("24,000 SGD monthly"): the unit of that amount, as "per month" is.
+_OWN_MONTHLY_RE = _words(
+    r"(?<=\d)((?:\s*+k\b)?(?:\s*+" + TRAILING_SIGN + r")?(?:\s*+\(?" + CURRENCY_CODE + r"\)?)?)\s*+monthly\b"
+)
+#: The next amount after a band's own: what follows it is said of that one
+#: ("$18,000 - $24,000 plus $500 monthly pay supplement").
+_NEXT_AMOUNT_RE = re.compile(SIGN + r"\s*+\d")
+
+
 def attached_words(pay_text: str, start: int, end: int) -> PayPeriod | None:
     """The period the words next to the amount at `start:end` name, within the
     amount's own sentence: Cobalt's "The hourly range for this role is $84 -
@@ -192,7 +208,14 @@ def attached_words(pay_text: str, start: int, end: int) -> PayPeriod | None:
     stop = _SENTENCE_END_RE.search(trail)
     if stop:
         trail = trail[: stop.start()]
-    return period_words(lead + pay_text[start:end] + trail)
+    if following := _NEXT_AMOUNT_RE.search(trail):
+        trail = trail[: following.start()]
+    amount = pay_text[start:end]
+    # Only a "monthly" that starts inside the amount or right at its end.
+    own = _OWN_MONTHLY_RE.search(amount + trail)
+    if own is not None and own.start() <= len(amount):
+        return period_words(lead + _OWN_MONTHLY_RE.sub(r"\1 per month", amount + trail, count=1))
+    return period_words(lead + amount + trail)
 
 
 def decide_period(
