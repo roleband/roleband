@@ -15,6 +15,14 @@ describe("money in its own currency", () => {
     for (const n of [950, 650000, 1250000, 1000000]) expect(fmtCompIn(n, "USD")).toBe(fmtComp(n));
   });
 
+  it("writes an hourly rate with both of its cents, or none", () => {
+    expect(fmtCompIn(30.91, "USD")).toBe("$30.91");
+    expect(fmtCompIn(18.5, "USD")).toBe("$18.50");
+    expect(fmtCompIn(45, "USD")).toBe("$45");
+    // A salary is compared in thousands, whatever its cents.
+    expect(fmtCompIn(97431.35, "USD")).toBe("$97K");
+  });
+
   it("reads a figure just under a million in millions, never as a thousand thousands", () => {
     expect(fmtComp(999_499)).toBe("$999K");
     expect(fmtComp(999_999)).toBe("$1M");

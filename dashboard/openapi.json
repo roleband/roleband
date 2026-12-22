@@ -2485,6 +2485,9 @@
            "type": "integer"
           },
           {
+           "type": "number"
+          },
+          {
            "type": "null"
           }
          ]
@@ -2504,6 +2507,9 @@
          "anyOf": [
           {
            "type": "integer"
+          },
+          {
+           "type": "number"
           },
           {
            "type": "null"
@@ -4869,12 +4875,26 @@
     "additionalProperties": false,
     "properties": {
      "high": {
-      "title": "High",
-      "type": "integer"
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "title": "High"
      },
      "low": {
-      "title": "Low",
-      "type": "integer"
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "title": "Low"
      }
     },
     "required": [
@@ -5008,12 +5028,26 @@
     "additionalProperties": false,
     "properties": {
      "high": {
-      "title": "High",
-      "type": "integer"
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "title": "High"
      },
      "low": {
-      "title": "Low",
-      "type": "integer"
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "title": "Low"
      },
      "provenance": {
       "enum": [
@@ -8372,6 +8406,9 @@
         "type": "integer"
        },
        {
+        "type": "number"
+       },
+       {
         "type": "null"
        }
       ],
@@ -8381,6 +8418,9 @@
       "anyOf": [
        {
         "type": "integer"
+       },
+       {
+        "type": "number"
        },
        {
         "type": "null"
@@ -10233,6 +10273,9 @@
         "type": "integer"
        },
        {
+        "type": "number"
+       },
+       {
         "type": "null"
        }
       ],
@@ -10242,6 +10285,9 @@
       "anyOf": [
        {
         "type": "integer"
+       },
+       {
+        "type": "number"
        },
        {
         "type": "null"
@@ -16888,9 +16934,16 @@
      "base_max": {
       "anyOf": [
        {
-        "maximum": 100000000.0,
-        "minimum": 0.0,
-        "type": "integer"
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "number"
+         }
+        ],
+        "ge": 0,
+        "le": 100000000
        },
        {
         "type": "null"
@@ -16901,9 +16954,16 @@
      "base_min": {
       "anyOf": [
        {
-        "maximum": 100000000.0,
-        "minimum": 0.0,
-        "type": "integer"
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "number"
+         }
+        ],
+        "ge": 0,
+        "le": 100000000
        },
        {
         "type": "null"
@@ -33767,6 +33827,9 @@
         "type": "integer"
        },
        {
+        "type": "number"
+       },
+       {
         "type": "null"
        }
       ],
@@ -33776,6 +33839,9 @@
       "anyOf": [
        {
         "type": "integer"
+       },
+       {
+        "type": "number"
        },
        {
         "type": "null"
@@ -35313,6 +35379,9 @@
         "type": "integer"
        },
        {
+        "type": "number"
+       },
+       {
         "type": "null"
        }
       ],
@@ -35322,6 +35391,9 @@
       "anyOf": [
        {
         "type": "integer"
+       },
+       {
+        "type": "number"
        },
        {
         "type": "null"
@@ -45974,6 +46046,9 @@
         "type": "integer"
        },
        {
+        "type": "number"
+       },
+       {
         "type": "null"
        }
       ],
@@ -45983,6 +46058,9 @@
       "anyOf": [
        {
         "type": "integer"
+       },
+       {
+        "type": "number"
        },
        {
         "type": "null"
@@ -46128,6 +46206,9 @@
         "type": "integer"
        },
        {
+        "type": "number"
+       },
+       {
         "type": "null"
        }
       ],
@@ -46137,6 +46218,9 @@
       "anyOf": [
        {
         "type": "integer"
+       },
+       {
+        "type": "number"
        },
        {
         "type": "null"

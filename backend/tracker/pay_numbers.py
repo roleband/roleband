@@ -5,11 +5,37 @@ The grammar both the band reader (`pay_disclosure`) and the period rule
 it can mean ("104.800" is European thousands, "$1.250M" a decimal), the k/m
 suffixes, and the currency table with its codes. Read `pay_disclosure`'s
 docstring for how a band is chosen and grounded.
+
+An amount is exact to the cent, the smallest unit a posting states. It is read
+and scaled in decimal: as binary floats, 64.1 thousand is 64,099.99 and loses
+its last dollar when cut.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+
+_CENT = Decimal("0.01")
+
+#: An amount of stated pay: an int when it is whole, as nearly all are, else a
+#: float with at most two decimals. Such a float prints, compares and stores as
+#: the decimal it was read from; arithmetic on one goes through `per_year`.
+Amount = int | float
+
+
+def exact(value: Decimal | float) -> Amount:
+    """`value` to the cent. The one way an amount is made, so two reads of the
+    same figure are always equal."""
+    cents = Decimal(str(value)).quantize(_CENT, ROUND_HALF_UP)
+    return int(cents) if cents == cents.to_integral_value() else float(cents)
+
+
+def per_year(rate: Amount, periods: int) -> int:
+    """A rate paid `periods` times a year as one year's pay, in whole units.
+    Multiplied exactly and rounded once, at the end."""
+    return int((Decimal(str(rate)) * periods).quantize(Decimal(1), ROUND_HALF_UP))
 
 #: One written number: digits and comma groups, then dot groups of exactly
 #: three digits (European thousands, "104.800", "1.250.000"), then at most one
@@ -33,14 +59,14 @@ NUM_RE = re.compile(r"(" + AMOUNT + r")\s*([kKmM](?![A-Za-z]))?")
 _DOTTED_THOUSANDS_RE = re.compile(r"\d{1,3}(?:\.\d{3})+")
 
 
-def number_readings(raw: str, suffix: str | None = None) -> list[float]:
+def number_readings(raw: str, suffix: str | None = None) -> list[Decimal]:
     """Every value `raw` can mean, the thousands reading first."""
-    readings: list[float] = []
+    readings: list[Decimal] = []
     if not suffix and "," not in raw and _DOTTED_THOUSANDS_RE.fullmatch(raw):
-        readings.append(float(raw.replace(".", "")))
+        readings.append(Decimal(raw.replace(".", "")))
     try:
-        readings.append(float(raw.replace(",", "")))
-    except ValueError:
+        readings.append(Decimal(raw.replace(",", "")))
+    except InvalidOperation:
         pass
     return readings
 
@@ -64,16 +90,48 @@ USD_PER_UNIT: dict[str, float] = {
 CURRENCY_CODE = r"(?<![A-Za-z])(?:" + "|".join(sorted(USD_PER_UNIT)) + r")(?![A-Za-z])"
 
 
-def explicit_amount(raw: str, suffix: str | None) -> int | None:
+_SUFFIX_SCALE = {"k": 1_000, "m": 1_000_000}
+
+
+def scaled(value: Decimal, suffix: str | None) -> Amount:
+    """A written number with its k or m applied."""
+    return exact(value * _SUFFIX_SCALE.get((suffix or "").lower(), 1))
+
+
+def explicit_amount(raw: str, suffix: str | None) -> Amount | None:
     """The amount `raw` states, or None when it has no reading at all
     ("120.000.00": dotted thousands with a dot decimal). The caller rejects
     the candidate: an unreadable number is a missed band, never a crash."""
     readings = number_readings(raw, suffix)
     if not readings:
         return None
-    value = readings[0]
-    if (suffix or "").lower() == "k":
-        value *= 1_000
-    elif (suffix or "").lower() == "m":
-        value *= 1_000_000
-    return int(value)
+    return scaled(readings[0], suffix)
+
+
+def as_quoted(bounds: Iterable[Amount | None], quote: str | None) -> list[Amount | None]:
+    """Stored `bounds` as their own quote states them, for a band kept in whole
+    units: cut to one from a binary product, "$30.91" is 30 and "$64.1K" 64,099.
+
+    A bound changes only where the quote leaves no doubt: it does not state that
+    amount, and it states exactly one amount whose cut is that bound. Any other
+    bound comes back as it is."""
+    bounds = list(bounds)
+    stated: set[Amount] = set()
+    cut_from: dict[int, set[Amount]] = {}
+    for match in NUM_RE.finditer(quote or ""):
+        raw, suffix = match.groups()
+        readings = number_readings(raw, suffix)
+        if not readings:
+            continue
+        amount = scaled(readings[0], suffix)
+        stated.add(amount)
+        cut = int(float(readings[0]) * _SUFFIX_SCALE.get((suffix or "").lower(), 1))
+        cut_from.setdefault(cut, set()).add(amount)
+
+    def as_stated(bound: Amount | None) -> Amount | None:
+        if bound is None or bound in stated or bound != int(bound):
+            return bound
+        found = cut_from.get(int(bound), set())
+        return next(iter(found)) if len(found) == 1 else bound
+
+    return [as_stated(bound) for bound in bounds]

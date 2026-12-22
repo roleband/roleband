@@ -94,7 +94,8 @@ def _read_range(role: TableRole, country: str, currency: str | None) -> tuple:
         return ("none",)
     if effective_period(role.period, role.base_min, role.base_max, cur) != "year":
         return ("reason", NOT_YEARLY)
-    lo, hi = int(role.base_min), int(role.base_max)
+    # The table compares yearly salaries, in whole units.
+    lo, hi = round(role.base_min), round(role.base_max)
     if cur == "USD" and lo < DISCLOSED_FLOOR:
         return ("none",)
     # The role lists a place in `country`; any other pay country means it

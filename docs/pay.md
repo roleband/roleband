@@ -54,6 +54,15 @@ and only reports what the posting literally says.
   period goes through `effective_period`, which shows a stored `unclear` as
   `unclear` whatever its size: only the pass, reading its quote and text,
   makes it a year.
+- **Amounts** are exact to the cent, from the reader to the column
+  (`numeric`), and are never cut or rounded on the way: "$30.91 - $54.18 an
+  hour" is stored as those two figures. `pay_numbers.exact` makes every one, in
+  decimal, so "$64.1K" is 64,100. A whole amount reads back as an integer
+  (`db.models.PayAmount`); SQL written by hand names that type for these two
+  columns (`text(...).columns(...)`). A rate becomes a year through
+  `pay_numbers.per_year`, rounded once, at the end. What compares yearly
+  salaries with each other (the pay table, posted pay, the measured grades)
+  reads them in whole units.
 - **Bounds**: a band is two amounts in one currency, and its code or symbol
   may sit on either amount or both ("USD $160,200.00 - USD $425,000.00").
   A k written once on the high amount scales a bare low under a thousand
@@ -117,7 +126,9 @@ corrects one; `db/pay_band.py` holds the rule all of them apply.
 - **History.** Each of the three sources records `disclosed_base` when it
   moves the stated figures, so the same move is visible wherever it was
   published. A correction records nothing: it fixes our reading, not the
-  posting. Where a move is shown is in [field-authority.md](field-authority.md#4-pay).
+  posting. The `pay_periods` pass corrects two readings, a period its amount
+  rules out and a band kept in whole units whose quote, or page pay field,
+  states the cents; a connector that restates such a band moves nothing either. Where a move is shown is in [field-authority.md](field-authority.md#4-pay).
 
 ## The estimate
 

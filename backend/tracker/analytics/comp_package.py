@@ -29,6 +29,7 @@ from tracker.levels import model as level_rules
 from tracker.levels.ladder import rung_for_band
 from tracker.levels.pay import bonus_ratio_for, equity_vehicle_for, pay_label, policy_for
 from tracker.levels.pay import describe as describe_policy
+from tracker.pay_numbers import Amount, per_year
 from tracker.schema import LevelBand, parse_band
 from tracker.taxonomy.comp_families import borrow_rank
 
@@ -307,7 +308,7 @@ def _ratios(row: dict | None, company: str, band: str, stated_bonus: float | Non
     )
 
 
-def _reconcile(row: dict | None, split_source: str | None, stated_high: int | None) -> dict:
+def _reconcile(row: dict | None, split_source: str | None, stated_high: Amount | None) -> dict:
     """Compare the posted band's top against the measured base for the SAME ladder.
 
     Only against an exact family match. A borrowed row measures a different job family,
@@ -345,7 +346,7 @@ def _shares(total: int, bonus_r: float, equity_r: float) -> tuple[int, int]:
 
 
 def _equity(
-    row: dict | None, company: str, band: str, lo: int, hi: int, stated_bonus: float | None = None
+    row: dict | None, company: str, band: str, lo: Amount, hi: Amount, stated_bonus: float | None = None
 ) -> tuple[float, float, str]:
     """Annual equity for this role, and which estimator produced it.
 
@@ -383,7 +384,7 @@ def _component(kind: str, low: float, high: float, provenance: str) -> dict | No
     return {"kind": kind, "low": lo, "high": hi, "provenance": provenance}
 
 
-def _stated_base_only(package: dict, lo: int | None, hi: int | None, period: str | None) -> dict:
+def _stated_base_only(package: dict, lo: Amount | None, hi: Amount | None, period: str | None) -> dict:
     """The base the employer stated, as the one segment of the bar, for a package
     nothing may be built on top of (`no_split_reason` is already set).
 
@@ -590,8 +591,8 @@ def build_job_package(
     if basis == "total" and lo is not None:
         package["on_target_earnings"] = on_target
     if period in PERIODS_PER_YEAR and lo is not None and basis == "base":
-        per_year = PERIODS_PER_YEAR[period]
-        package["yearly_base"] = {"low": round(lo * per_year), "high": round(hi * per_year)}
+        periods = PERIODS_PER_YEAR[period]
+        package["yearly_base"] = {"low": per_year(lo, periods), "high": per_year(hi, periods)}
     if period in ("hour", "month", "unclear"):
         package["no_split_reason"] = {
             "hour": NO_SPLIT_HOURLY,

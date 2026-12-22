@@ -9,6 +9,8 @@ observation history, so we never lose signal by overwriting.
 from __future__ import annotations
 
 from datetime import date, datetime
+from decimal import Decimal
+from typing import Any
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
@@ -43,9 +45,10 @@ from sqlalchemy.orm import (
     object_session,
     relationship,
 )
-from sqlalchemy.types import UserDefinedType
+from sqlalchemy.types import TypeDecorator, UserDefinedType
 
 from tracker.config import get_settings
+from tracker.pay_numbers import Amount, exact
 
 _EMBED_DIM = get_settings().embedding_dim
 
@@ -68,6 +71,30 @@ class Xid8(UserDefinedType[int]):
 
     def get_col_spec(self, **_kw: object) -> str:
         return "xid8"
+
+
+class PayAmount(TypeDecorator[Amount]):
+    """An amount of stated pay, exact to the cent (`pay_numbers.Amount`).
+
+    Read back as an int when whole, so an amount without cents reads, prints and
+    fingerprints as the whole number it is."""
+
+    impl = Numeric(14, 2)
+    cache_ok = True
+
+    def process_bind_param(self, value: Any, dialect: Any) -> Decimal | None:
+        return None if value is None else Decimal(str(exact(value)))
+
+    def process_result_value(self, value: Any, dialect: Any) -> Amount | None:
+        return None if value is None else exact(value)
+
+    def coerce_compared_value(self, op: Any, value: Any) -> Any:
+        # A factor beside an amount in SQL is not an amount: bound as one, an
+        # exchange rate would lose all but two of its decimals.
+        return self if op.__name__ in _COMPARISONS else self.impl_instance.coerce_compared_value(op, value)
+
+
+_COMPARISONS = frozenset({"eq", "ne", "lt", "le", "gt", "ge", "between_op", "in_op", "not_in_op"})
 
 
 def _change_xact_column():
@@ -248,8 +275,8 @@ class Job(Base):
     # level-seeded total-comp guess; these are what the posting literally states.
     # `structured_at IS NOT NULL` means "processed" — band columns NULL then just
     # means "posting disclosed nothing" (vs. NULL structured_at = "not yet run").
-    disclosed_base_min: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
-    disclosed_base_max: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    disclosed_base_min: Mapped[Amount | None] = mapped_column(PayAmount, nullable=True)
+    disclosed_base_max: Mapped[Amount | None] = mapped_column(PayAmount, nullable=True)
     disclosed_currency: Mapped[str | None] = mapped_column(String(8), nullable=True)
     disclosed_pay_basis: Mapped[str | None] = mapped_column(String(8), nullable=True)  # base|total|unclear
     disclosed_pay_period: Mapped[str | None] = mapped_column(String(8), nullable=True)  # year|month|hour|unclear

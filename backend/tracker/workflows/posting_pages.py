@@ -57,6 +57,7 @@ from tracker.connectors import (
 from tracker.db.models import Job, JobLifecycleEvent, TrackedCompany
 from tracker.db.pay_band import BAND_COLUMNS, BandChange, band_snapshot
 from tracker.pay_disclosure import basis_from_label, settle_band
+from tracker.pay_numbers import exact
 from tracker.platform.util import parse_datetime
 from tracker.schema import (
     ApplicationFormFacts,
@@ -264,10 +265,8 @@ def stated_band(compensation: CompensationFacts) -> dict | None:
     basis = basis_from_label(title).value
     currency = part.currency or "USD"
     return {
-        # Whole units by truncation, the text pass's rounding (`pay_disclosure.
-        # _explicit_amount`): "$15.65" is 15 whichever of the two read it.
-        "disclosed_base_min": int(part.min),
-        "disclosed_base_max": int(part.max),
+        "disclosed_base_min": exact(part.min),
+        "disclosed_base_max": exact(part.max),
         "disclosed_currency": currency,
         "disclosed_pay_basis": basis,
         "disclosed_pay_period": part.interval,

@@ -170,8 +170,9 @@ def decided_share(company: str, entries: list[list]) -> float:
 
 # The description only where the pass reads it: an employer that prints a rung,
 # on a row with no stored `raw_level` (`workflows.relevel`).
-_JOBS = """select id, company, title, department, team, raw_level, disclosed_base_min,
- disclosed_base_max, disclosed_currency, disclosed_pay_basis, disclosed_pay_period,
+_JOBS = """select id, company, title, department, team, raw_level,
+ trunc(disclosed_base_min)::bigint as disclosed_base_min, trunc(disclosed_base_max)::bigint as disclosed_base_max,
+ disclosed_currency, disclosed_pay_basis, disclosed_pay_period,
  first_posted_at, posted_at, first_seen, status,
  case when raw_level is null and company = any(:printing) then description_text end as description
  from jobs"""

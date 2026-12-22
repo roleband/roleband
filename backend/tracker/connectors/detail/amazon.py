@@ -9,6 +9,7 @@ source facts without waiting for local AI.
 from __future__ import annotations
 
 import re
+from decimal import Decimal
 
 from tracker.connectors.detail.base import (
     DetailParseResult,
@@ -18,6 +19,7 @@ from tracker.connectors.detail.base import (
     source_disclosed_comp_from_text,
     with_scanned_pay,
 )
+from tracker.pay_numbers import exact
 from tracker.platform.util import html_to_text
 from tracker.schema import JobDescriptionSection, SourceDisclosedComp
 
@@ -26,8 +28,8 @@ from tracker.schema import JobDescriptionSection, SourceDisclosedComp
 # separated by filler, so match across it non-greedily and require the /year unit
 # (hourly roles are not L6+ base salaries we want to promote as an annual band).
 _BASE_PAY_RE = re.compile(
-    r"base pay for this position ranges from\s*\$(?P<low>[\d,]+)(?:\.\d+)?\s*/\s*year"
-    r".*?up to\s*\$(?P<high>[\d,]+)(?:\.\d+)?\s*/\s*year",
+    r"base pay for this position ranges from\s*\$(?P<low>[\d,]+(?:\.\d+)?)\s*/\s*year"
+    r".*?up to\s*\$(?P<high>[\d,]+(?:\.\d+)?)\s*/\s*year",
     re.IGNORECASE | re.DOTALL,
 )
 # Some postings declare the base-salary range, then show an unsigned decimal
@@ -38,7 +40,7 @@ _LISTED_SALARY_RE = re.compile(
     r"is\s+listed\s+below\."
     r".{0,3000}?"
     r"(?P<market>(?:^|\n)\s*(?:USA,\s*)?[A-Z]{2},\s*[^\n-]+?\s+-\s*"
-    r"\$?(?P<low>[\d,]+)(?:\.\d+)?\s*-\s*\$?(?P<high>[\d,]+)(?:\.\d+)?\s+"
+    r"\$?(?P<low>[\d,]+(?:\.\d+)?)\s*-\s*\$?(?P<high>[\d,]+(?:\.\d+)?)\s+"
     r"USD\s+annually\b))",
     re.IGNORECASE | re.DOTALL | re.MULTILINE,
 )
@@ -96,8 +98,8 @@ class AmazonDetailConnector(HtmlDetailConnector):
 
         match = _BASE_PAY_RE.search(full_text)
         if match is not None:
-            low = int(match.group("low").replace(",", ""))
-            high = int(match.group("high").replace(",", ""))
+            low = exact(Decimal(match.group("low").replace(",", "")))
+            high = exact(Decimal(match.group("high").replace(",", "")))
             low, high = sorted((low, high))
             source_comp: SourceDisclosedComp | None = SourceDisclosedComp(
                 base_min=low,
@@ -109,8 +111,8 @@ class AmazonDetailConnector(HtmlDetailConnector):
                 confidence="high",
             )
         elif listed_match is not None:
-            low = int(listed_match.group("low").replace(",", ""))
-            high = int(listed_match.group("high").replace(",", ""))
+            low = exact(Decimal(listed_match.group("low").replace(",", "")))
+            high = exact(Decimal(listed_match.group("high").replace(",", "")))
             low, high = sorted((low, high))
             source_comp = SourceDisclosedComp(
                 base_min=low,

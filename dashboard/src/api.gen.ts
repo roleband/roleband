@@ -10301,9 +10301,9 @@ export interface components {
          */
         ExtractedDisclosedComp: {
             /** Base Max */
-            base_max: number | null;
+            base_max: (number) | null;
             /** Base Min */
-            base_min: number | null;
+            base_min: (number) | null;
             /** Bonus Pct */
             bonus_pct: number | null;
             /**

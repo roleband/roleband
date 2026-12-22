@@ -12,6 +12,7 @@ from tracker.connectors.detail.base import (
     pay_unread,
     promote_section,
 )
+from tracker.pay_numbers import Amount, exact, explicit_amount
 from tracker.pay_period import PayPeriod, decide_period, size_classes
 from tracker.schema import SourceDisclosedComp
 
@@ -40,10 +41,9 @@ _YEARS_QUOTE_RE = re.compile(
     rf"(?:[^:;\n\d$£€]*:\s*)?{_AMOUNT}(?:\s*(?:-|–|—|to)\s*{_AMOUNT})?"
     r"(?:\s+[A-Z]{3})?\s+per (\d+) years"
 )
-_SCALE = {"k": 1_000, "m": 1_000_000}
 
 
-def years_in_quote(quote: str | None, low: int | None, high: int | None) -> int:
+def years_in_quote(quote: str | None, low: Amount | None, high: Amount | None) -> int:
     """How many years a stored Ashby quote says the band `low`-`high` covers:
     the count when the whole quote is that one band stated over several years,
     as `_formatted_salary` writes it; 1 otherwise. A quote that states any
@@ -54,7 +54,7 @@ def years_in_quote(quote: str | None, low: int | None, high: int | None) -> int:
         return 1
     *numbers, years = match.groups()
     amounts = {
-        round(float(number.replace(",", "")) * _SCALE.get((scale or "").lower(), 1))
+        explicit_amount(number, scale)
         for number, scale in zip(numbers[::2], numbers[1::2], strict=True)
         if number is not None
     }
@@ -99,7 +99,7 @@ def _formatted_salary(compensation: Mapping, *, label: str | None = None) -> str
         low, high = salary.get("minValue"), salary.get("maxValue")
         if not isinstance(low, (int, float)) or not isinstance(high, (int, float)):
             return None
-        summary = f"${low:,.0f} - ${high:,.0f}"
+        summary = " - ".join(f"${end:,}" if isinstance(end, int) else f"${end:,.2f}" for end in (exact(low), exact(high)))
 
     suffix: list[str] = []
     if isinstance(salary, Mapping):
@@ -150,8 +150,8 @@ def _source_disclosed_comp_from_salary(
         return None
     pay_period = decided.value
     return SourceDisclosedComp(
-        base_min=int(low) if isinstance(low, (int, float)) else None,
-        base_max=int(high) if isinstance(high, (int, float)) else None,
+        base_min=exact(low) if isinstance(low, (int, float)) else None,
+        base_max=exact(high) if isinstance(high, (int, float)) else None,
         currency=currency,
         pay_basis="base",
         pay_period=pay_period,

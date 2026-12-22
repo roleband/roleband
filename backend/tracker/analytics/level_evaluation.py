@@ -55,8 +55,9 @@ def _text(row: Mapping[str, object], key: str) -> str | None:
 
 
 def _integer(row: Mapping[str, object], key: str) -> int | None:
+    """A stated amount in whole units, as the measured ranges are kept."""
     value = row.get(key)
-    return value if isinstance(value, int) and not isinstance(value, bool) else None
+    return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
 
 def usable_base(row: Mapping[str, object]) -> bool:

@@ -32,8 +32,10 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from datetime import datetime
+from decimal import Decimal
+from typing import Any
 
-from sqlalchemy import and_, false, func, or_, select
+from sqlalchemy import and_, case, false, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.connectors.detail.ashby import years_in_quote
@@ -54,6 +56,7 @@ from tracker.pay_disclosure import (
     extract_grounded_band,
     settle_band,
 )
+from tracker.pay_numbers import Amount, as_quoted, exact
 from tracker.pay_period import (
     PayPeriod,
     decide_period,
@@ -121,7 +124,7 @@ PageBand = Callable[[Job], dict | None]
 
 
 def _settled(
-    job: Job, basis: str | None, bounds: list[int | None], span: tuple[int, int] | None = None,
+    job: Job, basis: str | None, bounds: list[Amount | None], span: tuple[int, int] | None = None,
 ) -> dict:
     """The basis and bonus columns of a band this row states: an unclear band
     takes this role's reading or its stated salary, and the bonus is read
@@ -429,14 +432,14 @@ def _written_dotted(reread: DisclosedComp) -> bool:
     another band of the same posting."""
     snippet = reread.source_snippet or ""
     return all(
-        f"{amount // 1000}.{amount % 1000:03d}" in snippet
+        f"{int(amount) // 1000}.{int(amount) % 1000:03d}" in snippet
         for amount in (reread.base_min, reread.base_max)
         if amount is not None
     )
 
 
 def corrected_band(
-    stored: tuple[int | None, int | None, str | None, str | None],
+    stored: tuple[Amount | None, Amount | None, str | None, str | None],
     reread: DisclosedComp | None,
 ) -> dict | None:
     """The `disclosed_*` columns to rewrite for one stored band, or None.
@@ -481,7 +484,7 @@ def corrected_band(
 
 
 def multi_year_share(
-    stored: tuple[int | None, int | None, str | None, str | None], quote: str | None,
+    stored: tuple[Amount | None, Amount | None, str | None, str | None], quote: str | None,
 ) -> dict | None:
     """The `disclosed_*` columns that turn a stored band stated over several
     years into one year's share, or None.
@@ -496,8 +499,8 @@ def multi_year_share(
     years = years_in_quote(quote, low, high)
     if period != PayPeriod.unclear.value or years <= 1 or (low is None and high is None):
         return None
-    share_low = low // years if low is not None else None
-    share_high = high // years if high is not None else None
+    share_low = exact(Decimal(str(low)) / years) if low is not None else None
+    share_high = exact(Decimal(str(high)) / years) if high is not None else None
     decided = decide_period(
         size_classes(share_low, share_high, currency), PayPeriod.year, structured=True,
     )
@@ -510,12 +513,31 @@ def multi_year_share(
     }
 
 
+def _exact_band(row: Any, page_band: PageBand | None) -> dict | None:
+    """The `disclosed_*` amounts of a band kept in whole units as its source
+    states them, or None when nothing was lost: from the band's own quote, or
+    for a page band, which has none, from the pay field stored with it. `row` is
+    the job, or the columns this reads."""
+    stored = [row.disclosed_base_min, row.disclosed_base_max]
+    if row.disclosed_source == "page":
+        stated = page_band(row) if page_band is not None else None
+        if stated is None:
+            return None
+        found = [stated["disclosed_base_min"], stated["disclosed_base_max"]]
+        if [None if end is None else int(end) for end in found] != stored:
+            return None
+    else:
+        found = as_quoted(stored, row.disclosed_snippet)
+    return None if found == stored else {"disclosed_base_min": found[0], "disclosed_base_max": found[1]}
+
+
 #: Rows corrected per committed batch: each loads its posting text.
 _PERIOD_BATCH = 200
 
 
-async def correct_pay_periods(session: AsyncSession) -> dict:
-    """Rewrite stored periods the period rule shows to be wrong.
+async def correct_pay_periods(session: AsyncSession, page_band: PageBand | None = None) -> dict:
+    """Rewrite stored periods the period rule shows to be wrong, and give a band
+    kept in whole units the cents its own source states (`_exact_band`).
 
     A stored-field derivation like the role and place backfills: rows the
     scanner will not rewrite keep an old rule's answer forever otherwise.
@@ -533,7 +555,9 @@ async def correct_pay_periods(session: AsyncSession) -> dict:
         await session.execute(
             select(
                 Job.id, Job.disclosed_base_min, Job.disclosed_base_max,
-                Job.disclosed_currency, Job.disclosed_pay_period, Job.disclosed_snippet,
+                Job.disclosed_currency, Job.disclosed_pay_period, Job.disclosed_snippet, Job.disclosed_source,
+                # Only a page band's amounts are read from the stored facts.
+                case((Job.disclosed_source == "page", Job.source_facts), else_=None).label("source_facts"),
             ).where(or_(Job.disclosed_base_min.isnot(None), Job.disclosed_base_max.isnot(None)))
             .order_by(Job.id)
         )
@@ -546,12 +570,16 @@ async def correct_pay_periods(session: AsyncSession) -> dict:
             effective_period(row.disclosed_pay_period, *stored[:3]) != row.disclosed_pay_period
             or size_settles(row.disclosed_pay_period, *stored[:3])
             or multi_year_share(stored, row.disclosed_snippet) is not None
+            or _exact_band(row, page_band) is not None
         ):
             candidates.append(row.id)
     summary = {"candidates": len(candidates), "relabelled": 0, "amounts_fixed": 0, "kept": 0}
 
     async def work(chunk_session: AsyncSession, ids: list[int]) -> int:
         for job in (await chunk_session.scalars(select(Job).where(Job.id.in_(ids)))).all():
+            restored = _exact_band(job, page_band)
+            for column, value in (restored or {}).items():
+                setattr(job, column, value)
             stored = (job.disclosed_base_min, job.disclosed_base_max,
                       job.disclosed_currency, job.disclosed_pay_period)
             change = multi_year_share(stored, job.disclosed_snippet)
@@ -568,10 +596,10 @@ async def correct_pay_periods(session: AsyncSession) -> dict:
                     if pay_text.strip() else None
                 )
                 change = corrected_band(stored, reread)
-            if change is None:
+            if change is None and restored is None:
                 summary["kept"] += 1
                 continue
-            for column, value in change.items():
+            for column, value in (change or {}).items():
                 setattr(job, column, value)
             # A correction is a rewrite of the figure, so the stamp moves with
             # it: a reader asking when this band was last decided must not be
@@ -579,7 +607,8 @@ async def correct_pay_periods(session: AsyncSession) -> dict:
             # because this corrects the band that source stated rather than
             # restating it from somewhere else.
             job.structured_at = func.now()
-            summary["amounts_fixed" if "disclosed_base_min" in change else "relabelled"] += 1
+            fixed = restored is not None or "disclosed_base_min" in (change or {})
+            summary["amounts_fixed" if fixed else "relabelled"] += 1
         return len(ids)
 
     await commit_in_batches(
