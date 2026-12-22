@@ -147,12 +147,12 @@ describe("FilterSelect", () => {
     await userEvent.clear(search);
     await userEvent.type(search, "zzz");
     expect(screen.queryAllByRole("option")).toHaveLength(0);
-    expect(screen.getByRole("status")).toHaveTextContent("No options match.");
+    expect(screen.getByRole("status")).toHaveTextContent(msg("shared-filter-rail-no-options-match"));
   });
 
   it("draws no list when nothing matches, and its search names none until something does", async () => {
     render(<Controlled searchable />);
-    await userEvent.click(screen.getByRole("button", { name: "Filter by company" }));
+    await userEvent.click(screen.getByRole("button", { name: msg("shared-filter-select-filter-by", { label: "company" }) }));
     const search = screen.getByRole("combobox");
     await userEvent.type(search, "zzz");
     // A listbox with no option in it is an accessibility fault.
@@ -170,10 +170,10 @@ describe("FilterSelect", () => {
 
   it("with no options at all, opens on the empty line and keeps the keyboard in the panel", async () => {
     render(<FilterSelect label="Company" options={[]} selected={[]} onChange={() => {}} emptyText="No companies yet." />);
-    await userEvent.click(screen.getByRole("button", { name: "Filter by company" }));
+    await userEvent.click(screen.getByRole("button", { name: msg("shared-filter-select-filter-by", { label: "company" }) }));
     expect(screen.getByRole("status")).toHaveTextContent("No companies yet.");
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
-    expect(screen.getByRole("dialog", { name: "Company filter" })).toHaveFocus();
+    expect(screen.getByRole("dialog", { name: msg("shared-filter-select-filter", { label: "Company" }) })).toHaveFocus();
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });

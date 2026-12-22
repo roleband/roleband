@@ -517,8 +517,8 @@ describe("the board filter register", () => {
     renderFilters({ facets: manyCompanies(9) });
     await openGroup(user, "Company");
     // Named by the words on it, so saying them presses it.
-    const more = screen.getByRole("button", { name: "+ 6 more" });
-    expect(more).toHaveAccessibleDescription("Show all company");
+    const more = screen.getByRole("button", { name: msg("shared-filter-rail-more", { hidden: 6 }) });
+    expect(more).toHaveAccessibleDescription(msg("shared-filter-rail-show-all", { title: "company" }));
     await user.click(more);
     expect(screen.getByLabelText("Synth Co 8")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /more$/ })).toBeNull();
