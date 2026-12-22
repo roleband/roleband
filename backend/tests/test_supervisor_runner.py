@@ -9,6 +9,7 @@ and every one is gone when its test ends.
 from __future__ import annotations
 
 import asyncio
+import errno
 import os
 import signal
 import subprocess
@@ -335,6 +336,46 @@ def test_rotating_twice_keeps_one_copy_so_a_log_is_bounded_by_twice_its_limit(tm
     logs.rotate(log, limit=1024)
     assert logs.rotated(log).read_bytes() == b"2" * 2048
     assert sorted(p.name for p in tmp_path.iterdir()) == ["scan.log", "scan.log.1"]
+
+
+def _disk_full(source, target, **_kwargs):
+    """`shutil.copyfile` on a disk that fills up part way."""
+    with open(target, "wb") as stream:
+        stream.write(b"half a copy")
+    raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC), str(target))
+
+
+def test_a_log_that_cannot_be_copied_aside_is_left_whole_said_once_and_rotated_later(tmp_path, monkeypatch, caplog):
+    log = tmp_path / "scan.log"
+    log.write_bytes(b"a" * 2048)
+    with monkeypatch.context() as full, caplog.at_level("WARNING"):
+        full.setattr(logs.shutil, "copyfile", _disk_full)
+        assert not logs.rotate(log, limit=1024)
+        assert not logs.rotate(log, limit=1024)
+    assert log.read_bytes() == b"a" * 2048
+    assert not logs.rotated(log).exists(), "half a copy would hold the space the disk is short of"
+    assert len([line for line in caplog.messages if "scan.log" in line]) == 1, "a turn every second must not fill the log"
+    assert logs.rotate(log, limit=1024), "space is back"
+    assert logs.rotated(log).read_bytes() == b"a" * 2048
+
+
+def test_a_log_that_cannot_be_looked_at_never_ends_the_loop_that_asks(tmp_path, monkeypatch):
+    def refuse(self, **_kwargs):
+        raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), str(self))
+
+    monkeypatch.setattr(Path, "stat", refuse)
+    assert not logs.rotate(tmp_path / "scan.log", limit=1024)
+
+
+def test_a_stream_that_cannot_be_trimmed_never_stops_the_supervisor_from_starting(tmp_path, monkeypatch):
+    stream = tmp_path / "launchd.log"
+    stream.write_bytes(b"x" * 4096)
+
+    def refuse(*_args, **_kwargs):
+        raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+
+    monkeypatch.setattr("builtins.open", refuse)
+    assert not logs.trim(stream, keep=64)
 
 
 def test_a_running_writer_keeps_appending_at_the_new_end_after_rotation(tmp_path):

@@ -21,6 +21,8 @@ public struct UpdateTransactionPaths: Sendable {
     /// Written when a recovery helper gives up, so later opens show the update instead of retrying it unasked.
     var recoveryFailed: URL { directory.appendingPathComponent("recovery-failed") }
     public var backup: URL { HomeLayout(home).data.appendingPathComponent("backups/pre-update-" + id.uuidString) }
+    /// The copy until it is verified; it is never restored from.
+    var partialBackup: URL { backup.appendingPathExtension("partial") }
     var stage: URL { installed.deletingLastPathComponent().appendingPathComponent(".update-" + id.uuidString) }
     var next: URL { stage.appendingPathComponent("next.app") }
     var previous: URL { stage.appendingPathComponent("previous.app") }
@@ -116,6 +118,9 @@ public actor UpdateTransaction {
             if exists(journal) {
                 let other = try JSONDecoder().decode(InstallRecord.self, from: Data(contentsOf: journal))
                 guard other.phase == .committed || other.phase == .rolledBack else { throw InstallProblem.recoveryRequired }
+                // A finished update still holding an unverified copy was cut off while copying.
+                try? FileManager.default.removeItem(
+                    at: UpdateTransactionPaths(installed: paths.installed, home: paths.home, id: other.id).partialBackup)
             }
         }
         guard !exists(paths.journal), !exists(paths.stage), !exists(paths.backup) else { throw InstallProblem.invalidJournal }
@@ -137,7 +142,7 @@ public actor UpdateTransaction {
             if record.hadDatabase {
                 let database = HomeLayout(paths.home).database
                 let original = try treeDigest(database)
-                let partial = paths.backup.appendingPathExtension("partial")
+                let partial = paths.partialBackup
                 try privateDirectory(paths.backup.deletingLastPathComponent())
                 guard !exists(partial) else { throw InstallProblem.invalidJournal }
                 try FileManager.default.copyItem(at: database, to: partial)
@@ -256,6 +261,8 @@ public actor UpdateTransaction {
                       try treeDigest(HomeLayout(paths.home).database) == digest else { throw InstallProblem.recoveryRequired }
             }
         }
+        // As large as the database, and no later step reads it.
+        try? FileManager.default.removeItem(at: paths.partialBackup)
         record.phase = .rolledBack; try save(record)
         release(&lease)
         try await operations.launch(paths.installed)

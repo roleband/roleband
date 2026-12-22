@@ -121,6 +121,20 @@ def test_install_installs_the_set_setup_installs_before_recording_it(sandbox):
     assert calls.index(required) < calls.index(robots) < calls.index(recorded), calls
 
 
+@pytest.mark.parametrize("broken", ["bin/npm", "checkout/deploy/build_dashboard.sh"])
+def test_install_stops_when_the_dashboard_cannot_be_installed_or_built(sandbox, broken):
+    """Packages that do not download, or a build that fails: nothing is registered and nothing says it is installed."""
+    run, record, agents, checkout = sandbox
+    (checkout / "dashboard").mkdir()
+    (checkout.parent / broken).write_text("#!/bin/sh\necho 'error: network' >&2\nexit 1\n")
+    done = run("install.sh")
+    assert done.returncode != 0
+    assert "error: network" in done.stderr
+    assert "is installed" not in done.stdout
+    assert list(agents.iterdir()) == []
+    assert not [call for call in _calls(record) if call.startswith("launchctl")]
+
+
 def test_install_without_the_backend_virtualenv_refuses_before_touching_anything(sandbox):
     run, record, agents, checkout = sandbox
     shutil.rmtree(checkout / "backend" / ".venv")

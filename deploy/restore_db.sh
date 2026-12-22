@@ -31,7 +31,8 @@ export PATH="/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:$PATH"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-OUT_DIR="$ROOT/data/backups"
+# Where the backup job writes them (`DATA_DIR` in backend/tracker/platform/paths.py).
+OUT_DIR="${ROLEBAND_STATE_DIR:-$ROOT/data}/backups"
 PY="$ROOT/backend/.venv/bin/python"
 CHECK_DB="roleband_restore_check"
 

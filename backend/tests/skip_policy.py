@@ -142,6 +142,11 @@ WINDOWS_SKIPS: tuple[tuple[re.Pattern[str], str], ...] = (
         "Windows starts its database natively and keeps no holder record; its runner stops the clusters it starts",
     ),
     (
+        re.compile(r"on Windows the checkpoint takes the dump's place \(test_windows_migration\.py\)"),
+        "the dump the Mac app takes before a migration; Windows takes a verified checkpoint instead, and the "
+        "Linux lane runs this test (tests/test_upgrade_rehearsal.py)",
+    ),
+    (
         re.compile(r"named pipes are POSIX"),
         "`--file` refusing a named pipe at once; Windows has no `os.mkfifo`, and the Linux lane runs it "
         "(tests/test_cli_file_input.py)",

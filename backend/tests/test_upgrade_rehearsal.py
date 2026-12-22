@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -880,3 +881,31 @@ def test_staged_estimates_land_beside_a_switch_under_way_and_going_back_restarts
     assert run_psql(dsn, bin_dir, "select to_regclass('job_comp_estimate_staged') is null") == "t"
     assert run_psql(dsn, bin_dir, "select comp_median, ref_fp from job_comp_estimate") == "300000|old"
     assert run_alembic(env, "upgrade", "head").returncode == 0
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="on Windows the checkpoint takes the dump's place (test_windows_migration.py)")
+def test_an_install_with_no_posting_yet_is_backed_up_and_takes_an_update_that_migrates(baseline_database, tmp_path):
+    """The Mac app before its first scan that finds anything: a backup at first start, one each
+    night, then an update whose engine is ahead of the database."""
+    env, dsn, bin_dir = baseline_database
+    state = tmp_path / "state"
+    env = {**env, "ROLEBAND_STATE_DIR": str(state)}
+    assert run_psql(dsn, bin_dir, "select count(*) from jobs") == "0"
+    run_psql(dsn, bin_dir, "insert into app_settings (key, value) values ('kept', '1'::jsonb)")
+
+    def run(*args: str) -> None:
+        done = subprocess.run([sys.executable, *args], cwd=Path(__file__).resolve().parents[1], env=env,
+                              capture_output=True, text=True)
+        assert done.returncode == 0, (done.stderr + done.stdout)[-2000:]
+
+    for _night in range(2):
+        run("-m", "tracker.supervisor.entries", "backup")
+    assert len(list((state / "backups").glob("*.dump"))) == 2
+
+    run("-c", "from tracker.supervisor.prepare import migrate; migrate()")
+    assert run_psql(dsn, bin_dir, "select version_num from alembic_version") not in ("", BASELINE_REVISION)
+    assert run_psql(dsn, bin_dir, "select count(*) from app_settings where key = 'kept'") == "1"
+    newest = max((state / "backups").glob("*.dump"))
+    revision = subprocess.run([str(bin_dir / "pg_restore"), "--data-only", "--table=alembic_version", "--file=-", str(newest)],
+                              check=True, capture_output=True, text=True).stdout
+    assert BASELINE_REVISION in revision, "the last dump is the database as it was before the migration"

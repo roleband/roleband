@@ -75,13 +75,7 @@ def main(argv: list[str]) -> int:
         return 0
 
     # dsn, database
-    if settings.database_url_override or not settings.db_embedded:
-        # libpq form of whatever external server is configured.
-        url = settings.database_url_override or settings.sync_database_url
-        scheme, _, rest = url.partition("://")
-        dsn = f"{scheme.split('+')[0]}://{rest}"
-    else:
-        dsn = settings.ensure_embedded_server().dsn()
+    dsn = settings.database_server().dsn()
     if args.what == "database":
         print(urlparse(dsn).path.lstrip("/"))
         return 0

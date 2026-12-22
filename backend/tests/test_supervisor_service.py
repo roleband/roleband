@@ -4,6 +4,7 @@ that leaves running jobs alone."""
 from __future__ import annotations
 
 import asyncio
+import errno
 import os
 import signal
 import subprocess
@@ -326,6 +327,32 @@ async def test_the_supervisor_bounds_its_own_log_the_alerts_and_the_postgres_ser
     assert {p.name for p in shared} == {"supervisor.log", "alerts.log", "log"}
     assert pgdata / "log" in shared
     assert all(p.stat().st_size == 0 for p in shared)
+
+
+async def test_a_full_disk_that_stops_a_log_from_rotating_does_not_stop_the_supervisor(db_session, tmp_path, monkeypatch):
+    shared = logs.shared(tmp_path, tmp_path / "pg")
+    for path in shared:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"x" * (logs.LIMIT_BYTES + 1))
+    tried: list[str] = []
+
+    def full(source, _target, **_kwargs):
+        tried.append(str(source))
+        raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+
+    monkeypatch.setattr(logs.shutil, "copyfile", full)
+    stop = asyncio.Event()
+    dispatcher = _dispatcher(db_session, tmp_path)
+    service = asyncio.create_task(serve(dispatcher, db_session.bind, stop, idle_seconds=0.02, rotate=shared))
+    try:
+        await _eventually(lambda: asyncio.sleep(0, result=len(tried) >= 2 * len(shared) or service.done()))
+        assert not service.done(), "an engine that ended here would be restarted into the same full disk"
+        assert dispatcher.ticks >= 2
+    finally:
+        stop.set()
+        await asyncio.wait([service])
+    assert service.exception() is None
+    assert {p.stat().st_size for p in shared} == {logs.LIMIT_BYTES + 1}
 
 
 # --- the busy loop: cheap turns between full looks ---------------------------------
