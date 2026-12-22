@@ -73,6 +73,12 @@ def open_append(path: Path) -> int:
     return os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
 
 
+def _say_once(path: Path, error: OSError) -> None:
+    if path not in _unrotated:
+        _unrotated.add(path)
+        logger.warning("could not rotate %s (tried again on each look): %s", path, error)
+
+
 def rotate(path: Path, limit: int = LIMIT_BYTES) -> bool:
     """Copy `path` to `<path>.1` and empty it when it is over `limit`. One
     rotated copy is kept, so a log never takes more than twice its limit.
@@ -85,6 +91,9 @@ def rotate(path: Path, limit: int = LIMIT_BYTES) -> bool:
             return False
     except FileNotFoundError:
         return False
+    except OSError as error:
+        _say_once(path, error)
+        return False
     copied = False
     try:
         shutil.copyfile(path, rotated(path))
@@ -95,9 +104,7 @@ def rotate(path: Path, limit: int = LIMIT_BYTES) -> bool:
             # Half a copy holds the space the disk may be short of.
             with suppress(OSError):
                 rotated(path).unlink()
-        if path not in _unrotated:
-            _unrotated.add(path)
-            logger.warning("could not rotate %s (tried again on each look): %s", path, error)
+        _say_once(path, error)
         return False
     _unrotated.discard(path)
     return True

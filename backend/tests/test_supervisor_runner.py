@@ -359,6 +359,14 @@ def test_a_log_that_cannot_be_copied_aside_is_left_whole_said_once_and_rotated_l
     assert logs.rotated(log).read_bytes() == b"a" * 2048
 
 
+def test_a_log_that_cannot_be_looked_at_never_ends_the_loop_that_asks(tmp_path, monkeypatch):
+    def refuse(self, **_kwargs):
+        raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), str(self))
+
+    monkeypatch.setattr(Path, "stat", refuse)
+    assert not logs.rotate(tmp_path / "scan.log", limit=1024)
+
+
 def test_a_stream_that_cannot_be_trimmed_never_stops_the_supervisor_from_starting(tmp_path, monkeypatch):
     stream = tmp_path / "launchd.log"
     stream.write_bytes(b"x" * 4096)

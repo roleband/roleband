@@ -24,9 +24,12 @@ class BackupError(RuntimeError):
 
 def _run(server: EmbeddedServer | ExternalServer, tool: str, *args: str) -> str:
     # A Windows client writes its messages in the console's code page, which is not UTF-8.
-    result = subprocess.run(
-        [str(server.tool(tool)), *args], capture_output=True, text=True, errors="replace", timeout=TOOL_SECONDS,
-    )
+    try:
+        result = subprocess.run(
+            [str(server.tool(tool)), *args], capture_output=True, text=True, errors="replace", timeout=TOOL_SECONDS,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise BackupError(f"{tool} did not finish in {TOOL_SECONDS} seconds") from error
     if result.returncode:
         raise BackupError(f"{tool} failed: {result.stderr.strip()[:500]}")
     return result.stdout

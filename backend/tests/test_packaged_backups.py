@@ -192,6 +192,28 @@ def test_the_backup_before_a_migration_takes_an_emptied_database_and_removes_not
     assert "kept setting" in restored
 
 
+def test_an_archive_that_never_answers_counts_as_one_that_had_postings(server, tmp_path, monkeypatch):
+    """The nightly backup is refused as for any other populated archive, and the
+    one before a migration still goes through."""
+    from tracker.platform import backups
+
+    out = _folder(tmp_path / "backups")
+    backups.dump_database(server, out, now=datetime(2026, 2, 1, 6, 30))
+    psql(server, NEVER_STORED)
+    run = subprocess.run
+
+    def hang(argv, **kwargs):
+        if "--table=jobs_id_seq" in argv:
+            raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
+        return run(argv, **kwargs)
+
+    monkeypatch.setattr(backups.subprocess, "run", hang)
+    with pytest.raises(backups.BackupError, match="empty"):
+        backups.dump_database(server, out, now=datetime(2026, 2, 2, 6, 30))
+    archive = backups.dump_database(server, out, now=datetime(2026, 2, 3, 6, 30), before_migration=True)
+    assert archive.exists()
+
+
 def test_partial_files_of_interrupted_backups_are_cleared_and_a_running_one_is_left(server, tmp_path):
     from tracker.platform.backups import BackupError, dump_database
 

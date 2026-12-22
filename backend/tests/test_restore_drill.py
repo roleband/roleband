@@ -630,6 +630,15 @@ class TestRealBackupAndDrill:
         # supervisor's record of the run, so the script writes none.
         assert not (real.root / "data" / "alerts.log").exists()
 
+    def test_a_drill_finds_the_backup_of_an_install_whose_state_is_elsewhere(self, real, tmp_path):
+        moved = {"ROLEBAND_STATE_DIR": str(tmp_path / "moved")}
+        backup = real.run("backup_db.sh", env=moved)
+        assert backup.rc == 0, backup.err
+        (dump,) = (tmp_path / "moved" / "backups").glob("roleband_*.dump")
+        drill = real.run("restore_db.sh", "--check", env=moved)
+        assert drill.rc == 0, drill.err
+        assert f"restoring {dump.name} -> {CHECK_DB}" in drill.out
+
     def test_a_dump_cut_off_in_its_data_fails_the_drill(self, real, tmp_path):
         cut = _cut(_dump(real.srv, real.live, tmp_path / "good.dump"), tmp_path / "cut.dump")
         # A table-of-contents check passes this archive: the cut is in the data.

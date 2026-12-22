@@ -439,7 +439,8 @@ database with no postings is refused while an archive is of one that had some, s
 cluster that was silently recreated cannot push out the good ones; an install that has found
 none yet is backed up like any other. The backup before a migration is never
 refused, and of an emptied database it removes nothing, so an update can always go
-through. Each run clears the partial files an interrupted one left.
+through. Each run clears the partial files an interrupted one left, once they are older than
+any backup still running could be (an hour).
 
 The app and a source installation share `~/.roleband/db`, so a cluster names its
 maker: before creating one, packaged mode writes `db.owner.json` containing
