@@ -56,6 +56,14 @@ class ApplicationStep(Built):
     done_at: datetime | None
 
 
+class ApplicationMovedTo(Built):
+    """The open posting a role continues as on its company's new careers page."""
+
+    job_id: int
+    #: False when only the title says it is the same role.
+    certain: bool
+
+
 class ApplicationCard(Built):
     """One application as the board shows it."""
 
@@ -78,6 +86,9 @@ class ApplicationCard(Built):
     #: The posting's company is tracked and not followed: nothing checks it
     #: any more, so `posting_status` is only as current as its last sighting.
     company_unfollowed: bool
+    #: Where the role is listed now, after its company moved its careers page.
+    #: Null when it did not move, or nothing like it is on the new page.
+    moved_to: ApplicationMovedTo | None
     #: The first of `steps`, for a reader that shows one step.
     next_action: str | None = Field(json_schema_extra=text("content"))
     next_action_due: datetime | None

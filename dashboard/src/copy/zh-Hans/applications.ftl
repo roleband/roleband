@@ -93,6 +93,8 @@ applications-card-round-past = { $label }，{ $day }
 applications-card-ask-outcome = 结果如何？
 
 applications-card-posting-closed = 招聘信息已关闭
+applications-card-posting-moved = 已迁移
+applications-card-posting-maybe-moved = 可能已迁移
 
 applications-card-priority = 优先级：{ $level }
 
@@ -326,6 +328,9 @@ applications-change-failed = 无法保存对 { $title } 的更改。请重试。
 applications-posting-closed = 这条招聘信息已于{ $ago }关闭。
 
 applications-posting-closed-undated = 这条招聘信息已关闭。
+applications-posting-moved = 这个职位已迁移到该公司新的招聘页面。
+applications-posting-moved-unsure = 这个职位可能已迁移到该公司新的招聘页面。
+applications-open-moved = 打开新的招聘信息
 
 applications-crossing-reopened = { $days ->
         [0] 这条招聘信息在你申请当天重新发布。

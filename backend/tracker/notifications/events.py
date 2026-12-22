@@ -137,6 +137,7 @@ def classify_event(
     long_open_days: int | None = None,
     lineage_role: str | None = None,
     listed_elsewhere: Sequence[tuple[int, str]] = (),
+    relisted_as: int | None = None,
     names: Mapping[str, str] | None = None,
 ) -> ClassifiedNotif | None:
     """Classify one lifecycle event for a TRACKED role, or return None.
@@ -158,6 +159,8 @@ def classify_event(
     `listed_elsewhere` is, for a closing, the open postings of the same role at
     other places, as (job id, place), earliest first
     (`lineage.place_sets.still_listed_elsewhere`).
+    `relisted_as` is, for a closing, the open posting the role continues as on
+    its company's new board (`lineage.moved`).
     `names` is the register's `slug -> display` (`tracked_company.display`,
     the name the user follows the company by); a slug it lacks falls back to
     `_company_label`.
@@ -171,6 +174,15 @@ def classify_event(
     company = company_namer(names)(job.company)
     is_successor = lineage_role in ("repost", "duplicate")
     base_meta = {"company": job.company, "tracked": True, "lineage_role": lineage_role}
+
+    if event_type == "closed" and relisted_as is not None:
+        # The company left the page, not the role: the row opens the new posting.
+        return ClassifiedNotif(
+            priority="high",
+            category="repost",
+            meta={**base_meta, "say": _said(S.say("notif-reposted", company=company), job.title)},
+            job_id=relisted_as,
+        )
 
     if event_type == "closed" and listed_elsewhere:
         # One posting of a role listed once per place came down; the role did

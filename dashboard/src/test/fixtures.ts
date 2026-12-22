@@ -397,6 +397,7 @@ export function applicationCardFixture(overrides: Partial<ApplicationCard> = {})
     posting_status: "open",
     pay_currency: null,
     company_unfollowed: false,
+    moved_to: null,
     next_action: steps[0]?.text ?? null,
     next_action_due: steps[0]?.due ?? null,
     next_interview: null,

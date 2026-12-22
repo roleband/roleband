@@ -1103,6 +1103,16 @@
       "title": "Level Band",
       "x-text": "code"
      },
+     "moved_to": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ApplicationMovedTo"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "next_action": {
       "anyOf": [
        {
@@ -1242,6 +1252,7 @@
      "posting_status",
      "pay_currency",
      "company_unfollowed",
+     "moved_to",
      "next_action",
      "next_action_due",
      "steps",
@@ -1897,6 +1908,26 @@
      "interview"
     ],
     "title": "ApplicationInterviewResponse",
+    "type": "object"
+   },
+   "ApplicationMovedTo": {
+    "additionalProperties": false,
+    "description": "The open posting a role continues as on its company's new careers page.",
+    "properties": {
+     "certain": {
+      "title": "Certain",
+      "type": "boolean"
+     },
+     "job_id": {
+      "title": "Job Id",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "job_id",
+     "certain"
+    ],
+    "title": "ApplicationMovedTo",
     "type": "object"
    },
    "ApplicationOfferResponse": {
@@ -2908,6 +2939,17 @@
       "title": "Level Band",
       "x-text": "code"
      },
+     "moved_to": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/BoardMovedTo"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Moved To"
+     },
      "next_action": {
       "anyOf": [
        {
@@ -3080,6 +3122,26 @@
      "filters"
     ],
     "title": "BoardDiffers",
+    "type": "object"
+   },
+   "BoardMovedTo": {
+    "additionalProperties": false,
+    "description": "The open posting a role continues as on its company's new careers page.",
+    "properties": {
+     "certain": {
+      "title": "Certain",
+      "type": "boolean"
+     },
+     "job_id": {
+      "title": "Job Id",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "job_id",
+     "certain"
+    ],
+    "title": "BoardMovedTo",
     "type": "object"
    },
    "BoardNextInterview": {

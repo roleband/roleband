@@ -170,6 +170,17 @@
         "title": "Level Band",
         "x-text": "code"
        },
+       "moved_to": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/BoardMovedTo"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Moved To"
+       },
        "next_action": {
         "anyOf": [
          {
@@ -316,6 +327,26 @@
        "ended_at_stage"
       ],
       "title": "BoardCard",
+      "type": "object"
+     },
+     "BoardMovedTo": {
+      "additionalProperties": false,
+      "description": "The open posting a role continues as on its company's new careers page.",
+      "properties": {
+       "certain": {
+        "title": "Certain",
+        "type": "boolean"
+       },
+       "job_id": {
+        "title": "Job Id",
+        "type": "integer"
+       }
+      },
+      "required": [
+       "job_id",
+       "certain"
+      ],
+      "title": "BoardMovedTo",
       "type": "object"
      },
      "BoardNextInterview": {

@@ -59,8 +59,8 @@ from __future__ import annotations
 
 import logging
 from collections import Counter, defaultdict
-from collections.abc import Iterable
-from dataclasses import dataclass
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import Enum
 
@@ -86,6 +86,7 @@ from tracker.db.queries.binding_attention import (
 )
 from tracker.db.queries.companies import display_names
 from tracker.db.repo import close_provider_stated, reopen_contradicted
+from tracker.lineage.moved import LeftBehind, load_left_behind
 from tracker.notifications.store import notify_sweep_events
 from tracker.notifications.tracked import tracked_job_ids
 from tracker.provider_pacing import WATCH_LANE
@@ -556,6 +557,7 @@ class _Places:
 
     board: ScopeFilter | None = None
     picks: PicksCollectionFilter | None = None
+    left_behind: Mapping[str, LeftBehind] = field(default_factory=dict)
 
     @classmethod
     async def load(cls, session: AsyncSession, providers: Iterable[str]) -> _Places:
@@ -564,7 +566,10 @@ class _Places:
         if all(location_manifest(provider) is None for provider in providers):
             return cls()
         board = await load_scope_filter(session)
-        return cls(board, await load_picks_collection_filter(session, board))
+        return cls(
+            board, await load_picks_collection_filter(session, board),
+            await load_left_behind(session, await tracked_job_ids(session)),
+        )
 
     def of(self, company: str, provider: str) -> list[str] | None:
         """The location groups the company's listing is asked about, or None
@@ -574,7 +579,9 @@ class _Places:
             return None
         if self.board is None:
             raise LookupError(f"the pass's scope was not read for {provider}, which lists by place")
-        return planned_places(manifest, listing_places(self.board, picks_for(self.picks, company)))
+        return planned_places(manifest, listing_places(
+            self.board, picks_for(self.picks, company), self.left_behind.get(company, LeftBehind()),
+        ))
 
 
 async def route_claim(

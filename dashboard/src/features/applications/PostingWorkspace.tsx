@@ -1,14 +1,16 @@
 import type { Job, JobDetail } from "../../api";
 import { useViewChoices, useViewChoicesAnswered } from "../../hooks/viewChoices";
-import { Button, Icon } from "../../ui";
+import { Button, Icon, RouterLink } from "../../ui";
 import {
   applicationsCrossingDismiss,
   applicationsCrossingPay,
   applicationsCrossingReopened,
+  applicationsOpenMoved,
   applicationsReadPosting,
 } from "../../copy/gen/applications";
 import { crossingKey, latestCrossing, readDismissed, dismissCrossing, type Crossing } from "./crossings";
 import { postingNotice } from "./postingNotice";
+import { useRoleLink } from "./roleLink";
 import { prepChecklist } from "./roundPrep";
 import { Workspace, type WorkspaceProps } from "./Workspace";
 import "./applications.css";
@@ -39,7 +41,10 @@ export default function PostingWorkspace({ job, onShowPosting, ...workspace }: W
   const lifecycle = ("lifecycle" in job && job.lifecycle) || [];
   // The posting's state leads: beside "the posting closed" a line about its
   // pay or its reposting is noise, and a closing cannot be put away.
-  const notice = postingNotice(job, workspace.now);
+  const card = workspace.detail.application;
+  const role = useRoleLink();
+  const relisted = card.moved_to ? role({ ...card, job_id: card.moved_to.job_id }, "posting") : null;
+  const notice = postingNotice(job, workspace.now, card.moved_to);
   const crossing = notice ? null : latestCrossing(lifecycle, workspace.detail.stages_reached);
   const crossingId = crossing ? crossingKey(job.id, crossing) : null;
 
@@ -49,7 +54,13 @@ export default function PostingWorkspace({ job, onShowPosting, ...workspace }: W
         <div className="app-alert" data-tone={notice.kind === "closed" ? "danger" : undefined} role="status">
           <Icon name={notice.kind === "closed" ? "alert" : "info"} size={16} />
           <span className="app-alert-text">{notice.text}</span>
-          <Button variant="link" onClick={onShowPosting}>{applicationsReadPosting()}</Button>
+          {relisted ? (
+            <RouterLink variant="link" to={relisted.to} state={relisted.state}>
+              {applicationsOpenMoved()}
+            </RouterLink>
+          ) : (
+            <Button variant="link" onClick={onShowPosting}>{applicationsReadPosting()}</Button>
+          )}
         </div>
       )}
       {answered && crossing && crossingId && !dismissed.has(crossingId) && (

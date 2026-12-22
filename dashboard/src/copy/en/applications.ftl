@@ -106,6 +106,10 @@ applications-card-round-past = { $label }, { $day }
 applications-card-ask-outcome = How did it go?
 # kind=label note="The company took the posting down while the application is on the board"
 applications-card-posting-closed = Posting closed
+# kind=label note="The company changed careers pages and lists the role on the new one"
+applications-card-posting-moved = Moved
+# kind=label note="The company changed careers pages; a role of the same title is on the new one, and may be this one"
+applications-card-posting-maybe-moved = May have moved
 # kind=aria note="A card's priority mark; $level is No priority, Urgent, High, Medium or Low"
 applications-card-priority = Priority: { $level }
 ## Priority levels, as the person names them
@@ -363,6 +367,12 @@ applications-change-failed = Couldn't save that change to { $title }. Try again.
 applications-posting-closed = The posting closed { $ago }.
 # kind=status note="A closed posting whose closing day was never recorded"
 applications-posting-closed-undated = The posting is closed.
+# kind=status note="The company changed careers pages and lists the role on the new one. Stands where the closing would"
+applications-posting-moved = This role moved to the company's new careers page.
+# kind=status note="As above, when only the title says it is the same role"
+applications-posting-moved-unsure = This role may have moved to the company's new careers page.
+# kind=link note="Beside the line that a role moved: opens the role on the new page"
+applications-open-moved = Open the new posting
 
 ## Where the posting's history crosses the application's
 # kind=status

@@ -76,6 +76,12 @@ describe("a quick filter", () => {
     expect(matchesQuick(applicationCardFixture({ priority: 5, priority_set: false }), "high_priority", NOW)).toBe(false);
     expect(matchesQuick(applicationCardFixture({ posting_status: "closed" }), "posting_closed", NOW)).toBe(true);
     expect(matchesQuick(applicationCardFixture({ posting_status: "open" }), "posting_closed", NOW)).toBe(false);
+    // Its old page closed because the company left it; the role is up.
+    const moved = applicationCardFixture({ posting_status: "closed", moved_to: { job_id: 9, certain: true } });
+    expect(matchesQuick(moved, "posting_closed", NOW)).toBe(false);
+    // The filter follows the mark the card shows, and this one says "May have moved".
+    const maybe = applicationCardFixture({ posting_status: "closed", moved_to: { job_id: 9, certain: false } });
+    expect(matchesQuick(maybe, "posting_closed", NOW)).toBe(false);
   });
 
   it("never matches an application that has ended", () => {

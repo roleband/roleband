@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { jobDetailFixture } from "../../test/fixtures";
 import { msg } from "../../test/msg";
-import { postingNotice } from "./postingNotice";
+import { cardNoticeKind, postingNotice } from "./postingNotice";
 
 /* The line a posting's own state earns. It is read from the posting, never
  * from the application, so no stage, star or move can take it away. */
@@ -65,5 +65,26 @@ describe("the posting's state", () => {
 
   it("says nothing about a posting that is listed and checked", () => {
     expect(postingNotice(jobDetailFixture({ status: "open" }), NOW)).toBeNull();
+  });
+});
+
+describe("a role its company took to a new careers page", () => {
+  const closed = jobDetailFixture({ status: "closed", closed_at: day(-1) });
+
+  it("reads as moved, never as closed", () => {
+    expect(postingNotice(closed, NOW, { job_id: 7, certain: true }))
+      .toEqual({ kind: "moved", text: msg("applications-posting-moved") });
+  });
+
+  it("claims no more than it knows when only the title matches", () => {
+    expect(postingNotice(closed, NOW, { job_id: 7, certain: false }))
+      .toEqual({ kind: "maybe_moved", text: msg("applications-posting-moved-unsure") });
+  });
+
+  it("marks the card the same way, and a role that did not move as before", () => {
+    const card = { posting_status: "closed", company_unfollowed: false };
+    expect(cardNoticeKind({ ...card, moved_to: { job_id: 7, certain: true } })).toBe("moved");
+    expect(cardNoticeKind({ ...card, moved_to: { job_id: 7, certain: false } })).toBe("maybe_moved");
+    expect(cardNoticeKind({ ...card, moved_to: null })).toBe("closed");
   });
 });

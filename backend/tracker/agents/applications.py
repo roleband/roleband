@@ -40,6 +40,7 @@ from tracker.db.models import (
     stage_changes,
 )
 from tracker.db.queries.jobs import unfollowed_among
+from tracker.lineage.moved import moved_to
 from tracker.pay_disclosure import band_stated
 
 #: An interview with no outcome stays the next one until this long after it
@@ -230,6 +231,7 @@ async def board(session: AsyncSession, *, now: datetime, job_id: int | None = No
     # following, whose postings nothing checks any more: read in one query,
     # by the rule the job rows read it by.
     unfollowed = await unfollowed_among(session, {row.Job.company for row in rows})
+    moved = await moved_to(session, {row.Job.id for row in rows})
     cards = []
     for row in rows:
         job: Job = row.Job
@@ -258,6 +260,9 @@ async def board(session: AsyncSession, *, now: datetime, job_id: int | None = No
                 job.disclosed_currency if band_stated(job.disclosed_base_min, job.disclosed_base_max) else None
             ),
             "company_unfollowed": job.company in unfollowed,
+            "moved_to": (
+                {"job_id": to.job_id, "certain": to.certain} if (to := moved.get(job.id)) is not None else None
+            ),
             "next_action": pursuit.next_action if pursuit is not None else None,
             "next_action_due": pursuit.next_action_due if pursuit is not None else None,
             "steps": steps[pursuit.id] if pursuit is not None else [],

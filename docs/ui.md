@@ -1976,8 +1976,10 @@ when the person applied until a step is late or due within two days; then it
 names that step, as every other column's card does, in place of the day
 applied, with how late it is, or its day when it is due soon.
 
-A Board card whose posting closed says so with its Posting closed badge and
-is otherwise drawn as every other card, in every column, Rejected or closed
+A Board card whose posting closed says so with its Posting closed badge, or,
+when its company changed careers pages, with a neutral Moved badge where the new
+posting is linked to it and May have moved where only the title matches
+(`cardNoticeKind` in `features/applications/postingNotice.ts`). It is otherwise drawn as every other card, in every column, Rejected or closed
 among them: the same edge at rest, under the pointer, in focus, carried and
 landed.
 
@@ -2156,6 +2158,7 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | A role's interview rounds stand in the order added, whatever their days: a round with no day yet says so in its place, has no calendar file and is on no day of Up next, and its card names it; the next round to come leads and ticks its own preparation from the role's skills, comp band and company, its notes starting from the round before it, while each later round is one line with its day; a new day keeps a round where it was; a round behind the person asks how it went above the fold until answered; the rounds with an outcome fold under one line that counts them, absent with none, and open newest first, each with its outcome as a mark named for assistive technology, its day and time (an all-day round as its day and "all day", another year's with its year) and its name wrapping inside the column; no round is numbered | `features/applications/WorkspaceInterviews.test.tsx`, `features/applications/Workspace.test.tsx`, `features/applications/roundPrep.test.ts`, `interview-rounds.spec.ts`, `applications.spec.ts` |
 | A proposed change to a role's rounds (a new round, a new date, a cancellation), from a recruiter's mail the person's assistant read or an invite in their calendar, stands over the rounds with where it came from and why; only Accept or Not now acts on it, and either takes it off the page; History names a round a proposal or the calendar changed, and where the change came from | `features/applications/WorkspaceInterviews.test.tsx`, `features/applications/usePostingWorkspace.test.tsx`, `features/applications/ActivityFeed.test.tsx`, `features/applications/pageRules.test.ts`, `round-proposals.spec.ts` |
 | A Board card whose posting closed wears the same border and outline as an open card in its column, in both themes, and keeps its Posting closed badge, as wide on an ended card as on a moving one | `applications.spec.ts` |
+| A role whose company changed careers pages reads as moved on its Board card and its page, never as closed, and its page opens the new posting; one only the title matches reads as may have moved | `features/applications/postingNotice.test.ts`, `features/applications/PostingWorkspace.test.tsx`, `features/applications/filters.test.ts`, `applications.spec.ts` |
 | Duplicates' Decided rows keep the same columns whoever decided; the assistant's mark stands under the decision, at 1440 and 960 wide | `review.spec.ts` |
 | A badge is as wide as its content and padding, the same on both sides, on every screen and in a column, a grid or a row that stretches; one a caller widens keeps its content centred | `badge-tones.spec.ts` |
 | A moved card, a finished step or a folded list moves by transform, opacity and box-shadow only, from where it was drawn to where it rests under any zoom, leaves nothing moved, and never makes a second tick wait; a second press of a fold lands at once; under reduced motion it is a cut to the same end and the same focus | `ui/motionPlay.test.ts`, `boardTravel.test.ts`, `rowMotion.test.ts`, `applications.spec.ts` |

@@ -28,6 +28,8 @@ import {
   applicationsBoardLoadFailed,
   applicationsCardActions,
   applicationsCardPostingClosed,
+  applicationsCardPostingMaybeMoved,
+  applicationsCardPostingMoved,
   applicationsColumnHide,
   applicationsColumnMenu,
   applicationsFactLastActivity,
@@ -193,6 +195,12 @@ function Row({ row, now, columns, actions, match }: {
     next: () => <NextStep card={card} now={now} />,
     posting: () => mark === "closed"
       ? <Badge tone="danger" variant="tint" size="sm">{applicationsCardPostingClosed()}</Badge>
+      : mark === "moved" || mark === "maybe_moved"
+      ? (
+        <Badge tone="neutral" variant="soft" shape="tag">
+          {mark === "moved" ? applicationsCardPostingMoved() : applicationsCardPostingMaybeMoved()}
+        </Badge>
+      )
       : mark === "unscanned"
       ? <Badge tone="neutral" variant="soft" shape="tag">{jobsUnfollowedBadge()}</Badge>
       : job && <span className="app-list-age">{relDays(job.listed_days)}</span>,

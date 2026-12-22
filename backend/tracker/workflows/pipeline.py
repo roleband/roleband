@@ -101,11 +101,13 @@ from tracker.db.repo import (
 from tracker.db.session import session_scope
 from tracker.enrich.comp import CompResolver, EstimateSet
 from tracker.health import RunScope
+from tracker.lineage.moved import load_left_behind
 from tracker.notifications import (
     announce_run_events,
     generate_sync_started_notification,
     update_sync_progress,
 )
+from tracker.notifications.tracked import tracked_job_ids
 from tracker.platform.heartbeat import heartbeat_loop
 from tracker.platform.locks import release_dedicated_advisory_lock, take_dedicated_advisory_lock
 from tracker.platform.os_process import current_run_group
@@ -258,6 +260,9 @@ async def _load_lookups(
         # What each company cost and found last time: the order lanes
         # start in, so most of a user's jobs land first.
         costs=await load_source_costs(session, targets),
+        # The tracked roles a company left on its last board, so their new
+        # postings are kept and can be linked, in scope or not.
+        left_behind=await load_left_behind(session, await tracked_job_ids(session), targets),
     )
 
 
