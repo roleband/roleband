@@ -1454,22 +1454,26 @@ for (const [when, delay] of [["at once", 0], ["late", 600]] as const) {
     });
     await mockGet(page, "/api/applications/303/activity", (route) => route.fulfill({ json: { items: [] } }));
     await openLongPosting(page, { width: 1440, height: 1000 });
-    // Every place the stage and the CV's page are drawn at, read after each
-    // change to the page: a browser short of frames would skip some.
+    // Every place the stage and the CV's page are painted at, frame by frame:
+    // a layout no frame shows is one nobody can press.
     await page.addInitScript(() => {
       const seen: Record<string, number[]> = { stage: [], cv: [] };
       (window as unknown as { placesSeen: typeof seen }).placesSeen = seen;
-      new MutationObserver(() => {
+      const look = () => {
         for (const [what, selector] of [["stage", ".jd-aside .jd-pipeline-stage"], ["cv", '.jd-aside [data-kind="cv"]']] as const) {
           const top = document.querySelector(selector)?.getBoundingClientRect().top;
           if (top !== undefined && seen[what].at(-1) !== Math.round(top)) seen[what].push(Math.round(top));
         }
-      }).observe(document, { subtree: true, childList: true });
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
     });
     await page.goto("/company/apple/job/303?tab=workspace");
     const column = detail(page).locator(".jd-aside");
     await expect(column.getByRole("region", { name: msg("applications-ws-next") })).toBeVisible();
     await expect(column.getByRole("button", { name: msg("applications-cv-empty") })).toBeVisible();
+    // Two frames on, the places they rest at are among those seen.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const seen = await page.evaluate(() => (window as unknown as { placesSeen: Record<string, number[]> }).placesSeen);
     expect(seen.stage, "the stage is drawn in one place").toHaveLength(1);
     expect(seen.cv, "the CV's page is drawn in one place").toHaveLength(1);
