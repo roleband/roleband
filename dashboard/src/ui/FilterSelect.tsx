@@ -84,12 +84,13 @@ export function FilterSelect({
   // The search box takes focus, or the list when there is none. Here, in this
   // component's effect, and not by `autoFocus` or a callback ref: the
   // overlay's effect runs before this one and notes the focused element as
-  // the one to hand focus back to on close, which has to be the button. A
-  // list whose options arrive while it is open takes focus as it is drawn.
+  // the one to hand focus back to on close, which has to be the button. While
+  // the picker is open, options that arrive and a search that comes or goes
+  // move focus to whichever now holds it.
   const listed = visible.length > 0;
   useEffect(() => {
     if (open) (searchRef.current ?? listRef.current)?.focus();
-  }, [open, listed]);
+  }, [open, listed, searchable]);
 
   // The active option wears the ring, so it stays in sight as the arrows move
   // it past the edge of a list that scrolls.
@@ -100,7 +101,8 @@ export function FilterSelect({
   /* An option takes the highlight only when the pointer has MOVED over it:
      arrowing scrolls options under a resting pointer, which the browser
      reports as the pointer entering them, and Enter would then act on an
-     option the keyboard never reached. */
+     option the keyboard never reached. The press that opens the list says
+     where the pointer starts, so its first move counts. */
   const pointerAt = useRef<{ x: number; y: number } | null>(null);
   const moved = (event: { clientX: number; clientY: number }) => {
     const last = pointerAt.current;
@@ -164,7 +166,12 @@ export function FilterSelect({
             ? sharedFilterSelectFilterBy({ label: inSentence })
             : sharedFilterSelectFilterByCount({ label: inSentence, count: selected.length })
         }
-        onClick={() => (open ? close() : setOpen(true))}
+        onClick={(event) => {
+          // A press by key has no place (`detail` 0).
+          pointerAt.current = event.detail > 0 ? { x: event.clientX, y: event.clientY } : null;
+          if (open) close();
+          else setOpen(true);
+        }}
       >
         {icon}
         {triggerText}

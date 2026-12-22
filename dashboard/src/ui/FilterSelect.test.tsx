@@ -220,6 +220,34 @@ describe("FilterSelect", () => {
     expect(screen.getByRole("listbox")).toHaveFocus();
   });
 
+  it("keeps the keyboard in the panel when its search comes or goes while it is open", async () => {
+    const picker = (searchable: boolean) => (
+      <FilterSelect label="Company" options={OPTIONS} selected={[]} onChange={() => {}} searchable={searchable} />
+    );
+    const { rerender } = render(picker(true));
+    await userEvent.click(screen.getByRole("button", { name: msg("shared-filter-select-filter-by", { label: "company" }) }));
+    rerender(picker(false));
+    expect(screen.getByRole("listbox")).toHaveFocus();
+    rerender(picker(true));
+    expect(screen.getByRole("combobox")).toHaveFocus();
+  });
+
+  it("highlights the option under the pointer's first move, and not one that scrolls under a resting pointer", () => {
+    render(<Controlled />);
+    const trigger = screen.getByRole("button", { name: msg("shared-filter-select-filter-by", { label: "company" }) });
+    fireEvent.click(trigger, { detail: 1, clientX: 10, clientY: 10 });
+    const listbox = screen.getByRole("listbox");
+    const option = (name: RegExp) => screen.getByRole("option", { name });
+
+    fireEvent.mouseMove(option(/Anthropic/), { clientX: 12, clientY: 80 });
+    expect(listbox).toHaveAttribute("aria-activedescendant", option(/Anthropic/).id);
+
+    // The same place, now over another option: the list moved, not the pointer.
+    fireEvent.mouseEnter(option(/Google/), { clientX: 12, clientY: 80 });
+    fireEvent.mouseMove(option(/Google/), { clientX: 12, clientY: 80 });
+    expect(listbox).toHaveAttribute("aria-activedescendant", option(/Anthropic/).id);
+  });
+
   it("Clear empties the selection", async () => {
     const spy = vi.fn();
     render(<Controlled initial={["google", "netflix"]} spy={spy} />);
