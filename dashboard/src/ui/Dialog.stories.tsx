@@ -19,60 +19,49 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-function Body({ onClose }: { onClose: () => void }) {
-  return (
-    <div style={{ display: "grid", gap: "var(--app-space-4)", color: "var(--app-text)" }}>
-      <h2 style={{ font: "inherit", fontSize: "var(--app-type-body)" }}>Stop following Northwind?</h2>
-      <p style={{ color: "var(--app-text-muted)" }}>
-        Their open roles leave your Board. What you already saved stays.
-      </p>
-      <div style={{ display: "flex", gap: "var(--app-space-2)", justifyContent: "flex-end" }}>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button variant="danger" onClick={onClose}>Stop following</Button>
-      </div>
-    </div>
-  );
-}
+/** Opens the window once the story has mounted. Closed, its button opens it
+ *  again. */
+const opens: Story["play"] = ({ canvas, userEvent }) => userEvent.click(canvas.getByRole("button"));
 
 function Live({ surface, closeOnScrim }: { surface?: "glass" | "solid"; closeOnScrim?: boolean }) {
   const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
   return (
     <>
       <Button variant="primary" onClick={() => setOpen(true)}>Open the dialog</Button>
       <Dialog
         isOpen={open}
-        onClose={() => setOpen(false)}
+        onClose={close}
         label="Stop following Northwind"
+        size="small"
         surface={surface}
         closeOnScrim={closeOnScrim}
       >
-        <Body onClose={() => setOpen(false)} />
+        <DialogHead>
+          <h2>Stop following Northwind?</h2>
+        </DialogHead>
+        <DialogBody>
+          <p style={{ margin: 0, color: "var(--app-text-muted)" }}>
+            Their open roles leave your Radar. What you already saved stays.
+          </p>
+        </DialogBody>
+        <DialogFoot>
+          <Button onClick={close}>Cancel</Button>
+          <Button variant="danger" onClick={close}>Stop following</Button>
+        </DialogFoot>
       </Dialog>
     </>
   );
 }
 
-/** Open it, then Tab: focus may not leave the dialog. */
-export const Working: Story = { render: () => <Live /> };
+/** Tab: focus may not leave the dialog. Escape and a press outside close it. */
+export const Working: Story = { render: () => <Live />, play: opens };
 
-export const Solid: Story = { render: () => <Live surface="solid" /> };
+/** Opaque, for a window whose content is read at length. */
+export const Solid: Story = { render: () => <Live surface="solid" />, play: opens };
 
 /** A question that must be answered: the scrim does not dismiss it. */
-export const MustAnswer: Story = { render: () => <Live closeOnScrim={false} /> };
-
-/** Open on arrival, for looking at the surface itself. It still closes: a Docs
- *  page renders its stories inline, and a modal that cannot be dismissed would
- *  hold the reader's focus and scroll until they reloaded. */
-function OpenOnArrival() {
-  const [open, setOpen] = useState(true);
-  return (
-    <Dialog isOpen={open} onClose={() => setOpen(false)} label="Stop following Northwind">
-      <Body onClose={() => setOpen(false)} />
-    </Dialog>
-  );
-}
-
-export const Open: Story = { render: () => <OpenOnArrival /> };
+export const MustAnswer: Story = { render: () => <Live closeOnScrim={false} />, play: opens };
 
 const ROLES = [
   "Staff Product Manager, Payments",
@@ -89,16 +78,18 @@ const ROLES = [
 
 /** A window on the standard: medium width, a head, a body that alone
  *  scrolls, a pinned foot. Choosing a row is the second step in the same
- *  frame: its width and its top edge hold. */
+ *  frame: its width and its top edge hold. Once a word is typed, only Cancel
+ *  or Escape closes it: a press outside would lose the comment. */
 function StandardSteps() {
   const [open, setOpen] = useState(true);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [chosen, setChosen] = useState<string | null>(null);
+  const [comment, setComment] = useState("");
   const items = ROLES.filter((role) => role.toLowerCase().includes(query.toLowerCase()));
   const list = { id: "story-roles", items, keyOf: (role: string) => role, active: Math.min(active, Math.max(items.length - 1, 0)), onActive: setActive, onPick: setChosen };
   return (
-    <Dialog isOpen={open} onClose={() => setOpen(false)} label="Add a comment" size="medium">
+    <Dialog isOpen={open} onClose={() => setOpen(false)} label="Add a comment" size="medium" closeOnScrim={comment === ""}>
       <DialogHead>
         <h2>Add a comment</h2>
         {chosen
@@ -107,7 +98,7 @@ function StandardSteps() {
       </DialogHead>
       <DialogBody>
         {chosen
-          ? <textarea aria-label="Comment" rows={4} style={{ width: "100%" }} />
+          ? <textarea aria-label="Comment" rows={4} style={{ width: "100%" }} value={comment} onChange={(event) => setComment(event.target.value)} />
           : <PickList {...list} label="Matching roles">{(role) => <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{role}</span>}</PickList>}
       </DialogBody>
       <DialogFoot>
@@ -130,7 +121,7 @@ function Sized({ size, width }: { size: "small" | "medium" | "large"; width: num
         <h2>A {size} window</h2>
       </DialogHead>
       <DialogBody>
-        <p style={{ margin: 0 }}>{width} wide: {size === "small" ? "one short question or a confirmation" : size === "medium" ? "a field and a choice, the size quick capture uses" : "a form with several groups side by side"}.</p>
+        <p style={{ margin: 0 }}>{width} wide: {size === "small" ? "one short question or a confirmation" : size === "medium" ? "a form or a list to choose from, the size quick capture uses" : "a reader or a table"}.</p>
       </DialogBody>
       <DialogFoot>
         <Button onClick={() => setOpen(false)}>Cancel</Button>

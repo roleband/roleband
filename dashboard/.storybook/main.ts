@@ -1,6 +1,6 @@
 import { defineMain } from "@storybook/react-vite/node";
 
-/* The component workbench: one primitive or pattern on screen at a time, in the
+/* The component workbench: one primitive on screen at a time, in the
  * states a real screen is too busy to show side by side — every variant, a long
  * label, focus, both themes.
  *

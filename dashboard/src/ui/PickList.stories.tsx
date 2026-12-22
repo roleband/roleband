@@ -135,8 +135,8 @@ const where = { marginLeft: "auto", color: "var(--app-text-faint)", fontSize: "v
  *  it, as Profile > Location and the Top picks window show places. A place
  *  already added stays in the list, said so on its right, and the arrows pass
  *  over it. */
-function Layer({ query: start = "", added = [] as string[] }) {
-  const [query, setQuery] = useState(start);
+function Layer({ added = [] as string[] }) {
+  const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [shut, setShut] = useState(false);
   const [field, setField] = useState<HTMLElement | null>(null);
@@ -191,18 +191,23 @@ function Layer({ query: start = "", added = [] as string[] }) {
   );
 }
 
+/** Types once the story has mounted, as a person does, which opens the layer. */
+const types = (words: string): Story["play"] => ({ canvas, userEvent }) =>
+  userEvent.type(canvas.getByRole("combobox"), words);
+
 /** The layer open on more matches than six rows hold: it scrolls, with its
  *  scrollbar in sight, and the text below stays where it was. One name runs
  *  far past the row with no space to break at. */
-export const InALayer: Story = { render: () => <Layer query="a" /> };
+export const InALayer: Story = { render: () => <Layer />, play: types("a") };
 
 /** Places already added stay in the list, dimmed, with "Added" on their
  *  right: the first highlight lands on the first place that can be chosen. */
-export const AlreadyAdded: Story = { render: () => <Layer query="san" added={["san_francisco", "san_jose"]} /> };
+export const AlreadyAdded: Story = { render: () => <Layer added={["san_francisco", "san_jose"]} />, play: types("san") };
 
 /** A no-match search in the layer: one plain line, no rows. */
 export const LayerNoMatches: Story = {
-  render: () => <Layer query="Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogochzzz" />,
+  render: () => <Layer />,
+  play: types("Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogochzzz"),
 };
 
 interface Company {

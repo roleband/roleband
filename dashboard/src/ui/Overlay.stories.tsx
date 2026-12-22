@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { screen } from "storybook/test";
 import { BEHIND_COVER, Overlay } from "./Overlay";
 import { Button } from "./Button";
 
@@ -7,6 +8,8 @@ import { Button } from "./Button";
  * Escape layer, scroll lock, scrim. A screen reaches for Dialog, Sheet,
  * Popover or Menu instead; this entry is here to show what they all inherit,
  * and to make the two layers visible side by side.
+ *
+ * Every story arrives open: its overlay is opened once the story has mounted.
  */
 
 const meta = {
@@ -14,19 +17,22 @@ const meta = {
   component: Overlay,
   tags: ["autodocs"],
   args: { isOpen: true, onClose: () => {}, label: "An overlay", children: null, modal: true, scrim: true, layer: "dialog" },
+  play: ({ canvas, userEvent }) => userEvent.click(canvas.getByRole("button")),
 } satisfies Meta<typeof Overlay>;
 
 export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-const panel = (
-  <div style={{ display: "grid", gap: "var(--app-space-3)", padding: "var(--app-space-4)", color: "var(--app-text)", background: "var(--app-surface-raised)", borderRadius: "var(--app-radius-md)" }}>
-    <p>Tab stays inside. Escape closes the top layer first.</p>
-    <Button>A focusable thing</Button>
-    <Button>Another one</Button>
-  </div>
-);
+function Panel({ children }: { children: ReactNode }) {
+  return (
+    <div style={{ display: "grid", gap: "var(--app-space-3)", padding: "var(--app-space-4)", color: "var(--app-text)", background: "var(--app-surface-raised)", borderRadius: "var(--app-radius-md)" }}>
+      <p>{children}</p>
+      <Button>A focusable thing</Button>
+      <Button>Another one</Button>
+    </div>
+  );
+}
 
 /* The opener stands in for the page: a modal cover inerts every element marked
    `BEHIND_COVER`, so without the mark the story would show a cover over a
@@ -40,7 +46,11 @@ function Live({ modal, scrim, layer, label = "An overlay", closeOnEscape, closeO
         <Button variant="primary" onClick={() => setOpen(true)}>Open</Button>
       </div>
       <Overlay isOpen={open} onClose={() => setOpen(false)} label={label} modal={modal} scrim={scrim} layer={layer} closeOnEscape={closeOnEscape} closeOnScrim={closeOnScrim}>
-        {panel}
+        <Panel>
+          {modal === false
+            ? "Tab can leave the panel: the page behind stays live. Escape closes it."
+            : "Tab stays inside. Escape closes the top layer first."}
+        </Panel>
       </Overlay>
     </>
   );
@@ -60,9 +70,28 @@ export const Modal: Story = { render: () => <Live modal scrim /> };
 /** Not modal and no scrim: the page behind stays live. */
 export const NonModal: Story = { render: () => <Live modal={false} scrim={false} /> };
 
-/** `cover` IS a screen laid over the one it came from, ranked below the
- *  toast host so a report about it is still readable. */
-export const Cover: Story = { render: () => <Live modal scrim layer="cover" /> };
+/** `cover` IS a screen laid over the one it came from, ranked below the toast
+ *  host so a report about it is still readable. It fills the window
+ *  (`ui-overlay-full`) with nothing dimmed behind it, and no press outside
+ *  closes it: there is no outside. `patterns/Cover` passes the same. */
+function CoverScreen() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <div {...{ [BEHIND_COVER]: "" }}>
+        <Button variant="primary" onClick={() => setOpen(true)}>Open</Button>
+      </div>
+      <Overlay isOpen={open} onClose={() => setOpen(false)} label="A cover" layer="cover" scrim={false} closeOnScrim={false} className="ui-overlay-full">
+        <div style={{ boxSizing: "border-box", height: "100%", padding: "var(--app-space-4)", color: "var(--app-text)", background: "var(--app-canvas)" }}>
+          <Button onClick={() => setOpen(false)}>Back</Button>
+          <p>A screen of its own. Back or Escape returns to the one beneath.</p>
+        </div>
+      </Overlay>
+    </>
+  );
+}
+
+export const Cover: Story = { render: () => <CoverScreen /> };
 
 /** Two of them, which is what the Escape layer exists for: Escape closes the
  *  top one and leaves the one beneath. */
@@ -87,4 +116,11 @@ function Stacked() {
   );
 }
 
-export const TwoLayers: Story = { render: () => <Stacked /> };
+export const TwoLayers: Story = {
+  render: () => <Stacked />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Open the first" }));
+    // An overlay is drawn at the end of the page, outside the story's own box.
+    await userEvent.click(screen.getByRole("button", { name: "Open the second" }));
+  },
+};

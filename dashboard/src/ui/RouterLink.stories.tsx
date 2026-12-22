@@ -9,7 +9,7 @@ const meta = {
   title: "Primitives/RouterLink",
   component: RouterLink,
   tags: ["autodocs"],
-  args: { to: "/board", children: "Open the Board" },
+  args: { to: "/", children: "Open the Radar" },
 } satisfies Meta<typeof RouterLink>;
 
 export default meta;

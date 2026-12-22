@@ -23,7 +23,7 @@ function Raisers() {
   const { toast } = useToast();
   return (
     <div style={{ display: "flex", gap: "var(--app-space-2)", flexWrap: "wrap" }}>
-      <Button variant="primary" onClick={() => toast({ text: "Saved to your Board." })}>
+      <Button variant="primary" onClick={() => toast({ text: "Saved to your Pipeline." })}>
         A report
       </Button>
       <Button onClick={() => toast({ text: "Dismissed Staff Engineer at Northwind.", action: { label: "Undo", onClick: () => {} } })}>
@@ -52,6 +52,15 @@ function Raisers() {
   );
 }
 
-/** Press the buttons: tone, the way back, replacement by key, and what a long
- *  line does to the toast's box. */
-export const Raising: Story = { render: () => <Raisers /> };
+/** Three toasts arrive raised. Press the buttons for the rest: replacement by
+ *  key, and what a long line does to the toast's box. A toast that goes on its
+ *  own waits while the pointer or the focus is on it, and starts its count
+ *  again once both have left. */
+export const Raising: Story = {
+  render: () => <Raisers />,
+  play: async ({ canvas, userEvent }) => {
+    for (const name of ["With the way back", "An error, which stays", "Stays until replaced"]) {
+      await userEvent.click(canvas.getByRole("button", { name }));
+    }
+  },
+};

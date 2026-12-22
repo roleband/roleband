@@ -4,9 +4,10 @@ import { FacetGroup, FilterDrawer, FilterGroup, FilterRegister, RAIL_QUERY, bySe
 import { Segmented } from "./Segmented";
 import { Switch } from "./Switch";
 
-/* The filter register down the side of a screen. It remembers which groups a
- * person left open, per screen, so the stories below share one scope and
- * behave like the real thing between reloads.
+/* The filter register down the side of a screen. Every group rests closed. The
+ * app remembers which ones a person left open, per screen, through its API; the
+ * workbench has none, so here a group is remembered until the page reloads.
+ * Each story opens the group it is about once it has mounted.
  *
  * The rail itself appears at RAIL_QUERY and becomes a sheet below it; the
  * viewport presets in the toolbar cross that width.
@@ -46,6 +47,13 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
+/** Opens the group a story is about. One already open, remembered from the
+ *  last story, is left as it is: another press would close it. */
+const opens = (title: string): Story["play"] => async ({ canvas, userEvent }) => {
+  const head = canvas.getByRole("button", { name: new RegExp(`^${title}( ·|$)`) });
+  if (head.getAttribute("aria-expanded") === "false") await userEvent.click(head);
+};
+
 function Register({ foldAfter, searchable }: { foldAfter?: number; searchable?: boolean }) {
   const [companies, setCompanies] = useState<string[]>([]);
   const [places, setPlaces] = useState<string[]>(["de"]);
@@ -84,13 +92,13 @@ function Register({ foldAfter, searchable }: { foldAfter?: number; searchable?: 
 
 /** Groups a person can fold, facets with their counts, and a nested place
  *  taxonomy the register only indents. */
-export const WholeRegister: Story = { render: () => <Register /> };
+export const WholeRegister: Story = { render: () => <Register />, play: opens("Place") };
 
 /** A long facet shows a few rows and offers the rest. */
-export const Folded: Story = { render: () => <Register foldAfter={3} /> };
+export const Folded: Story = { render: () => <Register foldAfter={3} />, play: opens("Company") };
 
 /** A facet long enough to need its own search. */
-export const Searchable: Story = { render: () => <Register searchable /> };
+export const Searchable: Story = { render: () => <Register searchable />, play: opens("Company") };
 
 /** A drawer holds filters a screen does not lead with. It rests closed and
  *  wears the count of what is on inside on its head. */
@@ -121,6 +129,7 @@ export const NothingToFilterBy: Story = {
       />
     </FilterRegister>
   ),
+  play: opens("Company"),
 };
 
 /** The width the rail appears at, for whoever is reading this in a frame. */

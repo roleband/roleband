@@ -8,45 +8,65 @@ import { Kbd } from "./Kbd";
  * one choice out of several. Arrow keys, Home and End walk the rows, which is
  * the part worth trying rather than looking at. A row stands inside the glass
  * by the difference of their corners, so the first and the last row sit as
- * far from its edge. */
+ * far from its edge.
+ *
+ * Every story arrives open: its menu is opened once the story has mounted. */
 
 const meta = {
   title: "Primitives/Menu",
   component: Menu,
   tags: ["autodocs"],
   args: { isOpen: false, onClose: () => {}, anchor: null, label: "Role actions", children: null },
+  play: ({ canvas, userEvent }) => userEvent.click(canvas.getByRole("button")),
 } satisfies Meta<typeof Menu>;
 
 export default meta;
 
 type Story = StoryObj<typeof meta>;
 
+/** The button stands at the right, where a menu's button does in the app: the
+ *  menu lines up with the button's end. */
 function Opener({ children, label }: { children: (close: () => void) => React.ReactNode; label: string }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [open, setOpen] = useState(false);
   return (
-    <>
+    <div style={{ display: "flex", justifyContent: "flex-end" }}>
       <Button ref={setAnchor} variant="ghost" onClick={() => setOpen((was) => !was)}>{label}</Button>
       <Menu isOpen={open} onClose={() => setOpen(false)} anchor={anchor} label={label}>
         {children(() => setOpen(false))}
       </Menu>
-    </>
+    </div>
   );
 }
 
-/** Rows, a disabled row that says why, a shortcut, a detail, and a key after
- *  a name, drawn as a plain faint character. */
+/** Rows, a disabled row that says why, a detail, and a shortcut: `shortcut`
+ *  names the key to a screen reader and `detail` draws it, as a plain faint
+ *  character, so a row with a key passes both. */
 export const Items: Story = {
   render: () => (
     <Opener label="Role actions">
       {(close) => (
         <>
           <MenuItem onSelect={close} icon="external">Open the posting</MenuItem>
-          <MenuItem onSelect={close} icon="copy" shortcut="⌘C">Copy the link</MenuItem>
+          <MenuItem onSelect={close} icon="copy">Copy the link</MenuItem>
           <MenuItem onSelect={close} icon="calendar" detail="3 days ago">Mark as applied</MenuItem>
           <MenuItem onSelect={close} shortcut="d" detail={<Kbd>D</Kbd>}>Dismiss</MenuItem>
           <MenuItem onSelect={close} disabled title="Nothing to undo">Undo</MenuItem>
         </>
+      )}
+    </Opener>
+  ),
+};
+
+/** A menu of one row is that row: it fills the glass to its edge and takes
+ *  its corner, and its focus ring is drawn inside. */
+export const OneRow: Story = {
+  render: () => (
+    <Opener label="Applied column">
+      {(close) => (
+        <MenuGroup>
+          <MenuItem onSelect={close} icon="eyeOff">Hide this column</MenuItem>
+        </MenuGroup>
       )}
     </Opener>
   ),

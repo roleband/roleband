@@ -11,7 +11,7 @@ const meta = {
   title: "Primitives/CopyField",
   component: CopyField,
   tags: ["autodocs"],
-  args: { text: "roleband picks why --role 12345" },
+  args: { text: "roleband picks list --view near_misses" },
   decorators: [(Story) => <div style={{ maxWidth: "420px" }}><Story /></div>],
 } satisfies Meta<typeof CopyField>;
 

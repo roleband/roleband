@@ -524,7 +524,10 @@ workbench: `npm run storybook` in `dashboard/`
 ([development.md](development.md#the-component-workbench)). Every component this
 tier exports has a `*.stories.tsx` beside it, holding the states worth looking
 at side by side; `src/test/stories.test.tsx` fails when one does not, so a new
-primitive arrives with its entry in the catalogue rather than after it. Those
+primitive arrives with its entry in the catalogue rather than after it. A new
+variant, modifier or state is added to the component's story in the same change,
+and a story about something that opens arrives open; the same test fails when a
+`ui-` class styled in `src/ui/` is drawn by no story. Those
 entries are also what the accessibility sweep reads: every story is scanned with
 axe in both themes ([testing.md](testing.md#suites)), so a primitive's contrast
 and accessible names are held one component at a time rather than only where a

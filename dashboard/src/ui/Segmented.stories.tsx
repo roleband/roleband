@@ -40,7 +40,7 @@ export const Widths: Story = {
       <Segmented label="Two" value="a" onChange={() => {}} options={[{ value: "a", label: "Pay" }, { value: "b", label: "Level" }]} />
       <Segmented
         label="Five"
-        value="a"
+        value="Pay"
         onChange={() => {}}
         options={["Pay", "Level", "Place", "Company", "Posted"].map((label) => ({ value: label, label }))}
       />

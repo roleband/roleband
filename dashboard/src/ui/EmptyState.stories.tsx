@@ -37,5 +37,5 @@ export const PreviewChart: Story = {
 };
 
 export const PreviewRows: Story = {
-  args: { variant: "preview", art: "rows", title: "No applications yet", children: "A role you apply to shows up here." },
+  args: { variant: "preview", art: "rows", title: "No applications yet", children: "A role you apply to shows up here.", actions: <Button variant="primary">Open the Radar</Button> },
 };
