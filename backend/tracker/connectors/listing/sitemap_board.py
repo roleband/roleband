@@ -9,7 +9,7 @@ anywhere else, so:
 one of three things, and that is what completeness means here:
 
 * a posting, built from the page's JSON-LD `JobPosting`;
-* an `observe_present` key — the page would not read, but the id WAS listed, so
+* an `observe_unusable` id — the page would not read, but the id WAS listed, so
   closure must not close a posting that is live;
 * a 404, which is a posting closed between the two requests: no loss at all.
 
@@ -150,7 +150,7 @@ class SitemapBoardAdapter(BaseAdapter):
                 resp = await self.context.fetch(FetchRequest(url=url, source_key=self.company))
             except BlockedDestination as exc:
                 self.drift.invalidate_listing("posting destination rejected", reason=str(exc))
-                self.drift.observe_present(req_id, "posting destination rejected")
+                self.observe_unusable(req_id, "posting destination rejected")
                 continue
             if resp.status == 404:
                 # Closed between the sitemap and this request: the board moved
@@ -162,7 +162,7 @@ class SitemapBoardAdapter(BaseAdapter):
             if not posting or not title:
                 # The id was listed, so closure can still reconcile it; only
                 # this run's copy is missing.
-                self.drift.observe_present(req_id, "posting page unreadable", status=resp.status)
+                self.observe_unusable(req_id, "posting page unreadable", status=resp.status)
                 continue
             built += 1
             yield self.build_job(posting, req_id, url, title)

@@ -11,8 +11,9 @@ own their work: `collection` (network, no DB session), `run_persistence`
 (per-source writes and the terminal record), `post_passes` (derived data), with
 the shared shapes in `collection_types`.
 
-Transaction map. One `session_scope` session owns every write below. Collection
-holds no session; the heartbeat writes through its own short-lived sessions.
+Transaction map. One `session_scope` session owns every write below but two:
+the heartbeat writes through its own short-lived sessions, and a refresh between
+companies (4c) through one of its own. Collection holds no session.
 
 1. Advisory run lock on a connection of its own, wait-retrying briefly. Not
    acquired: return `skipped`, no run row.
@@ -29,7 +30,11 @@ holds no session; the heartbeat writes through its own short-lived sessions.
       `finalize_source` (scope flags, closure, catalog, health, source-run row),
       then the run row's running totals flushed BEFORE the progress notification
       (the lock order the heartbeat shares). Companies a crashed lane
-      synthesised are finished after collection, in target order.
+      synthesised are finished after collection, in target order;
+   c. between companies, every `scan_refresh_minutes`, `run_refresh_passes`
+      over the rows written since the last refresh, committed per pass as in 5.
+      A pass that fails costs only itself. The writer holds no transaction
+      meanwhile, and reads its held rows again afterwards.
    Each writer transaction takes the scope lock (`repo.hold_scope_projection`)
    before its first row write and, just before its commit, re-projects the
    rows it wrote or flagged onto the scope saved now, so a save made during
@@ -402,7 +407,11 @@ class _RunWriter:
         incremental post-passes over the rows written since the last refresh.
         Here, on the writer's own task and after a commit, they never race a
         row write and never run inside a scope hold. Collection goes on
-        reading meanwhile; its rows wait in the queue."""
+        reading meanwhile; its rows wait in the queue.
+
+        On a session of their own: a pass that fails rolls its session back,
+        and on the writer's that would expire the run and every row it holds,
+        so the next company would fail the whole run."""
         if time.monotonic() - self._refreshed_at < self._settings.scan_refresh_minutes * 60:
             return
         ids = self._touched_ids[self._refreshed:]
@@ -410,15 +419,24 @@ class _RunWriter:
         self._refreshed_at = time.monotonic()
         if not ids:
             return
-        await run_refresh_passes(PostPassContext(
-            session=self._session,
-            run=self._run,
-            touched_ids=ids,
-            per_source=dict(self._per_source),
-            settings=self._settings,
-            max_list=self._max_list,
-            scan_mode=self._scan_mode,
-        ))
+        # The writer waits for the passes here, so a lock it still held would
+        # leave both waiting for ever.
+        await self._session.commit()
+        async with session_scope() as session:
+            await run_refresh_passes(PostPassContext(
+                session=session,
+                run_id=self._run.id,
+                touched_ids=ids,
+                per_source=dict(self._per_source),
+                settings=self._settings,
+                max_list=self._max_list,
+                scan_mode=self._scan_mode,
+            ))
+        # The passes may have rewritten rows of a company still being read. The
+        # held rows are read again in place, so each stays the set loaded before
+        # the scan, which closure reads, with the values stored now.
+        for company in self._existing:
+            await load_company_jobs(self._session, company)
 
     async def _existing_for(self, company: str) -> dict:
         if company not in self._existing:
@@ -816,7 +834,7 @@ async def run_pipeline(
             # failure-tolerant.
             post_ctx = PostPassContext(
                 session=session,
-                run=run,
+                run_id=run_pk,
                 touched_ids=touched_ids,
                 per_source=per_source,
                 settings=settings,
