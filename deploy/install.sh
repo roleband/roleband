@@ -32,7 +32,9 @@ mkdir -p "$ROOT/data/logs" "$LA"
 
 echo "==> Building dashboard (served by the API)"
 if [ -d "$ROOT/dashboard" ]; then
-  ( cd "$ROOT/dashboard" && npm ci ) && "$ROOT/deploy/build_dashboard.sh"
+  # Two commands, not `a && b`: `set -e` lets a failure on the left of `&&` pass.
+  ( cd "$ROOT/dashboard" && npm ci )
+  "$ROOT/deploy/build_dashboard.sh"
 fi
 
 echo "==> Ensuring backend dependencies"

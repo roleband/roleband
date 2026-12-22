@@ -426,11 +426,20 @@ none of it. The files the app writes outside it are the `roleband` command in
 which names the engine's port: after a move or a port change each stays stale
 until the app starts again. Database and secret-key overrides exist for isolated tests. Packaged
 supervision has no git activation, source preflight or dashboard build; schema
-compatibility still gates database jobs. Its backup job uses the runtime's
-Python and matching Postgres client tools, verifies the whole archive before
-publishing it, keeps 14 daily archives and every monthly one, and refuses an
-empty replacement while earlier archives exist. Startup only checks that
-`pg_trgm` is available.
+compatibility still gates database jobs. Startup only checks that `pg_trgm` is
+available.
+
+Every logical backup is one function (`backend/tracker/platform/backups.py`): the
+nightly `backup` job, `deploy/backup_db.sh` by hand, and the one the packaged Mac
+engine takes before a migration (Windows takes a
+[checkpoint](decisions/0008-windows-pre-migration-checkpoints.md) instead). It uses
+the bundled Postgres client tools on the database the app reads, verifies the whole
+archive before publishing it, and keeps 14 daily archives and every monthly one. A
+database with no postings is refused while an archive is of one that had some, so a
+cluster that was silently recreated cannot push out the good ones; an install that has found
+none yet is backed up like any other. The backup before a migration is never
+refused, and of an emptied database it removes nothing, so an update can always go
+through. Each run clears the partial files an interrupted one left.
 
 The app and a source installation share `~/.roleband/db`, so a cluster names its
 maker: before creating one, packaged mode writes `db.owner.json` containing
@@ -689,8 +698,9 @@ image or replaces an app or database.
   folder.
 - The two newest verified managed backups are kept. Older managed copies retire
   only while that pair is intact. Unknown archives and backups of failed
-  transactions are kept. A cleanup failure keeps extra backups and never undoes
-  a healthy update.
+  transactions are kept; a copy that was cut off before it was verified is
+  removed by the rollback, or by the next update. A cleanup failure keeps extra
+  backups and never undoes a healthy update.
 - The journal covers process interruption, not storage loss, and does not
   replace independent backups.
 
@@ -741,8 +751,10 @@ dispatching twice.
 - **Logs** are `data/logs/<job>.log`, `api.log` and `supervisor.log`, plus
   `data/alerts.log` and the embedded Postgres server's `log`, each cut at 10 MB
   with one rotated copy. A run whose log has rotated since it started says so
-  (`job_runs.log_rotated`). `deploy/backup_db.sh` reports by exit code alone; the
-  health job raises the backup alert from the failed run.
+  (`job_runs.log_rotated`). A log that cannot be rotated, on a full disk for
+  example, stays as it is and is tried again; it never ends the supervisor. The
+  backup job reports by exit code alone; the health job raises the backup alert
+  from the failed run.
 - **Liveness.** The supervisor is a single point of failure, so it stays thin (no
   models, no web server of its own): the service manager restarts it, a stall
   thread ends it when a task stops beating, and `/api/status.jobs` reports

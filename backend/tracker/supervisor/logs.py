@@ -10,16 +10,22 @@ price of rotating a file another process holds open.
 
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 import stat
 import sys
+from contextlib import suppress
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 #: The largest an active log may grow before it is rotated.
 LIMIT_BYTES = 10 * 1024 * 1024
 #: How much of the supervisor's own launchd stream is kept at start.
 STREAM_KEEP_BYTES = 1024 * 1024
+#: Logs whose last rotation failed: said once, not on every turn of the loop.
+_unrotated: set[Path] = set()
 
 
 def shared(data_dir: Path, pgdata: Path) -> tuple[Path, ...]:
@@ -69,15 +75,31 @@ def open_append(path: Path) -> int:
 
 def rotate(path: Path, limit: int = LIMIT_BYTES) -> bool:
     """Copy `path` to `<path>.1` and empty it when it is over `limit`. One
-    rotated copy is kept, so a log never takes more than twice its limit."""
+    rotated copy is kept, so a log never takes more than twice its limit.
+
+    Never raises for the disk: a log that cannot be rotated stays as it is until
+    the next look, since the loop that asks also serves the API, and ending it on
+    a full disk would only start it again on the same full disk."""
     try:
-        size = path.stat().st_size
+        if path.stat().st_size <= limit:
+            return False
     except FileNotFoundError:
         return False
-    if size <= limit:
+    copied = False
+    try:
+        shutil.copyfile(path, rotated(path))
+        copied = True
+        os.truncate(path, 0)
+    except OSError as error:
+        if not copied:
+            # Half a copy holds the space the disk may be short of.
+            with suppress(OSError):
+                rotated(path).unlink()
+        if path not in _unrotated:
+            _unrotated.add(path)
+            logger.warning("could not rotate %s (tried again on each look): %s", path, error)
         return False
-    shutil.copyfile(path, rotated(path))
-    os.truncate(path, 0)
+    _unrotated.discard(path)
     return True
 
 
@@ -86,17 +108,20 @@ def trim(path: Path, keep: int = STREAM_KEEP_BYTES) -> bool:
 
     For the file launchd points the supervisor's stdout and stderr at, opened
     write-only and appended to forever: launchd's descriptors append at the new
-    end once the file is cut."""
+    end once the file is cut. A stream that cannot be cut is no reason not to start."""
     try:
         info = path.stat()
+        if not stat.S_ISREG(info.st_mode) or info.st_size <= keep:
+            return False
+        with open(path, "rb+") as stream:
+            stream.seek(info.st_size - keep)
+            tail = stream.read()
+            stream.seek(0)
+            stream.write(tail)
+            stream.truncate()
     except FileNotFoundError:
         return False
-    if not stat.S_ISREG(info.st_mode) or info.st_size <= keep:
+    except OSError as error:
+        logger.warning("could not trim %s: %s", path, error)
         return False
-    with open(path, "rb+") as stream:
-        stream.seek(info.st_size - keep)
-        tail = stream.read()
-        stream.seek(0)
-        stream.write(tail)
-        stream.truncate()
     return True

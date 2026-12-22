@@ -13,7 +13,6 @@ import subprocess
 import sys
 import threading
 from contextlib import ExitStack
-from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -207,11 +206,7 @@ async def run(marker: str, *, development: bool, fixture: bool, dry_run: bool) -
                 await asyncio.to_thread(_prepare_tls, host)
         if stop.is_set():
             return 0
-        jobs = tuple(
-            replace(job, command=("{python}", "-m", "tracker.supervisor.entries", "backup"), cwd="backend")
-            if job.name == "backup" else job
-            for job in JOBS if job.name not in {"preflight", "dashboard_build"}
-        )
+        jobs = tuple(job for job in JOBS if job.name not in {"preflight", "dashboard_build"})
         dispatcher = Dispatcher(get_session_factory(), REPO_ROOT, DATA_DIR, zone=local_zone(), jobs=jobs,
                                 read_gate=None, dry_run_network=dry_run)
         api = ApiService(repo_root=REPO_ROOT, data_dir=DATA_DIR, host="127.0.0.1", port=port,

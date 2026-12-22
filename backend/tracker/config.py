@@ -23,7 +23,7 @@ from tracker.platform.memory import total_memory_bytes
 from tracker.platform.paths import PACKAGED, user_data_dir
 
 if TYPE_CHECKING:
-    from tracker.platform.embedded_db import EmbeddedServer
+    from tracker.platform.embedded_db import EmbeddedServer, ExternalServer
 
 # Re-exported for callers that import them from here; they live in
 # tracker.taxonomy.locations.
@@ -620,6 +620,17 @@ class Settings(BaseSettings):
             f"postgresql+{driver}://{self.postgres_user}:{self.postgres_password}"
             f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
         )
+
+    def database_server(self) -> EmbeddedServer | ExternalServer:
+        """The server the app reads, for the Postgres client tools. Backups, restores
+        and shell scripts ask here: one that rebuilt the address could dump another
+        database every night and look healthy. Starts the embedded server as `_url` does."""
+        if self.database_url_override or not self.db_embedded:
+            from tracker.platform.embedded_db import ExternalServer
+
+            scheme, _, rest = (self.database_url_override or self.sync_database_url).partition("://")
+            return ExternalServer(f"{scheme.split('+')[0]}://{rest}")
+        return self.ensure_embedded_server()
 
     @property
     def database_url(self) -> str:

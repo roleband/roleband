@@ -8,7 +8,7 @@ runs on the same virtualenv as its parent.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import time
 from enum import StrEnum
 
@@ -218,9 +218,8 @@ JOBS: tuple[JobSpec, ...] = (
     ),
     JobSpec(
         "backup",
-        ("deploy/backup_db.sh",),
+        ("{python}", "-m", "tracker.supervisor.entries", "backup"),
         Daily(time(6, 30)),
-        cwd=".",
         power=Power.NONE,
         timeout_seconds=30 * MINUTE,
     ),
@@ -249,11 +248,7 @@ JOBS: tuple[JobSpec, ...] = (
 )
 
 if PACKAGED:
-    JOBS = tuple(
-        replace(job, command=("{python}", "-m", "tracker.supervisor.entries", "backup"), cwd="backend")
-        if job.name == "backup" else job
-        for job in JOBS if job.name not in {"preflight", "dashboard_build"}
-    )
+    JOBS = tuple(job for job in JOBS if job.name not in {"preflight", "dashboard_build"})
 
 BY_NAME: dict[str, JobSpec] = {job.name: job for job in JOBS}
 

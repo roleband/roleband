@@ -2,9 +2,8 @@
 
 The drill never reports "drill complete" after pg_restore fails, with `jobs`
 empty, or with its row counts unreadable; `--check --into roleband` never
-reaches the live database without asking; and the backup's own check reads more
-than the archive's table of contents, so a dump cut off in its data is never
-promoted as a good one.
+reaches the live database without asking. The backup's own rules are
+`test_packaged_backups.py`'s.
 
 Two layers:
 
@@ -48,11 +47,6 @@ pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="macOS and POSIX
 REPO = Path(__file__).resolve().parents[2]
 DEPLOY = REPO / "deploy"
 CHECK_DB = "roleband_restore_check"
-
-#: macOS banners from `backup_db.sh`'s failure path would reach the desktop of
-#: whoever runs the suite; an exported bash function shadows the binary, which
-#: the script's own PATH (system dirs first) would otherwise always find.
-QUIET_OSASCRIPT = {"BASH_FUNC_osascript%%": '() { echo "osascript $*" >> "$CALLS"; }'}
 
 
 def _executable(path: Path, body: str) -> None:
@@ -577,16 +571,8 @@ def real(tmp_path, cluster):
     for package in ("scripts", "tracker"):
         (root / "backend" / package).parent.mkdir(parents=True, exist_ok=True)
         (root / "backend" / package).symlink_to(REPO / "backend" / package)
-    # This interpreter running the real `scripts.db_uri`; `bin-dir` can be
-    # pointed at a doctored tool directory to break one tool on purpose.
-    _executable(
-        root / "backend" / ".venv" / "bin" / "python",
-        "#!/bin/sh\n"
-        'if [ -n "$STUB_BIN_DIR" ] && [ "$*" = "-m scripts.db_uri bin-dir" ]; then\n'
-        '  echo "$STUB_BIN_DIR"; exit 0\n'
-        "fi\n"
-        f'exec "{sys.executable}" "$@"\n',
-    )
+    # This interpreter running the real `scripts.db_uri` and backup job.
+    _executable(root / "backend" / ".venv" / "bin" / "python", f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
     live = f"live_{uuid.uuid4().hex[:8]}"
     assert live != "roleband"
     _make_db(cluster, live)
@@ -606,7 +592,9 @@ def real(tmp_path, cluster):
                 "TMPDIR": str(tmp_path),
                 "CALLS": str(calls),
                 "ROLEBAND_DATABASE_URL": _with_database(cluster.uri(), live),
-                **QUIET_OSASCRIPT,
+                # The packages are links into this checkout: without it the backup
+                # would land in the checkout's own data folder.
+                "ROLEBAND_STATE_DIR": str(root / "data"),
                 **(env or {}),
             },
         )
@@ -630,28 +618,17 @@ class TestRealBackupAndDrill:
         assert not _exists(real.srv, CHECK_DB)
         assert _facts(real.srv, real.live) == ("rev_a", 20_000)
 
-    def test_a_backup_cut_off_in_its_data_is_discarded(self, real, tmp_path):
-        real_bin = real.srv.bin_dir
-        doctored = tmp_path / "doctored-bin"
-        for tool in ("psql", "pg_isready", "pg_restore"):
-            doctored.mkdir(exist_ok=True)
-            (doctored / tool).symlink_to(real_bin / tool)
-        # The real pg_dump, then half its archive gone: a disk that filled up,
-        # a copy that stopped. The table of contents, at the head, survives.
-        _executable(
-            doctored / "pg_dump",
-            f'#!/bin/sh\n"{real_bin}/pg_dump" "$@" || exit $?\n'
-            "for last; do :; done\n"
-            'size=$(wc -c < "$last"); head -c $((size / 2)) "$last" > "$last.cut" && mv "$last.cut" "$last"\n',
-        )
-        backup = real.run("backup_db.sh", env={"STUB_BIN_DIR": str(doctored)})
-        assert backup.rc == 1
-        assert "dump failed verification — discarded" in backup.err
-        assert list((real.root / "data" / "backups").glob("roleband_*")) == []
-        # The exit code is the report; the health job raises the alert from the
-        # supervisor's record of the run, so the script itself writes neither.
+    def test_a_backup_by_hand_dumps_the_database_the_app_reads_and_reports_by_exit_code(self, real):
+        """The address in ROLEBAND_DATABASE_URL, never this machine's own cluster."""
+        assert real.run("backup_db.sh", env={"ROLEBAND_DATABASE_URL": _with_database(real.srv.uri(), "no_such_db")}).rc != 0
+        assert list((real.root / "data" / "backups").rglob("*.dump")) == []
+        backup = real.run("backup_db.sh")
+        assert backup.rc == 0, backup.err
+        (dump,) = (real.root / "data" / "backups").glob("roleband_*.dump")
+        assert str(dump) in backup.out
+        # The exit code is the report: the health job raises the alert from the
+        # supervisor's record of the run, so the script writes none.
         assert not (real.root / "data" / "alerts.log").exists()
-        assert not backup.called("osascript")
 
     def test_a_dump_cut_off_in_its_data_fails_the_drill(self, real, tmp_path):
         cut = _cut(_dump(real.srv, real.live, tmp_path / "good.dump"), tmp_path / "cut.dump")

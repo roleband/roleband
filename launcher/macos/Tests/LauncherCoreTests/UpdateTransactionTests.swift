@@ -111,6 +111,35 @@ func aFailureAtEachJournalBoundaryRestoresAnUsableOriginal(phase: InstallPhase) 
     #expect(try f.text(HomeLayout(f.home).database.appendingPathComponent("base/history")) == "original observation history")
 }
 
+@Test func aDatabaseCopyThatWasInterruptedIsRemovedWhenTheUpdateRollsBack() async throws {
+    let f = try InstallFixture(); defer { f.remove() }
+    let partial = f.paths.partialBackup
+    let tx = UpdateTransaction(paths: f.paths, operations: f.operations, checkpoint: {
+        guard $0 == .backingUp else { return }
+        try f.put("half a database", at: partial.appendingPathComponent("base/history"))
+        throw FixtureFailure.injected
+    })
+    #expect(try await tx.install(candidate: f.candidate, from: "0.1.0", to: "0.1.1") == .rolledBack)
+    #expect(!FileManager.default.fileExists(atPath: partial.path))
+    #expect(try f.text(HomeLayout(f.home).database.appendingPathComponent("base/history")) == "original observation history")
+}
+
+@Test func anUpdateClearsTheInterruptedCopiesOfFinishedUpdatesAndNothingElse() async throws {
+    let f = try InstallFixture(failure: "health"); defer { f.remove() }
+    let failed = UpdateTransaction(paths: f.paths, operations: f.operations)
+    #expect(try await failed.install(candidate: f.candidate, from: "0.1.0", to: "0.1.1") == .rolledBack)
+    try f.put("half a database", at: f.paths.partialBackup.appendingPathComponent("base/history"))
+    let unknown = UpdateTransactionPaths(installed: f.paths.installed, home: f.home).partialBackup
+    try f.put("no journal names this", at: unknown.appendingPathComponent("base/history"))
+    let paths = UpdateTransactionPaths(installed: f.paths.installed, home: f.home)
+    let operations = UpdateInstallOperations(validate: f.operations.validate, stop: {}, launch: { _ in }, healthy: { _ in true })
+    let next = UpdateTransaction(paths: paths, operations: operations)
+    #expect(try await next.install(candidate: f.candidate, from: "0.1.0", to: "0.1.1") == .committed)
+    #expect(!FileManager.default.fileExists(atPath: f.paths.partialBackup.path))
+    #expect(try f.text(f.paths.backup.appendingPathComponent("base/history")) == "original observation history")
+    #expect(FileManager.default.fileExists(atPath: unknown.path))
+}
+
 @Test(arguments: ["source", "foreign", "running", "stale-lock", "symlink", "downgrade", "invalid-candidate"])
 func unsafeInstallationsAreRefusedWithoutRewritingTheirDatabase(problem: String) async throws {
     let f = try InstallFixture(failure: problem); defer { f.remove() }

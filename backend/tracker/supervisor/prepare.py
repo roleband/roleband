@@ -196,7 +196,7 @@ def migrate() -> None:
 
                 checkpoint_before_migration(server, DATA_DIR, current, target)
             else:
-                dump_database(server, DATA_DIR / "backups")
+                dump_database(server, DATA_DIR / "backups", before_migration=True)
         if current != target:
             command.upgrade(config, "head")
     finally:
