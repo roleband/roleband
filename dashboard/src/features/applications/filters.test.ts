@@ -79,6 +79,9 @@ describe("a quick filter", () => {
     // Its old page closed because the company left it; the role is up.
     const moved = applicationCardFixture({ posting_status: "closed", moved_to: { job_id: 9, certain: true } });
     expect(matchesQuick(moved, "posting_closed", NOW)).toBe(false);
+    // The filter follows the mark the card shows, and this one says "May have moved".
+    const maybe = applicationCardFixture({ posting_status: "closed", moved_to: { job_id: 9, certain: false } });
+    expect(matchesQuick(maybe, "posting_closed", NOW)).toBe(false);
   });
 
   it("never matches an application that has ended", () => {

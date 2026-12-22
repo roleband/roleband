@@ -6,10 +6,10 @@ A company that moves its careers page lists its roles again under new ids. The
 old postings are on no board any more, so two complete reads of the new one
 close them ([0035](0035-a-moved-careers-page-is-followed-without-asking.md)).
 Duplicate detection links a role to its old posting, but only between stored
-postings, and a scan stores only what the person's scope covers. A role the
-person tracks can lie outside it: they saved it, then changed their places. Its
-new posting was dropped, nothing linked the two, and the pipeline reported a
-closing for a role that was still up.
+postings, and a scan that stored only what the person's scope covers would miss
+a tracked role outside it, as one saved before they changed their places is. Its
+new posting would be dropped, nothing would link the two, and the pipeline would
+report a closing for a role that is still up.
 
 ## Decision
 
@@ -24,7 +24,8 @@ closing for a role that was still up.
   is no second matching rule.
 - **A linked role reads as moved, not closed.** The pipeline names the new
   posting and opens it (`ApplicationCard.moved_to`), and the old posting's
-  closing rings no notice: the new one rang when it was linked.
+  closing announces the new one, once: nothing more is said if that one has
+  already rung.
 - **An open posting of the same title that is not linked reads as "may have
   moved".** Level words count, and a pair a person rejected is not offered. The
   old posting's closing still rings, since the role may be gone.
@@ -35,8 +36,10 @@ closing for a role that was still up.
   do not move, and the new posting is one step away.
 - A company with many openings of one title stores each of them once the person
   tracks one, out of scope. Their detail reads share the top picks' budget.
-- A role renamed on the new board, or listed there under another level, is not
-  found by its title, and closes as before.
+- A role renamed on the new board is not found by its title, and closes as
+  before. One listed there under another level is kept, since the title compared
+  leaves level words out, but duplicate detection does not link it and it is not
+  offered as a possible move, so the old posting closes too.
 
 ## Alternatives considered
 

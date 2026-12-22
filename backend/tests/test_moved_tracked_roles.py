@@ -170,7 +170,24 @@ async def test_a_tracked_role_outside_the_places_is_found_on_the_new_board(db_se
     assert await moved_to(db_session, [old.id]) == {old.id: MovedTo(new_id, certain=True)}
     cards = await applications.board(db_session, now=datetime.now(UTC))
     assert [(c["job_id"], c["moved_to"]) for c in cards] == [(old.id, {"job_id": new_id, "certain": True})]
-    assert "closed" not in await _categories(db_session), "the role is up; its old page closing is no news"
+    # Linked after the scan that found it, so nothing had announced it yet: the
+    # old posting's closing does, once, and opens the new one.
+    rang = (await db_session.scalars(select(Notification).where(Notification.job_id.isnot(None)))).all()
+    assert [(n.category, n.job_id) for n in rang] == [("repost", new_id)]
+
+
+async def test_a_closing_adds_nothing_once_the_new_posting_has_rung(db_session, board):
+    await _leave_for_a_new_board(db_session, board, track=True)
+    await board({"as-1": TITLE})
+    await _link(db_session)
+    new_id = (await _held(db_session))["as-1"].id
+    db_session.add(Notification(priority="high", category="repost", title="Listed again", job_id=new_id,
+                                source_type="event", source_id=999_999, meta={}, created_at=NOW))
+    await db_session.commit()
+
+    await _close_the_old_one(db_session, board, {"as-1": TITLE})
+
+    assert await _categories(db_session) == ["repost"]
 
 
 async def test_a_source_that_lists_by_place_is_asked_for_the_role_it_left(db_session, monkeypatch, board):
