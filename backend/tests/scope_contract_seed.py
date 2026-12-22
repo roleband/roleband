@@ -23,7 +23,8 @@ from datetime import UTC, datetime
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.db.models import AppSetting, CompanyScopeRule, Job, RoleCatalog, TrackedCompany
-from tracker.settings_store import INTENT_EMBEDDING_KEY, PERSONA_PROFILE_KEY
+from tracker.semantic.aim import VECTOR_KEY
+from tracker.settings_store import PERSONA_PROFILE_KEY
 from tracker.taxonomy.role_catalog import UNCLASSIFIED_KEY
 
 T0 = datetime(2026, 7, 1, 12, 0, tzinfo=UTC)
@@ -182,9 +183,9 @@ async def store_intent_record(session: AsyncSession, statement: str) -> None:
     Replaces any record a save through the API already wrote.
     """
     value = {"statement": statement, "model": "test-model", "tier": "base", "vector": [0.1, 0.2]}
-    existing = await session.get(AppSetting, INTENT_EMBEDDING_KEY)
+    existing = await session.get(AppSetting, VECTOR_KEY)
     if existing is None:
-        session.add(AppSetting(key=INTENT_EMBEDDING_KEY, value=value))
+        session.add(AppSetting(key=VECTOR_KEY, value=value))
     else:
         existing.value = value
     await session.commit()

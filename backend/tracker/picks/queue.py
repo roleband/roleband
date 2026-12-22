@@ -43,8 +43,8 @@ from tracker.picks.rules import excludes, ruled_out, unsettled
 from tracker.picks.scope import PicksScope
 from tracker.platform.local_zone import local_zone
 from tracker.search.fit import fit_expr
+from tracker.semantic.aim import aim_vector
 from tracker.semantic.intent import build_intent_vector
-from tracker.settings_store import get_intent_embedding
 
 #: How long a near miss, or a posting passed as no better, stays open to a
 #: second look under a newer brief.
@@ -196,8 +196,7 @@ async def best_first(session: AsyncSession, stmt: Select[Any], body: BriefBody, 
     if limit <= 0:
         return []
     kept = stmt.where(not_(ruled_out(body)))
-    stored = await get_intent_embedding(session)
-    intent = await build_intent_vector(session, stored["vector"] if stored else None)
+    intent = await build_intent_vector(session, await aim_vector(session))
     order = [fit_expr(intent).desc().nullslast()] if intent is not None else []
     return list((await session.scalars(kept.order_by(*order, listed_since().desc(), Job.id.desc()).limit(limit))).all())
 

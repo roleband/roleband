@@ -57,7 +57,6 @@ ROLE_ANSWERS_KEY = "role_answers"
 # Whether roles whose level isn't stated pass the level axis.
 INCLUDE_UNSTATED_LEVEL_KEY = "include_unstated_level"
 PERSONA_PROFILE_KEY = "persona_profile"
-INTENT_EMBEDDING_KEY = "intent_embedding"
 PROMPT_VERSIONS_KEY = "intelligence_prompt_versions"
 EMBED_PASS_KEY = "embed_pass_measurements"
 #: When the similarity table was last rebuilt in full, and last refreshed
@@ -627,7 +626,7 @@ async def update_schedule_plan_settings(session: AsyncSession, **changes: Any) -
 
 #: What the persona holds: the two levels and the aim sentence. The scope
 #: lives only in its own keys, never copied here, so the two cannot drift
-#: apart.
+#: apart. The sentence is read and written through `semantic/aim.py`.
 PERSONA_FIELDS = ("experience_stage", "target_stage", "intent_statement")
 
 
@@ -660,83 +659,6 @@ async def get_persona_profile(session: AsyncSession) -> dict | None:
 async def set_persona_profile(session: AsyncSession, profile: dict) -> dict:
     profile = {field: profile[field] for field in PERSONA_FIELDS if field in profile}
     return await set_setting_dict(session, PERSONA_PROFILE_KEY, profile)
-
-
-def _active_tier() -> str | None:
-    """The artifact tier the encoder would load right now, or None if unknowable.
-
-    Imported lazily and failure-tolerant on purpose: a settings read must not
-    depend on the model layer being importable or on the decision file existing
-    — an unreadable tier degrades to "cannot distinguish", which the caller
-    treats as a match rather than throwing away a usable vector.
-    """
-    try:
-        from tracker.semantic import provision
-
-        return provision.resolve_tier()
-    except Exception:  # noqa: BLE001 — observational only; never blocks a settings read
-        return None
-
-
-async def get_intent_embedding(session: AsyncSession) -> dict | None:
-    """The stored intent-statement embedding, or None when absent/unusable.
-
-    Value shape: {"statement": str, "model": str, "tier": str, "vector": [...]}.
-    The vector is only served when it was produced by the CURRENT embedding
-    model AND tier — `jobs.embedding` re-embeds on either change, and a
-    statement vector from the old one would live in a different space. A stale
-    record reads as absent (the statement itself still round-trips via the
-    persona profile); the tier-switch re-embed recomputes it, and any profile
-    save re-embeds it under the current pair.
-
-    A record with no `tier` is older and was produced at whatever the
-    machine auto-detected — still the active tier unless the user has since
-    switched, in which case the re-embed rewrote it. So a missing tier matches
-    rather than reading as stale: gating strictly would silently drop intent
-    ranking for every existing user at upgrade.
-    """
-    row = await session.get(AppSetting, INTENT_EMBEDDING_KEY)
-    if row is None or not isinstance(row.value, dict):
-        return None
-    statement = row.value.get("statement")
-    model = row.value.get("model")
-    tier = row.value.get("tier")
-    vector = row.value.get("vector")
-    if not (isinstance(statement, str) and statement.strip()):
-        return None
-    if model != get_settings().embedding_model:
-        return None
-    if tier is not None and tier != _active_tier():
-        return None
-    if not (
-        isinstance(vector, list)
-        and vector
-        and all(isinstance(x, (int, float)) for x in vector)
-    ):
-        return None
-    return {"statement": statement, "model": model, "vector": [float(x) for x in vector]}
-
-
-async def set_intent_embedding(
-    session: AsyncSession, statement: str, vector: list[float]
-) -> None:
-    """Persist the statement's embedding (computed once at profile save).
-
-    An empty statement clears the record — the user removed their intent line,
-    and a vector for removed text must not keep ranking.
-    """
-    statement = statement.strip()
-    value: dict = (
-        {
-            "statement": statement,
-            "model": get_settings().embedding_model,
-            "tier": _active_tier(),
-            "vector": vector,
-        }
-        if statement and vector
-        else {}
-    )
-    await set_setting_dict(session, INTENT_EMBEDDING_KEY, value)
 
 
 async def get_apple_fm_enabled(session: AsyncSession) -> bool:

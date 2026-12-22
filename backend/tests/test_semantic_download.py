@@ -176,6 +176,7 @@ async def test_packaged_warmup_retries_offline_without_restarting_the_api(downlo
 
     monkeypatch.setattr(embed, "_reconcile_tier", database_boundary)
     monkeypatch.setattr(embed, "_record_provenance", database_boundary)
+    monkeypatch.setattr(embed, "_embed_aim", database_boundary)
     pauses = []
     original_sleep = asyncio.sleep
 

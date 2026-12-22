@@ -95,10 +95,11 @@ from tracker.search.best_match import (
     intent_ranking,
     relevance_search,
 )
+from tracker.semantic.aim import aim_vector
 from tracker.semantic.embed import embed_query
 from tracker.semantic.intent import build_intent_vector
 from tracker.semantic.similarity import similar_for_job
-from tracker.settings_store import get_enabled_locations, get_intent_embedding, get_pay_floor
+from tracker.settings_store import get_enabled_locations, get_pay_floor
 from tracker.skills.extract import required_years
 from tracker.taxonomy.domains import DOMAIN_GROUPS
 from tracker.taxonomy.locations import (
@@ -287,10 +288,7 @@ async def _listed(
     # (fresh install, no statement, no feedback) falls back to the default
     # ordering.
     if sort == "relevance":
-        stored = await get_intent_embedding(session)
-        intent_vec = await build_intent_vector(
-            session, stored["vector"] if stored else None
-        )
+        intent_vec = await build_intent_vector(session, await aim_vector(session))
         if intent_vec is not None:
             ranking = await intent_ranking(session, params, intent_vec, limit, offset)
             return _intent_response(ranking, limit=limit, offset=offset)

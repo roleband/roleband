@@ -38,8 +38,9 @@ from tracker.notifications.render import company_namer
 from tracker.platform.local_zone import local_zone
 from tracker.search import fit as fit_scale
 from tracker.search.fit import fit_expr
+from tracker.semantic.aim import aim_vector
 from tracker.semantic.intent import build_intent_vector
-from tracker.settings_store import get_intent_embedding, get_top_picks_settings
+from tracker.settings_store import get_top_picks_settings
 
 logger = logging.getLogger(__name__)
 
@@ -239,8 +240,7 @@ async def collect_digest_matches(
     """
     base = _candidate_stmt(day, tracked, await off_board_company_slugs(session)).distinct()
 
-    stored = await get_intent_embedding(session)
-    intent_vec = await build_intent_vector(session, stored["vector"] if stored else None)
+    intent_vec = await build_intent_vector(session, await aim_vector(session))
 
     if intent_vec is None:
         rows = (await session.scalars(base.limit(_DIGEST_SCAN_LIMIT))).all()

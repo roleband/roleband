@@ -38,18 +38,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.config import get_settings
 from tracker.content import fingerprint_content
-from tracker.db.models import AppSetting, Job
+from tracker.db.models import Job
 from tracker.db.session import commit_in_batches, session_scope
 from tracker.osnotify import banner, notify
 from tracker.platform.locks import advisory_unlock, try_advisory_lock
 from tracker.semantic import provision
-from tracker.semantic.embed import EMBED_COMMIT_BATCH, embed_jobs, embed_query
+from tracker.semantic.aim import refresh_aim_vector
+from tracker.semantic.embed import EMBED_COMMIT_BATCH, embed_jobs
 from tracker.semantic.tier_store import reconcile_tier
 from tracker.settings_store import (
-    INTENT_EMBEDDING_KEY,
-    get_intent_embedding,
     record_embed_measurement,
-    set_intent_embedding,
 )
 
 logger = logging.getLogger(__name__)
@@ -123,7 +121,7 @@ async def _run_locked(
         await _provision_current_tier()
 
     # The standing intent vector is re-embedded FIRST, not last. It is one
-    # sentence, but `get_intent_embedding` gates on (model, tier), so between
+    # sentence, but `aim_vector` gates on (model, tier), so between
     # `set_tier` and this call the stored vector reads as ABSENT. Done after
     # the corpus, the board's default "Best matches" sort would lose its
     # statement term for the whole switch: a user with a statement and little
@@ -131,7 +129,7 @@ async def _run_locked(
     # and the Settings promise "you can keep working while it runs" would be
     # false.
     async with session_scope() as session:
-        intent = await _refresh_intent(session) if embed else False
+        intent = await refresh_aim_vector(session) if embed else False
 
     async with session_scope() as session:
         stmt = select(Job.id).order_by(Job.id)
@@ -219,34 +217,6 @@ async def _provision_current_tier() -> None:
     spec = spec_for(get_settings().embedding_model)
     logger.info("provisioning %s (%s) before backfill", spec.name, tier)
     await asyncio.to_thread(provision.ensure_artifacts, spec, tier)
-
-
-async def _refresh_intent(session: AsyncSession) -> bool:
-    """Recompute the standing intent vector into the current space, if needed.
-
-    Read straight from the row rather than through `get_intent_embedding`: that
-    reader deliberately reports a stale-space record as *absent*, which is
-    exactly the state this repairs. Without it a tier switch would quietly drop
-    direction ranking back to recency until the user happened to re-save their
-    profile. The statement is untouched; only its vector is recomputed.
-
-    Gated on the record being stale rather than on a CLI flag, so it is
-    self-healing: any pass that runs while the stored vector belongs to another
-    (model, tier) puts it back, and a pass with nothing to repair costs one row
-    read. Cheap enough to be unconditional, which is what lets it run FIRST.
-    """
-    row = await session.get(AppSetting, INTENT_EMBEDDING_KEY)
-    statement = row.value.get("statement") if row and isinstance(row.value, dict) else None
-    if not (isinstance(statement, str) and statement.strip()):
-        return False
-    if await get_intent_embedding(session) is not None:
-        return False  # already in this space
-    vector = await embed_query(statement)
-    if not vector:
-        return False
-    await set_intent_embedding(session, statement, vector)
-    logger.info("re-embedded the standing intent statement")
-    return True
 
 
 #: A nightly pass touching a handful of new roles is routine and must stay

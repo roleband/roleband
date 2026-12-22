@@ -68,6 +68,7 @@ from tracker.profiles.prices import PRICES_PASS, run_refresh
 from tracker.schema import RawJob
 from tracker.scope.projection import recompute_saved_scope
 from tracker.scope.promotion import promote_locked
+from tracker.semantic.aim import refresh_aim_vector
 from tracker.semantic.embed import EMBED_COMMIT_BATCH, embed_jobs, stale_job_ids
 from tracker.semantic.similarity import refresh_similarity
 from tracker.semantic.tier_store import reconcile_tier
@@ -583,6 +584,10 @@ async def _pass_embeddings(ctx: PostPassContext) -> dict:
         await reconcile_tier(ctx.session)
     except Exception:  # noqa: BLE001 — the file's decision still stands
         logger.warning("could not reconcile the embedding tier", exc_info=True)
+
+    # Committed at once: it may hold first setup's lock.
+    await refresh_aim_vector(ctx.session)
+    await ctx.session.commit()
 
     queue = await stale_job_ids(ctx.session, ctx.touched_ids)
     deadline = time.monotonic() + ctx.settings.embedding_budget_seconds

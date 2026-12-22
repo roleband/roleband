@@ -45,7 +45,7 @@ from tracker.cli.render import write_human
 from tracker.config import get_settings
 from tracker.db.models import AppSetting, Favorite, Job, JobFeedback, Pursuit, TrackedCompany
 from tracker.db.queries.jobs import unplaced_level_expr
-from tracker.settings_store import set_intent_embedding
+from tracker.semantic.aim import store_vector
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("no_escape")]
 
@@ -515,7 +515,7 @@ async def test_queryless_best_match_leaves_the_profile_statement_out_without_the
         return [row[columns.index("id")] for row in rows]
 
     without_statement = await order()
-    await set_intent_embedding(workspace, "Lead product for developer tools", aim)
+    await store_vector(workspace, "Lead product for developer tools", aim, None)
     await workspace.commit()
     with_statement = await order()
     await _choose(workspace, candidate="not_shared")
