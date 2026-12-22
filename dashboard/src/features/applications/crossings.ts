@@ -9,7 +9,7 @@
  * away. */
 
 import type { ApplicationDetail, JobDetail } from "../../api";
-import { setViewChoice, viewChoice } from "../../hooks/viewChoices";
+import { changeViewChoice, viewChoice } from "../../hooks/viewChoices";
 import { daysSince } from "./board";
 
 export type CrossingKind = "reopened" | "pay";
@@ -56,11 +56,11 @@ const KEPT = 500;
  *  (hooks/viewChoices), so it holds in any browser. */
 export const crossingKey = (jobId: number, crossing: Crossing): string => `${jobId}:${crossing.kind}:${crossing.at}`;
 
-export function readDismissed(): Set<string> {
-  const stored = viewChoice(CHOICE);
-  return new Set(Array.isArray(stored) ? stored.filter((key): key is string => typeof key === "string") : []);
-}
+export const readDismissed = (): Set<string> => dismissedIn(viewChoice(CHOICE));
 
-export function writeDismissed(keys: ReadonlySet<string>): void {
-  void setViewChoice(CHOICE, [...keys].slice(-KEPT));
+const dismissedIn = (stored: unknown): Set<string> =>
+  new Set(Array.isArray(stored) ? stored.filter((key): key is string => typeof key === "string") : []);
+
+export function dismissCrossing(key: string): void {
+  void changeViewChoice(CHOICE, (saved) => [...dismissedIn(saved).add(key)].slice(-KEPT));
 }

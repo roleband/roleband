@@ -65,6 +65,7 @@ shared-filter-rail-select-all-2 = 全选{ $title }
 ## ui/FilterSelect.tsx
 shared-filter-select-clear = 清除
 shared-filter-select-filter-by = 按{ $label }筛选
+shared-filter-select-filter-by-count = 按{ $label }筛选，已选 { $count } 项
 shared-filter-select-search = 搜索{ $label }
 shared-filter-select-search-2 = 搜索{ $label }…
 

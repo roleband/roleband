@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { fakeViewChoiceServer } from "../test/viewChoicesServer";
-import { forgetViewChoices, setViewChoice, viewChoice, viewChoicesNow } from "./viewChoices";
+import { listChange } from "./listChange";
+import { changeViewChoice, forgetViewChoices, setViewChoice, viewChoice, viewChoicesNow } from "./viewChoices";
 import { heldViewChoices, readViewChoices } from "./viewChoicesRead";
 
 /* How the person arranged the screens is kept in the database: read once per
@@ -102,6 +103,44 @@ describe("the person's view choices", () => {
     await settle();
     expect(viewChoicesNow(), "a render does not ask again").toEqual({});
     expect(server.read).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a change that builds on what was saved", () => {
+  const HIDDEN = "pipeline.board-hidden";
+  const add = (id: string) => (saved: unknown) => [...((saved as string[] | undefined) ?? ["default"]), id];
+
+  it("is made to the saved value when the read is late, and shows meanwhile", async () => {
+    server.hold({ [HIDDEN]: ["saved"] });
+    const first = changeViewChoice(HIDDEN, add("offer"));
+    const second = changeViewChoice(HIDDEN, add("closed"));
+    expect(viewChoice(HIDDEN)).toEqual(["default", "offer", "closed"]);
+    expect(await Promise.all([first, second])).toEqual([true, true]);
+    expect(viewChoice(HIDDEN)).toEqual(["saved", "offer", "closed"]);
+    expect(server.saved()).toEqual({ [HIDDEN]: ["saved", "offer", "closed"] });
+  });
+
+  it("writes nothing over the saved value while the read fails, and is made once one answers", async () => {
+    server.hold({ [HIDDEN]: ["saved"] });
+    server.read.mockRejectedValueOnce(new Error("offline"));
+    expect(await changeViewChoice(HIDDEN, add("offer"))).toBe(false);
+    expect(server.save).not.toHaveBeenCalled();
+    expect(viewChoice(HIDDEN), "it holds on this page").toEqual(["default", "offer"]);
+
+    expect(await changeViewChoice(HIDDEN, add("closed"))).toBe(true);
+    expect(server.saved()).toEqual({ [HIDDEN]: ["saved", "offer", "closed"] });
+  });
+
+  it("gives way to a whole new value", async () => {
+    server.hold({ [HIDDEN]: ["saved"] });
+    void changeViewChoice(HIDDEN, add("offer"));
+    await setViewChoice(HIDDEN, []);
+    await settle();
+    expect(server.saved()).toEqual({ [HIDDEN]: [] });
+  });
+
+  it("carries a list's own difference onto another list", () => {
+    expect(listChange(["a", "b"], ["b", "c"])(["a", "x"])).toEqual(["x", "c"]);
   });
 });
 

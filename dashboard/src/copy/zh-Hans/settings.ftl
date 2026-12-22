@@ -339,6 +339,8 @@ settings-schedule-section-power-note = 正在使用电池：下次扫描会等�
 settings-schedule-section-pause-scans = 暂停扫描
 settings-schedule-section-when-roleband-scans = 何时扫描
 settings-schedule-section-next-scans-2 = 接下来的扫描
+settings-schedule-section-no-scans-next-at = 未来 24 小时内没有扫描。下一次：{ $when }。
+settings-schedule-section-no-scans = 未来 24 小时内没有扫描。
 settings-schedule-section-run-title = { $state ->
     [running] { $kind ->
             [full] 完整扫描

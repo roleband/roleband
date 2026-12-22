@@ -8,6 +8,7 @@ import {
   insightsCommonClosed,
   insightsCommonCompany,
   insightsCommonOpened,
+  insightsFunnelDays,
   insightsVelocityPanelAgeOfOpenRoles,
   insightsVelocityPanelAgeUnknown,
   insightsVelocityPanelCompanies,
@@ -35,7 +36,7 @@ import { Msg } from "../../ui/Msg";
 import { agingBandName } from "./names";
 import { periodLabel } from "./period";
 
-const days = (value: number | null) => (value == null ? "" : `${Math.round(value)}d`);
+const days = (value: number | null) => (value == null ? "" : insightsFunnelDays({ days: Math.round(value) }));
 
 export function VelocityPanel({ days: period, scope }: { days: number; scope?: InsightsScope }) {
   const { data, error, retry } = useAsyncResource<VelocityStats>(

@@ -134,6 +134,32 @@ describe("what a write-behind cache gets wrong", () => {
     expect(ids(), "the stored set clobbered a newer choice the user had made").toBe("9");
   });
 
+  it("adds to the stored selection when the first read of it failed", async () => {
+    vi.mocked(api.compareSelection).mockResolvedValue({ job_ids: [1, 2] });
+    // Both list screens read as the app opens, and both reads fail.
+    vi.mocked(api.compareSelection)
+      .mockRejectedValueOnce(new Error("offline")).mockRejectedValueOnce(new Error("offline"));
+    mount();
+    await waitFor(() => expect(screen.getByTestId("hydrated").textContent).toBe("true"));
+
+    await act(async () => verbs.toggleCompare(9));
+
+    await waitFor(() => expect(ids()).toBe("1,2,9"));
+    expect(vi.mocked(api.setCompareSelection).mock.calls).toEqual([["radar", [1, 2, 9]]]);
+  });
+
+  it("writes nothing over a selection it still cannot read, and says it is unsaved", async () => {
+    vi.mocked(api.compareSelection).mockRejectedValue(new Error("offline"));
+    mount();
+    await waitFor(() => expect(screen.getByTestId("hydrated").textContent).toBe("true"));
+
+    await act(async () => verbs.toggleCompare(9));
+
+    expect(ids()).toBe("9");
+    await waitFor(() => expect(screen.getByTestId("unsaved").textContent).toBe("true"));
+    expect(vi.mocked(api.setCompareSelection)).not.toHaveBeenCalled();
+  });
+
   it("adopts the store's answer when it differs from what was asked", async () => {
     // The cap and the existence check live in the store; the client is not the
     // authority on what was kept.

@@ -541,6 +541,22 @@ async def test_the_schedule_serves_the_plan_and_a_repeat_change_is_stored(api_cl
 
 
 @pytest.mark.asyncio
+async def test_a_day_with_nothing_planned_names_the_scan_after_it(api_client, no_escape):
+    now = datetime.now(UTC)
+    on = now + timedelta(days=3)
+    changed = await api_client.put("/api/schedule/plan", json={"days": [on.weekday()]}, params={"tz": "UTC"})
+    assert changed.status_code == 200
+
+    body = (await api_client.get("/api/schedule", params={"tz": "UTC"})).json()["plan"]
+    assert body["upcoming"] == []
+    assert datetime.fromisoformat(body["next_at"]).date() == on.date()
+
+    await api_client.put("/api/schedule/plan", json={"days": list(range(7))}, params={"tz": "UTC"})
+    body = (await api_client.get("/api/schedule", params={"tz": "UTC"})).json()["plan"]
+    assert body["upcoming"] and body["next_at"] is None
+
+
+@pytest.mark.asyncio
 async def test_a_repeat_off_the_menu_or_an_unknown_zone_is_refused(api_client, no_escape):
     assert (await api_client.put("/api/schedule/plan", json={"repeat_hours": 5})).status_code == 422
     assert (await api_client.get("/api/schedule", params={"tz": "Mars/Olympus"})).status_code == 422

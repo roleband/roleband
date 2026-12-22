@@ -831,8 +831,9 @@ this.
 ### Toasts and the way back
 
 A destructive action takes effect at once and offers Undo in a toast:
-`toast({ text, action, tone, duration, key })`. Status toasts time out, errors
-stay, and leaving the screen dismisses its toasts. Keep `danger` and any
+`toast({ text, action, tone, duration, key })`. Status toasts time out,
+but wait while the pointer or the focus is on them, so Undo never goes while
+someone reaches for it; errors stay, and leaving the screen dismisses its toasts. Keep `danger` and any
 confirmation step for actions that cannot be undone.
 
 ## Text selection

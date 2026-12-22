@@ -44,6 +44,17 @@ describe("hidden columns", () => {
     expect(readHiddenColumns()).toEqual(["saved"]);
   });
 
+  it("are not saved over the person's own while those cannot be read", async () => {
+    server = fakeViewChoiceServer({ "pipeline.board-hidden": ["offer"] });
+    server.read.mockRejectedValue(new Error("offline"));
+    readHiddenColumns();
+    await settle();
+    writeHiddenColumns(["saved", "decided", "closed"]);
+    await settle();
+    expect(readHiddenColumns(), "hidden on this page").toEqual(["saved", "decided", "closed"]);
+    expect(server.saved()).toEqual({ "pipeline.board-hidden": ["offer"] });
+  });
+
   it("hide the starting columns when what was saved is not a list of columns", async () => {
     fakeViewChoiceServer({ "pipeline.board-hidden": { closed: true } });
     await readViewChoices();

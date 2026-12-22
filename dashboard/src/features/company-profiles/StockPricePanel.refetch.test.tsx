@@ -1,4 +1,4 @@
-import { act, render } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api, type CompanyPrices, type SystemStatus } from "../../api";
@@ -67,4 +67,58 @@ it("re-reads the chart when a prices run ends, and not on every poll", async () 
   await act(async () => vi.advanceTimersByTime(3_000)); // the run ended
   await flush();
   expect(vi.mocked(api.companyPrices).mock.calls.length).toBe(reads + 1);
+});
+
+const priced = (slug: string, range: CompanyPrices["range"], closes: [number, number], ticker = "ACME"): CompanyPrices => ({
+  ...prices, slug, range,
+  bars: closes.map((close, day) => ({ date: `2026-07-1${day}`, close }) as CompanyPrices["bars"][number]),
+  latest: { price: closes[1], change_pct: 1, change_abs: 1, as_of: "2026-07-11", currency: "USD", ticker } as CompanyPrices["latest"],
+});
+const panel = (slug: string) => (
+  <MemoryRouter>
+    <StockPricePanel slug={slug} ticker={null} />
+  </MemoryRouter>
+);
+
+it("never names the old range's move by the range just picked", async () => {
+  let answer!: (value: CompanyPrices) => void;
+  vi.mocked(api.companyPrices)
+    .mockResolvedValueOnce(priced("acme", "3m", [100, 110]))
+    .mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+  render(panel("acme"));
+  await flush();
+  const move = () => screen.getByTestId("stock-range-move").textContent;
+  const threeMonths = move();
+  expect(threeMonths).toContain("10.0%");
+  fireEvent.click(screen.getByRole("button", { name: "1Y" }));
+  await flush();
+  expect(move(), "still the 3 month move, named so").toBe(threeMonths);
+  await act(async () => answer(priced("acme", "1y", [100, 150])));
+  expect(move()).toContain("50.0%");
+  expect(move()).not.toBe(threeMonths);
+});
+
+it("shows no move for a range that could not be read, and lets another be picked", async () => {
+  vi.mocked(api.companyPrices)
+    .mockResolvedValueOnce(priced("acme", "3m", [100, 110]))
+    .mockRejectedValueOnce(new Error("offline"));
+  render(panel("acme"));
+  await flush();
+  fireEvent.click(screen.getByRole("button", { name: "1Y" }));
+  await flush();
+  expect(screen.queryByTestId("stock-range-move")).toBeNull();
+  expect(screen.getByRole("button", { name: "3M" })).toBeInTheDocument();
+});
+
+it("never shows one company's price under another", async () => {
+  vi.mocked(api.companyPrices)
+    .mockResolvedValueOnce(priced("acme", "3m", [100, 110]))
+    .mockRejectedValueOnce(new Error("offline"));
+  const { rerender } = render(panel("acme"));
+  await flush();
+  expect(screen.getByTestId("stock-ticker")).toHaveTextContent("ACME");
+  rerender(panel("globex"));
+  expect(screen.queryByTestId("stock-ticker")).toBeNull();
+  await flush();
+  expect(screen.queryByTestId("stock-quote")).toBeNull();
 });

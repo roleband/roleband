@@ -85,6 +85,7 @@ shared-filter-rail-select-all-2 = Seleccionar todo: { $title }
 ## ui/FilterSelect.tsx
 shared-filter-select-clear = Borrar
 shared-filter-select-filter-by = Filtrar por { $label }
+shared-filter-select-filter-by-count = Filtrar por { $label }, seleccionados: { $count }
 shared-filter-select-search = Buscar { $label }
 shared-filter-select-search-2 = Buscar { $label }…
 

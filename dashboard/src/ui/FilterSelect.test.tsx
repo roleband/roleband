@@ -51,6 +51,11 @@ describe("FilterSelect", () => {
     expect(screen.getByRole("option", { name: /Google\s*12/ })).toBeInTheDocument();
   });
 
+  it("says how many are selected in its name, as its text shows", () => {
+    render(<Controlled initial={["google", "netflix"]} />);
+    expect(screen.getByRole("button", { name: "Filter by company, 2 selected" })).toHaveTextContent("Company · 2");
+  });
+
   it("multi-select toggles values without closing and reflects count on the trigger", async () => {
     const spy = vi.fn();
     render(<Controlled spy={spy} />);
@@ -78,7 +83,7 @@ describe("FilterSelect", () => {
   it("single select replaces the selection and closes the popover", async () => {
     const spy = vi.fn();
     render(<Controlled multiple={false} initial={["google"]} spy={spy} />);
-    await userEvent.click(screen.getByRole("button", { name: "Filter by company" }));
+    await userEvent.click(screen.getByRole("button", { name: "Filter by company, 1 selected" }));
     await userEvent.click(screen.getByRole("option", { name: /Anthropic/ }));
     expect(spy).toHaveBeenLastCalledWith(["anthropic"]);
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
@@ -147,7 +152,7 @@ describe("FilterSelect", () => {
   it("Clear empties the selection", async () => {
     const spy = vi.fn();
     render(<Controlled initial={["google", "netflix"]} spy={spy} />);
-    await userEvent.click(screen.getByRole("button", { name: "Filter by company" }));
+    await userEvent.click(screen.getByRole("button", { name: "Filter by company, 2 selected" }));
     await userEvent.click(screen.getByRole("button", { name: "Clear" }));
     expect(spy).toHaveBeenLastCalledWith([]);
   });

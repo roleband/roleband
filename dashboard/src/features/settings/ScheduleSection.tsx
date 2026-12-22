@@ -71,6 +71,8 @@ import {
   settingsScheduleSectionUpcomingMore,
   settingsScheduleSectionNextScans,
   settingsScheduleSectionNextScans2,
+  settingsScheduleSectionNoScans,
+  settingsScheduleSectionNoScansNextAt,
   settingsScheduleSectionNoTimeSet,
   settingsScheduleSectionNonAuthoritative,
   settingsScheduleSectionNotAvailable,
@@ -673,7 +675,13 @@ function ScheduleStudio({
               <div className="schedule-clock-queue-head">
                 <span className="section-title eyebrow eyebrow-muted">{settingsScheduleSectionNextScans()}</span>
               </div>
-              <div className={`schedule-upcoming-list${held ? " held" : ""}`} role="list" aria-label={settingsScheduleSectionNextScans2()}>
+              {plan.upcoming.length === 0 ? (
+                <p className="schedule-plan-learned">
+                  {plan.next_at
+                    ? settingsScheduleSectionNoScansNextAt({ when: `${date(plan.next_at, "weekday")}, ${formatTime(plan.next_at)}` })
+                    : settingsScheduleSectionNoScans()}
+                </p>
+              ) : <div className={`schedule-upcoming-list${held ? " held" : ""}`} role="list" aria-label={settingsScheduleSectionNextScans2()}>
                 {plan.upcoming.slice(0, PLAN_RUN_LIMIT).map((run, index) => (
                   <div
                     key={`plan-run-${index}`}
@@ -703,7 +711,7 @@ function ScheduleStudio({
                     </span>
                   </div>
                 ))}
-              </div>
+              </div>}
               {clusters.length > 0 && (
                 <div className="schedule-plan-pinned">
                   <Button

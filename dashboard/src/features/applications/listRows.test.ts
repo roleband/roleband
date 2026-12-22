@@ -7,11 +7,11 @@ import {
   DEFAULT_LAYOUT,
   moveColumn,
   placedBand,
+  changeListLayout,
   readListLayout,
   readSort,
   sortRows,
   stepColumn,
-  writeListLayout,
   writeSort,
   yearlyBase,
   type ListRow,
@@ -144,11 +144,20 @@ describe("the columns' layout kept with the person's settings", () => {
 
   it("remembers an order and a hidden set, saves them, and never hides the role", async () => {
     const order = moveColumn(DEFAULT_LAYOUT.order, "pay", "role");
-    writeListLayout({ order, hidden: ["role", "location"] });
+    changeListLayout(() => ({ order, hidden: ["role", "location"] }));
     expect(readListLayout()).toEqual({ order, hidden: ["location"] });
     expect(readListLayout().order.slice(0, 2)).toEqual(["pay", "role"]);
     await new Promise((done) => setTimeout(done, 0));
     expect(server.saved()).toEqual({ "pipeline.list-layout": { order, hidden: ["location"] } });
+  });
+
+  it("changes the layout the person saved when it is read late, not the first layout", async () => {
+    const order = moveColumn(DEFAULT_LAYOUT.order, "pay", "role");
+    server = fakeViewChoiceServer({ "pipeline.list-layout": { order, hidden: ["location"] } });
+    changeListLayout((was) => ({ ...was, hidden: [...was.hidden, "level"] }));
+    await new Promise((done) => setTimeout(done, 0));
+    expect(server.saved()).toEqual({ "pipeline.list-layout": { order, hidden: ["level", "location"].sort((a, b) =>
+      order.indexOf(a as never) - order.indexOf(b as never)) } });
   });
 
   it("makes a saved layout whole: unknown names go, repeats count once, a missing column comes back in its place", async () => {

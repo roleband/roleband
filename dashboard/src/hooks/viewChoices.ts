@@ -27,6 +27,11 @@ let state: State | null = null;
 let generation = 0;
 /** Choices made on this page before the read answered: they outrank it. */
 const madeHere = new Set<string>();
+/** A change that builds on what was saved, made before that was read. */
+interface Waiting { change: (saved: unknown) => unknown; settle: (saved: boolean) => void }
+/** Such changes by choice, in order: shown on this page, and made to the
+ *  saved value once a read answers. */
+const waiting = new Map<string, Waiting[]>();
 const listeners = new Set<() => void>();
 const publish = (next: Choices) => {
   choices = next;
@@ -37,6 +42,12 @@ function adopt(read: Choices): void {
   const mine = Object.fromEntries([...madeHere].filter((name) => name in choices).map((name) => [name, choices[name]]));
   state = "answered";
   publish({ ...read, ...mine });
+  const changed = [...waiting];
+  waiting.clear();
+  for (const [name, changes] of changed) {
+    const value = changes.reduce((saved, { change }) => change(saved), choices[name]);
+    void setViewChoice(name, value).then((saved) => changes.forEach(({ settle }) => settle(saved)));
+  }
   moveFromBrowser();
 }
 
@@ -54,6 +65,8 @@ function ensureRead(again = false): void {
     else {
       state = "failed";
       publish(choices);
+      // Said as not saved, and kept: a later read that answers still makes them.
+      for (const changes of waiting.values()) changes.forEach(({ settle }) => settle(false));
     }
   });
 }
@@ -93,16 +106,33 @@ async function send(name: string): Promise<void> {
 export function setViewChoice(name: string, value: unknown): Promise<boolean> {
   ensureRead();
   madeHere.add(name);
+  // A whole new value takes the place of the changes still waiting.
+  waiting.get(name)?.forEach(({ settle }) => settle(true));
+  waiting.delete(name);
   publish({ ...choices, [name]: value });
   return new Promise((settle) => {
-    const waiting = queued.get(name);
-    if (waiting) {
-      waiting.value = value;
-      waiting.settled.push(settle);
+    const next = queued.get(name);
+    if (next) {
+      next.value = value;
+      next.settled.push(settle);
       return;
     }
     queued.set(name, { value, settled: [settle] });
     if (!sending.has(name)) void send(name);
+  });
+}
+
+/** Changes a choice built on what was saved: a list added to, an order moved
+ *  in. Shown at once. Where the saved choices are not in hand, the page holds
+ *  defaults, and a value built on them would replace what the person saved: the
+ *  change waits instead, and is made to the saved value when a read answers.
+ *  Answers false when it was not saved; it still holds on this page. */
+export function changeViewChoice(name: string, change: (saved: unknown) => unknown): Promise<boolean> {
+  ensureRead(true);
+  if (read() || madeHere.has(name)) return setViewChoice(name, change(choices[name]));
+  publish({ ...choices, [name]: change(choices[name]) });
+  return new Promise((settle) => {
+    waiting.set(name, [...(waiting.get(name) ?? []), { change, settle }]);
   });
 }
 
@@ -177,6 +207,7 @@ export function forgetViewChoices(seed?: Choices): void {
   choices = seed ?? {};
   state = seed ? "answered" : null;
   madeHere.clear();
+  waiting.clear();
   queued.clear();
   sending.clear();
   forgetViewChoicesRead();

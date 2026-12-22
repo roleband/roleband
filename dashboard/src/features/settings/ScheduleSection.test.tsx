@@ -1180,6 +1180,18 @@ describe("ScheduleSection under the schedule plan", () => {
     expect(screen.queryByText(/days? a week|Every day/)).not.toBeInTheDocument();
   });
 
+  it("names the next scan when the day ahead holds none, and never leaves the list blank", async () => {
+    vi.mocked(api.schedule).mockResolvedValue(planned({ upcoming: [], next_at: "2026-07-20T09:00:00Z" }));
+    const { unmount } = render(<ScheduleSection />);
+    expect(await screen.findByText(/^No scans in the next 24 hours\. The next one is Mon, Jul 20, \d\d:\d\d\.$/)).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Next scans" })).toBeNull();
+    unmount();
+
+    vi.mocked(api.schedule).mockResolvedValue(planned({ upcoming: [], next_at: null }));
+    render(<ScheduleSection />);
+    expect(await screen.findByText("No scans in the next 24 hours.")).toBeInTheDocument();
+  });
+
   it("keeps the last scan day switched on", async () => {
     vi.mocked(api.schedule).mockResolvedValue(planned({ days: [2] }));
     render(<ScheduleSection />);

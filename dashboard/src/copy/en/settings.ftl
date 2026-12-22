@@ -596,6 +596,10 @@ settings-schedule-section-pause-scans = Pause scans
 settings-schedule-section-when-roleband-scans = When scans run
 # kind=aria wording=as-is
 settings-schedule-section-next-scans-2 = Next scans
+# kind=status note="Under Next scans, in place of the list, when the plan starts nothing in the next day; when = the day and time of the first scan after that"
+settings-schedule-section-no-scans-next-at = No scans in the next 24 hours. The next one is { $when }.
+# kind=status note="The same, when no later scan is planned either"
+settings-schedule-section-no-scans = No scans in the next 24 hours.
 # kind=status note="A planned scan in the list; kind = full or quick; state = running, ready (it has a done-by time), wake (it runs when the computer wakes or starts up) or planned; time = when it is done by"
 settings-schedule-section-run-title = { $state ->
     [running] { $kind ->

@@ -267,7 +267,7 @@ describe("PayTable", () => {
       .toBeInTheDocument();
     // The table offers no skill of its own now, so the picked one is the only
     // option: without it the person cannot return to every skill.
-    await userEvent.click(screen.getByRole("button", { name: filterTrigger("Rust") }));
+    await userEvent.click(screen.getByRole("button", { name: msg("shared-filter-select-filter-by-count", { label: "rust", count: 1 }) }));
     await userEvent.click(screen.getByRole("option", { name: "Rust" }));
     expect(onSkill).toHaveBeenCalledWith(null);
   });

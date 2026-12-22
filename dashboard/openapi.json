@@ -41988,6 +41988,18 @@
       "title": "Mains Only",
       "type": "boolean"
      },
+     "next_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next At"
+     },
      "paused_until": {
       "anyOf": [
        {
@@ -42104,6 +42116,7 @@
      "last_run",
      "last_full_at",
      "upcoming",
+     "next_at",
      "usual"
     ],
     "title": "SchedulePlanPayload",

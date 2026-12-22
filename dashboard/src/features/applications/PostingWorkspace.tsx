@@ -7,7 +7,7 @@ import {
   applicationsCrossingReopened,
   applicationsReadPosting,
 } from "../../copy/gen/applications";
-import { crossingKey, latestCrossing, readDismissed, writeDismissed, type Crossing } from "./crossings";
+import { crossingKey, latestCrossing, readDismissed, dismissCrossing, type Crossing } from "./crossings";
 import { postingNotice } from "./postingNotice";
 import { prepChecklist } from "./roundPrep";
 import { Workspace, type WorkspaceProps } from "./Workspace";
@@ -42,7 +42,6 @@ export default function PostingWorkspace({ job, onShowPosting, ...workspace }: W
   const notice = postingNotice(job, workspace.now);
   const crossing = notice ? null : latestCrossing(lifecycle, workspace.detail.stages_reached);
   const crossingId = crossing ? crossingKey(job.id, crossing) : null;
-  const dismiss = (key: string) => writeDismissed(new Set(readDismissed()).add(key));
 
   return (
     <>
@@ -58,7 +57,7 @@ export default function PostingWorkspace({ job, onShowPosting, ...workspace }: W
           <Icon name="info" size={16} />
           <span className="app-alert-text">{CROSSING_TEXT[crossing.kind]({ days: crossing.days })}</span>
           <Button variant="link" onClick={onShowPosting}>{applicationsReadPosting()}</Button>
-          <Button variant="icon" size="sm" aria-label={applicationsCrossingDismiss()} onClick={() => dismiss(crossingId)}>
+          <Button variant="icon" size="sm" aria-label={applicationsCrossingDismiss()} onClick={() => dismissCrossing(crossingId)}>
             <Icon name="close" size={14} />
           </Button>
         </div>

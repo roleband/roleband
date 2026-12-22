@@ -153,6 +153,10 @@ export function JobWorkspaceProvider({ children }: { children: React.ReactNode }
   // stored set.
   const touchedRef = useRef<PerScope<boolean>>(perScope(() => false));
 
+  // Screens whose stored selection could not be read. A write replaces the
+  // whole set, so one from such a screen reads it first and adds to it.
+  const unreadRef = useRef<PerScope<boolean>>(perScope(() => false));
+
   const show = useCallback((at: CompareScope, ids: number[]) => {
     compareRef.current[at] = ids;
     setSelections((prev) => ({ ...prev, [at]: ids }));
@@ -166,9 +170,19 @@ export function JobWorkspaceProvider({ children }: { children: React.ReactNode }
     writingRef.current[at] = true;
     try {
       while (desiredRef.current[at] !== null) {
-        const send = desiredRef.current[at];
+        let send = desiredRef.current[at];
         desiredRef.current[at] = null;
         try {
+          if (unreadRef.current[at]) {
+            const { job_ids: kept } = await shellApi.compareSelection(at);
+            unreadRef.current[at] = false;
+            // What is on screen now holds every pick made meanwhile. Past the
+            // cap the newest picks stay, being the ones the person just made.
+            const picked = compareRef.current[at];
+            send = [...kept.filter((id) => !picked.includes(id)), ...picked].slice(-COMPARE_CAP);
+            desiredRef.current[at] = null;
+            show(at, send);
+          }
           const stored = await shellApi.setCompareSelection(at, send);
           markFailed(at, false);
           // The response is authoritative — it has dropped ids past the cap and
@@ -223,7 +237,8 @@ export function JobWorkspaceProvider({ children }: { children: React.ReactNode }
         .catch(() => {
           // Nothing to show but the empty set, which is what is already on
           // screen. A background read that fails stays quiet; the first write
-          // will surface any real outage.
+          // reads again, and will surface any real outage.
+          unreadRef.current[at] = true;
         })
         .finally(() => {
           if (live) setHydrated((prev) => ({ ...prev, [at]: true }));

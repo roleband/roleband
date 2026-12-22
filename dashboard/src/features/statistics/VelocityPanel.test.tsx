@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { VelocityStats } from "../../api";
 import { api } from "../../api";
+import { activate } from "../../copy/activate";
 import { msg } from "../../test/msg";
 import { VelocityPanel } from "./VelocityPanel";
 
@@ -132,7 +133,7 @@ describe("VelocityPanel", () => {
 
     await screen.findByRole("heading", { level: 2, name: /opened/ });
     expect(document.querySelector(".cockpit-lead p")!.textContent).toContain(
-      "14d median time posted",
+      "14 days median time posted",
     );
     expect(screen.queryByText(/have so far/i)).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/to fill/i);
@@ -169,10 +170,33 @@ describe("VelocityPanel", () => {
 
     // Each company's median time posted is a column of the one company table.
     const googleRow = within(screen.getByRole("table")).getByText("Google").closest("tr")!;
-    expect(within(googleRow as HTMLElement).getByText("12d")).toBeInTheDocument();
+    expect(within(googleRow as HTMLElement).getByText("12 days")).toBeInTheDocument();
     // The posted distribution draws the bands it was handed.
     const postedPanel = screen.getByRole("heading", { name: msg("insights-velocity-panel-how-long-postings-stay-up") }).closest(".panel")!;
     expect(within(postedPanel as HTMLElement).getByText("< 1 week")).toBeInTheDocument();
+  });
+
+  it("counts days in the reader's language", async () => {
+    mock({
+      days: 0, since: null,
+      kpis: {
+        open_total: 500, already_listed: 0, age_unknown: 0, closed_unknown: 0, opened: 900, reposted: 0, closed: 40,
+        median_days_open: 12, median_observed_listing_duration_days: 14,
+        closed_sample: 40, employer_dated_share: 0.7, closed_employer_dated_share: 0.75,
+      },
+      aging: AGING, posted: AGING,
+      by_company: [
+        { company: "google", open: 180, opened: 200, reposted: 2, closed: 22, median_days_open: 11, median_observed_listing_duration_days: 12 },
+      ],
+    });
+    await activate("zh-Hans");
+    try {
+      render(<VelocityPanel days={0} />);
+      expect(await screen.findByText("12 天")).toBeInTheDocument();
+      expect(document.body.textContent).not.toMatch(/\dd/);
+    } finally {
+      await activate("en");
+    }
   });
 
   /* Under each chart, one plain line: the clock the bands count by. Never a

@@ -97,7 +97,6 @@ export function BoardView({ board, now }: {
   /** The filters leave nothing on the whole board: one line says so above
    *  it, in place of a "No matches." in every column. */
   const nothingMatches = narrowed && cards.length > 0 && !cards.some(hits);
-  const setHidden = (next: ColumnId[]) => writeHiddenColumns(next);
 
   // A card that leaves its column takes focus with it: the moved card's menu
   // takes it in its new column, or, where it is not drawn (a hidden column, a
@@ -163,7 +162,7 @@ export function BoardView({ board, now }: {
     const here = scroller.current?.querySelector(`[data-drop-column="${column}"]`);
     const fallback = beside(here, sections, ".app-column-menu");
     focusAfter(() => fallback ?? document.querySelector<HTMLElement>(".app-pipeline-toolbar .app-columns-button"));
-    setHidden([...hidden, column]);
+    writeHiddenColumns([...hidden, column]);
   };
 
   const { ask, dialog } = useStageAsk(moveKeepingFocus);
@@ -189,7 +188,7 @@ export function BoardView({ board, now }: {
         columns={{
           all: COLUMNS.map((column) => ({ id: column.id, name: columnName(column.id), count: columnTotal(column) })),
           hidden,
-          onHidden: setHidden,
+          onHidden: writeHiddenColumns,
         }}
       />
       <AsyncBoundary
